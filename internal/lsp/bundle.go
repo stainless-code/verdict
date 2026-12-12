@@ -23,10 +23,6 @@ const (
 	corpusPrefix = "corpus-"
 )
 
-// bundleState is one root's composed review: the selected bundle, the digest
-// of the artifacts it was composed from, and the joined findings keyed by
-// path. It is rebuilt only when the digest moves, so a save that changed
-// nothing in the bundle costs one cached Detail and no diff parse.
 type bundleState struct {
 	byPath    map[string][]int
 	paths     map[string]string
@@ -37,7 +33,6 @@ type bundleState struct {
 	absent    bool
 }
 
-// pathsOrNil is the state's root-relative paths with findings.
 func (b *bundleState) pathsOrNil() map[string]string {
 	if b == nil {
 		return nil
@@ -45,7 +40,6 @@ func (b *bundleState) pathsOrNil() map[string]string {
 	return b.paths
 }
 
-// findingsFor returns the joined findings for one root-relative path key.
 func (b *bundleState) findingsFor(key string) []finding {
 	if b == nil {
 		return nil
@@ -58,9 +52,6 @@ func (b *bundleState) findingsFor(key string) []finding {
 	return out
 }
 
-// job is one composition's inputs, snapshotted under stateMu so the slow
-// bundle reads run without it: the read model, the client's pinned bundle,
-// and the root.
 type job struct {
 	s      *Server
 	layer  ReadModel
@@ -68,25 +59,10 @@ type job struct {
 	root   servedRoot
 }
 
-// newJob snapshots a composition's inputs. The caller holds stateMu.
 func (s *Server) newJob(root *servedRoot) *job {
 	return &job{s: s, layer: s.layer, pinned: s.initOpts.Bundle, root: *root}
 }
 
-// compose rebuilds one root's state. reselect re-runs bundle selection
-// (startup, refresh, and a watch change can all add or remove bundles); a
-// save keeps the selected bundle and only re-reads its cached detail. The
-// returned flag reports whether the state's content moved.
-//
-// The caller holds composeMu, never stateMu: the inputs are snapshotted and
-// the result committed under stateMu, but the reads in between run without
-// it, so a slow composition never stalls the read loop.
-//
-// A failure keeps the last good state: a canceled request, a listing that
-// failed, or a bundle that could not be read for a moment (a store mid-write,
-// a corrupt file, an unreadable diff) logs a warning and changes nothing, so
-// an unreadable bundle never reads as "no findings". The published set
-// clears only when the selection really changes or the bundle is gone.
 func (s *Server) compose(ctx context.Context, root *servedRoot, reselect bool) bool {
 	s.stateMu.Lock()
 	j := s.newJob(root)
@@ -109,7 +85,6 @@ func (s *Server) compose(ctx context.Context, root *servedRoot, reselect bool) b
 	return prior == nil || prior.bundle != next.bundle || prior.digest != next.digest
 }
 
-// serves reports whether a root is still served. The caller holds stateMu.
 func (s *Server) serves(id string) bool {
 	for i := range s.roots {
 		if s.roots[i].ID == id {
@@ -119,16 +94,10 @@ func (s *Server) serves(id string) bool {
 	return false
 }
 
-// rootsSnapshot copies the served roots. The caller holds stateMu.
 func (s *Server) rootsSnapshot() []servedRoot {
 	return append([]servedRoot(nil), s.roots...)
 }
 
-// selectBundle picks the bundle one root publishes: the operator's --bundle,
-// then the client's initializationOptions.bundle, then the newest bundle
-// carrying a findings store — `local-` bundles before PR bundles, newest
-// findings.json first, name ascending to break ties. Corpus bundles are
-// never auto-selected. An empty name means the root has none.
 func (j *job) selectBundle(ctx context.Context, root *servedRoot) (string, error) {
 	if j.s.cfg.Bundle != "" {
 		return j.s.cfg.Bundle, nil
@@ -153,7 +122,6 @@ func (j *job) selectBundle(ctx context.Context, root *servedRoot) (string, error
 	return candidates[0].name, nil
 }
 
-// listedBundles names the root's non-corpus bundles the layer lists.
 func (j *job) listedBundles(ctx context.Context, root *servedRoot) ([]string, error) {
 	view, err := j.layer.Bundles(ctx, "")
 	if err != nil {
@@ -177,7 +145,6 @@ func (j *job) listedBundles(ctx context.Context, root *servedRoot) ([]string, er
 	return names, nil
 }
 
-// decodeView decodes a composed view's data object into a typed subset.
 func decodeView(view *query.View, into any) error {
 	if view == nil || view.Data == nil {
 		return nil
@@ -188,7 +155,6 @@ func decodeView(view *query.View, into any) error {
 	return nil
 }
 
-// candidate is one auto-selectable bundle and the keys it ranks by.
 type candidate struct {
 	mtime time.Time
 	name  string
@@ -208,8 +174,6 @@ func compareCandidates(a, b candidate) int {
 	return cmp.Compare(a.name, b.name)
 }
 
-// candidateFor resolves one listed bundle through the layer's confinement
-// and keeps it only when it carries a findings store.
 func (j *job) candidateFor(root *servedRoot, name string) (candidate, bool) {
 	_, dir, err := j.layer.ResolveBundle(root.ID, name)
 	if err != nil {
@@ -222,9 +186,6 @@ func (j *job) candidateFor(root *servedRoot, name string) (candidate, bool) {
 	return candidate{name: name, mtime: info.ModTime(), local: strings.HasPrefix(name, localPrefix)}, true
 }
 
-// chosenBundle keeps the prior selection on a plain save and reselects
-// otherwise. ok is false when nothing can be chosen: the request was
-// canceled, or the listing failed with no prior selection to keep.
 func (j *job) chosenBundle(ctx context.Context, root *servedRoot, prior *bundleState, reselect bool) (string, bool) {
 	if prior != nil && !reselect {
 		return prior.bundle, true
@@ -244,9 +205,6 @@ func (j *job) chosenBundle(ctx context.Context, root *servedRoot, prior *bundleS
 	return name, true
 }
 
-// build composes one bundle into a state, reusing prior when the bundle and
-// its artifact digest are unchanged. ok is false when the bundle could not
-// be read and the caller must keep prior.
 func (j *job) build(ctx context.Context, root *servedRoot, name string, prior *bundleState) (*bundleState, bool) {
 	if name == "" {
 		return j.noBundle(root, prior), true
@@ -265,10 +223,6 @@ func (j *job) build(ctx context.Context, root *servedRoot, name string, prior *b
 	return j.joinDetail(ctx, root, name, digest, detail)
 }
 
-// absent is the state of a root where the chosen bundle does not exist. It
-// is said once per root, on the transition: "gone" when the root published
-// it before, "not under" when it never had it (a --bundle pinned to another
-// root), and silence while it stays absent.
 func (j *job) absent(root *servedRoot, name string, prior *bundleState) *bundleState {
 	if prior != nil && prior.bundle == name && prior.absent {
 		return prior
@@ -281,8 +235,6 @@ func (j *job) absent(root *servedRoot, name string, prior *bundleState) *bundleS
 	return &bundleState{bundle: name, absent: true}
 }
 
-// keepGood logs why a bundle read failed and that the last good diagnostics
-// stay; a canceled request logs nothing. It always reports false.
 func (j *job) keepGood(ctx context.Context, root *servedRoot, name string, err error) bool {
 	if ctx.Err() == nil {
 		j.s.logf(msgWarning, "verdict: bundle %s under %s could not be read, keeping the last good diagnostics: %v",
@@ -291,8 +243,6 @@ func (j *job) keepGood(ctx context.Context, root *servedRoot, name string, err e
 	return false
 }
 
-// noBundle is the empty state of a root with no bundle. The remedy is
-// logged once, when the root first comes up empty.
 func (j *job) noBundle(root *servedRoot, prior *bundleState) *bundleState {
 	if prior == nil || prior.bundle != "" {
 		j.s.logf(msgInfo, "verdict: no review bundle under %s — run verdict fetch-local <owner/repo> "+
@@ -301,8 +251,6 @@ func (j *job) noBundle(root *servedRoot, prior *bundleState) *bundleState {
 	return &bundleState{}
 }
 
-// joinDetail decodes a composed detail's report items and joins them
-// against the bundle's diff. ok is false when either could not be read.
 func (j *job) joinDetail(ctx context.Context, root *servedRoot, name, digest string, detail *query.View) (*bundleState, bool) {
 	var wire struct {
 		Report struct {
@@ -328,9 +276,6 @@ func (j *job) joinDetail(ctx context.Context, root *servedRoot, name, digest str
 	return state, true
 }
 
-// joinState joins the report items against the diff and indexes them by
-// path key, keeping at most limit findings in rank order. dropped counts
-// records whose path could not be confined.
 func joinState(root *servedRoot, name, digest string, items []record, files map[string]diffFile, limit int) (*bundleState, int) {
 	state := &bundleState{bundle: name, digest: digest, byPath: map[string][]int{}, paths: map[string]string{}}
 	items, state.truncated = capByRank(items, limit)
@@ -347,7 +292,6 @@ func joinState(root *servedRoot, name, digest string, items []record, files map[
 	return state, dropped
 }
 
-// capByRank keeps the limit highest-ranked items; cut reports a cut.
 func capByRank(items []record, limit int) (kept []record, cut bool) {
 	if len(items) <= limit {
 		return items, false
@@ -356,7 +300,6 @@ func capByRank(items []record, limit int) (kept []record, cut bool) {
 	return items[:limit], true
 }
 
-// unconfined is 1 for a record whose path names something outside the root.
 func unconfined(r *record) int {
 	if r.Path != "" && confineRel(r.Path) != nil {
 		return 1
@@ -364,7 +307,6 @@ func unconfined(r *record) int {
 	return 0
 }
 
-// add indexes one joined finding under its path key.
 func (b *bundleState) add(root *servedRoot, f *finding) {
 	key := root.pathKey(f.path)
 	b.byPath[key] = append(b.byPath[key], len(b.items))
@@ -372,7 +314,6 @@ func (b *bundleState) add(root *servedRoot, f *finding) {
 	b.items = append(b.items, *f)
 }
 
-// rankOf orders report items: their rank, with an unranked item last.
 func rankOf(r *record) int {
 	if r.Rank <= 0 {
 		return math.MaxInt
@@ -380,10 +321,6 @@ func rankOf(r *record) int {
 	return r.Rank
 }
 
-// diffFiles reads the bundle's parsed diff, indexing each file's NEW side
-// once. A bundle without a full.diff still publishes (every finding falls
-// back to its stored line); a diff read that fails is an error the caller
-// answers by keeping its last good state.
 func (j *job) diffFiles(ctx context.Context, root *servedRoot, name string) (map[string]diffFile, error) {
 	view, err := j.layer.Diff(ctx, root.ID, name)
 	if err != nil {
@@ -404,8 +341,6 @@ func (j *job) diffFiles(ctx context.Context, root *servedRoot, name string) (map
 	return out, nil
 }
 
-// sourcesDigest hashes the artifacts a view was composed from: it moves
-// exactly when record, fetch-local, or triage rewrites a bundle file.
 func sourcesDigest(sources []query.Source) string {
 	rows := make([]string, 0, len(sources))
 	for _, src := range sources {

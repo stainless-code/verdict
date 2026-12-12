@@ -7,9 +7,6 @@ import (
 	"github.com/stainless-code/verdict/internal/argvshape"
 )
 
-// TestRecordRedactsSecrets pins the provenance rule: the directive becomes a
-// placeholder, a secret-shaped flag's operand is replaced (both spellings), and
-// a bare argument that equals a secret-named environment value is replaced too.
 func TestRecordRedactsSecrets(t *testing.T) {
 	t.Parallel()
 	const prompt = "review the bundle"
@@ -28,10 +25,6 @@ func TestRecordRedactsSecrets(t *testing.T) {
 	}
 }
 
-// TestRecordStackedSecretFlags proves a secret-shaped flag with no operand does
-// not swallow the next flag's operand: `--token --api-key VALUE` has an empty
-// operand for --token, so the value belongs to --api-key and is redacted there
-// rather than surviving verbatim.
 func TestRecordStackedSecretFlags(t *testing.T) {
 	t.Parallel()
 	argv := []string{"claude", "-p", "--token", "--api-key", "plain-value"}
@@ -42,8 +35,6 @@ func TestRecordStackedSecretFlags(t *testing.T) {
 	}
 }
 
-// TestRecordKeepsOrdinaryFlags proves the redactor does not swallow ordinary
-// flags or empty arguments when no prompt body is supplied.
 func TestRecordKeepsOrdinaryFlags(t *testing.T) {
 	t.Parallel()
 	const prompt = "review the bundle"
@@ -61,10 +52,6 @@ func TestRecordKeepsOrdinaryFlags(t *testing.T) {
 	}
 }
 
-// TestRecordReturnsTheSecretsItHid pins the shared walk's second answer: the
-// values the record replaced are exactly the ones the output scrub hides,
-// including an inline `--flag=value`'s value and an argument that equals an
-// environment credential.
 func TestRecordReturnsTheSecretsItHid(t *testing.T) {
 	t.Parallel()
 	const prompt = "review the bundle"
@@ -79,9 +66,6 @@ func TestRecordReturnsTheSecretsItHid(t *testing.T) {
 	}
 }
 
-// TestRecordNeverCollectsTheDirective proves the directive is not a credential:
-// a secret-shaped flag immediately before it must not put hundreds of bytes of
-// tool-generated prose on the scrub list, which would erase the recorded tail.
 func TestRecordNeverCollectsTheDirective(t *testing.T) {
 	t.Parallel()
 	const prompt = "review the bundle and write exactly one review file"
@@ -94,9 +78,6 @@ func TestRecordNeverCollectsTheDirective(t *testing.T) {
 	}
 }
 
-// TestRecordRedactsPositionalSecretAssignment proves a bare `NAME=value`
-// positional with a secret-shaped name keeps its name and drops its value,
-// while an ordinary assignment stays readable.
 func TestRecordRedactsPositionalSecretAssignment(t *testing.T) {
 	t.Parallel()
 	argv := []string{"run", "acme/app", "API_TOKEN=s3cr3t-token-value", "FOO=bar"}
@@ -110,9 +91,6 @@ func TestRecordRedactsPositionalSecretAssignment(t *testing.T) {
 	}
 }
 
-// TestRecordRedactsAssignmentInsideCommandString proves a credential set inside
-// a `--command` operand is masked there too, including a quoted value with
-// spaces, and that the command's own words survive.
 func TestRecordRedactsAssignmentInsideCommandString(t *testing.T) {
 	t.Parallel()
 	argv := []string{

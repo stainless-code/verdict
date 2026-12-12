@@ -40,8 +40,6 @@ type resourceReadResult struct {
 	} `json:"contents"`
 }
 
-// TestResourcesListInventory pins one descriptor per served payload and ref
-// path.
 func TestResourcesListInventory(t *testing.T) {
 	t.Parallel()
 	cfg := testConfig()
@@ -69,9 +67,6 @@ func TestResourcesListInventory(t *testing.T) {
 	checkLiteralMIMEs(t, result.Resources)
 }
 
-// checkQueryDescriptors pins the trailing dashboard reads resources/list
-// serves beside the skill payloads, in served order. The table is literal so
-// a dropped or added static resource fails the test instead of following it.
 func checkQueryDescriptors(t *testing.T, got []resourceDescriptorFrame) {
 	t.Helper()
 	want := []resourceDescriptorFrame{
@@ -126,8 +121,6 @@ func resourceNamed(resources []resourceDescriptorFrame, path string) (resourceDe
 	return resourceDescriptorFrame{}, false
 }
 
-// TestResourcesListIncludesHandoffRefs proves an MCP client can discover
-// every pull path the lean handoff names, with the same MIME rule as payloads.
 func TestResourcesListIncludesHandoffRefs(t *testing.T) {
 	t.Parallel()
 	cfg := testConfig()
@@ -155,8 +148,6 @@ func TestResourcesListIncludesHandoffRefs(t *testing.T) {
 	checkQueryDescriptors(t, result.Resources[len(want):])
 }
 
-// TestResourcesReadServesHandoffRefBytes pins the same source and slicing as
-// WriteBundleRefs: the checklist slice stays a slice, not the whole prompt.
 func TestResourcesReadServesHandoffRefBytes(t *testing.T) {
 	t.Parallel()
 	refs := handoffRefPaths()
@@ -192,8 +183,6 @@ func matchingRef(t *testing.T, name string) skillfs.HandoffRef {
 	return skillfs.HandoffRef{}
 }
 
-// TestResourcesReadMatchesSkillShow proves every served path reads back the
-// same bytes and mime type the skill service gives `verdict skill show`.
 func TestResourcesReadMatchesSkillShow(t *testing.T) {
 	t.Parallel()
 	paths, err := skillfs.Paths()
@@ -243,8 +232,6 @@ func checkResourceRead(t *testing.T, path string, got frame) {
 	}
 }
 
-// TestResourcesReadRefusesBadURIs pins -32002 for unknown, foreign, traversal,
-// absolute, and empty paths. The URI appears in every message.
 func TestResourcesReadRefusesBadURIs(t *testing.T) {
 	t.Parallel()
 	uris := []string{

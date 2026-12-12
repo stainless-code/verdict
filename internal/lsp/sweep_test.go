@@ -7,8 +7,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testkit/mdoracle"
 )
 
-// TestStoredTextStaysInertInHover puts live Markdown into every stored string a
-// hover reads.
 func TestStoredTextStaysInertInHover(t *testing.T) {
 	t.Parallel()
 	for _, value := range mdoracle.Poisons() {

@@ -104,9 +104,6 @@ func gateMissingFile(eff *Effective, path string) (*PrefsResult, error) {
 	return &PrefsResult{Effective: *eff, Path: path}, nil
 }
 
-// checkSettingsShape refuses a document that names a credential key or that
-// carries a key outside the recognized top-level set or schema version. It is
-// split out of resolveSettingsFile so each refusal stays one readable step.
 func checkSettingsShape(path string, obj map[string]any, doc any) error {
 	if n := countCredKeys(doc); n > 0 {
 		return &RefusalError{Code: "bad-settings-credentials", Message: core.Msgf(msgCredKey, path)}
@@ -263,11 +260,6 @@ func applyColorMode(r *Runner, path string, m any, eff *Effective) error {
 	}
 }
 
-// validatePersonalSections validates the review/spend/privacy sections
-// of the settings file through the typed personal parser, so the
-// loader and the fetch-time personal read share one contract. A
-// section violation refuses with its typed configuration code, naming the
-// settings file like every other loader refusal.
 func validatePersonalSections(path string, obj map[string]any) error {
 	if ref := config.ValidatePersonalSections(obj); ref != nil {
 		return &RefusalError{Code: ref.Code, Message: core.Msgf("settings file %s: %s", path, core.Trusted(ref.Message))}
@@ -323,8 +315,6 @@ func (w *credWalker) walkChild(key string, child any, root bool) {
 	w.walkAt(child, false)
 }
 
-// walkNamed walks a map whose keys the operator chose, counting only the keys
-// inside each entry. It reports false for any other value.
 func (w *credWalker) walkNamed(v any) bool {
 	defs, ok := v.(map[string]any)
 	for _, def := range defs {
@@ -333,8 +323,6 @@ func (w *credWalker) walkNamed(v any) bool {
 	return ok
 }
 
-// walkExtensions walks the allowlist, whose extension and tool names are the
-// operator's own. It reports false for any other value.
 func (w *credWalker) walkExtensions(v any) bool {
 	defs, ok := v.(map[string]any)
 	for _, def := range defs {
@@ -343,8 +331,6 @@ func (w *credWalker) walkExtensions(v any) bool {
 	return ok
 }
 
-// walkPin walks one pinned program: an extension, or one of its tools. `path`
-// is a field of the format, although its name holds "pat".
 func (w *credWalker) walkPin(v any) {
 	def, ok := v.(map[string]any)
 	if !ok {

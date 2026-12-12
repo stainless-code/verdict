@@ -11,10 +11,6 @@ import (
 	reportcore "github.com/stainless-code/verdict/internal/core/report"
 )
 
-// TestRuntimeReportCompareValidates proves the --compare payload validates
-// against the generated reportData definition and round-trips through the
-// modeled shape, so the published schema and the runtime writer cannot drift.
-//
 //nolint:cyclop // one assertion block per compare dimension
 func TestRuntimeReportCompareValidates(t *testing.T) {
 	doc := loadSchemaDocument(t, "envelope.schema.json")
@@ -52,8 +48,6 @@ func TestRuntimeReportCompareValidates(t *testing.T) {
 	validateWire(t, doc, "$", doc, decodeWire(t, env))
 }
 
-// runCompareFixture builds a provider PR target and a local baseline, then
-// runs report with --compare.
 func runCompareFixture(t *testing.T) *reportcore.Response {
 	t.Helper()
 	dir := t.TempDir()

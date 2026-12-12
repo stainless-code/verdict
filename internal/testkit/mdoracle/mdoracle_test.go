@@ -8,8 +8,6 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 )
 
-// TestLiveReadsMarkdown pins the oracle on literals: a sweep proves nothing if
-// the oracle cannot see what it looks for.
 func TestLiveReadsMarkdown(t *testing.T) {
 	t.Parallel()
 	for in, wantLive := range map[string]bool{
@@ -79,8 +77,6 @@ func TestFillReachesEveryString(t *testing.T) {
 	}
 }
 
-// TestRecordHoldsEveryStoredField keeps a field added to the stored finding
-// from being swept by nothing.
 func TestRecordHoldsEveryStoredField(t *testing.T) {
 	t.Parallel()
 	record := Record(t, "x")

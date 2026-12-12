@@ -7,7 +7,6 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// fieldScope is the ledger field naming a row's receipt scope.
 const fieldScope = "scope"
 
 // ScopeInvocation marks the ledger row one `run` invocation writes when it
@@ -52,8 +51,6 @@ func MeasuredRows(ledger []any) []MeasuredRow {
 		if !ok || !settledMeasured(obj) {
 			continue
 		}
-		// The amount is checked before the dedupe key is spent, so an
-		// unreadable row cannot hide a later readable copy of itself.
 		projected, _ := obj.Get("projected_usd")
 		usd, ok := ratOfJSONNumber(projected)
 		if !ok || isDuplicate(obj, seen) {
@@ -91,8 +88,6 @@ func DisplayUSD(lit string) string {
 	return roundUSD(rat, false)
 }
 
-// roundUSD renders an exact amount at four decimals, half away from zero, or
-// up to the next ten-thousandth when up is set.
 func roundUSD(rat *big.Rat, up bool) string {
 	scaled := new(big.Rat).Mul(rat, big.NewRat(decimalPrecision, 1))
 	num, den := scaled.Num(), scaled.Denom()
@@ -137,7 +132,6 @@ func InvocationRuns(bundleDir string) []InvocationRun {
 	return out
 }
 
-// runAccumulator folds invocation rows into one run per execution.
 type runAccumulator struct {
 	seen    map[string]bool
 	index   map[string]int
@@ -146,9 +140,6 @@ type runAccumulator struct {
 	priced  []bool
 }
 
-// add folds one invocation row. Only a readable settled copy spends the
-// invocation's dedupe key, so an unreadable or unsettled copy cannot hide a
-// later settled one; an invocation no copy settled is resolved at the end.
 func (a *runAccumulator) add(obj *jq.Obj) {
 	if stringFieldOf(obj, fieldScope) != ScopeInvocation {
 		return
@@ -168,8 +159,6 @@ func (a *runAccumulator) add(obj *jq.Obj) {
 	}
 }
 
-// pend records an unsettled copy; one with no dedupe key is its own
-// invocation and leaves its run incomplete at once.
 func (a *runAccumulator) pend(obj *jq.Obj, i int) {
 	key := budgetDedupeKey(obj)
 	if key == "" {
@@ -179,8 +168,6 @@ func (a *runAccumulator) pend(obj *jq.Obj, i int) {
 	a.pending[key] = i
 }
 
-// settlePending marks incomplete every run holding an invocation no readable
-// settled copy priced.
 func (a *runAccumulator) settlePending() {
 	for key, i := range a.pending {
 		if !a.seen[key] {
@@ -189,7 +176,6 @@ func (a *runAccumulator) settlePending() {
 	}
 }
 
-// slot is the run index of exec, opening a run on its first invocation.
 func (a *runAccumulator) slot(exec string) int {
 	if i, ok := a.index[exec]; ok {
 		return i
@@ -200,8 +186,6 @@ func (a *runAccumulator) slot(exec string) int {
 	return len(a.runs) - 1
 }
 
-// settledAmount reads one invocation row's settled amount: measured,
-// token-priced, or a launch that never started (zero).
 func settledAmount(obj *jq.Obj) (*big.Rat, bool) {
 	if !settledMeasured(obj) && stringFieldOf(obj, "priced_by") != PricedNotStarted {
 		return nil, false
@@ -224,10 +208,6 @@ func InvocationOwner(bundleDir string) func(exec string, at any) bool {
 	return o.owns
 }
 
-// measuredExecutions names every execution with a measured invocation row,
-// whatever the row's timestamp: a measured run is counted from its receipts
-// even when its time cannot be read, so its self-report is never a second run.
-// untimed reports a measured row whose time does not read.
 func measuredExecutions(ledger []any) (measured map[string]bool, untimed bool) {
 	measured = map[string]bool{}
 	for _, row := range ledger {
@@ -244,7 +224,6 @@ func measuredExecutions(ledger []any) (measured map[string]bool, untimed bool) {
 	return measured, untimed
 }
 
-// ownership answers InvocationOwner for one bundle's invocation rows.
 type ownership struct {
 	measured map[string]bool
 	owners   []ledgerOwner
@@ -261,16 +240,11 @@ func (o ownership) owns(exec string, at any) bool {
 	}
 	latest := latestOwnerAt(o.owners, when)
 	if latest == nil {
-		// No timed row precedes the record; a measured row with no readable
-		// time cannot be ordered against it, so it owns the record rather
-		// than leave its run counted twice.
 		return o.untimed
 	}
 	return o.measured[latest.exec]
 }
 
-// invocationOwners is the bundle's timed invocation rows, the candidates the
-// latest-row match orders.
 func invocationOwners(ledger []any) []ledgerOwner {
 	var owners []ledgerOwner
 	for _, row := range ledger {
@@ -285,7 +259,6 @@ func invocationOwners(ledger []any) []ledgerOwner {
 	return owners
 }
 
-// latestOwnerAt is the latest invocation row written at or before when.
 func latestOwnerAt(owners []ledgerOwner, when time.Time) *ledgerOwner {
 	var latest *ledgerOwner
 	for i := range owners {

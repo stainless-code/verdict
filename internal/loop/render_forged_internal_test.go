@@ -9,10 +9,6 @@ import (
 	"github.com/stainless-code/verdict/internal/forgedline"
 )
 
-// TestRefusalRenderCannotForgeLines pins the human render of a stopped
-// loop's refusal: the message reads on its `loop:` line, so a refusal read
-// back from disk carrying a stranger's newline cannot add a line that
-// stands as verdict's own `error:` line.
 func TestRefusalRenderCannotForgeLines(t *testing.T) {
 	t.Parallel()
 	var out bytes.Buffer
@@ -31,8 +27,6 @@ func TestRefusalRenderCannotForgeLines(t *testing.T) {
 	}
 }
 
-// A round names its bundle, which a loop read back from disk carries as
-// written.
 func TestRoundRenderCannotForgeLines(t *testing.T) {
 	t.Parallel()
 	var out bytes.Buffer
@@ -40,8 +34,6 @@ func TestRoundRenderCannotForgeLines(t *testing.T) {
 	forgedline.AssertNoForgedLine(t, out.String(), "loop: round 1  "+forgedline.Named)
 }
 
-// TestRefusalRenderNamesTheCodeOnce pins the stop line for a refusal whose
-// message already leads with its code, as record's coverage-incomplete does.
 func TestRefusalRenderNamesTheCodeOnce(t *testing.T) {
 	t.Parallel()
 	var out bytes.Buffer

@@ -5,10 +5,6 @@ import (
 	"testing"
 )
 
-// TestSafeBreaksEveryAngleRun proves no run of three or more "<" survives,
-// whatever its length: a forged opener, a forged closer, and runs of 3, 4, 5,
-// 6, 8, and 100 come back without a fence marker, and every byte the run
-// carried is still there.
 func TestSafeBreaksEveryAngleRun(t *testing.T) {
 	t.Parallel()
 	for _, in := range []string{
@@ -22,7 +18,6 @@ func TestSafeBreaksEveryAngleRun(t *testing.T) {
 	}
 }
 
-// assertNoMarker requires Safe to leave no fence marker in one forged opener.
 func assertNoMarker(t *testing.T, in string) {
 	t.Helper()
 	if got := Safe(in); strings.Contains(got, "<<<") {
@@ -30,8 +25,6 @@ func assertNoMarker(t *testing.T, in string) {
 	}
 }
 
-// assertBrokenRun requires a run of n "<" to lose its marker and keep its
-// payload, so the break is invisible to a reader and lossless to the name.
 func assertBrokenRun(t *testing.T, n int) {
 	t.Helper()
 	in := "before " + strings.Repeat("<", n) + " after"
@@ -44,8 +37,6 @@ func assertBrokenRun(t *testing.T, n int) {
 	}
 }
 
-// TestSafeLeavesShortRuns proves two "<" in a row are ordinary text: only a
-// run long enough to open a fence is rewritten.
 func TestSafeLeavesShortRuns(t *testing.T) {
 	t.Parallel()
 	for _, in := range []string{"", "plain", "a << b", "<<", "x < y > z", "a <b> c"} {
@@ -55,9 +46,6 @@ func TestSafeLeavesShortRuns(t *testing.T) {
 	}
 }
 
-// TestBreakRunsBreaksAnotherMarker proves the breaker is the same rule for any
-// marker byte: a markdown code fence is broken at every run length, and text
-// with no such run is returned byte-identical.
 func TestBreakRunsBreaksAnotherMarker(t *testing.T) {
 	t.Parallel()
 	for _, n := range []int{3, 4, 5, 6, 8, 100} {

@@ -4,7 +4,6 @@ import (
 	"testing"
 )
 
-// press feeds a key sequence to a state and returns the last action.
 func press(st *frameState, keys ...keyEvent) action {
 	var last action
 	for _, k := range keys {
@@ -15,8 +14,6 @@ func press(st *frameState, keys ...keyEvent) action {
 
 func runeKey(r rune) keyEvent { return keyEvent{k: keyRune, r: r} }
 
-// TestEnterOpensTheSelectedBundle moves the Queue cursor to the third row
-// and presses Enter: Detail opens on that bundle and asks for a compose.
 func TestEnterOpensTheSelectedBundle(t *testing.T) {
 	t.Parallel()
 	st := tabState(t, tabQueue, nil)
@@ -30,8 +27,6 @@ func TestEnterOpensTheSelectedBundle(t *testing.T) {
 	}
 }
 
-// TestEscClosesOverlaysBeforeQuitting proves Esc closes help, then the
-// search, then steps back to the Queue, and only quits from the Queue.
 func TestEscClosesOverlaysBeforeQuitting(t *testing.T) {
 	t.Parallel()
 	st := tabState(t, tabDetail, nil)
@@ -43,12 +38,12 @@ func TestEscClosesOverlaysBeforeQuitting(t *testing.T) {
 		help, searching bool
 	}{
 		{runeKey('?'), actNone, tabDetail, true, false},
-		{esc, actNone, tabDetail, false, false}, // closes help
+		{esc, actNone, tabDetail, false, false},
 		{runeKey('/'), actNone, tabDetail, false, true},
 		{runeKey('x'), actNone, tabDetail, false, true},
-		{esc, actNone, tabDetail, false, false},  // cancels the search
-		{esc, actReload, tabQueue, false, false}, // back to the Queue
-		{esc, actQuit, tabQueue, false, false},   // quits from the Queue
+		{esc, actNone, tabDetail, false, false},
+		{esc, actReload, tabQueue, false, false},
+		{esc, actQuit, tabQueue, false, false},
 	}
 	for i, s := range steps {
 		got := st.handle(s.key)
@@ -59,8 +54,6 @@ func TestEscClosesOverlaysBeforeQuitting(t *testing.T) {
 	}
 }
 
-// TestSearchFiltersTheList types `/auth` on the Detail tab: only the
-// matching finding stays, and Enter keeps the filter while closing the input.
 func TestSearchFiltersTheList(t *testing.T) {
 	t.Parallel()
 	st := tabState(t, tabDetail, nil)
@@ -71,8 +64,6 @@ func TestSearchFiltersTheList(t *testing.T) {
 	}
 }
 
-// TestPickerChoosesTheBaseline opens the Compare picker, moves down, and
-// picks: the baseline is the second other bundle under the same root.
 func TestPickerChoosesTheBaseline(t *testing.T) {
 	t.Parallel()
 	st := tabState(t, tabCompare, nil)
@@ -84,8 +75,6 @@ func TestPickerChoosesTheBaseline(t *testing.T) {
 	}
 }
 
-// TestSplitNeedsWidth proves `u` refuses below 100 columns with a note, and
-// toggles at 100.
 func TestSplitNeedsWidth(t *testing.T) {
 	t.Parallel()
 	st := tabState(t, tabDiff, nil)
@@ -100,7 +89,6 @@ func TestSplitNeedsWidth(t *testing.T) {
 	}
 }
 
-// TestTabCyclesTheGrouping proves Tab walks Cost's groupings and Diff's files.
 func TestTabCyclesTheGrouping(t *testing.T) {
 	t.Parallel()
 	st := tabState(t, tabCost, nil)
@@ -114,8 +102,6 @@ func TestTabCyclesTheGrouping(t *testing.T) {
 	}
 }
 
-// TestFilterRepoRecomputesTotals narrows the complete fixture to one repo:
-// the totals are that repo's alone.
 func TestFilterRepoRecomputesTotals(t *testing.T) {
 	t.Parallel()
 	s := filterRepo(mustLoad(completeFixture()), "acme/api")

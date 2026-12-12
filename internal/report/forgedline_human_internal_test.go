@@ -9,9 +9,6 @@ import (
 	"github.com/stainless-code/verdict/internal/forgedline"
 )
 
-// report's human lines quote finding locators, rules, and bodies; each
-// prints as the one line it is, as every verb's lines do through
-// Runner.HumanLines.
 func TestHumanLinesCannotForgeLines(t *testing.T) {
 	t.Parallel()
 	var out, diag bytes.Buffer

@@ -24,8 +24,6 @@ func exported(t *testing.T, dir, rel string) string {
 	return string(raw)
 }
 
-// awkwardCommit commits what a view must treat with care and returns the
-// commit and the file the smudge filter would leave.
 func awkwardCommit(t *testing.T, root string) (commit, marker string) {
 	t.Helper()
 	write(t, root, "dir/crlf.txt", "a\r\nb\n")
@@ -46,9 +44,6 @@ func awkwardCommit(t *testing.T, root string) (commit, marker string) {
 	return git(t, root, "rev-parse", "HEAD"), marker
 }
 
-// TestExportWritesTheRevisionNotTheCheckout pins that a view holds the blobs
-// of what was asked for: a later edit, an untracked file, a link, a state file
-// and a path the caller rejects all stay out, and no filter runs.
 func TestExportWritesTheRevisionNotTheCheckout(t *testing.T) {
 	root, g := repo(t)
 	commit, marker := awkwardCommit(t, root)
@@ -106,8 +101,6 @@ func TestExportLimits(t *testing.T) {
 	}
 }
 
-// TestExportRefusesAMissingObject pins that a repository without the blob
-// fails the export instead of writing a partial or empty file.
 func TestExportRefusesAMissingObject(t *testing.T) {
 	root, g := repo(t)
 	id := git(t, root, "rev-parse", "HEAD:app.go")
@@ -120,8 +113,6 @@ func TestExportRefusesAMissingObject(t *testing.T) {
 	}
 }
 
-// TestExportedTreeIgnoresReplaceRefs pins that the tree named for a view is the
-// one the view is read from: a replace ref points neither elsewhere.
 func TestExportedTreeIgnoresReplaceRefs(t *testing.T) {
 	root, g := repo(t)
 	commit := git(t, root, "rev-parse", "HEAD")

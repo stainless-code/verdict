@@ -10,20 +10,12 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 )
 
-// Lead bytes of the multi-byte runes [folds] names.
 const (
 	c1Lead          = 0xc2
 	arabicLead      = 0xd8
 	punctuationLead = 0xe2
 )
 
-// folds is the one rule for what a terminal must never receive from a
-// stranger: every control rune (C0, DEL, C1), the line and paragraph
-// separators (core.IsLineBreak), and the bidirectional formatting controls
-// (Trojan Source: U+202E reorders the text after it on a bidi-capable
-// terminal, so a diff line reads as another). Inert and Flatten both ask it,
-// so the two cannot drift. Other format characters stay: a zero-width joiner
-// holds an emoji sequence together.
 func folds(r rune) bool {
 	return core.IsLineBreak(r) || core.IsBidiControl(r)
 }
@@ -46,15 +38,10 @@ func Inert(s string) string {
 // check line quoting a spec item, a split candidate naming a diff path, or a
 // line a future caller adds.
 type InertWriter struct {
-	w io.Writer
-	// passThrough, when set and true, sends a write unfolded: the stream
-	// carries a machine document (a JSON envelope) instead of text a person
-	// reads, and JSON already escapes every control rune it holds.
+	w           io.Writer
 	passThrough func() bool
-	// tail holds the head of a multi-byte rune a write cut short, so the
-	// fold sees the whole rune once the next write finishes it.
-	tail []byte
-	mu   sync.Mutex
+	tail        []byte
+	mu          sync.Mutex
 }
 
 // NewInertWriter wraps w. Wrapping an InertWriter returns it unchanged.
@@ -99,7 +86,6 @@ func (iw *InertWriter) Write(p []byte) (int, error) {
 	return iw.send(out, len(p))
 }
 
-// send writes out and reports n, the caller's byte count, on success.
 func (iw *InertWriter) send(out []byte, n int) (int, error) {
 	if len(out) == 0 {
 		return n, nil
@@ -124,10 +110,6 @@ func (iw *InertWriter) Flush() error {
 	return err //nolint:wrapcheck // a pass-through writer reports the destination's error as is
 }
 
-// incompleteTail is the index where a trailing partial rune starts, or
-// len(p) when p ends on a whole rune. Only a prefix of a rune the fold can
-// name is held: the C1 lead (0xC2), the Arabic letter mark (0xD8), and the
-// general-punctuation lead (0xE2) that U+2028 and the bidi controls share.
 func incompleteTail(p []byte) int {
 	i := lastRuneStart(p)
 	if i < len(p) && heldLead(p[i]) && !utf8.FullRune(p[i:]) {
@@ -136,8 +118,6 @@ func incompleteTail(p []byte) int {
 	return len(p)
 }
 
-// lastRuneStart is the index of the last rune-start byte within the final
-// [utf8.UTFMax]-1 bytes of p, or len(p) when there is none.
 func lastRuneStart(p []byte) int {
 	for back := 1; back < utf8.UTFMax && back <= len(p); back++ {
 		if i := len(p) - back; utf8.RuneStart(p[i]) {
@@ -147,7 +127,6 @@ func lastRuneStart(p []byte) int {
 	return len(p)
 }
 
-// heldLead reports whether b starts a multi-byte rune the fold can name.
 func heldLead(b byte) bool {
 	return b == c1Lead || b == arabicLead || b == punctuationLead
 }
@@ -162,8 +141,6 @@ func Raw(w io.Writer) io.Writer {
 	return w
 }
 
-// fold replaces every rune [folds] names with a space; it copies only when
-// something changes.
 func fold(p []byte) ([]byte, bool) {
 	i := firstControl(p)
 	if i < 0 {
@@ -182,7 +159,6 @@ func fold(p []byte) ([]byte, bool) {
 	return out, true
 }
 
-// firstControl is the index of the first control rune in p, or -1.
 func firstControl(p []byte) int {
 	for i := range p {
 		if controlWidth(p, i) > 0 {
@@ -192,8 +168,6 @@ func firstControl(p []byte) int {
 	return -1
 }
 
-// controlWidth is the byte length of the control rune starting at p[i], or 0
-// when p[i] starts printable text (or is the newline or tab a message keeps).
 func controlWidth(p []byte, i int) int {
 	if b := p[i]; b < utf8.RuneSelf {
 		return asciiControlWidth(b)
@@ -208,9 +182,6 @@ func asciiControlWidth(b byte) int {
 	return 0
 }
 
-// multiByteControlWidth recognizes a C1 control, a separator, or a bidi
-// control at the head of p. A rune cut short is not decoded; the writer holds
-// it back until the next write, so it never reaches here in pieces.
 func multiByteControlWidth(p []byte) int {
 	r, size := utf8.DecodeRune(p)
 	if r == utf8.RuneError || !folds(r) {

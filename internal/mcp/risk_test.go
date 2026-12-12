@@ -12,9 +12,6 @@ import (
 	"github.com/stainless-code/verdict/internal/core/risk"
 )
 
-// riskQueueFixture seeds the queue's three shapes: an open PR with one
-// critical finding, a local review with a clean store, and a merged PR the
-// default filter skips.
 func riskQueueFixture(t *testing.T) {
 	t.Helper()
 	t.Chdir(t.TempDir())
@@ -33,8 +30,6 @@ func riskQueueFixture(t *testing.T) {
 	writeFile(t, ".verdict/state/51/findings.json", `[]`)
 }
 
-// TestRiskToolSchema proves the published tool takes the queue's two filters
-// and no bundle: repo is required, status and limit are optional and bounded.
 func TestRiskToolSchema(t *testing.T) {
 	t.Parallel()
 	schema := inputSchema(findTool(t, "risk"))
@@ -57,7 +52,6 @@ func TestRiskToolSchema(t *testing.T) {
 	}
 }
 
-// riskToolData is the published data shape the tool returns, key for key.
 type riskToolData struct {
 	Rows       []riskToolRow `json:"rows"`
 	Bundles    int           `json:"bundles"`
@@ -71,7 +65,6 @@ type riskToolData struct {
 	} `json:"by_band"`
 }
 
-// riskToolRow is one decoded queue row.
 type riskToolRow struct {
 	Pr         *int    `json:"pr"`
 	Head       *string `json:"head"`
@@ -85,8 +78,6 @@ type riskToolRow struct {
 	} `json:"score"`
 }
 
-// TestRiskToolDataMatchesTheQueue proves the tool serves the queue's own data
-// and writes nothing: the state tree is byte-identical afterwards.
 func TestRiskToolDataMatchesTheQueue(t *testing.T) {
 	riskQueueFixture(t)
 	before := stateTree(t)
@@ -97,7 +88,6 @@ func TestRiskToolDataMatchesTheQueue(t *testing.T) {
 	}
 }
 
-// callRisk runs one risk tool call over the fixture and decodes its data.
 func callRisk(t *testing.T) *riskToolData {
 	t.Helper()
 	cfg := testConfig()
@@ -117,7 +107,6 @@ func callRisk(t *testing.T) *riskToolData {
 	return &data
 }
 
-// assertRiskTallies checks the counts and the two ranked rows.
 func assertRiskTallies(t *testing.T, data *riskToolData) {
 	t.Helper()
 	if data.Bundles != 2 || data.NeedsHuman != 2 {
@@ -136,7 +125,6 @@ func assertRiskTallies(t *testing.T, data *riskToolData) {
 	}
 }
 
-// topRowOK reads the top row's published fields against the fixture.
 func topRowOK(row *riskToolRow) bool {
 	if row.Rank != 1 || row.Reported != risk.LevelCritical || row.State != "open" {
 		return false
@@ -147,7 +135,6 @@ func topRowOK(row *riskToolRow) bool {
 	return row.Score.Value == 40 && row.NeedsHuman
 }
 
-// sortedKeys returns a property map's keys in order.
 func sortedKeys(props map[string]any) []string {
 	keys := make([]string, 0, len(props))
 	for key := range props {
@@ -157,8 +144,6 @@ func sortedKeys(props map[string]any) []string {
 	return keys
 }
 
-// stateTree renders every path and byte under the state home so a write shows
-// up as a difference.
 func stateTree(t *testing.T) string {
 	t.Helper()
 	var tree strings.Builder
@@ -184,9 +169,6 @@ func stateTree(t *testing.T) string {
 	return tree.String()
 }
 
-// TestRiskToolRefusesALimitOutsideThePublishedBound proves the served bound is
-// enforced, not only published: limit 0 parses as the queue's unset default, so
-// the protocol edge has to refuse what the schema's minimum forbids.
 func TestRiskToolRefusesALimitOutsideThePublishedBound(t *testing.T) {
 	riskQueueFixture(t)
 	cfg := testConfig()

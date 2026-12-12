@@ -6,8 +6,6 @@ import (
 	"github.com/stainless-code/verdict/internal/readcommon"
 )
 
-// TestIsDigits pins the shared digit gate: empty and non-digit bytes refuse,
-// leading zeros and long digit runs accept (magnitude is the caller's job).
 func TestIsDigits(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

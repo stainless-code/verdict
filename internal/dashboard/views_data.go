@@ -8,12 +8,10 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// target names the bundle the Detail, Diff, and Compare tabs show.
 type target struct {
 	root, bundle string
 }
 
-// detailData is the Detail tab: one bundle's verdict, gate, and findings.
 type detailData struct {
 	gatePassed *bool
 	bundle     string
@@ -21,20 +19,17 @@ type detailData struct {
 	head       string
 	dims       []gateDim
 	items      []finding
-	verdict    [4]int // open, deferred, addressed, terminal
+	verdict    [4]int
 }
 
 type gateDim struct {
 	id, status, detail string
 }
 
-// finding is one Detail row. quote is the stored quote check (verified,
-// unverified, or unchecked): the second evidence axis beside the rigor rung.
 type finding struct {
 	sev, status, rigor, quote, locator, body, sig string
 }
 
-// diffData is the Diff tab: the lanes in risk order and every file's hunks.
 type diffData struct {
 	lanes []laneRow
 	files []diffFile
@@ -57,19 +52,15 @@ type diffHunk struct {
 	lines  []diffLine
 }
 
-// diffLine is one diff row; sev is the strongest severity anchored on it.
 type diffLine struct {
 	kind, text, sev string
 	oldNo, newNo    int
 }
 
-// verdictKeys are a report verdict's four status counts, in wire order.
 var verdictKeys = [...]string{statusOpen, "deferred", "addressed", "terminal"}
 
-// compareBuckets are the four buckets a compare publishes, in display order.
 var compareBuckets = [...]string{"new", "persisting", "resolved", "not_reviewed"}
 
-// compareData is the Compare tab against one baseline bundle.
 type compareData struct {
 	baseline string
 	buckets  [len(compareBuckets)][]compareRow
@@ -81,7 +72,6 @@ type compareRow struct {
 	line                     int
 }
 
-// tableData is a Cost or Precision table, already rendered to cells.
 type tableData struct {
 	by     string
 	note   string
@@ -171,10 +161,8 @@ func decodeCompare(v *query.View) *compareData {
 	return d
 }
 
-// floatBits is the float64 precision a cost renders from.
 const floatBits = 64
 
-// costColumns are the Cost table's numeric columns, in wire order.
 var costColumns = [...]string{"runs", "model_runs", "input_tokens", "output_tokens", "total_tokens", "est_usd"}
 
 func decodeCost(v *query.View) *tableData {
@@ -192,7 +180,6 @@ func decodeCost(v *query.View) *tableData {
 	return t
 }
 
-// precisionColumns are the Precision table's outcome columns, in wire order.
 var precisionColumns = [...]string{"open", "resolved_unfixed", "unknown", "fixed"}
 
 func decodePrecision(v *query.View) *tableData {
@@ -213,8 +200,6 @@ func decodePrecision(v *query.View) *tableData {
 	return t
 }
 
-// cells renders numeric fields; a null (a quantity the layer cannot
-// measure, such as fixed) stays empty and draws as the unknown glyph, never 0.
 func cells(o *jq.Obj, keys []string) []string {
 	out := make([]string, len(keys))
 	for i, key := range keys {
@@ -240,8 +225,6 @@ func number(v any) string {
 	}
 }
 
-// copyText is what `y` puts on the clipboard and what to call it: the fix
-// prompt when the layer assembled one, else the triage command.
 func copyText(v *query.View) (text, what string) {
 	if prompt := strField(v.Data, "prompt"); prompt != "" {
 		return prompt, "fix prompt"
@@ -249,9 +232,6 @@ func copyText(v *query.View) (text, what string) {
 	return strField(v.Data, "triage"), "triage command"
 }
 
-// filterRepo narrows a snapshot to one `owner/repo`. The totals are summed
-// over the kept rows, or withheld when one of them refused, the same rule
-// the layer applies to the whole portfolio.
 func filterRepo(s *snapshot, repo string) *snapshot {
 	if repo == "" {
 		return s
@@ -260,7 +240,7 @@ func filterRepo(s *snapshot, repo string) *snapshot {
 	out.rows = slices.DeleteFunc(slices.Clone(s.rows), func(r bundleRow) bool { return r.repo != repo })
 	out.counts = sumRows(out.rows)
 	if s.truncated || refusedUnattributed(s.rows) {
-		out.counts = nil // a cut listing, or a refused bundle of unknown repo, may be this repo's
+		out.counts = nil
 	}
 	kept := map[string]bool{}
 	for _, r := range out.rows {
@@ -270,7 +250,6 @@ func filterRepo(s *snapshot, repo string) *snapshot {
 	return &out
 }
 
-// sumRows totals the rows, or nil when one of them refused.
 func sumRows(rows []bundleRow) *counts {
 	sum := &counts{}
 	for _, r := range rows {
@@ -284,8 +263,6 @@ func sumRows(rows []bundleRow) *counts {
 	return sum
 }
 
-// refusedUnattributed reports a refused bundle whose repository the layer
-// could not read: it might belong to any repo, so no per-repo sum is whole.
 func refusedUnattributed(rows []bundleRow) bool {
 	return slices.ContainsFunc(rows, func(r bundleRow) bool { return r.refused && r.repo == "" })
 }

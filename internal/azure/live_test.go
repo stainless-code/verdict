@@ -187,8 +187,6 @@ func TestDecodeEvaluationsRefusesCutOrShapelessAnswers(t *testing.T) {
 	}
 }
 
-// TestDecodeEvaluationsAcceptsAWholeHundred: a complete answer of exactly the
-// cap, with a matching count and no continuation token, is not a cut one.
 func TestDecodeEvaluationsAcceptsAWholeHundred(t *testing.T) {
 	t.Parallel()
 	rows := make([]string, EvaluationsTop)
@@ -341,8 +339,6 @@ func TestCIKeepsTheNewestStatusPerName(t *testing.T) {
 	}
 }
 
-// TestCIKeepsDifferentPairsApart: two statuses that spell one display name
-// are still two statuses, and a failure is never shadowed by the other's pass.
 func TestCIKeepsDifferentPairsApart(t *testing.T) {
 	t.Parallel()
 	checks, _ := CI(ciInput(t, "succeeded", []CommitStatus{

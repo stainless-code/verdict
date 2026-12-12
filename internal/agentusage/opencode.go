@@ -8,15 +8,11 @@ import (
 	"github.com/stainless-code/verdict/internal/spend"
 )
 
-// OpenCode's `run --format json` event names.
 const (
 	openCodeStepFinish = "step_finish"
 	openCodeTextEvent  = "text"
 )
 
-// openCodeCost sums every step_finish event's part.cost: OpenCode prices each
-// assistant step itself. A step that carries no cost leaves the run unpriced
-// rather than reading as free.
 func openCodeCost(kept [][]byte) (Measurement, bool) {
 	objs := objects(kept)
 	total := new(big.Rat)
@@ -38,8 +34,6 @@ func openCodeCost(kept [][]byte) (Measurement, bool) {
 	return Measurement{USD: spend.FormatRat(total), PricedBy: spend.PricedMeasured}, true
 }
 
-// stepCost reads one event as a step_finish: whether it is one, and its
-// part.cost when that is a valid amount.
 func stepCost(obj map[string]json.RawMessage) (*big.Rat, bool, bool) {
 	if kind, ok := str(obj, "type"); !ok || kind != openCodeStepFinish {
 		return nil, false, false
@@ -52,8 +46,6 @@ func stepCost(obj map[string]json.RawMessage) (*big.Rat, bool, bool) {
 	return cost, true, ok
 }
 
-// openCodeText joins the text events' deltas — each text event carries the
-// part's new text only — in the order the parts first appeared.
 func openCodeText(kept [][]byte) (string, bool) {
 	var order []string
 	parts := map[string]*strings.Builder{}
@@ -78,7 +70,6 @@ func openCodeText(kept [][]byte) (string, bool) {
 	return strings.Join(texts, "\n"), true
 }
 
-// textDelta reads one text event's part id and new text.
 func textDelta(obj map[string]json.RawMessage) (string, string, bool) {
 	if kind, ok := str(obj, "type"); !ok || kind != openCodeTextEvent {
 		return "", "", false

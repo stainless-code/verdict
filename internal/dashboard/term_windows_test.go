@@ -18,9 +18,6 @@ func TestInputRecordLayout(t *testing.T) {
 	}
 }
 
-// TestRestoreFailureIsNotNoVT proves a console mode that cannot be put back
-// reports a restore error, not dashboard-no-vt's "does not accept VT": the
-// session already ran, so VT support is not what failed.
 func TestRestoreFailureIsNotNoVT(t *testing.T) {
 	t.Parallel()
 	bad := &winTTY{in: syscall.InvalidHandle, out: syscall.InvalidHandle}

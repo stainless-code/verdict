@@ -9,13 +9,10 @@ import (
 	"github.com/stainless-code/verdict/internal/curlauth"
 )
 
-// env is the resolved environment every case starts from.
 func env() map[string]string {
 	return map[string]string{bitbucket.EnvToken: "test-token"}
 }
 
-// TestResolve pins the credential config and the pull-scoped base: the two
-// literals a read and a write must share, with no credential in the argv.
 func TestResolve(t *testing.T) {
 	t.Parallel()
 	auth, base, ref := bitbucket.Resolve(env(), "acme/app", "7")
@@ -30,9 +27,6 @@ func TestResolve(t *testing.T) {
 	}
 }
 
-// TestResolveRefusesTraversal proves a pull number that tries to escape the
-// pull-scoped base, and a repo that is not one workspace/slug pair, refuse
-// before any URL is built.
 func TestResolveRefusesTraversal(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -57,8 +51,6 @@ func TestResolveRefusesTraversal(t *testing.T) {
 	}
 }
 
-// assertBadTarget pins one refused pull position: the bad-target code, the
-// operator sentence, and no built base to follow.
 func assertBadTarget(t *testing.T, repo, pr, want string) {
 	t.Helper()
 	_, base, ref := bitbucket.Resolve(env(), repo, pr)
@@ -74,8 +66,6 @@ func assertBadTarget(t *testing.T, repo, pr, want string) {
 	}
 }
 
-// TestAuthTokenBeatsBasic proves the Bearer token wins when both shapes
-// are set, matching the fetch gate verbatim.
 func TestAuthTokenBeatsBasic(t *testing.T) {
 	t.Parallel()
 	e := map[string]string{
@@ -90,8 +80,6 @@ func TestAuthTokenBeatsBasic(t *testing.T) {
 	}
 }
 
-// TestAuthBasic proves the user and password pair travels as curl's
-// quoted `user` directive.
 func TestAuthBasic(t *testing.T) {
 	t.Parallel()
 	e := map[string]string{bitbucket.EnvUsername: "u", bitbucket.EnvPassword: "p"}
@@ -104,8 +92,6 @@ func TestAuthBasic(t *testing.T) {
 	}
 }
 
-// TestAuthGatesTheEnvironment proves a missing credential refuses with
-// the published code and names the variables, before any URL is built.
 func TestAuthGatesTheEnvironment(t *testing.T) {
 	t.Parallel()
 	for _, e := range []map[string]string{
@@ -116,7 +102,6 @@ func TestAuthGatesTheEnvironment(t *testing.T) {
 	}
 }
 
-// assertAuthMissing pins one refused credential gate.
 func assertAuthMissing(t *testing.T, e map[string]string) {
 	t.Helper()
 	auth, base, ref := bitbucket.APIBase(e)
@@ -135,8 +120,6 @@ func assertAuthMissing(t *testing.T, e map[string]string) {
 	}
 }
 
-// TestAuthRefusesLineBreak proves a credential carrying CR or LF refuses
-// before any curl spawn.
 func TestAuthRefusesLineBreak(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -150,7 +133,6 @@ func TestAuthRefusesLineBreak(t *testing.T) {
 	}
 }
 
-// assertBitbucketLineBreak pins one refused credential gate.
 func assertBitbucketLineBreak(t *testing.T, env map[string]string, want string) {
 	t.Helper()
 	auth, _, ref := bitbucket.APIBase(env)
@@ -165,8 +147,6 @@ func assertBitbucketLineBreak(t *testing.T, env map[string]string, want string) 
 	}
 }
 
-// TestDecodePull pins the head read: the source commit hash is the live
-// head the drift check compares.
 func TestDecodePull(t *testing.T) {
 	t.Parallel()
 	pull := bitbucket.DecodePull(`{"source":{"commit":{"hash":"abc123"}},"links":{"html":{"href":"https://bitbucket.org/a/b/pr/7"}}}`)
@@ -181,8 +161,6 @@ func TestDecodePull(t *testing.T) {
 	}
 }
 
-// TestDecodeUser pins the nickname precedence: nickname wins over the
-// other spellings the host publishes.
 func TestDecodeUser(t *testing.T) {
 	t.Parallel()
 	user, ok := bitbucket.DecodeUser(`{"nickname":"ana","username":"ana2","display_name":"Ana"}`)
@@ -198,8 +176,6 @@ func TestDecodeUser(t *testing.T) {
 	}
 }
 
-// TestDecodePage pins the page shape: values carries the rows, and a page
-// without them, or one naming an unreadable next, is not a page.
 func TestDecodePage(t *testing.T) {
 	t.Parallel()
 	rows, next, ok := bitbucket.DecodePage(`{"values":[{"id":1,"content":{"raw":"first"}}],"next":null}`)
@@ -248,15 +224,11 @@ func TestResolution(t *testing.T) {
 	}
 }
 
-// headHashCase is one abbreviated-head read: what the host answered and the
-// full hash that may come out of it.
 type headHashCase struct {
 	name, hash, answer, want string
 	fail                     bool
 }
 
-// TestHeadHash pins that an abbreviated head is resolved or unknown, and never
-// matched by prefix against anything the commit read did not answer whole.
 func TestHeadHash(t *testing.T) {
 	t.Parallel()
 	const short = "0123456789ab"
@@ -278,8 +250,6 @@ func TestHeadHash(t *testing.T) {
 	}
 }
 
-// checkHeadHash runs one case and holds every commit read to the one URL the
-// short hash may reach.
 func checkHeadHash(t *testing.T, short string, tc headHashCase) {
 	t.Helper()
 	const base = "https://api.bitbucket.org/2.0/repositories/o/r/pullrequests/7"
@@ -301,8 +271,6 @@ func checkHeadHash(t *testing.T, short string, tc headHashCase) {
 	}
 }
 
-// TestRepoBase pins that the pull segment is the last one, so a repository
-// that is itself named pullrequests keeps its own path.
 func TestRepoBase(t *testing.T) {
 	t.Parallel()
 	const root = "https://api.bitbucket.org/2.0/repositories/"
@@ -331,7 +299,6 @@ func TestThreadID(t *testing.T) {
 	}
 }
 
-// TestCommentHelpers pins the row reads the duplicate check uses.
 func TestCommentHelpers(t *testing.T) {
 	t.Parallel()
 	row := map[string]any{
@@ -349,8 +316,6 @@ func TestCommentHelpers(t *testing.T) {
 	}
 }
 
-// TestSameOrigin pins the next-URL gate: same-origin follows, foreign
-// refuses.
 func TestSameOrigin(t *testing.T) {
 	t.Parallel()
 	base := "https://api.bitbucket.org/2.0/repositories/acme/app/pullrequests/7"
@@ -366,8 +331,6 @@ func TestSameOrigin(t *testing.T) {
 	}
 }
 
-// TestCredentialNeverOnArgv proves the token stays in the curl config
-// stdin, not in the spawned argv.
 func TestCredentialNeverOnArgv(t *testing.T) {
 	t.Parallel()
 	auth, _, ref := bitbucket.APIBase(env())

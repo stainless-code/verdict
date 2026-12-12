@@ -12,15 +12,11 @@ import (
 	postcore "github.com/stainless-code/verdict/internal/core/post"
 )
 
-// postCommander replays the post happy path: the live-SHA read and the
-// reviews POST (plus the empty thread recheck when the APPROVE path needs
-// it). Unscripted argv fails the test.
 type postCommander struct {
 	out map[string]string
 	t   *testing.T
 }
 
-// Run replays the scripted stdout for argv.
 func (c postCommander) Run(_ context.Context, cmd *core.Command) (core.Result, error) {
 	c.t.Helper()
 	key := strings.Join(cmd.Argv, "\x00")
@@ -32,19 +28,14 @@ func (c postCommander) Run(_ context.Context, cmd *core.Command) (core.Result, e
 	return core.Result{Stdout: out}, nil
 }
 
-// errUnexpectedPostArgv seals an unscripted post spawn in conformance tests.
 var errUnexpectedPostArgv = postArgvError("unexpected argv")
 
-// postArgvError is a plain error value for unscripted spawns.
 type postArgvError string
 
-// Error implements error.
 func (e postArgvError) Error() string { return string(e) }
 
-// postTestTime is the deterministic clock for post conformance.
 var postTestTime = time.Date(2026, 11, 2, 12, 0, 0, 0, time.UTC)
 
-// runPostDryRun builds a minimal GitHub bundle and runs the post dry-run.
 func runPostDryRun(t *testing.T) *postcore.Response {
 	t.Helper()
 	dir := t.TempDir()
@@ -81,8 +72,6 @@ func runPostDryRun(t *testing.T) *postcore.Response {
 	return resp
 }
 
-// runPostSubmit builds the same bundle and runs the real post through the
-// stubbed reviews POST.
 func runPostSubmit(t *testing.T) *postcore.Response {
 	t.Helper()
 	dir := t.TempDir()
@@ -119,9 +108,6 @@ func runPostSubmit(t *testing.T) *postcore.Response {
 	return resp
 }
 
-// postQueryLiveCount mirrors the post service's live-thread query for the
-// unused-thread key (kept to document the seam; the dry-run path never
-// fires it).
 const postQueryLiveCount = `
       query($owner:String!, $name:String!, $pr:Int!, $endCursor:String) {
         repository(owner:$owner, name:$name) {
@@ -133,9 +119,6 @@ const postQueryLiveCount = `
         }
       }`
 
-// TestRuntimePostDryRunValidates proves the post dry-run response (a)
-// validates against the generated postData definition and (b) round-trips
-// through the modeled shape field for field.
 func TestRuntimePostDryRunValidates(t *testing.T) {
 	doc := loadSchemaDocument(t, "envelope.schema.json")
 	resp := runPostDryRun(t)
@@ -164,8 +147,6 @@ func TestRuntimePostDryRunValidates(t *testing.T) {
 	}
 }
 
-// TestRuntimePostSubmitValidates proves the real-post response validates
-// too, carrying the accepted review before provenance in wire order.
 func TestRuntimePostSubmitValidates(t *testing.T) {
 	doc := loadSchemaDocument(t, "envelope.schema.json")
 	resp := runPostSubmit(t)
@@ -196,8 +177,6 @@ func TestRuntimePostSubmitValidates(t *testing.T) {
 	validateWire(t, doc, "$", doc, decodeWire(t, env))
 }
 
-// TestPostArtifactValidates proves the written post.json validates against
-// the generated post schema and round-trips through the modeled shape.
 func TestPostArtifactValidates(t *testing.T) {
 	doc := loadSchemaDocument(t, "post.schema.json")
 	runPostSubmit(t)
@@ -219,8 +198,6 @@ func TestPostArtifactValidates(t *testing.T) {
 	}
 }
 
-// comparePostData asserts every modeled post field round-trips.
-//
 //nolint:revive,cyclop // one assertion block per modeled field group
 func comparePostData(t *testing.T, got *core.PostData, modeled *PostData) {
 	t.Helper()

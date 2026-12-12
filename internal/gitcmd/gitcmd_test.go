@@ -8,13 +8,8 @@ import (
 	"github.com/stainless-code/verdict/internal/gitcmd"
 )
 
-// hooksOff is the hooks-path setting every argv carries.
 var hooksOff = "core.hooksPath=" + os.DevNull
 
-// TestArgvIsHookFree pins the argv shapes: the repository named with -C, the
-// caller's own global options kept ahead of the safety settings so the
-// settings win, a diff, log, or show running no external diff or textconv
-// driver, blame no textconv, and --version still read as the command.
 func TestArgvIsHookFree(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -62,8 +57,6 @@ func TestArgvIsHookFree(t *testing.T) {
 	}
 }
 
-// checkArgv proves Argv builds want and Split gives back the root (the
-// working directory for an empty one) and the caller's args.
 func checkArgv(t *testing.T, root string, args, want []string) {
 	t.Helper()
 	got := gitcmd.Argv(root, args...)
@@ -78,9 +71,6 @@ func checkArgv(t *testing.T, root string, args, want []string) {
 	}
 }
 
-// TestSplitRejectsAnUnsafeArgv pins that only an argv carrying the safety
-// settings splits, so a test seam built on Split also catches a git call
-// that skipped the helper.
 func TestSplitRejectsAnUnsafeArgv(t *testing.T) {
 	t.Parallel()
 	for _, argv := range [][]string{
@@ -96,10 +86,6 @@ func TestSplitRejectsAnUnsafeArgv(t *testing.T) {
 	}
 }
 
-// TestEnvDropsRetargetingVariables pins the environment: the location
-// variables, GIT_EXEC_PATH, and GIT_CONFIG_PARAMETERS a parent git exports
-// are gone, the operator's transport helper is kept, an existing
-// GIT_CONFIG_COUNT entry is kept, and the safety settings follow it.
 func TestEnvDropsRetargetingVariables(t *testing.T) {
 	t.Parallel()
 	base := []string{
@@ -121,8 +107,6 @@ func TestEnvDropsRetargetingVariables(t *testing.T) {
 	}
 }
 
-// TestFilterOptionsSwitchEveryDriverOff pins the checkout options: each
-// driver the listing names, a dotted name included, is switched off once.
 func TestFilterOptionsSwitchEveryDriverOff(t *testing.T) {
 	t.Parallel()
 	listing := "filter.lfs.clean\x00filter.lfs.smudge\x00filter.lfs.process\x00filter.lfs.required\x00" +

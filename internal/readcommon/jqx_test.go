@@ -6,9 +6,6 @@ import (
 	"github.com/stainless-code/verdict/internal/readcommon"
 )
 
-// TestASCIILower pins that lowercasing touches A-Z only: a Unicode-aware
-// fold would rewrite the bytes of non-ASCII text, and the slug and effort
-// tiers both key on the byte form.
 func TestASCIILower(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -30,9 +27,6 @@ func TestASCIILower(t *testing.T) {
 	}
 }
 
-// TestCanonFloat pins the canonical float spelling jq prints and the cost
-// and calibrate text embed: full precision (1.25 stays 1.25, never a rounded
-// "1") and the general format's exponent form at magnitude.
 func TestCanonFloat(t *testing.T) {
 	t.Parallel()
 	check := func(name string, in float64, want string) {
@@ -50,9 +44,6 @@ func TestCanonFloat(t *testing.T) {
 	check("zero", 0, "0")
 }
 
-// assertCmp checks one pair both ways: a against b returns want, and b
-// against a returns its negation, so a comparison cannot answer the same sign
-// in both directions.
 func assertCmp(t *testing.T, a, b any, want int) {
 	t.Helper()
 	if got := readcommon.Cmp(a, b); got != want {
@@ -63,9 +54,6 @@ func assertCmp(t *testing.T, a, b any, want int) {
 	}
 }
 
-// TestCmpOrdersBooleans pins jq's boolean leg of the total order: false
-// before true, equal values tie. This is the order `sort_by` gives a
-// boolean key, so an inverted leg reorders every `anchored`-style tie.
 func TestCmpOrdersBooleans(t *testing.T) {
 	t.Parallel()
 	t.Run("false before true", func(t *testing.T) {
@@ -82,10 +70,6 @@ func TestCmpOrdersBooleans(t *testing.T) {
 	})
 }
 
-// TestCmpOrdersAcrossTypeRanks pins the cross-type legs: null < false < true
-// < numbers < strings < arrays < objects, and within a container the order is
-// the canonical bytes' order, so an inverted compare reorders every tie the
-// store sorts.
 func TestCmpOrdersAcrossTypeRanks(t *testing.T) {
 	t.Parallel()
 	check := func(name string, a, b any, want int) {

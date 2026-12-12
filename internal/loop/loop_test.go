@@ -17,7 +17,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testenv"
 )
 
-// newRunner builds the runner one call renders through.
 func newRunner(jsonMode bool) (*cli.Runner, *bytes.Buffer, *bytes.Buffer) {
 	out, diag := &bytes.Buffer{}, &bytes.Buffer{}
 	r := &cli.Runner{
@@ -27,8 +26,6 @@ func newRunner(jsonMode bool) (*cli.Runner, *bytes.Buffer, *bytes.Buffer) {
 	return r, out, diag
 }
 
-// request is a loop invocation against a scratch checkout with an empty
-// HOME, so no operator prefs leak in.
 func request(t *testing.T) readcommon.Request {
 	t.Helper()
 	home, root := t.TempDir(), t.TempDir()
@@ -51,7 +48,6 @@ func TestParseFlagsSurface(t *testing.T) {
 		output: "out", fixPrompt: "fix.md", print: true, sandbox: true, severity: "critical",
 		pass: []string{"--model", "o3", "--json", "--agent"},
 	}
-	// Everything after `--` is the agent's verbatim, loop's own flags included.
 	if done || code != 0 || fmt.Sprintf("%#v", f) != fmt.Sprintf("%#v", want) {
 		t.Fatalf("parse = %+v (code %d, done %v), want %+v", f, code, done, want)
 	}
@@ -65,8 +61,6 @@ func TestParseFlagsSurface(t *testing.T) {
 	}
 }
 
-// TestParseFlagsUsage proves every malformed invocation is a usage error (exit
-// 2) naming what was wrong, before anything runs.
 func TestParseFlagsUsage(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
@@ -102,8 +96,6 @@ func TestParseFlagsUsage(t *testing.T) {
 	}
 }
 
-// TestRunRefusesBadLimits proves a well-formed flag with a value no loop can
-// honor is a typed bad-flags refusal (exit 1), with nothing written.
 func TestRunRefusesBadLimits(t *testing.T) {
 	t.Parallel()
 	for name, args := range map[string][]string{
@@ -124,8 +116,6 @@ func TestRunRefusesBadLimits(t *testing.T) {
 	}
 }
 
-// assertBadFlags proves one invocation refuses bad-flags at exit 1 with an
-// error envelope and nothing written under the checkout.
 func assertBadFlags(t *testing.T, args []string) {
 	t.Helper()
 	r, out, _ := newRunner(true)
@@ -164,10 +154,6 @@ func TestParseTimeoutRefuses(t *testing.T) {
 	}
 }
 
-// TestRunPrintRendersThePlan proves --print exits 0, writes nothing, and lists
-// every step under its round with the fix prompt the operator supplied. It
-// stays serial: the plan is checked against the process environment, which
-// has to be cleared of the caller's agent variables.
 func TestRunPrintRendersThePlan(t *testing.T) {
 	testenv.ClearAgentEnv(t)
 	req := request(t)
@@ -215,7 +201,6 @@ func TestExitFor(t *testing.T) {
 		{loopcore.Data{Stop: loopcore.StopMaxRounds}, cli.ExitRefused},
 		{loopcore.Data{Stop: loopcore.StopAgentFailed, Refusal: &loopcore.Refusal{Code: "agent-failed"}}, cli.ExitRefused},
 		{loopcore.Data{Stop: loopcore.StopRefused, Refusal: &loopcore.Refusal{Code: "canceled"}}, cli.ExitBroke},
-		// A deadline that canceled a phase is the timeout, not a ^C.
 		{loopcore.Data{Stop: loopcore.StopTimeout, Refusal: &loopcore.Refusal{Code: "canceled"}}, cli.ExitRefused},
 	} {
 		if got := exitFor(&tc.data); got != tc.want {
@@ -224,8 +209,6 @@ func TestExitFor(t *testing.T) {
 	}
 }
 
-// TestRunPrintCarriesTheReviewOptIns proves the loop hands its review step
-// each opt-in you typed, and none you did not.
 func TestRunPrintCarriesTheReviewOptIns(t *testing.T) {
 	testenv.ClearAgentEnv(t)
 	for _, tc := range []struct {

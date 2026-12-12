@@ -5,8 +5,6 @@ import (
 	"testing"
 )
 
-// TestParseFlagsFixturesSurface proves the mode reads only its own two flags
-// and never claims to launch an agent.
 func TestParseFlagsFixturesSurface(t *testing.T) {
 	f, uerr := parseFlags([]string{"fixtures", "--fixture", "fx2", "--recordings", "run-dir"})
 	if uerr != nil {
@@ -26,8 +24,6 @@ func TestParseFlagsFixturesSurface(t *testing.T) {
 	}
 }
 
-// TestParseFlagsFixturesRejectsReplayFlags keeps --run, --agent and the
-// pass-through tail out of a read-only mode.
 func TestParseFlagsFixturesRejectsReplayFlags(t *testing.T) {
 	for _, args := range [][]string{
 		{"fixtures", "--run", "x"},
@@ -40,9 +36,6 @@ func TestParseFlagsFixturesRejectsReplayFlags(t *testing.T) {
 	}
 }
 
-// TestParseFlagsRejectsFixtureFlagsOutsideFixtures pins both the explicit
-// modes and the bare --since form: a fixture operand never silently resolves
-// into a composed run.
 func TestParseFlagsRejectsFixtureFlagsOutsideFixtures(t *testing.T) {
 	for _, flag := range []string{"--fixture", "--recordings"} {
 		for _, args := range [][]string{

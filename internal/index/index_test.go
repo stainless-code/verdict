@@ -9,8 +9,6 @@ import (
 	"github.com/stainless-code/verdict/internal/cli"
 )
 
-// TestParseCallersLimitRefuses pins the CLI's --limit usage refusal: one
-// message and exit code for every out-of-range shape.
 func TestParseCallersLimitRefuses(t *testing.T) {
 	for _, value := range []string{"0", "201", "x", "-1"} {
 		var diag strings.Builder
@@ -24,7 +22,6 @@ func TestParseCallersLimitRefuses(t *testing.T) {
 	}
 }
 
-// TestParseCallersLimitAcceptsBounds proves both published bounds parse.
 func TestParseCallersLimitAcceptsBounds(t *testing.T) {
 	for _, want := range []int{1, 200} {
 		r := &cli.Runner{Diag: &strings.Builder{}}
@@ -35,8 +32,6 @@ func TestParseCallersLimitAcceptsBounds(t *testing.T) {
 	}
 }
 
-// TestParseGraphSubcommands pins the new subcommands' argv contract:
-// defaults and flag mapping.
 func TestParseGraphSubcommands(t *testing.T) {
 	cases := []struct {
 		name string
@@ -97,7 +92,6 @@ func TestParseGraphSubcommands(t *testing.T) {
 	}
 }
 
-// sameInvocation compares two parsed invocations, slices included.
 func sameInvocation(a, b *invocation) bool {
 	return a.query == b.query && a.from == b.from && a.at == b.at &&
 		a.symbol == b.symbol && a.path == b.path && a.since == b.since &&
@@ -105,7 +99,6 @@ func sameInvocation(a, b *invocation) bool {
 		a.limit == b.limit && a.depth == b.depth && slices.Equal(a.paths, b.paths)
 }
 
-// parseAccepted parses one accepted argv and fails on any refusal.
 func parseAccepted(t *testing.T, args []string) invocation {
 	t.Helper()
 	var diag strings.Builder
@@ -116,7 +109,6 @@ func parseAccepted(t *testing.T, args []string) invocation {
 	return inv
 }
 
-// TestParseGraphRefusals pins one usage refusal per bad new-subcommand shape.
 func TestParseGraphRefusals(t *testing.T) {
 	cases := []struct {
 		name string
@@ -206,7 +198,6 @@ func TestParseGraphRefusals(t *testing.T) {
 	}
 }
 
-// assertUsageRefusal parses one argv that must refuse with the exact stderr.
 func assertUsageRefusal(t *testing.T, args []string, code int, diag string) {
 	t.Helper()
 	var stderr strings.Builder

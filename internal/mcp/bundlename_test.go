@@ -9,27 +9,18 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 )
 
-// bundleNameRefusalText is the one line every bundle verb renders for a
-// positional that is not a single path element.
 const bundleNameRefusalText = "bundle name must be one path element (a PR number or fetch-local name), not a path"
 
-// spawnlessCommander fails any spawn or look-path: a tool call must refuse the
-// bundle name before it reaches a host.
 type spawnlessCommander struct{}
 
-// Run answers any spawn with a loud error.
 func (spawnlessCommander) Run(_ context.Context, cmd *core.Command) (core.Result, error) {
 	return core.Result{}, fmt.Errorf("unexpected spawn: %q", cmd.Argv)
 }
 
-// LookPath answers any tool probe with a loud error.
 func (spawnlessCommander) LookPath(tool string) error {
 	return fmt.Errorf("unexpected look-path: %s", tool)
 }
 
-// TestToolPrGuard proves every MCP tool that takes a pr refuses a name that is
-// not one path element, with the shared code and message, before it reads a
-// bundle or reaches a host.
 func TestToolPrGuard(t *testing.T) {
 	cases := []prToolCase{
 		{name: "adopt", args: `"repo":"acme/app","pr":"../escaped","from":"twin"`},
@@ -67,13 +58,11 @@ func TestToolPrGuard(t *testing.T) {
 	}
 }
 
-// prToolCase is one pr-taking tool and the arguments its schema requires.
 type prToolCase struct {
 	name string
 	args string
 }
 
-// toolRefusal decodes one tool call's refusal result.
 func toolRefusal(t *testing.T, frame frame) refusalContent {
 	t.Helper()
 	if frame.Error != nil {

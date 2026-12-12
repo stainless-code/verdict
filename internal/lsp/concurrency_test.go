@@ -14,8 +14,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testenv"
 )
 
-// hangingEval is a resolver that blocks on paths containing needle until
-// released, counting every call: a hung volume, observable.
 type hangingEval struct {
 	entered chan struct{}
 	release chan struct{}
@@ -32,9 +30,6 @@ func (h *hangingEval) eval(p string) (string, error) {
 	return evalOS(p)
 }
 
-// TestPathResolutionNeverHoldsStateMu pins item 1: a didOpen whose path
-// resolution hangs (a hung volume) holds no session lock while it waits, so
-// publishes, keystrokes, and the watch pump are not stalled behind it.
 func TestPathResolutionNeverHoldsStateMu(t *testing.T) {
 	t.Parallel()
 	root := fixtureRoot(t)
@@ -65,9 +60,6 @@ func TestPathResolutionNeverHoldsStateMu(t *testing.T) {
 	}
 }
 
-// TestSaveReusesTheOpenResolution pins item 6: a save of an open document
-// reuses the physical spelling resolved when it opened instead of walking
-// the filesystem again.
 func TestSaveReusesTheOpenResolution(t *testing.T) {
 	t.Parallel()
 	root := fixtureRoot(t)
@@ -93,10 +85,6 @@ func TestSaveReusesTheOpenResolution(t *testing.T) {
 	}
 }
 
-// TestRootChangeNeverStallsTheReadLoop pins item 2: a workspace-folder
-// change that arrives while a composition is blocked is applied without
-// waiting for it, so the $/cancelRequest behind it is read at once; the
-// added root then publishes once the composition lets go.
 func TestRootChangeNeverStallsTheReadLoop(t *testing.T) {
 	t.Parallel()
 	first, later := fixtureRoot(t), fixtureRoot(t)
@@ -125,9 +113,6 @@ func TestRootChangeNeverStallsTheReadLoop(t *testing.T) {
 	}
 }
 
-// TestBackgroundGateClosesAtTeardown pins item 3 deterministically: once
-// Serve has torn down, no background work can start, so nothing can Add to
-// the group its final Wait already passed.
 func TestBackgroundGateClosesAtTeardown(t *testing.T) {
 	t.Parallel()
 	s := startSession(t, newConfig(fixtureRoot(t)))
@@ -141,10 +126,6 @@ func TestBackgroundGateClosesAtTeardown(t *testing.T) {
 	s.server.deferCompose(context.Background(), s.server.roots)
 }
 
-// TestCancelDuringSaveBurst is the -race stress for item 3: the plain Serve
-// is canceled in the middle of a burst of saves (some meeting a busy
-// composition and queuing background re-reads) while its read goroutine
-// may still be dispatching; it must never panic or race.
 func TestCancelDuringSaveBurst(t *testing.T) {
 	t.Parallel()
 	for range 20 {
@@ -172,7 +153,6 @@ func cancelDuringBurst(t *testing.T) {
 	wg.Wait()
 }
 
-// writeSaveBurst writes the handshake and 200 saves, canceling halfway.
 func writeSaveBurst(w io.Writer, uri string, cancel func()) {
 	frames := []string{
 		`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"capabilities":{}}}`,
@@ -192,12 +172,6 @@ func writeSaveBurst(w io.Writer, uri string, cancel func()) {
 	}
 }
 
-// TestRekeyMergeReleasesText pins item 4: when a root change makes two open
-// documents name one file, the merged one's tracked text is released (the
-// session total stays exact), every spelling still maps to the survivor,
-// and one line says so. The two spellings come from a real temp path (the
-// host OS's own URI and its localhost twin), so the case holds on Windows
-// too, where a drive-less file URI names nothing.
 func TestRekeyMergeReleasesText(t *testing.T) {
 	t.Parallel()
 	plain := fileURI(t.TempDir(), "a.go")
@@ -205,9 +179,6 @@ func TestRekeyMergeReleasesText(t *testing.T) {
 	checkRekeyMerge(t, New(newConfig()), plain, local, "", "")
 }
 
-// TestRekeyMergeWindowsSpellings pins the same merge on Windows-shaped
-// spellings on every OS: the 8.3 short name and the lower-cased long name of
-// one file under a short-named root collapse into the root's key.
 func TestRekeyMergeWindowsSpellings(t *testing.T) {
 	t.Parallel()
 	s, _ := windowsServer(t)
@@ -219,10 +190,6 @@ func TestRekeyMergeWindowsSpellings(t *testing.T) {
 	}
 }
 
-// checkRekeyMerge files two documents for one file under different keys,
-// re-keys, and checks they merged: one document holding both spellings,
-// each with its own version, publishing under the one changed last (B), whose
-// text is kept while A's is released, so the session total counts it once.
 func checkRekeyMerge(t *testing.T, s *Server, uriA, uriB, physA, physB string) {
 	t.Helper()
 	text := "package a\n"
@@ -249,10 +216,6 @@ func checkRekeyMerge(t *testing.T, s *Server, uriA, uriB, physA, physB string) {
 	}
 }
 
-// TestCloseOneSpellingKeepsTheOther pins item 5: with one file open under two
-// spellings, closing one leaves the document tracked, so a didChange for the
-// other still lands and the next save publishes under the remaining
-// spelling; closing the last one drops it.
 func TestCloseOneSpellingKeepsTheOther(t *testing.T) {
 	t.Parallel()
 	root := fixtureRoot(t)
@@ -270,8 +233,6 @@ func TestCloseOneSpellingKeepsTheOther(t *testing.T) {
 	})
 	mark := len(s.barrier(2, 0)) + 1
 	s.notify(methodDidSave, map[string]any{"textDocument": map[string]any{"uri": plain}})
-	// The closed spelling was the one last published under, so the save
-	// clears it and publishes under the spelling still open.
 	want := local + " v- \n" + plain + " v7 " + sigCrit
 	if got := summarize(publishes(t, s.barrier(3, mark))); got != want {
 		t.Fatalf("after closing one spelling the save published\n%s\nwant\n%s", got, want)
@@ -289,9 +250,6 @@ func TestCloseOneSpellingKeepsTheOther(t *testing.T) {
 	}
 }
 
-// TestUNCRootIsNeverProbed pins item 8: a UNC root's slash spelling has its
-// host stripped, so resolving it would probe an unrelated local path; it is
-// never resolved at all.
 func TestUNCRootIsNeverProbed(t *testing.T) {
 	t.Parallel()
 	spy := &hangingEval{}
@@ -304,9 +262,6 @@ func TestUNCRootIsNeverProbed(t *testing.T) {
 	}
 }
 
-// TestShutdownAnsweredAfterTeardown pins item 2: a shutdown request
-// dispatched after teardown closed the background gate (the plain Serve's
-// read goroutine can still deliver one) is answered, never dropped.
 func TestShutdownAnsweredAfterTeardown(t *testing.T) {
 	t.Parallel()
 	var out strings.Builder
@@ -319,9 +274,6 @@ func TestShutdownAnsweredAfterTeardown(t *testing.T) {
 	}
 }
 
-// TestSurvivingSpellingKeepsItsOwnVersion pins item 8: with one file open
-// under two spellings, closing the publish spelling leaves the other
-// publishing with its own version stream, never the closed buffer's.
 func TestSurvivingSpellingKeepsItsOwnVersion(t *testing.T) {
 	t.Parallel()
 	root := fixtureRoot(t)
@@ -334,8 +286,6 @@ func TestSurvivingSpellingKeepsItsOwnVersion(t *testing.T) {
 	openDoc(s, local, 40, notesText)
 	s.notify(methodDidClose, map[string]any{"textDocument": map[string]any{"uri": local}})
 	s.barrier(2, 0)
-	// A bundle change republishes without any message touching the
-	// surviving spelling first.
 	writeBundle(t, root, "local-1", findingJSON(sigImp, "open", "important", "notes.txt", 1))
 	mark := len(s.snapshot())
 	s.request(3, methodExecuteCommand, map[string]any{"command": CommandRefresh})

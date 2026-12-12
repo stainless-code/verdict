@@ -10,9 +10,6 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 )
 
-// TestWriteArtifactKeepsTheLinkAndTheMode checks `report --output` writes
-// through the operator's path: a symlink survives and only its target gains
-// the new bytes, and the target's own mode is kept.
 func TestWriteArtifactKeepsTheLinkAndTheMode(t *testing.T) {
 	skipWithoutPOSIXModes(t)
 	target, link := seedLink(t)
@@ -23,9 +20,6 @@ func TestWriteArtifactKeepsTheLinkAndTheMode(t *testing.T) {
 	checkFile(t, target, "# new\n", 0o640)
 }
 
-// TestWriteArtifactRefusalKeepsTheOldFile checks a failed artifact write is a
-// typed report-failed refusal that leaves the previous report intact, so a
-// caller never reads a half-written file.
 func TestWriteArtifactRefusalKeepsTheOldFile(t *testing.T) {
 	skipWithoutPOSIXModes(t)
 	path := seedUnwritable(t)
@@ -52,8 +46,6 @@ func skipWithoutPOSIXModes(t *testing.T) {
 	}
 }
 
-// seedLink writes a 0640 target and a symlink to it, as an operator who keeps
-// reports under a stable link would have.
 func seedLink(t *testing.T) (target, link string) {
 	t.Helper()
 	dir := t.TempDir()
@@ -67,8 +59,6 @@ func seedLink(t *testing.T) (target, link string) {
 	return target, link
 }
 
-// seedUnwritable writes a known report into a directory that denies creation,
-// so no staged temp can be made. The mode is restored for TempDir cleanup.
 func seedUnwritable(t *testing.T) (path string) {
 	t.Helper()
 	if os.Geteuid() == 0 {
@@ -90,7 +80,6 @@ func seedUnwritable(t *testing.T) (path string) {
 	return path
 }
 
-// checkLink fails unless link is still a symlink naming target.
 func checkLink(t *testing.T, link, target string) {
 	t.Helper()
 	fi, err := os.Lstat(link)
@@ -107,7 +96,6 @@ func checkLink(t *testing.T, link, target string) {
 	}
 }
 
-// checkFile fails unless path holds exactly want bytes under want mode.
 func checkFile(t *testing.T, path, want string, mode os.FileMode) {
 	t.Helper()
 	raw, err := os.ReadFile(path)

@@ -13,7 +13,6 @@ import (
 	"github.com/stainless-code/verdict/internal/storepath"
 )
 
-// linkTo links name to target, skipping where the platform makes no links.
 func linkTo(t *testing.T, target, name string) {
 	t.Helper()
 	if err := os.Symlink(target, name); err != nil {
@@ -30,13 +29,10 @@ func dirs(t *testing.T, paths ...string) {
 	}
 }
 
-// under joins name to root as a caller's own string would: nothing is cleaned,
-// so a ".." reaches the kernel after whatever stands before it.
 func under(root, name string) string {
 	return root + string(filepath.Separator) + filepath.FromSlash(name)
 }
 
-// requireUntouched fails when outside holds anything but its seeded file.
 func requireUntouched(t *testing.T, outside string) {
 	t.Helper()
 	entries, err := os.ReadDir(outside)
@@ -53,9 +49,6 @@ func requireUntouched(t *testing.T, outside string) {
 	}
 }
 
-// pastALink builds a repository whose store holds a link out of it, so that
-// `.verdict/state/link/..` is the outside directory to the kernel and the state
-// directory to a cleaned path.
 func pastALink(t *testing.T) (root, outside string) {
 	t.Helper()
 	root, outside = t.TempDir(), t.TempDir()
@@ -74,8 +67,6 @@ func release(unlock func(), err error) error {
 	return err
 }
 
-// TestDotDotPastALinkNeverLeavesTheRepository runs every entry point over a
-// path whose ".." the kernel applies after following a link.
 func TestDotDotPastALinkNeverLeavesTheRepository(t *testing.T) {
 	t.Parallel()
 	const at = ".verdict/state/link/../"
@@ -117,8 +108,6 @@ func TestDotDotPastALinkNeverLeavesTheRepository(t *testing.T) {
 	}
 }
 
-// TestDotDotThroughAConfinedRootIsRefused covers the root-relative writers: a
-// root keeps a link inside the repository, but not inside the store.
 func TestDotDotThroughAConfinedRootIsRefused(t *testing.T) {
 	t.Parallel()
 	const name = ".verdict/state/link/../file"
@@ -151,8 +140,6 @@ func requireClimbRefused(t *testing.T, kind string, err error, outside string) {
 	}
 }
 
-// linkedInside builds a repository whose store holds a link to another of its
-// own directories, and opens a root on it.
 func linkedInside(t *testing.T) (string, *os.Root) {
 	t.Helper()
 	root := t.TempDir()
@@ -170,8 +157,6 @@ func linkedInside(t *testing.T) (string, *os.Root) {
 	return root, confined
 }
 
-// TestDotDotBelowTheStoreIsRefused pins the rule where no link stands yet:
-// verdict builds no such path.
 func TestDotDotBelowTheStoreIsRefused(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -181,15 +166,11 @@ func TestDotDotBelowTheStoreIsRefused(t *testing.T) {
 			t.Errorf("Check(%s) = %v, want the dot-dot refusal", name, err)
 		}
 	}
-	// Above the store a ".." is the caller's: the look follows the same way
-	// the kernel will.
 	if err := storepath.Check(under(root, "x/../.verdict/state/42/file")); err != nil {
 		t.Errorf("Check with a dot-dot above the store = %v, want nil", err)
 	}
 }
 
-// TestTheInstallExemptionNeverClimbsOut keeps `.verdict/bin/..` from reaching
-// a store under a linked `.verdict`.
 func TestTheInstallExemptionNeverClimbsOut(t *testing.T) {
 	t.Parallel()
 	root, outside := t.TempDir(), t.TempDir()
@@ -203,8 +184,6 @@ func TestTheInstallExemptionNeverClimbsOut(t *testing.T) {
 	}
 }
 
-// TestARepositoryUnderAnInstallDirectoryIsStillChecked keeps an outer
-// `.verdict/bin` from exempting the store of a repository below it.
 func TestARepositoryUnderAnInstallDirectoryIsStillChecked(t *testing.T) {
 	t.Parallel()
 	base, outside := t.TempDir(), t.TempDir()
@@ -220,8 +199,6 @@ func TestARepositoryUnderAnInstallDirectoryIsStillChecked(t *testing.T) {
 	}
 }
 
-// TestTheInstallDirectoryMayBeLinked keeps the exemption itself: an operator
-// may link `~/.verdict`, and Windows matches the directory in any case.
 func TestTheInstallDirectoryMayBeLinked(t *testing.T) {
 	t.Parallel()
 	home, outside := t.TempDir(), t.TempDir()
@@ -238,8 +215,6 @@ func TestTheInstallDirectoryMayBeLinked(t *testing.T) {
 	}
 }
 
-// TestAWriteStagesBesideItsTargetAsTheKernelSeesIt keeps the temp file out of
-// the directory a cleaned path would name.
 func TestAWriteStagesBesideItsTargetAsTheKernelSeesIt(t *testing.T) {
 	t.Parallel()
 	near, far := t.TempDir(), t.TempDir()
@@ -256,9 +231,6 @@ func TestAWriteStagesBesideItsTargetAsTheKernelSeesIt(t *testing.T) {
 	}
 }
 
-// TestDotDotInTheCheckedTailIsRefusedOutsideTheStore pins CheckTail for the
-// journal, whose path holds no `.verdict`: a ".." among the elements it looks
-// at is refused.
 func TestDotDotInTheCheckedTailIsRefusedOutsideTheStore(t *testing.T) {
 	t.Parallel()
 	root, outside := pastALink(t)

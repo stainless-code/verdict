@@ -10,13 +10,6 @@ import (
 	"github.com/stainless-code/verdict/internal/readcommon"
 )
 
-// clientRootPlan resolves the served roots at initialize. With --root the
-// operator's roots stand and any client folder is ignored (and said so):
-// adopt is false. Without it the client's workspaceFolders are served, else
-// its rootUri, else its rootPath, else the checkout the process started in.
-// Every client root passes the same confinement as a document URI and must
-// sit inside a git checkout; one that does not is dropped with a warning. It
-// walks the filesystem, so it runs before stateMu is taken.
 func (s *Server) clientRootPlan(params *initializeParams) (rootPlan, bool) {
 	candidates := clientRootCandidates(params)
 	if !s.workspace {
@@ -32,10 +25,6 @@ func (s *Server) clientRootPlan(params *initializeParams) (rootPlan, bool) {
 	return s.planRoots(paths), true
 }
 
-// acceptedRoots keeps the candidates that pass confinement and the checkout
-// guard, in order. The checkout probes run concurrently under the resolver's
-// bounds (a hung volume costs about one budget however many roots sit on
-// it); the warnings are queued afterwards in candidate order.
 func (s *Server) acceptedRoots(candidates []rootCandidate) []string {
 	paths := make([]string, len(candidates))
 	dropped := make([]string, len(candidates))
@@ -53,9 +42,6 @@ func (s *Server) acceptedRoots(candidates []rootCandidate) []string {
 	return accepted
 }
 
-// warnRoots logs a root set that will publish nothing, and a pinned
-// --bundle no served root carries. It runs on the read loop (the only writer
-// of the root set) without stateMu: resolving the bundle touches the disk.
 func (s *Server) warnRoots() {
 	if len(s.roots) == 0 {
 		s.queueLogf(msgWarning, "verdict: no workspace root inside a git checkout; nothing will be published "+
@@ -67,8 +53,6 @@ func (s *Server) warnRoots() {
 	}
 }
 
-// rootCandidate is one client-supplied root: a URI or, from the deprecated
-// rootPath, an OS path.
 type rootCandidate struct {
 	uri  string
 	path string
@@ -81,7 +65,6 @@ func (c rootCandidate) String() string {
 	return c.path
 }
 
-// clientRootCandidates lists the client's roots in LSP precedence order.
 func clientRootCandidates(params *initializeParams) []rootCandidate {
 	var out []rootCandidate
 	switch {
@@ -97,9 +80,6 @@ func clientRootCandidates(params *initializeParams) []rootCandidate {
 	return out
 }
 
-// vetClientRoot validates one client root: a clean absolute file URI (or
-// absolute path) naming an existing directory inside a git checkout. It
-// returns the path, or the reason the root is dropped.
 func (s *Server) vetClientRoot(c rootCandidate) (path, dropped string) {
 	p, err := clientRootPath(c, s.windows)
 	if err != nil {
@@ -111,8 +91,6 @@ func (s *Server) vetClientRoot(c rootCandidate) (path, dropped string) {
 	return p, ""
 }
 
-// rootLabel names a dropped root in its warning: the path when the client's
-// spelling parsed, else the quoted raw text.
 func (s *Server) rootLabel(c *rootCandidate, path string) string {
 	if path == "" {
 		return quoteLog(c.String())
@@ -130,9 +108,6 @@ func clientRootPath(c rootCandidate, windows bool) (string, error) {
 	return filepath.Clean(c.path), nil
 }
 
-// boundedCheckout runs the checkout guard through the bounded resolver: a
-// root whose probe misses the budget (a hung volume) is dropped rather than
-// stalling the session.
 func (s *Server) boundedCheckout(dir string) string {
 	problem, _, why := s.resolver.run("root\x00"+dir, func() (string, bool) {
 		return s.cfg.checkout(dir), true
@@ -175,28 +150,21 @@ func checkoutProblem(dir string) string {
 		return ""
 	}
 	if lexical, lerr := readcommon.InsideCheckout(dir); lerr == nil && lexical {
-		// The spelling sits in a checkout but a link leads out of it.
 		return "it resolves to " + physical + ", which is not inside a git checkout"
 	}
 	return "it is not inside a git checkout"
 }
 
-// rootPlan is a root set ready to install: the served roots with their
-// physical spellings resolved, and how many the --max-roots bound dropped.
 type rootPlan struct {
 	roots   []servedRoot
 	dropped int
 }
 
-// planRoots resolves a root set. It walks the filesystem, so it runs before
-// stateMu is taken.
 func (s *Server) planRoots(paths []string) rootPlan {
 	roots := s.rootsOf(paths)
 	return rootPlan{roots: roots, dropped: distinctRoots(paths, s.windows) - len(roots)}
 }
 
-// installRoots replaces the served roots and rebuilds the read model. It
-// does no I/O; the caller holds stateMu.
 func (s *Server) installRoots(plan rootPlan) {
 	if plan.dropped > 0 {
 		s.queueLogf(msgWarning, "verdict: %d workspace root(s) beyond --max-roots %d dropped", plan.dropped, s.cfg.MaxRoots)
@@ -221,13 +189,6 @@ func distinctRoots(paths []string, windows bool) int {
 	return len(seen)
 }
 
-// handleDidChangeRoots queues a workspace-folder change and returns at
-// once: validating added folders and resolving their spellings walk the
-// filesystem, so none of it runs on the read loop. One background worker
-// applies queued changes strictly in arrival order (see applyRootChange).
-// Documents opened meanwhile are re-keyed when the change lands, so the end
-// state is the one in-order processing gives. It is ignored under --root,
-// which never advertised the capability.
 func (s *Server) handleDidChangeRoots(ctx context.Context, msg *rpcMessage) {
 	if !s.workspace {
 		return
@@ -245,8 +206,6 @@ func (s *Server) handleDidChangeRoots(ctx context.Context, msg *rpcMessage) {
 	s.rootWorking = s.goBackground(func() { s.drainRootChanges(ctx) })
 }
 
-// drainRootChanges applies queued folder changes one at a time, in order,
-// until the queue is empty.
 func (s *Server) drainRootChanges(ctx context.Context) {
 	for {
 		s.rootMu.Lock()
@@ -262,18 +221,13 @@ func (s *Server) drainRootChanges(ctx context.Context) {
 	}
 }
 
-// applyRootChange validates and resolves the new root set (bounded walks,
-// no lock held), installs it under stateMu (removed roots clear at once
-// unless another root still reaches the file; open documents re-key), and
-// then composes the added roots and moves the watcher to the rebuilt read
-// model, behind any composition in flight.
 func (s *Server) applyRootChange(ctx context.Context, params *didChangeRootsParams) {
 	s.stateMu.Lock()
 	current := s.rootsSnapshot()
 	s.stateMu.Unlock()
 	plan := s.planRoots(s.nextRootPaths(current, params))
 	if ctx.Err() != nil {
-		return // the session is ending; its walks were abandoned, not answered
+		return
 	}
 	s.stateMu.Lock()
 	s.installRoots(plan)
@@ -285,7 +239,6 @@ func (s *Server) applyRootChange(ctx context.Context, params *didChangeRootsPara
 	s.settleRoots(ctx, added)
 }
 
-// newRoots lists the roots in next that before did not serve.
 func newRoots(before, next []servedRoot) []servedRoot {
 	had := map[string]bool{}
 	for i := range before {
@@ -300,12 +253,6 @@ func newRoots(before, next []servedRoot) []servedRoot {
 	return out
 }
 
-// settleRoots finishes a root change in the background: the watcher moves
-// to the rebuilt read model, then the added roots are composed (after any
-// composition in flight) and everything republishes. The watcher starts
-// first so a bundle write lands on one side or the other: after the
-// watcher's baseline it is reported as a change, before it the compose
-// reads it.
 func (s *Server) settleRoots(ctx context.Context, added []servedRoot) {
 	s.stopPump()
 	s.startPump(ctx)
@@ -319,8 +266,6 @@ func (s *Server) settleRoots(ctx context.Context, added []servedRoot) {
 	s.republishAll()
 }
 
-// nextRootPaths applies one change event to the current root paths,
-// validating the added folders (a filesystem walk, run without stateMu).
 func (s *Server) nextRootPaths(current []servedRoot, params *didChangeRootsParams) []string {
 	removed := s.folderIDs(params.Event.Removed)
 	var paths []string
@@ -332,7 +277,6 @@ func (s *Server) nextRootPaths(current []servedRoot, params *didChangeRootsParam
 	return append(paths, s.acceptedRoots(folderCandidates(params.Event.Added))...)
 }
 
-// folderIDs maps workspace folders onto root identities.
 func (s *Server) folderIDs(folders []workspaceFolder) map[string]bool {
 	ids := map[string]bool{}
 	for _, f := range folders {
@@ -351,8 +295,6 @@ func folderCandidates(folders []workspaceFolder) []rootCandidate {
 	return out
 }
 
-// quoteLog renders client text for a log line without letting it break the
-// line.
 func quoteLog(s string) string {
 	return fmt.Sprintf("%q", s)
 }

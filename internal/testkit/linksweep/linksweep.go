@@ -24,7 +24,6 @@ const (
 // Writers maps each writer, as "<package directory>.<function>", to the
 // directory it writes in. Every level of that directory is linked in turn.
 var Writers = map[string]string{
-	// What every other store write goes through.
 	"internal/atomic.CreateFileModeIn":        bundle,
 	"internal/atomic.Replace":                 bundle,
 	"internal/atomic.WriteErrSidecar":         bundle,
@@ -44,7 +43,6 @@ var Writers = map[string]string{
 	"internal/storepath.Remove":               bundle,
 	"internal/storepath.RemoveAll":            bundle,
 
-	// The writers that own a store.
 	"internal/config.WriteRunState":              bundle,
 	"internal/config.lockRunState":               bundle,
 	"internal/core/backtest.lockReverts":         home,
@@ -63,7 +61,6 @@ var Writers = map[string]string{
 	"internal/serve.acquireBundleLock":           bundle,
 	"internal/serve.takeBundleLock":              bundle,
 
-	// The writers that confine through a directory handle of their own.
 	"internal/core/fetch.writeContextFiles": bundle,
 	"internal/core/learn.persistRejection":  ".verdict/learning-rejections",
 	"internal/core/learn.writeProposal":     ".verdict/learnings/learn-42",
@@ -84,15 +81,10 @@ func RunAll(t *testing.T, seed func(string) error, writes map[string]func(contex
 
 // Writer is one row's two halves.
 type Writer struct {
-	// Seed lays down, under a fresh root, what the writer needs to succeed.
-	// Nil seeds nothing.
-	Seed func(root string) error
-	// Write runs the writer against root and answers its refusal text, ""
-	// when it succeeded.
+	Seed  func(root string) error
 	Write func(ctx context.Context, root string) string
 }
 
-// dirMode is the mode of the directories the sweep lays down.
 const dirMode = 0o755
 
 // Run sweeps the writer named id. It must succeed on a real layout, so a
@@ -186,7 +178,6 @@ func symlink(t *testing.T, target, link string) {
 	}
 }
 
-// snapshot lists every entry below dir with each file's bytes.
 func snapshot(t *testing.T, dir string) string {
 	t.Helper()
 	var out strings.Builder

@@ -17,8 +17,6 @@ const pageSource = readFileSync(
   "utf8",
 );
 
-// TextNode stands in for the DOM text node Element.append creates from a
-// string, so a cell that appends label text beside a button keeps its text.
 class TextNode {
   constructor(text) {
     this.textContent = String(text);
@@ -76,14 +74,10 @@ class Element {
     this.attributes[name] = String(value);
   }
 
-  // select and remove are the two calls the clipboard fallback makes on its
-  // scratch textarea; neither carries behaviour the page can observe.
   select() {
     this.selected = true;
   }
 
-  // focus moves the owning document's active element here, as a browser does
-  // for a focusable, enabled control.
   focus() {
     if (this.disabled || !this.ownerDocument) return;
     this.ownerDocument.activeElement = this;
@@ -94,8 +88,6 @@ class Element {
     return false;
   }
 
-  // isConnected is true while every ancestor still lists this node as a child
-  // and the chain ends at the document body, as a browser's tree does.
   get isConnected() {
     let at = this;
     while (at.parentNode) {
@@ -108,7 +100,6 @@ class Element {
 
   remove() {
     if (!this.parentNode) return;
-    // A browser drops focus to the body when the focused node leaves the tree.
     const doc = this.ownerDocument;
     if (doc?.activeElement && this.contains(doc.activeElement)) {
       doc.activeElement = doc.body;
@@ -123,7 +114,6 @@ class Element {
   }
 
   dispatch(name, event = {}) {
-    // A browser never delivers a click to a disabled control.
     if (name === "click" && this.disabled) return undefined;
     return this.listeners.get(name)?.(event);
   }
@@ -336,9 +326,6 @@ async function createUI({
   };
   const timers = [];
   const delays = [];
-  // clock is virtual elapsed time: it advances by a timer's delay as the timer
-  // fires, and every AbortSignal.timeout the page armed aborts once it passes,
-  // so the two-minute preview deadline is crossed without real time passing.
   let clock = 0;
   const deadlines = [];
   const AbortSignal = {
@@ -370,8 +357,6 @@ async function createUI({
     getElementById(id) {
       return elements.get(id);
     },
-    // isPageRoot reports the page's own mount points (content, status line),
-    // which the real document holds under its body.
     isPageRoot(node) {
       return [...elements.values()].includes(node);
     },
@@ -388,8 +373,6 @@ async function createUI({
     removeEventListener(name, listener) {
       if (name === "keydown") document.keyListeners.delete(listener);
     },
-    // press delivers one key to the listeners and reports whether the page
-    // called preventDefault on it.
     press(key, init = {}) {
       let prevented = false;
       const event = {
@@ -414,9 +397,6 @@ async function createUI({
     const url = new URL(path, document.baseURI);
     const requestPath = `${url.pathname}${url.search}`;
     fetches.push({ path: requestPath, options });
-    // A request carrying a deadline signal rejects as soon as it aborts, as a
-    // browser's fetch does, so a response that would land after the deadline
-    // never reaches the page.
     const signal = options?.signal;
     if (signal?.aborted) throw new Error("aborted");
     const aborted = signal
@@ -447,8 +427,6 @@ async function createUI({
       json: async () => response.body,
     };
   };
-  // The clipboard API is absent unless a test installs it, so the selection
-  // fallback is the path under test by default.
   const navigator = clipboard ? { clipboard: { writeText: clipboard } } : {};
   vm.runInNewContext(
     appSource,
@@ -470,9 +448,6 @@ async function createUI({
     { filename: fileURLToPath(new URL("../static/app.js", import.meta.url)) },
   );
   const flush = async () => new Promise((resolve) => setImmediate(resolve));
-  // advance fires every pending timer and drains the microtasks each release
-  // unblocks, so a bounded backoff loop steps forward without real time
-  // passing.
   const advance = async (rounds = 64) => {
     for (let i = 0; i < rounds; i++) {
       await flush();
@@ -482,7 +457,6 @@ async function createUI({
     }
     await flush();
   };
-  // settle awaits one async action while firing the timers it waits on.
   const settle = async (action) => {
     let done = false;
     const running = Promise.resolve(action).finally(() => {
@@ -1034,8 +1008,6 @@ test("links a retained reproduction to its download", async () => {
   assert.equal(link?.download, "reproduction.txt");
 });
 
-// compare is one four-bucket comparison envelope, with a row in every bucket
-// the copy column reaches.
 const compare = envelope({
   compare: {
     baseline: {
@@ -1075,7 +1047,6 @@ const copyPayload = envelope({
     "verdict triage acme/app 9 --sig aaaa --status addressed --rationale 'x'",
 });
 
-// firstButton names the first rendered button carrying one label.
 function firstButton(root, label) {
   return descendants(root).find(
     (element) => element.tagName === "BUTTON" && element.textContent === label,
@@ -1204,8 +1175,6 @@ function detailFixtures(extra = []) {
   return new Map([["/v1/bundles", inbox], [detailPath, detail], ...extra]);
 }
 
-// prDetailPath is the same review under a PR-number bundle: the only bundles
-// whose review has a pull request to post to.
 const prDetailPath = "/v1/roots/root-123/bundles/1234";
 
 function prDetailFixtures(extra = []) {
@@ -1396,10 +1365,6 @@ test("interactive mode promotes a KB rule with the CSRF header", async () => {
   );
 });
 
-// jobButtons names every rendered Tier B control by its button label.
-// Verify is bundle-scoped, so the only verify control is the bundle-level
-// button: there is no per-finding `Reproduce` that claims a single finding
-// was isolated.
 function jobButtons(root) {
   return descendants(root).filter(
     (element) =>
@@ -1699,7 +1664,6 @@ test("diff renders unified by default with word spans and gap", async () => {
   const gap = descendants(content).find((e) => e.className === "diff-gap");
   assert.ok(gap);
   assert.ok(gap.textContent.includes("4 unchanged"));
-  // Anchored finding under its anchor line.
   assert.ok(content.textContent.includes("fix greeting"));
   assert.ok(content.textContent.includes("important"));
 });
@@ -1725,7 +1689,6 @@ test("diff side-by-side toggle switches the table", async () => {
   );
 });
 
-// submitButton names the rendered Tier C control in the detail view.
 function submitButton(root) {
   return descendants(root).find(
     (element) =>
@@ -1734,7 +1697,6 @@ function submitButton(root) {
 }
 
 test("a server without allow_post renders no Submit Review control", async () => {
-  // Interactive alone (allow_post false) and read-only both hide it.
   for (const setup of [
     { interactive: true, allowPost: false, csrf: "csrf-test-token" },
     { interactive: false, allowPost: false },
@@ -1827,8 +1789,6 @@ test("allow_post renders Submit Review and confirms after several preview polls"
   const trigger = submitButton(content);
   assert.ok(trigger, "allow_post must show Submit Review");
   await ui.settle(trigger.dispatch("click"));
-  // The waits back off from a quarter second: two queued snapshots, then the
-  // settled one.
   assert.equal(previewReads, 3);
   assert.deepEqual(ui.delays, [250, 500, 1000]);
   const dialog = descendants(ui.body).find(
@@ -1963,8 +1923,6 @@ test("Cancel on the Submit Review modal posts nothing", async () => {
   );
 });
 
-// previewSnapshot builds one post-preview job snapshot for the modal tests.
-// comment is one preview wire entry whose text is shown whole.
 function comment(label, text, size = Buffer.byteLength(text)) {
   return { label, text, shown_bytes: Buffer.byteLength(text), bytes: size };
 }
@@ -2044,7 +2002,6 @@ test("a cancelled preview that resolves late never touches the reopened dialog",
   const staleConfirm = firstButton(ui.body, "Confirm & Submit Review");
   await firstButton(ui.body, "Cancel").dispatch("click");
   await ui.settle(trigger.dispatch("click"));
-  // The first preview finally resolves, after the newer dialog is up.
   releaseFirst();
   await ui.advance();
   await first;
@@ -2128,9 +2085,6 @@ test("a slow preview shows a waiting message and backs off to a two-minute ceili
   assert.equal(firstButton(ui.body, "Confirm & Submit Review").disabled, true);
 });
 
-// dialogUI opens the Submit Review dialog over a gated preview and an optional
-// gated submit, returning the pieces the focus tests drive. releasePreview
-// settles the preview; releaseSubmit settles the host post.
 async function dialogUI() {
   let releasePreview;
   const previewGate = new Promise((resolve) => {
@@ -2213,7 +2167,6 @@ test("Tab and Shift-Tab stay inside the dialog and reach the review text", async
   const { ui, releasePreview, opening } = await dialogUI();
   const cancel = firstButton(ui.body, "Cancel");
   const confirm = firstButton(ui.body, "Confirm & Submit Review");
-  // Only Cancel is enabled: both directions stay on it.
   assert.equal(ui.press("Tab"), true);
   assert.equal(ui.active(), cancel);
   assert.equal(ui.press("Tab", { shiftKey: true }), true);
@@ -2238,7 +2191,6 @@ test("Tab and Shift-Tab stay inside the dialog and reach the review text", async
   assert.equal(ui.active(), review, "Shift-Tab reaches the review text");
   ui.press("Tab", { shiftKey: true });
   assert.equal(ui.active(), cancel, "Shift-Tab wraps from the first control");
-  // Focus that escaped the dialog is pulled back in.
   ui.body.focus();
   ui.press("Tab");
   assert.equal(ui.active(), review);
@@ -2283,7 +2235,6 @@ test("Escape closes the preview stage like Cancel and returns focus to the trigg
   );
   assert.equal(ui.active(), trigger, "focus returns to Submit Review");
   assert.equal(submits(), 0, "Escape posts nothing");
-  // The key listener is gone with the dialog.
   assert.equal(ui.press("Escape"), false);
   releasePreview();
   await ui.settle(opening);
@@ -2316,7 +2267,6 @@ test("after Confirm the dialog says posting continues and offers Close, not Canc
   assert.ok(close, "Cancel is relabelled Close while the post is pending");
   assert.ok(ui.body.textContent.includes(note));
   assert.equal(ui.active(), close);
-  // Escape is Close: it removes the dialog and leaves the post running.
   assert.equal(ui.press("Escape"), true);
   assert.equal(ui.active(), trigger);
   assert.equal(
@@ -2348,8 +2298,6 @@ test("the pending note leaves once the submit settles", async () => {
   );
 });
 
-// gatedDialog opens the dialog over a preview built from extra and a submit
-// answered by submitResponse, with the preview already settled.
 async function settledDialog({ extra, submitResponse }) {
   const ui = await createUI({
     interactive: true,
@@ -2455,10 +2403,6 @@ test("a split review shows every comment, in order, as text under its own label"
   assert.equal(firstButton(ui.body, "Confirm & Submit Review").disabled, false);
 });
 
-// truncatedDialog is a preview whose bound cut the second comment and left the
-// fourth out entirely. The server mints no digest or nonce for it (serverCut),
-// and states the cut itself; withServerCut false models a preview that still
-// carries a digest, which the dialog refuses to confirm on its own count.
 async function truncatedDialog(submitResponse, withServerCut = true) {
   const result = {
     review_comments: [
@@ -2608,7 +2552,6 @@ test("a status response that finishes parsing after the deadline is not accepted
       }
       if (path === "/v1/jobs/job-1") {
         return {
-          // Reading the body is the step the deadline lands in.
           get body() {
             ui.deadlines[0].abort();
             return previewSnapshot(

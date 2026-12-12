@@ -6,12 +6,6 @@ import (
 	"testing"
 )
 
-// TestReadFileResolvesThroughRoot pins the read/write split: a Ctx rooted at
-// the repository top reads the same store it rewrites, even when the command
-// runs from a subdirectory. Before Root existed both sides were cwd-relative
-// and agreed; once writes anchored at Root, an unrooted reader silently
-// missed the store and dropped cited credit with an "unreadable" warning
-// that named the wrong cause.
 func TestReadFileResolvesThroughRoot(t *testing.T) {
 	root := t.TempDir()
 	store := filepath.Join(root, filepath.FromSlash(File))

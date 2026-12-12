@@ -8,8 +8,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testkit/linksweep"
 )
 
-// TestVerifyLockRefusesALinkedStoreDirectory sweeps the server's one way to a
-// bundle lock of its own.
 func TestVerifyLockRefusesALinkedStoreDirectory(t *testing.T) {
 	linksweep.Run(t, "internal/lsp.lockBundle", linksweep.Writer{
 		Write: func(ctx context.Context, root string) string {

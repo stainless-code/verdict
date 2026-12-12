@@ -29,10 +29,6 @@ func TestRunAgentAndPostComposesOneRun(t *testing.T) {
 	assertOneRunPosted(t, out, dir, cmdr)
 }
 
-// isolateAgentEnv keeps a draft launch, which inherits the process
-// environment, inside the test. HOME is replaced too: with the relocations
-// cleared, claude's state directories are created below it, and it would
-// otherwise be the developer's own.
 func isolateAgentEnv(t *testing.T) {
 	t.Helper()
 	testenv.ClearAgentEnv(t)
@@ -122,10 +118,6 @@ func onePendingPageJSON() string {
 	]}}}}}`
 }
 
-// installProcedureCheckingClaude installs a draft stub that derives the
-// Procedure path from the directive it receives and records whether that file
-// matches the expected bytes while the agent runs. It returns the file the
-// stub records into.
 func installProcedureCheckingClaude(t *testing.T, expected []byte) string {
 	t.Helper()
 	isolateAgentEnv(t)
@@ -151,12 +143,9 @@ printf '{"schema_version":"1","plan_digest":"%s","replies":[{"thread_id":"PRRT_1
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
-	// After the isolation, which would otherwise clear the relocation.
 	return procedureProbe(t, expected)
 }
 
-// literalDrainProcedure is the fact-aware drain assembly the dry run writes:
-// the shared core plus the prior-threads section from its refreshed feed.
 func literalDrainProcedure(t *testing.T) []byte {
 	t.Helper()
 	var out []byte
@@ -178,10 +167,6 @@ func literalDrainProcedure(t *testing.T) []byte {
 
 func procedureProbe(t *testing.T, expected []byte) string {
 	t.Helper()
-	// The draft launch runs in the OS review sandbox, which lets claude
-	// write only its snapshot, TMPDIR, and its own data, and on Linux hides
-	// the rest of /tmp: the expected bytes and the probe both live in its
-	// debug directory, relocated into the test by CLAUDE_CONFIG_DIR.
 	state := t.TempDir()
 	t.Setenv("CLAUDE_CONFIG_DIR", state)
 	if err := os.Mkdir(filepath.Join(state, "debug"), 0o700); err != nil {
@@ -217,8 +202,6 @@ func TestDryRunDraftGetsBundleProcedureBeforeAgent(t *testing.T) {
 	root, dir := setupDrainBundle(t)
 	want := literalDrainProcedure(t)
 	probe := installProcedureCheckingClaude(t, want)
-	// The first pass pins the exact feed and plan bytes a drain refresh writes;
-	// the second pass proves the dry run rewrites them byte-identically.
 	var before map[string][]byte
 	for pass := range 2 {
 		cmdr := &drainHostStub{pageJSON: twoPendingPageJSON(), self: "verdict-bot", forbidWrites: forbidHostWrites(t)}
@@ -287,6 +270,4 @@ func TestAgentPostSkipsThreadResolvedDuringDrafting(t *testing.T) {
 	}
 }
 
-// SimulatesProcesses marks a test double: it starts no host process,
-// so no review launch through it is OS-sandboxed.
 func (*resolvingDraftHost) SimulatesProcesses() bool { return true }

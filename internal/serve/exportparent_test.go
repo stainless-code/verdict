@@ -10,7 +10,6 @@ import (
 	"github.com/stainless-code/verdict/internal/cli"
 )
 
-// TestHTMLParentSwapBeforeOpen rejects a redirected parent handle.
 func TestHTMLParentSwapBeforeOpen(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		return
@@ -28,7 +27,6 @@ func TestHTMLParentSwapBeforeOpen(t *testing.T) {
 	assertExportEmpty(t, saved)
 }
 
-// TestHTMLParentSwapAfterOpen keeps all later writes on the opened handle.
 func TestHTMLParentSwapAfterOpen(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		return

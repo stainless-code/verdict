@@ -6,9 +6,6 @@ import (
 	"testing"
 )
 
-// TestCreateBundleDirIsExclusive proves only the call that made the leaf
-// owns it: a second create of the same name, as a racing run would issue,
-// reads not-created and keeps what the first one wrote.
 func TestCreateBundleDirIsExclusive(t *testing.T) {
 	layout := NewLayout(t.TempDir())
 	first, serr := layout.CreateBundleDir("local-mine")
@@ -28,9 +25,6 @@ func TestCreateBundleDirIsExclusive(t *testing.T) {
 	}
 }
 
-// TestCreateBundleDirRefusesALinkedBundle pins the symlink refusal on the
-// exclusive create: an existing leaf that is a link refuses, never reads as
-// an ordinary existing bundle.
 func TestCreateBundleDirRefusesALinkedBundle(t *testing.T) {
 	layout, target := symlinkedBundleFixture(t, "7")
 	created, serr := layout.CreateBundleDir("7")
@@ -45,8 +39,6 @@ func TestCreateBundleDirRefusesALinkedBundle(t *testing.T) {
 	}
 }
 
-// TestRemoveBundleDirRefusesALinkedBundle proves the removal never follows a
-// leaf swapped for a symlink: it refuses, and the link and its target stay.
 func TestRemoveBundleDirRefusesALinkedBundle(t *testing.T) {
 	layout, target := symlinkedBundleFixture(t, "local-mine")
 	if err := os.WriteFile(filepath.Join(target, "keep.txt"), []byte("x"), 0o600); err != nil {
@@ -65,8 +57,6 @@ func TestRemoveBundleDirRefusesALinkedBundle(t *testing.T) {
 	}
 }
 
-// TestRemoveBundleDirRemovesTheLeaf pins the ordinary path: the leaf and
-// everything in it go, the state home stays.
 func TestRemoveBundleDirRemovesTheLeaf(t *testing.T) {
 	layout := NewLayout(t.TempDir())
 	if _, serr := layout.CreateBundleDir("local-mine"); serr != nil {

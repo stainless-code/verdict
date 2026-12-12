@@ -14,26 +14,12 @@ import (
 	"time"
 )
 
-// demoPackages are the two packages the read-only promise covers: the demo
-// domain service and its CLI adapter.
 var demoPackages = []string{"./internal/core/demo", "./internal/demo"}
 
-// demoPublishDeps are the packages a demo must never import directly: the
-// publish path and the provider write client it drives. A demo that imported
-// post could publish a review, which is the one thing the verb promises it
-// cannot do.
 var demoPublishDeps = []string{"internal/core/post", "internal/post", "internal/forgejo"}
 
-// demoPostSeam is the one transitive door through which the publish package
-// already reaches a demo: `internal/core/fetch` imports it for
-// `threads --resolve` (a host write the fetch verb performs), which predates
-// this verb and is not the demo's to remove. Pinning the exact importer set is
-// what keeps the promise checkable: a second door fails here.
 const demoPostSeam = "internal/core/fetch"
 
-// TestDemoReadOnlyDeps proves the structural half of the read-only promise:
-// neither demo package imports the publish path, and the only package in their
-// transitive graph that does is the pre-existing fetch thread-resolution seam.
 func TestDemoReadOnlyDeps(t *testing.T) {
 	t.Parallel()
 	graph := demoGraph(t, moduleRoot(t))
@@ -47,12 +33,8 @@ func TestDemoReadOnlyDeps(t *testing.T) {
 	}
 }
 
-// demoGraphPackages are the demo packages, module-relative.
 func demoGraphPackages() []string { return []string{"internal/core/demo", "internal/demo"} }
 
-// assertDemoDirectImports proves one demo package imports neither the publish
-// path nor anything under it, and still reaches the services it composes: a
-// graph that lost those dependencies is not the shipped graph.
 func assertDemoDirectImports(t *testing.T, graph map[string]demoPkg, rel string) {
 	t.Helper()
 	pkg, ok := graph[rel]
@@ -71,7 +53,6 @@ func assertDemoDirectImports(t *testing.T, graph map[string]demoPkg, rel string)
 	}
 }
 
-// demoPostImporters lists the demo-graph packages that import the publish path.
 func demoPostImporters(graph map[string]demoPkg) []string {
 	var out []string
 	for rel, pkg := range graph {
@@ -83,8 +64,6 @@ func demoPostImporters(graph map[string]demoPkg) []string {
 	return out
 }
 
-// demoPublishDep reports the forbidden package a direct import names, matching
-// the package and every subpackage under it.
 func demoPublishDep(dep string) string {
 	rel, ok := strings.CutPrefix(dep, modulePath)
 	if !ok {
@@ -98,10 +77,6 @@ func demoPublishDep(dep string) string {
 	return ""
 }
 
-// TestDemoPublishDepMatcher proves the matcher itself: the package, its
-// subpackages, and the sibling write client all match, while the reading
-// packages the demo legitimately imports do not. A guard whose matcher cannot
-// match is a guard that always passes.
 func TestDemoPublishDepMatcher(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -121,9 +96,6 @@ func TestDemoPublishDepMatcher(t *testing.T) {
 	}
 }
 
-// TestDemoHasNoPublishSymbols proves the second half: neither demo package
-// names a publish verb. Comments and strings are not identifiers, so a prose
-// mention of posting can neither pass nor fail this check.
 func TestDemoHasNoPublishSymbols(t *testing.T) {
 	t.Parallel()
 	root := moduleRoot(t)
@@ -144,11 +116,8 @@ func TestDemoHasNoPublishSymbols(t *testing.T) {
 	}
 }
 
-// publishAliases are the package identifiers a publish call would come through.
 var publishAliases = map[string]bool{"post": true, "postcore": true, "forgejo": true}
 
-// assertNoPublishSymbols fails on a publish-package selector or a submit/apply
-// call in one file.
 func assertNoPublishSymbols(t *testing.T, path string, file *ast.File) {
 	t.Helper()
 	ast.Inspect(file, func(n ast.Node) bool {
@@ -162,7 +131,6 @@ func assertNoPublishSymbols(t *testing.T, path string, file *ast.File) {
 	})
 }
 
-// assertNoPublishSelector fails on a selector read through a publish alias.
 func assertNoPublishSelector(t *testing.T, path string, selector *ast.SelectorExpr) {
 	t.Helper()
 	ident, ok := selector.X.(*ast.Ident)
@@ -172,7 +140,6 @@ func assertNoPublishSelector(t *testing.T, path string, selector *ast.SelectorEx
 	t.Errorf("%s references %s.%s", filepath.Base(path), ident.Name, selector.Sel.Name)
 }
 
-// assertNoPublishCall fails on a submit or apply call, the two publish verbs.
 func assertNoPublishCall(t *testing.T, path string, call *ast.CallExpr) {
 	t.Helper()
 	if name := calleeName(call.Fun); name == "Submit" || name == "Apply" {
@@ -180,15 +147,12 @@ func assertNoPublishCall(t *testing.T, path string, call *ast.CallExpr) {
 	}
 }
 
-// demoPkg is the subset of `go list -json` these guards read.
 type demoPkg struct {
 	ImportPath string   `json:"ImportPath"`
 	Imports    []string `json:"Imports"`
 	Deps       []string `json:"Deps"`
 }
 
-// demoGraph reads the two demo packages' dependency graph from go list, keyed
-// by module-relative path.
 func demoGraph(t *testing.T, root string) map[string]demoPkg {
 	t.Helper()
 	args := append([]string{"list", "-deps", "-json"}, demoPackages...)
@@ -197,8 +161,6 @@ func demoGraph(t *testing.T, root string) map[string]demoPkg {
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
-	// A child that leaks its pipes must not hang the suite: WaitDelay closes
-	// them and reports the spawn error instead.
 	cmd.WaitDelay = 5 * time.Second
 	if err := cmd.Run(); err != nil {
 		t.Fatalf("go list -deps -json: %v\n%s", err, stderr.String())
@@ -210,8 +172,6 @@ func demoGraph(t *testing.T, root string) map[string]demoPkg {
 	return graph
 }
 
-// decodeDemoGraph keyes the go list stream by module-relative path, dropping
-// the standard library and third-party packages.
 func decodeDemoGraph(t *testing.T, r io.Reader) map[string]demoPkg {
 	t.Helper()
 	graph := make(map[string]demoPkg)
@@ -227,7 +187,6 @@ func decodeDemoGraph(t *testing.T, r io.Reader) map[string]demoPkg {
 	}
 }
 
-// nextDemoPkg decodes one go list object, reporting whether one was read.
 func nextDemoPkg(t *testing.T, dec *json.Decoder) (demoPkg, bool) {
 	t.Helper()
 	var pkg demoPkg

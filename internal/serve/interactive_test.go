@@ -24,7 +24,6 @@ import (
 
 const interactiveRationale = "This finding is a false alarm, verified against the diff."
 
-// interactiveServer binds an interactive test server over layer.
 func interactiveServer(t *testing.T, layer Layer) (*httptest.Server, *Server) {
 	t.Helper()
 	server, err := New(&Config{Port: testPort, Token: testToken, Now: fixedNow, Layer: layer})
@@ -39,7 +38,6 @@ func interactiveServer(t *testing.T, layer Layer) (*httptest.Server, *Server) {
 	return ts, server
 }
 
-// post performs one POST through the test Host and headers.
 func post(
 	t *testing.T, ts *httptest.Server, path, body string, headers map[string]string,
 ) result {
@@ -65,8 +63,6 @@ func post(
 	return result{status: resp.StatusCode, header: resp.Header, body: raw}
 }
 
-// writeHeaders is one write request's full credential set: session auth,
-// the interactive CSRF token, and an allowlisted Origin.
 func writeHeaders(server *Server) map[string]string {
 	hdrs := bearer()
 	hdrs["Content-Type"] = "application/json"
@@ -75,8 +71,6 @@ func writeHeaders(server *Server) map[string]string {
 	return hdrs
 }
 
-// TestPostsRefusedWithoutInteractive pins the default matrix: a POST is a
-// 405 with an Allow header and zero writes.
 func TestPostsRefusedWithoutInteractive(t *testing.T) {
 	t.Parallel()
 	root := writeFixture(t, fixtureFiles())
@@ -96,8 +90,6 @@ func TestPostsRefusedWithoutInteractive(t *testing.T) {
 	}
 }
 
-// TestHealthAdvertisesInteractive pins the capability advertisement: and only
-// on an interactive server.
 func TestHealthAdvertisesInteractive(t *testing.T) {
 	t.Parallel()
 	root := writeFixture(t, fixtureFiles())
@@ -126,8 +118,6 @@ func TestHealthAdvertisesInteractive(t *testing.T) {
 	}
 }
 
-// refusalCase is one must-refuse write: its headers, status, and transport
-// reason. The runner also proves the fixture tree is unchanged.
 type refusalCase struct { //nolint:govet // table row; field order reads as the case
 	name    string
 	path    string
@@ -137,8 +127,6 @@ type refusalCase struct { //nolint:govet // table row; field order reads as the 
 	reason  string
 }
 
-// runRefusalCases runs one table of must-refuse POSTs: status, transport
-// reason, and tree unchanged per case.
 func runRefusalCases(t *testing.T, ts *httptest.Server, root string, cases []refusalCase) {
 	t.Helper()
 	for _, tc := range cases {
@@ -148,7 +136,6 @@ func runRefusalCases(t *testing.T, ts *httptest.Server, root string, cases []ref
 	}
 }
 
-// assertRefusalCase proves one must-refuse POST fails closed without writes.
 func assertRefusalCase(t *testing.T, ts *httptest.Server, root string, tc *refusalCase) {
 	t.Helper()
 	before := snapshotState(t, root)
@@ -164,8 +151,6 @@ func assertRefusalCase(t *testing.T, ts *httptest.Server, root string, tc *refus
 	}
 }
 
-// TestInteractiveCSRFRefusals pins every CSRF failure mode failing closed with
-// zero writes.
 func TestInteractiveCSRFRefusals(t *testing.T) {
 	t.Parallel()
 	root := writeFixture(t, fixtureFiles())
@@ -189,8 +174,6 @@ func TestInteractiveCSRFRefusals(t *testing.T) {
 	})
 }
 
-// TestInteractiveOriginRefusals pins a missing or foreign Origin on a POST
-// failing closed before any write.
 func TestInteractiveOriginRefusals(t *testing.T) {
 	t.Parallel()
 	root := writeFixture(t, fixtureFiles())
@@ -216,8 +199,6 @@ func TestInteractiveOriginRefusals(t *testing.T) {
 	})
 }
 
-// TestInteractiveContentTypeRefusal pins a non-JSON write refusing before any
-// write.
 func TestInteractiveContentTypeRefusal(t *testing.T) {
 	t.Parallel()
 	root := writeFixture(t, fixtureFiles())
@@ -229,8 +210,6 @@ func TestInteractiveContentTypeRefusal(t *testing.T) {
 	})
 }
 
-// TestInteractiveBadBodyRefusals pins unknown fields, trailing values,
-// oversized bodies, and non-object top-level values refusing before any write.
 func TestInteractiveBadBodyRefusals(t *testing.T) {
 	t.Parallel()
 	root := writeFixture(t, fixtureFiles())
@@ -248,19 +227,13 @@ func TestInteractiveBadBodyRefusals(t *testing.T) {
 	})
 }
 
-// kbSeedRow is one active learn rule the triage flip credits through the
-// finding's kb citation.
 const kbSeedRow = `{"id":"kb-rule-1","rule":"Always quote shell arguments","scope":"src/*.go",` +
 	`"provenance":"manual","rigor":"pointed","hits":0,"false_hits":0,"judged":0,"status":"active"}`
 
-// kbCitedFinding is one open finding citing kb-rule-1, so a flip stages KB
-// credit and rewrites kb.jsonl on both sides of the parity proof.
 func kbCitedFinding(sig string) string {
 	return strings.TrimSuffix(finding(sig, "open", "critical", "walked"), "}") + `,"kb":["kb-rule-1"]}`
 }
 
-// triageParityFiles is the parity fixture: the standard two-bundle root, one
-// KB-cited finding, and the cited rule's store row.
 func triageParityFiles() map[string]string {
 	files := fixtureFiles()
 	files[".verdict/state/1234/findings.json"] = "[" + strings.Join([]string{
@@ -272,9 +245,6 @@ func triageParityFiles() map[string]string {
 	return files
 }
 
-// TestInteractiveTriageSuccessParity proves the POST flips the store byte for
-// byte like the CLI service on an identical fixture, including the KB credit
-// the cited finding stages into a non-empty kb.jsonl.
 func TestInteractiveTriageSuccessParity(t *testing.T) {
 	t.Parallel()
 	files := triageParityFiles()
@@ -317,9 +287,6 @@ func TestInteractiveTriageSuccessParity(t *testing.T) {
 	assertKBChargedParity(t, httpDir, serviceDir)
 }
 
-// assertKBChargedParity proves the KB-cited leg moved both stores: a
-// non-empty kb.jsonl with a credited counter and a false-positive join row,
-// byte-identical on both sides.
 func assertKBChargedParity(t *testing.T, httpDir, serviceDir string) {
 	t.Helper()
 	kbBytes, err := os.ReadFile(filepath.Join(httpDir, ".verdict/kb.jsonl"))
@@ -346,8 +313,6 @@ func assertKBChargedParity(t *testing.T, httpDir, serviceDir string) {
 		filepath.Join(serviceDir, ".verdict/kb-joins.jsonl"))
 }
 
-// TestInteractiveKBPromoteParity proves the POST appends the kb.jsonl row the
-// CLI service appends, byte for byte.
 func TestInteractiveKBPromoteParity(t *testing.T) {
 	t.Parallel()
 	httpDir := writeFixture(t, fixtureFiles())
@@ -381,8 +346,6 @@ func TestInteractiveKBPromoteParity(t *testing.T) {
 	}
 }
 
-// TestInteractiveTriageRefusalEnvelope pins a business refusal (a short
-// rationale) surfacing as the typed 200 envelope.
 func TestInteractiveTriageRefusalEnvelope(t *testing.T) {
 	t.Parallel()
 	root := writeFixture(t, fixtureFiles())
@@ -403,8 +366,6 @@ func TestInteractiveTriageRefusalEnvelope(t *testing.T) {
 	}
 }
 
-// TestInteractiveRootBundleConfinement pins a root outside the served set
-// 404ing and a traversal bundle refusing, both without writes.
 func TestInteractiveRootBundleConfinement(t *testing.T) {
 	t.Parallel()
 	root := writeFixture(t, fixtureFiles())
@@ -432,9 +393,6 @@ func TestInteractiveRootBundleConfinement(t *testing.T) {
 	})
 }
 
-// TestInteractiveStaticExportCarriesNoToken pins the static export carrying
-// no CSRF value: data.json is written from layer views, never the health
-// advertisement.
 func TestInteractiveStaticExportCarriesNoToken(t *testing.T) {
 	t.Parallel()
 	root := writeFixture(t, fixtureFiles())
@@ -456,14 +414,10 @@ func TestInteractiveStaticExportCarriesNoToken(t *testing.T) {
 	}
 }
 
-// writeMethods are the methods the mux must refuse on the interactive write
-// paths.
 var writeMethods = []string{
 	http.MethodGet, http.MethodHead, http.MethodPut, http.MethodOptions,
 }
 
-// assertMethod405 proves one method on one write path is a 405 with Allow:
-// POST, never the read-only placeholder.
 func assertMethod405(t *testing.T, ts *httptest.Server, method, path string) {
 	t.Helper()
 	got := call(t, ts, method, path, "", bearer())
@@ -479,9 +433,6 @@ func assertMethod405(t *testing.T, ts *httptest.Server, method, path string) {
 	}
 }
 
-// TestInteractiveMethodNotAllowed pins the interactive method matrix: only
-// POST is registered on the write paths, so GET, HEAD, PUT, and OPTIONS get
-// the mux's 405 with Allow: POST — never the read-only placeholder.
 func TestInteractiveMethodNotAllowed(t *testing.T) {
 	t.Parallel()
 	root := writeFixture(t, fixtureFiles())
@@ -493,8 +444,6 @@ func TestInteractiveMethodNotAllowed(t *testing.T) {
 	}
 }
 
-// TestHealthReadOnlyPosture pins the health posture: read_only is true by
-// default and false with --interactive.
 func TestHealthReadOnlyPosture(t *testing.T) {
 	t.Parallel()
 	root := writeFixture(t, fixtureFiles())
@@ -514,8 +463,6 @@ func TestHealthReadOnlyPosture(t *testing.T) {
 	}
 }
 
-// TestInteractiveCharsetContentTypeAccepted pins a JSON content type with a
-// charset parameter writing successfully.
 func TestInteractiveCharsetContentTypeAccepted(t *testing.T) {
 	t.Parallel()
 	root := writeFixture(t, fixtureFiles())
@@ -541,20 +488,16 @@ func TestInteractiveCharsetContentTypeAccepted(t *testing.T) {
 	}
 }
 
-// invalidateCountingLayer wraps one layer and counts cache invalidations.
 type invalidateCountingLayer struct {
 	Layer
 	count *int
 }
 
-// Invalidate records one invalidation and clears the wrapped cache.
 func (l invalidateCountingLayer) Invalidate() {
 	*l.count++
 	l.Layer.Invalidate()
 }
 
-// Changes forwards the wrapped layer's change stream the watch validation
-// requires.
 func (l invalidateCountingLayer) Changes(ctx context.Context) <-chan query.Change {
 	if source, ok := l.Layer.(changeSource); ok {
 		return source.Changes(ctx)
@@ -562,8 +505,6 @@ func (l invalidateCountingLayer) Changes(ctx context.Context) <-chan query.Chang
 	return nil
 }
 
-// TestInteractiveTriageInvalidatesCache proves a successful triage drops the
-// composed views the write moved.
 func TestInteractiveTriageInvalidatesCache(t *testing.T) {
 	t.Parallel()
 	root := writeFixture(t, fixtureFiles())
@@ -585,14 +526,10 @@ func TestInteractiveTriageInvalidatesCache(t *testing.T) {
 	}
 }
 
-// errorLayer wraps one layer and fails bundle resolution with an unexpected
-// error, proving the write fails closed instead of running with an empty root.
 type errorLayer struct {
 	Layer
 }
 
-// Changes forwards the wrapped layer's change stream the watch validation
-// requires.
 func (l errorLayer) Changes(ctx context.Context) <-chan query.Change {
 	if source, ok := l.Layer.(changeSource); ok {
 		return source.Changes(ctx)
@@ -600,13 +537,10 @@ func (l errorLayer) Changes(ctx context.Context) <-chan query.Change {
 	return nil
 }
 
-// ResolveBundle fails with a non-typed, non-not-found error.
 func (errorLayer) ResolveBundle(string, string) (string, string, error) {
 	return "", "", errors.New("boom")
 }
 
-// TestInteractiveResolveFailureFailsClosed proves an unexpected resolution
-// failure is a 500 with zero writes, never a success with an empty root.
 func TestInteractiveResolveFailureFailsClosed(t *testing.T) {
 	t.Parallel()
 	root := writeFixture(t, fixtureFiles())
@@ -628,14 +562,11 @@ func TestInteractiveResolveFailureFailsClosed(t *testing.T) {
 	}
 }
 
-// triagePayload renders one triage POST body over a root id and sig.
 func triagePayload(rootID, sig string) string {
 	return `{"root":"` + rootID + `","bundle":"1234","sig":"` + sig +
 		`","status":"false-positive","rationale":"` + interactiveRationale + `"}`
 }
 
-// TestInteractiveTriageBadSig pins an empty or invalid sig refusing before the
-// service runs: an empty sig would match the bundle's one finding.
 func TestInteractiveTriageBadSig(t *testing.T) {
 	t.Parallel()
 	files := fixtureFiles()
@@ -652,16 +583,12 @@ func TestInteractiveTriageBadSig(t *testing.T) {
 	})
 }
 
-// withheldTriageFinding is one open finding carrying a valid policy
-// withholding receipt.
 func withheldTriageFinding(sig string) string {
 	receipt := `,"withheld":{"source":"agent","reason":"operator suppressed",` +
 		`"at":"2026-01-01T00:00:00Z"}`
 	return strings.TrimSuffix(finding(sig, "open", "critical", "walked"), "}") + receipt + "}"
 }
 
-// TestInteractiveTriageWithheldRefused proves a policy-withheld finding is a
-// 404 with zero writes to findings.json or kb.jsonl, matching the copy route.
 func TestInteractiveTriageWithheldRefused(t *testing.T) {
 	t.Parallel()
 	files := fixtureFiles()
@@ -694,9 +621,6 @@ func TestInteractiveTriageWithheldRefused(t *testing.T) {
 	}
 }
 
-// postConcurrent performs one POST without touching `[testing.T]`, so driver
-// goroutines can fire it. The result is collected and asserted by the test
-// goroutine instead.
 func postConcurrent(ts *httptest.Server, path, body string, headers map[string]string) (int, error) {
 	req, err := http.NewRequestWithContext(context.Background(), http.MethodPost, ts.URL+path, strings.NewReader(body))
 	if err != nil {
@@ -717,7 +641,6 @@ func postConcurrent(ts *httptest.Server, path, body string, headers map[string]s
 	return resp.StatusCode, nil
 }
 
-// statusesBySig flattens one decoded store to its sig-to-status view.
 func statusesBySig(entries []map[string]any) map[string]string {
 	got := map[string]string{}
 	for _, entry := range entries {
@@ -734,8 +657,6 @@ func statusesBySig(entries []map[string]any) map[string]string {
 	return got
 }
 
-// assertFlipped proves every wanted sig carries its flipped status in the
-// bundle's findings store, with the entry count intact.
 func assertFlipped(t *testing.T, root string, want map[string]string) {
 	t.Helper()
 	raw, err := os.ReadFile(filepath.Join(root, ".verdict/state/1234/findings.json"))
@@ -757,11 +678,6 @@ func assertFlipped(t *testing.T, root string, want map[string]string) {
 	}
 }
 
-// TestInteractiveTriageConcurrentFlipsPreserved proves two concurrent triage
-// flips of different findings in one bundle both survive: the service
-// serializes the findings read-modify-write, so neither write overwrites the
-// other. Four rounds re-flip both findings on the same bundle, so a lost
-// update has four chances to land.
 func TestInteractiveTriageConcurrentFlipsPreserved(t *testing.T) {
 	t.Parallel()
 	root := writeFixture(t, fixtureFiles())
@@ -781,8 +697,6 @@ func TestInteractiveTriageConcurrentFlipsPreserved(t *testing.T) {
 	}
 }
 
-// awaitTriagePair fires one concurrent pair of flips — one for each finding —
-// and proves both answered 200.
 func awaitTriagePair(
 	t *testing.T,
 	round int,
@@ -822,8 +736,6 @@ func awaitTriagePair(
 	}
 }
 
-// assertOutsideUnchanged proves the escape target gained no flip: the
-// snapshot matches and the findings file holds no false-positive.
 func assertOutsideUnchanged(t *testing.T, outside string, before map[string]string) {
 	t.Helper()
 	if after := snapshotState(t, outside); !maps.Equal(before, after) {
@@ -838,9 +750,6 @@ func assertOutsideUnchanged(t *testing.T, outside string, before map[string]stri
 	}
 }
 
-// TestInteractiveTriageRefusesSymlinkedStateEscape proves a symlinked
-// .verdict/state that leaves the served root refuses typed with zero writes
-// in the escape target.
 func TestInteractiveTriageRefusesSymlinkedStateEscape(t *testing.T) {
 	t.Parallel()
 	if runtime.GOOS == "windows" {
@@ -872,8 +781,6 @@ func TestInteractiveTriageRefusesSymlinkedStateEscape(t *testing.T) {
 	assertOutsideUnchanged(t, outside, before)
 }
 
-// assertFileParity compares one file on both sides of a parity proof; a
-// file absent on both sides is parity.
 func assertFileParity(t *testing.T, aPath, bPath string) {
 	t.Helper()
 	a, aErr := os.ReadFile(aPath)

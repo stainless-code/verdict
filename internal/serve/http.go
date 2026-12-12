@@ -9,11 +9,8 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// contentTypeJSON is the one body shape a data or problem response carries.
 const contentTypeJSON = "application/json; charset=utf-8"
 
-// cspPolicy is the exact Content-Security-Policy every response carries: no
-// inline script or style, no external origin, no framing, no form action.
 const cspPolicy = cspDirectives + "frame-ancestors 'none'"
 
 // embedCSPPolicy is cspPolicy under --embed-vscode. A webview page sits inside
@@ -24,13 +21,11 @@ const cspDirectives = "default-src 'self'; script-src 'self'; style-src 'self'; 
 	"img-src 'self' data:; connect-src 'self'; base-uri 'none'; " +
 	"form-action 'none'; "
 
-// securityHeader is one frozen response header.
 type securityHeader struct {
 	name  string
 	value string
 }
 
-// securityHeaders are applied before a route can write its own status.
 var securityHeaders = []securityHeader{
 	{name: "Content-Security-Policy", value: cspPolicy},
 	{name: "Referrer-Policy", value: "no-referrer"},
@@ -41,16 +36,12 @@ var securityHeaders = []securityHeader{
 	{name: "Cache-Control", value: "no-store"},
 }
 
-// problemBody is the transport-only error shape: a reason, not the refusal
-// registry's error.code.
 type problemBody struct { //nolint:govet // three-field transport body; grouping beats padding
 	Status  int    `json:"status"`
 	Reason  string `json:"reason"`
 	Message string `json:"message"`
 }
 
-// middleware applies the security headers and the Host/Origin gates to every
-// response, including the mux's own 404 and 405.
 func (s *Server) middleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		setSecurityHeaders(w)
@@ -64,14 +55,12 @@ func (s *Server) middleware(next http.Handler) http.Handler {
 	})
 }
 
-// setSecurityHeaders freezes the header set on every response.
 func setSecurityHeaders(w http.ResponseWriter) {
 	for _, header := range securityHeaders {
 		w.Header().Set(header.name, header.value)
 	}
 }
 
-// rejected writes the first request-gate failure, reporting whether it did.
 func (s *Server) rejected(w http.ResponseWriter, r *http.Request) bool {
 	if badPath(r.URL.Path) {
 		s.problem(w, http.StatusNotFound, "not-found", "no such route")
@@ -88,8 +77,6 @@ func (s *Server) rejected(w http.ResponseWriter, r *http.Request) bool {
 	return false
 }
 
-// badPath refuses a traversal segment, a line break, or a backslash before
-// routing: the URL never becomes a filesystem path.
 func badPath(p string) bool {
 	if strings.Contains(p, `\`) {
 		return true
@@ -102,7 +89,6 @@ func badPath(p string) bool {
 	return strings.ContainsFunc(p, core.IsLineBreak)
 }
 
-// problem writes one transport error: status, reason, message.
 func (s *Server) problem(w http.ResponseWriter, status int, reason, message string) {
 	body, err := jq.Marshal(problemBody{Status: status, Reason: reason, Message: message})
 	if err != nil {

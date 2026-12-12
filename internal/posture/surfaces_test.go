@@ -24,14 +24,8 @@ const (
 	probeToken = "0123456789abcdef0123456789"
 )
 
-// answer is the one question each surface is asked: may it write local state,
-// and may it post to a code host.
 type answer struct{ local, host bool }
 
-// postureCase is one input row. The wants are literals: local writes follow
-// --read-only alone on every surface; a host post additionally needs the
-// surface's own gate (serve --allow-post; mcp exposes the post tool unless
-// read-only; lsp has no post path).
 type postureCase struct {
 	name      string
 	readOnly  bool
@@ -56,19 +50,14 @@ var postureCases = []postureCase{
 		lspWant:   answer{local: true},
 	},
 	{
-		name:     "read-only",
-		readOnly: true,
-		// --read-only blocks every local write and every host post, everywhere.
+		name:      "read-only",
+		readOnly:  true,
 		mcpWant:   answer{},
 		serveWant: answer{},
 		lspWant:   answer{},
 	},
 }
 
-// TestSurfacesAnswerTheSameWritePosture runs the three surfaces through the
-// same inputs and checks each answer against the literal table, and the shared
-// rule's own answer where the surface has the matching gate.
-//
 //nolint:revive // the per-surface comparison reads as one table assertion
 func TestSurfacesAnswerTheSameWritePosture(t *testing.T) {
 	t.Parallel()
@@ -93,8 +82,6 @@ func TestSurfacesAnswerTheSameWritePosture(t *testing.T) {
 	}
 }
 
-// mcpAnswer reads the tool list the surface publishes: triage and adopt are
-// local writers, post is the host writer.
 func mcpAnswer(readOnly bool) answer {
 	names := mcp.ToolNames(readOnly)
 	return answer{
@@ -103,10 +90,6 @@ func mcpAnswer(readOnly bool) answer {
 	}
 }
 
-// serveAnswer drives the write routes over HTTP with full credentials, so the
-// only thing that can stop a request is the posture. A local write answers yes
-// when POST /v1/triage reaches its handler (anything but 405); a host post
-// answers yes when POST /v1/post/submit gets past both 405 and post-disabled.
 func serveAnswer(t *testing.T, readOnly, allowPost bool) answer {
 	t.Helper()
 	server, err := serve.New(&serve.Config{
@@ -184,11 +167,6 @@ func servePost(t *testing.T, ts *httptest.Server, path, csrf string) probeResult
 	return probeResult{status: resp.StatusCode, body: string(raw)}
 }
 
-// lspAnswer initializes a session, reads what it advertises, and runs a write
-// command. A local write answers yes when the session offers code actions and
-// write commands and the command gets past the posture; it answers no only
-// when neither is offered and the command refuses read-only-tool. lsp has no
-// post path: no command it advertises posts.
 func lspAnswer(t *testing.T, readOnly bool) answer {
 	t.Helper()
 	var in bytes.Buffer
@@ -214,14 +192,11 @@ func lspAnswer(t *testing.T, readOnly bool) answer {
 		t.Fatal(err)
 	}
 	_, actions := capabilities["codeActionProvider"]
-	// Anything not known to only read counts as a write offer.
 	reads := []string{
 		lsp.CommandRefresh, lsp.CommandBundles, lsp.CommandFindings, lsp.CommandThreads,
 		lsp.CommandPatch, lsp.CommandPackTest,
 	}
 	offered := slices.ContainsFunc(commands.Commands, func(c string) bool { return !slices.Contains(reads, c) })
-	// The probe names no served root, so a writable session refuses the
-	// bundle instead.
 	permitted := refusal == "missing-bundle"
 	if offered != actions || offered != permitted || (!permitted && refusal != "read-only-tool") {
 		t.Fatalf("lsp offered=%v actions=%v refusal=%q: advertisement and enforcement disagree",
@@ -230,8 +205,6 @@ func lspAnswer(t *testing.T, readOnly bool) answer {
 	return answer{local: permitted}
 }
 
-// lspReplies reads the session's output: the capabilities initialize answered
-// and the refusal code the write command got.
 func lspReplies(t *testing.T, out string) (map[string]json.RawMessage, string) {
 	t.Helper()
 	var capabilities map[string]json.RawMessage

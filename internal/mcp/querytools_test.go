@@ -1,10 +1,5 @@
 package mcp
 
-// The dashboard query tools and verdict:// resources compose through the
-// shared query layer: these tests pin the tool results, the resource
-// addresses, the root confinement, and the read-only proof. Fixtures use
-// literal sigs and model names, never values rebuilt from the code.
-
 import (
 	"encoding/json"
 	"fmt"
@@ -25,8 +20,6 @@ const (
 	querySigDone = "d444444444444444444444444444444444444444"
 )
 
-// queryFixture writes one PR bundle and one local baseline bundle with an
-// open finding, a cost record, and a post receipt under the temp root.
 func queryFixture(t *testing.T) {
 	t.Helper()
 	t.Chdir(t.TempDir())
@@ -90,8 +83,6 @@ func queryData(t *testing.T, result callToolResult) map[string]any {
 	return data
 }
 
-// rowField reads one typed field out of a query row, failing the test when
-// the row carries no such field.
 func rowField[T any](t *testing.T, row any, key string) T {
 	t.Helper()
 	obj, ok := row.(map[string]any)
@@ -105,7 +96,6 @@ func rowField[T any](t *testing.T, row any, key string) T {
 	return value
 }
 
-//
 //nolint:revive // the listing matrix reads as one assertion block
 func TestQueryToolsListBundles(t *testing.T) {
 	queryFixture(t)
@@ -156,7 +146,6 @@ func TestQueryToolsOpenFindings(t *testing.T) {
 	}
 }
 
-//
 //nolint:revive // the by-matrix reads as one assertion block
 func TestQueryToolsCostByModel(t *testing.T) {
 	queryFixture(t)
@@ -188,11 +177,6 @@ func TestQueryToolsCostByModel(t *testing.T) {
 	}
 }
 
-// TestQueryVocabularyDrivesRouting pins that the by-vocabulary the query
-// layer owns is the vocabulary the MCP surface serves: every declared cost
-// and precision dimension is a valid resource URI, and the query-cost
-// schema enum is exactly the layer's cost vocabulary.
-//
 //nolint:gocognit,revive,cyclop // the vocabulary matrix reads as one assertion block
 func TestQueryVocabularyDrivesRouting(t *testing.T) {
 	t.Parallel()
@@ -320,8 +304,6 @@ func TestQueryToolsRefusals(t *testing.T) {
 			t.Errorf("pattern %q code = %v, want bad-glob", pattern, refusal["code"])
 		}
 	}
-	// `[` is a valid literal glob (only `*` is special), so it lists zero
-	// bundles instead of refusing: no bundle is named `[`.
 	bracket := queryCall(t, &cfg, "query-bundles", `{"pattern":"["}`)
 	if bracket.IsError {
 		t.Fatalf("[ refused: %s", bracket.Content[0].Text)
@@ -332,7 +314,6 @@ func TestQueryToolsRefusals(t *testing.T) {
 	}
 }
 
-//
 //nolint:revive // the template matrix reads as one assertion block
 func TestQueryTemplatesList(t *testing.T) {
 	t.Parallel()
@@ -451,11 +432,6 @@ func TestQueryResourcesRefuseBadURIs(t *testing.T) {
 	}
 }
 
-// checkQueryRefusal pins the dashboard resource error codes: a URI the
-// grammar does not admit and a bundle the layer does not hold are
-// resource-not-found (-32002), while an addressable-but-missing finding is
-// invalid params (-32602) naming the refusal code in error data. The URI
-// appears in every message.
 func checkQueryRefusal(t *testing.T, uri string, got frame) {
 	t.Helper()
 	if got.Error == nil {
@@ -476,8 +452,6 @@ func checkQueryRefusal(t *testing.T, uri string, got frame) {
 	}
 }
 
-// checkRefusalHint pins that a -32602 resource refusal carries the refusal
-// payload's hint alongside its code, exactly as a tool refusal does.
 func checkRefusalHint(t *testing.T, uri string, got frame) {
 	t.Helper()
 	data, ok := got.Error.Data.(map[string]any)
@@ -493,9 +467,6 @@ func checkRefusalHint(t *testing.T, uri string, got frame) {
 	}
 }
 
-// snapshotFiles records every file's size and mtime under dir, so a test
-// can prove a read changed nothing on disk.
-//
 //nolint:revive // the snapshot walk is one flat directory loop
 func snapshotFiles(t *testing.T, dir string) map[string][2]int64 {
 	t.Helper()
@@ -524,7 +495,6 @@ func snapshotFiles(t *testing.T, dir string) map[string][2]int64 {
 	return snap
 }
 
-//
 //nolint:revive // the read-only proof reads as one assertion block
 func TestQueryToolsAreReadOnly(t *testing.T) {
 	queryFixture(t)
@@ -597,7 +567,6 @@ func TestQueryConfinesTraversal(t *testing.T) {
 	}
 }
 
-//
 //nolint:revive // the surface matrix reads as one assertion block
 func TestQueryToolsServeReadOnly(t *testing.T) {
 	queryFixture(t)
@@ -628,10 +597,6 @@ func TestQueryToolsServeReadOnly(t *testing.T) {
 	}
 }
 
-// TestQueryServesRepoNotInstallRoot pins that the dashboard reads serve the
-// repository the server runs in, not Config.Root: an installed binary's
-// root is its install directory, which here carries a decoy bundle the
-// query surface must never list.
 func TestQueryServesRepoNotInstallRoot(t *testing.T) {
 	install := t.TempDir()
 	writeFile(t, filepath.Join(install, "package.json"), `{"version":"1.2.3"}`)
@@ -661,9 +626,6 @@ func TestQueryServesRepoNotInstallRoot(t *testing.T) {
 	checkQueryResourceRead(t, "verdict://findings/1234", frames["1"])
 }
 
-// TestQueryServesGitTopLevelFromSubdirectory proves a server started inside
-// a subdirectory of a real checkout serves the checkout's top-level store,
-// the root git names, not the working directory.
 func TestQueryServesGitTopLevelFromSubdirectory(t *testing.T) {
 	queryFixture(t)
 	top, err := os.Getwd()
@@ -681,8 +643,6 @@ func TestQueryServesGitTopLevelFromSubdirectory(t *testing.T) {
 	}
 }
 
-// TestQueryRootFailureRefusesTyped proves a repository root that will not
-// resolve answers the same typed refusal on a tool and on a resource.
 func TestQueryRootFailureRefusesTyped(t *testing.T) {
 	broken := t.TempDir()
 	if err := os.WriteFile(filepath.Join(broken, ".git"), []byte("gitdir: missing\n"), 0o600); err != nil {
@@ -700,9 +660,6 @@ func TestQueryRootFailureRefusesTyped(t *testing.T) {
 	}
 }
 
-// TestQueryRefusesStoreSymlinkedOutsideRepo proves a committed
-// .verdict/state symlink into another checkout serves none of its bundles
-// through the MCP query tools or resources.
 func TestQueryRefusesStoreSymlinkedOutsideRepo(t *testing.T) {
 	queryFixture(t)
 	other, err := os.Getwd()
@@ -731,9 +688,6 @@ func TestQueryRefusesStoreSymlinkedOutsideRepo(t *testing.T) {
 	}
 }
 
-// TestQueryRefusesATrackedLinkInTheCheckout proves a symlink the checkout
-// commits under .verdict refuses the MCP query tools and resources typed,
-// and its target's bytes never reach a result.
 func TestQueryRefusesATrackedLinkInTheCheckout(t *testing.T) {
 	queryFixture(t)
 	top, err := os.Getwd()
@@ -764,7 +718,6 @@ func TestQueryRefusesATrackedLinkInTheCheckout(t *testing.T) {
 	}
 }
 
-// gitIn runs one git command in dir with the test environment.
 func gitIn(t *testing.T, dir string, args ...string) {
 	t.Helper()
 	cmd := exec.CommandContext(t.Context(), "git", args...)

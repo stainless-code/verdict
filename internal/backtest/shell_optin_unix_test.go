@@ -17,9 +17,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testenv"
 )
 
-// TestReplayLaunchesAShellAgentOnlyOnTheOptIn proves replay, alone and in the
-// composed form, stops on an agent whose model has a shell, and launches it
-// with --allow-agent-shell.
 func TestReplayLaunchesAShellAgentOnlyOnTheOptIn(t *testing.T) {
 	for name, args := range map[string][]string{
 		"replay":   {"replay", "--run", "hint", "--agent", "codex", "--rounds", "1"},
@@ -29,8 +26,6 @@ func TestReplayLaunchesAShellAgentOnlyOnTheOptIn(t *testing.T) {
 	}
 }
 
-// TestReplayLaunchesCursorOnlyOnBothOptIns proves replay takes the tooling
-// opt-in too: cursor needs it and the shell one, and either alone refuses.
 func TestReplayLaunchesCursorOnlyOnBothOptIns(t *testing.T) {
 	for name, args := range map[string][]string{
 		"replay":   {"replay", "--run", "hint", "--agent", "cursor", "--rounds", "1"},
@@ -54,8 +49,6 @@ func assertCursorNeedsBothOptIns(t *testing.T, args []string) {
 	}
 	code, printed := replayWith(t, "cursor-agent",
 		append(slices.Clone(args), "--allow-agent-tooling", "--allow-agent-shell"))
-	// Linux refuses cursor further on: it is not verified behind the review
-	// sandbox's proxy there. Both opt-ins still have to clear their gates.
 	if runtime.GOOS == "linux" {
 		assertPastBothGates(t, printed)
 		return
@@ -66,8 +59,6 @@ func assertCursorNeedsBothOptIns(t *testing.T, args []string) {
 	}
 }
 
-// assertPastBothGates holds printed to both opt-ins having been taken, and to
-// nothing after them refusing for the gates they answer.
 func assertPastBothGates(t *testing.T, printed string) {
 	t.Helper()
 	for _, gate := range []string{
@@ -97,13 +88,11 @@ func assertOnlyTheOptInLaunches(t *testing.T, args []string) {
 	}
 }
 
-// replayWithCodex runs one invocation in a mined checkout where codex declines.
 func replayWithCodex(t *testing.T, args []string) (int, string) {
 	t.Helper()
 	return replayWith(t, "codex", args)
 }
 
-// replayWith is the same checkout with binary declining instead.
 func replayWith(t *testing.T, binary string, args []string) (int, string) {
 	t.Helper()
 	root := replayCheckout(t, "1")
@@ -124,8 +113,6 @@ func replayWith(t *testing.T, binary string, args []string) (int, string) {
 	return code, out.String() + diag.String()
 }
 
-// commitFix adds a numbered pull request and the fix for it, so the composed
-// form mines a candidate to replay.
 func commitFix(t *testing.T, root string) {
 	t.Helper()
 	for _, c := range [][2]string{{"feat: add the line (#7)", "three\n"}, {"fix: correct the line", "four\n"}} {

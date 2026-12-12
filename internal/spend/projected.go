@@ -53,9 +53,6 @@ func MedianMeasured(stateDir, agent, model string) (string, bool) {
 	return FormatRat(sum.Quo(sum, big.NewRat(mtdBigTwo, 1))), true
 }
 
-// measuredSpawns lists one bundle's measured spawn amounts for the agent and
-// model. An unreadable ledger offers no sample, and with no sample at all the
-// price is unknown.
 func measuredSpawns(bundleDir, agent, model string) []*big.Rat {
 	var out []*big.Rat
 	for _, row := range readLedger(bundleDir) {
@@ -66,8 +63,6 @@ func measuredSpawns(bundleDir, agent, model string) []*big.Rat {
 	return out
 }
 
-// measuredAmount reads one ledger row as a measured spawn of the agent and
-// model: a spawn row priced by the agent's own output, with a known amount.
 func measuredAmount(row any, agent, model string) (*big.Rat, bool) {
 	obj, ok := row.(*jq.Obj)
 	if !ok || stringFieldOf(obj, "scope") != ScopeSpawn {

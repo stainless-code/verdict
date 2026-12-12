@@ -14,21 +14,10 @@ import (
 	"testing"
 )
 
-// corePath is the package that owns RefusalError and Msgf.
 const corePath = modulePath + "internal/core"
 
-// progressMark opens every progress line verdict writes for a person.
 const progressMark = "» "
 
-// TestRefusalMessagesFoldOutsideValues holds the one choke point: every
-// refusal message in the tree (core.RefusalError, cli.UsageError, the
-// loop's Refusal) is a constant or a core.Msgf call, every core.Msgf call
-// and every printf wrapper that forwards to it gets a constant format, and
-// every `»` progress line that carries a value is formatted by one of them.
-// So no value from outside verdict reaches an `error:` line, or a progress
-// line, without its line breaks folded. A [fmt.Sprintf], a concatenation
-// with a variable, or a bare variable would let a path or a host reply
-// carrying a newline forge a second `error:` line.
 func TestRefusalMessagesFoldOutsideValues(t *testing.T) {
 	t.Parallel()
 	sites, violations := scanRefusalMessages(t, moduleRoot(t))
@@ -40,8 +29,6 @@ func TestRefusalMessagesFoldOutsideValues(t *testing.T) {
 	}
 }
 
-// TestRefusalMessageGuardFires proves the scan flags each unfolded shape and
-// passes each folded one, on a fixture tree laid out like the module.
 func TestRefusalMessageGuardFires(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -179,16 +166,11 @@ func writeFixture(t *testing.T, root, rel, body string) {
 	}
 }
 
-// constDef is one declared constant: its value expression and the file it
-// was declared in, whose imports resolve a qualified name inside it.
 type constDef struct {
 	expr  ast.Expr
 	scope fileScope
 }
 
-// messageScan carries what the check needs across every package, keyed by
-// import path: each package's constants, and its printf wrappers that
-// forward to core.Msgf with the index of their format parameter.
 type messageScan struct {
 	fset       *token.FileSet
 	consts     map[string]map[string]constDef
@@ -198,8 +180,6 @@ type messageScan struct {
 	sites      int
 }
 
-// scanRefusalMessages checks every refusal message and folded call under
-// root and returns how many message sites it checked and the violations.
 func scanRefusalMessages(t *testing.T, root string) (int, []string) {
 	t.Helper()
 	scan := &messageScan{
@@ -216,8 +196,6 @@ func scanRefusalMessages(t *testing.T, root string) (int, []string) {
 	return scan.sites, scan.violations
 }
 
-// parseTree parses every non-test source under the root, grouped by import
-// path, and records each package's constants and wrappers on the way.
 func (s *messageScan) parseTree(t *testing.T) map[string][]*ast.File {
 	t.Helper()
 	files, err := walkFiles(s.root)
@@ -247,8 +225,6 @@ func (s *messageScan) importPath(dir string) string {
 	return modulePath + filepath.ToSlash(rel)
 }
 
-// collectConsts records every constant a file declares, at any scope: a
-// name the check accepts is one the compiler holds fixed.
 func (s *messageScan) collectConsts(scope fileScope, file *ast.File) {
 	if s.consts[scope.pkg] == nil {
 		s.consts[scope.pkg] = map[string]constDef{}
@@ -279,14 +255,11 @@ func (s *messageScan) addConsts(scope fileScope, spec ast.Spec) {
 	}
 }
 
-// printfShape is a function's printf parameters: the string parameter just
-// before a final `...any`, by index and name, and the variadic's name.
 type printfShape struct {
 	format, args string
 	index        int
 }
 
-// shapeOf reports fn's printf shape, if it has one.
 func shapeOf(fn *ast.FuncType) (printfShape, bool) {
 	var names []string
 	for _, field := range fn.Params.List {
@@ -305,8 +278,6 @@ func shapeOf(fn *ast.FuncType) (printfShape, bool) {
 	return printfShape{format: names[n-2], args: names[n-1], index: n - 2}, true
 }
 
-// collectWrappers records each function that forwards its own printf
-// parameters to core.Msgf: its callers owe it a constant format.
 func (s *messageScan) collectWrappers(scope fileScope, file *ast.File) {
 	if s.wrappers[scope.pkg] == nil {
 		s.wrappers[scope.pkg] = map[string]int{}
@@ -338,8 +309,6 @@ func (s *messageScan) forwardsToMsgf(scope fileScope, body *ast.BlockStmt, shape
 	return found
 }
 
-// forwards reports whether call passes shape's `format, args...` through as
-// it came.
 func forwards(call *ast.CallExpr, shape printfShape) bool {
 	if !call.Ellipsis.IsValid() || len(call.Args) != 2 {
 		return false
@@ -349,14 +318,11 @@ func forwards(call *ast.CallExpr, shape printfShape) bool {
 	return ok1 && ok2 && format.Name == shape.format && args.Name == shape.args
 }
 
-// fileScope is one file's view: its import names and its package.
 type fileScope struct {
 	imports map[string]string
 	pkg     string
 }
 
-// funcScope is a file's view inside one function: the printf parameters a
-// wrapper may forward.
 type funcScope struct {
 	fileScope
 	shape    printfShape
@@ -374,8 +340,6 @@ func (s *messageScan) checkFile(pkg string, file *ast.File) {
 	}
 }
 
-// checkNode checks one node and reports whether to descend into it: a `»`
-// concatenation is judged whole, so its parts are not judged again.
 func (s *messageScan) checkNode(scope funcScope, n ast.Node) bool {
 	switch n := n.(type) {
 	case *ast.CompositeLit:
@@ -408,18 +372,12 @@ func importNames(file *ast.File) map[string]string {
 	return names
 }
 
-// refusalTypes are the refusal-like types whose Message a person reads on an
-// `error:` or usage line, by type name and the packages that declare or
-// alias it. The public client's own pkg/verdict.RefusalError decodes an
-// envelope and is not one verdict raises.
 var refusalTypes = map[string]map[string]bool{
 	"RefusalError": {corePath: true, modulePath + "internal/cli": true},
 	"UsageError":   {modulePath + "internal/cli": true},
 	"Refusal":      {modulePath + "internal/core/loop": true},
 }
 
-// isRefusalType matches a refusal type by name inside its own package, and
-// qualified by an import of it elsewhere, optionally behind a pointer.
 func isRefusalType(scope fileScope, typ ast.Expr) bool {
 	if star, ok := typ.(*ast.StarExpr); ok {
 		typ = star.X
@@ -435,9 +393,6 @@ func isRefusalType(scope fileScope, typ ast.Expr) bool {
 	}
 }
 
-// checkComposite checks a refusal literal, and the refusal elements of a
-// slice, array, or map literal, which drop the type name
-// (`[]*core.RefusalError{{Code: …}}`).
 func (s *messageScan) checkComposite(scope fileScope, lit *ast.CompositeLit) {
 	if isRefusalType(scope, lit.Type) {
 		s.checkLiteral(scope, lit)
@@ -452,7 +407,6 @@ func (s *messageScan) checkComposite(scope fileScope, lit *ast.CompositeLit) {
 	}
 }
 
-// elementType is the element type of a slice, array, or map type, or nil.
 func elementType(typ ast.Expr) ast.Expr {
 	switch typ := typ.(type) {
 	case *ast.ArrayType:
@@ -464,8 +418,6 @@ func elementType(typ ast.Expr) ast.Expr {
 	}
 }
 
-// elidedLiteral is the typeless literal an element holds, past a map key
-// and an `&`, or nil.
 func elidedLiteral(elt ast.Expr) *ast.CompositeLit {
 	if kv, ok := elt.(*ast.KeyValueExpr); ok {
 		elt = kv.Value
@@ -492,8 +444,6 @@ func (s *messageScan) checkLiteral(scope fileScope, lit *ast.CompositeLit) {
 	}
 }
 
-// checkMessage counts one message site and flags it unless it is folded;
-// label prefixes the expression in the violation.
 func (s *messageScan) checkMessage(scope fileScope, expr ast.Expr, at ast.Node, label string) {
 	s.sites++
 	if !s.folded(scope, expr) {
@@ -501,11 +451,6 @@ func (s *messageScan) checkMessage(scope fileScope, expr ast.Expr, at ast.Node, 
 	}
 }
 
-// checkAssign holds `x.Message = …` and `x.Message += …` to the literal's
-// rule. The AST cannot tell a refusal from another struct with a Message
-// field, so the rule covers them all; truncating a message in place keeps
-// what it held and passes. A Message among a call's several results has no
-// expression to check, so it is flagged.
 func (s *messageScan) checkAssign(scope fileScope, assign *ast.AssignStmt) {
 	if assign.Tok != token.ASSIGN && assign.Tok != token.ADD_ASSIGN {
 		return
@@ -522,15 +467,11 @@ func (s *messageScan) checkAssign(scope fileScope, assign *ast.AssignStmt) {
 	}
 }
 
-// truncates reports whether rhs slices the field it is assigned to.
 func (s *messageScan) truncates(field *ast.SelectorExpr, rhs ast.Expr) bool {
 	slice, ok := rhs.(*ast.SliceExpr)
 	return ok && s.text(slice.X) == s.text(field)
 }
 
-// folded reports whether expr is a message built at the choke point: a
-// constant, or a core.Msgf call (whose format [messageScan.checkCall]
-// holds to a constant).
 func (s *messageScan) folded(scope fileScope, expr ast.Expr) bool {
 	if call, ok := ast.Unparen(expr).(*ast.CallExpr); ok && s.isMsgf(scope, call.Fun) {
 		return true
@@ -538,11 +479,6 @@ func (s *messageScan) folded(scope fileScope, expr ast.Expr) bool {
 	return s.constant(scope, expr)
 }
 
-// checkCall holds a core.Msgf call, and a call to a wrapper that forwards to
-// it, to a constant format: go vet checks the verbs of a constant format,
-// and a variable one would be a value folded nowhere. Inside a wrapper the
-// format may be the wrapper's own, forwarded whole. A `»` progress line
-// passed to any other formatter is flagged.
 func (s *messageScan) checkCall(scope funcScope, call *ast.CallExpr) {
 	name, index, folds := s.foldingCall(scope.fileScope, call.Fun)
 	if !folds {
@@ -562,8 +498,6 @@ func (s *messageScan) checkCall(scope funcScope, call *ast.CallExpr) {
 	}
 }
 
-// foldingCall resolves fun to core.Msgf or a wrapper of it, with the name a
-// violation quotes and the format argument's index.
 func (s *messageScan) foldingCall(scope fileScope, fun ast.Expr) (string, int, bool) {
 	if s.isMsgf(scope, fun) {
 		return "core.Msgf", 0, true
@@ -584,9 +518,6 @@ func (s *messageScan) foldingCall(scope fileScope, fun ast.Expr) (string, int, b
 	}
 }
 
-// badVerbs reports a verb Msgf cannot fold: %w (fmt.Sprintf has no error to
-// wrap) and a `*` width or precision (fmt reads it from an int argument,
-// which Msgf has wrapped).
 func badVerbs(format string) bool {
 	parts := strings.Split(strings.ReplaceAll(format, "%%", ""), "%")
 	for _, part := range parts[1:] {
@@ -597,8 +528,6 @@ func badVerbs(format string) bool {
 	return false
 }
 
-// verbAt splits the text after a `%` into its flags, width, and precision,
-// and the verb that ends them (0 at the end of the format).
 func verbAt(s string) (string, byte) {
 	end := strings.IndexFunc(s, func(r rune) bool { return !strings.ContainsRune("+-# 0123456789.[]*", r) })
 	if end < 0 {
@@ -607,8 +536,6 @@ func verbAt(s string) (string, byte) {
 	return s[:end], s[end]
 }
 
-// checkProgressCall flags a `»` progress format with a verb handed to any
-// formatter but core.Msgf or a wrapper of it.
 func (s *messageScan) checkProgressCall(scope fileScope, call *ast.CallExpr) {
 	for _, arg := range call.Args {
 		value := s.stringValue(scope, arg)
@@ -619,8 +546,6 @@ func (s *messageScan) checkProgressCall(scope fileScope, call *ast.CallExpr) {
 	}
 }
 
-// checkProgressConcat flags a `»` progress line built by concatenating a
-// value, and reports whether expr was such a line.
 func (s *messageScan) checkProgressConcat(scope fileScope, expr *ast.BinaryExpr) bool {
 	if expr.Op != token.ADD || !strings.HasPrefix(s.stringValue(scope, leftmost(expr)), progressMark) {
 		return false
@@ -641,7 +566,6 @@ func leftmost(expr ast.Expr) ast.Expr {
 	}
 }
 
-// hasVerb reports whether format holds a verb, not only `%%`.
 func hasVerb(format string) bool {
 	return strings.Contains(strings.ReplaceAll(format, "%%", ""), "%")
 }
@@ -658,8 +582,6 @@ func (s *messageScan) isMsgf(scope fileScope, fun ast.Expr) bool {
 	}
 }
 
-// constant reports whether expr is a string the compiler holds fixed: a
-// literal, a declared constant, or a sum of them.
 func (s *messageScan) constant(scope fileScope, expr ast.Expr) bool {
 	switch expr := ast.Unparen(expr).(type) {
 	case *ast.BasicLit:
@@ -681,8 +603,6 @@ func (s *messageScan) constant(scope fileScope, expr ast.Expr) bool {
 	}
 }
 
-// stringValue is the value of a constant string expression, or "" when it is
-// not one this scan can read.
 func (s *messageScan) stringValue(scope fileScope, expr ast.Expr) string {
 	switch expr := ast.Unparen(expr).(type) {
 	case *ast.BasicLit:
@@ -705,7 +625,6 @@ func (s *messageScan) stringValue(scope fileScope, expr ast.Expr) string {
 	}
 }
 
-// literalValue is a string literal's value, or "" for any other literal.
 func literalValue(lit *ast.BasicLit) string {
 	value, err := strconv.Unquote(lit.Value)
 	if lit.Kind != token.STRING || err != nil {
@@ -733,22 +652,13 @@ func (s *messageScan) flag(node ast.Node, what string) {
 
 func (s *messageScan) text(expr ast.Expr) string { return types.ExprString(expr) }
 
-// untrustedPath is the package whose Line and Passthrough fold a value or a
-// block for a human stream.
 const untrustedPath = modulePath + "internal/untrusted"
 
-// humanSinks are the method names a service or an adapter writes one human
-// line through, and humanWriters the writer fields an adapter prints to.
 var (
 	humanSinks   = map[string]bool{"human": true, "Human": true, "diag": true, "Diag": true}
 	humanWriters = map[string]bool{"Human": true, "Diag": true, "human": true}
 )
 
-// checkHumanWrite flags a human-stream write whose line is built in place
-// from a value without a fold: a [fmt.Sprintf], a concatenation with a
-// variable, or an Fprintf with a verb. A line a builder function returned is
-// not visible here; its fold lives at the builder or the sink. internal/cli
-// owns the `error:` writer, whose message keeps its own lines by design.
 func (s *messageScan) checkHumanWrite(scope fileScope, call *ast.CallExpr) {
 	if scope.pkg == modulePath+"internal/cli" {
 		return
@@ -762,8 +672,6 @@ func (s *messageScan) checkHumanWrite(scope fileScope, call *ast.CallExpr) {
 	}
 }
 
-// humanLine is the line a human write carries, and whether it is an
-// Fprintf format rather than the finished line.
 func humanLine(call *ast.CallExpr) (ast.Expr, bool) {
 	sel, ok := call.Fun.(*ast.SelectorExpr)
 	if !ok {
@@ -775,7 +683,6 @@ func humanLine(call *ast.CallExpr) (ast.Expr, bool) {
 	return writerLine(sel, call)
 }
 
-// sinkLine is the line a one-argument human sink method receives, or nil.
 func sinkLine(sel *ast.SelectorExpr, call *ast.CallExpr) ast.Expr {
 	if humanSinks[sel.Sel.Name] && len(call.Args) == 1 {
 		return call.Args[0]
@@ -783,8 +690,6 @@ func sinkLine(sel *ast.SelectorExpr, call *ast.CallExpr) ast.Expr {
 	return nil
 }
 
-// writerLine is the line an fmt print to a human writer carries, and
-// whether it is an Fprintf format.
 func writerLine(sel *ast.SelectorExpr, call *ast.CallExpr) (ast.Expr, bool) {
 	if len(call.Args) < 2 || !isHumanWriter(call.Args[0]) {
 		return nil, false
@@ -805,9 +710,6 @@ func isHumanWriter(expr ast.Expr) bool {
 	return ok && humanWriters[sel.Sel.Name]
 }
 
-// foldedLine reports whether a finished human line is not built in place
-// from an unfolded value: anything but a Sprintf call or a concatenation
-// passes, and a concatenation passes when each of its values is folded.
 func (s *messageScan) foldedLine(scope fileScope, line ast.Expr) bool {
 	switch line := ast.Unparen(line).(type) {
 	case *ast.CallExpr:
@@ -822,9 +724,6 @@ func (s *messageScan) foldedLine(scope fileScope, line ast.Expr) bool {
 	}
 }
 
-// foldedPart reports whether one operand of a concatenated human line is a
-// constant or a value folded by core.Msgf, untrusted.Line, or
-// untrusted.Passthrough.
 func (s *messageScan) foldedPart(scope fileScope, part ast.Expr) bool {
 	part = unwrapTrim(ast.Unparen(part))
 	if bin, ok := part.(*ast.BinaryExpr); ok && bin.Op == token.ADD {
@@ -855,9 +754,6 @@ func isFmtCall(call *ast.CallExpr, name string) bool {
 	return ok && pkg.Name == "fmt" && sel.Sel.Name == name
 }
 
-// unwrapTrim looks through a call to one of the strings package's Trim
-// functions to the text it trims, which
-// keeps whatever fold that text had.
 func unwrapTrim(expr ast.Expr) ast.Expr {
 	call, ok := expr.(*ast.CallExpr)
 	if !ok || len(call.Args) == 0 {

@@ -7,9 +7,7 @@ import (
 )
 
 const (
-	// myersCellCap bounds the LCS table size for the Myers fallback.
 	myersCellCap = 4_000_000
-	// tokenCellCap bounds the word-token LCS table size.
 	tokenCellCap = 200_000
 )
 
@@ -61,9 +59,6 @@ func boundedLines(in []string) []string {
 	return in
 }
 
-// histogramDiff picks a low-occurrence line as an anchor and diffs the two
-// halves around it. This mirrors git's histogram flavor without a full
-// port and matches git's hunks on ordinary text.
 func histogramDiff(a, b []string) []Edit {
 	if len(a) == 0 && len(b) == 0 {
 		return nil
@@ -179,8 +174,6 @@ func linesEqual(a, b []string) bool {
 	return true
 }
 
-// myersDiff computes a minimal edit script with an LCS table. It is the
-// fallback when histogram finds no anchor.
 func myersDiff(a, b []string) []Edit {
 	if len(a) == 0 {
 		return singleEdit(EditInsert, b)
@@ -284,15 +277,11 @@ func mergeEdit(out []Edit, e Edit) []Edit {
 	return append(out, Edit{Kind: e.Kind, Lines: append([]string(nil), e.Lines...)})
 }
 
-// flatLine is one line plus its edit kind for sliding.
 type flatLine struct {
 	line string
 	kind EditKind
 }
 
-// slideEdits slides each change block to a natural blank or indentation
-// boundary, a compact stand-in for git's indent heuristic. Dropping it
-// shifts hunks and fails the mutation test.
 func slideEdits(edits []Edit) []Edit {
 	flat := flatten(edits)
 	slideBlocks(flat)
@@ -398,16 +387,12 @@ type WordSpan struct {
 	Changed bool   `json:"changed"`
 }
 
-// token splits a line on word boundaries.
 type token struct {
 	text  string
 	start int
 	end   int
 }
 
-// tokenize splits a line on word boundaries: runs of alphanumeric plus '_'
-// are word tokens; every other single rune is its own token. Offsets are
-// byte offsets.
 func tokenize(line string) []token {
 	if line == "" {
 		return nil
@@ -458,7 +443,6 @@ func appendSep(out []token, line string, off int) []token {
 	return append(out, token{text: line[off : off+sz], start: off, end: off + sz})
 }
 
-// isWordRune reports whether r can be part of a word token.
 func isWordRune(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) || r == '_' }
 
 // WordSpans pairs two adjacent lines and marks changed tokens. Tokens
@@ -508,7 +492,6 @@ func tokenKeepMask(a, b []token) ([]bool, []bool) {
 	return keepA, keepB
 }
 
-// advanceToken steps one token-LCS position using a switch.
 func advanceToken(a, b []token, lcs []int, keepA, keepB []bool, i, j int) (int, int) {
 	stride := len(b) + 1
 	switch {
@@ -595,7 +578,6 @@ func pairBlock(lines []Line, delIdx, addIdx []int, oldOut, newOut map[int][]Word
 	if len(eligibleAdds) > pairs {
 		starUnpaired(newOut, lines, eligibleAdds[pairs:])
 	}
-	// Adds that appear before any del in the block stay unpaired.
 	if len(adds) > len(eligibleAdds) {
 		prefix := adds[:len(adds)-len(eligibleAdds)]
 		starUnpaired(newOut, lines, prefix)

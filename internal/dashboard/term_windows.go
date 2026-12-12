@@ -19,8 +19,7 @@ const (
 	enableVirtualTerminalInput      = 0x0200
 	readTickMillis                  = readTickDeciseconds * 100
 	waitTimeout                     = 0x00000102
-	// peekRecords bounds one look at the pending input records.
-	peekRecords = 64
+	peekRecords                     = 64
 )
 
 // stdlib syscall exports GetConsoleMode but neither SetConsoleMode nor
@@ -68,9 +67,6 @@ type winTTY struct {
 	cols, rows      int
 }
 
-// openTTY switches both console handles to VT mode. A handle that is not a
-// console is errNoTTY; a console that refuses VT (pre-Windows 10, or a legacy
-// conhost) is errNoVT, so the dashboard refuses instead of half-working.
 func openTTY(in, out *os.File) (tty, error) {
 	t := &winTTY{in: syscall.Handle(in.Fd()), out: syscall.Handle(out.Fd())}
 	if syscall.GetConsoleMode(t.in, &t.inMode) != nil || syscall.GetConsoleMode(t.out, &t.outMode) != nil {
@@ -142,10 +138,8 @@ func (t *winTTY) keyPending() (bool, error) {
 	return false, nil
 }
 
-// stopRequested is always false: a Windows console has no job control.
 func (t *winTTY) stopRequested() bool { return false }
 
-// suspend has nothing to do without job control.
 func (t *winTTY) suspend(context.Context) error { return nil }
 
 func (t *winTTY) resized() bool {
@@ -165,7 +159,6 @@ func (t *winTTY) restore() error {
 	return nil
 }
 
-// termSize reports f's visible window size when f is a console.
 func termSize(f *os.File) (cols, rows int, ok bool) {
 	return consoleSize(syscall.Handle(f.Fd()))
 }

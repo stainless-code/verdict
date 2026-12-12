@@ -9,30 +9,24 @@ import (
 	"github.com/stainless-code/verdict/internal/promptkeys"
 )
 
-// fileHeaderMark tags a Diff file header row, so Tab can find the next file.
-// It can never be a finding sig.
 const fileHeaderMark = "\x00file"
 
-// Tab layout widths.
 const (
-	sevCol      = 4  // a severity badge and its gap
-	statusCol   = 11 // a finding status and its gap
-	evidenceCol = 8  // the rung bar, the quote mark, and a gap
-	locCol      = 22 // a path:line before the finding's first line
-	lineNoCol   = 5  // one diff line number
-	paneRows    = 4  // the Detail pane: a rule and three body lines
-	minListRows = 4  // the Detail pane only appears when the list keeps this many
-	tableDimCol = 24 // a Cost or Precision grouping value
-	tableNumCol = 12 // one Cost or Precision number
+	sevCol      = 4
+	statusCol   = 11
+	evidenceCol = 8
+	locCol      = 22
+	lineNoCol   = 5
+	paneRows    = 4
+	minListRows = 4
+	tableDimCol = 24
+	tableNumCol = 12
 
-	// The Detail header's lines: bundle and gate, the verdict counts, the
-	// gate dimensions, then the column labels.
 	detailVerdictRow = 1
 	detailDimsRow    = 2
 	detailColsRow    = 3
 	detailHeadRows   = 4
 
-	// sideGutter is a split half's sign column and its gaps.
 	sideGutter = 3
 
 	statusOpen = "open"
@@ -40,10 +34,8 @@ const (
 	kindDel    = "del"
 )
 
-// queueHeader labels the Queue's columns.
 var queueHeader = [colCount]string{"BUNDLE", "REPO", "OPEN", "DEFER", "ADDR", "TERM", "MODEL", "HEAD"}
 
-// emptyText is each list tab's line when it has no rows.
 var emptyText = [tabCount]string{
 	tabQueue:     "no review bundles under .verdict/state",
 	tabDetail:    "no findings in this bundle",
@@ -53,8 +45,6 @@ var emptyText = [tabCount]string{
 	tabPrecision: "no findings to measure yet",
 }
 
-// drawTab draws a list tab: its fixed header lines, then a window of rows
-// that keeps the cursor visible. A tab whose view refused shows why instead.
 func drawTab(g *grid, st *frameState, b box, cs charset) {
 	if st.tabErr != "" {
 		g.text(margin, b.top, g.w-2*margin, st.tabErr, roleBad, cs)
@@ -81,8 +71,6 @@ func drawTab(g *grid, st *frameState, b box, cs charset) {
 	drawRows(g, rows, b.top+head, end, st, cs)
 }
 
-// drawRows draws the window of rows that keeps the cursor in view. Rows past
-// the window end in a "… N more" line. Only the live view marks the cursor.
 func drawRows(g *grid, rows []row, top, end int, st *frameState, cs charset) {
 	pos := min(st.pos[st.tab], len(rows)-1)
 	start, shown := window(len(rows), end-top, pos)
@@ -98,8 +86,6 @@ func drawRows(g *grid, rows []row, top, end int, st *frameState, cs charset) {
 	}
 }
 
-// window is the first row and the row count that fit room lines with pos
-// visible; one line is kept for "… N more" while rows remain below.
 func window(n, room, pos int) (start, shown int) {
 	if n <= room {
 		return 0, n
@@ -112,8 +98,6 @@ func window(n, room, pos int) (start, shown int) {
 	return start, shown
 }
 
-// highlight paints row y as the cursor row, with a text marker in the left
-// margin for frames that carry no attributes.
 func (g *grid) highlight(y int, cs charset) {
 	row := g.cells[y*g.w : (y+1)*g.w]
 	for x := range row {
@@ -122,8 +106,6 @@ func (g *grid) highlight(y int, cs charset) {
 	row[0] = cell{r: cs.mark, role: roleSel}
 }
 
-// drawTabHeader draws the active tab's fixed lines and reports how many it
-// used; ok is false when the tab has nothing to list yet.
 func drawTabHeader(g *grid, st *frameState, b box, cs charset) (int, bool) {
 	switch st.tab {
 	case tabQueue:
@@ -140,8 +122,6 @@ func drawTabHeader(g *grid, st *frameState, b box, cs charset) (int, bool) {
 	}
 }
 
-// pending draws the placeholder for a tab whose view has not arrived.
-// A --once frame has no keys, so it never tells its reader to press one.
 func pending(g *grid, b box, st *frameState, cs charset) (int, bool) {
 	text := "composing…"
 	switch {
@@ -155,7 +135,6 @@ func pending(g *grid, b box, st *frameState, cs charset) (int, bool) {
 	return 0, false
 }
 
-// tabRows builds the active tab's list.
 func tabRows(st *frameState) []row {
 	switch st.tab {
 	case tabQueue:
@@ -196,8 +175,6 @@ func queueRows(s *snapshot) []row {
 	return rows
 }
 
-// sevBadge is a severity's shape: `!!!`, `!!`, `!` for the three published
-// tiers in core.TierValues order, `-` for untagged.
 func sevBadge(sev string) (string, role) {
 	switch core.TierRank(sev) {
 	case 0:
@@ -211,7 +188,6 @@ func sevBadge(sev string) (string, role) {
 	}
 }
 
-// strongerSeverity keeps the higher-ranked of two severities.
 func strongerSeverity(a, b string) string {
 	if a == "" || core.TierRank(b) < core.TierRank(a) {
 		return b
@@ -219,8 +195,6 @@ func strongerSeverity(a, b string) string {
 	return a
 }
 
-// evidenceBadge is the two evidence axes: the rigor rung as a five-cell bar
-// (promptkeys.RigorValues order, said to reproduced), then the quote check.
 func evidenceBadge(rigor, quote string, cs charset) string {
 	reached := slices.Index(promptkeys.RigorValues, rigor) + 1
 	bar := strings.Repeat(string(cs.rungOn), reached) +
@@ -311,7 +285,6 @@ func drawDetailHeader(g *grid, st *frameState, b box, cs charset) (int, bool) {
 	return detailHeadRows, true
 }
 
-// drawDetailPane shows the selected finding's full body under the list.
 func drawDetailPane(g *grid, st *frameState, top int, cs charset) {
 	g.rule(top, cs)
 	r, ok := st.selected()
@@ -329,8 +302,6 @@ func drawDetailPane(g *grid, st *frameState, top int, cs charset) {
 	}
 }
 
-// wrap breaks text into at most limit lines of width cells, honoring its
-// own newlines; a word longer than a line is cut by the grid's truncation.
 func wrap(text string, width, limit int) []string {
 	var out []string
 	for para := range strings.SplitSeq(text, "\n") {
@@ -342,7 +313,6 @@ func wrap(text string, width, limit int) []string {
 	return out
 }
 
-// wrapPara greedily fills lines of width cells with one paragraph's words.
 func wrapPara(para string, width int) []string {
 	var out []string
 	line := ""
@@ -378,8 +348,6 @@ func drawDiffHeader(g *grid, st *frameState, b box, cs charset) (int, bool) {
 	return 1, true
 }
 
-// diffRows flattens every file into rows: a header per file and hunk, then
-// one row per line (unified) or per old/new pair (split).
 func diffRows(d *diffData, split bool) []row {
 	if d == nil {
 		return nil
@@ -414,8 +382,6 @@ func hunkRows(path string, h diffHunk, split bool) []row {
 	return rows
 }
 
-// lineLook is a diff line's sign and role. The sign keeps a mono frame
-// readable: color is never the only signal.
 func lineLook(kind string) (string, role) {
 	switch kind {
 	case kindAdd:
@@ -447,7 +413,6 @@ func drawUnifiedLine(g *grid, y int, l *diffLine, cs charset) {
 	g.text(x+2, y, g.w-x-2-margin, l.text, rl, cs)
 }
 
-// drawFindingMark flags a line a finding is anchored on, in its role.
 func drawFindingMark(g *grid, y int, sev string, cs charset) {
 	if sev == "" {
 		return
@@ -456,13 +421,10 @@ func drawFindingMark(g *grid, y int, sev string, cs charset) {
 	g.text(margin, y, 1, string(cs.mark), rl, cs)
 }
 
-// linePair is one split-view row: the old side, the new side, either nil.
 type linePair struct {
 	old, new *diffLine
 }
 
-// pairLines lines up a hunk for the split view: context on both sides, and
-// each run of deletions beside the run of additions that follows it.
 func pairLines(lines []diffLine) []linePair {
 	var out []linePair
 	for i := 0; i < len(lines); {
@@ -473,7 +435,6 @@ func pairLines(lines []diffLine) []linePair {
 	return out
 }
 
-// nextPairs pairs the context line or the change run starting at i.
 func nextPairs(lines []diffLine, i int) ([]linePair, int) {
 	if lines[i].kind != kindDel && lines[i].kind != kindAdd {
 		return []linePair{{old: &lines[i], new: &lines[i]}}, i + 1
@@ -491,7 +452,6 @@ func nextPairs(lines []diffLine, i int) ([]linePair, int) {
 	return pairs, next
 }
 
-// changeRun collects the deletions then additions starting at i.
 func changeRun(lines []diffLine, i int) (dels, adds []*diffLine, next int) {
 	for ; i < len(lines) && lines[i].kind == kindDel; i++ {
 		dels = append(dels, &lines[i])
@@ -562,8 +522,6 @@ func compareRows(d *compareData) []row {
 	return rows
 }
 
-// bucketRows is one compare bucket: its label, then one row per finding.
-// An empty bucket draws nothing; the header counts it.
 func bucketRows(name string, items []compareRow) []row {
 	if len(items) == 0 {
 		return nil
@@ -612,7 +570,6 @@ func tableRows(t *tableData) []row {
 	return rows
 }
 
-// tableLine lays one row: the grouping value, then right-aligned numbers.
 func tableLine(g *grid, y int, cells []string, rl role, cs charset) {
 	if len(cells) == 0 {
 		return
@@ -628,7 +585,6 @@ func tableLine(g *grid, y int, cells []string, rl role, cs charset) {
 	}
 }
 
-// helpLines are the `?` overlay: every key, the vocabulary, the exit codes.
 var helpLines = []string{
 	"Keys",
 	"  1-7 tab  j/k or arrows move  g/G or Home/End first/last  Ctrl-D/U half page",

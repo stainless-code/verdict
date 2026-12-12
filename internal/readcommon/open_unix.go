@@ -9,7 +9,6 @@ import (
 	"github.com/stainless-code/verdict/internal/noblock"
 )
 
-// readFlags open a file for reading without waiting for a writer.
 const readFlags = os.O_RDONLY | syscall.O_NONBLOCK
 
 // OpenNoBlock opens path without waiting for a writer. A path the operator

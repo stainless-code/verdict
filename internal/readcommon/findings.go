@@ -32,8 +32,6 @@ func LoadFindings(dir string) ([]any, error) {
 	path := dir + "/findings.json"
 	raw, err := jq.CappedFile(path, jq.MaxFindingsBytes)
 	if err != nil {
-		// Lstat, so a dangling link counts as present: a store that is there
-		// but cannot be read must never pass for an absent one.
 		if _, serr := os.Lstat(path); errors.Is(serr, fs.ErrNotExist) {
 			return nil, &core.RefusalError{Code: CodeMissingFindings, Message: core.Msgf(msgMissingFindings, dir)}
 		}
@@ -70,8 +68,6 @@ func OutdatedEntries(dir string, entries []any) *core.RefusalError {
 			"verification is a bare array) — re-run the review and record to rebuild it", filepath.ToSlash(dir))}
 }
 
-// arrayVerification reports whether one store entry carries the bare panel
-// array an older verdict wrote in place of the verification object.
 func arrayVerification(e any) bool {
 	m, ok := e.(*jq.Obj)
 	if !ok || m == nil {

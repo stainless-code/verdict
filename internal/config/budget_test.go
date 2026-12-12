@@ -7,9 +7,6 @@ import (
 	"testing"
 )
 
-// TestBudgetResolveAndCapture proves defaults.budget resolves from the
-// repository layer and reaches the capture with that origin, so `run` can read
-// the requested depth out of run.json.
 func TestBudgetResolveAndCapture(t *testing.T) {
 	repo, ref := Parse([]byte(`{"schema_version":"1","defaults":{"budget":"auto"}}`))
 	if ref != nil {
@@ -26,8 +23,6 @@ func TestBudgetResolveAndCapture(t *testing.T) {
 	}
 }
 
-// TestSensitivePathsResolveAndCapture proves the configured globs reach the
-// capture verbatim, in configuration order.
 func TestSensitivePathsResolveAndCapture(t *testing.T) {
 	repo, ref := Parse([]byte(`{"schema_version":"1","defaults":{"sensitive_paths":["**/payments/**","app/secrets/**"]}}`))
 	if ref != nil {
@@ -45,9 +40,6 @@ func TestSensitivePathsResolveAndCapture(t *testing.T) {
 	}
 }
 
-// TestBudgetUnsetStaysOutOfTheCapture proves an unset defaults.budget and
-// defaults.sensitive_paths leave the effective defaults byte-identical: the
-// capture a pre-budget fetch wrote re-verifies unchanged.
 func TestBudgetUnsetStaysOutOfTheCapture(t *testing.T) {
 	raw, err := json.Marshal(EffectiveDefaults{})
 	if err != nil {
@@ -60,8 +52,6 @@ func TestBudgetUnsetStaysOutOfTheCapture(t *testing.T) {
 	}
 }
 
-// TestBudgetRejectsInvalidValues proves the parser names the key path for every
-// value a depth can carry but the vocabulary does not.
 func TestBudgetRejectsInvalidValues(t *testing.T) {
 	cases := []struct {
 		name string
@@ -88,9 +78,6 @@ func TestBudgetRejectsInvalidValues(t *testing.T) {
 	}
 }
 
-// TestBudgetRefusesScopedValues proves both keys are global-only: a scope that
-// sets either refuses bad-scope instead of silently never reaching the
-// classifier.
 func TestBudgetRefusesScopedValues(t *testing.T) {
 	for _, raw := range []string{`{"budget":"deep"}`, `{"sensitive_paths":["**/payments/**"]}`} {
 		t.Run(raw, func(t *testing.T) {

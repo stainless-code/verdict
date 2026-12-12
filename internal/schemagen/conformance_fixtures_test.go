@@ -12,9 +12,6 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// TestRuntimeFixturesEnvelopeValidates proves the fixtures report's data
-// validates against the published fixtures profile, and that report.json is
-// that same object: one shape, one schema.
 func TestRuntimeFixturesEnvelopeValidates(t *testing.T) {
 	doc := loadSchemaDocument(t, "envelope.schema.json")
 	artifact := loadSchemaDocument(t, "fixtures.schema.json")

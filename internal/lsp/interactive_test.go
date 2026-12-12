@@ -20,15 +20,11 @@ import (
 const (
 	gradedTree = "1111111111111111111111111111111111111111"
 	otherTree  = "2222222222222222222222222222222222222222"
-	// richBody carries a command link and a remote image a hover must not
-	// turn into either.
-	richBody = `The loop drops the last row.\nSee [the docs](command:evil) and ![p](http://x/y.png).`
-	richKB   = `{"id":"KB-OTHER","rule":"unrelated","scope":"**"}` + "\n" +
+	richBody   = `The loop drops the last row.\nSee [the docs](command:evil) and ![p](http://x/y.png).`
+	richKB     = `{"id":"KB-OTHER","rule":"unrelated","scope":"**"}` + "\n" +
 		`{"id":"KB-LOOP-01","rule":"count every row","scope":"**"}` + "\n"
 )
 
-// richRoot is fixtureRoot's layout with one finding that carries every field a
-// hover shows: lens, rule, KB-IDs, and an evidence quote holding a fence.
 func richRoot(t *testing.T) string {
 	t.Helper()
 	root := checkout(t)
@@ -45,14 +41,12 @@ func richRoot(t *testing.T) string {
 	return root
 }
 
-// writePatch writes patch.json naming sig's check.
 func writePatch(t *testing.T, root, sig, command, extra string) {
 	t.Helper()
 	writeFile(t, root, ".verdict/state/local-1/patch.json",
 		`{"findingSig":"`+sig+`","verifyCmd":"`+command+`"`+extra+`}`)
 }
 
-// finishOK ends a session that shuts down cleanly.
 func finishOK(t *testing.T, s *session, id int) {
 	t.Helper()
 	if err := s.finish(id); err != nil {
@@ -60,7 +54,6 @@ func finishOK(t *testing.T, s *session, id int) {
 	}
 }
 
-// wantText fails unless got is want.
 func wantText(t *testing.T, what, got, want string) {
 	t.Helper()
 	if got != want {
@@ -68,14 +61,12 @@ func wantText(t *testing.T, what, got, want string) {
 	}
 }
 
-// wantStored fails unless the store holds sig at status with rationale.
 func wantStored(t *testing.T, root, sig, status, rationale string) {
 	t.Helper()
 	gotStatus, gotWhy := storedFindingFields(t, root, sig)
 	wantText(t, "stored "+shortSig(sig), gotStatus+" / "+gotWhy, status+" / "+rationale)
 }
 
-// ready starts a session over root with notes.txt open and published.
 func ready(t *testing.T, cfg *Config, root string) *session {
 	t.Helper()
 	s := startSession(t, cfg)
@@ -115,7 +106,6 @@ func target(root, sig string) map[string]any {
 	return map[string]any{"root": query.RootID(root), "bundle": "local-1", "sig": sig}
 }
 
-// shownMessages returns the window/showMessage texts among frames.
 func shownMessages(t *testing.T, frames []wireFrame) string {
 	t.Helper()
 	var out []string
@@ -141,7 +131,6 @@ func readStore(t *testing.T, root string) string {
 	return string(raw)
 }
 
-// storedFindingFields reads one stored record's status and rationale.
 func storedFindingFields(t *testing.T, root, sig string) (string, string) {
 	t.Helper()
 	var entries []struct {
@@ -161,7 +150,6 @@ func storedFindingFields(t *testing.T, root, sig string) (string, string) {
 	return "", ""
 }
 
-// refusedWith fails unless f is a RequestFailed carrying code.
 func refusedWith(t *testing.T, what string, f *wireFrame, code string) {
 	t.Helper()
 	wantError(t, what, f, rpcRequestFailed)
@@ -170,9 +158,6 @@ func refusedWith(t *testing.T, what string, f *wireFrame, code string) {
 	}
 }
 
-// TestHoverShowsTheStoredFinding pins the hover over a finding: severity,
-// rigor, status, the body neutralized, the quote in a fence it cannot close,
-// lens, rule, KB-IDs linked to their rows, and the proof status.
 func TestHoverShowsTheStoredFinding(t *testing.T) {
 	t.Parallel()
 	root := richRoot(t)
@@ -200,8 +185,6 @@ func TestHoverShowsTheStoredFinding(t *testing.T) {
 			t.Errorf("hover at %v = %s, want null", at, got.raw)
 		}
 	}
-	// A file that is not open publishes whole-line ranges, which end at the
-	// next line's start without covering it.
 	other := hoverAt(t, s, 6, fileURI(root, "other.go"), 3, 40)
 	if got := hoverText(t, &other); !strings.HasPrefix(got, "**important**") {
 		t.Errorf("hover on a closed file = %q", got)
@@ -212,9 +195,6 @@ func TestHoverShowsTheStoredFinding(t *testing.T) {
 	finishOK(t, s, 9)
 }
 
-// TestHoverSaysAStaleProofIsStale pins the proof line against report's own
-// verdict: a pass recorded on other content reads stale, and a patch that
-// names another finding is not this one's proof.
 func TestHoverSaysAStaleProofIsStale(t *testing.T) {
 	t.Parallel()
 	root := richRoot(t)
@@ -235,8 +215,6 @@ func TestHoverSaysAStaleProofIsStale(t *testing.T) {
 	finishOK(t, s, 5)
 }
 
-// TestHoverLinksNoRuleOutsideTheRoot proves a knowledge base that resolves
-// outside the served root places no link.
 func TestHoverLinksNoRuleOutsideTheRoot(t *testing.T) {
 	t.Parallel()
 	root := richRoot(t)
@@ -288,9 +266,6 @@ func actionLines(actions []codeAction) string {
 	return strings.Join(lines, "\n")
 }
 
-// TestCodeActionsOfferEachWrite pins the actions on a finding's line: accept,
-// one dismissal per reason, and verify only when the bundle holds a check for
-// that finding. Each names a command and the finding, and writes nothing.
 func TestCodeActionsOfferEachWrite(t *testing.T) {
 	t.Parallel()
 	root := fixtureRoot(t)
@@ -328,7 +303,6 @@ func TestCodeActionsOfferEachWrite(t *testing.T) {
 	finishOK(t, s, 7)
 }
 
-// noVerify fails the test if the verify service is reached.
 func noVerify(t *testing.T) func(context.Context, *verifycore.Request) (*verifycore.Response, *core.RefusalError) {
 	t.Helper()
 	return func(context.Context, *verifycore.Request) (*verifycore.Response, *core.RefusalError) {
@@ -337,9 +311,6 @@ func noVerify(t *testing.T) func(context.Context, *verifycore.Request) (*verifyc
 	}
 }
 
-// TestReadOnlyOffersAndRunsNoWrite proves --read-only: no code action is
-// advertised or answered, every write command refuses read-only-tool, the
-// store keeps its bytes, and hover still answers.
 func TestReadOnlyOffersAndRunsNoWrite(t *testing.T) {
 	t.Parallel()
 	root := fixtureRoot(t)
@@ -375,9 +346,6 @@ func TestReadOnlyOffersAndRunsNoWrite(t *testing.T) {
 	finishOK(t, s, 8)
 }
 
-// TestAcceptAndDismissTriageAndRepublish pins the two triage commands: the
-// status and rationale the store records, the envelope answered, the message
-// shown, and the diagnostic cleared before the answer.
 func TestAcceptAndDismissTriageAndRepublish(t *testing.T) {
 	t.Parallel()
 	root := fixtureRoot(t)
@@ -405,8 +373,6 @@ func TestAcceptAndDismissTriageAndRepublish(t *testing.T) {
 	finishOK(t, s, 5)
 }
 
-// TestWriteCommandsRefuseWithoutWriting pins every refusal a write command
-// makes before the store changes.
 func TestWriteCommandsRefuseWithoutWriting(t *testing.T) {
 	t.Parallel()
 	root := fixtureRoot(t)
@@ -462,9 +428,6 @@ func TestWriteCommandsRefuseWithoutWriting(t *testing.T) {
 	finishOK(t, s, id+1)
 }
 
-// TestVerifyRunsAsVerifySandbox pins what the editor asks of the verify
-// service: the bundle's own check, sandboxed, with serve's timeout, no extra
-// environment, and never the network-only opt-in.
 func TestVerifyRunsAsVerifySandbox(t *testing.T) {
 	t.Parallel()
 	root := fixtureRoot(t)
@@ -495,8 +458,6 @@ func TestVerifyRunsAsVerifySandbox(t *testing.T) {
 	finishOK(t, s, 4)
 }
 
-// wantSandboxedOnly fails on any posture broader than `verify --sandbox` with
-// serve's timeout and the bundle's own check.
 func wantSandboxedOnly(t *testing.T, req *verifycore.Request) {
 	t.Helper()
 	if !req.Sandbox || req.SandboxNetworkOnly || req.TimeoutRaw != "300" || req.EnvAllowlist != nil ||
@@ -505,8 +466,6 @@ func wantSandboxedOnly(t *testing.T, req *verifycore.Request) {
 	}
 }
 
-// TestVerifyPassesTheServiceRefusalThrough proves the real service decides: a
-// bundle with no patch refuses as `verify` does.
 func TestVerifyPassesTheServiceRefusalThrough(t *testing.T) {
 	t.Parallel()
 	root := fixtureRoot(t)
@@ -516,8 +475,6 @@ func TestVerifyPassesTheServiceRefusalThrough(t *testing.T) {
 	finishOK(t, s, 4)
 }
 
-// wantBlockedWrite fails unless the check ran as far as its write and the
-// write failed: touch names the path it could not create.
 func wantBlockedWrite(t *testing.T, resp *wireFrame) {
 	t.Helper()
 	var attempt struct {
@@ -535,8 +492,6 @@ func wantBlockedWrite(t *testing.T, resp *wireFrame) {
 	wantText(t, "a write outside the sandbox", attempt.Data.Status, core.VerifyFail)
 }
 
-// TestVerifyUnderTheRealSandbox runs a check end to end: it runs sandboxed,
-// cannot write outside, and the hover then reports what the receipt is worth.
 func TestVerifyUnderTheRealSandbox(t *testing.T) {
 	t.Parallel()
 	root := richRoot(t)
@@ -553,18 +508,13 @@ func TestVerifyUnderTheRealSandbox(t *testing.T) {
 		!strings.Contains(string(resp.Result), `"status":"fresh-pass"`) {
 		t.Fatalf("verify = %s (%s)", resp.raw, shownMessages(t, frames))
 	}
-	// The fixture's graded tree is not the tree the check ran on.
 	hover := hoverAt(t, s, 4, fileURI(root, "notes.txt"), 1, 0)
 	if got := hoverText(t, &hover); !strings.Contains(got, "\n- Proof: `stale` · `true`\n") {
 		t.Errorf("hover after verify = %q", got)
 	}
-	// The service's static refusals hold: an absolute path outside /tmp, which
-	// the gate leaves for scratch, never runs.
 	writePatch(t, root, sigCrit, "touch /var/verdict-escaped", "")
 	_, resp = execute(s, 5, CommandVerify, target(root, sigCrit))
 	refusedWith(t, "an escaping verifyCmd", &resp, "verify-repo-escape")
-	// What the static check cannot see, the sandbox stops. The script is
-	// staged, so the snapshot holds it, and it says it ran before it writes.
 	writeFile(t, root, "escape.sh", "echo attempting-escape >&2\ntouch '"+escaped+"'\n")
 	gitAdd(t, root, "escape.sh")
 	writePatch(t, root, sigCrit, "bash ./escape.sh", "")
@@ -576,8 +526,6 @@ func TestVerifyUnderTheRealSandbox(t *testing.T) {
 	finishOK(t, s, 7)
 }
 
-// TestVerifyWaitsOnTheStoreLock proves verify serializes with every other
-// writer of the bundle.
 func TestVerifyWaitsOnTheStoreLock(t *testing.T) {
 	t.Parallel()
 	root := fixtureRoot(t)
@@ -596,7 +544,6 @@ func TestVerifyWaitsOnTheStoreLock(t *testing.T) {
 	finishOK(t, s, 4)
 }
 
-// TestCancelStopsAVerify proves $/cancelRequest reaches the running check.
 func TestCancelStopsAVerify(t *testing.T) {
 	t.Parallel()
 	root := fixtureRoot(t)
@@ -624,8 +571,6 @@ func TestCancelStopsAVerify(t *testing.T) {
 	finishOK(t, s, 4)
 }
 
-// TestOneLineIsBoundedAndSaysSo proves a line carrying more findings than one
-// request renders says how many it left out, in the hover and in the log.
 func TestOneLineIsBoundedAndSaysSo(t *testing.T) {
 	t.Parallel()
 	root := checkout(t)
@@ -652,8 +597,6 @@ func TestOneLineIsBoundedAndSaysSo(t *testing.T) {
 	finishOK(t, s, 5)
 }
 
-// TestAWithheldFindingIsNeitherShownNorWritten proves a finding the policy
-// withheld stays unpublished and unwritable, by sig too, as on `serve`.
 func TestAWithheldFindingIsNeitherShownNorWritten(t *testing.T) {
 	t.Parallel()
 	root := checkout(t)

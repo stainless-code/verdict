@@ -31,7 +31,6 @@ func OpenParentWith(name string, open func(string) (*os.Root, error)) (*os.Root,
 		return nil, "", err
 	}
 	dir := filepath.Dir(absolute)
-	// Held until the opened root is matched with it.
 	pinned, identity, err := pinnedParent(dir)
 	if err != nil {
 		return nil, "", err
@@ -48,8 +47,6 @@ func OpenParentWith(name string, open func(string) (*os.Root, error)) (*os.Root,
 	return root, filepath.Base(absolute), nil
 }
 
-// pinnedParent opens dir one component at a time and returns it, held, with its
-// identity.
 func pinnedParent(dir string) (*os.Root, os.FileInfo, error) {
 	volume := filepath.VolumeName(dir)
 	anchor, err := os.OpenRoot(volume + string(filepath.Separator))
@@ -74,8 +71,6 @@ func pinnedParent(dir string) (*os.Root, os.FileInfo, error) {
 	return parent, info, nil
 }
 
-// verifyRoot refuses root unless it is the directory identity is of, which the
-// caller holds open: no directory made since has its number.
 func verifyRoot(root *os.Root, identity os.FileInfo) error {
 	opened, err := root.Stat(rootSelf)
 	if err != nil {
@@ -143,9 +138,6 @@ func OpenDirectoryIn(root *os.Root, name string) (*os.Root, error) {
 	return current, nil
 }
 
-// directoryOpening runs between a component's stat and its open, where a swap
-// lands. It is a seam only because a test cannot otherwise stage one there;
-// nothing else may replace it.
 var directoryOpening = func(string) {}
 
 func openDirectoryPart(root *os.Root, name string) (*os.Root, error) {
@@ -204,8 +196,6 @@ func openRegularLeaf(root *os.Root, name string) (*os.File, error) {
 	return f, nil
 }
 
-// verifyRegularFile matches the open f with before, which proves little as
-// nothing held it, and with what name names now, which decides: f is held.
 func verifyRegularFile(root *os.Root, name string, f *os.File, before os.FileInfo) error {
 	opened, err := f.Stat()
 	if err != nil {

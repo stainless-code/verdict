@@ -154,7 +154,7 @@ func Float(f float64) string {
 		return strconv.FormatFloat(f, 'g', -1, floatBits)
 	}
 	if f == 0 {
-		return zeroLit // jq 1.7 prints a computed -0 as -0 and 1.8 as 0; the sign was never kept here
+		return zeroLit
 	}
 	body := floatBody(math.Abs(f))
 	if math.Signbit(f) {
@@ -163,12 +163,11 @@ func Float(f float64) string {
 	return body
 }
 
-// floatBody renders a positive finite double from its shortest digits.
 func floatBody(f float64) string {
 	mant, exp, _ := strings.Cut(strconv.FormatFloat(f, 'e', -1, floatBits), "e")
 	digits := strings.Replace(mant, ".", "", 1)
 	x, err := strconv.Atoi(exp)
-	if err != nil { // FormatFloat 'e' always writes a valid exponent
+	if err != nil {
 		return strconv.FormatFloat(f, 'g', -1, floatBits)
 	}
 	decpt := x + 1
@@ -182,9 +181,6 @@ func floatBody(f float64) string {
 	}
 }
 
-// exponential renders digits in the double notation jq uses: one leading
-// digit, the rest after a point, then e, an explicit sign and at least two
-// exponent digits.
 func exponential(digits string, exp int) string {
 	var b strings.Builder
 	b.WriteByte(digits[0])
@@ -206,13 +202,6 @@ func exponential(digits string, exp int) string {
 	return b.String()
 }
 
-// canonLiteral re-renders one JSON number literal the way jq does: plain
-// notation while the exponent is non-positive and the adjusted exponent is
-// at least [minPlainAdjusted], exponential notation otherwise. jq keeps the
-// literal's trailing fraction zeros ("2.0", "1.500"), its exponent spelling
-// ("1E+7"), and the sign of zero ("-0.0"). ok is false for anything that is
-// not a number with a representable exponent; the caller then passes the
-// literal through untouched.
 func canonLiteral(lit string) (string, bool) {
 	mant, exponent, neg, ok := cutExponent(lit)
 	if !ok {
@@ -229,8 +218,6 @@ func canonLiteral(lit string) (string, bool) {
 	return body, true
 }
 
-// jqDecimal renders digits×10^exponent in the notation jq picks for an
-// adjusted exponent of this size.
 func jqDecimal(digits string, exponent int) string {
 	if adjusted := exponent + len(digits) - 1; exponent > 0 || adjusted < minPlainAdjusted {
 		return scientific(digits, adjusted)
@@ -238,8 +225,6 @@ func jqDecimal(digits string, exponent int) string {
 	return plainDecimal(digits, exponent)
 }
 
-// literalDigits folds a mantissa into its significant digits (leading zeros
-// dropped, trailing zeros kept) and the power of ten its fraction carries.
 func literalDigits(mant string) (string, int, bool) {
 	intPart, fracPart, found := strings.Cut(mant, ".")
 	if !isPlainInt(intPart) || (found && !isPlainInt(fracPart)) {
@@ -252,10 +237,6 @@ func literalDigits(mant string) (string, int, bool) {
 	return digits, -len(fracPart), true
 }
 
-// cutExponent splits a JSON number literal into its mantissa, its exponent
-// (zero when absent) and its sign. ok is false without a mantissa or when the
-// exponent does not fit an int (jq falls back to a double there; verdict
-// keeps the literal instead of guessing).
 func cutExponent(lit string) (mant string, exponent int, neg bool, ok bool) {
 	s := lit
 	if strings.HasPrefix(s, "-") {
@@ -275,8 +256,6 @@ func cutExponent(lit string) (mant string, exponent int, neg bool, ok bool) {
 	return mant, exponent, neg, true
 }
 
-// scientific renders digits in jq's exponential notation: one leading digit,
-// the rest after a point when there are more, then the adjusted exponent.
 func scientific(digits string, adjusted int) string {
 	var b strings.Builder
 	b.WriteByte(digits[0])
@@ -295,9 +274,6 @@ func scientific(digits string, adjusted int) string {
 	return b.String()
 }
 
-// plainDecimal renders digits in plain notation at the given power of ten,
-// padding with at most [minPlainAdjusted] leading fraction zeros (the
-// caller sends everything smaller to [scientific]).
 func plainDecimal(digits string, exponent int) string {
 	point := len(digits) + exponent
 	switch {
@@ -345,8 +321,6 @@ func Digits(s string) bool {
 	return true
 }
 
-// digitsInt parses one validated digit string, refusing values that do not
-// fit in an int (a 20-digit anchor must not wrap into a nonsense span).
 func digitsInt(s string) (int, bool) {
 	if !Digits(s) {
 		return 0, false
@@ -374,8 +348,6 @@ func SignedPrefixInt(s string) (int, bool) {
 	return prefixInt(s, true)
 }
 
-// prefixInt scans the longest leading digit run, optionally after one minus,
-// and parses it with [strconv.Atoi] so overflow is an error, not a wrap.
 func prefixInt(s string, signed bool) (int, bool) {
 	i := 0
 	if signed && strings.HasPrefix(s, "-") {
@@ -395,7 +367,6 @@ func prefixInt(s string, signed bool) (int, bool) {
 	return n, true
 }
 
-// isPlainInt reports whether lit is already in jq's integer output form.
 func isPlainInt(lit string) bool {
 	if lit == "" {
 		return false
@@ -431,10 +402,6 @@ func Decode(data []byte) (any, error) {
 	return v, nil
 }
 
-// sealTail reports anything but a clean end of stream after a document, sealed
-// for op. [json.Decoder.More] also reports false in front of a stray closer
-// (`}` or `]`), so a tail check built on it accepts `{"a":1}}` — the strict
-// decode entries share this one check instead.
 func sealTail(dec *json.Decoder, op string) error {
 	_, err := dec.Token()
 	if errors.Is(err, io.EOF) {
@@ -510,9 +477,6 @@ func Compact(v any) string {
 	return strings.TrimSuffix(string(EscapeControls(buf.Bytes())), newline)
 }
 
-// compactIndent renders v with the given prefix/indent and no HTML escaping.
-// [Number] renders as its raw literal (see Compact). It is package-private:
-// [Pretty] is the only renderer the CLI uses.
 func compactIndent(v any, prefix, indent string) string {
 	if n, ok := v.(Number); ok {
 		return n.String()
@@ -564,8 +528,6 @@ func Elements(v any) []any {
 	}
 }
 
-// sortStrings orders keys the way jq iterates objects: byte order, which
-// equals codepoint order for UTF-8.
 func sortStrings(s []string) {
 	slices.Sort(s)
 }
@@ -576,32 +538,16 @@ func AsMap(v any) (map[string]any, bool) {
 	return m, ok
 }
 
-// Number parsing and error-message constants.
 const (
-	// floatBits is the precision for threshold and literal parsing.
-	floatBits = 64
-	// minPlainAdjusted is the smallest adjusted exponent jq writes in plain
-	// notation; below it the literal renders as exponential.
-	minPlainAdjusted = -6
-	// floatPlainBelow is how many places before the digits jq's double
-	// printing still writes plain: a decimal point at or past -4 turns
-	// exponential (0.0001 stays plain, 0.00001 prints 1e-05).
-	floatPlainBelow = 4
-	// minExponentDigits is the exponent magnitude below which jq's double
-	// printing pads a leading zero (1e-05, not 1e-5).
+	floatBits         = 64
+	minPlainAdjusted  = -6
+	floatPlainBelow   = 4
 	minExponentDigits = 10
-	// zeroLit and minusSign are the digit and sign jq's number printing pads
-	// and prefixes with.
-	zeroLit   = "0"
-	minusSign = "-"
-	// floatPlainAbove is how many zeros jq's double printing appends to the
-	// digits before it turns exponential (1e15 plain, 1e16 prints 1e+16).
-	floatPlainAbove = 15
-	// newline terminates encoder output.
-	newline = "\n"
-	// opDecodeJSON names the JSON decode operation in sealed errors.
-	opDecodeJSON = "decode json"
+	zeroLit           = "0"
+	minusSign         = "-"
+	floatPlainAbove   = 15
+	newline           = "\n"
+	opDecodeJSON      = "decode json"
 )
 
-// nullLit is the JSON null rendering.
 const nullLit = "null"

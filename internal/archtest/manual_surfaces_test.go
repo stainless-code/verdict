@@ -7,21 +7,12 @@ import (
 	"testing"
 )
 
-// manualSurface is one operator surface docs/manual.md must keep documenting:
-// the section heading that owns it, and the exact commands and artifacts the
-// section must name. The terms are the shipped spelling of a CLI flag or a
-// bundle file, so a rename that forgets the manual fails here instead of in an
-// operator's first run. A section is checked as a unit: a term moved into an
-// unrelated section still fails, because the surface no longer documents it
-// where the reader looks.
 type manualSurface struct {
 	section string
 	heading string
 	terms   []string
 }
 
-// manualSurfaces is deliberately specific — a term exists only because a verb
-// reads or writes that exact name. Do not replace one with a description.
 var manualSurfaces = []manualSurface{
 	{
 		section: "every PR",
@@ -133,9 +124,6 @@ var manualSurfaces = []manualSurface{
 	},
 }
 
-// currentDocs are the hand-written files that describe the current binary to
-// users. Release changelogs own version history; these files do not explain
-// older behavior or migration paths.
 var currentDocs = []string{
 	"README.md",
 	filepath.Join("docs", "ci-recipe.md"),
@@ -144,15 +132,10 @@ var currentDocs = []string{
 	filepath.Join("docs", "policy-contract.md"),
 }
 
-// legacyGuidance marks prose that explains an older version rather than the
-// shipped behavior. The words are checked case-insensitively per line so the
-// failure names the exact file and line to delete.
 var legacyGuidance = []string{
 	"legacy", "pre-0.5", "pre-policy", "pre-snapshot", "before 0.", "migration note",
 }
 
-// TestCurrentDocsHaveNoLegacyGuidance keeps user docs on current behavior.
-// History belongs in the release changelog, not in an operator's manual.
 func TestCurrentDocsHaveNoLegacyGuidance(t *testing.T) {
 	t.Parallel()
 	root := moduleRoot(t)
@@ -161,8 +144,6 @@ func TestCurrentDocsHaveNoLegacyGuidance(t *testing.T) {
 	}
 }
 
-// checkDocForLegacyGuidance reads one current doc and reports every line that
-// explains an older version instead of the shipped behavior.
 func checkDocForLegacyGuidance(t *testing.T, root, rel string) {
 	t.Helper()
 	raw, err := os.ReadFile(filepath.Join(root, rel))
@@ -174,7 +155,6 @@ func checkDocForLegacyGuidance(t *testing.T, root, rel string) {
 	}
 }
 
-// checkLegacyTerms reports each legacy term found on one line.
 func checkLegacyTerms(t *testing.T, rel string, lineNo int, line string) {
 	t.Helper()
 	lower := strings.ToLower(line)
@@ -185,10 +165,6 @@ func checkLegacyTerms(t *testing.T, rel string, lineNo int, line string) {
 	}
 }
 
-// TestManualKeepsOperatorSurfaces reads docs/manual.md and fails when a
-// documented section, command, or bundle artifact disappears. It reads the
-// real file rather than a fixture: the manual is the operator contract, and a
-// passing test that stopped reading it would certify nothing.
 func TestManualKeepsOperatorSurfaces(t *testing.T) {
 	t.Parallel()
 	root := moduleRoot(t)
@@ -202,8 +178,6 @@ func TestManualKeepsOperatorSurfaces(t *testing.T) {
 	}
 }
 
-// assertManualSurface checks one surface's heading and every required term in
-// the body that heading owns.
 func assertManualSurface(t *testing.T, manual string, surface manualSurface) {
 	t.Helper()
 	body, ok := manualSection(manual, surface.heading)
@@ -218,10 +192,6 @@ func assertManualSurface(t *testing.T, manual string, surface manualSurface) {
 	}
 }
 
-// manualSection returns the body under one exact heading line: the lines after
-// it up to the next heading of the same or higher rank. Exact heading matching
-// keeps a renamed section a failure rather than a silent fallthrough, and the
-// bounded body keeps a term in a different section from satisfying the check.
 func manualSection(manual, heading string) (string, bool) {
 	lines := strings.Split(manual, "\n")
 	start, rank, ok := headingLine(lines, heading)
@@ -231,7 +201,6 @@ func manualSection(manual, heading string) (string, bool) {
 	return strings.Join(sectionLines(lines, start, rank), "\n"), true
 }
 
-// headingLine finds the exact heading line and reports its index and rank.
 func headingLine(lines []string, heading string) (int, int, bool) {
 	for i, line := range lines {
 		if line == heading {
@@ -241,9 +210,6 @@ func headingLine(lines []string, heading string) (int, int, bool) {
 	return 0, 0, false
 }
 
-// sectionLines collects the lines after start until the next heading of the
-// same or higher rank outside a fenced code block. A `#` comment in a shell
-// example is literal text, not a section boundary.
 func sectionLines(lines []string, start, rank int) []string {
 	body := make([]string, 0, len(lines)-start)
 	fence := ""
@@ -265,8 +231,6 @@ func sectionLines(lines []string, start, rank int) []string {
 	return body
 }
 
-// consumeFencedLine appends one line inside a fenced block and clears fence
-// when the line closes it.
 func consumeFencedLine(body []string, line, fence string) ([]string, string) {
 	if strings.HasPrefix(strings.TrimSpace(line), fence) {
 		fence = ""
@@ -274,13 +238,11 @@ func consumeFencedLine(body []string, line, fence string) ([]string, string) {
 	return append(body, line), fence
 }
 
-// isSectionHeading reports whether line closes the section headed at rank.
 func isSectionHeading(line string, rank int) bool {
 	level := headingRank(line)
 	return level > 0 && level <= rank
 }
 
-// fenceMarker reports the opening fence marker at the start of a line, if any.
 func fenceMarker(line string) string {
 	trimmed := strings.TrimLeft(line, " \t")
 	switch {
@@ -293,8 +255,6 @@ func fenceMarker(line string) string {
 	}
 }
 
-// TestSectionLinesIgnoreFencedHeadings pins the boundary rule: a shell comment
-// shaped like a heading stays in the fenced body and cannot truncate a section.
 func TestSectionLinesIgnoreFencedHeadings(t *testing.T) {
 	t.Parallel()
 	lines := []string{
@@ -315,7 +275,6 @@ func TestSectionLinesIgnoreFencedHeadings(t *testing.T) {
 	}
 }
 
-// headingRank reports a markdown heading's rank, or 0 for any other line.
 func headingRank(line string) int {
 	n := 0
 	for n < len(line) && line[n] == '#' {

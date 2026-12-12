@@ -7,8 +7,6 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 )
 
-// TestParsePacksSection proves the built-in pack composition parses: the
-// merge switch and the three id lists land on the typed configuration.
 func TestParsePacksSection(t *testing.T) {
 	t.Parallel()
 	cfg, ref := Parse([]byte(`{"schema_version":"1","packs":{` +
@@ -36,9 +34,6 @@ func TestParsePacksSection(t *testing.T) {
 	}
 }
 
-// TestParsePacksSectionRefusals pins one diagnostic per broken shape: the
-// section is closed, the arrays are non-empty, and every id matches the
-// grammar its list accepts.
 func TestParsePacksSectionRefusals(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -65,9 +60,6 @@ func TestParsePacksSectionRefusals(t *testing.T) {
 	}
 }
 
-// requirePacksRefusal proves one document refuses bad-config with a message
-// naming the offending key, and echoes none of the hide fragments — a refusal
-// is a published diagnostic, so a credential-bearing value must never reach it.
 func requirePacksRefusal(t *testing.T, body, want string, hide ...string) {
 	t.Helper()
 	_, ref := Parse([]byte(body))
@@ -87,9 +79,6 @@ func requirePacksRefusal(t *testing.T, body, want string, hide ...string) {
 	}
 }
 
-// TestParseOrgPackPin proves the central-pack pin parses: a commit SHA or a
-// semver tag ref, with an optional confined path.
-//
 //nolint:revive // the table rows read as one contract block
 func TestParseOrgPackPin(t *testing.T) {
 	t.Parallel()
@@ -123,10 +112,6 @@ func TestParseOrgPackPin(t *testing.T) {
 	}
 }
 
-// TestParseOrgPackRefusals pins one diagnostic per broken pin shape: a
-// mutable branch ref, an empty or dash-led repo, a traversal or absolute
-// path, a colon-bearing path, and an unknown pin key. A repo carrying a query
-// credential refuses without echoing the token.
 func TestParseOrgPackRefusals(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -161,8 +146,6 @@ func TestParseOrgPackRefusals(t *testing.T) {
 	}
 }
 
-// TestParsePacksSectionIsOptional proves an absent section leaves the merge
-// default, so every repository written before this key existed reads the same.
 func TestParsePacksSectionIsOptional(t *testing.T) {
 	t.Parallel()
 	cfg, ref := Parse([]byte(`{"schema_version":"1"}`))
@@ -174,10 +157,6 @@ func TestParsePacksSectionIsOptional(t *testing.T) {
 	}
 }
 
-// TestOrgPackRepoGitAllowlist proves the pin's repo runs through the shared
-// git allowlist: a malformed bracketed host, a credential-bearing URL, and
-// every scheme the allowlist does not publish refuse bad-config, and no
-// refusal echoes a secret.
 func TestOrgPackRepoGitAllowlist(t *testing.T) {
 	t.Parallel()
 	refused := []struct {
@@ -202,8 +181,6 @@ func TestOrgPackRepoGitAllowlist(t *testing.T) {
 	}
 }
 
-// assertOrgRepoRefused proves one repo spelling refuses bad-config by the
-// allowlist, without echoing the secret it may carry.
 func assertOrgRepoRefused(t *testing.T, repo, hide string) {
 	t.Helper()
 	sha := strings.Repeat("a", 40)
@@ -220,8 +197,6 @@ func assertOrgRepoRefused(t *testing.T, repo, hide string) {
 	}
 }
 
-// TestOrgPackRepoGitAllowlistAccepts proves every published remote form and a
-// local mirror path still parse with the pin's repo carried verbatim.
 func TestOrgPackRepoGitAllowlistAccepts(t *testing.T) {
 	t.Parallel()
 	accepted := []string{
@@ -239,8 +214,6 @@ func TestOrgPackRepoGitAllowlistAccepts(t *testing.T) {
 	}
 }
 
-// assertOrgRepoAccepted proves one published remote form parses with its repo
-// carried verbatim into the typed pin.
 func assertOrgRepoAccepted(t *testing.T, repo string) {
 	t.Helper()
 	sha := strings.Repeat("a", 40)

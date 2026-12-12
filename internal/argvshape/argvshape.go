@@ -21,11 +21,8 @@ const (
 	// every scrubber in the binary writes, so an argv redaction and a tail
 	// redaction are never distinguishable in the record.
 	RedactedValue = envsecret.Redacted
-	// secretMinLen is the value length below which an environment match is not a
-	// credential worth scrubbing (the verify tail redactor uses the same bound).
-	secretMinLen = 8
-	// envSeparator is the key/value separator in one environ entry.
-	envSeparator = "="
+	secretMinLen  = 8
+	envSeparator  = "="
 )
 
 // Record records argv without a non-empty prompt body and without secrets: an
@@ -36,24 +33,12 @@ const (
 // is any argument that equals a value the operator's environment holds under a
 // secret name. Over-redaction is acceptable in an audit record; a leaked
 // credential is not.
-//
-// It also returns the credential values it hid, so a caller can scrub child
-// output with the same answer: a credential typed on the command line may be in
-// neither the environment nor the prompt, and a child that echoes its own argv
-// prints it verbatim. One walk feeds both scrubs, so the recorded argv and any
-// scrubbed output can never disagree about what a credential is.
 func Record(argv []string, prompt string, environ []string) (shape, secrets []string) {
 	known := SecretValues(environ)
 	shape = make([]string, 0, len(argv))
-	// operandOfSecretFlag marks the argument that follows a secret-shaped flag,
-	// which is the credential itself; it is cleared before the next flag so a
-	// redacted operand cannot cascade into the argument after it.
 	operandOfSecretFlag := false
 	for i, arg := range argv {
 		redactedSeparate := operandOfSecretFlag
-		// The next argument is the operand only when it is not itself a flag:
-		// `--token --api-key VALUE` has an empty operand for --token, and
-		// consuming --api-key as its value would leak VALUE verbatim.
 		operandOfSecretFlag = !operandOfSecretFlag && namesSecret(arg) && nextIsOperand(argv, i)
 		rendered, hid := recordArg(arg, prompt, known, redactedSeparate)
 		shape = append(shape, rendered)
@@ -62,12 +47,8 @@ func Record(argv []string, prompt string, environ []string) (shape, secrets []st
 	return shape, secrets
 }
 
-// recordArg renders one argument and reports every credential value it hid.
 func recordArg(arg, prompt string, known []string, redactedSeparate bool) (rendered string, secrets []string) {
 	if prompt != "" && arg == prompt {
-		// The directive is tool-generated prose, not a credential, and is
-		// never collected even when a flag precedes it: scrubbing hundreds
-		// of bytes of prose out of the tail would erase the tail.
 		return PromptPlaceholder, nil
 	}
 	if redactedSeparate || IsSecretValue(arg, known) {
@@ -95,16 +76,10 @@ func IsSecretValue(arg string, secrets []string) bool {
 	return slices.Contains(secrets, arg)
 }
 
-// nextIsOperand reports whether argv has an argument after i that is not
-// itself a flag, so a secret-shaped flag followed by another flag redacts
-// nothing rather than swallowing the next flag's operand.
 func nextIsOperand(argv []string, i int) bool {
 	return i+1 < len(argv) && !strings.HasPrefix(argv[i+1], "-")
 }
 
-// namesSecret reports whether an argument is a flag whose operand is a
-// credential: `--api-key`, `--token=...`, `-H` short of it stays readable
-// unless the long name is secret-shaped.
 func namesSecret(arg string) bool {
 	if !strings.HasPrefix(arg, "-") {
 		return false
@@ -113,13 +88,6 @@ func namesSecret(arg string) bool {
 	return envsecret.IsSecret(strings.TrimLeft(name, "-"))
 }
 
-// maskAssignments replaces the value of every secret-named NAME=value token
-// in arg with [RedactedValue]: the inline `--flag=value` spelling, a
-// positional `API_TOKEN=...`, and a credential set inside a recorded command
-// string such as `--command 'API_KEY="two words" make test'`. The name, the
-// separator, and any quotes around the value survive, so the record still
-// reads like the command it describes, and the hidden values are returned for
-// the output scrub.
 func maskAssignments(arg string) (string, []string) {
 	var (
 		out     strings.Builder
@@ -139,9 +107,6 @@ func maskAssignments(arg string) (string, []string) {
 	return out.String(), secrets
 }
 
-// assignmentMask renders the secret-named assignment starting at i, returning
-// the offset just past it. It reports next == i when i starts no redactable
-// assignment, so the caller can copy the byte and scan on.
 func assignmentMask(arg string, i int) (masked, secret string, next int) {
 	name, valueAt, ok := assignmentAt(arg, i)
 	if !ok {
@@ -154,8 +119,6 @@ func assignmentMask(arg string, i int) (masked, secret string, next int) {
 	return redactedAssignment(arg[i:valueAt], quote, closed), value, end
 }
 
-// redactedAssignment keeps the name, the separator, and the quoting of a
-// redacted assignment so the recorded line keeps its shell shape.
 func redactedAssignment(prefix string, quote byte, closed bool) string {
 	if quote == 0 {
 		return prefix + RedactedValue
@@ -166,9 +129,6 @@ func redactedAssignment(prefix string, quote byte, closed bool) string {
 	return prefix + string(quote) + RedactedValue
 }
 
-// assignmentAt reports the name and the value offset of a NAME=value token
-// starting at i. A token starts at the beginning of the string or after a
-// non-name byte, and its name starts with a letter or an underscore.
 func assignmentAt(s string, i int) (name string, valueAt int, ok bool) {
 	if i > 0 && isNameByte(s[i-1]) {
 		return "", 0, false
@@ -184,10 +144,6 @@ func assignmentAt(s string, i int) (name string, valueAt int, ok bool) {
 	return name, end + 1, true
 }
 
-// assignmentValue returns the value bytes starting at valueAt, the quote byte
-// wrapping them (0 when unquoted), whether that quote is closed, and the
-// offset just past the value. A quoted value runs to its closing quote, so it
-// may hold spaces; an unquoted one ends at the next space.
 func assignmentValue(s string, valueAt int) (value string, quote byte, closed bool, end int) {
 	if valueAt >= len(s) {
 		return "", 0, false, valueAt
@@ -198,8 +154,6 @@ func assignmentValue(s string, valueAt int) (value string, quote byte, closed bo
 	return unquotedValue(s, valueAt)
 }
 
-// quotedValue returns the value wrapped by the quote at quoteAt and reports
-// whether that quote closed.
 func quotedValue(s string, quoteAt int) (value string, quote byte, closed bool, end int) {
 	quote = s[quoteAt]
 	for end = quoteAt + 1; end < len(s); end++ {
@@ -214,7 +168,6 @@ func quotedValue(s string, quoteAt int) (value string, quote byte, closed bool, 
 	return s[quoteAt+1:], quote, false, len(s)
 }
 
-// unquotedValue returns the space-delimited value starting at valueAt.
 func unquotedValue(s string, valueAt int) (value string, quote byte, closed bool, end int) {
 	end = valueAt
 	for end < len(s) && !isSpaceByte(s[end]) {

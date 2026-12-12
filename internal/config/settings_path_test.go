@@ -5,8 +5,6 @@ import (
 	"testing"
 )
 
-// TestSettingsPathIgnoresARelativeConfigHome: a relative value resolves where
-// verdict runs, so a checkout's own file would read as the operator's.
 func TestSettingsPathIgnoresARelativeConfigHome(t *testing.T) {
 	t.Parallel()
 	home, moved := t.TempDir(), t.TempDir()

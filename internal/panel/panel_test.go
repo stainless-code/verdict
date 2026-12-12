@@ -55,9 +55,6 @@ func TestPanelArtifacts(t *testing.T) {
 	assertFile(t, filepath.Join(dir, "post.json"), "untouched receipt\n")
 }
 
-// TestPanelNeedsNoCheckout pins the installed-binary case: neither the tool
-// root nor the working directory holds a procedure/ folder, so the verifier
-// prompt can only come from the embedded Procedure.
 func TestPanelNeedsNoCheckout(t *testing.T) {
 	empty := t.TempDir()
 	t.Chdir(empty)

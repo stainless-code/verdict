@@ -9,12 +9,8 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// codeBadParams is the registered refusal for executeCommand params this
-// server cannot act on: an unknown command or malformed arguments.
 const codeBadParams = "bad-params"
 
-// handleExecuteCommand runs one command. An unknown name refuses with the
-// advertised set. republish is what a command that wrote calls.
 func (s *Server) handleExecuteCommand(ctx context.Context, msg *rpcMessage, republish func(*writeCall)) {
 	var params executeCommandParams
 	if err := json.Unmarshal(msg.Params, &params); err != nil {
@@ -47,9 +43,6 @@ func (s *Server) handleExecuteCommand(ctx context.Context, msg *rpcMessage, repu
 	}
 }
 
-// handleRefresh drops every cached view, reselects and recomposes every
-// root, and republishes. It is the escape hatch for a filesystem whose
-// mtimes the watcher cannot see.
 func (s *Server) handleRefresh(ctx context.Context, msg *rpcMessage) {
 	s.composeMu.Lock()
 	defer s.composeMu.Unlock()
@@ -78,8 +71,6 @@ func (s *Server) handleRefresh(ctx context.Context, msg *rpcMessage) {
 	s.writeResult(msg.ID, result)
 }
 
-// refuseParams answers InvalidParams with the registered refusal code and
-// its hint.
 func (s *Server) refuseParams(id json.RawMessage, message string) {
 	s.writeError(id, rpcInvalidParams, codeBadParams+": "+message, errorData{
 		Code:    codeBadParams,

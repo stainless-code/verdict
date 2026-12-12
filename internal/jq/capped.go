@@ -76,7 +76,7 @@ func CappedFile(path string, maxBytes int64) ([]byte, error) {
 		//nolint:wrapcheck // %w keeps os.IsNotExist/fs.ErrNotExist visible to callers.
 		return nil, fmt.Errorf("open capped input: %w", err)
 	}
-	defer func() { _ = f.Close() }() // read-only handle; the read error rules
+	defer func() { _ = f.Close() }()
 	return Capped(f, maxBytes)
 }
 
@@ -92,6 +92,6 @@ func CappedOperatorFile(path string, maxBytes int64) ([]byte, error) {
 		//nolint:wrapcheck // %w keeps os.IsNotExist/fs.ErrNotExist visible to callers.
 		return nil, fmt.Errorf("open capped input: %w", err)
 	}
-	defer func() { _ = f.Close() }() // read-only handle; the read error rules
+	defer func() { _ = f.Close() }()
 	return Capped(f, maxBytes)
 }

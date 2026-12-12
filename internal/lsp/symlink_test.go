@@ -14,10 +14,6 @@ func symlink(t *testing.T, target, link string) {
 	}
 }
 
-// TestCheckoutProblemResolvesSymlinks pins that the checkout guard reads the
-// physical directory: a link inside a checkout that points outside every
-// checkout is refused (naming where it resolves), while a link that lands
-// inside a checkout is served.
 func TestCheckoutProblemResolvesSymlinks(t *testing.T) {
 	t.Parallel()
 	repo, outside := checkout(t), t.TempDir()
@@ -45,9 +41,6 @@ func TestCheckoutProblemResolvesSymlinks(t *testing.T) {
 	}
 }
 
-// TestSymlinkedClientRootIsDropped pins the same guard for a client
-// workspace folder: a folder that links out of the checkout is dropped with
-// a warning and nothing under it is served.
 func TestSymlinkedClientRootIsDropped(t *testing.T) {
 	t.Parallel()
 	repo, outside := checkout(t), t.TempDir()

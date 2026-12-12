@@ -10,7 +10,6 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 )
 
-// slashSep is the URL path separator the project-path walk splits on.
 const slashSep = "/"
 
 // BundleProject names the repository a bundle belongs to: a local
@@ -87,7 +86,6 @@ func projectPathEnd(parts []string) int {
 	return 0
 }
 
-// isProjectSeparator reports whether parts[i] starts a host route tail.
 func isProjectSeparator(parts []string, i int) bool {
 	if parts[i] == "-" {
 		return parts[i+1] == "merge_requests"
@@ -99,7 +97,6 @@ func isProjectSeparator(parts []string, i int) bool {
 	return err == nil
 }
 
-// repoRouteSegment reports one host route segment that ends the project path.
 func repoRouteSegment(segment string) bool {
 	switch segment {
 	case "pull", "pulls", "issues", "merge_requests":

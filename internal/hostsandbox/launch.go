@@ -7,24 +7,16 @@ import (
 	"strings"
 )
 
-// buildAttempts bounds the launches made for one command that bubblewrap ended
-// before the command could start.
 const buildAttempts = 3
 
 // Launch is one command's bwrap launch: what [NewGate] arms for each attempt.
 type Launch struct {
-	// Unmoved, when set, is asked last whether what the argv was planned from
-	// still holds.
 	Unmoved func() error
-	// Hidden is what no mount may show.
-	Hidden *Hidden
-	// Remedy completes the refusal of a launch too long to start.
-	Remedy string
-	// Argv is the launch with its runner first, as [NewGate] takes it.
-	Argv []string
-	// Extra are the files the command starts with.
-	Extra []*os.File
-	Rules Rules
+	Hidden  *Hidden
+	Remedy  string
+	Argv    []string
+	Extra   []*os.File
+	Rules   Rules
 }
 
 // VanishedMount reports whether output, what a launch printed, is

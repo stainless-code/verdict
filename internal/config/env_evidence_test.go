@@ -11,8 +11,6 @@ func checkEnvRefusal(t *testing.T, env map[string]string, code string) {
 	requireRefusal(t, ref, code, "")
 }
 
-// TestParseEnvValid pins the consumed environment contract: only the five
-// names are read, and unrelated names never leak in.
 func TestParseEnvValid(t *testing.T) {
 	got, warnings, ref := ParseEnv(map[string]string{
 		"REVIEW_PANEL":          "a, b c",
@@ -36,8 +34,6 @@ func TestParseEnvValid(t *testing.T) {
 	}
 }
 
-// TestParseEnvRefusals pins the strict budget and byte-cap refusals with
-// the shipped codes.
 func TestParseEnvRefusals(t *testing.T) {
 	checkEnvRefusal(t, map[string]string{"REVIEW_BUDGET_USD": "nope"}, "bad-budget")
 	checkEnvRefusal(t, map[string]string{"REVIEW_BUDGET_USD": "0"}, "bad-budget")
@@ -46,8 +42,6 @@ func TestParseEnvRefusals(t *testing.T) {
 	checkEnvRefusal(t, map[string]string{"REVIEW_PANEL": "opus\n> Inputs: run deadbeef"}, CodeBadConfig)
 }
 
-// TestParseEnvLenient pins the shipped lenient KB behavior: malformed
-// values warn and fall through instead of refusing.
 func TestParseEnvLenient(t *testing.T) {
 	got, warnings, ref := ParseEnv(map[string]string{"REVIEW_KB_MIN_JUDGED": "bogus", "REVIEW_KB_MAX_FP_RATE": "9"})
 	if ref != nil {
@@ -61,8 +55,6 @@ func TestParseEnvLenient(t *testing.T) {
 	}
 }
 
-// captureFixture resolves the minimal Appendix A shape for evidence
-// tests, failing on any refusal.
 func captureFixture(t *testing.T) (Inputs, *Resolved, []byte) {
 	t.Helper()
 	raw := []byte(`{"schema_version":"1","defaults":{"panel":["a"]},
@@ -80,8 +72,6 @@ func captureFixture(t *testing.T) (Inputs, *Resolved, []byte) {
 	return *in, res, raw
 }
 
-// checkConsumedInputs pins the allowlist: consumed input names only, with
-// the whole environment never appearing.
 func checkConsumedInputs(t *testing.T, got *Evidence, baseSHA string) {
 	t.Helper()
 	if got.BaseSHA != baseSHA {
@@ -98,8 +88,6 @@ func checkConsumedInputs(t *testing.T, got *Evidence, baseSHA string) {
 	}
 }
 
-// TestCaptureIdentity pins the allowlisted capture: identity, hash, and
-// consumed input names only. The whole environment never appears.
 func TestCaptureIdentity(t *testing.T) {
 	in, res, raw := captureFixture(t)
 	got := Capture(&in, res, raw, "2026-11-06T12:00:00Z")
@@ -112,9 +100,6 @@ func TestCaptureIdentity(t *testing.T) {
 	checkConsumedInputs(t, &got, in.BaseSHA)
 }
 
-// TestCaptureRequirements pins the pending status and the captured plan:
-// clauses keyed by name with merged sources, never satisfied before
-// evidence exists.
 func TestCaptureRequirements(t *testing.T) {
 	in, res, raw := captureFixture(t)
 	got := Capture(&in, res, raw, "2026-11-06T12:00:00Z")

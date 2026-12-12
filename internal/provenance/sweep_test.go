@@ -10,15 +10,11 @@ import (
 	"github.com/stainless-code/verdict/internal/testkit/mdoracle"
 )
 
-// TestStoredTextStaysInertInProvenanceLines puts live Markdown into the
-// receipts the footer, the inputs line, and the prior-review link read.
 func TestStoredTextStaysInertInProvenanceLines(t *testing.T) {
 	t.Parallel()
 	for _, value := range mdoracle.Poisons() {
 		receipt := &core.ProvenanceReceipt{}
 		mdoracle.Fill(receipt, value)
-		// The line cuts each value to a few characters, so the marker need
-		// not survive; the cut is what unpairs a code span.
 		mdoracle.Check(t, "inputs line", value, inputsFooterLine(receipt))
 
 		for _, url := range []string{value, "https://host.test/o/r/pull/1"} {
@@ -27,7 +23,6 @@ func TestStoredTextStaysInertInProvenanceLines(t *testing.T) {
 	}
 }
 
-// sweepBundle reads one bundle whose records hold value and name url.
 func sweepBundle(t *testing.T, value, url string) {
 	t.Helper()
 	dir := t.TempDir()
@@ -52,7 +47,6 @@ func sweepBundle(t *testing.T, value, url string) {
 	mdoracle.Check(t, "footer", value, footer)
 	mdoracle.Reached(t, "footer", footer)
 
-	// With no url on record the base is built from the repository.
 	unrecorded := t.TempDir()
 	writeDoc(t, unrecorded, "PR.json", map[string]any{"headRefOid": value})
 	for _, bundle := range []string{dir, unrecorded} {

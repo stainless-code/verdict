@@ -6,8 +6,6 @@ import (
 	"testing"
 )
 
-// TestParseFlagsMineSurface proves the mined mode reads its own flags and
-// leaves the replay defaults alone.
 func TestParseFlagsMineSurface(t *testing.T) {
 	f, uerr := parseFlags([]string{"mine", "--since", "90d", "--run", "sweep"})
 	if uerr != nil {
@@ -21,8 +19,6 @@ func TestParseFlagsMineSurface(t *testing.T) {
 	}
 }
 
-// TestParseFlagsRevertsSurface proves the revert scan reads the window and
-// nothing a mode that spends or writes a run id would read.
 func TestParseFlagsRevertsSurface(t *testing.T) {
 	f, uerr := parseFlags([]string{"reverts", "--since", "12w", "--until", "main"})
 	if uerr != nil {
@@ -39,8 +35,6 @@ func TestParseFlagsRevertsSurface(t *testing.T) {
 	}
 }
 
-// TestParseFlagsReplaySurface proves the replay mode reads its flags and the
-// pass-through tail after a bare `--`.
 func TestParseFlagsReplaySurface(t *testing.T) {
 	args := []string{
 		"replay", "--run", "sweep-1", "--agent", "claude", "--max-reviews", "3",
@@ -63,8 +57,6 @@ func TestParseFlagsReplaySurface(t *testing.T) {
 	}
 }
 
-// TestParseFlagsScoreSurface proves the score mode reads only the run it
-// grades.
 func TestParseFlagsScoreSurface(t *testing.T) {
 	f, uerr := parseFlags([]string{"score", "--run", "sweep-1"})
 	if uerr != nil {
@@ -78,8 +70,6 @@ func TestParseFlagsScoreSurface(t *testing.T) {
 	}
 }
 
-// TestParseFlagsComposedSurface proves the bare --since form accepts the
-// miner's window and the replay's plan in one invocation.
 func TestParseFlagsComposedSurface(t *testing.T) {
 	f, uerr := parseFlags([]string{"--since", "90d", "--until", "main", "--agent", "claude", "--max-reviews", "3"})
 	if uerr != nil {
@@ -93,16 +83,12 @@ func TestParseFlagsComposedSurface(t *testing.T) {
 	}
 }
 
-// TestParseFlagsComposedNeedsSince proves a mode is still required when no
-// window is given: only --since decides the composed form.
 func TestParseFlagsComposedNeedsSince(t *testing.T) {
 	if _, uerr := parseFlags([]string{"--agent", "claude"}); uerr == nil {
 		t.Fatal("accepted --agent with no mode and no --since")
 	}
 }
 
-// TestParseFlagsPerModeRejectsTheOtherModesFlags proves a flag from the other
-// mode is a usage error naming what the mode accepts, not a silent no-op.
 func TestParseFlagsPerModeRejectsTheOtherModesFlags(t *testing.T) {
 	tests := []struct { //nolint:govet // the table reads name, case, and expectation in that order
 		name string
@@ -123,8 +109,6 @@ func TestParseFlagsPerModeRejectsTheOtherModesFlags(t *testing.T) {
 	}
 }
 
-// checkModeRejection proves the other mode's flag is a usage error naming the
-// surface the active mode accepts.
 func checkModeRejection(t *testing.T, args []string, part string) {
 	t.Helper()
 	_, uerr := parseFlags(args)
@@ -136,8 +120,6 @@ func checkModeRejection(t *testing.T, args []string, part string) {
 	}
 }
 
-// TestParseFlagsModeErrors proves an absent mode and an unknown one are usage
-// errors.
 func TestParseFlagsModeErrors(t *testing.T) {
 	for _, args := range [][]string{{}, {"nope"}} {
 		if _, uerr := parseFlags(args); uerr == nil {
@@ -146,8 +128,6 @@ func TestParseFlagsModeErrors(t *testing.T) {
 	}
 }
 
-// TestParseFlagsMissingValueIsUsage proves a value flag without its operand
-// names the flag instead of consuming the next token.
 func TestParseFlagsMissingValueIsUsage(t *testing.T) {
 	_, uerr := parseFlags([]string{"replay", "--agent"})
 	if uerr == nil || !strings.Contains(uerr.Message, "--agent") {
@@ -155,8 +135,6 @@ func TestParseFlagsMissingValueIsUsage(t *testing.T) {
 	}
 }
 
-// TestParseFlagsReplayRejectsPrint proves --print stays run's escape hatch: a
-// replay always launches, so the flag is a usage error that names run.
 func TestParseFlagsReplayRejectsPrint(t *testing.T) {
 	for _, args := range [][]string{
 		{"replay", "--run", "sweep", "--agent", "claude", "--print"},
@@ -169,8 +147,6 @@ func TestParseFlagsReplayRejectsPrint(t *testing.T) {
 	}
 }
 
-// TestRentryRebuildsEachMode proves the re-run line reproduces the invocation
-// the operator made, including replay's pass-through tail.
 func TestRentryRebuildsEachMode(t *testing.T) {
 	tests := []struct { //nolint:govet // the table reads the case before its expectation
 		name string
@@ -233,7 +209,6 @@ func TestRentryRebuildsEachMode(t *testing.T) {
 	}
 }
 
-// checkRentry proves one invocation rebuilds to its literal re-run line.
 func checkRentry(t *testing.T, args []string, jsonMode bool, want string) {
 	t.Helper()
 	f, uerr := parseFlags(args)

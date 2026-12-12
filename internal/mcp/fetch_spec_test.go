@@ -37,9 +37,6 @@ func writeSpecTestFile(t *testing.T, path, content string) {
 	}
 }
 
-// TestFetchLocalSpecFlagWritesSpecRole proves the MCP fetch-local decoder
-// accepts flags.spec and passes it through so the fetched bundle's
-// context.json records the source with role "spec".
 func TestFetchLocalSpecFlagWritesSpecRole(t *testing.T) {
 	root, base, head := setupMCPSpecRepo(t)
 	cfg := testConfig()

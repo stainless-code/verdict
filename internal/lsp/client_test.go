@@ -17,7 +17,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testenv"
 )
 
-// readyAs is ready for a client with these capabilities.
 func readyAs(t *testing.T, cfg *Config, root string, capabilities any) (*session, wireFrame) {
 	t.Helper()
 	s := startSession(t, cfg)
@@ -28,7 +27,6 @@ func readyAs(t *testing.T, cfg *Config, root string, capabilities any) (*session
 	return s, answer
 }
 
-// wantNoProof fails when a run left a receipt or a history.
 func wantNoProof(t *testing.T, root string) {
 	t.Helper()
 	for _, written := range []string{verifycore.ReceiptFile, verifycore.HistoryFile} {
@@ -38,9 +36,6 @@ func wantNoProof(t *testing.T, root string) {
 	}
 }
 
-// TestVerifyRefusesAPatchReplacedAfterTheGate swaps patch.json between the
-// editor's gate and the service's read, as a fix agent can: nothing runs, so
-// no result for another check is ever labeled with the asked finding.
 func TestVerifyRefusesAPatchReplacedAfterTheGate(t *testing.T) {
 	t.Parallel()
 	const (
@@ -75,8 +70,6 @@ func TestVerifyRefusesAPatchReplacedAfterTheGate(t *testing.T) {
 	}
 }
 
-// TestAcceptNeedsNoReadablePatch proves a damaged patch.json blocks verify,
-// which reads it, and not accept, which records its default rationale.
 func TestAcceptNeedsNoReadablePatch(t *testing.T) {
 	t.Parallel()
 	root := fixtureRoot(t)
@@ -94,8 +87,6 @@ func TestAcceptNeedsNoReadablePatch(t *testing.T) {
 	finishOK(t, s, 5)
 }
 
-// wantCommandClient fails unless the session answers as to a client that
-// reads no code action literal and said nothing about hover.
 func wantCommandClient(t *testing.T, root string, capabilities any) {
 	t.Helper()
 	s, answer := readyAs(t, newConfig(root), root, capabilities)
@@ -127,9 +118,6 @@ func wantCommandClient(t *testing.T, root string, capabilities any) {
 	finishOK(t, s, 5)
 }
 
-// TestCodeActionsFollowTheClient pins the two answer shapes: a client without
-// literal support gets commands and a plain provider flag, never a CodeAction.
-// A capability of the wrong type reads as absent.
 func TestCodeActionsFollowTheClient(t *testing.T) {
 	t.Parallel()
 	for name, capabilities := range map[string]any{
@@ -146,7 +134,6 @@ func TestCodeActionsFollowTheClient(t *testing.T) {
 	}
 }
 
-// plainHover reads a hover answered to a client that reads only plain text.
 func plainHover(t *testing.T, s *session, id int, uri string) string {
 	t.Helper()
 	resp := hoverAt(t, s, id, uri, 1, 4)
@@ -161,8 +148,6 @@ func formats(kinds ...string) map[string]any {
 	return map[string]any{"textDocument": map[string]any{"hover": map[string]any{"contentFormat": kinds}}}
 }
 
-// TestPlaintextHover pins the hover for a plain text client: no Markdown, the
-// body and quote indented, control and bidi runes gone, and the same caps.
 func TestPlaintextHover(t *testing.T) {
 	t.Parallel()
 	root := richRoot(t)
@@ -187,7 +172,6 @@ func TestPlaintextHover(t *testing.T) {
 		"Finding c1111111 body with enough substance.", long, 1))
 	s, _ = readyAs(t, newConfig(hostile), hostile, formats("plaintext"))
 	body := strings.Split(plainHover(t, s, 3, fileURI(hostile, "notes.txt")), "\n\n")[1]
-	// 2000 runes with the ellipsis, then the two unseen runes dropped.
 	wantText(t, "body", body, "  - Proof: fresh-pass [31m"+strings.Repeat("a", 1973)+"…")
 	finishOK(t, s, 4)
 
@@ -198,13 +182,11 @@ func TestPlaintextHover(t *testing.T) {
 	finishOK(t, both, 4)
 }
 
-// heldModel holds one step of a write so a test can cancel around it.
 type heldModel struct {
 	ReadModel
 	entered, release chan struct{}
-	// hangDetail makes every composition after a write wait for its context.
-	hangDetail bool
-	wrote      atomic.Bool
+	hangDetail       bool
+	wrote            atomic.Bool
 }
 
 func newHeld(cfg *Config, root string) *heldModel {
@@ -222,7 +204,6 @@ func (h *heldModel) hold() {
 	<-h.release
 }
 
-// Invalidate is the first thing a committed write does.
 func (h *heldModel) Invalidate() {
 	h.wrote.Store(true)
 	if !h.hangDetail {
@@ -240,7 +221,6 @@ func (h *heldModel) Detail(ctx context.Context, rootID, bundle string) (*query.V
 	return h.ReadModel.Detail(ctx, rootID, bundle)
 }
 
-// heldRationale holds accept before it writes.
 type heldRationale struct{ *heldModel }
 
 func (h heldRationale) AcceptRationale(ctx context.Context, rootID, bundle, sig string) (string, error) {
@@ -260,8 +240,6 @@ func reached(t *testing.T, ch <-chan struct{}) {
 	})
 }
 
-// cancelHeld cancels request 3 while it is held, and lets it go on once the
-// server has read the cancel.
 func cancelHeld(t *testing.T, s *session, held *heldModel) {
 	t.Helper()
 	reached(t, held.entered)
@@ -270,8 +248,6 @@ func cancelHeld(t *testing.T, s *session, held *heldModel) {
 	close(held.release)
 }
 
-// TestACommittedWriteRepublishesThroughACancel cancels a dismissal after it
-// is stored: the diagnostic still clears and the command still answers.
 func TestACommittedWriteRepublishesThroughACancel(t *testing.T) {
 	t.Parallel()
 	root := fixtureRoot(t)
@@ -294,8 +270,6 @@ func TestACommittedWriteRepublishesThroughACancel(t *testing.T) {
 	finishOK(t, s, 5)
 }
 
-// TestACancelBeforeTheWriteStopsIt cancels an accept before triage: nothing
-// is stored.
 func TestACancelBeforeTheWriteStopsIt(t *testing.T) {
 	t.Parallel()
 	root := fixtureRoot(t)
@@ -314,8 +288,6 @@ func TestACancelBeforeTheWriteStopsIt(t *testing.T) {
 	finishOK(t, s, 5)
 }
 
-// TestTheRefreshAfterAWriteIsBounded proves a composition that never returns
-// ends at the refresh budget, says so, and lets the command answer.
 func TestTheRefreshAfterAWriteIsBounded(t *testing.T) {
 	t.Parallel()
 	root := fixtureRoot(t)
@@ -335,8 +307,6 @@ func TestTheRefreshAfterAWriteIsBounded(t *testing.T) {
 	finishOK(t, s, 4)
 }
 
-// TestTheRefreshAfterAWriteEndsWithTheSession proves the refresh belongs to
-// the session: ending it stops a composition no budget would.
 func TestTheRefreshAfterAWriteEndsWithTheSession(t *testing.T) {
 	t.Parallel()
 	root := fixtureRoot(t)
@@ -355,7 +325,7 @@ func TestTheRefreshAfterAWriteEndsWithTheSession(t *testing.T) {
 	testenv.Until(t, func() bool {
 		select {
 		case err := <-s.done:
-			_ = err // the cancel is the result
+			_ = err
 			return true
 		default:
 			return false

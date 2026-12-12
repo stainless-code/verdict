@@ -14,18 +14,12 @@ import (
 	"github.com/stainless-code/verdict/internal/core/query"
 )
 
-// fakeTick is one read tick, the VTIME the real terminal waits.
 const fakeTick = 100 * time.Millisecond
 
-// fakeTTY scripts a terminal: each read waits one (virtual) tick and returns
-// the next chunk (an empty chunk is an idle tick), and the output length is
-// sampled at every read so a test can see what each tick wrote. Run it inside
-// a synctest bubble: a compose job's result is then deterministically in by
-// the next tick.
 type fakeTTY struct {
 	out       *bytes.Buffer
-	resizes   map[int]bool // read index -> report a resize after it
-	stops     map[int]bool // read index -> report Ctrl-Z after it
+	resizes   map[int]bool
+	stops     map[int]bool
 	onRead    func(n int)
 	onSuspend func()
 	readError error
@@ -89,10 +83,6 @@ func newSource() fixtureSource {
 	return src
 }
 
-// TestLiveSessionSwitchesTabsAndRestores drives a whole session: the first
-// compose lands, an idle tick writes nothing, `2` opens the Queue, `q`
-// quits. The final screen is the settled Queue and the terminal is restored
-// exactly once.
 func TestLiveSessionSwitchesTabsAndRestores(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		term := &fakeTTY{cols: minCols, rows: minRows, chunks: []string{"", "", "2", "", "", "q"}}
@@ -115,8 +105,6 @@ func TestLiveSessionSwitchesTabsAndRestores(t *testing.T) {
 	})
 }
 
-// TestLiveIdleTicksWriteNothing is the flicker contract in the live loop: once
-// the compose lands, every idle tick writes zero bytes.
 func TestLiveIdleTicksWriteNothing(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		term := &fakeTTY{cols: minCols, rows: minRows, chunks: []string{"", "", "", "", "", "q"}}
@@ -132,8 +120,6 @@ func TestLiveIdleTicksWriteNothing(t *testing.T) {
 	})
 }
 
-// TestLiveCoalescesAChangeBurst pushes 20 change events between two ticks:
-// they cost exactly one recompose (one more Bundles read), not twenty.
 func TestLiveCoalescesAChangeBurst(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		src := newSource()
@@ -149,7 +135,6 @@ func TestLiveCoalescesAChangeBurst(t *testing.T) {
 	})
 }
 
-// burstAt pushes 20 change events into the stream on read n.
 func burstAt(n int, changes chan<- query.Change) func(int) {
 	return func(read int) {
 		if read != n {
@@ -161,9 +146,6 @@ func burstAt(n int, changes chan<- query.Change) func(int) {
 	}
 }
 
-// TestLiveClosedChangeStreamDoesNotRecompose runs with the --no-watch shape,
-// an already-closed change channel: it is set aside, not read as a change
-// on every tick.
 func TestLiveClosedChangeStreamDoesNotRecompose(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		src := newSource()
@@ -177,9 +159,6 @@ func TestLiveClosedChangeStreamDoesNotRecompose(t *testing.T) {
 	})
 }
 
-// TestLiveInputNeverWaitsOnACompose gives `r` a refresh that takes ten
-// seconds: the keys after it switch tabs and quit on their own ticks, long
-// before the compose would finish.
 func TestLiveInputNeverWaitsOnACompose(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		src := newSource()
@@ -199,9 +178,6 @@ func TestLiveInputNeverWaitsOnACompose(t *testing.T) {
 	})
 }
 
-// checkQuickQuit fails unless q was read within a second, r dropped the
-// layer cache once, and the tab switches made while the slow compose ran
-// started no second compose beside it (one job at a time).
 func checkQuickQuit(t *testing.T, quitAt time.Duration, calls *callLog) {
 	t.Helper()
 	if quitAt == 0 || quitAt > time.Second {
@@ -215,7 +191,6 @@ func checkQuickQuit(t *testing.T, quitAt time.Duration, calls *callLog) {
 	}
 }
 
-// slowWhen makes every Bundles read take ten seconds once slow is set.
 func slowWhen(slow *atomic.Bool) func(ctx context.Context) {
 	return func(ctx context.Context) {
 		if !slow.Load() {
@@ -228,7 +203,6 @@ func slowWhen(slow *atomic.Bool) func(ctx context.Context) {
 	}
 }
 
-// elapsedAt records the time since start on read want, keeping prev otherwise.
 func elapsedAt(read, want int, start time.Time, prev time.Duration) time.Duration {
 	if read == want {
 		return time.Since(start)
@@ -236,8 +210,6 @@ func elapsedAt(read, want int, start time.Time, prev time.Duration) time.Duratio
 	return prev
 }
 
-// runRecovering runs a live session that is expected to panic and returns
-// the recovered value; the session's own error is reported if it returns.
 func runRecovering(t *testing.T, term *fakeTTY, opts *options, src source) (recovered any) {
 	t.Helper()
 	defer func() { recovered = recover() }()
@@ -248,8 +220,6 @@ func runRecovering(t *testing.T, term *fakeTTY, opts *options, src source) (reco
 	return nil
 }
 
-// checkRestored fails unless the terminal was restored exactly once and the
-// output ends with the restore sequence.
 func checkRestored(t *testing.T, term *fakeTTY) {
 	t.Helper()
 	if term.restores != 1 || !strings.HasSuffix(term.out.String(), escShowCursor+escSyncEnd+escLeaveAlt) {
@@ -258,9 +228,6 @@ func checkRestored(t *testing.T, term *fakeTTY) {
 	}
 }
 
-// TestLiveRestoresOnAJobPanic panics inside a compose goroutine, not the
-// loop: the loop re-raises it, so the screen and terminal mode are restored
-// before the panic leaves live, and the original message survives.
 func TestLiveRestoresOnAJobPanic(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		src := newSource()
@@ -274,8 +241,6 @@ func TestLiveRestoresOnAJobPanic(t *testing.T) {
 	})
 }
 
-// TestLiveRestoresOnALoopPanic keeps the PR A guarantee for a panic on the
-// loop goroutine itself.
 func TestLiveRestoresOnALoopPanic(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		term := &fakeTTY{cols: minCols, rows: minRows}
@@ -299,8 +264,6 @@ func TestLiveResizeRepaints(t *testing.T) {
 	})
 }
 
-// TestLiveCancelReturnsContextError proves SIGINT's cancel ends the loop with
-// ctx.Err() and still restores the terminal.
 func TestLiveCancelReturnsContextError(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
@@ -316,7 +279,6 @@ func TestLiveCancelReturnsContextError(t *testing.T) {
 	})
 }
 
-// cancelAt cancels the session on read n, the way SIGINT would.
 func cancelAt(n int, cancel context.CancelFunc) func(int) {
 	return func(read int) {
 		if read == n {
@@ -338,8 +300,6 @@ func TestLiveReadErrorRestores(t *testing.T) {
 	})
 }
 
-// TestLiveSmallTerminalShowsResizePanel proves a terminal under 80×24 gets
-// the one resize panel, not a squeezed frame.
 func TestLiveSmallTerminalShowsResizePanel(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		term := &fakeTTY{cols: 60, rows: 20, chunks: []string{"q"}}
@@ -357,8 +317,6 @@ func TestLiveSmallTerminalShowsResizePanel(t *testing.T) {
 	})
 }
 
-// TestLiveSuspendHandsTheScreenBack proves Ctrl-Z leaves the alternate screen
-// before the process stops and repaints the whole frame when it continues.
 func TestLiveSuspendHandsTheScreenBack(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		term := &fakeTTY{cols: minCols, rows: minRows, chunks: []string{"", "", "q"}, stops: map[int]bool{2: true}}
@@ -372,8 +330,6 @@ func TestLiveSuspendHandsTheScreenBack(t *testing.T) {
 	})
 }
 
-// checkSuspend fails unless the session stopped once with the screen handed
-// back and came back to the alternate screen with a full repaint.
 func checkSuspend(t *testing.T, term *fakeTTY, atStop, after string) {
 	t.Helper()
 	if term.suspends != 1 || term.restores != 1 {
@@ -387,9 +343,6 @@ func checkSuspend(t *testing.T, term *fakeTTY, atStop, after string) {
 	}
 }
 
-// TestLiveClampsFlagsToTheTerminal proves --width/--height can only shrink
-// the live frame: a 120×40 request on an 80×24 terminal draws 80×24, so no
-// row wraps and the screen never scrolls.
 func TestLiveClampsFlagsToTheTerminal(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		term := &fakeTTY{cols: minCols, rows: minRows, chunks: []string{"", "q"}}
@@ -397,13 +350,10 @@ func TestLiveClampsFlagsToTheTerminal(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		newScreen(minCols, minRows).replay(t, out.Bytes()) // fails on any write past column 80 or row 24
+		newScreen(minCols, minRows).replay(t, out.Bytes())
 	})
 }
 
-// TestLiveCopyWritesOSC52 selects the second finding on the Detail tab and
-// presses y: the triage command goes to the terminal as one base64 OSC 52
-// write, and no subprocess exists to run.
 func TestLiveCopyWritesOSC52(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		src := newSource()
@@ -423,9 +373,6 @@ func TestLiveCopyWritesOSC52(t *testing.T) {
 	})
 }
 
-// TestLiveCopyRefusesAnOversizedPrompt makes the fix prompt larger than a
-// terminal's OSC 52 limit: nothing is written, and the status says why
-// instead of claiming a copy the terminal would drop.
 func TestLiveCopyRefusesAnOversizedPrompt(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		src := newSource()
@@ -442,11 +389,8 @@ func TestLiveCopyRefusesAnOversizedPrompt(t *testing.T) {
 	})
 }
 
-// wideCols is a terminal wide enough that the status row never truncates.
 const wideCols = 200
 
-// checkStatus fails unless the status row of the last frame drawn on a
-// wideCols terminal holds want.
 func checkStatus(t *testing.T, out []byte, want string) {
 	t.Helper()
 	scr := newScreen(wideCols, minRows)
@@ -456,7 +400,6 @@ func checkStatus(t *testing.T, out []byte, want string) {
 	}
 }
 
-// TestKeepSize pins the size fallback for a terminal that reports nothing.
 func TestKeepSize(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -465,7 +408,7 @@ func TestKeepSize(t *testing.T) {
 		wantCols, wantRows             int
 	}{
 		{80, 24, 0, 0, false, 80, 24},
-		{80, 24, 0, 0, true, 80, 24}, // a terminal mid-resize reports 0x0
+		{80, 24, 0, 0, true, 80, 24},
 		{100, 30, 120, 40, true, 120, 40},
 		{100, 30, 120, 0, true, 100, 30},
 	}
@@ -477,8 +420,6 @@ func TestKeepSize(t *testing.T) {
 	}
 }
 
-// TestKeyInput pins which Windows console records end the read tick with a
-// read: only a key press that yields a character.
 func TestKeyInput(t *testing.T) {
 	t.Parallel()
 	const focus, mouse = 0x0010, 0x0002
@@ -501,8 +442,6 @@ func TestKeyInput(t *testing.T) {
 	}
 }
 
-// checkBrackets fails unless the session opened the alternate screen with a
-// hidden cursor and closed with the restore sequence.
 func checkBrackets(t *testing.T, out string) {
 	t.Helper()
 	if !strings.HasPrefix(out, escEnterAlt+escHideCursor) {
@@ -513,9 +452,6 @@ func checkBrackets(t *testing.T, out string) {
 	}
 }
 
-// TestStaleResultIsDropped hands the loop a Detail result from an older
-// generation (the user has since opened another bundle): it is not
-// installed, and the current view is marked for a fresh compose.
 func TestStaleResultIsDropped(t *testing.T) {
 	t.Parallel()
 	src := newSource()
@@ -534,9 +470,6 @@ func TestStaleResultIsDropped(t *testing.T) {
 	}
 }
 
-// TestLiveJobPanicDuringQuitSurfaces panics a compose while the read that
-// returns q is in flight: the loop quits before it drains the result, yet
-// the panic still leaves live (after the terminal is restored), never lost.
 func TestLiveJobPanicDuringQuitSurfaces(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		src := newSource()
@@ -555,7 +488,6 @@ func TestLiveJobPanicDuringQuitSurfaces(t *testing.T) {
 	})
 }
 
-// closeAt closes ch on read n, releasing whatever waits on it.
 func closeAt(n int, ch chan struct{}) func(int) {
 	return func(read int) {
 		if read == n {

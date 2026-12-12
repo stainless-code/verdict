@@ -2,22 +2,11 @@ package envsecret
 
 import "regexp"
 
-// valueShape is one secret-shaped value literal: the name a warning or a
-// refusal reports and the expression that recognizes it.
 type valueShape struct {
 	re   *regexp.Regexp
 	name string
 }
 
-// valueShapes are the literal credential shapes text can carry, in report
-// order. Two readers share the table so a new provider shape reaches both
-// without a second edit: the fetch sensitive-content scan that flags a bundle
-// path, and post's pre-submit scan that refuses to publish one.
-//
-// Each row is one top-level alternative of the expression the table replaced,
-// so "does this text carry a secret-shaped value" answers the same either way.
-// The names are the published vocabulary a warning quotes; the matched bytes
-// never leave this package.
 var valueShapes = []valueShape{
 	{re: regexp.MustCompile(`-----BEGIN (RSA |EC |DSA |OPENSSH |ENCRYPTED )?PRIVATE KEY-----`), name: "private-key"},
 	{re: regexp.MustCompile(`(AKIA|ASIA)[A-Za-z0-9]{16}`), name: "aws-access-key-id"},

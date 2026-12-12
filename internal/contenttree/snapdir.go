@@ -20,7 +20,6 @@ import (
 // and run share it, so either verb sweeps what the other stranded.
 const SnapshotPrefix = "verdict-snapshot-"
 
-// decimal and int64Bits are how a snapshot deadline is written and read.
 const (
 	decimal   = 10
 	int64Bits = 64
@@ -48,7 +47,6 @@ func NewSnapshotDir(root, tmp string, deadline time.Time) (string, error) {
 	if err != nil {
 		return "", jq.Sealed("create the snapshot directory", err)
 	}
-	// A command and the sandbox name the snapshot by its physical path.
 	if physical, err := filepath.EvalSymlinks(dir); err == nil {
 		dir = physical
 	}
@@ -70,7 +68,6 @@ func NewSnapshotDir(root, tmp string, deadline time.Time) (string, error) {
 // costs disk, never this run.
 func SweepSnapshots(ctx context.Context, g Git, tmp string, now time.Time) {
 	if SweepStranded(g.Root, tmp, now) {
-		// Best effort: a failed prune is retried by the next sweep.
 		_ = g.Prune(ctx) //nolint:errcheck // see above
 	}
 }
@@ -80,7 +77,6 @@ func SweepSnapshots(ctx context.Context, g Git, tmp string, now time.Time) {
 // repository: it is the sweep of a run that reviews no git checkout. It
 // reports whether it removed any.
 func SweepStranded(root, tmp string, now time.Time) bool {
-	// A glob error is a malformed pattern, and this one is constant.
 	candidates, _ := filepath.Glob(filepath.Join(tmp, SnapshotPrefix+"*")) //nolint:errcheck // see above
 	swept := false
 	for _, dir := range candidates {
@@ -91,16 +87,11 @@ func SweepStranded(root, tmp string, now time.Time) bool {
 	return swept
 }
 
-// strandedSnapshot reports whether dir may be swept: a real directory (not
-// a link to one), outside the checkout at root, whose name carries a
-// deadline that has passed.
 func strandedSnapshot(root, dir string, now time.Time) bool {
 	info, err := os.Lstat(dir)
 	return err == nil && info.IsDir() && !Inside(root, dir) && pastDeadline(dir, now)
 }
 
-// pastDeadline reports whether a snapshot directory's name carries a
-// deadline that has passed.
 func pastDeadline(dir string, now time.Time) bool {
 	stamp, _, _ := strings.Cut(strings.TrimPrefix(filepath.Base(dir), SnapshotPrefix), "-")
 	deadline, err := strconv.ParseInt(stamp, decimal, int64Bits)
@@ -152,14 +143,10 @@ func (g Git) SnapshotUnder(ctx context.Context, tmp string, deadline time.Time) 
 	}
 	content, err := g.Snapshot(ctx, dir)
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-		// The expired budget cannot be used to launch Git cleanup. Delete
-		// the directory locally so the worktree is no longer usable.
 		//nolint:wrapcheck // the caller names the root around Git's reasons
 		return "", Content{}, errors.Join(ctx.Err(), err, RemoveTree(dir))
 	}
 	if err != nil {
-		// If setup was budgeted, cleanup must not start another unbounded
-		// Git process. RemoveCheckout still removes the files locally.
 		cleanup := ctx
 		if _, bounded := ctx.Deadline(); !bounded {
 			cleanup = context.WithoutCancel(ctx)

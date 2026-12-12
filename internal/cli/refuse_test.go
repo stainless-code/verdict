@@ -15,15 +15,6 @@ func fixedClock() time.Time {
 	return time.Date(2026, time.January, 2, 3, 4, 5, 0, time.UTC)
 }
 
-// TestRefuseExitEnvelope pins the one envelope a `--json` failure emits: the
-// manual's key order (schema_version, verb, repo, pr, at, next, warnings,
-// data, error), `data: null`, and the error object's additive keys. stdout is
-// the envelope and nothing else; the human streams stay untouched when there
-// is no re-entry line.
-//
-// Break killed: moving the pretty-print to Compact, dropping the
-// `data: null` field, or rendering the envelope on Diag changes the bytes;
-// ignoring the injected clock (r.Now) makes `at` wall time.
 func TestRefuseExitEnvelope(t *testing.T) {
 	t.Parallel()
 	var out, diag bytes.Buffer
@@ -70,12 +61,6 @@ func TestRefuseExitEnvelope(t *testing.T) {
 	}
 }
 
-// TestRefuseExitEnvelopeCandidates pins the additive error keys: candidates
-// ride only when the runner has them, retry_at only when the refusal sets it,
-// and both keep the manual's key order after code/message.
-//
-// Break killed: dropping the `r.Candidates != nil` or `ref.RetryAt != ""`
-// guards emits empty candidates/retry_at keys and changes the bytes.
 func TestRefuseExitEnvelopeCandidates(t *testing.T) {
 	t.Parallel()
 	var out bytes.Buffer
@@ -111,13 +96,6 @@ func TestRefuseExitEnvelopeCandidates(t *testing.T) {
 	}
 }
 
-// TestRefuseExitCanceledExitsBroke pins the GO-CLI-05 rule at the renderer
-// that owns it: a cancel renders the ordinary `canceled` envelope and exits 3
-// even though every other refusal exits 1, in both stream modes.
-//
-// Break killed: routing RefuseExit straight to its `code` argument (dropping
-// ExitFor) makes the cancel exit 1; negating the ExitFor code comparison
-// makes every other refusal exit 3 instead.
 func TestRefuseExitCanceledExitsBroke(t *testing.T) {
 	t.Parallel()
 	var out, diag bytes.Buffer
@@ -138,13 +116,6 @@ func TestRefuseExitCanceledExitsBroke(t *testing.T) {
 	}
 }
 
-// TestRefuseHumanLine pins the human refusal line: `error: <message>` plus the
-// code's `try:` hint on the diagnostic stream, and the color-always arm wraps
-// the whole two-line block in one red span. No envelope reaches stdout.
-//
-// Break killed: negating the color comparison emits escape bytes in the
-// plain arm (or drops them in the colored arm); dropping the "\n"+HintFor
-// composition loses the try line.
 func TestRefuseHumanLine(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -163,13 +134,6 @@ func TestRefuseHumanLine(t *testing.T) {
 	}
 }
 
-// TestRefuseCanceledResumeBlockedHint prints a `try:` line the refusal can
-// follow: a canceled run whose bundle no longer passes the resume checks must
-// not tell the operator to re-run "the same command", which carries the
-// `--resume` the message just took away.
-//
-// Break killed: dropping the ResumeBlocked arm in core.RefusalHint restores
-// the generic "re-run the same command" line under a message that refuses it.
 func TestRefuseCanceledResumeBlockedHint(t *testing.T) {
 	t.Parallel()
 	var out, diag bytes.Buffer
@@ -204,12 +168,6 @@ func checkHumanRefusal(t *testing.T, color, want string) {
 	}
 }
 
-// TestRefuseNonRefusalIsInternal pins the fallback for untyped errors: the
-// envelope reports code `internal` with the error text, so a bare error never
-// renders as a typed refusal code or disappears.
-//
-// Break killed: negating the `ref, ok := refusalOf(err)` arm drops the
-// internal code and reports an empty/zero refusal instead.
 func TestRefuseNonRefusalIsInternal(t *testing.T) {
 	t.Parallel()
 	var out bytes.Buffer
@@ -222,11 +180,6 @@ func TestRefuseNonRefusalIsInternal(t *testing.T) {
 	}
 }
 
-// TestRefuseRentryLine pins the post-failure re-entry hint: it follows the
-// error block on the diagnostic stream, so the operator's next command is the
-// last thing on screen.
-//
-// Break killed: negating the `r.Rentry != ""` guard drops the line.
 func TestRefuseRentryLine(t *testing.T) {
 	t.Parallel()
 	var out, diag bytes.Buffer
@@ -238,11 +191,6 @@ func TestRefuseRentryLine(t *testing.T) {
 	}
 }
 
-// TestRefuseTypedCandidates pins RefuseTyped's replay of a typed refusal's
-// candidates into the envelope (warnings already have their own test).
-//
-// Break killed: negating `ref.Candidates != nil` never adopts the typed list,
-// so the envelope loses the candidates key.
 func TestRefuseTypedCandidates(t *testing.T) {
 	t.Parallel()
 	var out bytes.Buffer
@@ -257,11 +205,6 @@ func TestRefuseTypedCandidates(t *testing.T) {
 	}
 }
 
-// TestReportUsage pins the usage path: the message alone on the diagnostic
-// stream, exit 2, nothing on stdout (usage is not machine output).
-//
-// Break killed: swapping the exit to ExitRefused, or writing to Out, fails a
-// row.
 func TestReportUsage(t *testing.T) {
 	t.Parallel()
 	var out, diag bytes.Buffer
@@ -281,14 +224,6 @@ func TestReportUsage(t *testing.T) {
 	}
 }
 
-// TestWarnStreamsAndAccumulates pins the two warn surfaces: the runner's Warn
-// writes a colored or plain line to the diagnostic stream and appends the text
-// for the envelope; Progress.Diag writes raw lines. Both read the runner's
-// current streams.
-//
-// Break killed: negating Warn's color comparison emits escape bytes in the
-// plain row or plain text in the colored row; dropping the append leaves
-// Warnings short.
 func TestWarnStreamsAndAccumulates(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ name, color, want string }{
@@ -320,11 +255,6 @@ func checkWarnStreams(t *testing.T, color, want string) {
 	}
 }
 
-// TestNowUTCIsSecondPrecisionUTC pins the envelope clock: a zoned time renders
-// as its UTC instant, and nanoseconds truncate rather than round.
-//
-// Break killed: dropping the .UTC() conversion renders +02:00; keeping
-// nanoseconds renders three more digits.
 func TestNowUTCIsSecondPrecisionUTC(t *testing.T) {
 	t.Parallel()
 	in := time.Date(2026, time.January, 2, 5, 4, 5, 987654321, time.FixedZone("EET", 2*60*60))
@@ -333,10 +263,6 @@ func TestNowUTCIsSecondPrecisionUTC(t *testing.T) {
 	}
 }
 
-// TestSortedKeysIsByteOrder pins the helper that feeds jq's `keys[]`: ASCII
-// byte order, so upper case sorts before lower case.
-//
-// Break killed: a case-folding or locale collation orders [a, A, b] instead.
 func TestSortedKeysIsByteOrder(t *testing.T) {
 	t.Parallel()
 	got := cli.SortedKeys(map[string]any{"b": 1, "A": 2, "a": 3})
@@ -351,9 +277,6 @@ func TestSortedKeysIsByteOrder(t *testing.T) {
 	}
 }
 
-// TestRefuseHumanProblems pins the review-input block: the summary line, every
-// problem in document order with its path/code/message and indented fix and
-// example lines, the truncation note, then the try and re-enter lines.
 func TestRefuseHumanProblems(t *testing.T) {
 	t.Parallel()
 	var out, diag bytes.Buffer

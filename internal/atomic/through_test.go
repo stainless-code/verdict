@@ -9,8 +9,6 @@ import (
 	"github.com/stainless-code/verdict/internal/atomic"
 )
 
-// TestWriteThroughKeepsTheExistingMode checks an overwrite keeps the mode the
-// operator's file already had instead of forcing the caller's default.
 func TestWriteThroughKeepsTheExistingMode(t *testing.T) {
 	skipWithoutPOSIXModes(t)
 	path := filepath.Join(t.TempDir(), "report.md")
@@ -24,8 +22,6 @@ func TestWriteThroughKeepsTheExistingMode(t *testing.T) {
 	checkMode(t, path, 0o640)
 }
 
-// TestWriteThroughReplacesTheSymlinksTarget checks a symlinked output path is
-// written through: the link survives and only the file it names changes.
 func TestWriteThroughReplacesTheSymlinksTarget(t *testing.T) {
 	dir := t.TempDir()
 	target := filepath.Join(dir, "review.md")
@@ -60,9 +56,6 @@ func TestWriteThroughReplacesTheSymlinksTarget(t *testing.T) {
 	checkContent(t, target, "newer\n")
 }
 
-// TestWriteThroughCreatesThroughADanglingLink checks a link whose target does
-// not exist yet still gets its target created, with the link left alone and
-// the caller's mode on the new file.
 func TestWriteThroughCreatesThroughADanglingLink(t *testing.T) {
 	skipWithoutPOSIXModes(t)
 	dir := t.TempDir()
@@ -89,7 +82,6 @@ func skipWithoutPOSIXModes(t *testing.T) {
 	}
 }
 
-// seedLink writes target with a distinctive 0640 mode and links link to it.
 func seedLink(t *testing.T, target, link string) {
 	t.Helper()
 	if err := os.WriteFile(target, []byte("old\n"), 0o640); err != nil {
@@ -100,7 +92,6 @@ func seedLink(t *testing.T, target, link string) {
 	}
 }
 
-// checkLink fails unless link is still a symlink naming target.
 func checkLink(t *testing.T, link, target string) {
 	t.Helper()
 	fi, err := os.Lstat(link)
@@ -119,7 +110,6 @@ func checkLink(t *testing.T, link, target string) {
 	}
 }
 
-// checkContent fails unless path holds exactly want.
 func checkContent(t *testing.T, path, want string) {
 	t.Helper()
 	raw, err := os.ReadFile(path)
@@ -131,7 +121,6 @@ func checkContent(t *testing.T, path, want string) {
 	}
 }
 
-// checkMode fails unless path's permission bits are want.
 func checkMode(t *testing.T, path string, want os.FileMode) {
 	t.Helper()
 	fi, err := os.Stat(path)

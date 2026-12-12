@@ -12,12 +12,6 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// The relay reaches the proxy over no socket address, which the launch's
-// system call filter would not let it connect to: it inherits one end of a
-// pair, and for each connection makes another pair, which the filter allows,
-// and passes the proxy one of the two over it. Nothing in the sandbox gains
-// from holding that end: it opens only this proxy, which still wants the token.
-
 // maxPassed is the descriptors one message is given room for. The relay sends
 // one; the kernel drops whatever does not fit.
 //
@@ -30,8 +24,6 @@ const (
 	handWait        = 30 * time.Second
 )
 
-// handed is a listener on the host's end of the pair: each connection arrives
-// as a descriptor.
 type handed struct{ *net.UnixConn }
 
 // Accept implements [net.Listener]. A message that carries no socket is
@@ -53,8 +45,6 @@ func (h handed) Accept() (net.Conn, error) {
 	}
 }
 
-// taken tells the sender it may let go of its copy, closing a connection that
-// cannot be told.
 func taken(conn net.Conn) bool {
 	if _, err := conn.Write([]byte{0}); err != nil {
 		_ = conn.Close()
@@ -66,9 +56,6 @@ func taken(conn net.Conn) bool {
 // Addr implements [net.Listener].
 func (h handed) Addr() net.Addr { return h.LocalAddr() }
 
-// passed is the first descriptor in oob as a connection, nil when there is
-// none that is one. Every descriptor received is closed, the connection's own
-// among them, which holds a copy.
 func passed(oob []byte) net.Conn {
 	var conn net.Conn
 	for _, fd := range received(oob) {
@@ -81,7 +68,6 @@ func passed(oob []byte) net.Conn {
 	return conn
 }
 
-// received are the descriptors oob carries.
 func received(oob []byte) []int {
 	messages, err := syscall.ParseSocketControlMessage(oob)
 	if err != nil {
@@ -96,7 +82,6 @@ func received(oob []byte) []int {
 	return all
 }
 
-// socketPair is a connected pair of unix stream sockets, closed on exec.
 func socketPair() (near, far *os.File, err error) {
 	syscall.ForkLock.RLock()
 	defer syscall.ForkLock.RUnlock()
@@ -109,7 +94,6 @@ func socketPair() (near, far *os.File, err error) {
 	return os.NewFile(uintptr(fds[0]), "relay"), os.NewFile(uintptr(fds[1]), "relay"), nil
 }
 
-// unixConn is a copy of file as a connection; file stays open.
 func unixConn(file *os.File) (*net.UnixConn, error) {
 	conn, err := net.FileConn(file)
 	if err != nil {
@@ -123,7 +107,6 @@ func unixConn(file *os.File) (*net.UnixConn, error) {
 	return unix, nil
 }
 
-// newHandoff is the proxy's listener and the end the sandbox inherits.
 func newHandoff() (net.Listener, *os.File, error) {
 	near, far, err := socketPair()
 	if err != nil {
@@ -138,7 +121,6 @@ func newHandoff() (net.Listener, *os.File, error) {
 	return handed{host}, far, nil
 }
 
-// handOver opens one connection to the proxy over control.
 func handOver(control *net.UnixConn) (net.Conn, error) {
 	near, far, err := socketPair()
 	if err != nil {
@@ -161,7 +143,6 @@ func handOver(control *net.UnixConn) (net.Conn, error) {
 	return conn, nil
 }
 
-// awaitTaken reads the proxy's answer, giving up on one that is gone.
 func awaitTaken(conn *net.UnixConn) error {
 	if err := conn.SetReadDeadline(time.Now().Add(handWait)); err != nil {
 		return err //nolint:wrapcheck // sealed by the caller

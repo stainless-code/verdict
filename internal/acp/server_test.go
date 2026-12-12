@@ -67,8 +67,6 @@ func briefFinding(sig, status, severity string) string {
 		`"questions":["Confirm the cache window with the owner."]}}`
 }
 
-// withheldCanary is text that exists only in the withheld finding: no visible
-// finding shares it, so seeing it in any answer proves a leak.
 const withheldCanary = "Canary-withheld-9c1e"
 
 func withheldFinding(sig string) string {
@@ -82,8 +80,6 @@ func withheldFinding(sig string) string {
 		`"questions":["` + withheldCanary + ` question: who holds the key?"]}}`
 }
 
-// sectionFixture is a bundle whose findings carry no path: one section with a
-// heading and one with none, so a locator is a heading or "?", never empty.
 func sectionFixture(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -135,15 +131,10 @@ type frame struct { //nolint:govet // field order mirrors the decoded wire frame
 	Error   *rpcError       `json:"error"`
 }
 
-// initLine is the handshake every ACP client opens with. The server refuses
-// any other request until one succeeds, so the helpers send it first.
 const initLine = `{"jsonrpc":"2.0","id":"init","method":"initialize","params":{"protocolVersion":1}}`
 
-// initID is the key decodeFrames files the handshake's response under.
 const initID = `"init"`
 
-// serveFrames opens with the handshake, then plays lines; the handshake's own
-// response is dropped so a test reads only the frames it sent.
 func serveFrames(t *testing.T, cfg *Config, lines ...string) map[string]frame {
 	t.Helper()
 	frames := serveBare(t, cfg, append([]string{initLine}, lines...)...)
@@ -151,7 +142,6 @@ func serveFrames(t *testing.T, cfg *Config, lines ...string) map[string]frame {
 	return frames
 }
 
-// serveBare plays lines exactly as given, with no handshake in front.
 func serveBare(t *testing.T, cfg *Config, lines ...string) map[string]frame {
 	t.Helper()
 	var out bytes.Buffer

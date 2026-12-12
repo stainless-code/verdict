@@ -15,11 +15,8 @@ import (
 )
 
 const (
-	// openHandleHold is how long the exclusive handle stays open before the
-	// retry loop can replace the file; well inside replaceFile's ~1.6s budget.
 	openHandleHold = 200 * time.Millisecond
-	// noShare denies every other handle while the test holds the store.
-	noShare = 0
+	noShare        = 0
 )
 
 // checkStoreMode pins what a mode means on Windows: only the read-only
@@ -38,8 +35,6 @@ func checkSidecarMode(t *testing.T, _ os.FileInfo) {
 	t.Log("skipping POSIX sidecar mode assertion on Windows")
 }
 
-// checkPayloadMode skips the POSIX executable-bit assertion on Windows, which
-// does not model it.
 func checkPayloadMode(t *testing.T, _ os.FileInfo) {
 	t.Helper()
 	t.Log("skipping POSIX payload mode assertion on Windows")
@@ -65,10 +60,6 @@ func seedWriteFailure(t *testing.T) (path string) {
 	return path
 }
 
-// TestWriteFileRetriesWhileDestinationOpen proves the rename retry: an
-// exclusive handle makes MoveFileEx fail with a sharing/access error, and
-// the write succeeds once the outside handle closes, all within the
-// bounded retry budget.
 func TestWriteFileRetriesWhileDestinationOpen(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "store.json")
@@ -103,9 +94,6 @@ func TestWriteFileRetriesWhileDestinationOpen(t *testing.T) {
 	}
 }
 
-// releaseOnce closes handle at most once, so the deferred call and the
-// timer racing to release it cannot double-close. A failed close only leaks
-// a handle the process reclaims at exit, so it goes to the test log.
 func releaseOnce(t *testing.T, handle syscall.Handle) func() {
 	t.Helper()
 	var once sync.Once

@@ -9,8 +9,6 @@ import (
 	"testing"
 )
 
-// TestALinkedRunStateLockNamesItself proves the run-state lock's wrapper keeps
-// the lock's reason and remedy in its own message.
 func TestALinkedRunStateLockNamesItself(t *testing.T) {
 	t.Parallel()
 	dir := filepath.Join(t.TempDir(), VerdictDir, StateDirName, "7")

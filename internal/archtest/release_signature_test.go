@@ -1,13 +1,5 @@
 package archtest
 
-// Guard for the release signature gate. release.yml signs checksums.txt with
-// cosign keyless and shipped without reading the signature back, so a bundle
-// that was missing, mis-signed, or minted by another workflow surfaced only on
-// an operator's machine. The job now verifies the published assets, after
-// signing, against the exact certificate release/contract.json publishes — the
-// same identity, issuer, and trigger both installers pin — so the job accepts
-// what an installer accepts and nothing else.
-
 import (
 	"encoding/json"
 	"os"
@@ -18,13 +10,10 @@ import (
 	"testing"
 )
 
-// releaseVerifyStep is the step that reads the published signature back.
 const releaseVerifyStep = "      - name: Verify the published checksums signature"
 
-// releaseSigningStep is the step that signs, so verification can only follow.
 const releaseSigningStep = "      - name: Create Release Pull Request or Publish to npm"
 
-// contractCosign mirrors the certificate block the contract publishes.
 type contractCosign struct {
 	Identity       string `json:"identity"`
 	Issuer         string `json:"issuer"`
@@ -32,9 +21,6 @@ type contractCosign struct {
 	Trigger        string `json:"trigger"`
 }
 
-// TestReleaseVerifiesPublishedSignature fails when the release job stops
-// grading the signature it published, grades it before signing, or pins a
-// certificate other than the contract's.
 func TestReleaseVerifiesPublishedSignature(t *testing.T) {
 	block := releaseJob(t)
 	step := stepBlock(block, releaseVerifyStep)
@@ -45,8 +31,6 @@ func TestReleaseVerifiesPublishedSignature(t *testing.T) {
 	checkVerifyFollowsSigning(t, block)
 }
 
-// checkVerifyStep proves the step runs cosign on a bundle, only after a
-// publish, with every certificate claim the contract publishes.
 func checkVerifyStep(t *testing.T, step []string) {
 	t.Helper()
 	joined := strings.Join(step, "\n")
@@ -66,7 +50,6 @@ func checkVerifyStep(t *testing.T, step []string) {
 	}
 }
 
-// checkVerifyFollowsSigning proves the step grades a bundle the same job made.
 func checkVerifyFollowsSigning(t *testing.T, block []string) {
 	t.Helper()
 	signAt := slices.Index(block, releaseSigningStep)
@@ -79,7 +62,6 @@ func checkVerifyFollowsSigning(t *testing.T, block []string) {
 	}
 }
 
-// certificatePins lists the claims the verify step must pass to verify-blob.
 func certificatePins(t *testing.T) []struct{ name, want string } {
 	t.Helper()
 	cosign := readContractCosign(t)
@@ -91,8 +73,6 @@ func certificatePins(t *testing.T) []struct{ name, want string } {
 	}
 }
 
-// TestContractCosignIdentityAgrees checks the contract's two spellings of the
-// identity, so the job and the installers cannot pin different certificates.
 func TestContractCosignIdentityAgrees(t *testing.T) {
 	cosign := readContractCosign(t)
 	if cosign.Identity == "" || cosign.Issuer == "" || cosign.Trigger == "" {
@@ -108,7 +88,6 @@ func TestContractCosignIdentityAgrees(t *testing.T) {
 	}
 }
 
-// releaseJob returns the release job's lines.
 func releaseJob(t *testing.T) []string {
 	t.Helper()
 	raw, err := os.ReadFile(filepath.Join(moduleRoot(t), ".github", "workflows", "release.yml"))
@@ -122,7 +101,6 @@ func releaseJob(t *testing.T) []string {
 	return block
 }
 
-// stepBlock returns one named step's lines, header included, or nil.
 func stepBlock(block []string, header string) []string {
 	start := slices.Index(block, header)
 	if start < 0 {
@@ -135,7 +113,6 @@ func stepBlock(block []string, header string) []string {
 	return block[start:end]
 }
 
-// readContractCosign returns the certificate pins the contract publishes.
 func readContractCosign(t *testing.T) contractCosign {
 	t.Helper()
 	raw, err := os.ReadFile(filepath.Join(moduleRoot(t), "release", "contract.json"))

@@ -8,7 +8,6 @@ import (
 	"github.com/stainless-code/verdict/internal/cli"
 )
 
-// TestStripGlobalToggles checks the boolean global flags land on forces.
 func TestStripGlobalToggles(t *testing.T) {
 	rest, g := mustStrip(t, []string{
 		"--compact", "--no-footer", "--overview",
@@ -29,9 +28,6 @@ func TestStripGlobalToggles(t *testing.T) {
 	checkForce(t, "fix prompt", g.PublishFixPromptForce, cli.FlagOn)
 }
 
-// TestStripGlobalLeavesLoopsFixPrompt proves `loop --fix-prompt <file>` reaches
-// the loop's own parser with its operand, while the same spelling on any
-// other verb stays the publish toggle.
 func TestStripGlobalLeavesLoopsFixPrompt(t *testing.T) {
 	rest, g := mustStrip(t, []string{"--compact", "loop", "acme/app", "--agent", "claude", "--fix-prompt", "fix.md"})
 	want := []string{"loop", "acme/app", "--agent", "claude", "--fix-prompt", "fix.md"}
@@ -54,7 +50,6 @@ func checkForce(t *testing.T, name, got, want string) {
 	}
 }
 
-// TestStripGlobalValues checks the value-taking global flags.
 func TestStripGlobalValues(t *testing.T) {
 	rest, g := mustStrip(t, []string{
 		"--color", "never", "--attribution=full", "--logo-url", "https://x/y.png",
@@ -86,7 +81,6 @@ func mustStrip(t *testing.T, args []string) ([]string, *cli.GlobalForces) {
 	return rest, g
 }
 
-// TestStripGlobalBareAttribution checks bare --attribution means product.
 func TestStripGlobalBareAttribution(t *testing.T) {
 	_, g, uerr, ref := cli.StripGlobal([]string{"--attribution", "record"})
 	if uerr != nil || ref != nil {
@@ -104,8 +98,6 @@ func TestStripGlobalBareAttribution(t *testing.T) {
 	}
 }
 
-// TestStripGlobalMissingValue pins the one missing-value text: a global value
-// flag given without its value says so, and never reads as an unknown flag.
 func TestStripGlobalMissingValue(t *testing.T) {
 	cases := []struct {
 		name string
@@ -141,7 +133,6 @@ func checkMissingValue(t *testing.T, flag, want string) {
 	}
 }
 
-// TestMissingValue checks the shared helper renders both message shapes.
 func TestMissingValue(t *testing.T) {
 	for _, tc := range []struct{ name, flag, want, wantMsg string }{
 		{"bare", "--version", "", "--version needs a value"},
@@ -155,7 +146,6 @@ func TestMissingValue(t *testing.T) {
 	}
 }
 
-// TestStripGlobalErrors checks bad values are typed refusals.
 func TestStripGlobalErrors(t *testing.T) {
 	if _, _, uerr, ref := cli.StripGlobal([]string{"--color", "bogus"}); ref == nil || uerr != nil {
 		t.Errorf("bad --color value should be a refusal, got %v %v", uerr, ref)
@@ -165,7 +155,6 @@ func TestStripGlobalErrors(t *testing.T) {
 	}
 }
 
-// TestStripGlobalDashDash checks flags after -- pass through untouched.
 func TestStripGlobalDashDash(t *testing.T) {
 	rest, g, uerr, ref := cli.StripGlobal([]string{"--", "--compact"})
 	if uerr != nil || ref != nil {
@@ -179,8 +168,6 @@ func TestStripGlobalDashDash(t *testing.T) {
 	}
 }
 
-// TestStripGlobalJSONToggle checks --json is one global toggle: it is
-// consumed anywhere before --, and the last of --json/--no-json wins.
 func TestStripGlobalJSONToggle(t *testing.T) {
 	cases := []struct {
 		name string
@@ -203,7 +190,6 @@ func TestStripGlobalJSONToggle(t *testing.T) {
 	}
 }
 
-// TestStripGlobalJSONAfterDashDash checks --json after -- stays positional.
 func TestStripGlobalJSONAfterDashDash(t *testing.T) {
 	rest, g, uerr, ref := cli.StripGlobal([]string{"--", "--json"})
 	if uerr != nil || ref != nil {
@@ -217,8 +203,6 @@ func TestStripGlobalJSONAfterDashDash(t *testing.T) {
 	}
 }
 
-// TestApplyGlobalForcesJSONMode checks the toggle reaches JSONMode without
-// the early peek (the peek only covers the pre-prefs phase).
 func TestApplyGlobalForcesJSONMode(t *testing.T) {
 	for _, tc := range []struct {
 		name string
@@ -251,14 +235,6 @@ func checkApplyJSONMode(t *testing.T, args []string, want bool) {
 	}
 }
 
-// TestApplyGlobalForcesKitchenSink sets every force on one call and asserts
-// each Effective field it lands on, so a mapping swapped between two knobs
-// cannot pass: the compact/color/footer/attribution/logo/overview/diagram
-// overlays, the three set-only values (text, copyright, logo URL), the output
-// layer, and the JSONMode derivation all come from one ApplyGlobalForces.
-//
-// Break killed: dropping any single overlay line (or wiring a force to the
-// neighboring field) leaves that one field at its default and fails.
 func TestApplyGlobalForcesKitchenSink(t *testing.T) {
 	r := &cli.Runner{}
 	g := &cli.GlobalForces{
@@ -307,8 +283,6 @@ func TestApplyGlobalForcesKitchenSink(t *testing.T) {
 	}
 }
 
-// TestSettingsPacksKeyAccepted proves the shared settings loader accepts the
-// explicit org pack array beside the presentation and personal sections.
 func TestSettingsPacksKeyAccepted(t *testing.T) {
 	t.Parallel()
 	env := map[string]string{"HOME": t.TempDir()}
@@ -321,13 +295,6 @@ func TestSettingsPacksKeyAccepted(t *testing.T) {
 	}
 }
 
-// TestApplyGlobalForcesPlaceholders pins the one refusal ApplyGlobalForces can
-// return, in both directions: an inventory placeholder is accepted, an unknown
-// one is refused naming the source and the placeholder, and the field keeps
-// its set value.
-//
-// Break killed: negating the `ref != nil` arm returns nil for `{bogus}` and
-// keeps rendering a footer with a placeholder that never interpolates.
 func TestApplyGlobalForcesPlaceholders(t *testing.T) {
 	ok := &cli.Runner{}
 	if err := cli.ApplyGlobalForces(ok, &cli.GlobalForces{
@@ -357,13 +324,6 @@ func TestApplyGlobalForcesPlaceholders(t *testing.T) {
 	}
 }
 
-// TestApplyGlobalForcesNoColor pins the --no-color precedence rule in all
-// four directions: it wins by default, and a forced mode, a configured mode
-// (REVIEW_COLOR), or a stored preference each outrank it.
-//
-// Break killed: negating the body of applyColorFallback never reaches "never";
-// negating the `!= colorAlways` guard lets --no-color beat an explicit
-// --color always; negating the env or pref guards overrides a configured mode.
 func TestApplyGlobalForcesNoColor(t *testing.T) {
 	for _, tc := range []noColorCase{
 		{"no --no-color leaves auto", "", "", "auto", false, false},
@@ -397,12 +357,6 @@ func checkNoColorRule(t *testing.T, tc noColorCase) {
 	}
 }
 
-// TestBoolFlagTableUncoveredHalf pins the seven setters no other test names, so
-// the whole boolFlags table is exercised. An entry that flipped its On/Off
-// constant, or pointed at the neighboring field, fails one row.
-//
-// Break killed: negating any of these setters' constants (e.g. --no-compact
-// setting FlagOn) or retargeting a pair.
 func TestBoolFlagTableUncoveredHalf(t *testing.T) {
 	for _, tc := range []boolFlagCase{
 		{func(g *cli.GlobalForces) string { return g.CompactForce }, "--no-compact", cli.FlagOff},
@@ -434,12 +388,6 @@ func checkBoolFlag(t *testing.T, tc boolFlagCase) {
 	}
 }
 
-// TestStripEqForms pins the --flag=value spellings, including the pass-through
-// arm: an unknown --name=value stays a positional argument rather than being
-// eaten as a global.
-//
-// Break killed: dropping the TrimPrefix from a setter keeps "--color=" in the
-// value; negating the default arm consumes an unknown flag.
 func TestStripEqForms(t *testing.T) {
 	rest, g := mustStrip(t, []string{"--color=always", "--logo-url=https://x/y.png", "--attribution-text=hi", "record"})
 	if len(rest) != 1 || rest[0] != "record" {
@@ -457,12 +405,6 @@ func TestStripEqForms(t *testing.T) {
 	}
 }
 
-// TestStripAttributionTier pins the spaced spelling with a tier operand: the
-// tier is consumed and kept verbatim, while a non-tier operand reads as the
-// bare form so `--attribution record` leaves the verb alone.
-//
-// Break killed: dropping the tier arm keeps "full" as a positional; negating
-// isAttributionTier turns every operand into a tier.
 func TestStripAttributionTier(t *testing.T) {
 	rest, g := mustStrip(t, []string{"--attribution", "full", "record"})
 	if len(rest) != 1 || rest[0] != "record" {
@@ -476,13 +418,6 @@ func TestStripAttributionTier(t *testing.T) {
 	checkForce(t, "attribution", g.PublishAttributionForce, "product")
 }
 
-// TestFlagValue pins the value-operand helper both the global strip and the
-// verb flag readers use: the operand plus its index, or the typed usage error
-// naming the flag and what it wants when the flag is last in argv.
-//
-// Break killed: negating the `i+1 >= len(args)` bound indexes past the end
-// (panic) instead of reporting the missing value; returning i instead of i+1
-// makes every caller re-read the flag as its own value.
 func TestFlagValue(t *testing.T) {
 	args := []string{"--color", "never", "record"}
 	if got, next, uerr := cli.FlagValue(args, 0, "--color", "auto|always|never"); uerr != nil || got != "never" || next != 1 {
@@ -495,13 +430,6 @@ func TestFlagValue(t *testing.T) {
 	}
 }
 
-// TestPeekJSON pins the cheap pre-scan that decides whether the process must
-// keep stdout for one envelope: a --json anywhere before the `--` separator
-// counts, and nothing after it does.
-//
-// Break killed: negating the `a == "--"` break makes row 3 report true by
-// scanning past the separator; negating the `a == "--json"` test reports false
-// for a real --json.
 func TestPeekJSON(t *testing.T) {
 	for _, tc := range []struct {
 		name string

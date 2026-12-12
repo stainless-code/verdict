@@ -6,7 +6,6 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// writePostRecord writes the case's post record, treating "" as no file.
 func writePostRecord(t *testing.T, dir, record string) {
 	t.Helper()
 	if record == "" {
@@ -15,7 +14,6 @@ func writePostRecord(t *testing.T, dir, record string) {
 	writeStore(t, dir, "post.json", record)
 }
 
-// checkPostRecord compares one decoded post record against the case's shape.
 func checkPostRecord(t *testing.T, m map[string]any, wantNil bool, wantID string) {
 	t.Helper()
 	if wantNil {
@@ -39,9 +37,6 @@ func checkPostRecord(t *testing.T, m map[string]any, wantNil bool, wantID string
 	}
 }
 
-// TestPostRecordReadsTheRecordObject proves the shared post.json read: a
-// valid record decodes to its object, and a missing, undecodable, or
-// non-object record reads nil for the callers that only inspect it.
 func TestPostRecordReadsTheRecordObject(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

@@ -17,7 +17,6 @@ import (
 	"github.com/stainless-code/verdict/internal/readcommon"
 )
 
-// verbPack is the verb name every envelope carries.
 const verbPack = "pack"
 
 // Request wires a pack run.
@@ -71,7 +70,6 @@ func Run(ctx context.Context, r *cli.Runner, args []string, req Request) int {
 	return runAdd(ctx, r, read, inv.source)
 }
 
-// invocation is one parsed pack command line.
 type invocation struct {
 	sub    string
 	source string
@@ -80,7 +78,6 @@ type invocation struct {
 	path   string
 }
 
-// runList executes the read-only inventory.
 func runList(ctx context.Context, r *cli.Runner, read Request) int {
 	read.PackFS = skillfs.FS
 	if read.Commander == nil {
@@ -108,8 +105,6 @@ func runList(ctx context.Context, r *cli.Runner, read Request) int {
 	return cli.ExitOK
 }
 
-// runSync executes the explicit org-pack sync: read the base-owned pin,
-// fetch that one repository, vendor it, and hash-lock it.
 func runSync(ctx context.Context, r *cli.Runner, read Request) int {
 	read.Commander = coreexec.Runner{OutputCap: coreexec.FetchOutputCap, MissingTool: true}
 	pin, _, ref := packcore.BaseOrgPin(ctx, read.Commander, read.RepoRootPath())
@@ -129,14 +124,11 @@ func runSync(ctx context.Context, r *cli.Runner, read Request) int {
 	return cli.ExitOK
 }
 
-// orgPinFor reads the base-owned org pin through the caller's commander, so
-// list/check/test verify exactly what a review will verify.
 func orgPinFor(ctx context.Context, read Request) (*packcore.OrgPin, *core.RefusalError) {
 	pin, _, ref := packcore.BaseOrgPin(ctx, read.Commander, read.RepoRootPath())
 	return pin, ref
 }
 
-// runAdd executes the vendoring and locking path.
 func runAdd(ctx context.Context, r *cli.Runner, read Request, source string) int {
 	read.Commander = coreexec.Runner{OutputCap: coreexec.FetchOutputCap, MissingTool: true}
 	resp, ref := packcore.RunAdd(ctx, &packcore.AddRequest{ReadRequest: read, Source: source})
@@ -208,9 +200,6 @@ func checkTestArgs(r *cli.Runner, args []string) (invocation, int, bool) {
 	return packUsageError(r)
 }
 
-// checkCheckArgs requires exactly one repository-relative path; a
-// flag-shaped argument names itself in the usage error instead of being read
-// as a path.
 func checkCheckArgs(r *cli.Runner, args []string) (invocation, int, bool) {
 	if len(args) == checkArgCount && args[1] != "" && !strings.HasPrefix(args[1], "-") {
 		return invocation{sub: subCheck, path: args[1]}, 0, false
@@ -289,7 +278,6 @@ func renderTestResponse(r *cli.Runner, resp *packtest.TestResponse) {
 	}
 }
 
-// settingsPath resolves the operator settings file from the injected env.
 func settingsPath(req Request) string {
 	if req.Runtime == nil {
 		return ""

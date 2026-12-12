@@ -23,7 +23,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testenv"
 )
 
-// postSubmitServer binds an allow-post server with counting runners.
 func postSubmitServer(t *testing.T, layer Layer, allowPost bool) (*httptest.Server, *Server, *submitCounts) { //nolint:revive // counting runners branch inline with the server setup.
 	t.Helper()
 	counts := &submitCounts{}
@@ -76,7 +75,6 @@ func postSubmitServer(t *testing.T, layer Layer, allowPost bool) (*httptest.Serv
 	return ts, server, counts
 }
 
-// submitCounts tallies runner invocations under a mutex.
 type submitCounts struct {
 	mu      sync.Mutex
 	preview int
@@ -89,16 +87,12 @@ func (c *submitCounts) submits() int {
 	return c.submit
 }
 
-// mintPreview drives one post-preview job to completion and returns the
-// published digest and nonce.
 func mintPreview(t *testing.T, ts *httptest.Server, server *Server, rootID, bundle string) (string, string) {
 	t.Helper()
 	digest, nonce, _ := mintPreviewSnapshot(t, ts, server, rootID, bundle)
 	return digest, nonce
 }
 
-// mintPreviewSnapshot drives one preview and returns its terminal snapshot
-// beside the digest and nonce it published.
 func mintPreviewSnapshot(
 	t *testing.T, ts *httptest.Server, server *Server, rootID, bundle string,
 ) (string, string, map[string]any) {
@@ -123,7 +117,6 @@ func mintPreviewSnapshot(
 	return digest, nonce, snap
 }
 
-// createPostPreviewJobOn posts one preview on the named bundle.
 func createPostPreviewJobOn(t *testing.T, ts *httptest.Server, server *Server, rootID, bundle string) string {
 	t.Helper()
 	got := post(t, ts, "/v1/jobs/post-preview", `{"root":"`+rootID+`","bundle":"`+bundle+`"}`, writeHeaders(server))
@@ -133,7 +126,6 @@ func createPostPreviewJobOn(t *testing.T, ts *httptest.Server, server *Server, r
 	return asString(t, asMap(t, decode(t, got.body)["data"])["id"])
 }
 
-// submitBody renders one submit payload.
 func submitBody(root, bundle, digest, nonce string, confirm *bool) string {
 	base := `{"root":"` + root + `","bundle":"` + bundle + `","preview_digest":"` + digest + `","preview_nonce":"` + nonce + `"`
 	if confirm == nil {
@@ -145,8 +137,6 @@ func submitBody(root, bundle, digest, nonce string, confirm *bool) string {
 	return base + `,"confirm":false}`
 }
 
-// TestPostSubmitRefusedWithoutInteractive pins 405 with Allow GET when the
-// server is read-only, mirroring the Tier A/B placeholder matrix.
 func TestPostSubmitRefusedWithoutInteractive(t *testing.T) {
 	t.Parallel()
 	root := writeFixture(t, fixtureFiles())
@@ -160,9 +150,6 @@ func TestPostSubmitRefusedWithoutInteractive(t *testing.T) {
 	}
 }
 
-// TestPostSubmitDisabledWithoutAllowPost pins 403 post-disabled with zero
-// postcore calls when only --interactive is set, and that such a server
-// publishes the bare Tier B preview: no digest, no nonce, and no store to fill.
 func TestPostSubmitDisabledWithoutAllowPost(t *testing.T) {
 	t.Parallel()
 	root := writeFixture(t, fixtureFiles())
@@ -186,9 +173,6 @@ func TestPostSubmitDisabledWithoutAllowPost(t *testing.T) {
 	}
 }
 
-// assertBareTierBPreview pins the Tier B preview result shape: the dry-run wire
-// alone, with no confirmation fields and no store behind a server that cannot
-// accept a submit.
 func assertBareTierBPreview(t *testing.T, server *Server, result map[string]any) {
 	t.Helper()
 	got := slices.Sorted(maps.Keys(result))
@@ -204,9 +188,6 @@ func assertBareTierBPreview(t *testing.T, server *Server, result map[string]any)
 	}
 }
 
-// TestAllowPostRefusesReadOnly pins the startup ladder: --allow-post beside
-// --read-only is bad-flags both at New and at Run, because read-only forbids
-// host posting outright.
 func TestAllowPostRefusesReadOnly(t *testing.T) {
 	t.Parallel()
 	if _, err := New(&Config{Port: testPort, Token: testToken, Now: fixedNow, Layer: testLayer(t.TempDir(), nil), ReadOnly: true, AllowPost: true}); err == nil {
@@ -225,8 +206,6 @@ func TestAllowPostRefusesReadOnly(t *testing.T) {
 	}
 }
 
-// TestPostSubmitGuardsRefuseBeforePost pins CSRF, Origin, Host, and method
-// failing closed with zero postcore calls.
 func TestPostSubmitGuardsRefuseBeforePost(t *testing.T) { //nolint:revive // guard matrix asserts each refusal inline
 	t.Parallel()
 	root := writeFixture(t, fixtureFiles())
@@ -248,11 +227,9 @@ func TestPostSubmitGuardsRefuseBeforePost(t *testing.T) { //nolint:revive // gua
 	if got := post(t, ts, postSubmitPath, payload, noOrigin); got.status != http.StatusForbidden || !strings.Contains(string(got.body), `"reason":"bad-origin"`) {
 		t.Errorf("absent Origin = %d %s, want 403 bad-origin", got.status, got.body)
 	}
-	// Wrong Host via call: hostAllowed refuses before the handler.
 	if got := call(t, ts, http.MethodPost, postSubmitPath, "evil.test:1234", good); got.status != http.StatusForbidden || !strings.Contains(string(got.body), `"reason":"bad-host"`) {
 		t.Errorf("bad Host = %d %s, want 403 bad-host", got.status, got.body)
 	}
-	// GET to the submit route in interactive mode is 405 Allow POST.
 	if got := call(t, ts, http.MethodGet, postSubmitPath, "", bearer()); got.status != http.StatusMethodNotAllowed || !strings.Contains(got.header.Get("Allow"), http.MethodPost) {
 		t.Errorf("GET submit = %d Allow %q, want 405 Allow POST", got.status, got.header.Get("Allow"))
 	}
@@ -261,8 +238,6 @@ func TestPostSubmitGuardsRefuseBeforePost(t *testing.T) { //nolint:revive // gua
 	}
 }
 
-// TestPostSubmitRequiresConfirm pins missing and false confirm refusing
-// before the nonce is even spent.
 func TestPostSubmitRequiresConfirm(t *testing.T) {
 	t.Parallel()
 	root := writeFixture(t, fixtureFiles())
@@ -288,8 +263,6 @@ func TestPostSubmitRequiresConfirm(t *testing.T) {
 	}
 }
 
-// TestPostSubmitStalePreviewCases pins unknown, mismatched, and replayed
-// nonces refusing without postcore calls.
 func TestPostSubmitStalePreviewCases(t *testing.T) { //nolint:revive // nonce matrix asserts each refusal inline
 	t.Parallel()
 	root := writeFixture(t, fixtureFiles())
@@ -297,22 +270,18 @@ func TestPostSubmitStalePreviewCases(t *testing.T) { //nolint:revive // nonce ma
 	rootID := rootIDOf(t, ts, bearer())
 	digest, nonce := mintPreview(t, ts, server, rootID, "1234")
 
-	// Unknown nonce.
 	got := post(t, ts, postSubmitPath, submitBody(rootID, "1234", digest, strings.Repeat("0", 32), new(true)), writeHeaders(server))
 	if got.status != http.StatusConflict || !strings.Contains(string(got.body), `"reason":"stale-preview"`) {
 		t.Errorf("unknown nonce = %d %s, want 409 stale-preview", got.status, got.body)
 	}
-	// Digest mismatch burns the nonce on attempt.
 	got = post(t, ts, postSubmitPath, submitBody(rootID, "1234", strings.Repeat("a", 64), nonce, new(true)), writeHeaders(server))
 	if got.status != http.StatusConflict || !strings.Contains(string(got.body), `"reason":"stale-preview"`) {
 		t.Errorf("digest mismatch = %d %s, want 409 stale-preview", got.status, got.body)
 	}
-	// The mismatched attempt consumed the real nonce: replay is now unknown.
 	got = post(t, ts, postSubmitPath, submitBody(rootID, "1234", digest, nonce, new(true)), writeHeaders(server))
 	if got.status != http.StatusConflict || !strings.Contains(string(got.body), `"reason":"stale-preview"`) {
 		t.Errorf("replay after consume = %d %s, want 409 stale-preview", got.status, got.body)
 	}
-	// A fresh preview spent once cannot be replayed.
 	digest2, nonce2 := mintPreview(t, ts, server, rootID, "1234")
 	got = post(t, ts, postSubmitPath, submitBody(rootID, "1234", digest2, nonce2, new(true)), writeHeaders(server))
 	if got.status != http.StatusOK || !strings.Contains(string(got.body), `"error": null`) {
@@ -327,7 +296,6 @@ func TestPostSubmitStalePreviewCases(t *testing.T) { //nolint:revive // nonce ma
 	}
 }
 
-// TestPostSubmitExpiredNonce pins a nonce older than the TTL refusing.
 func TestPostSubmitExpiredNonce(t *testing.T) {
 	t.Parallel()
 	root := writeFixture(t, fixtureFiles())
@@ -372,8 +340,6 @@ func TestPostSubmitExpiredNonce(t *testing.T) {
 	}
 }
 
-// TestPostSubmitStaleBundleRefused pins a findings.json mutation between
-// preview and submit refusing stale-preview before postcore.
 func TestPostSubmitStaleBundleRefused(t *testing.T) {
 	t.Parallel()
 	root := writeFixture(t, fixtureFiles())
@@ -397,8 +363,6 @@ func TestPostSubmitStaleBundleRefused(t *testing.T) {
 	}
 }
 
-// TestHealthAdvertisesAllowPost pins health carrying allow_post only with
-// the flag on.
 func TestHealthAdvertisesAllowPost(t *testing.T) {
 	t.Parallel()
 	root := writeFixture(t, fixtureFiles())
@@ -415,20 +379,13 @@ func TestHealthAdvertisesAllowPost(t *testing.T) {
 	}
 }
 
-// postReviewFixture is the one-comment review the real postcore happy path
-// posts.
 const postReviewFixture = `{"schema_version":"1","body":"> ✅ Looks good — minor note below.","approved":false,` +
 	`"comments":[{"path":"notes.txt","line":2,"side":"RIGHT","body":"Consider clarifying this line.",` +
 	`"rigor":"pointed","severity":"informational"}],` +
 	`"receipts":[{"hunk":"notes.txt\tNEW\t1\t3","quote":"new line"}]}`
 
-// postHeadA is the fetched head the stubbed live-SHA read returns.
 const postHeadA = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 
-// stubPostCommander is a hermetic host commander: canned live-SHA,
-// authorship, recheck, and reviews-POST answers, with every call counted.
-// After the first POST it replays that review and its anchored comments as
-// live, so the second submit's duplicate guard sees what the real host would.
 type stubPostCommander struct { //nolint:govet // host stub grouping reads as the canned surface
 	t        *testing.T
 	mu       sync.Mutex
@@ -437,9 +394,7 @@ type stubPostCommander struct { //nolint:govet // host stub grouping reads as th
 	comments []map[string]any
 	head     string
 	posted   bool
-	// stall, when non-nil, makes the reviews POST announce itself on the
-	// channel and then block until its context ends, like a wedged gh/curl.
-	stall chan struct{}
+	stall    chan struct{}
 }
 
 func (s *stubPostCommander) Run(ctx context.Context, cmd *core.Command) (core.Result, error) { //nolint:gocognit,revive,cyclop // argv switch is the host seam's contract
@@ -531,7 +486,6 @@ func (s *stubPostCommander) Run(ctx context.Context, cmd *core.Command) (core.Re
 
 func (s *stubPostCommander) LookPath(string) error { return nil }
 
-// postedBodies returns the review bodies the stubbed host received.
 func (s *stubPostCommander) postedBodies() []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -544,8 +498,6 @@ func (s *stubPostCommander) postedFlag() bool {
 	return s.posted
 }
 
-// realPostRunners wires the production postcore.Run against the stubbed
-// commander for both preview (dry-run) and submit.
 func realPostRunners(cmdr *stubPostCommander) (PostPreviewRunner, PostSubmitRunner) { //nolint:revive // runner wiring branches inline
 	preview := PostPreviewRunner(func(ctx context.Context, req *postcore.Request) (*postcore.Response, *core.RefusalError) {
 		req.Flags.DryRun = true
@@ -578,8 +530,6 @@ func realPostRunners(cmdr *stubPostCommander) (PostPreviewRunner, PostSubmitRunn
 	return preview, submit
 }
 
-// seedPostBundle writes a minimal GitHub bundle for bundle 7 and snapshots
-// its controls so the real postcore gates pass.
 func seedPostBundle(t *testing.T, root string) {
 	t.Helper()
 	const base = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
@@ -614,9 +564,6 @@ func seedPostBundle(t *testing.T, root string) {
 	}
 }
 
-// TestPostSubmitRealPostcoreParity proves preview → confirm → submit writes
-// the exact CLI post receipts through the real postcore, and a fresh second
-// submit hits postcore's duplicate-post refusal without a second host POST.
 func TestPostSubmitRealPostcoreParity(t *testing.T) { //nolint:gocognit,revive,cyclop // parity asserts receipts and duplicate inline
 	t.Parallel()
 	root := writeFixture(t, fixtureFiles())
@@ -657,8 +604,6 @@ func TestPostSubmitRealPostcoreParity(t *testing.T) { //nolint:gocognit,revive,c
 	if !cmdr.postedFlag() {
 		t.Error("submit did not reach the stubbed host POST")
 	}
-	// The body the host received is the CLI render: same bytes as a direct
-	// core/post run with the CLI's resolved configuration, footer included.
 	servedBodies := cmdr.postedBodies()
 	if len(servedBodies) != 1 {
 		t.Fatalf("served host POSTs = %d, want exactly 1", len(servedBodies))
@@ -674,7 +619,6 @@ func TestPostSubmitRealPostcoreParity(t *testing.T) { //nolint:gocognit,revive,c
 		t.Errorf("served post body (%d bytes) differs from the CLI render (%d bytes)\nserved:\n%s\nCLI:\n%s",
 			len(servedBodies[0]), len(cliBody), servedBodies[0], cliBody)
 	}
-	// Receipt parity: the same findings.json post receipt the CLI writes.
 	receiptRaw, err := os.ReadFile(filepath.Join(mustAbs(t, root), ".verdict", "state", "7", "post.json"))
 	if err != nil {
 		t.Fatalf("read post.json: %v", err)
@@ -700,8 +644,6 @@ func TestPostSubmitRealPostcoreParity(t *testing.T) { //nolint:gocognit,revive,c
 	if len(findings) != 1 || findings[0]["path"] != "notes.txt" || findings[0]["status"] != "open" {
 		t.Errorf("findings = %v, want one open notes.txt entry", findings)
 	}
-	// A fresh preview + submit of the same payload hits core/post's
-	// duplicate-post refusal without a second host POST.
 	digest2, nonce2 := mintPreview(t, ts, server, rootID, "7")
 	got = post(t, ts, postSubmitPath, submitBody(rootID, "7", digest2, nonce2, new(true)), writeHeaders(server))
 	if got.status != http.StatusOK {
@@ -715,7 +657,6 @@ func TestPostSubmitRealPostcoreParity(t *testing.T) { //nolint:gocognit,revive,c
 	if code != "already-posted" && code != "duplicate-payload" {
 		t.Errorf("second submit code = %v, want already-posted or duplicate-payload", code)
 	}
-	// No second host POST fired: still exactly one POST argv.
 	posts := 0
 	cmdr.mu.Lock()
 	for _, call := range cmdr.calls {
@@ -729,16 +670,11 @@ func TestPostSubmitRealPostcoreParity(t *testing.T) { //nolint:gocognit,revive,c
 	}
 }
 
-// decodeBodyJSON unmarshals one byte slice for receipt assertions.
 func decodeBodyJSON(t *testing.T, raw []byte, out any) error {
 	t.Helper()
 	return json.Unmarshal(raw, out)
 }
 
-// cliPostedBody renders the same seeded bundle the way the CLI does — a
-// direct core/post run carrying the resolved render configuration — and
-// returns the body it posts. It is the reference the served post must match
-// byte for byte.
 func cliPostedBody(t *testing.T, installRoot string) string {
 	t.Helper()
 	root := mustAbs(t, writeFixture(t, fixtureFiles()))
@@ -773,15 +709,10 @@ func cliPostedBody(t *testing.T, installRoot string) string {
 	return bodies[0]
 }
 
-// installVersion is the version the install-root fixture declares.
 const installVersion = "4.5.6"
 
-// decoyVersion is what a package.json in the process working directory
-// declares; a served post must never stamp it.
 const decoyVersion = "9.9.9-decoy"
 
-// installRootAt writes a directory holding a package.json of the given
-// version and returns it: the stand-in for the verdict install root.
 func installRootAt(t *testing.T, version string) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -791,8 +722,6 @@ func installRootAt(t *testing.T, version string) string {
 	return dir
 }
 
-// realPostServer binds an allow-post server over one seeded bundle 7 with the
-// real postcore wired to cmdr, and returns it with its root id.
 func realPostServer(t *testing.T, cmdr *stubPostCommander, cfg *Config) (ts *httptest.Server, server *Server, rootID, root string) {
 	t.Helper()
 	root = mustAbs(t, writeFixture(t, fixtureFiles()))
@@ -812,11 +741,6 @@ func realPostServer(t *testing.T, cmdr *stubPostCommander, cfg *Config) (ts *htt
 	return ts, server, rootIDOf(t, ts, bearer()), root
 }
 
-// TestPostSubmitToolVersionIgnoresWorkingDirectory pins that a served post
-// resolves the tool version from the install root exactly as the CLI does: a
-// server started in a directory holding a foreign package.json must stamp the
-// install's version into both the preview and the posted comment, never the
-// decoy's. It changes the process working directory, so it cannot run parallel.
 func TestPostSubmitToolVersionIgnoresWorkingDirectory(t *testing.T) { //nolint:revive // one flow asserts the preview and the posted body
 	decoy := t.TempDir()
 	if err := os.WriteFile(filepath.Join(decoy, "package.json"), []byte(`{"version":"`+decoyVersion+`"}`), 0o644); err != nil {
@@ -851,13 +775,6 @@ func TestPostSubmitToolVersionIgnoresWorkingDirectory(t *testing.T) { //nolint:r
 	}
 }
 
-// TestPostSubmitTimeoutRefusesAndReleasesLock pins that a host call that
-// outlives the submit bound is stopped and answered with the typed
-// post-timeout refusal, and that the bundle storelock is released so a triage
-// on the same bundle succeeds afterwards. The bound is the test's own: it
-// fires the deadline once the host stub reports it was entered, so the time the
-// fingerprint, the re-render, and the preflight take on a slow machine never
-// decides whether the host-call phase is the one that timed out.
 func TestPostSubmitTimeoutRefusesAndReleasesLock(t *testing.T) {
 	t.Parallel()
 	cmdr := &stubPostCommander{t: t, head: postHeadA, stall: make(chan struct{})}
@@ -882,7 +799,6 @@ func TestPostSubmitTimeoutRefusesAndReleasesLock(t *testing.T) {
 	if cmdr.postedFlag() {
 		t.Error("a timed-out submit must not report the host POST as completed")
 	}
-	// The lock is released: a triage on the same bundle takes it and writes.
 	store := filepath.Join(root, ".verdict", "state", "7", "findings.json")
 	if err := os.WriteFile(store, []byte("["+finding(sigCrit, "open", "critical", "walked")+"]"), 0o644); err != nil {
 		t.Fatal(err)
@@ -895,8 +811,6 @@ func TestPostSubmitTimeoutRefusesAndReleasesLock(t *testing.T) {
 	}
 }
 
-// submitAsync fires one confirmed submit and delivers its answer; a transport
-// failure delivers the zero result, which the caller's status check rejects.
 func submitAsync(t *testing.T, ts *httptest.Server, server *Server, body string) <-chan result {
 	t.Helper()
 	answered := make(chan result, 1)
@@ -910,9 +824,6 @@ func submitAsync(t *testing.T, ts *httptest.Server, server *Server, body string)
 	return answered
 }
 
-// submitOnce is the blocking request submitAsync runs off the test goroutine,
-// so it reports an error instead of failing the test.
-// The test-owned context cancels a request the test stopped waiting for.
 func submitOnce(ctx context.Context, ts *httptest.Server, server *Server, body string) (result, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost,
 		ts.URL+postSubmitPath, strings.NewReader(body))
@@ -932,10 +843,6 @@ func submitOnce(ctx context.Context, ts *httptest.Server, server *Server, body s
 	return result{status: resp.StatusCode, body: raw}, err
 }
 
-// serveForShutdown binds a real listener for [Server.Serve] on a
-// kernel-assigned port, then restores the fixed port the test host header
-// names so the httptest handler keeps its allowlist. It returns the Serve
-// result channel and the cancel that begins shutdown.
 func serveForShutdown(t *testing.T, server *Server) (served <-chan error, shutdown func()) {
 	t.Helper()
 	server.cfg.Port = 0
@@ -952,13 +859,6 @@ func serveForShutdown(t *testing.T, server *Server) (served <-chan error, shutdo
 	return done, cancelRoot
 }
 
-// TestPostSubmitShutdownCancelsInFlightHostPost pins GO-CLI-05 for the served
-// submit: canceling the server's root context reaches the host call through
-// the submit context, so a post that is mid-flight is stopped promptly and
-// answered with the typed canceled refusal that says the host may have
-// recorded the review. The submit bound is a minute, so only the shutdown can
-// end the call within the test's deadline; the submit derives from the server
-// lifetime, never the request, so a closed tab still does not abort it.
 func TestPostSubmitShutdownCancelsInFlightHostPost(t *testing.T) { //nolint:revive // one flow asserts the host stop, the answer, and the join
 	t.Parallel()
 	cmdr := &stubPostCommander{t: t, head: postHeadA, stall: make(chan struct{})}

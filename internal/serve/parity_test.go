@@ -15,16 +15,11 @@ import (
 
 var harness *golden.Harness
 
-// TestMain builds the CLI once for the parity legs and runs the suite under
-// an isolated home: a served discovery would otherwise write the caller's
-// projects.json.
 func TestMain(m *testing.M) {
 	if os.Getenv("VERDICT_CRASH_EXPORT") != "" {
 		os.Exit(m.Run())
 	}
 	remove := func() {}
-	// The home moves in a hook, after the build: the go command finds its
-	// caches through HOME.
 	code := golden.RunMain(m, &harness, func(*golden.Harness) (err error) {
 		remove, err = testenv.IsolateHome()
 		return err
@@ -33,7 +28,6 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
-// cliEnvelope runs one CLI command in dir and returns its decoded envelope.
 func cliEnvelope(t *testing.T, dir string, args ...string) map[string]any {
 	t.Helper()
 	home := t.TempDir()
@@ -50,7 +44,6 @@ func cliEnvelope(t *testing.T, dir string, args ...string) map[string]any {
 	return envelope
 }
 
-// sameJSON compares two wire values after the harness's timestamp scrub.
 func sameJSON(t *testing.T, label string, want, got any) {
 	t.Helper()
 	wantRaw, err := json.Marshal(want)
@@ -68,9 +61,6 @@ func sameJSON(t *testing.T, label string, want, got any) {
 	}
 }
 
-// TestDetailParity proves data.report is byte-identical to the report verb's
-// --json data in the same fixture; data.gate is the gate verb's, pinned by
-// TestGateParity.
 func TestDetailParity(t *testing.T) {
 	t.Parallel()
 	root := writeFixture(t, fixtureFiles())
@@ -88,8 +78,6 @@ func TestDetailParity(t *testing.T) {
 	sameJSON(t, "data.report", withoutServedTier(t, cli["data"]), withoutServedTier(t, data["report"]))
 }
 
-// TestShowParity proves the show route's data is byte-identical to
-// show --json's data.
 func TestShowParity(t *testing.T) {
 	t.Parallel()
 	root := writeFixture(t, fixtureFiles())
@@ -106,8 +94,6 @@ func TestShowParity(t *testing.T) {
 	sameJSON(t, "show data", cli["data"], wire(t, view.Data))
 }
 
-// TestGateParity proves the detail's gate dimensions are the gate verb's,
-// minus the coverage dimension the detail does not request.
 func TestGateParity(t *testing.T) {
 	t.Parallel()
 	root := writeFixture(t, fixtureFiles())
@@ -132,11 +118,6 @@ func TestGateParity(t *testing.T) {
 		withoutCoverage(t, serveGate["dimensions"]))
 }
 
-// withoutServedTier drops what the served detail composes beyond the report
-// verb: the approval's tier, which follows the dashboard's gate tier — a tier
-// `report` no longer takes, since gate is the only gating verb (the served
-// gate block rides beside data.report, and TestGateParity pins it against the
-// gate verb).
 func withoutServedTier(t *testing.T, raw any) map[string]any {
 	t.Helper()
 	data := asMap(t, raw)
@@ -147,7 +128,6 @@ func withoutServedTier(t *testing.T, raw any) map[string]any {
 	return out
 }
 
-// withoutCoverage drops the coverage dimension from a gate dimension list.
 func withoutCoverage(t *testing.T, raw any) []any {
 	t.Helper()
 	dimensions, ok := raw.([]any)

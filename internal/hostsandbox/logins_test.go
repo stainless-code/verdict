@@ -9,8 +9,6 @@ import (
 	"github.com/stainless-code/verdict/internal/agentcatalog"
 )
 
-// locationsUnder is the table reviewer's launch hides for the variables in
-// env, whose values are given below a temporary base as the wanted paths are.
 func locationsUnder(t *testing.T, reviewer string, env ...string) func(string) bool {
 	t.Helper()
 	base := resolvedTempDir(t)
@@ -37,10 +35,8 @@ func wantHidden(t *testing.T, hidden func(string) bool, want bool, paths ...stri
 	}
 }
 
-// declaredLogin is one login file a row declares.
 type declaredLogin struct{ row, file string }
 
-// declaredLogins is every login file the catalog declares.
 func declaredLogins() []declaredLogin {
 	var out []declaredLogin
 	rows := agentcatalog.All()
@@ -61,8 +57,6 @@ func loginsOf(row string, logins *agentcatalog.Logins) []declaredLogin {
 	return out
 }
 
-// TestCredentialTableHidesEveryDeclaredLogin proves a row's declaration is
-// all it takes to hide a file from a launch that is not the row's own.
 func TestCredentialTableHidesEveryDeclaredLogin(t *testing.T) {
 	hidden := locationsUnder(t, "")
 	for _, login := range declaredLogins() {
@@ -72,9 +66,6 @@ func TestCredentialTableHidesEveryDeclaredLogin(t *testing.T) {
 	}
 }
 
-// TestCredentialPathsAgentEntriesAreDeclared keeps the agent logins listed in
-// CredentialPaths declared by a row too, so the row's relocation variables
-// cover them.
 func TestCredentialPathsAgentEntriesAreDeclared(t *testing.T) {
 	declared := map[string]bool{}
 	for _, login := range declaredLogins() {
@@ -91,9 +82,6 @@ func TestCredentialPathsAgentEntriesAreDeclared(t *testing.T) {
 	}
 }
 
-// TestCredentialTableFollowsRelocationVariables checks one variable of each
-// shape: HOME replaced, a directory, a subdirectory below the value, a file
-// renamed, a file named whole, and a database whose directory is hidden.
 func TestCredentialTableFollowsRelocationVariables(t *testing.T) {
 	hidden := locationsUnder(t, "",
 		"FACTORY_HOME_OVERRIDE=x/factory", "CLAUDE_CONFIG_DIR=x/claude", "GOOSE_PATH_ROOT=x/goose",
@@ -104,8 +92,6 @@ func TestCredentialTableFollowsRelocationVariables(t *testing.T) {
 		"x/kode/config.json", "x/zcode.json", "x/kilo")
 }
 
-// TestCredentialTableLeavesTheReviewerItsOwnLogins proves a review launch
-// reads its own row's logins and no other row's, relocated or not.
 func TestCredentialTableLeavesTheReviewerItsOwnLogins(t *testing.T) {
 	hidden := locationsUnder(t, "droid", "FACTORY_HOME_OVERRIDE=x/factory", "CLAUDE_CONFIG_DIR=x/claude")
 	wantHidden(t, hidden, false, "h/.factory/auth.v2.file", "h/.factory/prem-auth",
@@ -114,9 +100,6 @@ func TestCredentialTableLeavesTheReviewerItsOwnLogins(t *testing.T) {
 		"h/.codex/auth.json", "h/.ssh")
 }
 
-// TestCredentialTableKeepsListedLoginsFromTheReviewer proves the exception
-// never opens what CredentialPaths lists, nor anything of a row that signs in
-// from a copy.
 func TestCredentialTableKeepsListedLoginsFromTheReviewer(t *testing.T) {
 	for reviewer, files := range map[string][]string{
 		"gemini":   {"h/.gemini/oauth_creds.json"},
@@ -130,8 +113,6 @@ func TestCredentialTableKeepsListedLoginsFromTheReviewer(t *testing.T) {
 	}
 }
 
-// TestCredentialTableSharedLoginStaysTheReviewers proves a file two rows
-// declare stays readable to either of them, and to no third.
 func TestCredentialTableSharedLoginStaysTheReviewers(t *testing.T) {
 	for reviewer, want := range map[string]bool{"gemini": false, "qwen": false, "droid": true} {
 		hidden := locationsUnder(t, reviewer)

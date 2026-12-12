@@ -1,12 +1,5 @@
 package archtest
 
-// Behavioral guard for the ci-complete gate: the string pins next door prove
-// the declaration is wired, this table proves what the shipped program does
-// with it. The cases that matter are the non-success results — a canceled
-// macOS leg on a main push, a broken macOS leg on the nightly, a skipped leg
-// on a pull request — because each one is a policy someone will be tempted to
-// widen.
-
 import (
 	"encoding/json"
 	"os"
@@ -18,22 +11,17 @@ import (
 
 const ciGateStep = "Required lanes succeeded, advisory lanes reported"
 
-// gateCase is one synthetic run: a needs map, the two event inputs, and the
-// verdict the gate must return for them.
 type gateCase struct {
 	name     string
 	event    string
 	full     string
-	base     string            // result for every declared lane; "" means success
-	results  map[string]string // per-lane result, overriding base
-	silent   []string          // lanes whose needs entry carries no result at all
+	base     string
+	results  map[string]string
+	silent   []string
 	wantLog  []string
 	wantPass bool
 }
 
-// TestCICompleteGateBehavior fails when the gate's verdict on a non-success
-// result changes: a macOS leg canceled on a push passes, the same leg failing
-// on the nightly fails, and no other lane inherits that tolerance.
 func TestCICompleteGateBehavior(t *testing.T) {
 	workflow := readCIWorkflow(t)
 	gate := parseCIGate(t, workflow)
@@ -49,8 +37,6 @@ func TestCICompleteGateBehavior(t *testing.T) {
 	}
 }
 
-// runGateCase runs one row of the table and checks the verdict and the lines
-// the gate must print for it.
 func runGateCase(t *testing.T, script, sh string, gate *ciGate, tc *gateCase) {
 	t.Helper()
 	cmd := exec.CommandContext(t.Context(), sh, "-c", script)
@@ -66,8 +52,6 @@ func runGateCase(t *testing.T, script, sh string, gate *ciGate, tc *gateCase) {
 	}
 }
 
-// gateCases is the policy table: every row is an event, a needs map, and the
-// verdict that event must produce.
 func gateCases() []gateCase {
 	canceled := map[string]string{
 		"installers-macos": "canceled",
@@ -162,8 +146,6 @@ func gateCases() []gateCase {
 	}
 }
 
-// gateStepScript returns the gate step's run block, dedented, so the test runs
-// the program the workflow ships instead of a copy of it.
 func gateStepScript(t *testing.T, workflow string) string {
 	t.Helper()
 	lines := strings.Split(workflow, "\n")
@@ -188,9 +170,6 @@ func gateStepScript(t *testing.T, workflow string) string {
 	return strings.Join(body, "\n")
 }
 
-// gateEnv renders the step's environment: the declaration read from the
-// workflow, the event inputs from the case, and a needs map covering every
-// declared lane.
 func gateEnv(t *testing.T, gate *ciGate, tc *gateCase) []string {
 	t.Helper()
 	base := tc.base

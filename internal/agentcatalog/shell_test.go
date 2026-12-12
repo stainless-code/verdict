@@ -10,8 +10,6 @@ import (
 	"testing"
 )
 
-// The launch rows by what a review leaves their model able to run. A new row
-// fails the tests below until it is read and listed in one.
 var (
 	rowsWithoutAShell = []string{
 		"bob", "claude", "codebuddy", "continue", "copilot", "droid", "grok", "kilo", "kode", "neovate",
@@ -25,9 +23,6 @@ var (
 	}
 )
 
-// TestEveryLaunchRowDeclaresItsShell fails when a launchable row says nothing
-// about what its model can run, cites nothing for it, or refuses when it
-// should not.
 func TestEveryLaunchRowDeclaresItsShell(t *testing.T) {
 	t.Parallel()
 	got := map[string][]string{}
@@ -48,7 +43,6 @@ func TestEveryLaunchRowDeclaresItsShell(t *testing.T) {
 	}
 }
 
-// assertDeclaredShell holds one row's declaration to what it claims.
 func assertDeclaredShell(t *testing.T, row *Agent) {
 	t.Helper()
 	shell := &row.Launch.Shell
@@ -74,7 +68,6 @@ func wellFormedSettings(shell *Shell) bool {
 	return json.Valid([]byte(shell.Config))
 }
 
-// TestAnUndeclaredShellRefuses proves the zero declaration fails closed.
 func TestAnUndeclaredShellRefuses(t *testing.T) {
 	t.Parallel()
 	var undeclared Shell
@@ -83,9 +76,6 @@ func TestAnUndeclaredShellRefuses(t *testing.T) {
 	}
 }
 
-// TestSettingsDenialOwnsTheAgentChoice proves the operator cannot pick
-// another agent than the one the denial is written on, or another server than
-// the process that reads it.
 func TestSettingsDenialOwnsTheAgentChoice(t *testing.T) {
 	t.Parallel()
 	got := map[string]string{}
@@ -99,9 +89,6 @@ func TestSettingsDenialOwnsTheAgentChoice(t *testing.T) {
 	}
 }
 
-// TestSettingsDenialsAreData pins the settings that deny the shell where no
-// flag does: an agent verdict names, so the operator's rules for another
-// cannot answer for it.
 func TestSettingsDenialsAreData(t *testing.T) {
 	t.Parallel()
 	for name, want := range map[string]struct{ variable, denied string }{
@@ -121,8 +108,6 @@ func TestSettingsDenialsAreData(t *testing.T) {
 	}
 }
 
-// TestOnlyAnOwnSandboxIsTurnedOff proves the flags that turn a CLI's own
-// sandbox off belong to codex alone, which has one to turn off.
 func TestOnlyAnOwnSandboxIsTurnedOff(t *testing.T) {
 	t.Parallel()
 	got := map[string]string{}
@@ -137,9 +122,6 @@ func TestOnlyAnOwnSandboxIsTurnedOff(t *testing.T) {
 	}
 }
 
-// TestShellPostureIsDocumented holds the manual's and the security policy's
-// tables to the catalog: one line per launch row, saying what the model can
-// run and citing what the catalog cites.
 func TestShellPostureIsDocumented(t *testing.T) {
 	t.Parallel()
 	_, section, ok := strings.Cut(reviewConfigSection(t), "#### What a review agent's model can run\n")

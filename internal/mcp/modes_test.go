@@ -18,9 +18,6 @@ type procedureModeCase struct {
 	readOnly bool
 }
 
-// TestProcedureSurfacesIgnoreModes proves prompts and resources are
-// byte-for-byte the same on every tool surface. The tool counts pin that the
-// two configs really are different surfaces.
 func TestProcedureSurfacesIgnoreModes(t *testing.T) {
 	t.Parallel()
 	cases := []procedureModeCase{

@@ -23,7 +23,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testenv"
 )
 
-// TestExportDestinationRefusals rejects unrelated directories and symlinks.
 func TestExportDestinationRefusals(t *testing.T) {
 	dir := exportTempDir(t)
 	if err := os.WriteFile(filepath.Join(dir, "keep.txt"), []byte("keep"), 0o600); err != nil {
@@ -54,7 +53,6 @@ func exportLayer(t *testing.T) *query.Layer {
 	return query.New(query.Snapshot{Version: "test", Roots: []query.Root{{Path: root}}, Runtime: &core.Runtime{Now: fixedNow}}, query.Options{Clock: fixedNow, NoWatch: true})
 }
 
-// TestHTMLSnapshot exercises API parity, determinism and all six UI views.
 func TestHTMLSnapshot(t *testing.T) {
 	layer := exportLayer(t)
 	dest := filepath.Join(exportTempDir(t), "export space")
@@ -85,7 +83,6 @@ func TestHTMLSnapshot(t *testing.T) {
 	runExportUI(t, dest)
 }
 
-// TestHTMLRollback restores the previous snapshot after failed publication.
 func TestHTMLRollback(t *testing.T) {
 	layer := exportLayer(t)
 	dest := filepath.Join(exportTempDir(t), "export")
@@ -113,7 +110,6 @@ func TestHTMLRollback(t *testing.T) {
 	}
 }
 
-// TestHTMLInterruptedRefresh kills a publisher between the two renames.
 func TestHTMLInterruptedRefresh(t *testing.T) {
 	layer := exportLayer(t)
 	parent := filepath.Join(exportTempDir(t), "ancestor.tmp-dir")
@@ -136,7 +132,6 @@ func TestHTMLInterruptedRefresh(t *testing.T) {
 	}
 }
 
-// TestHTMLStaleStage rejects leftover staging directories.
 func TestHTMLStaleStage(t *testing.T) {
 	dest := filepath.Join(exportTempDir(t), "export[1]")
 	if err := os.Mkdir(dest+".tmp-stale", 0o700); err != nil {
@@ -217,7 +212,6 @@ func reapExportPublisher(t *testing.T, cmd *exec.Cmd) {
 	}
 }
 
-// TestHTMLCrashChild is the isolated publisher killed at the publication seam.
 func TestHTMLCrashChild(t *testing.T) {
 	dest := os.Getenv("VERDICT_CRASH_EXPORT")
 	if dest == "" {
@@ -270,7 +264,6 @@ func oldExport(t *testing.T, dest string) string {
 	return old
 }
 
-// TestHTMLRefusalParity preserves the bundle identity in refused envelopes.
 func TestHTMLRefusalParity(t *testing.T) {
 	files := fixtureFiles()
 	files[".verdict/state/1234/findings.json"] = "null"
@@ -297,9 +290,6 @@ func TestHTMLRefusalParity(t *testing.T) {
 	}
 }
 
-// TestHTMLMissingRootNamesReport proves a `report --html` startup refusal
-// names report, not serve, in both the message and the hint: the exported
-// envelopes keep serve's name, the command's own error does not.
 func TestHTMLMissingRootNamesReport(t *testing.T) {
 	t.Parallel()
 	var out bytes.Buffer
@@ -320,7 +310,6 @@ func TestHTMLMissingRootNamesReport(t *testing.T) {
 	}
 }
 
-// TestHTMLCancellation returns the shared cancellation exit code.
 func TestHTMLCancellation(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
@@ -354,7 +343,6 @@ func exportTempDir(t *testing.T) string {
 	return dir
 }
 
-// TestHTMLParentSymlink refuses an alias before creating any export files.
 func TestHTMLParentSymlink(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		return
@@ -390,7 +378,6 @@ func assertExportEmpty(t *testing.T, target string) {
 	}
 }
 
-// TestHTMLConcurrentAddition preserves files planted at both rename boundaries.
 func TestHTMLConcurrentAddition(t *testing.T) {
 	for _, boundary := range []int{1, 2} {
 		t.Run(strconv.Itoa(boundary), func(t *testing.T) { checkConcurrentExportAddition(t, boundary) })
@@ -438,7 +425,6 @@ func exportPlantSeam(dest string, boundary int) (func(string, string) error, *st
 	return rename, &location
 }
 
-// TestHTMLModifiedAsset preserves an asset changed after initial validation.
 func TestHTMLModifiedAsset(t *testing.T) {
 	layer := exportLayer(t)
 	dest := filepath.Join(exportTempDir(t), "export")

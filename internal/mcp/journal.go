@@ -73,9 +73,6 @@ func mcpExitCode(ref *core.RefusalError) int {
 	return mcpExitRefused
 }
 
-// reqArgv renders an MCP tool call's JSON arguments as a deterministic
-// CLI-shaped argv slice so [argvshape.Record] applies the exact same secret
-// redaction rules across both front doors.
 func reqArgv(toolName string, raw json.RawMessage) []string {
 	argv := []string{journalcore.CanonicalVerb(toolName)}
 	var obj map[string]any
@@ -105,9 +102,6 @@ func appendMCPPositionals(argv []string, obj map[string]any) []string {
 	return argv
 }
 
-// appendNestedFlags flattens the verb's nested `flags` object into the same
-// `--name value` operands a CLI invocation carries. Rendering the map itself
-// would hide a credential from the value-matching redactor.
 func appendNestedFlags(argv []string, val any) []string {
 	nested, ok := val.(map[string]any)
 	if !ok {

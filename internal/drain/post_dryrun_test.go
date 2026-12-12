@@ -243,8 +243,6 @@ func TestPostDryRunNextKeepsAgentArgs(t *testing.T) {
 	}
 }
 
-// TestDryRunWithAgentLeavesBundleProcedureAbsent proves the plan's embedded
-// Procedure is not written to the real bundle when dry-run writers are blocked.
 func TestDryRunWithAgentLeavesBundleProcedureAbsent(t *testing.T) {
 	t.Parallel()
 	root, dir := setupDrainBundle(t)
@@ -263,8 +261,6 @@ func TestDryRunWithAgentLeavesBundleProcedureAbsent(t *testing.T) {
 	}
 }
 
-// isOriginProbe reports the hook-free `git remote get-url origin` read, as the
-// call log joins it.
 func isOriginProbe(call string) bool {
 	return strings.HasPrefix(call, "git -C ") && strings.Contains(call, " -c core.hooksPath=") &&
 		strings.HasSuffix(call, " remote get-url origin")

@@ -245,10 +245,6 @@ func TestVerifyReceiptsVacuousZeroHunks(t *testing.T) {
 	}
 }
 
-// TestVerifyReceiptsExemptOldRow proves an exempt file's OLD row is still a
-// valid name for its hunk and that matching it moves neither Total nor Covered:
-// an exempt hunk is never required, and its extra receipt never inflates the
-// count.
 func TestVerifyReceiptsExemptOldRow(t *testing.T) {
 	t.Parallel()
 	diff := "" +

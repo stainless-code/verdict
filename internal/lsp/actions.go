@@ -17,10 +17,6 @@ func dismissReasons() []string {
 	}
 }
 
-// handleCodeAction offers, for each finding on the requested lines, to accept
-// it, to dismiss it as a false positive, and, when the bundle holds a check for
-// it, to verify it. Each action only names a command: nothing is written until
-// the client runs it. dispatchRequest refuses a read-only session first.
 func (s *Server) handleCodeAction(ctx context.Context, msg *rpcMessage) {
 	var params codeActionParams
 	if err := json.Unmarshal(msg.Params, &params); err != nil {
@@ -52,8 +48,6 @@ func (s *Server) handleCodeAction(ctx context.Context, msg *rpcMessage) {
 	s.writeResult(msg.ID, answerFor(s.clientReads(), actions))
 }
 
-// answerFor is the actions as the client reads them: without literal support,
-// each action's command, under the action's title.
 func answerFor(client clientSupport, actions []codeAction) any {
 	if client.literals {
 		return actions
@@ -88,7 +82,6 @@ func findingActions(shown *shownFinding) []codeAction {
 	return out
 }
 
-// workspaceActions are the quick fixes that are not about one finding.
 func (s *Server) workspaceActions(uri string, shown []shownFinding) []codeAction {
 	var out []codeAction
 	if s.clientReads().appliesPatches() {

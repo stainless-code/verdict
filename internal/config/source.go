@@ -41,13 +41,6 @@ func ReadBaseOptional(ctx context.Context, cmd core.Commander, repo, root, base 
 	return readBase(ctx, cmd, repo, root, base, true)
 }
 
-// readBase reads one base configuration through the shipped D1 seam, with the
-// optional posture selecting the repository-layer-absent read.
-//
-// The optional posture answers "no repository policy" without touching git at
-// all: root names wherever the run was anchored, and when verdict demo's URL
-// form runs inside a clone that happens to hold the PR's base commit, that
-// checkout's `.verdict/config.json` is not this pull request's policy.
 func readBase(ctx context.Context, cmd core.Commander, repo, root, base string, optional bool) (*BaseConfig, *core.RefusalError) {
 	if optional {
 		return &BaseConfig{}, nil

@@ -34,7 +34,6 @@ func TestWirePackWithUnsyncedOrgPin(t *testing.T) {
 	}
 	mcpOrgGit(t, root, "add", "-A")
 	mcpOrgGit(t, root, "commit", "-qm", "base")
-	// Change dir to root for RepoRoot
 	t.Chdir(root)
 	b := &bindings{
 		env:  map[string]string{"HOME": t.TempDir()},

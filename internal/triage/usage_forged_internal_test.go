@@ -9,9 +9,6 @@ import (
 	"github.com/stainless-code/verdict/internal/forgedline"
 )
 
-// TestUnknownFlagCannotForgeLines pins the usage error for a flag triage
-// does not take: the flag is argv an agent may have built, and it reads on
-// the usage line, so it cannot add an `error:` line of its own.
 func TestUnknownFlagCannotForgeLines(t *testing.T) {
 	t.Parallel()
 	var out, diag bytes.Buffer

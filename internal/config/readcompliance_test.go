@@ -6,8 +6,6 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 )
 
-// readComplianceFixture builds a captured run with one critical security
-// clause and the head-current required check.
 func readComplianceFixture(t *testing.T, outcomes []CheckObservation) (*RunState, string) {
 	t.Helper()
 	repo := &core.Config{
@@ -34,9 +32,6 @@ func readComplianceFixture(t *testing.T, outcomes []CheckObservation) (*RunState
 	return rs, resolved.Plan.Groups[0].ID
 }
 
-// TestEvaluateReadComplianceBlocksAndPends proves the read evaluation reports
-// an open critical finding as blocking and a required check with no matching
-// observation as pending, never satisfied.
 func TestEvaluateReadComplianceBlocksAndPends(t *testing.T) {
 	rs, _ := readComplianceFixture(t, nil)
 	got := EvaluateReadCompliance(rs, "aaaaaaa", []FindingView{{
@@ -56,8 +51,6 @@ func TestEvaluateReadComplianceBlocksAndPends(t *testing.T) {
 	}
 }
 
-// TestEvaluateReadComplianceTiesPendingToSavedHead proves standing is bound to
-// the saved head: an observation for another head leaves the check pending.
 func TestEvaluateReadComplianceTiesPendingToSavedHead(t *testing.T) {
 	_, group := readComplianceFixture(t, nil)
 	obs := CheckObservation{Check: "head-current", Group: group, Head: "otherhea", Passed: true}
@@ -71,8 +64,6 @@ func TestEvaluateReadComplianceTiesPendingToSavedHead(t *testing.T) {
 	}
 }
 
-// TestEvaluateReadComplianceAbsentPolicyInventsNothing proves a run with no
-// captured requirements reports no policy and stays unsatisfied.
 func TestEvaluateReadComplianceAbsentPolicyInventsNothing(t *testing.T) {
 	resolved, ref := Resolve(&Inputs{Files: []FileInput{{Path: "notes.txt"}}})
 	if ref != nil {
@@ -85,9 +76,6 @@ func TestEvaluateReadComplianceAbsentPolicyInventsNothing(t *testing.T) {
 	}
 }
 
-// TestEvaluateReadComplianceCleanNoOpenPassesWithoutObservation proves the
-// no-open-above-block check is decided ephemerally from the full findings: a
-// clean capture satisfies it with no prior post or appended outcome.
 func TestEvaluateReadComplianceCleanNoOpenPassesWithoutObservation(t *testing.T) {
 	repo := &core.Config{SchemaVersion: "1", Requirements: &core.ConfigRequirements{
 		BlockClauses:  []core.BlockClause{{Name: "all", Threshold: "critical", Paths: []string{"notes.txt"}}},
@@ -110,8 +98,6 @@ func TestEvaluateReadComplianceCleanNoOpenPassesWithoutObservation(t *testing.T)
 	}
 }
 
-// TestEvaluateReadComplianceConflictNeverSatisfied proves a withheld
-// required path is conflicted and unsatisfied even with no findings.
 func TestEvaluateReadComplianceConflictNeverSatisfied(t *testing.T) {
 	repo := &core.Config{SchemaVersion: "1", Requirements: &core.ConfigRequirements{
 		BlockClauses: []core.BlockClause{{Name: "secret", Threshold: "critical", Paths: []string{"secret/**"}}},

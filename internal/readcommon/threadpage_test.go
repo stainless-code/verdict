@@ -7,13 +7,11 @@ import (
 	"github.com/stainless-code/verdict/internal/readcommon"
 )
 
-// threadPageJSON renders one authoritative reviewThreads page.
 func threadPageJSON(nodes, pageInfo string) string {
 	return `{"data":{"repository":{"pullRequest":{"reviewThreads":{` +
 		`"nodes":` + nodes + `,"pageInfo":` + pageInfo + `}}}}}`
 }
 
-// threadIDs reads the ids off a decoded page in order.
 func threadIDs(nodes []any) []string {
 	out := make([]string, 0, len(nodes))
 	for _, n := range nodes {
@@ -28,8 +26,6 @@ func threadIDs(nodes []any) []string {
 	return out
 }
 
-// assertThreadsPage checks one decoded page: the node ids in order, the next
-// cursor, and the more flag.
 func assertThreadsPage(t *testing.T, stdout string, wantIDs []string, wantNext string, wantMore bool) {
 	t.Helper()
 	nodes, next, more, err := readcommon.ThreadsPage(stdout)
@@ -47,8 +43,6 @@ func assertThreadsPage(t *testing.T, stdout string, wantIDs []string, wantNext s
 	}
 }
 
-// assertThreadsPageRefuses checks that an unreadable page fails without
-// leaking any decoded value, so a failed read never reads as an empty feed.
 func assertThreadsPageRefuses(t *testing.T, stdout string) {
 	t.Helper()
 	nodes, next, more, err := readcommon.ThreadsPage(stdout)
@@ -60,9 +54,6 @@ func assertThreadsPageRefuses(t *testing.T, stdout string) {
 	}
 }
 
-// TestThreadsPage pins the page decoder the threads feed walks with: the
-// nodes of this page in order, the next cursor only when the host says a
-// next page exists, and never a cursor the payload did not carry.
 func TestThreadsPage(t *testing.T) {
 	t.Parallel()
 	t.Run("more pages", func(t *testing.T) {
@@ -82,9 +73,6 @@ func TestThreadsPage(t *testing.T) {
 	})
 }
 
-// TestThreadsPageRefusals pins that a transport failure and an errors payload
-// are refusals, not empty feeds: reading either as "no prior threads" would
-// re-post every finding on the next pass.
 func TestThreadsPageRefusals(t *testing.T) {
 	t.Parallel()
 	t.Run("unreadable payload", func(t *testing.T) {
@@ -101,9 +89,6 @@ func TestThreadsPageRefusals(t *testing.T) {
 	})
 }
 
-// reviewThreadsArgv renders the argv a page read is expected to carry: the
-// fixed head, the owner/name/pr variables, the cursor when one was handed in,
-// then the shared query pair last.
 func reviewThreadsArgv(vars []string) []string {
 	argv := []string{"api", "graphql"}
 	argv = append(argv, vars...)
@@ -111,10 +96,6 @@ func reviewThreadsArgv(vars []string) []string {
 	return argv
 }
 
-// TestReviewThreadsArgv pins the page-read argv: the owner/name/pr variables
-// on every call, the endCursor variable only when a cursor was handed in
-// (GraphQL's nullable String), and the full-thread query last. The query body
-// itself is the goldens' contract; this test owns the flag plumbing.
 func TestReviewThreadsArgv(t *testing.T) {
 	t.Parallel()
 	t.Run("first page has no cursor variable", func(t *testing.T) {

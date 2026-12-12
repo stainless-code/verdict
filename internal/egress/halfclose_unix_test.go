@@ -15,11 +15,8 @@ import (
 	"github.com/stainless-code/verdict/internal/egress"
 )
 
-// lateReply is long enough to span several reads.
 var lateReply = strings.Repeat("reply.", 1000)
 
-// answerLate reads everything the client sends, and answers only a while after
-// the client has said it is finished.
 func answerLate(conn net.Conn, from io.Reader) {
 	got, err := io.ReadAll(from)
 	if err != nil {
@@ -29,7 +26,6 @@ func answerLate(conn net.Conn, from io.Reader) {
 	_, _ = io.WriteString(conn, string(got)+lateReply) //nolint:errcheck // the client asserts what arrives
 }
 
-// accepting serves every connection to a loopback listener with handle.
 func accepting(t *testing.T, handle func(net.Conn)) net.Listener {
 	t.Helper()
 	ln, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
@@ -54,7 +50,6 @@ func serveEach(ln net.Listener, handle func(net.Conn)) {
 	}
 }
 
-// lateOperator is an operator's proxy whose far end answers late.
 func lateOperator(conn net.Conn) {
 	reader := bufio.NewReader(conn)
 	if _, err := http.ReadRequest(reader); err != nil {
@@ -66,13 +61,11 @@ func lateOperator(conn net.Conn) {
 	answerLate(conn, reader)
 }
 
-// halfCloser is a connection that can end its own sending alone.
 type halfCloser interface {
 	net.Conn
 	CloseWrite() error
 }
 
-// openTunnel returns the connection and what it reads once the tunnel is up.
 func openTunnel(t *testing.T, proxy *egress.Proxy, target string) (halfCloser, *bufio.Reader) {
 	t.Helper()
 	conn, ok := dialSocket(t, proxy).(halfCloser)
@@ -96,8 +89,6 @@ func openTunnel(t *testing.T, proxy *egress.Proxy, target string) (halfCloser, *
 	return conn, reader
 }
 
-// wantTheLateReply sends, ends the client's side, and wants every byte of an
-// answer that had not started yet.
 func wantTheLateReply(t *testing.T, proxy *egress.Proxy, target string) {
 	t.Helper()
 	conn, reader := openTunnel(t, proxy, target)
@@ -113,8 +104,6 @@ func wantTheLateReply(t *testing.T, proxy *egress.Proxy, target string) {
 	}
 }
 
-// TestProxyCarriesTheReplyAfterTheClientHalfCloses: a client that has sent all
-// it will is still waiting for its answer.
 func TestProxyCarriesTheReplyAfterTheClientHalfCloses(t *testing.T) {
 	t.Parallel()
 	port := portOf(t, accepting(t, func(conn net.Conn) { answerLate(conn, conn) }))
@@ -124,8 +113,6 @@ func TestProxyCarriesTheReplyAfterTheClientHalfCloses(t *testing.T) {
 	wantTheLateReply(t, chained, "provider.test:443")
 }
 
-// TestProxyCarriesWhatTheClientSendsAfterTheServerHalfCloses is the other
-// direction on its own.
 func TestProxyCarriesWhatTheClientSendsAfterTheServerHalfCloses(t *testing.T) {
 	t.Parallel()
 	heard := make(chan string, 1)

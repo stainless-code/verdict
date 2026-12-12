@@ -12,8 +12,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testenv"
 )
 
-// TestGitAlias pins the names that may name a directory's .git: .git in any
-// case everywhere, and on Windows a short (8.3) name such as GIT~1.
 func TestGitAlias(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -35,9 +33,6 @@ func TestGitAlias(t *testing.T) {
 	}
 }
 
-// TestFillNeverLetsContentReplaceTheGitPointer proves content moving into a
-// snapshot cannot replace its .git pointer: an entry naming .git refuses
-// before anything moves, and the pointer git follows stays the one git wrote.
 func TestFillNeverLetsContentReplaceTheGitPointer(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -64,13 +59,11 @@ func TestFillNeverLetsContentReplaceTheGitPointer(t *testing.T) {
 	}
 }
 
-// run runs one hermetic git command in dir.
 func run(t *testing.T, dir string, args ...string) {
 	t.Helper()
 	cmd := exec.CommandContext(t.Context(), "git", args...)
 	cmd.Dir = dir
 	cmd.Env = testenv.Base(nil)
-	// A descendant holding the captured pipes open must not hold the test.
 	cmd.WaitDelay = 10 * time.Second
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("git %v: %v\n%s", args, err, out)

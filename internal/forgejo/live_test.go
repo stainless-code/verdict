@@ -46,7 +46,6 @@ func pullJSON(state, merged, draft, mergeable string) string {
 		`,"body":"b","head":{"sha":"` + sha40 + `"}}`
 }
 
-// mergeableWord renders the tri-state flag so a table can name it.
 func mergeableWord(doc *PullDoc) string {
 	if doc.Mergeable == nil {
 		return "nil"
@@ -141,7 +140,6 @@ func TestWalkStatuses(t *testing.T) {
 
 const pullBase = "https://fj.example/api/v1/repos/acme/app/pulls/7"
 
-// notWholeCommits are values that must never reach a URL path.
 var notWholeCommits = []string{"", "abc", sha40 + "/../x", strings.ToUpper(sha40), sha40[:39] + "g"}
 
 func TestStatusPageURLTakesOnlyAWholeCommit(t *testing.T) {

@@ -9,10 +9,6 @@ import (
 	"github.com/stainless-code/verdict/internal/hunks"
 )
 
-// coverage on the next tool is a read mode, not a decoration. The decoder sets
-// the flag and the tools list advertises it, so a dispatch that ignores it
-// returns the findings item and exits 0: the caller believes it read a coverage
-// report it never received.
 func TestNextToolDispatchesCoverageRead(t *testing.T) {
 	t.Chdir(t.TempDir())
 	dir := ".verdict/state/local-cov"

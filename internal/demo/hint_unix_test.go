@@ -25,9 +25,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testkit"
 )
 
-// TestDemoHintNamesOnlyDemosFlagsAndFiles holds demo's `try:` lines against
-// what demo really has: no --print and no agent arguments, and a
-// launcher.json that outlives the refusal only under --keep.
 func TestDemoHintNamesOnlyDemosFlagsAndFiles(t *testing.T) {
 	for _, tc := range []struct {
 		code  string
@@ -41,8 +38,6 @@ func TestDemoHintNamesOnlyDemosFlagsAndFiles(t *testing.T) {
 	}
 }
 
-// checkDemoHint refuses one demo twice, without and with --keep, and holds the
-// line against what each run left behind.
 func checkDemoHint(t *testing.T, wantCode, exit string, names []string) {
 	t.Helper()
 	tmp := demoCheckout(t, "claude", declines(exit))
@@ -69,25 +64,16 @@ func assertKeptTail(t *testing.T, tmp string) {
 	}
 }
 
-// cleanReview is a review of the fixture's one hunk that demo accepts, so a
-// script that spoils one thing about it earns that refusal alone.
 const cleanReview = `{"schema_version":"1","summary":"> ✅ no findings Reviewed the diff.",` +
 	`"findings":[],"receipts":[{"hunk":"notes.txt\tNEW\t1\t1","quote":"new"}]}`
 
-// declines is an agent that refuses on stderr, writes nothing, and exits with
-// exit.
 func declines(exit string) string { return "echo 'stub: declined' >&2\nexit " + exit }
 
-// TestDemoLaunchRefusalsNameOnlyDemosFlags drives the refusals an agent can
-// put demo in through the shipped services, so each line is held against a
-// code demo really emits.
 func TestDemoLaunchRefusalsNameOnlyDemosFlags(t *testing.T) {
 	writes := func(body string) string {
 		return "printf '%s' '" + body + "' >.verdict/state/local-demo/review.json"
 	}
 	rerun := []string{"--agent", "--keep"}
-	// No agent with an identity probe is verified for the Linux review
-	// sandbox's network, so there kilo stops before its probe.
 	unprobed := "agent-mismatch"
 	if runtime.GOOS == "linux" {
 		unprobed = "review-sandbox-unavailable"
@@ -100,15 +86,10 @@ func TestDemoLaunchRefusalsNameOnlyDemosFlags(t *testing.T) {
 		{code: unprobed, agent: "kilo", script: "echo another tool", names: []string{"--agent"}},
 		{code: "agent-runs-code", agent: "crush", script: "exit 1", names: []string{"--agent", "--allow-agent-tooling"}},
 		{code: "agent-has-shell", agent: "codex", script: "exit 1", names: []string{"--agent", "--allow-agent-shell"}},
-		// The two ways the repair rounds end on a malformed review: a round
-		// that repeats the last one's bytes, and a spent round cap.
 		{
 			code: "repair-exhausted", cause: "byte-identical to round 1",
 			script: writes(`{"schema_version":"1"}`), names: rerun,
 		},
-		// The second directive carries the fix list, so its length tells the
-		// rounds apart. A process id would not: the Linux review sandbox gives
-		// every round a fresh PID namespace.
 		{
 			code: "bad-review-input", cause: "repair exhausted after 2 round(s)",
 			script: `for arg in "$@"; do prompt="$arg"; done
@@ -135,12 +116,8 @@ printf '{"schema_version":"1","round":%s}' "${#prompt}" >.verdict/state/local-de
 	}
 }
 
-// hungDemoAgent lets Git prepare the real snapshot and waits for the agent
-// deadline on the fake clock. Watchdog process kills are tested in core/exec.
 type hungDemoAgent struct{}
 
-// SimulatesProcesses: no agent process exists to box, and a box's proxy would
-// open a real listener inside the synctest bubble.
 func (hungDemoAgent) SimulatesProcesses() bool { return true }
 
 func (hungDemoAgent) Run(ctx context.Context, cmd *core.Command) (core.Result, error) {
@@ -203,8 +180,6 @@ exec "$VERDICT_TEST_REAL_GIT" "$@"
 	}
 }
 
-// demoLaunch is one agent behavior and the refusal it puts demo in: cause is
-// the text that tells apart two stops sharing a script shape.
 type demoLaunch struct {
 	code   string
 	agent  string
@@ -226,8 +201,6 @@ func checkDemoLaunch(t *testing.T, tc *demoLaunch) {
 	}
 }
 
-// TestDemoOverCapHintNamesNoRangeFlag drives the byte cap, which refuses
-// before any launch, through demo's own fetch.
 func TestDemoOverCapHintNamesNoRangeFlag(t *testing.T) {
 	demoCheckout(t, "claude", declines("1"))
 	t.Setenv("REVIEW_MAX_BYTES", "10")
@@ -237,8 +210,6 @@ func TestDemoOverCapHintNamesNoRangeFlag(t *testing.T) {
 	}
 }
 
-// TestDemoAcceptsTheFlagsItsHintsName keeps the names above honest: a flag
-// demo's parser stopped taking must leave its hints too.
 func TestDemoAcceptsTheFlagsItsHintsName(t *testing.T) {
 	r, _, diag := newRunner(t, false)
 	if _, _, bad := parseFlags(r, []string{
@@ -248,9 +219,6 @@ func TestDemoAcceptsTheFlagsItsHintsName(t *testing.T) {
 	}
 }
 
-// demoCheckout stands the test in a checkout with one uncommitted change, with
-// script standing in for the agent binary. It returns the directory the demo
-// builds its disposable root under.
 func demoCheckout(t *testing.T, agent, script string) string {
 	t.Helper()
 	repo := t.TempDir()
@@ -288,8 +256,6 @@ func writeDemoFile(t *testing.T, path, body string, mode os.FileMode) {
 	}
 }
 
-// runDecliningDemo runs the adapter and returns what it printed for the
-// refusal it must end in.
 func runDecliningDemo(t *testing.T, wantCode string, args ...string) string {
 	t.Helper()
 	r, out, diag := newRunner(t, false)

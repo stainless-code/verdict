@@ -8,10 +8,6 @@ import (
 	"github.com/stainless-code/verdict/internal/cli"
 )
 
-// TestEmbedVSCodeChangesOnlyFramingAndTheCookie pins the whole difference
-// --embed-vscode makes: the editor's two schemes may frame the page, and the
-// session cookie survives being third-party there. Every other directive and
-// gate is the default server's.
 func TestEmbedVSCodeChangesOnlyFramingAndTheCookie(t *testing.T) {
 	t.Parallel()
 	server, err := New(&Config{
@@ -45,8 +41,6 @@ func TestEmbedVSCodeChangesOnlyFramingAndTheCookie(t *testing.T) {
 	}
 }
 
-// TestEmbedVSCodeRefusesNonLoopback pins that a bind beyond loopback never
-// serves a frameable page.
 func TestEmbedVSCodeRefusesNonLoopback(t *testing.T) {
 	t.Parallel()
 	_, err := New(&Config{

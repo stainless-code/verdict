@@ -1,14 +1,5 @@
 package archtest
 
-// Guard for the token a checkout leaves behind. `actions/checkout` writes the
-// job's token into .git/config unless persist-credentials is false, and every
-// later step of the job, third-party actions and `go install` builds among
-// them, can read it there. A job that needs git to authenticate says so with an
-// entry in persistedCheckouts, and a reason a reviewer can weigh. The module
-// has no YAML parser, so these read lines relative to each step's own indent,
-// skip block scalars such as a `run: |` body, and refuse a step, or a mention of
-// actions/checkout, written in a way they cannot read rather than skip it.
-
 import (
 	"fmt"
 	"regexp"
@@ -17,15 +8,8 @@ import (
 	"testing"
 )
 
-// persistedCheckouts are the "workflow job" pairs allowed to keep a checkout
-// credential, each with the reason. The release job once held the only entry:
-// scripts/release.sh now pushes the release tag with a helper that reads
-// GITHUB_TOKEN from the environment, so the list is empty.
 var persistedCheckouts = map[string]string{}
 
-// TestCheckoutsPersistNoCredential fails when a job of any workflow checks out
-// without persist-credentials: false and is not allowlisted, or writes a step
-// this guard cannot read.
 func TestCheckoutsPersistNoCredential(t *testing.T) {
 	checkouts, persisting := workflowCheckouts(t)
 	if checkouts == 0 {
@@ -47,9 +31,6 @@ func TestCheckoutsPersistNoCredential(t *testing.T) {
 	}
 }
 
-// workflowCheckouts counts the checkout steps of every workflow and names the
-// "workflow job" pairs whose checkout keeps its credential. A step it cannot
-// read fails the test.
 func workflowCheckouts(t *testing.T) (int, map[string]bool) {
 	t.Helper()
 	checkouts := 0
@@ -62,9 +43,6 @@ func workflowCheckouts(t *testing.T) (int, map[string]bool) {
 	return checkouts, persisting
 }
 
-// checkJobCheckouts fails the test for each thing in the job the guard cannot
-// read, records the job if a checkout keeps its credential, and returns how
-// many checkouts it read.
 func checkJobCheckouts(t *testing.T, where string, job []string, persisting map[string]bool) int {
 	t.Helper()
 	found, persists, unreadable := jobCheckouts(job)
@@ -77,10 +55,6 @@ func checkJobCheckouts(t *testing.T, where string, job []string, persisting map[
 	return found
 }
 
-// jobCheckouts counts a job's checkout steps, reports whether one keeps its
-// credential, and names what it cannot read: a step without one `uses:` or
-// `run:` key, a `uses:` value in another form, or a mention of
-// actions/checkout outside a `uses:` it read and outside a block scalar.
 func jobCheckouts(job []string) (found int, persists bool, unreadable []string) {
 	body := blockBodies(job)
 	read := map[int]bool{}
@@ -98,8 +72,6 @@ func jobCheckouts(job []string) (found int, persists bool, unreadable []string) 
 	return found, persists, append(unreadable, strayMentions(job, body, read)...)
 }
 
-// strayMentions names each line that mentions actions/checkout outside a block
-// scalar and is not a `uses:` line the guard read.
 func strayMentions(job []string, body []bool, read map[int]bool) []string {
 	var stray []string
 	for i, line := range job {
@@ -110,22 +82,19 @@ func strayMentions(job []string, body []bool, read map[int]bool) []string {
 	return stray
 }
 
-// stepRead is what readStep found in one step.
 type stepRead struct {
-	unreadable      string // why the step cannot be read, or ""
-	uses            int    // the line of the `uses:` key, within the step
+	unreadable      string
+	uses            int
 	checkout        bool
 	dropsCredential bool
 }
 
-// stepKey is one key at a step's own indent.
 type stepKey struct {
-	key, value string // value without its trailing comment
+	key, value string
 	at, indent int
-	nested     bool // lines indented under it, outside a block scalar
+	nested     bool
 }
 
-// readStep reads one step of a sequence; body marks its block scalar lines.
 func readStep(step []string, body []bool) stepRead {
 	keys := stepKeys(step, body)
 	action := soleAction(keys)
@@ -145,8 +114,6 @@ func readStep(step []string, body []bool) stepRead {
 	return stepRead{checkout: true, uses: action.at, dropsCredential: dropsCredential(step, body, keys)}
 }
 
-// soleAction returns the step's one `uses:` or `run:` key, or nil when it has
-// none or more than one.
 func soleAction(keys []stepKey) *stepKey {
 	var action *stepKey
 	for i := range keys {
@@ -161,8 +128,6 @@ func soleAction(keys []stepKey) *stepKey {
 	return action
 }
 
-// stepKeys returns the keys at the step's own indent: with its `- ` read as
-// spaces, the indent of its first line that holds anything.
 func stepKeys(step []string, body []bool) []stepKey {
 	lines := slices.Clone(step)
 	lines[0] = strings.Replace(lines[0], "-", " ", 1)
@@ -185,8 +150,6 @@ func stepKeys(step []string, body []bool) []stepKey {
 	return keys
 }
 
-// unquote reads a plain, single-quoted or double-quoted scalar. A double-quoted
-// one with an escape, or any other form, is not read.
 func unquote(value string) (string, bool) {
 	if value == "" || strings.ContainsAny(value[:1], "|>{[&*!%@`") {
 		return "", false
@@ -201,9 +164,6 @@ func unquote(value string) (string, bool) {
 	return value[1 : len(value)-1], true
 }
 
-// dropsCredential reports whether the step's own `with:` block sets
-// persist-credentials to the bare word false. The last setting wins, as it
-// would in a YAML map that kept duplicates.
 func dropsCredential(step []string, body []bool, keys []stepKey) bool {
 	drops := false
 	for _, with := range keys {
@@ -214,8 +174,6 @@ func dropsCredential(step []string, body []bool, keys []stepKey) bool {
 	return drops
 }
 
-// withDrops reads the inputs under one `with:` key at indent: the
-// persist-credentials setting among them, or was when they hold none.
 func withDrops(lines []string, body []bool, indent int, was bool) bool {
 	inputs := -1
 	for i, line := range lines {
@@ -231,8 +189,6 @@ func withDrops(lines []string, body []bool, indent int, was bool) bool {
 	return was
 }
 
-// persistSetting reads one input line: whether it sets persist-credentials to
-// false, or was when it sets another input.
 func persistSetting(line string, was bool) bool {
 	input, value, _ := strings.Cut(bareLine(line), ":")
 	if input != "persist-credentials" {
@@ -241,12 +197,8 @@ func persistSetting(line string, was bool) bool {
 	return strings.TrimSpace(value) == "false"
 }
 
-// blockScalar matches a key whose value is a block scalar (`|` or `>`, with
-// optional indicators); group 1 runs up to the key.
 var blockScalar = regexp.MustCompile(`^( *(?:- +)*)[^ #-][^:]*:[ \t]+[|>][1-9+-]{0,2}$`)
 
-// blockBodies marks the lines of each block scalar's body: those after its key
-// that are blank or indented past the key's column.
 func blockBodies(lines []string) []bool {
 	body := make([]bool, len(lines))
 	for i := 0; i < len(lines); i++ {
@@ -262,16 +214,13 @@ func blockBodies(lines []string) []bool {
 	return body
 }
 
-// TestCheckoutGuardReadsStepLayouts pins what counts as a checkout and as
-// dropping the credential to literals, so a spelling the guard cannot read is
-// refused rather than skipped.
 func TestCheckoutGuardReadsStepLayouts(t *testing.T) {
 	const pin = "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7"
 	const sha = "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"
 	const drop = "\n        with:\n          persist-credentials: false"
 	for _, tc := range []struct {
 		name     string
-		steps    string // the lines after `    steps:`
+		steps    string
 		found    int
 		persists bool
 		refused  bool

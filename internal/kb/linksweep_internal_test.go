@@ -7,8 +7,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testkit/linksweep"
 )
 
-// TestKBWritersRefuseALinkedStoreDirectory sweeps the knowledge base's lock and
-// its joins log.
 func TestKBWritersRefuseALinkedStoreDirectory(t *testing.T) {
 	linksweep.Run(t, "internal/kb.acquireLock", linksweep.Writer{
 		Write: func(_ context.Context, root string) string {

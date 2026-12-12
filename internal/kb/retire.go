@@ -11,7 +11,6 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// unitSep is the \u001f separator for staged op keys.
 const unitSep = "\u001f"
 
 // StripStamps removes staged kb_credit stamps from the persisted findings
@@ -38,22 +37,15 @@ func StripStamps(findingsFile string, staged []map[string]any, warn func(string)
 		return
 	}
 	if err := atomic.WriteFile(findingsFile, []byte(jq.PrettyOrdered(entries))); err != nil {
-		// Staged stamps kept — credit for these flips is spent; the next
-		// re-flip finds either the join row or the stamp and skips.
 		recoverySkipped(findingsFile, warn)
 	}
 }
 
-// recoverySkipped warns that staged stamps are kept, naming
-// kb_strip_stamps failure path byte-for-byte, in the slash form every
-// operator line and golden carries on all platforms.
 func recoverySkipped(findingsFile string, warn func(string)) {
 	warn(fmt.Sprintf("kb recovery skipped: could not rewrite %s "+
 		"(staged stamps kept — credit for these flips is spent)", filepath.ToSlash(findingsFile)))
 }
 
-// loadFindingsEntries reads the findings file as an entry list. An oversized
-// store reads unreadable, exactly like a corrupt one.
 func loadFindingsEntries(findingsFile string) ([]any, bool) {
 	raw, err := jq.CappedFile(findingsFile, jq.MaxFindingsBytes)
 	if err != nil {
@@ -70,8 +62,6 @@ func loadFindingsEntries(findingsFile string) ([]any, bool) {
 	return entries, true
 }
 
-// stripMatchedStamps strips retired stamps from the staged entries,
-// reporting whether anything changed.
 func stripMatchedStamps(entries []any, sigSet, drop map[string]bool) bool {
 	changed := false
 	for _, e := range entries {
@@ -86,7 +76,6 @@ func stripMatchedStamps(entries []any, sigSet, drop map[string]bool) bool {
 	return changed
 }
 
-// stagedKeys indexes the staged credit ops by sig and rule+outcome.
 func stagedKeys(staged []map[string]any) (sigSet, drop map[string]bool) {
 	sigSet = map[string]bool{}
 	drop = map[string]bool{}
@@ -97,15 +86,11 @@ func stagedKeys(staged []map[string]any) (sigSet, drop map[string]bool) {
 	return sigSet, drop
 }
 
-// entrySig reads one entry's string sig.
 func entrySig(m *jq.Obj) string {
 	sigVal, _ := m.Get("sig")
 	return jq.StrOf(sigVal)
 }
 
-// hasMalformedCredit reports whether any matched entry carries a non-array
-// kb_credit: a non-array value fails the filter,
-// kb_credit, so the whole recovery rewrite is skipped.
 func hasMalformedCredit(entries []any, sigSet map[string]bool, findingsFile string, warn func(string)) bool {
 	for _, e := range entries {
 		if malformedEntryCredit(e, sigSet) {
@@ -116,8 +101,6 @@ func hasMalformedCredit(entries []any, sigSet map[string]bool, findingsFile stri
 	return false
 }
 
-// malformedEntryCredit reports whether one entry carries a non-array
-// kb_credit in its history.
 func malformedEntryCredit(e any, sigSet map[string]bool) bool {
 	m, ok := e.(*jq.Obj)
 	if !ok || !sigSet[entrySig(m)] {
@@ -131,8 +114,6 @@ func malformedEntryCredit(e any, sigSet map[string]bool) bool {
 	return slices.ContainsFunc(hist, malformedHistoryCredit)
 }
 
-// malformedHistoryCredit reports whether one history event carries a
-// non-array kb_credit.
 func malformedHistoryCredit(h any) bool {
 	hm, ok := h.(*jq.Obj)
 	if !ok {
@@ -146,8 +127,6 @@ func malformedHistoryCredit(h any) bool {
 	return !ok
 }
 
-// stripEntryStamps removes retired stamps from one entry's history, reporting
-// whether anything changed.
 func stripEntryStamps(m *jq.Obj, drop map[string]bool) bool {
 	changed := false
 	histRaw, _ := m.Get(fieldHistory)
@@ -168,7 +147,6 @@ func stripEntryStamps(m *jq.Obj, drop map[string]bool) bool {
 	return changed
 }
 
-// stripHistoryStamps removes retired stamps from one history event.
 func stripHistoryStamps(hm *jq.Obj, drop map[string]bool) bool {
 	rawCredits, has := hm.Get(fieldCredit)
 	if !has || rawCredits == nil {
@@ -190,7 +168,6 @@ func stripHistoryStamps(hm *jq.Obj, drop map[string]bool) bool {
 	return false
 }
 
-// filterCredits drops the retired credit stamps.
 func filterCredits(credits []any, drop map[string]bool) []any {
 	kept := credits[:0:0]
 	for _, cr := range credits {
@@ -202,8 +179,6 @@ func filterCredits(credits []any, drop map[string]bool) []any {
 	return kept
 }
 
-// credKey renders the (rule, outcome) idempotency key for one kb_credit
-// element, or "" for non-objects (which the select keeps).
 func credKey(cr any) string {
 	switch cm := cr.(type) {
 	case *jq.Obj:
@@ -221,8 +196,6 @@ func credKey(cr any) string {
 	}
 }
 
-// maybeRetire tombstones an active rule whose
-// false-hit rate exceeds the explicit threshold. It warns, never fails.
 func (c *Ctx) maybeRetire(rid, now string) {
 	raw, err := jq.CappedFile(c.path(File), jq.MaxKBBytes)
 	if err != nil {
@@ -245,7 +218,6 @@ func (c *Ctx) maybeRetire(rid, now string) {
 	c.retireRow(rows, row, rid, now)
 }
 
-// shouldRetire reports whether the row's false-hit rate trips the policy.
 func (c *Ctx) shouldRetire(row *jq.Obj) bool {
 	newFP, okFP := numField(row, "false_hits")
 	newJudged, okJ := numField(row, "judged")
@@ -261,7 +233,6 @@ func (c *Ctx) shouldRetire(row *jq.Obj) bool {
 	return true
 }
 
-// retireReason renders the auto-retire reason for the row.
 func (c *Ctx) retireReason(row *jq.Obj) string {
 	newFP, _ := numField(row, "false_hits")
 	newJudged, _ := numField(row, "judged")
@@ -270,9 +241,6 @@ func (c *Ctx) retireReason(row *jq.Obj) string {
 		newFP, newJudged, rate, c.Policy.MaxFPRate, c.Policy.MinJudged)
 }
 
-// retireRow marks the row retired and persists the store. The history event
-// keeps wire field order (at, event, actor, note) via *jq.Obj — plain maps
-// would serialize sorted.
 func (c *Ctx) retireRow(rows []*jq.Obj, row *jq.Obj, rid, now string) {
 	reason := c.retireReason(row)
 	row.Set("status", "retired")
@@ -288,9 +256,6 @@ func (c *Ctx) retireRow(rows []*jq.Obj, row *jq.Obj, rid, now string) {
 	c.Warn(fmt.Sprintf("kb rule '%s' auto-retired (%s)", rid, reason))
 }
 
-// numField reads an integer counter field, reporting false unless the raw
-// value matches ^[0-9]+$ after jq -r rendering and fits in an int. Like the
-// shell gate, zero is accepted only in its canonical "0" spelling.
 func numField(row *jq.Obj, key string) (int, bool) {
 	v, ok := row.Get(key)
 	if !ok {
@@ -307,8 +272,6 @@ func numField(row *jq.Obj, key string) (int, bool) {
 	return n, true
 }
 
-// rateVal parses the max-FP-rate threshold.
-// fallbackRate is the retire rate used when the threshold knob is unreadable.
 const fallbackRate = 0.5
 
 func rateVal(s string) float64 {
@@ -320,7 +283,6 @@ func rateVal(s string) float64 {
 	return f
 }
 
-// History field names.
 const (
 	fieldCredit  = "kb_credit"
 	fieldHistory = "history"

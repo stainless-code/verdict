@@ -9,11 +9,6 @@ import (
 	packcore "github.com/stainless-code/verdict/internal/core/pack"
 )
 
-// TestShippedPacksPassTheirOwnCases runs every curated builtin pack's eval
-// cases through the shipped loader: each must resolve, every case must PASS,
-// and none may SKIP — a skipped case proves nothing about the pack. The core
-// pack carries lenses only, so it has no cases to run and is covered by
-// TestCorePackHasNoCases below.
 func TestShippedPacksPassTheirOwnCases(t *testing.T) {
 	t.Parallel()
 	origins, ref := packcore.BuiltinOrigins(skillfs.FS)
@@ -31,8 +26,6 @@ func TestShippedPacksPassTheirOwnCases(t *testing.T) {
 	}
 }
 
-// requireAllCasesPass runs one curated pack's cases and proves every one
-// passed, none skipped, and there was at least one.
 func requireAllCasesPass(t *testing.T, origin packcore.Origin) {
 	t.Helper()
 	set, ref := packcore.Merge([]packcore.Origin{origin})
@@ -51,9 +44,6 @@ func requireAllCasesPass(t *testing.T, origin packcore.Origin) {
 	}
 }
 
-// TestCorePackHasNoCases pins the boundary: the core pack ships baseline
-// lenses and no rules, so `pack test verdict/builtin` refuses with
-// pack-test-cases instead of reporting an empty pass.
 func TestCorePackHasNoCases(t *testing.T) {
 	t.Parallel()
 	origins, ref := packcore.BuiltinOrigins(skillfs.FS)
@@ -74,9 +64,6 @@ func TestCorePackHasNoCases(t *testing.T) {
 	}
 }
 
-// TestShippedLanguagePacksCarryALensAndARule proves every curated pack earns
-// its place: a lens offered for its stack and at least one rule scoped to it,
-// which is what makes the pack resolvable for a real diff.
 func TestShippedLanguagePacksCarryALensAndARule(t *testing.T) {
 	t.Parallel()
 	origins, ref := packcore.BuiltinOrigins(skillfs.FS)
@@ -106,8 +93,6 @@ func TestShippedLanguagePacksCarryALensAndARule(t *testing.T) {
 	}
 }
 
-// requireStackPack proves one curated pack declares exactly the stack lens and
-// at least one rule that make it resolvable for a real diff.
 func requireStackPack(t *testing.T, origin packcore.Origin, name, lens string) {
 	t.Helper()
 	if origin.Pack.Name != name {
@@ -125,11 +110,6 @@ func requireStackPack(t *testing.T, origin packcore.Origin, name, lens string) {
 	}
 }
 
-// TestShippedPacksCarryPositiveAndNegativeTrapCases proves every curated pack
-// ships at least two eval cases: one positive case that cites a rule, and one
-// negative-trap case whose safe fixture must yield no finding. It also pins
-// the rule-body contract every rule shares: a concrete "When to flag" section
-// and an explicit "Do NOT flag" boundary.
 func TestShippedPacksCarryPositiveAndNegativeTrapCases(t *testing.T) {
 	t.Parallel()
 	origins, ref := packcore.BuiltinOrigins(skillfs.FS)
@@ -145,13 +125,10 @@ func TestShippedPacksCarryPositiveAndNegativeTrapCases(t *testing.T) {
 	}
 }
 
-// caseExpect is the subset of expect.json the coverage assertion reads.
 type caseExpect struct {
 	Rules []string `json:"rules"`
 }
 
-// requireCaseMix proves one pack carries a positive case and a negative-trap
-// case, each with the fixtures the pack test runner grades.
 func requireCaseMix(t *testing.T, origin packcore.Origin) {
 	t.Helper()
 	set, ref := packcore.Merge([]packcore.Origin{origin})
@@ -176,8 +153,6 @@ func requireCaseMix(t *testing.T, origin packcore.Origin) {
 	}
 }
 
-// packCases groups a pack's eval payload by case name, with case-relative
-// file names as keys.
 func packCases(origin packcore.Origin) map[string]map[string][]byte {
 	cases := map[string]map[string][]byte{}
 	for _, file := range origin.Pack.PayloadFiles() {
@@ -193,8 +168,6 @@ func packCases(origin packcore.Origin) map[string]map[string][]byte {
 	return cases
 }
 
-// caseRules decodes one case's expected rules and requires both fixtures the
-// runner grades.
 func caseRules(t *testing.T, pack, name string, files map[string][]byte) []string {
 	t.Helper()
 	expect, ok := files["expect.json"]
@@ -211,9 +184,6 @@ func caseRules(t *testing.T, pack, name string, files map[string][]byte) []strin
 	return want.Rules
 }
 
-// requireNoFindings proves a negative-trap case expects no finding and that
-// its diff still exercises the pack's globs, so it is a real safe-idiom
-// fixture rather than a path the pack never sees.
 func requireNoFindings(t *testing.T, p *packcore.Pack, set *packcore.Set, name string, files map[string][]byte) {
 	t.Helper()
 	diff, ok := files["diff.patch"]
@@ -232,8 +202,6 @@ func requireNoFindings(t *testing.T, p *packcore.Pack, set *packcore.Set, name s
 	}
 }
 
-// requireRuleSections proves every shipped rule body carries both halves of
-// the precision contract.
 func requireRuleSections(t *testing.T, origin packcore.Origin) {
 	t.Helper()
 	for i := range origin.Pack.Rules {

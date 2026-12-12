@@ -2,7 +2,6 @@ package config
 
 import "github.com/stainless-code/verdict/internal/core"
 
-// depthDeep is the profile depth requiring a recorded validation pass.
 const depthDeep = "deep"
 
 // PrivacyConflict is one reviewed path whose required content is withheld by
@@ -38,7 +37,6 @@ func PrivacyConflicts(rs *RunState) []PrivacyConflict {
 	return out
 }
 
-// fileConflict reports the one conflict a reviewed file states, if any.
 func fileConflict(rs *RunState, file *FileResolution, exclusions []string) (PrivacyConflict, bool) {
 	path, rule, withheld := withheldPath(file, exclusions)
 	if !withheld {
@@ -56,8 +54,6 @@ func fileConflict(rs *RunState, file *FileResolution, exclusions []string) (Priv
 	return conflict, true
 }
 
-// withheldPath reports the reviewed path withheld by an exclusion and the
-// rule that matched; a renamed file's old path is checked too.
 func withheldPath(file *FileResolution, exclusions []string) (string, string, bool) {
 	for _, path := range []string{file.Path, file.OldPath} {
 		if path == "" {
@@ -70,7 +66,6 @@ func withheldPath(file *FileResolution, exclusions []string) (string, string, bo
 	return "", "", false
 }
 
-// matchingRule names the first exclusion glob covering path.
 func matchingRule(exclusions []string, path string) string {
 	for _, glob := range exclusions {
 		if Match(glob, path) {
@@ -80,9 +75,6 @@ func matchingRule(exclusions []string, path string) string {
 	return ""
 }
 
-// clauseRequiresPath reports whether a block clause applicable to this file
-// requires review of path: a clause naming no paths covers every path, and a
-// matching clause path covers path itself (or the renamed old path).
 func clauseRequiresPath(file *FileResolution, path string) bool {
 	for i := range file.Requirements.Clauses {
 		if clauseCoversPath(&file.Requirements.Clauses[i].Clause, file.OldPath, path) {
@@ -92,8 +84,6 @@ func clauseRequiresPath(file *FileResolution, path string) bool {
 	return false
 }
 
-// clauseCoversPath reports whether one clause names path, or names no paths
-// (covering every path), or names the renamed old path.
 func clauseCoversPath(clause *core.BlockClause, oldPath, path string) bool {
 	if len(clause.Paths) == 0 {
 		return true

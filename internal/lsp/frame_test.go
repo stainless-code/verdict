@@ -9,10 +9,6 @@ import (
 	"testing"
 )
 
-// TestReadFrameAcceptsWellFormedStreams pins the framing reader's accepting
-// table: every body is read exactly, header names fold case, unknown headers
-// are ignored, bare-LF lines are tolerated, and a body may carry the header
-// separator inside a JSON string without splitting.
 func TestReadFrameAcceptsWellFormedStreams(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -40,7 +36,6 @@ func TestReadFrameAcceptsWellFormedStreams(t *testing.T) {
 	}
 }
 
-// readAllFrames reads bodies until a clean EOF, failing on any other error.
 func readAllFrames(t *testing.T, input string) []string {
 	t.Helper()
 	r := bufio.NewReader(strings.NewReader(input))
@@ -57,9 +52,6 @@ func readAllFrames(t *testing.T, input string) []string {
 	}
 }
 
-// TestReadFrameRefusesMalformedHeaders pins every refusal: each is a typed
-// frame error (the session stops; a desynchronized stream is never guessed
-// at), and an EOF inside a frame is unexpected, never a clean end.
 func TestReadFrameRefusesMalformedHeaders(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -89,8 +81,6 @@ func TestReadFrameRefusesMalformedHeaders(t *testing.T) {
 	}
 }
 
-// TestReadFrameAtCapIsAccepted proves the cap is inclusive: exactly 16 MiB
-// reads, one byte more refuses (the oversized row above).
 func TestReadFrameAtCapIsAccepted(t *testing.T) {
 	t.Parallel()
 	body := strings.Repeat("a", maxFrameBytes)
@@ -100,7 +90,6 @@ func TestReadFrameAtCapIsAccepted(t *testing.T) {
 	}
 }
 
-// TestEncodeFrameIsTheWireShape pins the writer's bytes literally.
 func TestEncodeFrameIsTheWireShape(t *testing.T) {
 	t.Parallel()
 	if got := string(encodeFrame([]byte(`{"a":"ü"}`))); got != "Content-Length: 10\r\n\r\n{\"a\":\"ü\"}" {
@@ -108,10 +97,6 @@ func TestEncodeFrameIsTheWireShape(t *testing.T) {
 	}
 }
 
-// TestReadFrameAllocatesWhatArrives pins that a body is buffered as it
-// arrives: a header declaring the 16 MiB cap followed by two bytes and EOF
-// allocates far less than the declaration before failing. It runs without
-// t.Parallel so no other test's allocations land in the measurement.
 func TestReadFrameAllocatesWhatArrives(t *testing.T) {
 	input := "Content-Length: 16777216\r\n\r\n{}"
 	var before, after runtime.MemStats

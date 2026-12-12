@@ -38,9 +38,7 @@ type TestCase struct {
 	Case   string `json:"case"`
 	Status string `json:"status"`
 	Reason string `json:"reason,omitempty"`
-	// File is the pack file a SKIP or FAIL is about, slash-separated from the
-	// pack's root.
-	File string `json:"file,omitempty"`
+	File   string `json:"file,omitempty"`
 }
 
 // TestSummary counts the offline pack eval results.
@@ -433,9 +431,6 @@ func validateFindings(findings []map[string]any, diff string) string {
 	return ""
 }
 
-// findingDocument fills the published finding fields a fixture may omit: the
-// pack author writes a finding body, and the document carries it as the claim
-// and its quote, with a middle severity and high confidence.
 func findingDocument(finding map[string]any) map[string]any {
 	item := map[string]any{}
 	for key, value := range finding {

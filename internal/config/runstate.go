@@ -22,13 +22,6 @@ import (
 // later verbs enforce, with check observations appended as execution
 // evidence arrives. Stage flags and consents stay in their own
 // invocation records; outcomes never rewrite captured inputs.
-//
-// InputsSHA256 binds every captured input (everything below except
-// Outcomes): an outcome append leaves it stable, while any edit of the
-// captured inputs moves it. Inventory pins the trusted-base support
-// bytes by path. RequiresEvidence marks bundles written by the typed
-// fetch: a run.json without it, or without InputsSHA256, was written by
-// an older verdict and refuses bundle-outdated on every read.
 type RunState struct {
 	Superseded       string                   `json:"superseded,omitempty"`
 	FinderSource     string                   `json:"finder_source,omitempty"`
@@ -62,10 +55,8 @@ type TriggerDecision struct {
 // StatusUsed marks a snapshot entry whose bytes were captured.
 const StatusUsed = "used"
 
-// runStateFileName is the one file inside the per-run state directory.
 const runStateFileName = "run.json"
 
-// runSchemaVersion pins the run-state file shape.
 const runSchemaVersion = "1"
 
 // WriteRunState persists the run bundle at dir/run.json, binding the
@@ -95,12 +86,7 @@ func WriteRunState(dir string, rs *RunState) *stateError {
 	return nil
 }
 
-// confineBundleDir proves the bundle directory stays under a repository
-// state area: the path must resolve inside a `.verdict/state` parent, so
-// a caller-supplied bundle path can never escape to an unrelated target.
 func confineBundleDir(dir string) *stateError {
-	// Before resolving: a linked `.verdict`, state, or bundle directory would
-	// otherwise resolve to a look-alike outside the repository.
 	if err := storepath.CheckDir(dir); err != nil {
 		return &stateError{msg: err.Error(), operator: true}
 	}
@@ -124,8 +110,6 @@ func confineBundleDir(dir string) *stateError {
 	return nil
 }
 
-// ifEmpty defaults an empty root to the working directory, matching
-// NewLayout.
 func ifEmpty(root string) string {
 	if root == "" {
 		return "."
@@ -194,7 +178,6 @@ func AppendOutcome(dir string, obs *CheckObservation) (bool, error) {
 	return true, nil
 }
 
-// lockRunState keeps concurrent ledger appends from overwriting each other.
 func lockRunState(dir string) (func(), error) {
 	if serr := confineBundleDir(dir); serr != nil {
 		return nil, serr
@@ -263,9 +246,6 @@ func VerifyRunState(dir string) (*RunState, *core.RefusalError) {
 	return bindRunState(dir, rs)
 }
 
-// missingRunState reads an absent run bundle: a bare directory carries no
-// typed evidence (nil, nil), while a directory carrying the controls
-// snapshot alone means the bundle was deleted.
 func missingRunState(dir string) (*RunState, *core.RefusalError) {
 	if _, err := os.Stat(filepath.Join(dir, controls.FileName)); err == nil {
 		return nil, stale(dir, "run bundle was deleted from its typed snapshot")
@@ -273,9 +253,6 @@ func missingRunState(dir string) (*RunState, *core.RefusalError) {
 	return nil, nil
 }
 
-// bindRunState re-hashes the controls snapshot and every captured hash
-// the bundle pins: the base snapshot first, then the configuration and
-// support bytes it captured.
 func bindRunState(dir string, rs *RunState) (*RunState, *core.RefusalError) {
 	snap, ref := controls.Gate(dir, rs.BaseSHA)
 	if ref != nil {
@@ -290,9 +267,6 @@ func bindRunState(dir string, rs *RunState) (*RunState, *core.RefusalError) {
 	return rs, nil
 }
 
-// outdatedState refuses a run.json an older verdict wrote: it carries no
-// integrity binding, so no verb can prove its captured policy. Re-fetching
-// rebuilds it in the current shape.
 func outdatedState(path string) *stateError {
 	return &stateError{
 		code: CodeBundleOutdated, operator: true,
@@ -301,17 +275,11 @@ func outdatedState(path string) *stateError {
 	}
 }
 
-// stale refuses with the snapshot-drift code: the typed evidence changed
-// under the bundle, so no verb may proceed on it — re-fetch rebuilds it.
 func stale(dir, why string) *core.RefusalError {
 	return &core.RefusalError{Code: controls.CodeStale, Message: core.Msgf("typed evidence %s"+
 		" (%s changed under the bundle — re-fetch the bundle)", why, RunBundlePath(dir))}
 }
 
-// verifyConfigBytes compares the captured configuration hash to the
-// snapshot entry controls.Gate already re-hashed: persisting a hash never
-// proves anything, recomputing it does. No captured policy means nothing
-// to check; a missing snapshot entry under a captured policy is drift.
 func verifyConfigBytes(rs *RunState, snap *controls.Snapshot) *core.RefusalError {
 	if rs.ConfigSHA256 == "" {
 		return nil
@@ -323,10 +291,6 @@ func verifyConfigBytes(rs *RunState, snap *controls.Snapshot) *core.RefusalError
 	return nil
 }
 
-// verifyInventory compares every support hash pinned at capture to the
-// snapshot entry controls.Gate already re-hashed: a capture that pins a
-// file the snapshot no longer carries refuses instead of silently
-// degrading to no policy.
 func verifyInventory(dir string, rs *RunState, snap *controls.Snapshot) *core.RefusalError {
 	for _, path := range sortedKeys(rs.Inventory) {
 		entry := snap.Entry(VerdictDir + "/" + path)
@@ -340,18 +304,11 @@ func verifyInventory(dir string, rs *RunState, snap *controls.Snapshot) *core.Re
 	return nil
 }
 
-// inputsDigest hashes the canonical captured inputs: every stored field
-// except the mutable outcome ledger and the digest itself, so valid
-// outcome appends never invalidate the captured input hash.
 func inputsDigest(rs *RunState) string {
 	cp := *rs
 	cp.Outcomes = nil
 	cp.Trigger = nil
 	cp.InputsSHA256 = ""
-	// The digest binds logical inputs, not volatile serialization:
-	// capture timestamps and temp paths vary run to run for the same
-	// policy, so they ride along as provenance but stay out of the
-	// seal (values, origins, base, and labeled hashes carry it).
 	cp.CapturedAt = ""
 	cp.Evidence.CapturedAt = ""
 	raw, err := json.Marshal(cp)
@@ -361,7 +318,6 @@ func inputsDigest(rs *RunState) string {
 	return hashBytes(raw)
 }
 
-// sortedKeys returns the map keys in stable order.
 func sortedKeys[V any](m map[string]V) []string {
 	names := make([]string, 0, len(m))
 	for path := range m {
@@ -386,7 +342,6 @@ func InventoryHashes(snap *controls.Snapshot) map[string]string {
 	return out
 }
 
-// hashBytes renders the lowercase hex SHA-256 of raw.
 func hashBytes(raw []byte) string {
 	sum := sha256.Sum256(raw)
 	return hex.EncodeToString(sum[:])

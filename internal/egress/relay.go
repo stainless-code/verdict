@@ -33,16 +33,10 @@ const RelayBinary = "/run/verdict-egress/verdict"
 // extra file of the launch.
 const ControlFD = 3
 
-// firstPort is where the relay serves the agent's proxy variables: below the
-// kernel's ephemeral range, so an agent's own server on a port it did not
-// choose cannot take it.
 const firstPort = 18080
 
-// relayLinger is how long a silent client keeps a connection whose host side
-// has finished.
 const relayLinger = 30 * time.Second
 
-// noForwards stands for an empty forward list in the relay's argv.
 const noForwards = "-"
 
 const (
@@ -51,7 +45,6 @@ const (
 	exitSignaled    = 128
 )
 
-// The relay's own arguments, as RelayArgv writes them; the command follows.
 const (
 	argControl = iota
 	argPort
@@ -84,7 +77,6 @@ func RelayArgv(listed []int) []string {
 	return []string{RelayBinary, RelayFlag, strconv.Itoa(ControlFD), strconv.Itoa(Port(listed)), joined, "--"}
 }
 
-// proxyVariables are every spelling of a proxy setting a client reads.
 var proxyVariables = []string{
 	"HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "FTP_PROXY", "NO_PROXY", "NODE_USE_ENV_PROXY",
 	"npm_config_proxy", "npm_config_https_proxy", "npm_config_noproxy",
@@ -108,7 +100,6 @@ func Env(env []string, token string, listed []int) []string {
 		"HTTP_PROXY="+proxy, "HTTPS_PROXY="+proxy, "ALL_PROXY="+proxy,
 		"http_proxy="+proxy, "https_proxy="+proxy, "all_proxy="+proxy,
 		"NO_PROXY="+bypass, "no_proxy="+bypass,
-		// Node's own fetch reads none of them without it.
 		"NODE_USE_ENV_PROXY=1",
 	)
 }
@@ -153,8 +144,6 @@ func exitStatus(err error, stderr io.Writer) int {
 	return exited.ExitCode()
 }
 
-// inherited takes the descriptor fd names from the sandbox. It is closed once
-// copied, and the copy closes on exec, so the agent starts with neither.
 func inherited(fd string) (*net.UnixConn, error) {
 	n, err := strconv.Atoi(fd)
 	if err != nil || n < ControlFD {
@@ -165,8 +154,6 @@ func inherited(fd string) (*net.UnixConn, error) {
 	return unixConn(file)
 }
 
-// serve listens on the proxy port, where the agent speaks to the proxy itself,
-// and on each listed port, where it believes it speaks to the host's service.
 func serve(control *net.UnixConn, proxyPort, forwards string) error {
 	raw := func(context.Context) (net.Conn, error) { return handOver(control) }
 	if err := listen(proxyPort, raw); err != nil {
@@ -187,7 +174,6 @@ func serve(control *net.UnixConn, proxyPort, forwards string) error {
 	return nil
 }
 
-// forwarded connects to the proxy and asks it for the host's target.
 func forwarded(proxy opener, target, auth string) opener {
 	return func(ctx context.Context) (net.Conn, error) {
 		conn, err := proxy(ctx)
@@ -202,14 +188,12 @@ func forwarded(proxy opener, target, auth string) opener {
 	}
 }
 
-// listen carries every connection to port on either loopback address to what
-// open returns. The listeners live as long as the relay does.
 func listen(port string, open opener) error {
 	for _, host := range []string{loopback4, loopback6} {
 		ln, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", net.JoinHostPort(host, port))
 		if err != nil {
 			if host == loopback6 {
-				continue // a host with IPv6 turned off
+				continue
 			}
 			return err //nolint:wrapcheck // the caller prints it
 		}
@@ -228,9 +212,6 @@ func accept(ln net.Listener, open opener) {
 	}
 }
 
-// carry ends once both sides have. After the host's side has, a client that
-// sends nothing for linger is let go: the host may have closed the whole
-// connection, which only a write would show.
 func carry(client net.Conn, open opener, linger time.Duration) {
 	defer func() { _ = client.Close() }()
 	remote, err := open(context.Background())
@@ -256,7 +237,6 @@ func carry(client net.Conn, open opener, linger time.Duration) {
 	}})
 }
 
-// ending reports the read that finds there is nothing more.
 type ending struct {
 	from  io.Reader
 	ended func()

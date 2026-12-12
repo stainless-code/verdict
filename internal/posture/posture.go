@@ -16,12 +16,7 @@ const FlagReadOnly = "--read-only"
 // Rule is one surface's resolved write posture. The zero value is the default
 // posture: local writes allowed, host posting not opted into.
 type Rule struct {
-	// ReadOnly is --read-only: no local write and no host post.
-	ReadOnly bool
-	// HostPostOptIn is the surface's separate consent to post to a code host:
-	// `serve --allow-post`. A surface with no separate flag (mcp, where the
-	// tool is simply exposed) sets it true; one with no post path leaves it
-	// false.
+	ReadOnly      bool
 	HostPostOptIn bool
 }
 

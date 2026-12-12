@@ -1,11 +1,5 @@
 package archtest
 
-// Guard for the nightly bench lane: it must stay schedule-only, stay advisory
-// in the gate (a schedule-only lane skips on every pull request), run every
-// benchmark the tree declares, and store the output, so a regression in a hot
-// path is visible as a number instead of waiting for someone to run one by
-// hand.
-
 import (
 	"io/fs"
 	"os"
@@ -16,25 +10,14 @@ import (
 	"testing"
 )
 
-// benchCondition is the only event gate the nightly lane may carry.
 const benchCondition = "    if: needs.changes.outputs.full == 'true' && github.event_name == 'schedule'"
 
-// benchUpload is the artifact action the lane uploads through: the pinned
-// release the eval lanes already use, so a bump cannot leave one lane behind
-// on a SHA the rest of the workflow has left.
 const benchUpload = "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9"
 
-// testdataPath is the directory `go test ./...` refuses to load, and the
-// separator that marks a file inside one.
 const testdataDir, testdataSep = "testdata", "/testdata/"
 
-// benchDecl matches a benchmark's declaration line.
 var benchDecl = regexp.MustCompile(`^func (Benchmark\w+)\(b \*testing\.B\) \{`)
 
-// TestCIBenchLane pins the lane's two costs, exactly as the fuzz guard does: it
-// never runs on a pull request, and it can never fail a pull request's gate
-// from a distance. The artifact check is what separates this lane from fuzz: a
-// nightly benchmark nobody can download is a number nobody can compare.
 func TestCIBenchLane(t *testing.T) {
 	t.Parallel()
 	workflow := readCIWorkflow(t)
@@ -66,9 +49,6 @@ func TestCIBenchLane(t *testing.T) {
 	}
 }
 
-// TestBenchTargetScansTheWholeTree pins `make bench` to a tree-wide scan: a
-// package list would leave a new benchmark unrun, and the silence would read as
-// a fast suite rather than as a missing measurement.
 func TestBenchTargetScansTheWholeTree(t *testing.T) {
 	t.Parallel()
 	makefile := readRepoFile(t, moduleRoot(t), "Makefile")
@@ -83,7 +63,6 @@ func TestBenchTargetScansTheWholeTree(t *testing.T) {
 	}
 }
 
-// makeTargetRecipe returns one Makefile target's tab-indented recipe lines.
 func makeTargetRecipe(t *testing.T, makefile, target string) []string {
 	t.Helper()
 	lines := strings.Split(makefile, "\n")
@@ -104,10 +83,6 @@ func makeTargetRecipe(t *testing.T, makefile, target string) []string {
 	return recipe
 }
 
-// TestNoBenchmarkUnderTestdata fails on a benchmark declared under a
-// `testdata/` directory. `go test` does not load those trees, so the benchmark
-// compiles nowhere and runs never — the numbers go missing rather than wrong,
-// which is the harder failure to notice.
 func TestNoBenchmarkUnderTestdata(t *testing.T) {
 	t.Parallel()
 	declared, stranded := scanBenchDecls(t, moduleRoot(t))
@@ -120,8 +95,6 @@ func TestNoBenchmarkUnderTestdata(t *testing.T) {
 	}
 }
 
-// scanBenchDecls counts the benchmarks the tree declares and lists the files
-// that declare one inside testdata/.
 func scanBenchDecls(t *testing.T, root string) (int, []string) {
 	t.Helper()
 	var tally benchTally
@@ -134,14 +107,11 @@ func scanBenchDecls(t *testing.T, root string) (int, []string) {
 	return tally.declared, tally.stranded
 }
 
-// benchTally counts the benchmarks the walk found and names the files holding
-// one where `make bench` cannot reach it.
 type benchTally struct {
 	stranded []string
 	declared int
 }
 
-// walk feeds one visited path into the tally, or ends the walk early.
 func (t *benchTally) walk(root, path string, d fs.DirEntry, walkErr error) error {
 	if walkErr != nil {
 		return walkErr
@@ -163,7 +133,6 @@ func (t *benchTally) walk(root, path string, d fs.DirEntry, walkErr error) error
 	return nil
 }
 
-// record adds one file's benchmarks.
 func (t *benchTally) record(root, path string, raw []byte) {
 	found := benchDeclsIn(raw)
 	t.declared += len(found)
@@ -177,12 +146,10 @@ func (t *benchTally) record(root, path string, raw []byte) {
 	t.stranded = append(t.stranded, filepath.ToSlash(rel))
 }
 
-// skippingBenchWalk keeps the walk out of trees that hold no Go source.
 func skippingBenchWalk(root, path, name string) bool {
 	return path != root && (strings.HasPrefix(name, ".") || name == "node_modules")
 }
 
-// benchDeclsIn lists the benchmarks one file declares.
 func benchDeclsIn(raw []byte) []string {
 	var names []string
 	for line := range strings.SplitSeq(string(raw), "\n") {

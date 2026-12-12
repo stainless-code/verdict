@@ -17,55 +17,29 @@ import (
 )
 
 const (
-	// maxTopoNodes caps the file nodes one block renders, in bundle order.
 	maxTopoNodes = 60
-	// maxTopoEdges caps the relation edges one block renders, in derivation
-	// order, so the two counts bound the block's size.
 	maxTopoEdges = 60
 	// maxTopoBytes is the hard ceiling one rendered block may occupy: well
 	// under GitHub's 65,536-byte body limit, so a body split can never land
 	// inside the <details> region or its mermaid fence.
-	maxTopoBytes = 12000
-	// maxTopoLabel caps one rendered label. The cap is not the block's size
-	// bound — 60 nodes and 60 edges at this length already overrun
-	// maxTopoBytes — it stops one outsized monorepo path from spending the
-	// room the whole graph needs.
-	maxTopoLabel = 180
-	// labelEllipsis marks a label the single-label ceiling shortened.
-	labelEllipsis = "..."
-	// countDigits is the widest decimal a rendered count can need: every
-	// non-negative int writes in at most 19 digits.
-	countDigits = 19
-	// topologySummary is the one summary line both surfaces render, so the
-	// label cannot fork between report --output and the posted review body.
-	topologySummary = "Change topology (computed from the diff)"
-	// mermaidIndent indents the flowchart body one level, as mermaid renders it.
-	mermaidIndent = "    "
-	// notePrefix marks the omission note as a mermaid comment, legal inside
-	// the fence and invisible in the rendered diagram.
-	notePrefix = "%% "
-	// noteSuffix names the order the caps kept, so a truncated block reads as
-	// a head of the bundle instead of a complete graph.
-	noteSuffix = " omitted (bundle order)"
-	// filesOmittedSuffix and edgesOmittedSuffix word the two omission counts,
-	// kept separate so the byte budget can reserve the widest note.
+	maxTopoBytes       = 12000
+	maxTopoLabel       = 180
+	labelEllipsis      = "..."
+	countDigits        = 19
+	topologySummary    = "Change topology (computed from the diff)"
+	mermaidIndent      = "    "
+	notePrefix         = "%% "
+	noteSuffix         = " omitted (bundle order)"
 	filesOmittedSuffix = " more files"
 	edgesOmittedSuffix = " more edges"
 	noteJoin           = " and "
-	// blockTail closes the mermaid fence and the <details> region. No node or
-	// edge may ever spend it, so the byte budget reserves it up front.
-	blockTail = newline + "```" + newline + newline + "</details>"
-	// newline joins every rendered line, in this file and the behavioral block.
-	newline = "\n"
+	blockTail          = newline + "```" + newline + newline + "</details>"
+	newline            = "\n"
 )
 
-// maxNoteBytes is the room the block reserves for its widest omission note,
-// taken before the counts that fill it are known: two counts at countDigits
-// digits each, the wording, the indented comment prefix, and the suffix.
 const maxNoteBytes = len(newline+mermaidIndent+notePrefix) + 2*countDigits +
 	len(filesOmittedSuffix) + len(noteJoin) + len(edgesOmittedSuffix) + len(noteSuffix)
 
-// Bundle file and sidecar suffixes, joined onto the bundle directory.
 const (
 	prJSONFile   = "/PR.json"
 	fullDiffFile = "/full.diff"
@@ -73,7 +47,6 @@ const (
 	rolesTxtFile = "/roles.txt"
 )
 
-// Label and markup constants shared with the table renderer.
 const (
 	quoteMark      = "\""
 	slashSep       = "/"
@@ -106,10 +79,6 @@ type Bundle struct {
 	Files     []File
 	Added     [][2]string
 	DiffBytes int
-	// FileCount is the size gate's file count: PR.json's `files` length when
-	// the document carries a usable one, else the diff header count. It is not
-	// len(Files), because a truncated or numeric `files` value counts without
-	// producing rows.
 	FileCount int
 }
 
@@ -125,7 +94,6 @@ func LoadBundle(dir string) Bundle {
 	return b
 }
 
-// readDiff returns the bundle's full diff, or "" when the fetch left none.
 func readDiff(dir string) string {
 	raw, err := noblock.ReadFile(dir + fullDiffFile)
 	if err != nil {
@@ -134,8 +102,6 @@ func readDiff(dir string) string {
 	return string(raw)
 }
 
-// bundleFileCount is the gate's file count: PR.json's `files` length when the
-// document carries one, else the diff header count.
 func bundleFileCount(dir string, files []hunks.File) int {
 	if regularFile(dir + prJSONFile) {
 		if n, ok := prFilesLength(dir + prJSONFile); ok {
@@ -145,8 +111,6 @@ func bundleFileCount(dir string, files []hunks.File) int {
 	return len(files)
 }
 
-// fileRows assigns the F1..Fn ids and resolves each row's role from roles.txt,
-// falling back to the path's shape.
 func fileRows(dir string, files []hunks.File) []File {
 	paths := bundlePaths(dir, files)
 	backfillPrevious(paths, files)
@@ -171,7 +135,6 @@ func fileRows(dir string, files []hunks.File) []File {
 	return rows
 }
 
-// bundlePaths prefers PR.json's file rows and falls back to the diff headers.
 func bundlePaths(dir string, files []hunks.File) []pathRow {
 	if regularFile(dir + prJSONFile) {
 		if rows, ok := prPathRows(dir + prJSONFile); ok {
@@ -181,10 +144,6 @@ func bundlePaths(dir string, files []hunks.File) []pathRow {
 	return pathsFromFiles(files)
 }
 
-// backfillPrevious fills a row's rename source from the diff when PR.json
-// omitted it: `gh pr view --json files` carries no `previous_filename`, while
-// the bundled diff still renders `rename from`, and preferring the PR rows must
-// not discard what the diff already measured.
 func backfillPrevious(rows []pathRow, files []hunks.File) {
 	renames := diffRenames(files)
 	for i := range rows {
@@ -194,8 +153,6 @@ func backfillPrevious(rows []pathRow, files []hunks.File) {
 	}
 }
 
-// diffRenames maps each renamed destination the diff names to the path it came
-// from, skipping a section whose two sides are the same path.
 func diffRenames(files []hunks.File) map[string]string {
 	renames := make(map[string]string, len(files))
 	for i := range files {
@@ -207,8 +164,6 @@ func diffRenames(files []hunks.File) map[string]string {
 	return renames
 }
 
-// bundleHunkCounts prefers the fetch-time hunks.tsv snapshot and falls back
-// to the diff's own "@@ " headers.
 func bundleHunkCounts(dir string, files []hunks.File) map[string]int {
 	if counts, ok := readHunkCounts(dir + hunksTSVFile); ok {
 		return counts
@@ -220,7 +175,6 @@ func bundleHunkCounts(dir string, files []hunks.File) map[string]int {
 	return counts
 }
 
-// addedLines flattens the diff's added lines into (path, line) pairs.
 func addedLines(files []hunks.File) [][2]string {
 	var rows [][2]string
 	for i := range files {
@@ -303,8 +257,6 @@ func Block(b Bundle, prSlug string) string {
 	return strings.Join(append(lines, "```", "", "</details>"), newline)
 }
 
-// blockHead renders the fixed opening of every block: the <details> region,
-// the mermaid fence, and the PR node.
 func blockHead(rows []File, prSlug string) []string {
 	return []string{
 		"<details>", "<summary>" + topologySummary + "</summary>", "",
@@ -312,8 +264,6 @@ func blockHead(rows []File, prSlug string) []string {
 	}
 }
 
-// fitNodes keeps the head of the file list the node cap and the byte budget
-// allow, reporting the bytes spent and how many files are left out.
 func fitNodes(files []File, budget, used int) ([]File, int, int) {
 	kept := 0
 	for kept < len(files) && kept < maxTopoNodes {
@@ -327,8 +277,6 @@ func fitNodes(files []File, budget, used int) ([]File, int, int) {
 	return files[:kept], used, len(files) - kept
 }
 
-// fitEdges keeps the head of the edge list the edge cap and the byte budget
-// allow, reporting the bytes spent and how many edges are left out.
 func fitEdges(edges []Edge, budget, used int) ([]Edge, int, int) {
 	kept := 0
 	for kept < len(edges) && kept < maxTopoEdges {
@@ -342,19 +290,15 @@ func fitEdges(edges []Edge, budget, used int) ([]Edge, int, int) {
 	return edges[:kept], used, len(edges) - kept
 }
 
-// nodeLine renders one file node.
 func nodeLine(node *File) string {
 	return mermaidIndent + "PR --> " + node.ID + "[\"" + node.ID + " " +
 		topoLabel(Sanitize(baseName(node.Path))) + "\"]"
 }
 
-// edgeLine renders one relation edge.
 func edgeLine(edge Edge) string {
 	return mermaidIndent + edge.From + " -->|\"" + topoLabel(Sanitize(edge.Label)) + "\"| " + edge.To
 }
 
-// topoLabel shortens one label past the single-label ceiling, cutting on a
-// rune boundary so a shortened path still renders as valid UTF-8.
 func topoLabel(label string) string {
 	if len(label) <= maxTopoLabel {
 		return label
@@ -366,15 +310,11 @@ func topoLabel(label string) string {
 	return label[:cut] + labelEllipsis
 }
 
-// topologyHead renders the PR node. Its deltas sum the whole bundle, not the
-// rendered head of it: the node describes the PR, the caps only trim the fence.
 func topologyHead(rows []File, prSlug string) string {
 	return mermaidIndent + "PR[\"" + Sanitize(prName(prSlug)) + " +" + strconv.Itoa(sumAdds(rows)) + "/-" +
 		strconv.Itoa(sumDels(rows)) + "\"]"
 }
 
-// omittedNote names what the caps left out, so a truncated block never reads
-// as a complete graph.
 func omittedNote(files, edges int) string {
 	var parts []string
 	if files > 0 {
@@ -394,7 +334,6 @@ func omittedNote(files, edges int) string {
 func Sanitize(s string) string {
 	s = strings.ReplaceAll(untrusted.Line(s), quoteMark, "'")
 	s = strings.ReplaceAll(s, "|", ":")
-	// A flowchart label renders HTML.
 	s = strings.ReplaceAll(s, "<", "‹")
 	return strings.ReplaceAll(s, "`", "'")
 }
@@ -541,9 +480,6 @@ func prPathRow(f any) (pathRow, bool) {
 	return row, true
 }
 
-// previousName reads a file entry's pre-rename path, which the host omits for
-// an ordinary change. A missing, non-string, empty, or unchanged value reads
-// as no previous path, so the row never claims a rename that did not happen.
 func previousName(value any, path string) string {
 	prev, ok := value.(string)
 	if !ok || prev == "" || prev == path {
@@ -684,9 +620,6 @@ func edgeTargets(rows []File) (map[string]int, map[string]int) {
 	return freq, index
 }
 
-// mentionIndex matches the file paths named on each added diff line. It walks
-// the rows once to pick one pattern per row, then walks each line once per
-// distinct pattern length with a rolling hash.
 type mentionIndex struct {
 	names   []string
 	slots   []mentionEntry
@@ -710,10 +643,9 @@ type mentionMembership struct {
 
 const (
 	mentionHashBase uint64 = 0x100000001b3
-	// mentionIndexMin is the pattern count below which scanning the patterns
-	// with [strings.Contains] beats a rolling-hash window scan.
+
 	mentionIndexMin = 12
-	// mentionCandidateCap seeds the reused per-line candidate slice.
+
 	mentionCandidateCap = 8
 )
 
@@ -726,10 +658,6 @@ func newMentionIndex(rows []File, freq map[string]int) *mentionIndex {
 	return m
 }
 
-// collect picks the pattern each row is matched by. A unique basename
-// subsumes its full path: a line naming the path also names the basename, so
-// one shorter pattern answers both probes. Rows with an empty path — or an
-// empty basename that is unique — match every line.
 func (m *mentionIndex) collect(rows []File, freq map[string]int) {
 	members := make([]mentionMembership, 0, len(rows))
 	for i := range rows {
@@ -762,8 +690,6 @@ func (m *mentionIndex) buildRuns(members []mentionMembership) {
 	m.starts = append(m.starts, len(members))
 }
 
-// mentionPattern returns the pattern a row's path is matched by. always means
-// every added line mentions the row.
 func mentionPattern(path string, freq map[string]int) (pattern string, always bool) {
 	if path == "" {
 		return "", true
@@ -779,9 +705,6 @@ func mentionPattern(path string, freq map[string]int) (pattern string, always bo
 	}
 }
 
-// index hashes the patterns into an open-addressing table so appendWindow can
-// find them in constant time. Hash collisions are kept in the probe sequence
-// and verified against the pattern text.
 func (m *mentionIndex) index() {
 	size := 1
 	for size < len(m.names)*2 {
@@ -811,7 +734,6 @@ func (m *mentionIndex) index() {
 	}
 }
 
-// mentionPow returns base raised to exp, for rolling-hash window shifts.
 func mentionPow(exp int) uint64 {
 	result := uint64(1)
 	base := mentionHashBase
@@ -833,8 +755,6 @@ func mentionHash(s string) uint64 {
 	return h
 }
 
-// candidates returns the sorted, deduplicated row indexes mentioned by line.
-// dst is reused across calls to keep the per-line scan allocation-free.
 func (m *mentionIndex) candidates(line string, dst []int) []int {
 	dst = append(dst, m.always...)
 	if m.slots == nil {

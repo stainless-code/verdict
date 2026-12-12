@@ -5,9 +5,6 @@ import (
 	"testing"
 )
 
-// nestedFixture is the reviewer's two-bundle nested layout: the outer root
-// reviews sub/a.go line 1 and top.go, the inner root (a checkout inside the
-// outer one) reviews the same file as a.go line 2.
 func nestedFixture(t *testing.T) (outer, inner string) {
 	t.Helper()
 	outer = checkout(t)
@@ -20,10 +17,6 @@ func nestedFixture(t *testing.T) (outer, inner string) {
 	return outer, inner
 }
 
-// TestNestedRootsMergePerURI pins the per-URI merge: a file two nested roots
-// both reach gets one publish carrying both roots' findings (each with its own
-// data.root), a second refresh sends nothing (the set never flips), and the
-// file clears only when no root contributes any more.
 func TestNestedRootsMergePerURI(t *testing.T) {
 	t.Parallel()
 	outer, inner := nestedFixture(t)
@@ -56,8 +49,6 @@ func TestNestedRootsMergePerURI(t *testing.T) {
 	}
 }
 
-// TestNestedRootsOpenDocumentMerges pins the merge for an open document: one
-// versioned publish under the client's URI spelling carries both roots.
 func TestNestedRootsOpenDocumentMerges(t *testing.T) {
 	t.Parallel()
 	outer, inner := nestedFixture(t)
@@ -77,8 +68,6 @@ func TestNestedRootsOpenDocumentMerges(t *testing.T) {
 	}
 }
 
-// TestSiblingRootsStayDisjoint pins that roots which share no file publish
-// independently under their own URIs.
 func TestSiblingRootsStayDisjoint(t *testing.T) {
 	t.Parallel()
 	left, right := checkout(t), checkout(t)

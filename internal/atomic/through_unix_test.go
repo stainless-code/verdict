@@ -11,9 +11,6 @@ import (
 	"github.com/stainless-code/verdict/internal/atomic"
 )
 
-// TestWriteThroughWritesThroughANode checks a device target keeps the direct
-// write: the device stays a device and the bytes are discarded, where a
-// rename would try to replace the node itself.
 func TestWriteThroughWritesThroughANode(t *testing.T) {
 	if err := atomic.WriteThrough(os.DevNull, []byte("discard\n"), 0o600); err != nil {
 		t.Fatalf("WriteThrough(%s) = %v; want the direct write", os.DevNull, err)
@@ -27,9 +24,6 @@ func TestWriteThroughWritesThroughANode(t *testing.T) {
 	}
 }
 
-// TestWriteThroughFailureKeepsTheOldBytes injects a write failure (an
-// unwritable directory) and checks the previous report survives byte for byte
-// with no staged temp beside it: a reader never sees a partial file.
 func TestWriteThroughFailureKeepsTheOldBytes(t *testing.T) {
 	path, dir := seedUnwritable(t)
 	if err := atomic.WriteThrough(path, []byte("new content that must not land\n"), 0o600); err == nil {
@@ -39,9 +33,6 @@ func TestWriteThroughFailureKeepsTheOldBytes(t *testing.T) {
 	checkNoTemp(t, dir)
 }
 
-// seedUnwritable writes path with known bytes and makes its directory deny
-// creation, so the staged temp cannot be made. The directory mode is restored
-// at cleanup, which t.TempDir needs to remove it.
 func seedUnwritable(t *testing.T) (path, dir string) {
 	t.Helper()
 	if os.Geteuid() == 0 {
@@ -63,7 +54,6 @@ func seedUnwritable(t *testing.T) (path, dir string) {
 	return path, dir
 }
 
-// checkNoTemp fails on any staged atomic temp left in dir.
 func checkNoTemp(t *testing.T, dir string) {
 	t.Helper()
 	entries, err := os.ReadDir(dir)

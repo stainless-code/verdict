@@ -23,9 +23,6 @@ func printDocument(root *node) []byte {
 	return []byte(b.String())
 }
 
-// renderNode writes n at the given indentation and current column. tail is
-// the number of columns that follow the value on the same line (a comma, or
-// the parent's closing brace when the parent prints flat).
 func renderNode(b *strings.Builder, n *node, base, col, tail int) {
 	flat := flatString(n)
 	if flattenable(n) && col+displayWidth(flat)+tail <= printWidth {
@@ -82,7 +79,6 @@ func writeSeparator(b *strings.Builder, index, count int) {
 	b.WriteString("\n")
 }
 
-// flattenable reports whether n and all its descendants print on one line.
 func flattenable(n *node) bool {
 	switch n.kind {
 	case kindObject:
@@ -113,8 +109,6 @@ func elemsFlattenable(elems []*node) bool {
 	return true
 }
 
-// flatString renders the single-line form of n for fit measurement and for
-// values that print flat.
 func flatString(n *node) string {
 	switch n.kind {
 	case kindObject:
@@ -171,14 +165,10 @@ func indent(n int) string {
 	return strings.Repeat(" ", n)
 }
 
-// displayWidth approximates Prettier's string width for the ASCII and
-// typographic characters the schemas use.
 func displayWidth(s string) int {
 	return utf8.RuneCountInString(s)
 }
 
-// quote renders a JSON string with literal non-ASCII characters (Prettier
-// keeps them) and no HTML escaping.
 func quote(s string) string {
 	var b strings.Builder
 	b.Grow(len(s) + 2)

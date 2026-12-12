@@ -10,11 +10,6 @@ import (
 	verdict "github.com/stainless-code/verdict/pkg/verdict"
 )
 
-// TestClientConfigExplain proves the read-only policy surface through the
-// SDK: the stored bundle explains with its trust bit and origins, and the
-// data matches the envelope profile byte for byte.
-// requireExplainData asserts the explain profile and the stored budget value
-// with its environment origin.
 func requireExplainData(t *testing.T, doc map[string]any) {
 	t.Helper()
 	if doc["mode"] != "explain" || doc["trusted"] != true {
@@ -30,8 +25,6 @@ func requireExplainData(t *testing.T, doc map[string]any) {
 	}
 }
 
-// TestClientConfigExplain proves the explain profile through the SDK and that
-// a missing bundle refuses typed.
 func TestClientConfigExplain(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)

@@ -11,9 +11,6 @@ import (
 	"github.com/stainless-code/verdict/pkg/verdict"
 )
 
-// TestClientNext proves the next verb through the SDK: the typed envelope
-// fields, the ranked finding (findingOf), the status filter, and the empty
-// store's nil item.
 func TestClientNext(t *testing.T) {
 	t.Chdir(t.TempDir())
 	writePRBundle(t, "6101")
@@ -47,8 +44,6 @@ func TestClientNext(t *testing.T) {
 	}
 }
 
-// assertNextItem proves the ranked finding carries its typed locator fields
-// and the full store record.
 func assertNextItem(t *testing.T, item *verdict.Finding) {
 	t.Helper()
 	if item == nil {
@@ -63,7 +58,6 @@ func assertNextItem(t *testing.T, item *verdict.Finding) {
 	assertRecord(t, item.Raw, sdkSigCrit, `"severity":"critical"`, `"locator":"notes.txt:2"`)
 }
 
-// assertFilteredItem proves the status filter picks the addressed record.
 func assertFilteredItem(t *testing.T, item *verdict.Finding) {
 	t.Helper()
 	if item == nil || item.Sig != sdkSigAddr || item.Status != "addressed" {
@@ -71,9 +65,6 @@ func assertFilteredItem(t *testing.T, item *verdict.Finding) {
 	}
 }
 
-// TestClientShow proves the show verb through the SDK: the full record for a
-// unique prefix, and the typed refusals for the unknown and ambiguous
-// prefixes (code plus hint).
 func TestClientShow(t *testing.T) {
 	t.Chdir(t.TempDir())
 	writePRBundle(t, "6101")
@@ -94,8 +85,6 @@ func TestClientShow(t *testing.T) {
 		{"ambiguous", "c1111111", "ambiguous-sig"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			// A second finding sharing the "c1111111" prefix makes it
-			// ambiguous; "deadbeef" matches nothing at all.
 			writeFindings(t, "6101", "["+sdkFinding(sdkSigCrit, "open", "critical", "walked")+","+
 				sdkFinding("c111111177777777777777777777777777777777", "open", "important", "pointed")+"]")
 			_, err := c.Show(context.Background(), &verdict.ShowRequest{Invocation: inv, Sig: tc.sig})
@@ -104,7 +93,6 @@ func TestClientShow(t *testing.T) {
 	}
 }
 
-// assertShowRecord proves the full store record came back in key order.
 func assertShowRecord(t *testing.T, item *verdict.Finding) {
 	t.Helper()
 	if item == nil {
@@ -113,8 +101,6 @@ func assertShowRecord(t *testing.T, item *verdict.Finding) {
 	assertRecord(t, item.Raw, sdkSigCrit, `"status":"open"`, `"severity":"critical"`, `"body":"Usable body`)
 }
 
-// assertRecord proves a Finding.Raw carries the store record itself, with
-// every wanted fragment and none of the Obj struct's Go fields.
 func assertRecord(t *testing.T, raw []byte, wants ...string) {
 	t.Helper()
 	record := string(raw)
@@ -128,8 +114,6 @@ func assertRecord(t *testing.T, raw []byte, wants ...string) {
 	}
 }
 
-// TestClientTrend proves the trend verb through the SDK: the rollup counts,
-// the positionals-free envelope, and the streamed human summary.
 func TestClientTrend(t *testing.T) {
 	t.Chdir(t.TempDir())
 	writePRBundle(t, "6101")
@@ -156,9 +140,6 @@ func TestClientTrend(t *testing.T) {
 	}
 }
 
-// TestClientRisk proves the queue through the SDK: the ranked row, the band
-// tally, the human summary, and a status the queue does not know refusing
-// typed instead of reaching the store.
 func TestClientRisk(t *testing.T) {
 	t.Chdir(t.TempDir())
 	writePRBundle(t, "6101")
@@ -193,9 +174,6 @@ func TestClientRisk(t *testing.T) {
 	requireRefusal(t, err, "bad-flags", "try: re-run with one of the valid values named above")
 }
 
-// TestClientHandoff proves the projection through the SDK: the default floor,
-// a row's brief text and verify hint, the markdown, and the empty-store
-// refusal naming the floor.
 func TestClientHandoff(t *testing.T) {
 	t.Chdir(t.TempDir())
 	writePRBundle(t, "6101")
@@ -232,9 +210,6 @@ func TestClientHandoff(t *testing.T) {
 		"try: lower --min-severity, widen --paths, or read the bundle with report")
 }
 
-// TestClientCalibrate proves the calibrate verb through the SDK: the offline
-// probe grades every finding, counts them, writes the grade store, and the
-// bad judgment refuses typed.
 func TestClientCalibrate(t *testing.T) {
 	t.Chdir(t.TempDir())
 	writePRBundle(t, "6101")
@@ -265,9 +240,6 @@ func TestClientCalibrate(t *testing.T) {
 	requireRefusal(t, err, "bad-judgment", "try: re-run with one of the valid values named above")
 }
 
-// TestClientDoctor proves the doctor verb through the SDK: with no gh on PATH
-// the preflight rows are the typed unhealthy set (readBare needs no repo/PR
-// positionals).
 func TestClientDoctor(t *testing.T) {
 	t.Chdir(t.TempDir())
 	onlyPath(t, "git")
@@ -292,7 +264,6 @@ func TestClientDoctor(t *testing.T) {
 	}
 }
 
-// assertDoctorRows proves the tool-missing preflight rows.
 func assertDoctorRows(t *testing.T, rows []any) {
 	t.Helper()
 	want := map[string]struct {
@@ -315,13 +286,8 @@ func assertDoctorRows(t *testing.T, rows []any) {
 	}
 }
 
-// doctorRowOrder fixes the order the missing-row report names rows in.
 var doctorRowOrder = []string{"gh-cli", "gh-auth", "api-reachable", "storage-writable"}
 
-// checkDoctorRow compares one response row with its expectation and records
-// that the name appeared. The recording is what makes a renamed row visible:
-// without it, an untracked name asserts nothing and the test reads green on no
-// evidence.
 func checkDoctorRow(t *testing.T, row map[string]any, want map[string]struct {
 	severity, detail string
 	ok               bool
@@ -344,9 +310,6 @@ func checkDoctorRow(t *testing.T, row map[string]any, want map[string]struct {
 	}
 }
 
-// TestClientCheckTree proves the check-tree gate through the SDK: the clean
-// tree, the dirty tree's file list and exit code, and the typed not-a-repo
-// refusal.
 func TestClientCheckTree(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
@@ -377,7 +340,6 @@ func TestClientCheckTree(t *testing.T) {
 	requireRefusal(t, err, "not-a-repo", "try: run the fetch/record step named above first, then re-run")
 }
 
-// assertDirtyFiles proves the dirty-tree file list.
 func assertDirtyFiles(t *testing.T, doc map[string]any) {
 	t.Helper()
 	if doc["clean"] != false {
@@ -389,9 +351,6 @@ func assertDirtyFiles(t *testing.T, doc map[string]any) {
 	}
 }
 
-// TestClientReady proves the ready advisory through the SDK: one unresolved
-// live thread blocks the review, the typed data carries the blocker, and
-// --check reports the gate failure.
 func TestClientReady(t *testing.T) {
 	t.Chdir(t.TempDir())
 	writePRBundle(t, "6101")
@@ -425,7 +384,6 @@ func TestClientReady(t *testing.T) {
 	requireRefusal(t, err, "missing-bundle", "try: run the fetch/record step named above first, then re-run")
 }
 
-// assertReadyBlocker proves the threads-open blocker and the tally.
 func assertReadyBlocker(t *testing.T, doc map[string]any) {
 	t.Helper()
 	assertFields(t, doc, map[string]any{"ready": false, "recommendation": "nudge-author"})
@@ -441,9 +399,6 @@ func assertReadyBlocker(t *testing.T, doc map[string]any) {
 	})
 }
 
-// TestClientGate proves the composed gate through the SDK: the typed verdict,
-// the dimension order with its tallies, a failed gate that is not a refusal,
-// and the usage refusal when no dimension is requested.
 func TestClientGate(t *testing.T) {
 	t.Chdir(t.TempDir())
 	writePRBundle(t, "6101")
@@ -470,8 +425,6 @@ func TestClientGate(t *testing.T) {
 	if clean.Passed {
 		t.Error("passed = true, want false with no completed post record")
 	}
-	// --require-head inserts the head dimension and the evidence dimension always
-	// closes the composed gate, so the whole order is pinned rather than one index.
 	ids := make([]string, 0, len(clean.Dimensions))
 	for _, dim := range clean.Dimensions {
 		ids = append(ids, dim.ID)
@@ -490,9 +443,6 @@ func TestClientGate(t *testing.T) {
 	requireRefusal(t, err, "bad-flags", "try: re-run with one of the valid values named above")
 }
 
-// assertGateRiskAndCategory pins the two dimensions gate took over from
-// report: --max-risk is a dimension of its own, and a category only narrows
-// the tier it rides with.
 func assertGateRiskAndCategory(t *testing.T, c *verdict.Client) {
 	t.Helper()
 	risk, err := c.Gate(context.Background(), &verdict.GateRequest{
@@ -515,9 +465,6 @@ func assertGateRiskAndCategory(t *testing.T, c *verdict.Client) {
 	requireRefusal(t, err, "bad-flags", "try: re-run with one of the valid values named above")
 }
 
-// assertDefaultCoveragePosture pins the SDK's coverage default against the
-// CLI's: an unset Coverage requires a stored receipt, and an unpublished value
-// refuses instead of silently dropping the dimension.
 func assertDefaultCoveragePosture(t *testing.T, c *verdict.Client) {
 	t.Helper()
 	required, err := c.Gate(context.Background(), &verdict.GateRequest{
@@ -536,12 +483,8 @@ func assertDefaultCoveragePosture(t *testing.T, c *verdict.Client) {
 	requireRefusal(t, err, "bad-flags", "try: re-run with one of the valid values named above")
 }
 
-// wantDim is one expected gate dimension: the wire id and its status.
 type wantDim struct{ id, status string }
 
-// assertGateDimensions pins the composed gate's wire order and tallies. The
-// evidence dimension is always composed: a store carrying no evidence receipt
-// reads unknown, never a pass.
 func assertGateDimensions(t *testing.T, dims []verdict.GateDimension) {
 	t.Helper()
 	want := []wantDim{
@@ -565,8 +508,6 @@ func assertGateDimensions(t *testing.T, dims []verdict.GateDimension) {
 	wantEvidenceDetail(t, dims[4])
 }
 
-// wantEvidenceDetail pins the evidence dimension's detail sentence: the store
-// carries no receipt, so the dimension names the head it has none for.
 func wantEvidenceDetail(t *testing.T, dim verdict.GateDimension) {
 	t.Helper()
 	if want := "evidence receipt missing for head aaaaaaa [review-insufficient]"; dim.Detail != want {
@@ -574,14 +515,10 @@ func wantEvidenceDetail(t *testing.T, dim verdict.GateDimension) {
 	}
 }
 
-// matchesDimension reports whether dim carries want's id and status and says
-// what it checked.
 func matchesDimension(dim verdict.GateDimension, want wantDim) bool {
 	return dim.ID == want.id && dim.Status == want.status && dim.Detail != ""
 }
 
-// TestClientTierRefusals proves Gate.MaxSeverity refuses an unpublished tier,
-// and every published tier still runs.
 func TestClientTierRefusals(t *testing.T) {
 	t.Chdir(t.TempDir())
 	writePRBundle(t, "6101")
@@ -603,11 +540,6 @@ func TestClientTierRefusals(t *testing.T) {
 	}
 }
 
-// TestClientDoctorFallsBackWhenTheProbeFails pins doctor's documented posture
-// on the SDK path: a probe that cannot answer (git absent from PATH inside a
-// checkout) must not become a refusal, because reporting the missing tool is
-// exactly what doctor is for. The root error is sealed at the service
-// boundary, so this path cannot key on [errors.Is] and must not try.
 func TestClientDoctorFallsBackWhenTheProbeFails(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(dir, ".git"), 0o755); err != nil {
@@ -627,8 +559,6 @@ func TestClientDoctorFallsBackWhenTheProbeFails(t *testing.T) {
 	assertDoctorRows(t, asSlice(t, doc["checks"], "checks"))
 }
 
-// TestClientIndex proves the index verb through the SDK: a build reports its
-// tree, and a caller query returns the exact site inside the package.
 func TestClientIndex(t *testing.T) {
 	dir := t.TempDir()
 	sdkGitRepo(t, dir, map[string]string{
@@ -657,7 +587,6 @@ func TestClientIndex(t *testing.T) {
 	}
 }
 
-// assertIndexBuild checks the build profile counted one parsed file.
 func assertIndexBuild(t *testing.T, data json.RawMessage) {
 	t.Helper()
 	build := decodeData(t, data)
@@ -666,7 +595,6 @@ func assertIndexBuild(t *testing.T, data json.RawMessage) {
 	}
 }
 
-// assertIndexCallers checks the query profile's one exact row.
 func assertIndexCallers(t *testing.T, data json.RawMessage) {
 	t.Helper()
 	doc := decodeData(t, data)
@@ -684,7 +612,6 @@ func assertIndexCallers(t *testing.T, data json.RawMessage) {
 	}
 }
 
-// TestSDKReadDoesNotProbeGit reads a bundle when git cannot run.
 func TestSDKReadDoesNotProbeGit(t *testing.T) {
 	t.Chdir(t.TempDir())
 	t.Setenv("PATH", t.TempDir())

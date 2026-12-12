@@ -84,8 +84,6 @@ func observedCostPhases(dir, execution string) []spend.Phase {
 func observedFinderPhases(dir, execution, finder, phase string) []spend.Phase {
 	namespace := costNamespace(finder, phase)
 	launcher := phaseCostObject(filepath.Join(dir, namespace, "launcher.json"))
-	// A cross launch that left no evidence is the zero-cross case; one whose
-	// evidence exists but cannot be read is a launch no price can be bound to.
 	if launcher == nil && phase == "cross" && !launchEvidenceExists(dir, namespace) {
 		return nil
 	}
@@ -104,11 +102,6 @@ func observedFinderPhases(dir, execution, finder, phase string) []spend.Phase {
 	return phases
 }
 
-// launchEvidenceExists reports whether a launch left any evidence in
-// namespace, even evidence no price can be read from: a manifest, or
-// the rounds directory a launch writes its first output into. A lookup
-// this cannot answer is evidence too, so unreadable spend stays unknown
-// rather than reading as zero.
 func launchEvidenceExists(dir, namespace string) bool {
 	nsDir := filepath.Join(dir, namespace)
 	info, err := os.Lstat(nsDir)
@@ -223,10 +216,6 @@ func phaseTokenObject(phases []spend.Phase) *jq.Obj {
 	return jq.NewObj(keyRuns, len(phases), keyInputTokens, in, keyOutputTokens, out, keyTotalTokens, total)
 }
 
-// phaseAttemptCount counts the rounds this phase launched. NN.out is the one
-// file every round writes before its verdict, so a round that stopped before
-// saving a review still counts, and a launcher's attempt records stay a lower
-// bound.
 func phaseAttemptCount(dir, namespace string, launcher any) int {
 	count := max(len(jq.Elements(FieldOf(launcher, "attempts"))), 1)
 	files, err := os.ReadDir(filepath.Join(dir, namespace, ".run.rounds"))

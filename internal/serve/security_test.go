@@ -7,13 +7,10 @@ import (
 	"testing"
 )
 
-// wantCSP is the literal policy the header must carry; it is deliberately not
-// the implementation's constant, so changing one without the other fails.
 const wantCSP = "default-src 'self'; script-src 'self'; style-src 'self'; " +
 	"img-src 'self' data:; connect-src 'self'; base-uri 'none'; " +
 	"form-action 'none'; frame-ancestors 'none'"
 
-// securityCase is one literal cell of the security matrix.
 type securityCase struct { //nolint:govet // table row; field order reads as the case
 	name    string
 	method  string
@@ -25,9 +22,6 @@ type securityCase struct { //nolint:govet // table row; field order reads as the
 	allow   bool
 }
 
-// TestSecurityMatrix pins every cell the spec names: token spellings, the
-// exchange, Host and Origin gates, the method table, route bounds, and the
-// response headers.
 func TestSecurityMatrix(t *testing.T) {
 	t.Parallel()
 	root := writeFixture(t, fixtureFiles())
@@ -45,8 +39,6 @@ func TestSecurityMatrix(t *testing.T) {
 	}
 }
 
-// exchangeSession performs the token exchange and returns the cookie header
-// the rest of the matrix reuses.
 func exchangeSession(t *testing.T, ts *httptest.Server) (session map[string]string) {
 	t.Helper()
 	exchange := call(t, ts, http.MethodGet, "/?token="+testToken, "", nil)
@@ -71,9 +63,6 @@ func exchangeSession(t *testing.T, ts *httptest.Server) (session map[string]stri
 	return map[string]string{"Cookie": cookieName + "=" + testToken}
 }
 
-// TestBadPathIsTheEarlyRouteRefusal proves the pre-routing gate is the one
-// that refuses a traversal spelling, not a downstream pattern: only badPath
-// produces the "no such route" transport message.
 func TestBadPathIsTheEarlyRouteRefusal(t *testing.T) {
 	t.Parallel()
 	root := writeFixture(t, fixtureFiles())
@@ -91,7 +80,6 @@ func TestBadPathIsTheEarlyRouteRefusal(t *testing.T) {
 	}
 }
 
-// assertBadPath pins the early gate's transport body.
 func assertBadPath(t *testing.T, ts *httptest.Server, headers map[string]string, path string) {
 	t.Helper()
 	got := call(t, ts, http.MethodGet, path, "", headers)
@@ -105,7 +93,6 @@ func assertBadPath(t *testing.T, ts *httptest.Server, headers map[string]string,
 	}
 }
 
-// securityCases is the literal matrix.
 func securityCases(rootID string, session map[string]string) []securityCase {
 	return []securityCase{
 		{name: "no token", method: http.MethodGet, path: "/v1/health", status: http.StatusUnauthorized},
@@ -181,7 +168,6 @@ func securityCases(rootID string, session map[string]string) []securityCase {
 	}
 }
 
-// assertSecurityCase checks one matrix cell.
 func assertSecurityCase(t *testing.T, ts *httptest.Server, tc *securityCase) {
 	t.Helper()
 	got := call(t, ts, tc.method, tc.path, tc.host, tc.headers)
@@ -193,7 +179,6 @@ func assertSecurityCase(t *testing.T, ts *httptest.Server, tc *securityCase) {
 	assertResponseHeaders(t, got)
 }
 
-// assertReason pins the transport reason when the case names one.
 func assertReason(t *testing.T, got result, reason string) {
 	t.Helper()
 	if reason != "" && !strings.Contains(string(got.body), `"reason":"`+reason+`"`) {
@@ -201,7 +186,6 @@ func assertReason(t *testing.T, got result, reason string) {
 	}
 }
 
-// assertAllow pins the method table's Allow header.
 func assertAllow(t *testing.T, got result, want bool) {
 	t.Helper()
 	if !want {
@@ -213,7 +197,6 @@ func assertAllow(t *testing.T, got result, want bool) {
 	}
 }
 
-// assertResponseHeaders pins no-CORS and the exact CSP on a 200.
 func assertResponseHeaders(t *testing.T, got result) {
 	t.Helper()
 	if got.header.Get("Access-Control-Allow-Origin") != "" {
@@ -236,7 +219,6 @@ func assertResponseHeaders(t *testing.T, got result) {
 	}
 }
 
-// TestCSP pins the browser policy on the UI and data routes.
 func TestCSP(t *testing.T) {
 	t.Parallel()
 	ts := testServer(t, testLayer(writeFixture(t, fixtureFiles()), nil))
@@ -272,7 +254,6 @@ func assertCSPRoute(t *testing.T, ts *httptest.Server, path, contentType, body s
 	}
 }
 
-// assertSessionCookie pins the exchange cookie's attributes.
 func assertSessionCookie(t *testing.T, cookie string) {
 	t.Helper()
 	for _, want := range []string{

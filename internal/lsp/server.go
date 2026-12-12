@@ -30,25 +30,15 @@ import (
 // silent drop.
 const (
 	// DefaultMaxRoots and MaxRoots bound the served roots.
-	DefaultMaxRoots = 8
-	MaxRoots        = 16
-	// maxInflight is how many requests run at once; maxQueued more wait in
-	// FIFO order, and a request past both answers ServerCancelled.
-	maxInflight = 16
-	maxQueued   = 256
-	// maxDocs bounds the open documents the server tracks.
-	maxDocs = 512
-	// maxFindingsTracked bounds the findings one bundle contributes; past
-	// it the highest-ranked findings are kept and the rest are reported cut.
+	DefaultMaxRoots    = 8
+	MaxRoots           = 16
+	maxInflight        = 16
+	maxQueued          = 256
+	maxDocs            = 512
 	maxFindingsTracked = 20_000
-	// maxSlowPaths bounds the walk misses remembered for log de-duplication;
-	// past it an arbitrary one is forgotten (at worst it logs again).
-	maxSlowPaths = 256
-	// shutdownGrace is how long `shutdown` lets in-flight requests finish
-	// before canceling the rest.
-	shutdownGrace = 5 * time.Second
-	// refreshBudget bounds the recomposition after a write.
-	refreshBudget = 30 * time.Second
+	maxSlowPaths       = 256
+	shutdownGrace      = 5 * time.Second
+	refreshBudget      = 30 * time.Second
 )
 
 // ErrExitWithoutShutdown is Serve's result when the client sent `exit`
@@ -90,33 +80,20 @@ type Config struct { //nolint:govet // the grouping documents the injection surf
 	Interval     time.Duration
 	Sweep        time.Duration
 	NoWatch      bool
-	// ReadOnly is --read-only: no code action is offered and every write
-	// command refuses.
-	ReadOnly bool
-	// Env is the verb-visible environment a write reads, and Environ the
-	// ordered process environment a verify child is allowlisted from.
-	Env     map[string]string
-	Environ []string
-	Now     func() time.Time
-	Stderr  io.Writer
-	Layer   ReadModel
+	ReadOnly     bool
+	Env          map[string]string
+	Environ      []string
+	Now          func() time.Time
+	Stderr       io.Writer
+	Layer        ReadModel
 
-	// verify replaces the verify service; nil is verifycore.Run.
-	verify func(context.Context, *verifycore.Request) (*verifycore.Response, *core.RefusalError)
-	// lim overrides the session bounds; tests shrink them.
-	lim limits
-	// eval resolves a path's physical spelling; tests fake it with
-	// Windows-shaped inputs. nil is filepath.EvalSymlinks.
-	eval func(string) (string, error)
-	// checkout probes a root's checkout; tests fake a hung volume. nil is
-	// checkoutProblem.
+	verify   func(context.Context, *verifycore.Request) (*verifycore.Response, *core.RefusalError)
+	lim      limits
+	eval     func(string) (string, error)
 	checkout func(dir string) string
-	// expire replaces the resolve budget's clock (see resolver.expire);
-	// nil is the wall-clock lim.resolve.
-	expire func(key string) <-chan struct{}
+	expire   func(key string) <-chan struct{}
 }
 
-// limits are the session bounds a Server enforces.
 type limits struct {
 	grace      time.Duration
 	resolve    time.Duration
@@ -170,22 +147,15 @@ type Server struct { //nolint:govet // the grouping separates config, protocol s
 	writeErr error
 	closed   bool
 
-	// logMu guards the queued log lines and the paths whose last walk miss
-	// was reported (pruned when the path resolves, bounded by maxSlowPaths).
 	logMu    sync.Mutex
 	pendLogs []logMessageParams
 	slow     map[string]miss
 	resolver *resolver
 
-	// bgMu and bgClosed gate the background group: work starts only while
-	// the gate is open, and teardown closes it before the final Wait, so an
-	// Add can never race that Wait.
 	bgMu     sync.Mutex
 	bgClosed bool
 	drains   sync.WaitGroup
 
-	// rootMu guards the queued workspace-folder changes and whether their
-	// worker is running.
 	rootMu      sync.Mutex
 	rootQueue   []didChangeRootsParams
 	rootWorking bool
@@ -200,34 +170,26 @@ type Server struct { //nolint:govet // the grouping separates config, protocol s
 	exited      bool
 	ended       bool
 	sawCancel   bool
-	// asked are this server's own requests awaiting the client's reply.
-	asked    map[string]chan rpcReply
-	askedSeq int
+	asked       map[string]chan rpcReply
+	askedSeq    int
 
 	pumpCancel context.CancelFunc
 	pumpDone   chan struct{}
 
-	// composeMu serializes compositions (the slow bundle reads); a
-	// composition holds it but never stateMu while it reads.
 	composeMu sync.Mutex
 
-	// stateMu guards everything below: the read loop, the watch pump, and a
-	// refresh call publish under it, so frames for one trigger never
-	// interleave with another's. It is only ever held briefly.
-	stateMu  sync.Mutex
-	pending  map[string]bool
-	uriKeys  map[string]string
-	layer    ReadModel
-	roots    []servedRoot
-	initOpts initOptions
-	client   clientSupport
-	states   map[string]*bundleState
-	docs     map[string]*document
-	docBytes int
-	seq      uint64
-	sent     map[string]published
-	// manifests holds the schema diagnostics of open pack.json buffers, and
-	// packRuns each pack directory's last test results, both by file key.
+	stateMu   sync.Mutex
+	pending   map[string]bool
+	uriKeys   map[string]string
+	layer     ReadModel
+	roots     []servedRoot
+	initOpts  initOptions
+	client    clientSupport
+	states    map[string]*bundleState
+	docs      map[string]*document
+	docBytes  int
+	seq       uint64
+	sent      map[string]published
 	manifests map[string]packFile
 	packRuns  map[string]packRun
 
@@ -282,10 +244,6 @@ func New(cfg *Config) *Server {
 	return s
 }
 
-// rootsOf derives the served form of absolute OS paths, deduplicated by
-// identity and bounded by MaxRoots. The physical spellings resolve
-// concurrently under the resolver's bounds, so N roots on a hung volume cost
-// about one budget, not N; the roots and their log lines keep input order.
 func (s *Server) rootsOf(paths []string) []servedRoot {
 	roots := make([]servedRoot, 0, len(paths))
 	seen := map[string]bool{}
@@ -307,10 +265,6 @@ func (s *Server) rootsOf(paths []string) []servedRoot {
 	return roots
 }
 
-// physicalRoot resolves a root's physical spelling without logging a miss
-// (the caller does, in order). A UNC root is never probed: its slash
-// spelling has the host stripped, so probing it would resolve an unrelated
-// local path. It walks the filesystem; it never runs under stateMu.
 func (s *Server) physicalRoot(root *servedRoot) (string, miss) {
 	if root.host != "" {
 		return "", missNone
@@ -319,10 +273,6 @@ func (s *Server) physicalRoot(root *servedRoot) (string, miss) {
 	return phys, why
 }
 
-// physicalOf resolves one absolute slash path through the bounded resolver.
-// A walk that misses its budget (a hung volume) is logged once per path and
-// reads as unresolved: the caller matches by the spelling it was given and a
-// later save resolves again. It never blocks longer than the budget.
 func (s *Server) physicalOf(p string) (string, bool) {
 	phys, ok, why := s.walkPhysical(p)
 	s.noteMiss(p, why)
@@ -335,10 +285,6 @@ func (s *Server) walkPhysical(p string) (string, bool, miss) {
 	})
 }
 
-// noteMiss reports a walk's outcome for p: a resolved path is forgotten, a
-// miss is logged the first time (and again if its cause changes). Once the
-// session is up the line goes out at once; before that it waits for the
-// initialize answer, which nothing may precede.
 func (s *Server) noteMiss(p string, why miss) {
 	if !s.recordMiss(p, why) {
 		return
@@ -349,8 +295,6 @@ func (s *Server) noteMiss(p string, why miss) {
 	}
 }
 
-// recordMiss updates the slow-path table and reports whether the miss is new
-// news: a first miss, or one whose cause differs from the last reported.
 func (s *Server) recordMiss(p string, why miss) bool {
 	s.logMu.Lock()
 	defer s.logMu.Unlock()
@@ -369,8 +313,6 @@ func (s *Server) recordMiss(p string, why miss) bool {
 	return !seen || last != why
 }
 
-// evictSlow makes room for one more path in the slow table by forgetting an
-// arbitrary one when it is full; the worst case is that path logs again.
 func (s *Server) evictSlow() {
 	if len(s.slow) < maxSlowPaths {
 		return
@@ -396,9 +338,6 @@ func (s *Server) isInitialized() bool {
 	return s.initialized
 }
 
-// goBackground starts fn on the background group unless teardown has closed
-// the gate, reporting whether it started. Checking the gate and adding to the
-// group share bgMu with closeBackground, so no Add can race the final Wait.
 func (s *Server) goBackground(fn func()) bool {
 	s.bgMu.Lock()
 	defer s.bgMu.Unlock()
@@ -409,7 +348,6 @@ func (s *Server) goBackground(fn func()) bool {
 	return true
 }
 
-// goDrain starts a shutdown drain under the same gate as goBackground.
 func (s *Server) goDrain(fn func()) bool {
 	s.bgMu.Lock()
 	defer s.bgMu.Unlock()
@@ -420,15 +358,12 @@ func (s *Server) goDrain(fn func()) bool {
 	return true
 }
 
-// closeBackground shuts the gate: work already started finishes, nothing new
-// starts.
 func (s *Server) closeBackground() {
 	s.bgMu.Lock()
 	s.bgClosed = true
 	s.bgMu.Unlock()
 }
 
-// setRoots installs a root set and the read model over it.
 func (s *Server) setRoots(roots []servedRoot) {
 	s.roots = roots
 	if s.cfg.Layer != nil {
@@ -438,9 +373,6 @@ func (s *Server) setRoots(roots []servedRoot) {
 	s.layer = productionLayer(&s.cfg, roots)
 }
 
-// productionLayer builds one query read model over every served root. The
-// watcher runs only while the session pumps it (Changes is consumed from
-// `initialized` until `shutdown`).
 func productionLayer(cfg *Config, roots []servedRoot) *query.Layer {
 	qroots := make([]query.Root, 0, len(roots))
 	for _, r := range roots {
@@ -474,8 +406,6 @@ func (s *Server) Preflight() *core.RefusalError {
 	return &core.RefusalError{Code: codeMissingBundle, Message: core.Msgf("%s", missingBundleMessage(s.cfg.Bundle))}
 }
 
-// resolveAnywhere returns nil when bundle resolves under some root, else the
-// last resolution failure.
 func (s *Server) resolveAnywhere(bundle string) error {
 	last := query.ErrNotFound
 	for i := range s.roots {
@@ -493,8 +423,6 @@ func missingBundleMessage(bundle string) string {
 		"<owner/repo> <slug> (or verdict fetch for a PR) to create it, then start verdict lsp again", bundle)
 }
 
-// codeMissingBundle is the registered refusal for a --bundle that resolves
-// nowhere.
 const codeMissingBundle = "missing-bundle"
 
 // Serve runs the session until `exit`, stdin EOF, or ctx cancellation. The
@@ -523,24 +451,16 @@ func (s *Server) serve(ctx context.Context, in io.Reader, out io.Writer, interru
 	case <-ctx.Done():
 		if interrupt != nil {
 			closeErr := interrupt()
-			_ = closeErr // the reader is gone either way; the cancel is the result
+			_ = closeErr
 			canceledReadErr := <-read
 			_ = canceledReadErr
 		}
 	}
 	readErr = s.noteCancel(ctx, readErr)
-	// Nothing new may start in the background from here: with the plain
-	// Serve the read goroutine can outlive this point and still dispatch a
-	// buffered frame, so the gate, not the read loop's end, bounds the group.
 	s.closeBackground()
 	if s.exitedClean() {
-		// `exit` after `shutdown`: the drain still answers what the client
-		// sent before shutdown, bounded by the grace period.
 		s.drains.Wait()
 	}
-	// Background compositions (a deferred re-read, a root change settling)
-	// stop at their next read: the session is over, and a hung read must not
-	// hang the exit.
 	cancel()
 	s.stop()
 	s.background.Wait()
@@ -555,9 +475,6 @@ func (s *Server) serve(ctx context.Context, in io.Reader, out io.Writer, interru
 	return writeErr
 }
 
-// noteCancel records a cancel seen either way (the select, or a read it
-// interrupted) and drops the cancel from the read result: Canceled reports
-// it, and still reports false when the session had ended first.
 func (s *Server) noteCancel(ctx context.Context, readErr error) error {
 	if ctx.Err() == nil {
 		return readErr
@@ -581,23 +498,18 @@ func (s *Server) Canceled() bool {
 	return s.sawCancel && !s.ended
 }
 
-// markEnded records that the read loop ended for a reason of its own.
 func (s *Server) markEnded() {
 	s.callMu.Lock()
 	s.ended = true
 	s.callMu.Unlock()
 }
 
-// exitedClean reports an `exit` read after `shutdown`.
 func (s *Server) exitedClean() bool {
 	s.callMu.Lock()
 	defer s.callMu.Unlock()
 	return s.exited && s.shutdown
 }
 
-// stop ends every background activity once the read loop is done: no new
-// call starts, every in-flight or queued call is canceled and awaited, and
-// the watch pump exits.
 func (s *Server) stop() {
 	s.callMu.Lock()
 	s.shutdown = true
@@ -607,7 +519,6 @@ func (s *Server) stop() {
 	s.stopPump()
 }
 
-// cancelCalls cancels every in-flight and queued call.
 func (s *Server) cancelCalls() {
 	s.callMu.Lock()
 	defer s.callMu.Unlock()
@@ -616,8 +527,6 @@ func (s *Server) cancelCalls() {
 	}
 }
 
-// drain waits for in-flight calls for up to the grace period, then cancels
-// the rest (they answer RequestCancelled) and waits for them to answer.
 func (s *Server) drain() {
 	done := make(chan struct{})
 	go func() {
@@ -634,12 +543,6 @@ func (s *Server) drain() {
 	}
 }
 
-// startPump consumes the layer's invalidations until stopPump. Each change
-// recomposes the named root and republishes. The caller holds no lock: the
-// watcher's baseline snapshot walks the disk, and holding callMu (which every
-// incoming frame takes) or stateMu across it would stall the read loop. The
-// pump's slot is reserved under callMu first, so a concurrent stopPump finds
-// it and waits for the goroutine started below.
 func (s *Server) startPump(ctx context.Context) {
 	s.callMu.Lock()
 	if s.cfg.NoWatch || s.pumpCancel != nil || s.shutdown {
@@ -662,8 +565,6 @@ func (s *Server) startPump(ctx context.Context) {
 	}()
 }
 
-// stopPump stops the pump and waits for it. It never runs under stateMu: the
-// pump takes stateMu for each change.
 func (s *Server) stopPump() {
 	s.callMu.Lock()
 	cancel, done := s.pumpCancel, s.pumpDone
@@ -676,8 +577,6 @@ func (s *Server) stopPump() {
 	<-done
 }
 
-// onChange recomposes the root a watch change names. A change for a bundle
-// other than the selected one still reselects: a new bundle may now win.
 func (s *Server) onChange(ctx context.Context, change *query.Change) {
 	s.composeMu.Lock()
 	defer s.composeMu.Unlock()
@@ -697,10 +596,6 @@ func (s *Server) onChange(ctx context.Context, change *query.Change) {
 	s.republishAll()
 }
 
-// deferCompose recomposes roots once the composition in flight finishes,
-// then republishes. A notification that met a busy composition uses it
-// instead of waiting on the read loop; a root already pending is not queued
-// twice.
 func (s *Server) deferCompose(ctx context.Context, roots []servedRoot) {
 	queued := s.claimPending(roots)
 	if len(queued) == 0 {
@@ -719,7 +614,6 @@ func (s *Server) deferCompose(ctx context.Context, roots []servedRoot) {
 	})
 }
 
-// claimPending marks roots pending and returns the ones not already queued.
 func (s *Server) claimPending(roots []servedRoot) []servedRoot {
 	s.stateMu.Lock()
 	defer s.stateMu.Unlock()
@@ -733,8 +627,6 @@ func (s *Server) claimPending(roots []servedRoot) []servedRoot {
 	return queued
 }
 
-// releasePending clears the pending marks and reports which roots were never
-// composed (they reselect).
 func (s *Server) releasePending(roots []servedRoot) map[string]bool {
 	s.stateMu.Lock()
 	defer s.stateMu.Unlock()
@@ -746,8 +638,6 @@ func (s *Server) releasePending(roots []servedRoot) map[string]bool {
 	return reselect
 }
 
-// lockedWriter serializes one session's stderr: the read loop, the pump,
-// and a refresh call can each log.
 type lockedWriter struct {
 	dst io.Writer
 	mu  sync.Mutex
@@ -758,8 +648,6 @@ func (w *lockedWriter) Write(p []byte) (int, error) {
 	defer w.mu.Unlock()
 	n, err := w.dst.Write(p)
 	if err != nil {
-		// Diagnostics are best effort: no caller can act on a failed stderr
-		// write, so the error stops here.
 		return n, nil
 	}
 	return n, nil

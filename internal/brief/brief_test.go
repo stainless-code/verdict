@@ -13,7 +13,6 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// rows is the pinned hunk snapshot both sides of one changed file use.
 func rows() []hunks.Hunk {
 	return []hunks.Hunk{
 		{File: "notes.txt", Side: "OLD", Start: 1, End: 7},
@@ -22,10 +21,8 @@ func rows() []hunks.Hunk {
 	}
 }
 
-// keep is a brief outcome long enough to pass the length gate.
 const keep = "Reject duplicate deliveries before anything is enqueued."
 
-// obj decodes one ordered brief object for a test.
 func obj(t *testing.T, raw string) any {
 	t.Helper()
 	doc, err := jq.DecodeOrdered([]byte(raw))
@@ -35,7 +32,6 @@ func obj(t *testing.T, raw string) any {
 	return doc
 }
 
-// objOf decodes one ordered record object for a test.
 func objOf(t *testing.T, raw string) *jq.Obj {
 	t.Helper()
 	m, ok := obj(t, raw).(*jq.Obj)
@@ -45,8 +41,6 @@ func objOf(t *testing.T, raw string) *jq.Obj {
 	return m
 }
 
-// dropCase is one documented shape failure: wantBrief says whether the brief
-// survives, and wantSites (nil to skip) pins the kept sites.
 type dropCase struct {
 	name      string
 	raw       string
@@ -139,8 +133,6 @@ var dropCases = []dropCase{
 	},
 }
 
-// TestValidateDrops pins every documented shape failure: the brief survives
-// when the outcome does, and each bad part warns instead of refusing.
 func TestValidateDrops(t *testing.T) {
 	for i := range dropCases {
 		tc := &dropCases[i]
@@ -150,7 +142,6 @@ func TestValidateDrops(t *testing.T) {
 	}
 }
 
-// checkDrop pins one case: survival, warns, outcome, and kept sites.
 func checkDrop(t *testing.T, tc *dropCase) {
 	t.Helper()
 	got, warns := brief.Validate(obj(t, tc.raw), rows())
@@ -171,7 +162,6 @@ func checkDrop(t *testing.T, tc *dropCase) {
 	}
 }
 
-// siteList renders sites as path[:line] for compact assertions.
 func siteList(sites []core.BriefSite) []string {
 	out := make([]string, 0, len(sites))
 	for _, site := range sites {
@@ -184,7 +174,6 @@ func siteList(sites []core.BriefSite) []string {
 	return out
 }
 
-// capSites builds sites over n distinct changed files, each naming line 1.
 func capSites(n int) (string, []hunks.Hunk) {
 	sites := make([]string, 0, n)
 	capRows := make([]hunks.Hunk, 0, n)
@@ -196,8 +185,6 @@ func capSites(n int) (string, []hunks.Hunk) {
 	return `{"outcome":"` + keep + `","sites":[` + strings.Join(sites, ",") + `]}`, capRows
 }
 
-// TestValidateSiteCap pins the site cap: the first ten survive in order, the
-// rest warn.
 func TestValidateSiteCap(t *testing.T) {
 	raw, capRows := capSites(12)
 	got, warns := brief.Validate(obj(t, raw), capRows)
@@ -209,7 +196,6 @@ func TestValidateSiteCap(t *testing.T) {
 	}
 }
 
-// TestValidateQuestionCap pins the question cap the same way.
 func TestValidateQuestionCap(t *testing.T) {
 	questions := make([]string, 0, 12)
 	for range 12 {
@@ -225,8 +211,6 @@ func TestValidateQuestionCap(t *testing.T) {
 	}
 }
 
-// TestFromRecordDecodes proves a stored brief reads back without re-validating
-// hunks: its sites and an empty question list survive as stored.
 func TestFromRecordDecodes(t *testing.T) {
 	stored := `{"brief":{"sites":[{"path":"moved.txt","line":900}],"outcome":"` + keep + `",` +
 		`"questions":[]},"body":"x"}`
@@ -242,7 +226,6 @@ func TestFromRecordDecodes(t *testing.T) {
 	}
 }
 
-// TestFromRecordAbsent proves a missing or non-object brief reads as nil.
 func TestFromRecordAbsent(t *testing.T) {
 	for _, raw := range []string{`{"body":"x"}`, `{"brief":null,"body":"x"}`, `{"brief":"text"}`} {
 		if brief.FromRecord(objOf(t, raw)) != nil {

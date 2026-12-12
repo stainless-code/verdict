@@ -12,33 +12,18 @@
   let reconnecting = false;
   let costBy = "repo";
   let precisionBy = "category";
-  // The compare baseline belongs to one root and one bundle: a selection made
-  // on one review must never be spent on another root's comparison.
   let compareBaseline = "";
   let compareScope = "";
   let inboxRows = [];
-  // The server advertises interactive mode and its per-session CSRF token on
-  // /v1/health; both stay unset in static mode and on a read-only server,
-  // so no write control can render there.
   let interactive = false;
   let allowPost = false;
   let csrfToken = "";
-  // The Tier B job drawer shows the most recent job snapshot the SSE
-  // stream published; null until one job has been started.
   let activeJob = null;
   let jobDrawer = null;
   let submitOverlay = null;
-  // submitReturnFocus is the Submit Review control that opened the dialog;
-  // closing the dialog hands focus back to it. submitKeydown is the document
-  // handler that traps Tab and closes on Escape while the dialog is open.
   let submitReturnFocus = null;
-  // submitControl is the Submit Review button the current Detail view renders:
-  // a bundles event rebuilds the view under an open dialog, which detaches the
-  // button that opened it, so focus goes back to the one that replaced it.
   let submitControl = null;
   let submitKeydown = null;
-  // submitGeneration numbers each open of the confirmation modal; a preview
-  // acts only while its own generation is still the current one.
   let submitGeneration = 0;
   let diffMode = "unified";
   const triageStatuses = [
@@ -223,11 +208,6 @@
     return nav;
   }
 
-  // writeClipboard reports whether the text really reached the clipboard. The
-  // selection fallback is the only path left when the async clipboard API is
-  // absent, and document.execCommand answers false (or throws) when the copy
-  // did not happen — a caller that ignored the answer would claim "Copied" for
-  // a no-op.
   async function writeClipboard(text) {
     if (navigator.clipboard && navigator.clipboard.writeText) {
       await navigator.clipboard.writeText(text);
@@ -258,8 +238,6 @@
         cache: "no-store",
       });
       if (response.status === 404) {
-        // No payload exists for this finding: the store does not hold it, or
-        // policy withheld it from every published body.
         button.textContent = "No copy for this finding";
         return;
       }
@@ -297,9 +275,6 @@
     return button;
   }
 
-  // writeJSON posts one JSON body with the per-session CSRF header. The
-  // response body is returned for the caller to render honestly: a refusal
-  // envelope is not thrown.
   async function writeJSON(path, payload, signal) {
     const response = await fetch(path, {
       signal,
@@ -315,9 +290,6 @@
     return { response, body: await response.json() };
   }
 
-  // submitTriage writes one finding's status and renders the server's
-  // answer in the status line. It never refetches: the operator reads the
-  // result, then refreshes to see the updated store.
   async function submitTriage(payload) {
     try {
       const { response, body } = await writeJSON("/v1/triage", payload);
@@ -344,7 +316,6 @@
     }
   }
 
-  // submitKBPromote appends one KB rule and renders the server's answer.
   async function submitKBPromote(payload) {
     try {
       const { response, body } = await writeJSON("/v1/kb/promote", payload);
@@ -369,9 +340,6 @@
     }
   }
 
-  // triageControl is one finding's inline write control: the triage
-  // service's status vocabulary, a rationale field, and the CLI's force
-  // escape. It renders only in interactive live mode.
   function triageControl(root, bundle, sig) {
     const wrapper = node("div", undefined, "triage");
     const status = node("select");
@@ -403,8 +371,6 @@
     return wrapper;
   }
 
-  // kbPromoteForm is the detail view's KB promotion control: one appended
-  // learn rule with the CLI's rigor vocabulary (pointed is its default).
   function kbPromoteForm(root) {
     const wrapper = node("div", undefined, "kb-promote");
     const rule = node("input");
@@ -435,32 +401,16 @@
     return wrapper;
   }
 
-  // jobEnabled gates every Tier B control on the same advertisement the
-  // triage and KB controls read; static exports never start a job.
   function jobEnabled() {
     return interactive && mode !== "static";
   }
 
-  // afterDelay is the one timer seam: the no-stream job poll and the
-  // preview poll both wait through it, so a test can advance the clock
-  // without real time passing.
   const afterDelay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-  // The confirmation modal waits for a preview job on a bounded backoff: it
-  // starts a quarter second apart and doubles to a two-second cap. A preview
-  // runs a whole dry-run post, host reads and gate checks included, so a
-  // healthy one can outlast a short window, while an unpaced burst of fetches
-  // measures only how fast a rejection is delivered. The whole preview, the
-  // start request and every status request included, has two minutes of
-  // elapsed time: the deadline is one abort signal that every preview request
-  // carries, so a response that arrives after it is never accepted.
   const previewPollStartMs = 250;
   const previewPollCapMs = 2000;
   const previewDeadlineMs = 120000;
 
-  // startJob posts one Tier B action and keeps its snapshot for the
-  // drawer. The response is rendered honestly: a refusal envelope and a
-  // transport failure both land in the status line.
   async function startJob(path, payload) {
     try {
       const { response, body } = await writeJSON(path, payload);
@@ -485,8 +435,6 @@
     }
   }
 
-  // pollJob is the no-stream fallback: without /v1/events the drawer
-  // reads the status until it settles.
   async function pollJob(id) {
     while (
       activeJob?.id === id &&
@@ -509,8 +457,6 @@
     }
   }
 
-  // cancelActiveJob asks the server to stop the active job; the SSE
-  // stream carries the terminal cancelled state back.
   async function cancelActiveJob() {
     if (!activeJob?.id) return;
     try {
@@ -535,9 +481,6 @@
     }
   }
 
-  // renderActiveJob paints the drawer from the active snapshot: status,
-  // a Cancel while queued or running, the result panel when succeeded,
-  // and the refusal honestly when failed or cancelled.
   function renderActiveJob() {
     if (!jobDrawer) return;
     jobDrawer.replaceChildren();
@@ -565,8 +508,6 @@
     }
   }
 
-  // onJobEvent applies one jobs SSE frame to the drawer. A malformed
-  // frame is ignored instead of breaking the status line.
   function onJobEvent(event) {
     try {
       const body = JSON.parse(event.data);
@@ -578,9 +519,6 @@
     } catch (_) {}
   }
 
-  // jobActionsPanel is the detail view's Tier B panel: the bundle-level
-  // sandbox reproduction and the dry-run post preview, plus the drawer.
-  // The Tier C submit control renders only when allow_post is advertised.
   function jobActionsPanel(root, bundle) {
     const wrapper = node("div", undefined, "job-actions");
     const verify = node("button", "Reproduce in sandbox");
@@ -610,22 +548,11 @@
     return wrapper;
   }
 
-  // submitEnabled gates the Tier C control on the allow_post advertisement.
-  // A local bundle (local-1, local-good) has no pull request on any host, so
-  // the host write stays hidden there whatever the server advertises.
   function submitEnabled(bundle) {
     if (mode === "static" || !interactive || !allowPost) return false;
     return !String(bundle || "").startsWith("local-");
   }
 
-  // fetchPreview runs one dry-run preview and polls its job with bounded
-  // backoff until it settles, returning the snapshot whose result carries the
-  // digest and nonce. A preview still unsettled at the deadline returns an
-  // "expired" snapshot, and the modal reports that instead of confirming
-  // nothing. live() says whether the dialog that asked for this preview is
-  // still the open one: once it is not, the poll stops at its next step and
-  // returns null, so a cancelled preview neither keeps fetching nor reaches a
-  // newer dialog. waiting() fires before each wait on an unsettled job.
   async function fetchPreview(root, bundle, live, waiting) {
     const deadline = AbortSignal.timeout(previewDeadlineMs);
     try {
@@ -637,8 +564,6 @@
   }
 
   async function pollPreview(root, bundle, live, waiting, deadline) {
-    // expired throws at every step a late response could pass: fetchPreview
-    // turns it into the expired snapshot, never into an accepted preview.
     const expired = () => {
       if (deadline.aborted) throw new Error("The preview deadline passed.");
     };
@@ -670,8 +595,6 @@
       if (!live()) return null;
       expired();
       if (!got.ok) {
-        // A failed poll is a request error, not an unfinished preview: only
-        // an exhausted deadline earns the "did not finish" message.
         throw new Error(`Preview status check returned ${got.status}.`);
       }
       const next = await got.json();
@@ -682,9 +605,6 @@
     return snap;
   }
 
-  // closeSubmitModal removes the confirmation overlay and retires its open:
-  // bumping the generation is what tells that open's in-flight preview poll to
-  // stop and keeps it from touching whatever dialog opens next.
   function closeSubmitModal() {
     submitGeneration++;
     if (submitKeydown) document.removeEventListener("keydown", submitKeydown);
@@ -694,19 +614,10 @@
     submitOverlay = null;
     const returnTo = submitReturnFocus;
     submitReturnFocus = null;
-    // A re-render can detach the button that opened the dialog; focusing it
-    // would do nothing and drop focus to the page, so the button that replaced
-    // it takes the focus.
     if (returnTo?.isConnected) returnTo.focus();
     else if (submitControl?.isConnected) submitControl.focus();
   }
 
-  // trapSubmitKeys keeps focus inside the open dialog: Tab and Shift-Tab wrap
-  // over its enabled controls, in the order of the live `controls` array (the
-  // review text joins it once the preview settles), and
-  // Escape closes it like its Cancel/Close button. The handler lives on the
-  // document so it still hears keys when a click on the backdrop has dropped
-  // focus out of the dialog.
   function trapSubmitKeys(controls) {
     const handler = (event) => {
       if (event.key === "Escape") {
@@ -727,8 +638,6 @@
     document.addEventListener("keydown", handler);
   }
 
-  // openSubmitModal previews the bundle, then waits for an explicit
-  // Confirm & Submit Review click before any host write.
   async function openSubmitModal(root, bundle, trigger) {
     closeSubmitModal();
     const generation = submitGeneration;
@@ -762,10 +671,6 @@
     submitReturnFocus = trigger || null;
     const focusOrder = [confirm, cancel];
     trapSubmitKeys(focusOrder);
-    // Cancel is the only enabled control while the preview loads, so focus
-    // starts there and stays: Confirm is enabled without taking focus, so a
-    // keypress aimed at Cancel can never activate it (WAI-ARIA: don't steal
-    // focus). Tab still reaches it, because the trap includes it.
     cancel.focus();
     let preview = null;
     try {
@@ -793,8 +698,6 @@
       status.className = "error";
       return;
     }
-    // A preview the server cut carries no digest or nonce by design: the dialog
-    // still shows the review text, but there is nothing to confirm.
     const serverCut =
       result.review_truncated && typeof result.review_truncated === "object"
         ? result.review_truncated
@@ -812,9 +715,6 @@
         )
       : [];
     if (!comments.length) {
-      // The nonce authorizes posting these comments; with none listed there is
-      // nothing for the operator to confirm. (A comment whose text is empty is
-      // listed as such below, and stays confirmable.)
       status.textContent =
         "The preview carried no review text to show; cancel and try again.";
       status.className = "error";
@@ -828,11 +728,6 @@
       : comments.length + omitted.length;
     const findings = result.findings || {};
     const anchors = result.anchors || {};
-    // Untrusted text only ever reaches the page through textContent (node()),
-    // never innerHTML: the review is model output. Every comment the post will
-    // send is listed in posting order, each under its own label, inside one
-    // scrollable region that is a Tab stop, so a keyboard operator can read
-    // all of it.
     const reviewBox = node("div", undefined, "submit-review-list");
     reviewBox.setAttribute("tabindex", "0");
     reviewBox.setAttribute("role", "region");
@@ -891,10 +786,6 @@
     const leftOut = `${cutBytes} bytes cut, ${omitted.length} ${omitted.length === 1 ? "comment" : "comments"} omitted`;
     const unseen = [...cut];
     if (omitted.length) unseen.push(`not shown at all: ${omitted.join("; ")}`);
-    // Posting text the operator never saw is never confirmable: the server mints
-    // no nonce for a cut preview, and here Confirm stays disabled with no
-    // acknowledgement to tick past it, pointing at the CLI, which prints the
-    // whole payload.
     const blocked = unseen.length > 0 || serverCut !== null;
     if (blocked) {
       const serverMessage =
@@ -917,8 +808,6 @@
       ? "The preview did not show the whole review, so it cannot be confirmed here."
       : "Review the text above, then confirm to submit.";
     confirm.disabled = blocked;
-    // The dialog is still the open one: a submit that settles after the
-    // operator closed it reports on the page instead of a detached element.
     const open = () => submitOverlay === overlay;
     const report = (text, failed) => {
       status.textContent = text;
@@ -932,8 +821,6 @@
     confirm.addEventListener("click", async () => {
       confirming = true;
       confirm.disabled = true;
-      // The server keeps posting after the dialog goes away, so this button
-      // stops promising a cancel: it closes the dialog, nothing more.
       cancel.textContent = "Close";
       const pending = node(
         "p",
@@ -952,8 +839,6 @@
         });
         if (!response.ok) {
           if (response.status === 503 && body?.reason === "store-busy") {
-            // The server refused before spending the nonce, so the same
-            // preview can go again: offer Retry instead of a dead end.
             report(
               `${body.message || "The bundle is busy."} Nothing was posted; retry with this preview.`,
               true,
@@ -1020,9 +905,6 @@
     return { columns, actionable };
   }
 
-  // compareChoices names the baselines one comparison may name: the inbox rows
-  // of the same served root, minus the bundle being compared. A cross-root row
-  // is another repository's review, and the compare route refuses it.
   function compareChoices(root, bundle) {
     return inboxRows
       .filter((row) => row.root === root && row.bundle !== bundle)
@@ -1192,9 +1074,6 @@
         { key: "body", label: "Finding" },
         { key: "suggestion", label: "Suggestion" },
       ];
-      // Verify is bundle-scoped: the Detail view carries one bundle-level
-      // reproduction button in the job-actions panel, never a per-finding
-      // filter that claims a single finding was isolated.
       if (jobEnabled()) {
         findingColumns.push({
           label: "Triage",
@@ -1545,10 +1424,6 @@
       message.textContent = "Partial view: some values are unknown.";
   }
 
-  // selectBaseline keeps the compare selection inside the review it was made
-  // for: a hash that names a bundle and no baseline starts from nothing when the
-  // active comparison moved to another root or bundle, so one root's baseline is
-  // never requested from another root. An explicit hash segment always wins.
   function selectBaseline(root, bundle, explicit) {
     const scope = `${root}\u0000${bundle}`;
     if (scope !== compareScope) {
@@ -1703,8 +1578,6 @@
   });
   window.addEventListener("hashchange", fetchView);
   window.addEventListener("beforeunload", () => eventSource?.close());
-  // Health arrives first so the interactive advertisement lands before the
-  // first render: a write control can never flash on a read-only server.
   (async () => {
     await startLive();
     fetchView();

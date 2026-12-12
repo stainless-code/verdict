@@ -6,8 +6,6 @@ import (
 	"time"
 )
 
-// TestPollReturnsWhenTheConditionHolds proves a poll that starts false still
-// succeeds once the condition turns true.
 func TestPollReturnsWhenTheConditionHolds(t *testing.T) {
 	t.Parallel()
 	calls := 0
@@ -23,8 +21,6 @@ func TestPollReturnsWhenTheConditionHolds(t *testing.T) {
 	}
 }
 
-// TestPollGivesUpAtTheBound proves the bound ends a poll that never holds, so
-// a hung child fails the test instead of the suite's global timeout.
 func TestPollGivesUpAtTheBound(t *testing.T) {
 	t.Parallel()
 	start := time.Now()
@@ -36,8 +32,6 @@ func TestPollGivesUpAtTheBound(t *testing.T) {
 	}
 }
 
-// TestPollStopsWhenTheContextEnds proves a canceled test does not keep polling
-// until the bound.
 func TestPollStopsWhenTheContextEnds(t *testing.T) {
 	t.Parallel()
 	ctx, cancel := context.WithCancel(t.Context())

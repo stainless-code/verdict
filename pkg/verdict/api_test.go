@@ -9,11 +9,6 @@ import (
 	"testing"
 )
 
-// TestPublicAPISurface pins the exported facade: `go doc -all` output must
-// match api.txt byte-for-byte, and no core-internal path may appear in a
-// public signature. Intentional API changes regenerate the golden with:
-// go doc -all ./pkg/verdict > pkg/verdict/api.txt (from the repo root),
-// reviewed as part of the change.
 func TestPublicAPISurface(t *testing.T) {
 	cmd := exec.CommandContext(context.Background(), "go", "doc", "-all", "github.com/stainless-code/verdict/pkg/verdict")
 	cmd.Dir = "."
@@ -33,7 +28,6 @@ func TestPublicAPISurface(t *testing.T) {
 	}
 }
 
-// grepLines returns the lines of s containing needle.
 func grepLines(s, needle string) string {
 	var kept []string
 	for line := range strings.Lines(s) {

@@ -2,10 +2,6 @@ package lsp
 
 import "sync"
 
-// jobQueue runs at most limit jobs at once and holds at most capacity more
-// in FIFO order. A job submitted past both bounds is refused, never dropped
-// silently: the caller answers the request it carried. Every accepted job
-// runs exactly once, on its own goroutine.
 type jobQueue struct {
 	waiting  []func()
 	limit    int
@@ -14,8 +10,6 @@ type jobQueue struct {
 	mu       sync.Mutex
 }
 
-// submit starts job now when a slot is free, queues it when the queue has
-// room, and reports false when it does neither.
 func (q *jobQueue) submit(job func()) bool {
 	q.mu.Lock()
 	defer q.mu.Unlock()
@@ -31,7 +25,6 @@ func (q *jobQueue) submit(job func()) bool {
 	return true
 }
 
-// run executes job, then hands its slot to the oldest waiting job.
 func (q *jobQueue) run(job func()) {
 	for job != nil {
 		job()
@@ -39,7 +32,6 @@ func (q *jobQueue) run(job func()) {
 	}
 }
 
-// next pops the oldest waiting job, or releases the slot when none waits.
 func (q *jobQueue) next() func() {
 	q.mu.Lock()
 	defer q.mu.Unlock()
@@ -53,7 +45,6 @@ func (q *jobQueue) next() func() {
 	return job
 }
 
-// counts reports the running and waiting jobs, for tests and logs.
 func (q *jobQueue) counts() (running, waiting int) {
 	q.mu.Lock()
 	defer q.mu.Unlock()

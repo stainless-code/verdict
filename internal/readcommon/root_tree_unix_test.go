@@ -23,10 +23,6 @@ func pidAlive(pid int) bool {
 	return err == nil || errors.Is(err, syscall.EPERM)
 }
 
-// probeTreeFixture installs a git shim that reports a top level only after
-// its descendant is running: it writes the descendant's pid to ready, then
-// blocks on it. The descendant and the shim are shell builtins only, so the
-// stub PATH stays self-sufficient.
 func probeTreeFixture(t *testing.T) (ready string) {
 	t.Helper()
 	dir := t.TempDir()
@@ -49,16 +45,8 @@ func readPID(t *testing.T, path string) (int, bool) {
 	return pid, pidAlive(pid)
 }
 
-// probeBudget is the cancellation fixture's probe budget: longer than
-// [testenv.Until]'s bound, so the readiness wait decides the outcome and the
-// shipped 5 s budget never does (a full-suite run once failed on a slow
-// fixture shell, not on the group kill).
 const probeBudget = time.Minute
 
-// TestRepoRootCancellationKillsTheProbeTree proves cancellation reaches the
-// probe's process group: the probe blocks on a live descendant, cancellation
-// is issued only after the descendant is running, and the descendant is gone
-// afterwards.
 func TestRepoRootCancellationKillsTheProbeTree(t *testing.T) {
 	ready := probeTreeFixture(t)
 	t.Chdir(t.TempDir())
@@ -87,9 +75,6 @@ func TestRepoRootCancellationKillsTheProbeTree(t *testing.T) {
 	testenv.Until(t, func() bool { return !pidAlive(pid) })
 }
 
-// fakeGit writes a git shim that runs body, so the probe's process behavior
-// is observable end to end. The shim is a POSIX script, so it lives with the
-// other unix-only fixtures here instead of failing generically on Windows.
 func fakeGit(t *testing.T, body string) {
 	t.Helper()
 	bin := t.TempDir()
@@ -100,8 +85,6 @@ func fakeGit(t *testing.T, body string) {
 	t.Setenv("PATH", bin)
 }
 
-// TestRepoRootRefusesCappedProbeOutput proves a capped probe stream never
-// answers with a truncated path: 4096+ bytes of "x" is not a checkout.
 func TestRepoRootRefusesCappedProbeOutput(t *testing.T) {
 	t.Chdir(t.TempDir())
 	fakeGit(t, `i=0
@@ -112,11 +95,7 @@ printf '\n'`)
 	}
 }
 
-// TestRepoRootBudgetForTestReplacesTheShippedBudget proves the seam is what
-// RepoRoot reads: a probe budget below what a git shim takes refuses it, one
-// the shipped five seconds would have let finish.
 func TestRepoRootBudgetForTestReplacesTheShippedBudget(t *testing.T) {
-	// fakeGit leaves only the shim on PATH, so the shim names its sleep.
 	sleep, err := exec.LookPath("sleep")
 	if err != nil {
 		t.Fatal(err)

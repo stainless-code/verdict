@@ -14,16 +14,11 @@ import (
 	"github.com/stainless-code/verdict/internal/gitcmd"
 )
 
-// fixedCommander replays canned stdout per exact argv and fails the test on
-// any unscripted spawn, so the mutating-verb conformance runs stay hermetic.
-// A git call is keyed on the caller's own args ([gitcmd.Split]); one that
-// skipped the hook-free helper stays unscripted.
 type fixedCommander struct {
 	out map[string]string
 	t   *testing.T
 }
 
-// Run replays the scripted stdout for argv.
 func (c fixedCommander) Run(_ context.Context, cmd *core.Command) (core.Result, error) {
 	c.t.Helper()
 	argv := cmd.Argv
@@ -38,7 +33,6 @@ func (c fixedCommander) Run(_ context.Context, cmd *core.Command) (core.Result, 
 	return core.Result{Stdout: out}, nil
 }
 
-// fixRuntime builds the hermetic fix runtime: a clean worktree audit.
 func fixRuntime(t *testing.T) *core.Runtime {
 	t.Helper()
 	return &core.Runtime{
@@ -51,8 +45,6 @@ func fixRuntime(t *testing.T) *core.Runtime {
 	}
 }
 
-// TestRuntimeFixEnvelopeValidates proves the fix response envelope validates
-// against the generated envelope schema and carries the typed pass profile.
 func TestRuntimeFixEnvelopeValidates(t *testing.T) {
 	doc := loadSchemaDocument(t, "envelope.schema.json")
 	dir := t.TempDir()
@@ -70,8 +62,6 @@ func TestRuntimeFixEnvelopeValidates(t *testing.T) {
 	assertEnvelope(t, doc, "fix", "local-c1", resp.At, resp.Next, resp.Warnings, resp.Data.Wire())
 }
 
-// TestRuntimeLearnEnvelopeValidates proves the learn status envelope
-// validates against the generated envelope schema and carries typed rules.
 func TestRuntimeLearnEnvelopeValidates(t *testing.T) {
 	doc := loadSchemaDocument(t, "envelope.schema.json")
 	dir := t.TempDir()
@@ -92,9 +82,6 @@ func TestRuntimeLearnEnvelopeValidates(t *testing.T) {
 	assertEnvelope(t, doc, "learn", "", resp.At, resp.Next, resp.Warnings, resp.Data.Wire())
 }
 
-// TestVerifyDataProfileValidates pins the verify data profile against the
-// generator: the struct is the wire source, so this fails when a tag moves a
-// property out of its published name or required list.
 func TestVerifyDataProfileValidates(t *testing.T) {
 	doc := loadSchemaDocument(t, "envelope.schema.json")
 	data := &core.VerifyData{
@@ -112,9 +99,6 @@ func TestVerifyDataProfileValidates(t *testing.T) {
 	}
 }
 
-// TestRuntimeInitEnvelopeValidates proves the init response envelope
-// validates against the generated envelope schema and carries the preset
-// values as numbers.
 func TestRuntimeInitEnvelopeValidates(t *testing.T) {
 	doc := loadSchemaDocument(t, "envelope.schema.json")
 	dir := t.TempDir()

@@ -11,7 +11,6 @@ import (
 	"time"
 )
 
-// pair is the two ends of a loopback connection.
 func pair(t *testing.T) (near, far *net.TCPConn) {
 	t.Helper()
 	ln, err := net.ListenTCP("tcp", &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1)})
@@ -36,8 +35,6 @@ func pair(t *testing.T) (near, far *net.TCPConn) {
 	return near, far
 }
 
-// carried runs the relay between a new client and host, closing done when it
-// lets go of them.
 func carried(t *testing.T, linger time.Duration) (agent, host *net.TCPConn, done chan struct{}) {
 	t.Helper()
 	agent, client := pair(t)
@@ -55,8 +52,6 @@ func carried(t *testing.T, linger time.Duration) (agent, host *net.TCPConn, done
 	return agent, host, done
 }
 
-// TestRelayLetsGoOfASilentClientOnceTheHostIsDone: an agent that never closes
-// its side would otherwise hold a descriptor and two goroutines a connection.
 func TestRelayLetsGoOfASilentClientOnceTheHostIsDone(t *testing.T) {
 	t.Parallel()
 	_, host, done := carried(t, 50*time.Millisecond)
@@ -68,8 +63,6 @@ func TestRelayLetsGoOfASilentClientOnceTheHostIsDone(t *testing.T) {
 	}
 }
 
-// TestRelayCarriesAReplyThatOutlastsTheLinger: a client that has finished
-// sending waits as long as the host takes.
 func TestRelayCarriesAReplyThatOutlastsTheLinger(t *testing.T) {
 	t.Parallel()
 	agent, host, done := carried(t, 50*time.Millisecond)
@@ -88,8 +81,6 @@ func TestRelayCarriesAReplyThatOutlastsTheLinger(t *testing.T) {
 	<-done
 }
 
-// TestRelayKeepsAnUploadAfterTheHostStopsSending: the other half close, with
-// the client still talking.
 func TestRelayKeepsAnUploadAfterTheHostStopsSending(t *testing.T) {
 	t.Parallel()
 	agent, host, done := carried(t, 500*time.Millisecond)

@@ -1,14 +1,6 @@
 //go:build !windows
 
-// Platform note: these proofs use the product's documented POSIX execution
-// environment (bash, pwd/cat, git). Cross-building for Windows is checked
-// separately; the behavior itself is not asserted on a Windows runtime.
-
 package verify_test
-
-// End-to-end CLI adapter proof: `verify --group --command` runs a deep
-// validation with no patch.json, through the real watchdog commander, at the
-// canonical reviewed root, and records a receipt bound to the real git head.
 
 import (
 	"context"
@@ -31,7 +23,6 @@ func gitOrFatal(t *testing.T, dir string, args ...string) string {
 	t.Helper()
 	cmd := exec.CommandContext(t.Context(), "git", args...)
 	cmd.Dir = dir
-	// A descendant holding the output pipe cannot hang the read (GO-CONC-06).
 	cmd.WaitDelay = 10 * time.Second
 	out, err := cmd.CombinedOutput()
 	if err != nil {
@@ -40,8 +31,6 @@ func gitOrFatal(t *testing.T, dir string, args ...string) string {
 	return strings.TrimSpace(string(out))
 }
 
-// setupCLIGroupRepo builds a committed repository, the verified bundle, and
-// returns the root, head, and bundle dir.
 func setupCLIGroupRepo(t *testing.T) (string, string, string) {
 	t.Helper()
 	root := t.TempDir()
@@ -76,13 +65,8 @@ func setupCLIGroupRepo(t *testing.T) (string, string, string) {
 	return root, head, dir
 }
 
-// TestVerifyGroupCLIWithoutPatch drives the CLI adapter end to end: no patch
-// exists, the real watchdog runs the command at the canonical root, and the
-// receipt binds the real head.
 func TestVerifyGroupCLIWithoutPatch(t *testing.T) {
 	root, head, dir := setupCLIGroupRepo(t)
-	// The caller sits in a subdirectory while the flags name the root: the
-	// command must still run at the canonical root (it reads marker.txt).
 	sub := filepath.Join(root, "sub")
 	if err := os.MkdirAll(sub, 0o755); err != nil {
 		t.Fatal(err)
@@ -104,8 +88,6 @@ func TestVerifyGroupCLIWithoutPatch(t *testing.T) {
 	requireGroupReceipt(t, root, dir, head)
 }
 
-// requireGroupReceipt asserts the recorded receipt binds the real head, the
-// canonical root, and the run, and that no patch.json was fabricated.
 func requireGroupReceipt(t *testing.T, root, dir, head string) {
 	t.Helper()
 	if _, err := os.Stat(filepath.Join(dir, "patch.json")); !os.IsNotExist(err) {

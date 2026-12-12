@@ -11,15 +11,10 @@ import (
 )
 
 const (
-	// codeFindingUnconfirmed refuses a promotion of a finding nobody confirmed.
 	codeFindingUnconfirmed = "finding-unconfirmed"
-	// defaultRigor mirrors the learn CLI's --rigor default, as `serve` does.
-	defaultRigor = "pointed"
+	defaultRigor           = "pointed"
 )
 
-// promoteArgument is verdict.promote's argument. The rule and its scope are the
-// caller's own words: a finding quotes the change under review, so its text
-// never becomes a rule by itself.
 type promoteArgument struct {
 	Root   string `json:"root"`
 	Bundle string `json:"bundle"`
@@ -30,8 +25,6 @@ type promoteArgument struct {
 	ID     string `json:"id,omitempty"`
 }
 
-// handlePromote appends one knowledge-base rule for a confirmed finding,
-// through the learn service `verdict learn` and `serve` call.
 func (s *Server) handlePromote(
 	ctx context.Context, msg *rpcMessage, params *executeCommandParams, republish func(*writeCall),
 ) {
@@ -61,7 +54,6 @@ func (s *Server) handlePromote(
 	s.runPromote(ctx, msg, call, &arg, sig, republish)
 }
 
-// confirmed is the full sig of the named finding when it was accepted.
 func (s *Server) confirmed(ctx context.Context, msg *rpcMessage, call *writeCall) (string, bool) {
 	found, err := call.layer.Finding(ctx, call.rootID, call.arg.Bundle, call.arg.Sig)
 	switch {

@@ -11,25 +11,10 @@ import (
 	"unicode/utf8"
 )
 
-// legacyReviewRef is the pre-`.verdict/state` bundle path. The shipped binary
-// writes `.verdict/state/<pr>/` (and `.verdict/state/local-<name>/`) and
-// resolves relative bundle paths there, so a current-state `.review/` mention
-// sends an operator to a directory no verb reads. Historical CHANGELOG entries
-// keep the spelling because they describe past releases; every mutable docs
-// surface is scanned.
 const legacyReviewRef = ".review/"
 
-// legacyReviewPath matches a legacy path token, not every substring: the
-// component must start at a boundary that a hostname cannot supply (so a URL
-// such as https://x.review/ is not a hit), and may be followed by a slash or
-// punctuation (so a bare `.review` directory is still reported).
 var legacyReviewPath = regexp.MustCompile(`(^|[^[:alnum:].-])\.review($|[^[:alnum:]_-])`)
 
-// docsPathRoots are the current-state surfaces a stale bundle path must never
-// reach: the docs site's content and hand-written home pages, the repository
-// docs, every example, the eval guide, and the root README. apps/docs/dist and
-// apps/docs/.blume-verify are generated and ignored, so they are absent from
-// this list by construction.
 var docsPathRoots = []string{
 	filepath.Join("apps", "docs", "content"),
 	filepath.Join("apps", "docs", "pages"),
@@ -39,17 +24,12 @@ var docsPathRoots = []string{
 	"README.md",
 }
 
-// docsPathSkipDirs are directories whose contents are build residue or
-// third-party code, never a shipped reference.
 var docsPathSkipDirs = map[string]bool{
 	"__pycache__":  true,
 	"node_modules": true,
 	".git":         true,
 }
 
-// TestShippedDocsUseTheStateBundlePath fails when a current-state surface
-// still names `.review/`. The failure carries file:line so the fix is a jump,
-// and it names every hit in one run so a half-finished rename cannot pass.
 func TestShippedDocsUseTheStateBundlePath(t *testing.T) {
 	t.Parallel()
 	root := moduleRoot(t)
@@ -61,10 +41,6 @@ func TestShippedDocsUseTheStateBundlePath(t *testing.T) {
 	}
 }
 
-// TestScanForLegacyReviewRef pins the scanner itself: a file that gains the
-// legacy path must be reported with its line number, and a corrected file must
-// report nothing. Without this, a scanner that quietly stopped reading would
-// keep the tree-facing test green for the wrong reason.
 func TestScanForLegacyReviewRef(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -105,9 +81,6 @@ func TestScanForLegacyReviewRef(t *testing.T) {
 	}
 }
 
-// scanForLegacyReviewRef walks the current-state roots under root and returns
-// one "file:line: text" entry per line naming the legacy bundle path, sorted so
-// the report is stable across runs.
 func scanForLegacyReviewRef(t *testing.T, root string) []string {
 	t.Helper()
 	var hits []string
@@ -118,8 +91,6 @@ func scanForLegacyReviewRef(t *testing.T, root string) []string {
 	return hits
 }
 
-// scanLegacyReviewRoot scans one current-state root, which may be a directory
-// or a single file, and returns its matching lines.
 func scanLegacyReviewRoot(t *testing.T, root, rel string) []string {
 	t.Helper()
 	path := filepath.Join(root, rel)
@@ -140,8 +111,6 @@ func scanLegacyReviewRoot(t *testing.T, root, rel string) []string {
 	return hits
 }
 
-// scanLegacyReviewEntry is the WalkDir callback for one entry: skip generated
-// directories and append matches from files.
 func scanLegacyReviewEntry(t *testing.T, root, path string, d os.DirEntry, err error, hits *[]string) error {
 	t.Helper()
 	if err != nil {
@@ -157,9 +126,6 @@ func scanLegacyReviewEntry(t *testing.T, root, path string, d os.DirEntry, err e
 	return nil
 }
 
-// scanLegacyReviewFile reports the legacy path on every matching line of one
-// file. A file that is not valid UTF-8 is binary evidence, not prose, and is
-// skipped; the bundles carry text only.
 func scanLegacyReviewFile(t *testing.T, root, path string) []string {
 	t.Helper()
 	raw, err := os.ReadFile(path)

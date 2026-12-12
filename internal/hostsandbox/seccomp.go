@@ -16,13 +16,12 @@ import (
 // shared segment, a tmpfs of its own) is memory no cap on those processes
 // counts. [SeccompFilter] refuses the calls that make each.
 
-// Classic BPF, as the kernel's seccomp reads it.
 const (
-	bpfLoad    = 0x20 // load a word of the call's data
-	bpfEqual   = 0x15 // jump when equal to k
-	bpfAtLeast = 0x35 // jump when at least k
-	bpfAnyBit  = 0x45 // jump when a bit of k is set
-	bpfAnd     = 0x54 // keep the bits of k
+	bpfLoad    = 0x20
+	bpfEqual   = 0x15
+	bpfAtLeast = 0x35
+	bpfAnyBit  = 0x45
+	bpfAnd     = 0x54
 	bpfReturn  = 0x06
 
 	seccompAllow = 0x7fff0000
@@ -31,16 +30,12 @@ const (
 	errnoEPERM   = 1
 	errnoENOSYS  = 38
 
-	// The offsets of the call's number, ABI and first, second and fourth
-	// arguments.
 	atNumber = 0
 	atArch   = 4
 	atFirst  = 16
 	atSecond = 24
 	atFourth = 40
 
-	// The socket families an empty network namespace already confines, and the
-	// pair types whose ends cannot be pointed elsewhere.
 	familyUnix    = 1
 	familyInet    = 2
 	familyInet6   = 10
@@ -76,7 +71,6 @@ const (
 	instructionBytes = 8
 )
 
-// The places the filter's jumps go.
 const (
 	toNative = "native"
 	toSocket = "socket"
@@ -93,18 +87,11 @@ const (
 // launch: no unix socket, no other socket that leaves its network namespace,
 // and no kernel keyring.
 type Rules struct {
-	// UnixSockets is the operator's allowance: the launch makes unix sockets,
-	// and so reaches every one in its view.
-	UnixSockets bool
-	// CountedMemory also refuses memory no cap on the launch's processes
-	// counts, and the namespaces and mounts that would make some: what a
-	// process extension runs under.
+	UnixSockets   bool
 	CountedMemory bool
 }
 
-// seccompABI is one architecture's audit identifier and call numbers.
 type seccompABI struct {
-	// keyrings are the kernel keyring calls.
 	keyrings []uint32
 	// uncounted are the calls with no use under [Rules.CountedMemory] whatever
 	// their arguments: System V shared memory, queues and semaphores, which
@@ -115,39 +102,35 @@ type seccompABI struct {
 	arch, socket, socketpair, mmap, clone, memfdCreate uint32
 }
 
-// seccompABIs are the architectures verdict releases for Linux.
 var seccompABIs = map[string]seccompABI{
 	"amd64": {
 		arch: 0xc000003e, socket: 41, socketpair: 53, mmap: 9, clone: 56, memfdCreate: 319,
-		keyrings: []uint32{248, 249, 250}, // add_key, request_key, keyctl
+		keyrings: []uint32{248, 249, 250},
 		uncounted: []uint32{
-			29, 30, 31, 67, // shmget, shmat, shmctl, shmdt
-			68, 69, 70, 71, // msgget, msgsnd, msgrcv, msgctl
-			64, 65, 66, 220, // semget, semop, semctl, semtimedop
-			278, 272, 308, 165, 166, 155, 321, // vmsplice, unshare, setns, mount, umount2, pivot_root, bpf
+			29, 30, 31, 67,
+			68, 69, 70, 71,
+			64, 65, 66, 220,
+			278, 272, 308, 165, 166, 155, 321,
 		},
 	},
 	"arm64": {
 		arch: 0xc00000b7, socket: 198, socketpair: 199, mmap: 222, clone: 220, memfdCreate: 279,
-		keyrings: []uint32{217, 218, 219}, // add_key, request_key, keyctl
+		keyrings: []uint32{217, 218, 219},
 		uncounted: []uint32{
-			194, 196, 195, 197, // shmget, shmat, shmctl, shmdt
-			186, 189, 188, 187, // msgget, msgsnd, msgrcv, msgctl
-			190, 193, 191, 192, // semget, semop, semctl, semtimedop
-			75, 97, 268, 40, 39, 41, 280, // vmsplice, unshare, setns, mount, umount2, pivot_root, bpf
+			194, 196, 195, 197,
+			186, 189, 188, 187,
+			190, 193, 191, 192,
+			75, 97, 268, 40, 39, 41, 280,
 		},
 	},
 }
 
-// instruction is one BPF instruction; then and otherwise name where a jump
-// goes, "" for the next one, and label names this one.
 type instruction struct {
 	label, then, otherwise string
 	code                   uint16
 	k                      uint32
 }
 
-// filterProgram is the filter for abi under rules.
 func filterProgram(abi seccompABI, rules Rules) []instruction {
 	program := []instruction{
 		{code: bpfLoad, k: atArch},
@@ -191,8 +174,6 @@ func filterProgram(abi seccompABI, rules Rules) []instruction {
 	)
 }
 
-// socketRules judge socket by its family and, without unix sockets,
-// socketpair by its type.
 func socketRules(rules Rules) []instruction {
 	families := []uint32{familyInet, familyInet6, familyNetlink}
 	if rules.UnixSockets {
@@ -228,8 +209,6 @@ func memoryRules() []instruction {
 	}
 }
 
-// assemble encodes program, resolving each jump's label to the instructions it
-// passes over.
 func assemble(program []instruction) []byte {
 	at := map[string]byte{}
 	var next byte
@@ -248,7 +227,6 @@ func assemble(program []instruction) []byte {
 	return out
 }
 
-// skipped is how far the instruction at from jumps to reach label, none for "".
 func skipped(at map[string]byte, from byte, label string) byte {
 	if label == "" {
 		return 0
@@ -269,7 +247,6 @@ func SeccompFilter(goarch string, rules Rules) (*os.File, error) {
 	if err != nil {
 		return nil, jq.Sealed("open the system call filter", err)
 	}
-	// The filter is far smaller than a pipe holds, so the write cannot block.
 	_, err = write.Write(assemble(filterProgram(abi, rules)))
 	if err = errors.Join(err, write.Close()); err != nil {
 		_ = read.Close()

@@ -41,10 +41,6 @@ func RunPost(ctx context.Context, r *cli.Runner, args []string, req readcommon.R
 	return cli.ExitOK
 }
 
-// postRequest builds the core post request from the runner and invocation:
-// the injected runtime (environment, clock, progress, and the production
-// split-stream commander), the render configuration, and the adapter-routed
-// flags.
 func postRequest(r *cli.Runner, req *readcommon.Request, inv *postInvocation) *postcore.Request {
 	return &postcore.Request{
 		ReadRequest:  r.Read(*req, coreexec.Runner{OutputCap: coreexec.FetchOutputCap, MissingTool: true}),
@@ -56,8 +52,6 @@ func postRequest(r *cli.Runner, req *readcommon.Request, inv *postInvocation) *p
 	}
 }
 
-// parsePostFlags strips post's flags, reporting unknown ones. A value flag
-// with no operand is a usage error.
 func parsePostFlags(r *cli.Runner, args []string, dir string) (*postInvocation, int, bool) {
 	inv := &postInvocation{flags: postcore.Flags{Approve: "false", ReviewFile: dir + "/review.json"}}
 	for i := 0; i < len(args); i++ {
@@ -82,9 +76,6 @@ func parsePostFlags(r *cli.Runner, args []string, dir string) (*postInvocation, 
 	return inv, 0, false
 }
 
-// postApproveFlag names the --approve flag (which also takes the documented
-// --approve=bool form), and postDryRunFlag the dry-run switch the parser and
-// the re-entry line share.
 const postApproveFlag = "--approve"
 
 func parsePostEqFlag(f *postcore.Flags, arg string) bool {
@@ -136,8 +127,6 @@ const postDryRunFlag = "--dry-run"
 
 const postSummaryFlag = "--summary"
 
-// postWants names each value flag's accepted operand for the missing-value
-// usage error.
 var postWants = map[string]string{
 	postApproveFlag:      "true|false",
 	"--review-file":      "<path>",
@@ -151,7 +140,6 @@ type postInvocation struct {
 	requireRigor []string
 }
 
-// setPostValue stores one value-taking post flag's value.
 func setPostValue(inv *postInvocation, name, val string) {
 	switch name {
 	case postApproveFlag:
@@ -167,8 +155,6 @@ func setPostValue(inv *postInvocation, name, val string) {
 	}
 }
 
-// postRentry rebuilds the exact re-run command recorded after flag parsing
-// (flags included, in flag order, so a retry reproduces this invocation).
 func postRentry(repo, pr, dir string, inv *postInvocation, jsonMode bool) string {
 	var sb strings.Builder
 	sb.WriteString("verdict post " + repo + " " + pr)
@@ -178,8 +164,6 @@ func postRentry(repo, pr, dir string, inv *postInvocation, jsonMode bool) string
 	return sb.String()
 }
 
-// postRentryFlags lists the flags a retry repeats, in flag order: one row per
-// flag instead of one branch, so the list stays a table as flags are added.
 func postRentryFlags(inv *postInvocation, dir string, jsonMode bool) []string {
 	f := inv.flags
 	out := make([]string, 0, 1+2*len(inv.requireRigor))

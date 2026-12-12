@@ -1,11 +1,5 @@
 package archtest
 
-// Repository guard for the ci-complete gate declaration: the workflow names
-// once which jobs block a merge (required) and which only report (advisory),
-// and this test fails the build when that declaration drifts from the real
-// job graph. Without it, adding a job would leave the gate silently optional
-// and a platform-only failure could not be told apart from a merge blocker.
-
 import (
 	"os"
 	"path/filepath"
@@ -14,17 +8,15 @@ import (
 	"testing"
 )
 
-// ciGate is the gate contract read out of the workflow text.
 type ciGate struct {
-	jobs           []string // every job id except ci-complete
-	needs          []string // the ci-complete needs list
-	required       []string // REQUIRED_JOBS: a merge blocker
-	macOS          []string // MACOS_JOBS: required lanes that skip only on a pull request
-	advisoryEvents []string // MACOS_ADVISORY_EVENTS: events where a macOS lane only reports
-	advisory       []string // ADVISORY_JOBS: reports, never blocks
+	jobs           []string
+	needs          []string
+	required       []string
+	macOS          []string
+	advisoryEvents []string
+	advisory       []string
 }
 
-// TestCICompleteGateDeclaration pins the declaration to the job graph.
 func TestCICompleteGateDeclaration(t *testing.T) {
 	root := moduleRoot(t)
 	path := filepath.Join(root, ".github", "workflows", "ci.yml")
@@ -67,8 +59,6 @@ func checkGateLanes(t *testing.T, gate *ciGate) {
 	checkMacOSLanesAreRequired(t, gate)
 }
 
-// checkNoLaneDeclaredTwice fails when one lane sits in both lists, which would
-// leave the gate reading two rules for it.
 func checkNoLaneDeclaredTwice(t *testing.T, gate *ciGate) {
 	t.Helper()
 	for _, job := range union(gate.required, gate.advisory) {
@@ -78,9 +68,6 @@ func checkNoLaneDeclaredTwice(t *testing.T, gate *ciGate) {
 	}
 }
 
-// checkMacOSLanesAreRequired pins the skip exception to real merge blockers: a
-// MACOS_JOBS entry the gate does not require would hand that lane two rules,
-// and one no job answers to would make the exception a no-op.
 func checkMacOSLanesAreRequired(t *testing.T, gate *ciGate) {
 	t.Helper()
 	if len(gate.macOS) == 0 {
@@ -96,8 +83,6 @@ func checkMacOSLanesAreRequired(t *testing.T, gate *ciGate) {
 	}
 }
 
-// checkGateWiring proves the gate step still reads the declaration: a step
-// that dropped the binding would silently restore the old static gate.
 func checkGateWiring(t *testing.T, workflow string) {
 	t.Helper()
 	for _, want := range []string{
@@ -110,10 +95,6 @@ func checkGateWiring(t *testing.T, workflow string) {
 	}
 }
 
-// parseCIGate reads the job ids and the ci-complete declaration out of the
-// workflow text. The parse is line-oriented on purpose: pulling a YAML
-// dependency into the repo for one guard would cost more than it saves, and
-// every shape it relies on is asserted by the checks above.
 func parseCIGate(t *testing.T, workflow string) ciGate {
 	t.Helper()
 	lines := strings.Split(workflow, "\n")
@@ -129,7 +110,6 @@ func parseCIGate(t *testing.T, workflow string) ciGate {
 	}
 }
 
-// jobIDs lists the workflow's job ids, ci-complete excluded.
 func jobIDs(lines []string) []string {
 	start := slices.Index(lines, "jobs:")
 	if start < 0 {
@@ -151,7 +131,6 @@ func endsJobsSection(line string) bool {
 	return !strings.HasPrefix(line, " ") && strings.TrimSpace(line) != ""
 }
 
-// ciCompleteSpan returns the half-open line range of the ci-complete job.
 func ciCompleteSpan(t *testing.T, lines []string) (int, int) {
 	t.Helper()
 	start := slices.IndexFunc(lines, func(line string) bool {
@@ -181,10 +160,8 @@ func jobID(line string) (string, bool) {
 	return name, true
 }
 
-// needsEnd closes the bracketed needs list at the gate's step indent.
 const needsEnd = "      ]"
 
-// parseNeeds reads the bracketed needs list from the ci-complete block.
 func parseNeeds(t *testing.T, block []string) []string {
 	t.Helper()
 	for i, line := range block {
@@ -196,7 +173,6 @@ func parseNeeds(t *testing.T, block []string) []string {
 	return nil
 }
 
-// needsTokens reads the list that follows `needs:`.
 func needsTokens(t *testing.T, list []string) []string {
 	t.Helper()
 	var out []string
@@ -210,7 +186,6 @@ func needsTokens(t *testing.T, list []string) []string {
 	return nil
 }
 
-// parseDeclared reads one space-separated lane declaration from the block.
 func parseDeclared(t *testing.T, block []string, key string) []string {
 	t.Helper()
 	for _, line := range block {
@@ -244,7 +219,6 @@ func diff(want, have []string) []string {
 	return out
 }
 
-// union merges both lists without duplicates.
 func union(a, b []string) []string {
 	out := slices.Clone(a)
 	for _, entry := range b {

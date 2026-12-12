@@ -6,8 +6,6 @@ import (
 	"github.com/stainless-code/verdict/internal/readcommon"
 )
 
-// TestThreadsPageNeedsAThreadList: a page that does not carry a list is a
-// failed read, never an empty one.
 func TestThreadsPageNeedsAThreadList(t *testing.T) {
 	t.Parallel()
 	for name, connection := range map[string]string{
@@ -25,8 +23,6 @@ func threadsConnection(connection string) string {
 	return `{"data":{"repository":{"pullRequest":{"reviewThreads":` + connection + `}}}}`
 }
 
-// TestThreadsPageNeedsAPagingSignal: a page that does not say whether more
-// follow is a failed read, never the last page.
 func TestThreadsPageNeedsAPagingSignal(t *testing.T) {
 	t.Parallel()
 	for name, pageInfo := range map[string]string{

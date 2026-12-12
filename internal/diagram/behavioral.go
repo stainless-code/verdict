@@ -31,67 +31,29 @@ const (
 	// mostly wrong is not a picture of this change, so it is left out whole
 	// with a one-line note rather than drawn half-invented.
 	MinVerifiedPercent = 50
-	// percentScale is the denominator MinVerifiedPercent is read against.
-	percentScale = 100
-	// checkFactor sets how far past the render caps verdict still runs the
-	// quote matcher: ten times the node and edge caps. Past that an element is
-	// counted as supplied and dropped without a match, so a review carrying
-	// thousands of elements costs a bounded amount of work.
-	checkFactor = 10
+	percentScale       = 100
+	checkFactor        = 10
 
-	// maxDiagramBytes is the hard ceiling one rendered block may occupy. The
-	// topology block spends at most 12,000 of the same 65,536-byte body, so
-	// 8,000 here keeps both blocks and the findings well inside one comment.
-	maxDiagramBytes = 8000
-	// maxDiagramIDRunes caps one agent-supplied node id. The id is a lookup
-	// key, never rendered: the block draws generated identifiers, so only the
-	// map's memory is at stake.
+	maxDiagramBytes   = 8000
 	maxDiagramIDRunes = 40
 
-	// diagramHeader names the diagram and states exactly what the block
-	// proves: each drawn node and edge cites a real NEW-side diff line. It
-	// does not claim the relation an edge draws — that stays the agent's.
-	diagramHeader = "Behavior flow (each element anchored to a diff line — "
-	// diagramHeaderTail closes the summary after the two counts.
-	diagramHeaderTail = " anchored)"
-	// omittedPrefix opens the one-line note a whole-diagram omission leaves in
-	// the body. It is a blockquote, never a fence: nothing renders.
-	omittedPrefix = "> Behavioral diagram omitted: "
-	// diagramNotePrefix marks the cap-truncation note as a mermaid comment,
-	// legal inside the fence and invisible in the rendered picture.
-	diagramNotePrefix = "%% "
-	// diagramNoteSuffix closes the cap note, so a truncated block never reads
-	// as a complete picture. The caps keep whatever still fits, in input
-	// order, and skip only what does not, so the counts are exact.
-	diagramNoteSuffix = " omitted (caps)"
-	diagramNoteJoin   = " and "
-	diagramNodeMore   = " more nodes"
-	diagramEdgeMore   = " more edges"
-	// diagramOrphanPrefix and diagramOrphanSuffix word the edges the node cap
-	// left without an endpoint, so they are counted instead of vanishing.
+	diagramHeader       = "Behavior flow (each element anchored to a diff line — "
+	diagramHeaderTail   = " anchored)"
+	omittedPrefix       = "> Behavioral diagram omitted: "
+	diagramNotePrefix   = "%% "
+	diagramNoteSuffix   = " omitted (caps)"
+	diagramNoteJoin     = " and "
+	diagramNodeMore     = " more nodes"
+	diagramEdgeMore     = " more edges"
 	diagramOrphanPrefix = "; "
 	diagramOrphanSuffix = " edges to omitted nodes not drawn"
-	// accTitlePrefix is the accessible-title directive Mermaid supports in all
-	// three rendered types. The title is metadata: it never becomes a statement
-	// of its own, so a hostile title cannot change the diagram.
-	accTitlePrefix = "accTitle: "
-	// diagramTail closes the mermaid fence and the <details> region. No node or
-	// edge may spend it, so the byte budget reserves it up front.
-	diagramTail = newline + "```" + newline + newline + "</details>"
-	// labelPunctuation is the closed set of ASCII punctuation a rendered label
-	// may keep. Everything else — quotes, backticks, brackets, braces, pipes,
-	// semicolons, percent signs, angle brackets, ampersands, hashes, equals,
-	// tildes, and backslashes — is dropped, so a label can never close a quote,
-	// open a directive, start a comment, or spell an arrow.
-	labelPunctuation = ".,:!?'()+_-/@"
-	// typeSeparator joins the out-of-scope note's wanted list.
-	typeSeparator = ", "
-	// nodeIDPrefix opens every generated node identifier. The block never
-	// renders an agent-chosen id, so no supplied byte reaches statement syntax.
-	nodeIDPrefix = "n"
+	accTitlePrefix      = "accTitle: "
+	diagramTail         = newline + "```" + newline + newline + "</details>"
+	labelPunctuation    = ".,:!?'()+_-/@"
+	typeSeparator       = ", "
+	nodeIDPrefix        = "n"
 )
 
-// diagramTypes is the supported vocabulary, in the order the note names it.
 var diagramTypes = []string{DiagramSequence, DiagramState, DiagramFlow}
 
 // Limits are the diagram caps the shape checker and the renderer share, so the
@@ -125,9 +87,6 @@ var Caps = Limits{
 // them.
 func Types() []string { return slices.Clone(diagramTypes) }
 
-// maxDiagramNoteBytes is the room the block reserves for its widest cap note,
-// taken before the counts that fill it are known: three counts at countDigits
-// digits each, the wording, the indented comment prefix, and the suffixes.
 const maxDiagramNoteBytes = len(newline+mermaidIndent+diagramNotePrefix) + 3*countDigits +
 	len(diagramNodeMore) + len(diagramNoteJoin) + len(diagramEdgeMore) + len(diagramNoteSuffix) +
 	len(diagramOrphanPrefix) + len(diagramOrphanSuffix)
@@ -139,27 +98,21 @@ const maxDiagramNoteBytes = len(newline+mermaidIndent+diagramNotePrefix) + 3*cou
 // out of scope or the value could not be read, so the receipt never publishes
 // a type outside the enum.
 type Result struct {
-	Title    string
-	Omitted  string
-	Type     string
-	Nodes    []node
-	Edges    []edge
-	Supplied int
-	Verified int
-	Dropped  int
-	// unchecked counts the elements past the checking limits: dropped
-	// without a match, and named in the omission reason when they cost the
-	// block its threshold.
+	Title     string
+	Omitted   string
+	Type      string
+	Nodes     []node
+	Edges     []edge
+	Supplied  int
+	Verified  int
+	Dropped   int
 	unchecked int
 }
 
-// node is one node that survived verification: the generated identifier the
-// block renders and the sanitized label it shows.
 type node struct {
 	id, label string
 }
 
-// edge is one verified relation between two surviving nodes.
 type edge struct {
 	from, to, label string
 }
@@ -220,23 +173,14 @@ func typeOmission(kind string) string {
 	return "type `" + shown + "` is out of scope (want " + want + ")"
 }
 
-// suppliedCount is every element the agent supplied, drawn or not.
 func suppliedCount(req *core.ReviewDiagram) int {
 	return len(req.Nodes) + len(req.Edges)
 }
 
-// knownDiagramType reports whether t is one of the three supported types.
 func knownDiagramType(t string) bool {
 	return slices.Contains(diagramTypes, t)
 }
 
-// settleNodes keeps the nodes whose quotes verify, in input order, assigning
-// one generated identifier per surviving agent id. A repeated id keeps its
-// first node — one identifier, one box — and a node with no id is dropped,
-// because no edge could name it and an unnamed box proves nothing the others
-// do not.
-// A label the sanitizer empties shows the generated identifier instead, so no
-// declaration is ever left without the text its syntax requires.
 func settleNodes(idx *evidence.DiffIndex, req *core.ReviewDiagram, res *Result) map[string]string {
 	ids := make(map[string]string, min(len(req.Nodes), Caps.CheckNodes))
 	for i := range req.Nodes[:min(len(req.Nodes), Caps.CheckNodes)] {
@@ -255,9 +199,6 @@ func settleNodes(idx *evidence.DiffIndex, req *core.ReviewDiagram, res *Result) 
 	return ids
 }
 
-// settleEdges keeps the edges whose own quote verifies and whose two endpoints
-// both survived, in input order. A dangling edge is never drawn: the block
-// points at nothing it did not verify.
 func settleEdges(idx *evidence.DiffIndex, req *core.ReviewDiagram, ids map[string]string) []edge {
 	var edges []edge
 	for i := range req.Edges[:min(len(req.Edges), Caps.CheckEdges)] {
@@ -271,11 +212,6 @@ func settleEdges(idx *evidence.DiffIndex, req *core.ReviewDiagram, ids map[strin
 	return edges
 }
 
-// nameSilentMessages gives every unlabeled sequence message its target's
-// label. A sequence message needs text after its colon — `A->>B:` with
-// nothing after it does not parse, and a lone trailing space does not survive
-// a pipeline that trims lines — so each one carries a non-empty, allowlisted
-// label instead of an empty one.
 func nameSilentMessages(res *Result) {
 	labels := make(map[string]string, len(res.Nodes))
 	for i := range res.Nodes {
@@ -288,9 +224,6 @@ func nameSilentMessages(res *Result) {
 	}
 }
 
-// verifyAnchor runs one element's quote through the A2 matcher exactly as a
-// spec check's evidence runs: the same three fields, read on the NEW side. A
-// missing index, path, or quote proves nothing.
 func verifyAnchor(idx *evidence.DiffIndex, anchor core.SpecEvidence) bool {
 	if idx == nil || anchor.Path == "" || anchor.Quote == "" {
 		return false
@@ -303,7 +236,6 @@ func verifyAnchor(idx *evidence.DiffIndex, anchor core.SpecEvidence) bool {
 	}).Verified()
 }
 
-// omission states why the whole diagram is left out, or "" when it renders.
 func omission(res *Result) string {
 	if res.Supplied == 0 {
 		return "no nodes or edges were supplied"
@@ -324,8 +256,6 @@ func omission(res *Result) string {
 	return ""
 }
 
-// meetsVerifiedFraction reports whether verified/supplied reaches
-// [MinVerifiedPercent] by exact integer cross-multiplication.
 func meetsVerifiedFraction(verified, supplied int) bool {
 	if supplied == 0 {
 		return false
@@ -366,8 +296,6 @@ func (r *Result) Block() string {
 	return strings.Join(append(lines, "```", "", "</details>"), newline)
 }
 
-// declaration maps one settled type to the Mermaid declaration line. The three
-// literals are the whole vocabulary: no agent byte reaches it.
 func declaration(kind string) string {
 	switch kind {
 	case DiagramSequence:
@@ -379,8 +307,6 @@ func declaration(kind string) string {
 	}
 }
 
-// summary is the block's one summary line. Its counts are the receipt's, read
-// off the same settled result, so the body and record.json cannot disagree.
 func (r *Result) summary() string {
 	return diagramHeader + strconv.Itoa(r.Verified) + "/" + strconv.Itoa(r.Supplied) + diagramHeaderTail
 }
@@ -401,9 +327,6 @@ func (r *Result) Summary() *core.EvidenceDiagram {
 	}
 }
 
-// fitDiagramNodes keeps every node, in input order, that the node cap and the
-// byte budget still allow, skipping only a node that does not fit, and
-// reports the bytes spent and how many nodes it left out.
 func fitDiagramNodes(kind string, nodes []node, budget, used int) (kept []node, spent, left int) {
 	kept = make([]node, 0, min(len(nodes), Caps.Nodes))
 	for i := range nodes {
@@ -418,11 +341,6 @@ func fitDiagramNodes(kind string, nodes []node, budget, used int) (kept []node, 
 	return kept, used, left
 }
 
-// fitDiagramEdges keeps every edge, in input order, that the edge cap and the
-// byte budget still allow, skipping only an edge that does not fit. It
-// returns the kept edges, how many drawable edges the caps left out, and how
-// many edges the node cap orphaned by dropping an endpoint: both counts reach
-// the note, so no supplied edge disappears unannounced.
 func fitDiagramEdges(kind string, nodes []node, edges []edge, budget, used int) (kept []edge, left, orphaned int) {
 	kept = make([]edge, 0, len(edges))
 	for i := range edges {
@@ -441,7 +359,6 @@ func fitDiagramEdges(kind string, nodes []node, edges []edge, budget, used int) 
 	return kept, left, orphaned
 }
 
-// bothEndpointsKept reports whether an edge joins two rendered nodes.
 func bothEndpointsKept(nodes []node, e *edge) bool {
 	from, to := false, false
 	for i := range nodes {
@@ -451,9 +368,6 @@ func bothEndpointsKept(nodes []node, e *edge) bool {
 	return from && to
 }
 
-// diagramNote names what the caps left out, so a truncated block never reads
-// as a complete picture: the nodes and edges past a cap, then the edges the
-// node cap left without an endpoint.
 func diagramNote(nodes, edges, orphaned int) string {
 	var parts []string
 	if nodes > 0 {
@@ -475,7 +389,6 @@ func diagramNote(nodes, edges, orphaned int) string {
 	return diagramNotePrefix + strings.TrimPrefix(note, diagramOrphanPrefix)
 }
 
-// behavioralNodeLine renders one node declaration for the diagram type.
 func behavioralNodeLine(kind string, n *node) string {
 	switch kind {
 	case DiagramSequence:
@@ -487,13 +400,9 @@ func behavioralNodeLine(kind string, n *node) string {
 	}
 }
 
-// behavioralEdgeLine renders one transition for the diagram type. Every arrow
-// is a fixed literal, and both endpoints are generated identifiers, so no
-// agent byte chooses the syntax of the line.
 func behavioralEdgeLine(kind string, e *edge) string {
 	switch kind {
 	case DiagramSequence:
-		// Settle names every silent message, so the text is never empty.
 		return mermaidIndent + e.from + "->>" + e.to + ": " + e.label
 	case DiagramState:
 		if e.label == "" {
@@ -508,22 +417,10 @@ func behavioralEdgeLine(kind string, e *edge) string {
 	}
 }
 
-// safeLabel renders one agent-supplied title or label as Mermaid label text.
-// The closed allowlist is the whole sanitizer, so every rune of the result is
-// a letter, digit, combining mark, space, or one of labelPunctuation — no
-// other rune, not even a zero-width one, can appear. The mention pass of
-// untrusted.InlineProse is deliberately not applied: on allowlisted text its
-// only effect is a U+200B inside an `@handle`, and a mention inside a mermaid
-// fence or a code span never notifies anyone. The rune cap closes with
-// labelEllipsis, also allowlisted. Labels only ever appear after a fixed
-// prefix inside one line, so no label can start a Mermaid statement.
 func safeLabel(s string, maxRunes int) string {
 	return capLabel(strings.TrimSpace(allowLabelRunes(s)), maxRunes)
 }
 
-// capLabel bounds a sanitized label at maxRunes runes, ending a shortened one
-// with labelEllipsis — the topology's own marker, three allowlisted dots, so a
-// capped label stays inside the label alphabet.
 func capLabel(s string, maxRunes int) string {
 	if utf8.RuneCountInString(s) <= maxRunes {
 		return s
@@ -533,11 +430,6 @@ func capLabel(s string, maxRunes int) string {
 	return strings.TrimSpace(string(runes[:max(keep, 0)])) + labelEllipsis
 }
 
-// allowLabelRunes keeps only letters, digits, spaces, and the closed
-// punctuation set, collapsing whitespace and dash runs so no `-->`, `-->>`,
-// `%%`, `==>`, or `-->|` sequence can be spelled. A collapsed dash run is what
-// keeps an arrow out: the allowlist already drops `>` and `%`. A line break or
-// tab becomes one space, so a multi-line label stays one readable line.
 func allowLabelRunes(s string) string {
 	var sb strings.Builder
 	sb.Grow(len(s))
@@ -555,13 +447,10 @@ func allowLabelRunes(s string) string {
 	return sb.String()
 }
 
-// collapses reports whether r repeats a space or a dash it directly follows:
-// a run of either keeps one rune.
 func collapses(last, r rune) bool {
 	return r == last && (r == ' ' || r == '-')
 }
 
-// labelRune reports whether r may appear in a rendered label.
 func labelRune(r rune) bool {
 	if unicode.IsLetter(r) || unicode.IsDigit(r) || unicode.IsMark(r) {
 		return true

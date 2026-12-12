@@ -11,21 +11,10 @@ import (
 	skillfs "github.com/stainless-code/verdict"
 )
 
-// fenceLine matches a line that is exactly a backtick fence, optionally
-// followed by an info string.
 var fenceLine = regexp.MustCompile("^ {0,3}(`{3,})(.*)$")
 
-// infoWord accepts the info strings these prompts use: a bare language tag.
 var infoWord = regexp.MustCompile(`^[A-Za-z0-9_+.-]*$`)
 
-// TestPromptsHashUnchanged pins the shipped prompt-set hash from an
-// installed user's CWD: no procedure/ checkout, no prompt files on disk. The
-// built-in lens pack is not part of promptFiles, so shipping it must leave
-// this value byte-identical; a move here is a deliberate prompt edit.
-//
-// The last move is the behavioral diagram contract: prompts/diagrams.md now
-// documents the structured `diagram` field (anchored nodes and edges verdict
-// verifies and renders) instead of the retired raw-mermaid wrapper.
 func TestPromptsHashUnchanged(t *testing.T) {
 	t.Chdir(t.TempDir())
 	const want = "ab3effe8071c9005ba1cb9a26bdb450b962351ec11692607c2529540a88c3efb"
@@ -34,10 +23,6 @@ func TestPromptsHashUnchanged(t *testing.T) {
 	}
 }
 
-// TestPromptBlocksBalanced guards the copyable skeletons in the served
-// prompts. Every prompt is hashed into the review provenance, so a corrupt
-// fence ships to every agent that reads the skill and nothing else compares
-// its bytes to a shape.
 func TestPromptBlocksBalanced(t *testing.T) {
 	for _, name := range promptFiles {
 		t.Run(name, func(t *testing.T) {
@@ -48,7 +33,6 @@ func TestPromptBlocksBalanced(t *testing.T) {
 	}
 }
 
-// promptLines reads one served prompt and splits it into lines.
 func promptLines(t *testing.T, name string) []string {
 	t.Helper()
 	raw, err := os.ReadFile(filepath.Join("..", "..", skillfs.ProcedureDir, name))
@@ -58,14 +42,10 @@ func promptLines(t *testing.T, name string) []string {
 	return strings.Split(string(raw), "\n")
 }
 
-// promptProblems reports every way one prompt's copyable blocks drift from the
-// shape an agent would copy verbatim. Line numbers are 1-based.
 func promptProblems(lines []string) []string {
 	return append(fenceProblems(lines), detailsProblems(lines)...)
 }
 
-// fenceProblems walks the fence stack: a line closes the innermost open fence
-// only at the same length with no info string, and a longer run nests.
 func fenceProblems(lines []string) []string {
 	var problems []string
 	var fences []int
@@ -75,8 +55,6 @@ func fenceProblems(lines []string) []string {
 	return append(problems, unclosedFences(fences)...)
 }
 
-// stepFences applies one line to the fence stack, reporting content on a fence
-// line and fences that nest by length.
 func stepFences(fences []int, problems []string, lineno int, line string) ([]int, []string) {
 	m := fenceLine.FindStringSubmatch(strings.TrimRight(line, " \t"))
 	if m == nil {
@@ -92,9 +70,6 @@ func stepFences(fences []int, problems []string, lineno int, line string) ([]int
 	return closedFences(fences, run, info), problems
 }
 
-// nestingProblem reports a fence that opens inside one it cannot nest in: a
-// longer run, or one at the same length that carries an info string and so
-// cannot close the fence it sits in.
 func nestingProblem(fences []int, run int, info string) string {
 	if len(fences) == 0 {
 		return ""
@@ -106,9 +81,6 @@ func nestingProblem(fences []int, run int, info string) string {
 	return fmt.Sprintf("%d-backtick fence inside a %d-backtick fence", run, top)
 }
 
-// closedFences returns the stack after one fence line: a same-length line with
-// no info string closes the innermost fence, a shorter run nests, and anything
-// else leaves the stack alone.
 func closedFences(fences []int, run int, info string) []int {
 	if len(fences) == 0 {
 		return append(fences, run)
@@ -122,7 +94,6 @@ func closedFences(fences []int, run int, info string) []int {
 	return fences
 }
 
-// unclosedFences reports the fences still open at the end of a prompt.
 func unclosedFences(fences []int) []string {
 	if len(fences) == 0 {
 		return nil
@@ -130,8 +101,6 @@ func unclosedFences(fences []int) []string {
 	return []string{fmt.Sprintf("%d unclosed fence(s), innermost %d backticks", len(fences), fences[len(fences)-1])}
 }
 
-// detailsProblems checks <details> pairs in order: no closer may precede its
-// opener.
 func detailsProblems(lines []string) []string {
 	var problems []string
 	depth := 0
@@ -144,8 +113,6 @@ func detailsProblems(lines []string) []string {
 	return append(problems, fmt.Sprintf("%d unclosed <details> block(s)", depth))
 }
 
-// stepDetails applies one line to the <details> depth, reporting a closer that
-// arrives with nothing open.
 func stepDetails(depth int, problems []string, lineno int, line string) (int, []string) {
 	trimmed := strings.TrimSpace(line)
 	if strings.HasPrefix(trimmed, "<details") {
@@ -160,8 +127,6 @@ func stepDetails(depth int, problems []string, lineno int, line string) (int, []
 	return depth, problems
 }
 
-// TestPromptProblems pins the checker itself: a guard nobody has seen fail is
-// a guard nobody can trust.
 func TestPromptProblems(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -212,8 +177,6 @@ func TestPromptProblems(t *testing.T) {
 	}
 }
 
-// assertProblems compares the checker's findings with the expected ones,
-// matching on substrings so the cases pin causes rather than wording.
 func assertProblems(t *testing.T, got, want []string) {
 	t.Helper()
 	switch {
@@ -229,7 +192,6 @@ func assertProblems(t *testing.T, got, want []string) {
 	}
 }
 
-// problemContains reports whether any finding names the expected cause.
 func problemContains(problems []string, expected string) bool {
 	for _, problem := range problems {
 		if strings.Contains(problem, expected) {

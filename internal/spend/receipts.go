@@ -19,14 +19,10 @@ import (
 // LedgerFile is the bundle's spend receipt ledger.
 const LedgerFile = "budget.json"
 
-// checkoutPrefix starts the name of every isolated checkout verdict puts in
-// the state directory.
 const checkoutPrefix = ".worktree-"
 
-// gitFileLimit bounds a linked worktree's `.git` file: one path.
 const gitFileLimit = 64 << 10
 
-// The remedies an unreadable receipt names, by what is wrong with it.
 const (
 	fixAccess  = "make it readable (check its permissions and the disk)"
 	fixLink    = "replace the link with a file of its own"
@@ -37,14 +33,11 @@ const (
 	fixLinkedDir = "replace the link with a real directory"
 )
 
-// A read that lands while a concurrent write replaces the file is retried.
 const (
 	receiptAttempts = 20
 	receiptBackoff  = 5 * time.Millisecond
 )
 
-// unreadableError is a spend receipt that is there but cannot be counted. It
-// is never read as no spend.
 type unreadableError struct {
 	path string
 	why  string
@@ -91,8 +84,6 @@ func CheckLedger(raw []byte, room int64) error {
 	return nil
 }
 
-// accessError names a failed file call by its cause alone: the path is
-// already in the sentence.
 func accessError(path string, err error) error {
 	if pe, ok := errors.AsType[*fs.PathError](err); ok {
 		err = pe.Err
@@ -110,8 +101,6 @@ func ReadLedger(bundleDir string) ([]any, error) {
 	return rows, err
 }
 
-// readRows reads one receipt file's records under [ReadLedger]'s rule. A cost
-// record may be one object instead of an array (single).
 func readRows(bundleDir, name string, single bool) ([]any, error) {
 	raw, found, err := readReceipt(bundleDir, name)
 	if err != nil || !found {
@@ -124,8 +113,6 @@ func readRows(bundleDir, name string, single bool) ([]any, error) {
 	return rows, nil
 }
 
-// parseRows decodes raw as an array of objects, or one object when single.
-// An empty array is an empty, non-nil slice.
 func parseRows(raw []byte, single bool) ([]any, bool) {
 	doc, err := jq.DecodeOrdered(raw)
 	if err != nil {
@@ -148,9 +135,6 @@ func notObject(row any) bool {
 	return !ok
 }
 
-// linkedStore reports a link at dir or above it in the store. Followed, it
-// answers for another tree; dangling, it reads as nothing spent. Only a
-// directory that is truly missing means that.
 func linkedStore(dir string) error {
 	err := storepath.CheckDir(dir)
 	switch {
@@ -162,10 +146,6 @@ func linkedStore(dir string) error {
 	return accessError(dir, err)
 }
 
-// readReceipt reads one regular file below bundleDir, following no final link,
-// bounded to jq.MaxCostBytes. found is false only when the first look finds
-// nothing: a name that goes missing or turns into something else afterwards
-// is an error.
 func readReceipt(bundleDir, name string) (raw []byte, found bool, err error) {
 	path := filepath.Join(bundleDir, name)
 	if err := linkedStore(bundleDir); err != nil {
@@ -187,8 +167,6 @@ func readReceipt(bundleDir, name string) (raw []byte, found bool, err error) {
 	return raw, err == nil, err
 }
 
-// readRetried reads the file the first look found, looking again after a
-// failure a concurrent replace explains. A later look never reads as absent.
 func readRetried(root *os.Root, name, path string, info fs.FileInfo, lookErr error) ([]byte, error) {
 	for attempt := 1; ; attempt++ {
 		raw, again, err := readFound(root, name, path, info, lookErr)
@@ -200,8 +178,6 @@ func readRetried(root *os.Root, name, path string, info fs.FileInfo, lookErr err
 	}
 }
 
-// readFound reads the file the look at name found. again reports a failure a
-// concurrent replace of the file explains, so a later look may succeed.
 func readFound(root *os.Root, name, path string, info fs.FileInfo, lookErr error) (raw []byte, again bool, err error) {
 	switch {
 	case lookErr != nil:
@@ -219,9 +195,6 @@ func readFound(root *os.Root, name, path string, info fs.FileInfo, lookErr error
 	return readHeld(root, name, path, file)
 }
 
-// readHeld reads the open file after checking that name still names it and is
-// no link: [os.Root] follows a link that stays inside it, so one swapped in
-// before the open is caught here.
 func readHeld(root *os.Root, name, path string, file *os.File) (raw []byte, again bool, err error) {
 	opened, err := file.Stat()
 	if err != nil {

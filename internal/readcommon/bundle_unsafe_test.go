@@ -7,10 +7,6 @@ import (
 	"testing"
 )
 
-// TestUnsafeBundleRefusalsNameTheRepoRelativePath pins the refusal's path
-// spelling: relative to the repository and in slash form on every platform,
-// as every bundle refusal names it — never the absolute OS path, which a
-// Windows runner spells with a drive and backslashes.
 func TestUnsafeBundleRefusalsNameTheRepoRelativePath(t *testing.T) {
 	t.Parallel()
 	root, dir := linkedBundle(t, "cost.json", "patch.json")
@@ -24,8 +20,6 @@ func TestUnsafeBundleRefusalsNameTheRepoRelativePath(t *testing.T) {
 	}
 }
 
-// linkedBundle is a repository holding .verdict/state/42 with each of names
-// a symlink to a file outside the bundle.
 func linkedBundle(t *testing.T, names ...string) (root, dir string) {
 	t.Helper()
 	root = t.TempDir()
@@ -45,8 +39,6 @@ func linkedBundle(t *testing.T, names ...string) (root, dir string) {
 	return root, dir
 }
 
-// TestHasHardLinksCountsLinks proves the link count is read on every platform
-// that can make a hard link: a lone file has one name, a linked one two.
 func TestHasHardLinksCountsLinks(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()

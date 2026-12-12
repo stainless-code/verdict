@@ -48,7 +48,6 @@ type FileResolution struct {
 	Defaults     ResolvedDefaults `json:"defaults"`
 }
 
-// repoSource labels root-clause provenance with the trusted base.
 func repoSource(baseSHA string) string {
 	if strings.TrimSpace(baseSHA) == "" {
 		return "repository configuration"
@@ -56,8 +55,6 @@ func repoSource(baseSHA string) string {
 	return "repo base " + baseSHA
 }
 
-// scopeSource labels scope-clause provenance, annotating old-path-only
-// matches on renames.
 func scopeSource(name, oldPath string, oldOnly bool) string {
 	if oldOnly {
 		return "scope " + name + " (old path " + oldPath + ")"
@@ -73,8 +70,6 @@ func RootSet(repo *core.Config, baseSHA string) RequirementSet {
 	return rootRequirements(requirementsOf(repo), baseSHA)
 }
 
-// rootRequirements converts the shared requirements into a set with base
-// provenance.
 func rootRequirements(reqs *core.ConfigRequirements, baseSHA string) RequirementSet {
 	var out RequirementSet
 	if reqs == nil {
@@ -93,7 +88,6 @@ func rootRequirements(reqs *core.ConfigRequirements, baseSHA string) Requirement
 	return out
 }
 
-// addCheck unions one required check, recording its source once.
 func (s *RequirementSet) addCheck(check, source string) {
 	if !slices.Contains(s.Checks, check) {
 		s.Checks = append(s.Checks, check)
@@ -106,9 +100,6 @@ func (s *RequirementSet) addCheck(check, source string) {
 	}
 }
 
-// addClause unions one blocking clause: identical clauses (same
-// threshold, categories, and paths) normalize to one entry with both
-// provenances recorded, so conjunction never double-counts.
 func (s *RequirementSet) addClause(clause *core.BlockClause, source string) {
 	for i := range s.Clauses {
 		if sameClause(&s.Clauses[i].Clause, clause) {
@@ -121,18 +112,12 @@ func (s *RequirementSet) addClause(clause *core.BlockClause, source string) {
 	s.Clauses = append(s.Clauses, ClauseProvenance{Clause: *clause, Sources: []string{source}})
 }
 
-// sameClause reports whether two clauses constrain identically: equal
-// threshold with equal category and path sets. Names may differ; the
-// first name wins and every provenance is kept.
 func sameClause(left, right *core.BlockClause) bool {
 	return left.Threshold == right.Threshold &&
 		slices.Equal(slices.Sorted(slices.Values(left.Categories)), slices.Sorted(slices.Values(right.Categories))) &&
 		slices.Equal(slices.Sorted(slices.Values(left.Paths)), slices.Sorted(slices.Values(right.Paths)))
 }
 
-// accumulate folds one scope's inline requirements into the set: clauses
-// union with provenance, checks union with per-check sources, and
-// require_bind accumulates by OR, where false adds no constraint.
 func (s *RequirementSet) accumulate(reqs *core.ConfigRequirements, source string) {
 	if reqs == nil {
 		return
@@ -149,9 +134,6 @@ func (s *RequirementSet) accumulate(reqs *core.ConfigRequirements, source string
 	}
 }
 
-// scopeMatch reports whether a scope applies to the new path, the old
-// path, or both. Exclude controls only whether the scope applies to a
-// path; it never withholds a path globally.
 func scopeMatch(scope *core.ConfigScope, path, oldPath string) (matchNew, matchOld bool) {
 	matchNew = pathMatchesScope(scope, path)
 	if oldPath != "" && oldPath != path {
@@ -160,7 +142,6 @@ func scopeMatch(scope *core.ConfigScope, path, oldPath string) (matchNew, matchO
 	return matchNew, matchOld
 }
 
-// pathMatchesScope applies the include and exclude globs to one path.
 func pathMatchesScope(scope *core.ConfigScope, path string) bool {
 	included := false
 	for _, glob := range scope.Include {
@@ -180,8 +161,6 @@ func pathMatchesScope(scope *core.ConfigScope, path string) bool {
 	return true
 }
 
-// matchingScopes returns the scopes matching either path, in file order,
-// with the old-path-only flags parallel to them.
 func matchingScopes(scopes []core.ConfigScope, file FileInput) ([]core.ConfigScope, []bool) {
 	var matched []core.ConfigScope
 	var oldOnly []bool
@@ -196,9 +175,6 @@ func matchingScopes(scopes []core.ConfigScope, file FileInput) ([]core.ConfigSco
 	return matched, oldOnly
 }
 
-// clauseApplies reports whether a clause constrains one of the file's
-// paths. Absent paths mean all paths; otherwise either the new or the
-// old path may satisfy it.
 func clauseApplies(clause *core.BlockClause, file FileInput) bool {
 	if len(clause.Paths) == 0 {
 		return true

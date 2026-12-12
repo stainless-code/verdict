@@ -8,9 +8,6 @@ import (
 	"unicode/utf8"
 )
 
-// screen is a test-only terminal: it replays exactly the escape vocabulary
-// the dashboard may emit and fails on anything else, so a new sequence cannot
-// reach a user's terminal without a test knowing about it.
 type screen struct {
 	cur          string
 	runes        [][]rune
@@ -40,7 +37,6 @@ func (s *screen) clear() {
 	}
 }
 
-// replay feeds b through the interpreter.
 func (s *screen) replay(t *testing.T, b []byte) {
 	t.Helper()
 	for len(b) > 0 {
@@ -54,8 +50,6 @@ func (s *screen) replay(t *testing.T, b []byte) {
 	}
 }
 
-// put draws one printable rune at the cursor and advances it; a zero-width
-// rune combines with the cell before the cursor, as a terminal does.
 func (s *screen) put(t *testing.T, r rune) {
 	t.Helper()
 	if runeWidth(r) == 0 && r >= ' ' {
@@ -76,7 +70,7 @@ func (s *screen) combine(t *testing.T, r rune) {
 	t.Helper()
 	x := s.cx - 1
 	if x > 0 && s.runes[s.cy][x] == 0 {
-		x-- // the second half of a wide rune: combine with its leader
+		x--
 	}
 	if x < 0 {
 		t.Fatalf("zero-width rune %U written with nothing to combine with", r)
@@ -91,7 +85,6 @@ func (s *screen) combine(t *testing.T, r rune) {
 	t.Fatalf("more than %d marks on cell %d,%d", maxMarks, x, s.cy)
 }
 
-// escape applies the one CSI sequence at the head of b and returns its length.
 func (s *screen) escape(t *testing.T, b []byte) int {
 	t.Helper()
 	if len(b) > 1 && b[1] == ']' {
@@ -116,8 +109,6 @@ func (s *screen) escape(t *testing.T, b []byte) int {
 	return end + 1
 }
 
-// osc accepts exactly one operating-system command, the OSC 52 clipboard
-// write `y` sends, and records its payload.
 func (s *screen) osc(t *testing.T, b []byte) int {
 	t.Helper()
 	end := bytes.IndexByte(b, '\a')
@@ -156,8 +147,6 @@ func (s *screen) mode(t *testing.T, seq string) {
 	}
 }
 
-// matches fails unless the screen shows exactly what g composed, glyph and
-// style, cell by cell.
 func (s *screen) matches(t *testing.T, g *grid, pal *palette) {
 	t.Helper()
 	for i, c := range g.cells {

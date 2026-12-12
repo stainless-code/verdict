@@ -11,9 +11,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testenv"
 )
 
-// TestOpenDirectoryInRefusesAComponentMadeAgain proves the directory opened is
-// the one checked. It is not parallel: it replaces the seam every confined
-// directory open passes through.
 func TestOpenDirectoryInRefusesAComponentMadeAgain(t *testing.T) {
 	base := t.TempDir()
 	if err := os.Mkdir(filepath.Join(base, "dir"), 0o700); err != nil {
@@ -36,8 +33,6 @@ func TestOpenDirectoryInRefusesAComponentMadeAgain(t *testing.T) {
 	}
 }
 
-// TestOpenParentRefusesAParentMadeAgain proves the parent opened is the one the
-// walk checked.
 func TestOpenParentRefusesAParentMadeAgain(t *testing.T) {
 	t.Parallel()
 	base, err := filepath.EvalSymlinks(t.TempDir())

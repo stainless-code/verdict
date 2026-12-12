@@ -12,10 +12,6 @@ import (
 	"github.com/stainless-code/verdict/internal/readcommon"
 )
 
-// TestNewDefaultsRepoRootToTheGitProbe pins the resolver New installs. Every
-// other test that reaches it either overrides the seam or runs where a
-// constant is indistinguishable, so a default with no git top-level probe
-// would ship green.
 func TestNewDefaultsRepoRootToTheGitProbe(t *testing.T) {
 	c := New(Options{})
 	defer c.Close()
@@ -28,9 +24,6 @@ func TestNewDefaultsRepoRootToTheGitProbe(t *testing.T) {
 	}
 }
 
-// TestConvertErr proves the error conversion seam: nil stays nil, a core
-// refusal becomes the public typed refusal, a missing tool keeps its kind,
-// and anything else passes through untouched.
 func TestConvertErr(t *testing.T) {
 	if err := convertErr(nil); err != nil {
 		t.Fatalf("convertErr(nil) = %v, want nil", err)
@@ -42,8 +35,6 @@ func TestConvertErr(t *testing.T) {
 	}
 }
 
-// assertRefusalConverted proves a core refusal maps to the public refusal
-// with its hint and an unaliased warning copy.
 func assertRefusalConverted(t *testing.T) {
 	t.Helper()
 	warnings := []string{"w1", "w2"}
@@ -64,8 +55,6 @@ func assertRefusalConverted(t *testing.T) {
 	}
 }
 
-// assertMissingToolConverted proves a wrapped missing-tool error keeps its
-// kind through the conversion.
 func assertMissingToolConverted(t *testing.T) {
 	t.Helper()
 	err := convertErr(fmt.Errorf("spawn: %w", &core.MissingToolError{Tool: "gh"}))
@@ -81,9 +70,6 @@ func assertMissingToolConverted(t *testing.T) {
 	}
 }
 
-// TestLineWriterSplitsPartialLines proves the progress writer: it forwards
-// only complete lines, buffers a line split across writes, reports the full
-// byte count, and drops the trailing newline.
 func TestLineWriterSplitsPartialLines(t *testing.T) {
 	var got []string
 	w := &lineWriter{onLine: func(line string) { got = append(got, line) }}
@@ -101,10 +87,6 @@ func TestLineWriterSplitsPartialLines(t *testing.T) {
 	}
 }
 
-// TestLineWriterLeadingNewline proves a chunk whose first byte is the
-// newline forwards the empty line and every line after it: the index of the
-// first newline is 0, and treating that as "no newline" would swallow the
-// whole chunk.
 func TestLineWriterLeadingNewline(t *testing.T) {
 	var got []string
 	w := &lineWriter{onLine: func(line string) { got = append(got, line) }}
@@ -122,9 +104,6 @@ func TestLineWriterLeadingNewline(t *testing.T) {
 	}
 }
 
-// TestStreamWriterRoutes proves the progress writer seam: human lines route
-// to Human, diagnostics route to Diag, and a client without an observer
-// discards both without panicking.
 func TestStreamWriterRoutes(t *testing.T) {
 	progress := &recordingProgress{}
 	c := New(Options{Progress: progress})
@@ -146,9 +125,6 @@ func TestStreamWriterRoutes(t *testing.T) {
 	}
 }
 
-// TestWireJSONKeepsStoredOrder proves the data-profile renderer: an ordered
-// core profile renders as its JSON object in stored key order, never as the
-// Obj's Go fields.
 func TestWireJSONKeepsStoredOrder(t *testing.T) {
 	raw := wireJSON(jq.NewObj("second", 2, "first", 1))
 	if string(raw) != `{"second":2,"first":1}` {
@@ -162,22 +138,17 @@ func TestWireJSONKeepsStoredOrder(t *testing.T) {
 	}
 }
 
-// recordingProgress collects every observed line for routing assertions.
 type recordingProgress struct {
 	human []string
 	diag  []string
 }
 
-// Human implements Progress.
 func (p *recordingProgress) Human(line string) { p.human = append(p.human, line) }
 
-// Warn implements Progress.
 func (p *recordingProgress) Warn(string) {}
 
-// Diag implements Progress.
 func (p *recordingProgress) Diag(line string) { p.diag = append(p.diag, line) }
 
-// equalLines reports whether two line slices match.
 func equalLines(got, want []string) bool {
 	if len(got) != len(want) {
 		return false
@@ -190,9 +161,6 @@ func equalLines(got, want []string) bool {
 	return true
 }
 
-// TestRefusalErrCarriesProblems proves the public refusal keeps the problem
-// list its hint points at: an SDK caller told to fix "the evidence gaps named
-// above" can read them, as a CLI or MCP caller can.
 func TestRefusalErrCarriesProblems(t *testing.T) {
 	t.Parallel()
 	problem := core.ReceiptMissingProblem("pkg/a.go\tNEW\t1\t5")

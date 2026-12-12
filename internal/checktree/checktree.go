@@ -42,8 +42,6 @@ func Run(ctx context.Context, r *cli.Runner, args []string, req Request) int {
 	return resp.Exit
 }
 
-// checktreeRequest injects the runner's clock, progress observer, and
-// command runner into the typed service request.
 func checktreeRequest(r *cli.Runner, req Request, expect string) *checktreecore.Request {
 	read := r.Read(req, coreexec.Runner{})
 	return &checktreecore.Request{
@@ -53,7 +51,6 @@ func checktreeRequest(r *cli.Runner, req Request, expect string) *checktreecore.
 	}
 }
 
-// parseFlags parses the check-tree flags.
 func parseFlags(r *cli.Runner, args []string) (string, int, bool) {
 	expect := ""
 	i := 0

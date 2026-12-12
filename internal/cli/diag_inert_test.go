@@ -8,11 +8,6 @@ import (
 	"time"
 )
 
-// TestDiagnosticsAreInert proves a warning or refusal message carrying
-// terminal controls reaches stderr as plain text: a directory named after an
-// OSC 52 clipboard write (a layer warning quotes the path) cannot write the
-// operator's clipboard or repaint their terminal. The message's own line
-// breaks and tabs (the evidence-gap warnings are tab-separated) survive.
 func TestDiagnosticsAreInert(t *testing.T) {
 	t.Parallel()
 	const hostile = "cannot read /work/evil\x1b]52;c;cGF5bG9hZA==\x07dir\u009b2J\rx\tok"
@@ -31,11 +26,6 @@ func TestDiagnosticsAreInert(t *testing.T) {
 	}
 }
 
-// TestNewRunnerDiagStreamIsInert proves the production runner's diagnostic
-// stream folds controls for every writer, not only Warn and Refuse: a gate
-// check line or split candidate printed straight to r.Diag, and r.Human once
-// --json routes it to stderr, come out inert. verdict's own color codes on a
-// warning still reach the terminal.
 func TestNewRunnerDiagStreamIsInert(t *testing.T) {
 	t.Parallel()
 	const hostile = "violated spec check: evil\x1b]52;c;cGF5bG9hZA==\x07\u009b2J\tend"
@@ -58,10 +48,6 @@ func TestNewRunnerDiagStreamIsInert(t *testing.T) {
 	}
 }
 
-// TestNewRunnerStdoutIsInertUnlessJSON proves the production runner's stdout
-// folds controls in human mode and passes an envelope through untouched under
-// --json, and that the choice is read at write time: a mode that settles
-// after the runner is built still routes right.
 func TestNewRunnerStdoutIsInertUnlessJSON(t *testing.T) {
 	t.Parallel()
 	const hostile = "1. [open] app/x\x1b]52;c;cGF5bG9hZA==\x07\u009b2J\ry.go:3\tok\n"
@@ -82,9 +68,6 @@ func TestNewRunnerStdoutIsInertUnlessJSON(t *testing.T) {
 	}
 }
 
-// TestWarnFoldsANewlineInTheMessage proves a warning stays one line: no
-// verdict warning carries a break of its own, so a newline came from an
-// interpolated path and must not start a forged line.
 func TestWarnFoldsANewlineInTheMessage(t *testing.T) {
 	t.Parallel()
 	var diag bytes.Buffer

@@ -6,9 +6,6 @@ import (
 	"testing"
 )
 
-// TestServerStderrIsInert proves the session's diagnostic stream folds
-// controls: a tool's warning quoting a path a stranger named with an OSC 52
-// clipboard write reaches the operator's terminal as plain text.
 func TestServerStderrIsInert(t *testing.T) {
 	t.Parallel()
 	var stderr bytes.Buffer

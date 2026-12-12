@@ -25,16 +25,14 @@ const File = ".verdict/incidents.jsonl"
 const Version = "1"
 
 const (
-	keySchemaVersion = "schema_version"
-	keyBundle        = "bundle"
-	keySha           = "sha"
-	keyPaths         = "paths"
-	keyNote          = "note"
-	keyURL           = "url"
-	keyDetectedAt    = "detected_at"
-	// newline is the byte every ledger row ends with: the reader splits on it
-	// and the writer appends it.
-	newline int64 = 1
+	keySchemaVersion       = "schema_version"
+	keyBundle              = "bundle"
+	keySha                 = "sha"
+	keyPaths               = "paths"
+	keyNote                = "note"
+	keyURL                 = "url"
+	keyDetectedAt          = "detected_at"
+	newline          int64 = 1
 )
 
 // Store-read sentinels: callers keep their own postures, so the reader says
@@ -45,8 +43,6 @@ var (
 	// ErrCorrupt marks a present ledger that is oversized, does not decode,
 	// or holds a row this build cannot read.
 	ErrCorrupt = errors.New("incident ledger unreadable")
-	// errInvalid marks a row or field this build cannot store or measure; the
-	// message names the field and the defect.
 	errInvalid = errors.New("incident row invalid")
 	// ErrTooLarge marks a ledger whose next row would push the file past the
 	// reader's cap. The attach writes nothing: a ledger no Read can open would
@@ -54,7 +50,6 @@ var (
 	ErrTooLarge = errors.New("incident ledger full")
 )
 
-// invalidf names the field and the defect of one unusable row.
 func invalidf(format string, a ...any) error {
 	return fmt.Errorf("%w: %s", errInvalid, fmt.Sprintf(format, a...)) //nolint:wrapcheck // the file's one error constructor
 }
@@ -62,7 +57,6 @@ func invalidf(format string, a ...any) error {
 const (
 	// minShaLen is the shortest abbreviation git itself resolves.
 	minShaLen = 7
-	// maxShaLen is a full SHA-1 object id.
 	maxShaLen = 40
 )
 
@@ -139,9 +133,6 @@ func Plan(root string, row *Row) (*Row, bool, error) {
 	return kept, appended, err
 }
 
-// plan settles row against the ledger's lines without writing: the row the
-// write would keep, whether it would append, the encoded line it would write,
-// and the refusal it would earn.
 func plan(lines []line, row *Row) (*Row, bool, string, error) {
 	if existing, ok := stored(lines, row); ok {
 		kept := existing.row
@@ -155,7 +146,6 @@ func plan(lines []line, row *Row) (*Row, bool, string, error) {
 	return &appended, true, text, nil
 }
 
-// stored returns the ledger's line for the (bundle, sha) pair.
 func stored(lines []line, row *Row) (line, bool) {
 	for _, existing := range lines {
 		if existing.row.Bundle == row.Bundle && existing.row.Sha == row.Sha {
@@ -165,9 +155,6 @@ func stored(lines []line, row *Row) (line, bool) {
 	return line{}, false
 }
 
-// size is the ledger's byte length as lines: each row's own bytes plus the
-// newline that ends it. Stored text, not a re-encode, so a field this build
-// does not read still counts.
 func size(lines []line) int64 {
 	total := int64(0)
 	for _, l := range lines {
@@ -176,9 +163,6 @@ func size(lines []line) int64 {
 	return total
 }
 
-// refuseOverCap rejects a ledger the reader could not open: the write would
-// succeed and every later Read — and `trend --incidents` with it — would report
-// a corrupt store.
 func refuseOverCap(bytes int64) error {
 	if bytes <= jq.MaxKBBytes {
 		return nil
@@ -187,7 +171,6 @@ func refuseOverCap(bytes int64) error {
 		ErrTooLarge, bytes, jq.MaxKBBytes)
 }
 
-// writeLines sorts rows by bundle then sha and replaces the ledger atomically.
 func writeLines(root string, lines []line) error {
 	slices.SortStableFunc(lines, compareLines)
 	var sb strings.Builder
@@ -207,7 +190,6 @@ func Validate(row *Row) error {
 	return validatePaths(row)
 }
 
-// validateIdentity checks the version, bundle, sha, and detection time.
 func validateIdentity(row *Row) error {
 	if row.SchemaVersion != Version {
 		return invalidf("%s %q is not %q", keySchemaVersion, row.SchemaVersion, Version)
@@ -224,7 +206,6 @@ func validateIdentity(row *Row) error {
 	return nil
 }
 
-// validatePaths checks that at least one clean path was recorded.
 func validatePaths(row *Row) error {
 	if len(row.Paths) == 0 {
 		return invalidf("%s holds no path", keyPaths)
@@ -237,7 +218,6 @@ func validatePaths(row *Row) error {
 	return nil
 }
 
-// singleElement reports whether name is exactly one path element.
 func singleElement(name string) bool {
 	return name != "" && name != "." && name != ".." &&
 		!strings.ContainsAny(name, `/\`) && !strings.ContainsFunc(name, unicode.IsControl)
@@ -257,14 +237,11 @@ func ValidSha(sha string) bool {
 	return true
 }
 
-// line is one stored row with the bytes it keeps in the file.
 type line struct {
 	row  Row
 	text string
 }
 
-// readLines decodes every non-empty line of the ledger, keeping each one's
-// own bytes for the rewrite.
 func readLines(root string) ([]line, error) {
 	file := path(root)
 	if !isFile(file) {
@@ -289,7 +266,6 @@ func readLines(root string) ([]line, error) {
 	return lines, nil
 }
 
-// decode reads one stored line into a validated row.
 func decode(text string) (Row, error) {
 	doc, err := jq.DecodeOrdered([]byte(text))
 	if err != nil {
@@ -309,7 +285,6 @@ func decode(text string) (Row, error) {
 	return row, nil
 }
 
-// rowOf reads the typed fields of one stored row.
 func rowOf(obj *jq.Obj) (Row, error) {
 	var row Row
 	var err error
@@ -337,7 +312,6 @@ func rowOf(obj *jq.Obj) (Row, error) {
 	return row, nil
 }
 
-// stringField reads one string field, null reading empty.
 func stringField(obj *jq.Obj, key string) (string, error) {
 	v, _ := obj.Get(key)
 	if v == nil {
@@ -350,7 +324,6 @@ func stringField(obj *jq.Obj, key string) (string, error) {
 	return s, nil
 }
 
-// optionalString reads one null-or-string field.
 func optionalString(obj *jq.Obj, key string) (*string, error) {
 	v, _ := obj.Get(key)
 	if v == nil {
@@ -363,7 +336,6 @@ func optionalString(obj *jq.Obj, key string) (*string, error) {
 	return &s, nil
 }
 
-// pathsField reads the path array, which is never null in a stored row.
 func pathsField(obj *jq.Obj) ([]string, error) {
 	v, _ := obj.Get(keyPaths)
 	if v == nil {
@@ -390,13 +362,10 @@ func Doc(row *Row) *jq.Obj {
 	return jq.NewObj(rowFields(row)...)
 }
 
-// encode renders one row in the published key order, with no HTML escaping so
-// a note keeps the bytes the operator typed.
 func encode(row *Row) string {
 	return jq.NewObj(append([]any{keySchemaVersion, row.SchemaVersion}, rowFields(row)...)...).MarshalCompact()
 }
 
-// rowFields lists the row's own fields in published key order.
 func rowFields(row *Row) []any {
 	return []any{
 		keyBundle, row.Bundle,
@@ -408,7 +377,6 @@ func rowFields(row *Row) []any {
 	}
 }
 
-// pathList renders the paths as a JSON array, never null.
 func pathList(paths []string) []any {
 	out := make([]any, 0, len(paths))
 	for _, p := range paths {
@@ -417,7 +385,6 @@ func pathList(paths []string) []any {
 	return out
 }
 
-// optionalValue renders a nil pointer as JSON null.
 func optionalValue(p *string) any {
 	if p == nil {
 		return nil
@@ -436,12 +403,10 @@ func CompareRows(a, b Row) int {
 	return strings.Compare(a.Sha, b.Sha)
 }
 
-// compareLines orders the stored lines for the rewrite.
 func compareLines(a, b line) int { //nolint:gocritic // lines are copied while sorting one ledger
 	return CompareRows(a.row, b.row)
 }
 
-// path anchors the ledger under the reviewed repository root.
 func path(root string) string {
 	if root == "" {
 		return File
@@ -449,7 +414,6 @@ func path(root string) string {
 	return filepath.Join(root, filepath.FromSlash(File))
 }
 
-// isFile reports whether p is a regular file, mirroring [[ -f ]].
 func isFile(p string) bool {
 	fi, err := os.Stat(p)
 	return err == nil && fi.Mode().IsRegular()

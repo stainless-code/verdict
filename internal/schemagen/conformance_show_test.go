@@ -9,9 +9,6 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// TestRuntimeShowOutputValidates proves the runtime show data (a) validates
-// against the generated showData definition, including the additive fix
-// block, and (b) round-trips through the modeled shape field for field.
 func TestRuntimeShowOutputValidates(t *testing.T) {
 	doc := loadSchemaDocument(t, "envelope.schema.json")
 	t.Chdir(t.TempDir())
@@ -39,14 +36,12 @@ func TestRuntimeShowOutputValidates(t *testing.T) {
 	assertModeledShowFix(t, &modeled)
 }
 
-// assertModeledShowFix checks the modeled fix block field for field.
 func assertModeledShowFix(t *testing.T, modeled *ShowData) {
 	t.Helper()
 	assertModeledFixIdentity(t, &modeled.Fix)
 	assertModeledFixHint(t, &modeled.Fix)
 }
 
-// assertModeledFixIdentity checks identity, locator, and null fields.
 func assertModeledFixIdentity(t *testing.T, fix *ShowFix) {
 	t.Helper()
 	if fix.Sig != "c111111111111111111111111111111111111111" {
@@ -58,7 +53,6 @@ func assertModeledFixIdentity(t *testing.T, fix *ShowFix) {
 	assertModeledFixFiles(t, fix)
 }
 
-// assertModeledFixFiles checks the deduped files and nullable severity.
 func assertModeledFixFiles(t *testing.T, fix *ShowFix) {
 	t.Helper()
 	if len(fix.Files) != 1 || fix.Files[0] != "notes.txt" {
@@ -72,7 +66,6 @@ func assertModeledFixFiles(t *testing.T, fix *ShowFix) {
 	}
 }
 
-// assertModeledFixHint checks the rerun hint and fixed caution text.
 func assertModeledFixHint(t *testing.T, fix *ShowFix) {
 	t.Helper()
 	if fix.Caution == "" {

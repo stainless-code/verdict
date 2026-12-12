@@ -14,14 +14,8 @@ import (
 	"testing"
 )
 
-// windowsRaceFlags is the flag set `make test-race` runs on macOS and Ubuntu;
-// the Windows lane repeats it verbatim. Written as a literal so a lane that
-// quietly drops a flag fails even while the Makefile still carries it.
 const windowsRaceFlags = "go test -race -shuffle=on -count=1"
 
-// TestCIWindowsLaneRunsRaceAndShuffle fails when the Windows lane stops running
-// the race detector or the shuffled order, or loses the cgo switch the detector
-// links through.
 func TestCIWindowsLaneRunsRaceAndShuffle(t *testing.T) {
 	workflow := readCIWorkflow(t)
 	block, ok := workflowJobs(t, "ci.yml", workflow)["go-windows"]
@@ -41,9 +35,6 @@ func TestCIWindowsLaneRunsRaceAndShuffle(t *testing.T) {
 	}
 }
 
-// TestTestRaceFlagsMatchTheWindowsLane keeps the two lists from drifting: every
-// test flag `make test-race` passes must appear in the Windows lane's own
-// command, so a flag added to one lane cannot leave the other two behind.
 func TestTestRaceFlagsMatchTheWindowsLane(t *testing.T) {
 	recipe := testRaceFlags(t)
 	workflow := readCIWorkflow(t)
@@ -56,7 +47,6 @@ func TestTestRaceFlagsMatchTheWindowsLane(t *testing.T) {
 	}
 }
 
-// testRaceFlags returns the flags of the test-race target's `go test` line.
 func testRaceFlags(t *testing.T) []string {
 	t.Helper()
 	recipe := testRaceRecipe(t)
@@ -72,7 +62,6 @@ func testRaceFlags(t *testing.T) []string {
 	return flags
 }
 
-// testRaceRecipe returns the `go test` line of the test-race target.
 func testRaceRecipe(t *testing.T) string {
 	t.Helper()
 	lines := strings.Split(readMakefile(t), "\n")
@@ -89,7 +78,6 @@ func testRaceRecipe(t *testing.T) string {
 	return ""
 }
 
-// readMakefile returns the repository Makefile.
 func readMakefile(t *testing.T) string {
 	t.Helper()
 	raw, err := os.ReadFile(filepath.Join(moduleRoot(t), "Makefile"))

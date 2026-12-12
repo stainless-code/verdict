@@ -14,25 +14,21 @@ const (
 	glOrigin = "https://gitlab.com/acme/sub/app.git"
 )
 
-// ghEntry is a same-repository PR as `gh pr list --json` answers it.
 func ghEntry(num, head, url string) string {
 	return `{"number":` + num + `,"headRefName":"` + head + `","url":"` + url + `",` +
 		`"isCrossRepository":false,"headRepositoryOwner":{"login":"acme"},"headRepository":{"name":"app"}}`
 }
 
-// ghFork is a PR from another owner's fork that shares the branch name.
 func ghFork(num, head, url string) string {
 	return `{"number":` + num + `,"headRefName":"` + head + `","url":"` + url + `",` +
 		`"isCrossRepository":true,"headRepositoryOwner":{"login":"stranger"},"headRepository":{"name":"app"}}`
 }
 
-// glEntry is a same-project MR as `glab mr list -F json` answers it.
 func glEntry(url string) string {
 	return `{"iid":7,"source_branch":"fix-x","web_url":"` + url + `","title":"t",` +
 		`"source_project_id":42,"target_project_id":42}`
 }
 
-// glFork is an MR whose source project is a fork of the target project.
 func glFork(num, head, url string) string {
 	return `{"iid":` + num + `,"source_branch":"` + head + `","web_url":"` + url + `","source_project_id":99,"target_project_id":42}`
 }
@@ -51,8 +47,6 @@ type settleCase struct {
 	g    fakeGit
 }
 
-// TestHostLookupSettlesOneOpenPR pins the argv each host CLI is asked, as
-// literals, and the echo naming the host and branch.
 func TestHostLookupSettlesOneOpenPR(t *testing.T) {
 	ghOne := "[" + ghEntry("12", "fix-x", "https://github.com/acme/app/pull/12") + "]"
 	glOne := "[" + glEntry("https://gitlab.com/acme/sub/app/-/merge_requests/7") + "]"
@@ -184,8 +178,6 @@ func TestHostLookupUnsupportedHost(t *testing.T) {
 	}
 }
 
-// TestBranchLookupArgvCoversTheHostTable pins the argv table to the shared
-// host table in both directions.
 func TestBranchLookupArgvCoversTheHostTable(t *testing.T) {
 	for _, provider := range []string{"github", "gitlab", "forgejo", "gitcafe", "bitbucket", "azure"} {
 		want := slices.Contains(core.BranchLookupProviders(), provider)
@@ -206,7 +198,6 @@ func TestBranchLookupArgvKeepsABranchOutOfFlagPosition(t *testing.T) {
 }
 
 func TestHostLookupIgnoresForkPRsWithTheSameBranchName(t *testing.T) {
-	// A fresh clone on main must not adopt a stranger's fork:main PR.
 	fork := ghFork("1610", "main", "https://github.com/acme/app/pull/1610")
 	got := lookup(t, &fakeGit{origin: ghOrigin, branch: "main", hostOut: "[" + fork + "]"}, &Request{Verb: "fetch"})
 	if got.Refusal == nil || got.Pr != "" || !strings.Contains(got.Refusal.Message, "has no open pull request for it") {
@@ -250,8 +241,6 @@ func TestHostLookupRejectsAFullPage(t *testing.T) {
 }
 
 func TestHostLookupRejectsAnAnswerFromAnotherHost(t *testing.T) {
-	// Same provider, same repository, different host: GITLAB_HOST maps the
-	// self-hosted URL to gitlab, but origin is gitlab.com.
 	env := map[string]string{"GITLAB_HOST": "git.corp.example"}
 	out := "[" + glEntry("https://git.corp.example/acme/sub/app/-/merge_requests/7") + "]"
 	got := lookup(t, &fakeGit{origin: glOrigin, branch: "fix-x", hostOut: out}, &Request{Verb: "fetch", Env: env})
@@ -267,9 +256,6 @@ func TestHostLookupAcceptsTrailingWhitespace(t *testing.T) {
 	}
 }
 
-// TestHostLookupAsksTheOriginsHost pins that the lookup names the origin's own
-// host, so a machine whose default gh or glab host differs cannot answer for
-// another host.
 func TestHostLookupAsksTheOriginsHost(t *testing.T) {
 	env := map[string]string{"GITLAB_HOST": "git.corp.example"}
 	out := "[" + glEntry("https://git.corp.example/acme/sub/app/-/merge_requests/7") + "]"

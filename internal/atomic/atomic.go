@@ -21,15 +21,9 @@ import (
 	"github.com/stainless-code/verdict/internal/storepath"
 )
 
-// The bounded retry a replace and the reads racing one share. A lock that
-// outlives it is a real failure, never a hang.
 const (
-	// retryAttempts bounds the retry.
-	retryAttempts = 20
-	// retryBackoff is the first wait between attempts; it doubles up to
-	// retryMaxBackoff (~1.6s total across retryAttempts).
-	retryBackoff = 5 * time.Millisecond
-	// retryMaxBackoff caps the exponential wait.
+	retryAttempts   = 20
+	retryBackoff    = 5 * time.Millisecond
 	retryMaxBackoff = 100 * time.Millisecond
 )
 
@@ -45,8 +39,6 @@ const tempAttempts = 100
 
 const stagedMode = 0o600
 
-// unconfined carries the store rule's refusal of one write, unsealed so a
-// caller can match [storepath.ErrLinked] and add no remedy of its own.
 func unconfined(op string, err error) error {
 	return fmt.Errorf("%s: %w", op, err) //nolint:wrapcheck // the store rule's own sentence
 }
@@ -92,8 +84,6 @@ func WriteFileKeepingModTime(path string, data []byte) error {
 		return writeFile(path, data, storeFileMode, nil)
 	}
 	stamp := func(staged string) error {
-		// Both stamps take the modification time: atime is not portable, and a
-		// rewrite is not a read, so the value is only a carrier here.
 		return os.Chtimes(staged, info.ModTime(), info.ModTime())
 	}
 	return writeFile(path, data, storeFileMode, stamp)
@@ -124,11 +114,9 @@ func WriteFileModeInAt(root *os.Root, name string, data []byte, mode os.FileMode
 	return writeFileIn(root, name, data, mode, mtime)
 }
 
-// writeFileIn stages data beside name inside root, stamps it with mtime
-// unless that is zero, and renames it into place.
 func writeFileIn(root *os.Root, name string, data []byte, mode os.FileMode, mtime time.Time) error {
 	dir := beside(name)
-	path := filepath.Join(root.Name(), name) // for the messages
+	path := filepath.Join(root.Name(), name)
 	if err := storepath.Check(within(root, name)); err != nil {
 		return unconfined(opWrite+path, err)
 	}
@@ -157,21 +145,16 @@ func WriteErrSidecar(path string, data []byte) error {
 // before it.
 func beside(path string) string {
 	dir, _ := filepath.Split(path)
-	if dir == filepath.VolumeName(path) { // a bare name
+	if dir == filepath.VolumeName(path) {
 		return dir + "." + string(filepath.Separator)
 	}
 	return dir
 }
 
-// within spells name under root as root will resolve it, uncleaned.
 func within(root *os.Root, name string) string {
 	return root.Name() + string(filepath.Separator) + name
 }
 
-// writeFile stages data beside path and renames it into place. stamp, when set,
-// runs on the staged file before the rename, so a caller can carry a property
-// the rename would otherwise reset (a modification time) without ever exposing
-// a moment where the file lacks it.
 func writeFile(path string, data []byte, mode os.FileMode, stamp func(string) error) error {
 	if err := storepath.Check(path); err != nil {
 		return unconfined(opWrite+path, err)
@@ -181,7 +164,7 @@ func writeFile(path string, data []byte, mode os.FileMode, stamp func(string) er
 	if err != nil {
 		return err
 	}
-	defer func() { _ = os.Remove(tmpName) }() // already renamed on the success path; cleanup rules
+	defer func() { _ = os.Remove(tmpName) }()
 	if err := replaceFile(tmpName, path); err != nil {
 		return jq.Sealed(opWrite+path, err)
 	}
@@ -189,9 +172,6 @@ func writeFile(path string, data []byte, mode os.FileMode, stamp func(string) er
 	return nil
 }
 
-// stage writes data into a fresh temp file in dir with mode and the optional
-// stamp applied, returning its name. A failure removes the partial file and
-// comes back sealed, so no caller inherits cleanup or wrapping.
 func stage(path, dir string, data []byte, mode os.FileMode, stamp func(string) error) (string, error) {
 	tmp, err := os.CreateTemp(dir, ".tmp-*")
 	if err != nil {
@@ -199,14 +179,12 @@ func stage(path, dir string, data []byte, mode os.FileMode, stamp func(string) e
 	}
 	name := tmp.Name()
 	if err := sealStaged(path, tmp, data, mode, stamp); err != nil {
-		_ = os.Remove(name) // the staged bytes are dead; cleanup rules
+		_ = os.Remove(name)
 		return "", err
 	}
 	return name, nil
 }
 
-// sealStaged finishes the staged file: the bytes, the sync, the mode, and the
-// caller's stamp.
 func sealStaged(path string, tmp *os.File, data []byte, mode os.FileMode, stamp func(string) error) error {
 	if err := writeStaged(path, tmp, data); err != nil {
 		return err
@@ -225,11 +203,11 @@ func sealStaged(path string, tmp *os.File, data []byte, mode os.FileMode, stamp 
 
 func writeStaged(path string, tmp *os.File, data []byte) error {
 	if _, err := tmp.Write(data); err != nil {
-		_ = tmp.Close() // write error already rules; close adds nothing
+		_ = tmp.Close()
 		return jq.Sealed(opWrite+path, err)
 	}
 	if err := tmp.Sync(); err != nil {
-		_ = tmp.Close() // sync error already rules; close adds nothing
+		_ = tmp.Close()
 		return jq.Sealed(opWrite+path, err)
 	}
 	if err := tmp.Close(); err != nil {
@@ -238,9 +216,6 @@ func writeStaged(path string, tmp *os.File, data []byte) error {
 	return nil
 }
 
-// stageIn writes data into a fresh temp file under dir inside root, returning
-// its root-relative name. A failure removes the partial file and comes back
-// sealed, so no caller inherits cleanup or wrapping.
 func stageIn(root *os.Root, path, dir string, data []byte, mode os.FileMode, mtime time.Time) (string, error) {
 	name, tmp, err := createStaged(root, path, dir)
 	if err != nil {
@@ -303,8 +278,8 @@ func fsyncDir(dir string) {
 	if err != nil {
 		return
 	}
-	defer func() { _ = d.Close() }() // best-effort dir fsync; failure must not fail the write
-	_ = d.Sync()                     //nolint:errcheck // best-effort dir fsync; failure must not fail the write
+	defer func() { _ = d.Close() }()
+	_ = d.Sync() //nolint:errcheck // best-effort dir fsync; failure must not fail the write
 }
 
 func fsyncRootDir(root *os.Root, dir string) {
@@ -312,8 +287,8 @@ func fsyncRootDir(root *os.Root, dir string) {
 	if err != nil {
 		return
 	}
-	defer func() { _ = d.Close() }() // best-effort dir fsync; failure must not fail the write
-	_ = d.Sync()                     //nolint:errcheck // best-effort dir fsync; failure must not fail the write
+	defer func() { _ = d.Close() }()
+	_ = d.Sync() //nolint:errcheck // best-effort dir fsync; failure must not fail the write
 }
 
 // Replace renames from onto to with the platform's replace semantics. Unix
@@ -352,10 +327,6 @@ func WriteThrough(path string, data []byte, mode os.FileMode) error {
 	return writeFile(target, data, perm, nil)
 }
 
-// replaceable reports the regular file a rename may replace: path itself, or
-// the file a symlink chain ends at. perm is that file's mode, or zero when the
-// path does not exist yet and the caller's mode applies. ok is false for
-// every node a rename must not replace and for a link that leads nowhere.
 func replaceable(path string) (target string, perm os.FileMode, ok bool) {
 	fi, err := os.Lstat(path)
 	if err != nil {
@@ -378,7 +349,7 @@ func replaceable(path string) (target string, perm os.FileMode, ok bool) {
 // CreateFileModeIn publishes bytes without replacing existing evidence.
 // The result is false when another file already owns the name.
 func CreateFileModeIn(root *os.Root, name string, data []byte, mode os.FileMode) (bool, error) {
-	path := filepath.Join(root.Name(), name) // for the messages
+	path := filepath.Join(root.Name(), name)
 	if err := storepath.Check(within(root, name)); err != nil {
 		return false, unconfined(opWrite+path, err)
 	}

@@ -22,16 +22,12 @@ func requireRefusal(t *testing.T, ref *core.RefusalError, code, fragment string)
 	}
 }
 
-// checkParseRefusal parses one input and pins its refusal code and message
-// fragment, so table tests stay branch-free.
 func checkParseRefusal(t *testing.T, give, code, fragment string) {
 	t.Helper()
 	_, ref := Parse([]byte(give))
 	requireRefusal(t, ref, code, fragment)
 }
 
-// TestParseOrder pins the fixed refusal order: one input produces one
-// diagnostic, with size first and semantic checks last.
 func TestParseOrder(t *testing.T) {
 	big := `{"schema_version":"1","defaults":{"panel":["` + strings.Repeat("x", MaxConfigBytes) + `"]}}`
 	tests := []struct {
@@ -62,8 +58,6 @@ func TestParseOrder(t *testing.T) {
 	}
 }
 
-// TestParseOrderShape pins the JSON-shape refusals separately so the
-// order table above stays readable.
 func TestParseOrderShape(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
@@ -81,9 +75,6 @@ func TestParseOrderShape(t *testing.T) {
 	}
 }
 
-// TestParseCredentials pins the exemption: profile names are user-defined
-// map keys, so a profile named like a credential still parses, while the
-// same key as a fixed-shape field refuses.
 func TestParseCredentials(t *testing.T) {
 	exempt := `{"schema_version":"1","profiles":{"token":{"depth":"deep"}}}`
 	cfg, ref := Parse([]byte(exempt))
@@ -99,9 +90,6 @@ func TestParseCredentials(t *testing.T) {
 	}
 }
 
-// TestParseValidContract parses the Appendix A shape and spot-checks the
-// typed construction: root defaults, root clauses, scope kinds, profiles,
-// and the default profile.
 func TestParseValidContract(t *testing.T) {
 	give := `{"schema_version":"1",
 		"defaults":{"panel":["a"],"budget_usd":5.0,"max_bytes":512000,"chunk":false,
@@ -135,8 +123,6 @@ func TestParseValidContract(t *testing.T) {
 	}
 }
 
-// TestParseSemanticDefaults pins the bad-config half: ordinary default
-// problems refuse with the field path named.
 func TestParseSemanticDefaults(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
@@ -162,8 +148,6 @@ func TestParseSemanticDefaults(t *testing.T) {
 	}
 }
 
-// TestParseSemanticRequirements pins the bad-requirement half: clause and
-// check problems refuse naming the requirement path.
 func TestParseSemanticRequirements(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
@@ -184,8 +168,6 @@ func TestParseSemanticRequirements(t *testing.T) {
 	}
 }
 
-// TestParseSemanticScopes pins the bad-scope half: scope shape and
-// presence-rule problems refuse naming the scope path.
 func TestParseSemanticScopes(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
@@ -204,15 +186,10 @@ func TestParseSemanticScopes(t *testing.T) {
 	}
 }
 
-// TestParseSemanticDefaultProfile pins the top-level reference: a
-// default profile naming nothing defined is a config problem.
 func TestParseSemanticDefaultProfile(t *testing.T) {
 	checkParseRefusal(t, `{"schema_version":"1","default_profile":"ghost"}`, CodeBadConfig, "default_profile")
 }
 
-// TestScopedKBPolicyIsRefused: knowledge-base thresholds are global-only, so
-// a scope carrying its own kb_policy refuses at parse time while the same field
-// in root defaults and in personal settings still parses.
 func TestScopedKBPolicyIsRefused(t *testing.T) {
 	scoped := `{"schema_version":"1","scopes":[{"name":"s","include":["*.go"],
 		"defaults":{"kb_policy":{"min_judged":5}}}]}`

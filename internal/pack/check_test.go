@@ -11,10 +11,8 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 )
 
-// fixedNow is the clock every check renderer test pins.
 func fixedNow() time.Time { return time.Unix(0, 0) }
 
-// runCheckCLI runs one pack argv against a scratch repository root.
 func runCheckCLI(t *testing.T, args ...string) (int, string, string) {
 	t.Helper()
 	var out, diag strings.Builder
@@ -26,9 +24,6 @@ func runCheckCLI(t *testing.T, args ...string) (int, string, string) {
 	return code, out.String(), diag.String()
 }
 
-// TestCheckHumanRows proves `pack check <path>` prints the resolved rows: the
-// path, the config source, the shipped packs, the offered lenses, and the
-// matching rules.
 func TestCheckHumanRows(t *testing.T) {
 	t.Parallel()
 	code, out, diag := runCheckCLI(t, "check", "cmd/verdict/main.go")
@@ -51,8 +46,6 @@ func TestCheckHumanRows(t *testing.T) {
 	}
 }
 
-// TestCheckJSONEnvelope proves the --json mode emits the typed profile with
-// the published keys and the resolved rows.
 func TestCheckJSONEnvelope(t *testing.T) {
 	t.Parallel()
 	var out, diag strings.Builder
@@ -77,7 +70,6 @@ func TestCheckJSONEnvelope(t *testing.T) {
 	requireTSResolution(t, &env)
 }
 
-// checkEnvelope is the decoded pack check --json envelope.
 type checkEnvelope struct {
 	Verb string `json:"verb"`
 	Data struct {
@@ -99,7 +91,6 @@ type checkEnvelope struct {
 	} `json:"data"`
 }
 
-// decodeCheckEnvelope decodes one rendered envelope.
 func decodeCheckEnvelope(t *testing.T, body string) checkEnvelope {
 	t.Helper()
 	var env checkEnvelope
@@ -109,8 +100,6 @@ func decodeCheckEnvelope(t *testing.T, body string) checkEnvelope {
 	return env
 }
 
-// requireTSResolution proves the ts-js lens and its first rule reach the
-// TypeScript path in the envelope.
 func requireTSResolution(t *testing.T, env *checkEnvelope) {
 	t.Helper()
 	lens := slices.ContainsFunc(env.Data.Lenses, func(row struct {
@@ -132,8 +121,6 @@ func requireTSResolution(t *testing.T, env *checkEnvelope) {
 	}
 }
 
-// TestCheckUsageErrors proves a missing path and a flag-shaped path are usage
-// errors, not silent list runs or path guesses.
 func TestCheckUsageErrors(t *testing.T) {
 	t.Parallel()
 	for _, args := range [][]string{{"check"}, {"check", "--json"}, {"check", "a", "b"}} {
@@ -150,8 +137,6 @@ func TestCheckUsageErrors(t *testing.T) {
 	}
 }
 
-// TestCheckUnknownFlagNamesItself proves an invalid flag is named back, not
-// read as a path.
 func TestCheckUnknownFlagNamesItself(t *testing.T) {
 	t.Parallel()
 	code, _, diag := runCheckCLI(t, "check", "--bogus")
@@ -163,8 +148,6 @@ func TestCheckUnknownFlagNamesItself(t *testing.T) {
 	}
 }
 
-// TestCheckRefusesUnsafePath proves the CLI surfaces the typed bad-path
-// refusal for a path that escapes the repository.
 func TestCheckRefusesUnsafePath(t *testing.T) {
 	t.Parallel()
 	var out, diag strings.Builder

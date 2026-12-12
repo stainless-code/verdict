@@ -12,9 +12,6 @@ import (
 	"testing"
 )
 
-// windowsOnlyFuncs records the Windows helpers that have no non-Windows peer
-// on purpose, keyed "<dir>:<func>" with the reason. An entry that stops naming
-// an unpaired function fails, so the allowlist cannot rot.
 var windowsOnlyFuncs = map[string]string{
 	"internal/core/exec:closeHandle":     "closes a Win32 handle whose outcome is already decided",
 	"internal/dashboard:consoleSize":     "reads a console window size through GetConsoleScreenBufferInfo; unix reads TIOCGWINSZ",
@@ -36,16 +33,11 @@ var windowsOnlyFuncs = map[string]string{
 
 var nonWindowsTargets = []string{"linux", "darwin", "freebsd", "openbsd", "netbsd", "dragonfly"}
 
-// unpairedFunc is one Windows-only declaration with no non-Windows peer.
 type unpairedFunc struct {
 	file string
 	name string
 }
 
-// TestPlatformTwins fails when a package-level function declared in a
-// *_windows.go file has no same-named declaration in a file the package builds
-// on another OS. The Windows build is the one CI cannot exercise end to end,
-// so a Windows-only function must be a recorded decision, not an accident.
 func TestPlatformTwins(t *testing.T) {
 	t.Parallel()
 	root := moduleRoot(t)
@@ -68,8 +60,6 @@ func TestPlatformTwins(t *testing.T) {
 	}
 }
 
-// unpairedFuncs returns the Windows declarations in one package that no
-// non-Windows build of it declares.
 func unpairedFuncs(t *testing.T, root, dir string, files []string) map[string]unpairedFunc {
 	t.Helper()
 	peers := nonWindowsFuncs(t, dir)
@@ -139,8 +129,6 @@ func nonWindowsFuncs(t *testing.T, dir string) map[string]bool {
 	return peers
 }
 
-// matchesNonWindows asks the build system whether dir/name compiles for any
-// non-Windows target, reading the same constraints the compiler does.
 func matchesNonWindows(dir, name string) bool {
 	for _, goos := range nonWindowsTargets {
 		ctxt := build.Default

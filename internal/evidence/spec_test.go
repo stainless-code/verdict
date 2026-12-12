@@ -77,18 +77,15 @@ func TestIsTestOutputPathA8b(t *testing.T) {
 		path string
 		want bool
 	}{
-		// Denied path segments.
 		{path: "internal/core/report/testdata/out.txt", want: true},
 		{path: "evals/fixtures/sample.json", want: true},
 		{path: "ui/snapshots/modal.txt", want: true},
 		{path: "ui/__snapshots__/modal.txt", want: true},
 		{path: `pkg\testdata\win.json`, want: true},
-		// Denied extensions.
 		{path: "internal/core/report/card.golden", want: true},
 		{path: "ui/button.snap", want: true},
 		{path: "build/output.log", want: true},
 		{path: "build/RUN.LOG", want: true},
-		// Test source is code: a review may cite the regression test it added.
 		{path: "internal/evidence/quote_test.go", want: false},
 		{path: "src/components/button.test.ts", want: false},
 		{path: "src/components/button.spec.tsx", want: false},
@@ -96,7 +93,6 @@ func TestIsTestOutputPathA8b(t *testing.T) {
 		{path: "test/helper.go", want: false},
 		{path: "pkg/tests/runner.py", want: false},
 		{path: "web/__tests__/util.js", want: false},
-		// Allowed source, docs, and examples.
 		{path: "internal/evidence/quote.go", want: false},
 		{path: "internal/contest/runner.go", want: false},
 		{path: "pkg/test.go", want: false},
@@ -288,9 +284,6 @@ func assertSpecCheckReason(t *testing.T, got *evidence.SpecCheckResult, wantReas
 	}
 }
 
-// TestEnumerateSpecItemsTableAndQuoteRules proves R6: a GFM table needs its
-// header plus separator row, pipes in prose and bullets are text, and quoted
-// lines are someone else's specification rather than this one's.
 func TestEnumerateSpecItemsTableAndQuoteRules(t *testing.T) {
 	t.Parallel()
 	text := "" +
@@ -322,8 +315,6 @@ func TestEnumerateSpecItemsTableAndQuoteRules(t *testing.T) {
 	}
 }
 
-// renamedToTestOutputDiff renames source to test output: the bundle resolves
-// the NEW path, the OLD one still reading as production source.
 const renamedToTestOutputDiff = "" +
 	"diff --git a/pkg/helper.go b/pkg/testdata/helper.json\n" +
 	"similarity index 80%\n" +
@@ -336,9 +327,6 @@ const renamedToTestOutputDiff = "" +
 	"-\tfunc Probe() {}\n" +
 	"+\tfunc Probe() {}\n"
 
-// TestVerifySpecChecksRenamedOntoTestOutputIsNotCode proves R5: a citation of
-// the OLD name of a rename onto test output is refused, because the bundle
-// resolves the path to testdata.
 func TestVerifySpecChecksRenamedOntoTestOutputIsNotCode(t *testing.T) {
 	t.Parallel()
 	idx := evidence.IndexDiff([]byte(renamedToTestOutputDiff))
@@ -359,12 +347,8 @@ func TestVerifySpecChecksRenamedOntoTestOutputIsNotCode(t *testing.T) {
 	assertSpecCheckReason(t, &got.Checks[0], "spec-evidence-not-code", "spec-evidence-not-code")
 }
 
-// TestVerifySpecChecksAmbiguousPathReason proves R12: a citation that matches
-// more than one diff section reports the ambiguous path rather than claiming
-// the path is absent.
 func TestVerifySpecChecksAmbiguousPathReason(t *testing.T) {
 	t.Parallel()
-	// Two sections land on the same NEW path: a bundle that repeated a file.
 	diff := "" +
 		"diff --git a/docs/spec.md b/docs/spec.md\n" +
 		"--- a/docs/spec.md\n" +
@@ -396,15 +380,12 @@ func TestVerifySpecChecksAmbiguousPathReason(t *testing.T) {
 	assertSpecCheckReason(t, &got.Checks[0], "spec-evidence-not-code", "ambiguous-path")
 }
 
-// goalCase is one prose block and the one item it is supposed to state.
 type goalCase struct {
 	want *evidence.SpecItem
 	name string
 	text string
 }
 
-// assertGoal proves the block yields exactly the expected goal item, or no item
-// at all when want is nil.
 func assertGoal(t *testing.T, text string, want *evidence.SpecItem) {
 	t.Helper()
 	got := evidence.EnumerateSpecItems([]evidence.SpecBlock{{Index: 0, Text: text}})
@@ -422,7 +403,6 @@ func assertGoal(t *testing.T, text string, want *evidence.SpecItem) {
 	}
 }
 
-// runGoalCases runs one table of prose blocks through assertGoal.
 func runGoalCases(t *testing.T, cases []goalCase) {
 	t.Helper()
 	for _, c := range cases {
@@ -433,9 +413,6 @@ func runGoalCases(t *testing.T, cases []goalCase) {
 	}
 }
 
-// TestEnumerateSpecItemsGoalFromHeading proves a titled source states its goal
-// in the title: without the synthesis an ordinary prose specification is a
-// requirement-free source that satisfies every gate while asking for nothing.
 func TestEnumerateSpecItemsGoalFromHeading(t *testing.T) {
 	t.Parallel()
 	runGoalCases(t, []goalCase{
@@ -452,9 +429,6 @@ func TestEnumerateSpecItemsGoalFromHeading(t *testing.T) {
 	})
 }
 
-// TestEnumerateSpecItemsGoalFromProse proves an untitled source falls back to
-// its first line that carries prose, and that quoted text, a fence body, and
-// table scaffolding are never prose.
 func TestEnumerateSpecItemsGoalFromProse(t *testing.T) {
 	t.Parallel()
 	runGoalCases(t, []goalCase{
@@ -486,8 +460,6 @@ func TestEnumerateSpecItemsGoalFromProse(t *testing.T) {
 	})
 }
 
-// TestEnumerateSpecItemsGoalIsCapped proves a long prose goal stays bounded
-// in display output and the cut lands on a rune boundary.
 func TestEnumerateSpecItemsGoalIsCapped(t *testing.T) {
 	t.Parallel()
 	const capped = 300
@@ -505,8 +477,6 @@ func TestEnumerateSpecItemsGoalIsCapped(t *testing.T) {
 	}
 }
 
-// unmetNAFixture is the three-item checklist and the one-hunk diff the
-// unmet/n-a cases grade: a met row quotes auth.go:2.
 func unmetNAFixture() (*evidence.DiffIndex, []evidence.SpecItem) {
 	diff := "" +
 		"diff --git a/auth.go b/auth.go\n" +
@@ -522,9 +492,6 @@ func unmetNAFixture() (*evidence.DiffIndex, []evidence.SpecItem) {
 	return evidence.IndexDiff([]byte(diff)), items
 }
 
-// TestVerifySpecChecksUnmetAndNAVerify proves an unmet row and an n/a row — the
-// two statuses with no diff line to cite — verify as covered items carrying no
-// evidence at all.
 func TestVerifySpecChecksUnmetAndNAVerify(t *testing.T) {
 	t.Parallel()
 	idx, items := unmetNAFixture()
@@ -544,9 +511,6 @@ func TestVerifySpecChecksUnmetAndNAVerify(t *testing.T) {
 	}
 }
 
-// TestVerifySpecChecksUnmetAndNARejectEvidence proves either status refuses a
-// path, a quote, or a line: each is a claim about a diff line that cannot exist
-// for a requirement nothing implements or one that does not apply.
 func TestVerifySpecChecksUnmetAndNARejectEvidence(t *testing.T) {
 	t.Parallel()
 	cases := []struct {

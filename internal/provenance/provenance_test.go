@@ -11,7 +11,6 @@ import (
 	"github.com/stainless-code/verdict/internal/provenance"
 )
 
-// writeBundle writes files into a temp bundle dir, returning its path.
 func writeBundle(t *testing.T, files map[string]string) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -27,9 +26,6 @@ func writeBundle(t *testing.T, files map[string]string) string {
 	return dir
 }
 
-// TestReviewBasisCounts checks expected counts derive from review comments
-// for rigors and from this run's stored entries for cites: a dropped cite
-// never reaches the line, and a carried-over finding stays silent.
 func TestReviewBasisCounts(t *testing.T) {
 	review := jq.NewObj("findings", []any{
 		jq.NewObj("rigor", "walked", "kb", []any{"r1"}),
@@ -53,7 +49,6 @@ func TestReviewBasisCounts(t *testing.T) {
 	}
 }
 
-// TestStripFooter checks the machine footer strip round-trips.
 func TestStripFooter(t *testing.T) {
 	body := "> ✅ done\n\n---\n\n<!-- verdict-footer -->\n> receipt\n"
 	if got := provenance.StripFooter(body); got != "> ✅ done" {
@@ -65,8 +60,6 @@ func TestStripFooter(t *testing.T) {
 	}
 }
 
-// TestStripFooterKeepsReceipt checks a hand-written receipt (no divider)
-// survives the strip.
 func TestStripFooterKeepsReceipt(t *testing.T) {
 	body := "> ✅ done\n\n> verdict `abc1234` old receipt\n"
 	if got := provenance.StripFooter(body); got != "> ✅ done\n\n> verdict `abc1234` old receipt" {
@@ -74,8 +67,6 @@ func TestStripFooterKeepsReceipt(t *testing.T) {
 	}
 }
 
-// TestHeadShortDirty checks the dirty-head readings, including the JSON
-// string "true" form the comparison accepts.
 func TestHeadShortDirty(t *testing.T) {
 	refDir := writeBundle(t, map[string]string{
 		"source.json": `{"head_ref":"work"}`,
@@ -101,7 +92,6 @@ func TestHeadShortDirty(t *testing.T) {
 	}
 }
 
-// TestEvidenceLinkable checks the linkability gate.
 func TestEvidenceLinkable(t *testing.T) {
 	local := writeBundle(t, map[string]string{"source.json": `{}`})
 	if got := provenance.EvidenceLinkable(local, "aaaaaaa"); got != "false" {
@@ -124,7 +114,6 @@ func TestEvidenceLinkable(t *testing.T) {
 	}
 }
 
-// TestValidateEvidenceLinks checks blob-SHA pinning warnings.
 func TestValidateEvidenceLinks(t *testing.T) {
 	sha := "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 	ok := "see https://x/blob/aaaaaaa/p#L1 here sir"
@@ -140,7 +129,6 @@ func TestValidateEvidenceLinks(t *testing.T) {
 	}
 }
 
-// TestFileCount checks the file-count words.
 func TestFileCount(t *testing.T) {
 	dir := writeBundle(t, map[string]string{
 		"full.diff": "diff --git a/a b/a\n--- a/a\n+++ b/a\n@@ -1 +1 @@\n-x\n+y\ndiff --git a/b b/b\n--- a/b\n+++ b/b\n@@ -1 +1 @@\n-x\n+y\n",
@@ -154,9 +142,6 @@ func TestFileCount(t *testing.T) {
 	}
 }
 
-// TestLinkedVersionPreference checks the linked release version wins over
-// package.json (installed binaries ship no checkout), and clearing it
-// restores the file fallback.
 func TestLinkedVersionPreference(t *testing.T) {
 	dir := writeBundle(t, map[string]string{"package.json": `{"version":"0.3.1"}`})
 	if got := provenance.ToolVersion(dir); got != "0.3.1" {
@@ -172,8 +157,6 @@ func TestLinkedVersionPreference(t *testing.T) {
 	}
 }
 
-// TestToolVersionDegrade checks the footer's no-metadata fallback is the
-// shared version constant, so --version and the footer agree (F3).
 func TestToolVersionDegrade(t *testing.T) {
 	dir := writeBundle(t, map[string]string{})
 	if got := provenance.ToolVersion(filepath.Join(dir, "missing")); got != core.VersionUnknown {
@@ -181,8 +164,6 @@ func TestToolVersionDegrade(t *testing.T) {
 	}
 }
 
-// TestPromptsHashIgnoresDiskLayouts proves the installed-user case: neither
-// a flat prompt tree nor a procedure/ checkout can replace the embedded set.
 func TestPromptsHashIgnoresDiskLayouts(t *testing.T) {
 	dir := writeBundle(t, map[string]string{
 		"PROCEDURE.md":                  "flat decoy",
@@ -201,9 +182,6 @@ func TestPromptsHashIgnoresDiskLayouts(t *testing.T) {
 	}
 }
 
-// TestApplyBasisLine proves the CLI owns the line: a matching line is left
-// alone, a disagreeing line is replaced, and a missing line is inserted under
-// the leading blockquote lead. It reports nothing either way.
 func TestApplyBasisLine(t *testing.T) {
 	const expected = "0 0 0 1 0 0 0"
 	checkMatchingBasis(t, expected)
@@ -211,7 +189,6 @@ func TestApplyBasisLine(t *testing.T) {
 	checkInsertedBasis(t, expected)
 }
 
-// checkMatchingBasis proves a matching Basis line is left untouched.
 func checkMatchingBasis(t *testing.T, expected string) {
 	t.Helper()
 	body := "> Basis: " + expected + "\n> body"
@@ -220,8 +197,6 @@ func checkMatchingBasis(t *testing.T, expected string) {
 	}
 }
 
-// checkReplacedBasis proves a disagreeing Basis line is replaced with the
-// computed counts, silently: the agent wrote no line to correct.
 func checkReplacedBasis(t *testing.T, expected string) {
 	t.Helper()
 	got := provenance.ApplyBasisLine(expected, "> Confidence: 3/5\n> Basis: 9 9 9 9 9 9 9\n> body")
@@ -230,7 +205,6 @@ func checkReplacedBasis(t *testing.T, expected string) {
 	}
 }
 
-// checkInsertedBasis proves a missing Basis line is inserted under the lead.
 func checkInsertedBasis(t *testing.T, expected string) {
 	t.Helper()
 	got := provenance.ApplyBasisLine(expected, "> ✅ body")
@@ -239,9 +213,6 @@ func checkInsertedBasis(t *testing.T, expected string) {
 	}
 }
 
-// TestApplyBasisLineSkipsFencedBasis proves a Basis-looking line inside a
-// fenced example is never rewritten: the CLI inserts the computed line under
-// the lead and leaves the fenced example byte-identical.
 func TestApplyBasisLineSkipsFencedBasis(t *testing.T) {
 	t.Parallel()
 	const expected = "0 0 0 1 0 0 0"
@@ -256,8 +227,6 @@ func TestApplyBasisLineSkipsFencedBasis(t *testing.T) {
 	}
 }
 
-// checkInsertedFencedBasis proves one fenced body gains the computed line
-// under the lead while the fenced example stays byte-identical.
 func checkInsertedFencedBasis(t *testing.T, expected, body string) {
 	t.Helper()
 	got := provenance.ApplyBasisLine(expected, body)
@@ -269,9 +238,6 @@ func checkInsertedFencedBasis(t *testing.T, expected, body string) {
 	}
 }
 
-// TestApplyBasisLineInsertsBlankBeforeHeading proves an inserted Basis line
-// keeps a blank line before a following heading instead of sitting directly
-// above it.
 func TestApplyBasisLineInsertsBlankBeforeHeading(t *testing.T) {
 	t.Parallel()
 	const expected = "0 0 0 1 0 0 0"
@@ -289,7 +255,6 @@ func TestApplyBasisLineSkipsPlainBody(t *testing.T) {
 	}
 }
 
-// TestPlainBasisBelowConfidence accepts matching plain Basis text.
 func TestPlainBasisBelowConfidence(t *testing.T) {
 	const body = "> Confidence: 3/5\nBasis: 0 0 0 1 0 0 0\n\n## Summary\nReviewed."
 	if got := provenance.ApplyBasisLine("0 0 0 1 0 0 0", body); got != body {
@@ -299,9 +264,6 @@ func TestPlainBasisBelowConfidence(t *testing.T) {
 
 const recordedBundlePromptsHash = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 
-// TestBundleProvenancePrefersRecordedPromptsHash pins the single source of
-// truth: the triple names the Procedure the agent got when the bundle recorded
-// it, and only a legacy bundle falls back to the running binary's digest.
 func TestBundleProvenancePrefersRecordedPromptsHash(t *testing.T) {
 	dir := writeBundle(t, nil)
 	assertBundlePromptsHash(t, dir, provenance.PromptsHash(), "bundle without provenance.json")

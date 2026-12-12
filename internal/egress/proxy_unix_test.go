@@ -28,7 +28,6 @@ func portOf(t *testing.T, ln net.Listener) int {
 	return addr.Port
 }
 
-// service listens on host loopback and greets every connection.
 func service(t *testing.T) (address string, port int) {
 	t.Helper()
 	ln, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
@@ -49,8 +48,6 @@ func service(t *testing.T) (address string, port int) {
 	return ln.Addr().String(), portOf(t, ln)
 }
 
-// operator is the operator's own proxy: it records what it was asked and
-// greets every tunnel it opens.
 type operator struct {
 	address string
 	asked   []string
@@ -107,8 +104,6 @@ func basic(password string) string {
 	return "Basic " + base64.StdEncoding.EncodeToString([]byte("verdict:"+password))
 }
 
-// ask sends one request to the proxy and returns its status and the stream
-// behind the answer.
 func ask(t *testing.T, proxy *egress.Proxy, method, target, auth string) (int, *bufio.Reader) {
 	t.Helper()
 	conn, err := egress.Dial(proxy.Control())
@@ -145,8 +140,6 @@ func connect(t *testing.T, proxy *egress.Proxy, target string) (status int, got 
 	return status, got
 }
 
-// TestProxyNeedsTheLaunchToken: a sibling launch can open the socket file, so
-// only the token tells them apart.
 func TestProxyNeedsTheLaunchToken(t *testing.T) {
 	t.Parallel()
 	operator := startOperator(t)
@@ -171,7 +164,6 @@ func TestProxyNeedsTheLaunchToken(t *testing.T) {
 	}
 }
 
-// wantStatus asks for each target and wants the same answer.
 func wantStatus(t *testing.T, proxy *egress.Proxy, status int, targets ...string) {
 	t.Helper()
 	for _, target := range targets {
@@ -181,7 +173,6 @@ func wantStatus(t *testing.T, proxy *egress.Proxy, status int, targets ...string
 	}
 }
 
-// wantBanner asks for each target and wants a tunnel that carries the greeting.
 func wantBanner(t *testing.T, proxy *egress.Proxy, targets ...string) {
 	t.Helper()
 	for _, target := range targets {
@@ -191,7 +182,6 @@ func wantBanner(t *testing.T, proxy *egress.Proxy, targets ...string) {
 	}
 }
 
-// TestProxyTunnelsOnlyAllowedHosts: one entry opens one host and port.
 func TestProxyTunnelsOnlyAllowedHosts(t *testing.T) {
 	t.Parallel()
 	operator := startOperator(t)
@@ -216,8 +206,6 @@ func TestProxyTunnelsOnlyAllowedHosts(t *testing.T) {
 	}
 }
 
-// TestProxyReachesOnlyListedLoopbackPorts: the allowlist cannot name host
-// loopback; the port list is the one way to it.
 func TestProxyReachesOnlyListedLoopbackPorts(t *testing.T) {
 	t.Parallel()
 	_, listed := service(t)
@@ -233,8 +221,6 @@ func TestProxyReachesOnlyListedLoopbackPorts(t *testing.T) {
 		"localhost"+unlisted, "127.0.0.1"+unlisted, "127.1.2.3"+unlisted, "[::ffff:127.0.0.1]"+unlisted)
 }
 
-// TestProxyChainsTheOperatorsProxy: the agent can no longer reach it, so the
-// host side carries their egress through it, credentials and all.
 func TestProxyChainsTheOperatorsProxy(t *testing.T) {
 	t.Parallel()
 	operator, ignored := startOperator(t), startOperator(t)
@@ -257,8 +243,6 @@ func TestProxyChainsTheOperatorsProxy(t *testing.T) {
 	}
 }
 
-// TestProxyAnswersAnUnreachableHost keeps a failed dial from reading as a
-// refusal.
 func TestProxyAnswersAnUnreachableHost(t *testing.T) {
 	t.Parallel()
 	closed, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
@@ -276,8 +260,6 @@ func TestProxyAnswersAnUnreachableHost(t *testing.T) {
 	}
 }
 
-// TestProxyBoundsWhatAnAgentWritesIntoTheWarning: the destination is agent
-// text the operator reads.
 func TestProxyBoundsWhatAnAgentWritesIntoTheWarning(t *testing.T) {
 	t.Parallel()
 	proxy := start(t, egress.Config{})
@@ -291,8 +273,6 @@ func TestProxyBoundsWhatAnAgentWritesIntoTheWarning(t *testing.T) {
 	}
 }
 
-// TestStartRefusesAProxyItCannotChain: running without it would send the
-// review's traffic around the operator's egress control.
 func TestStartRefusesAProxyItCannotChain(t *testing.T) {
 	t.Parallel()
 	_, err := egress.Start(t.Context(), egress.Config{Env: []string{"ALL_PROXY=socks5://me:secret@proxy.test:1080"}})
@@ -304,7 +284,6 @@ func TestStartRefusesAProxyItCannotChain(t *testing.T) {
 	}
 }
 
-// holding is a loopback service that accepts and then says nothing.
 func holding(t *testing.T) int {
 	t.Helper()
 	held, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
@@ -315,7 +294,6 @@ func holding(t *testing.T) int {
 	return portOf(t, held)
 }
 
-// TestCloseEndsTunnelsAndTheWayIn: nothing a launch opened outlives it.
 func TestCloseEndsTunnelsAndTheWayIn(t *testing.T) {
 	t.Parallel()
 	port := holding(t)

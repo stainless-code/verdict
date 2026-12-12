@@ -108,9 +108,6 @@ func TestCleanURIUnsafe(t *testing.T) {
 		"a/../b",
 		"a/%2e%2e/b",
 		"%2fetc/passwd",
-		// Every RFC 8089 `file://` reference carries an authority: an empty one
-		// (`file:///abs`) names an absolute path and a non-empty one names a host
-		// or share, so none of them is a repository-relative path.
 		"file:///etc/passwd",
 		"file:///repo/../../etc/passwd",
 		"file://localhost/etc/passwd",
@@ -142,11 +139,9 @@ func TestCleanURIUnsafe(t *testing.T) {
 		"a/..%09/b",
 		"a/\nb.go",
 		"a/\x7fb.go",
-		// A colon can smuggle a drive letter or a scheme past the segment checks.
 		"dir/a:b.go",
 		"pkg/a%3Ab.go",
 		"file:dir/C:/x.go",
-		// Percent escapes must decode to valid UTF-8.
 		"pkg/%ff%fe.go",
 		"pkg/\xff.go",
 	}

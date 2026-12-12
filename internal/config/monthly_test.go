@@ -57,7 +57,6 @@ func TestMonthlyBudgetInvalidRefuses(t *testing.T) {
 			t.Fatalf("Parse(%s) = %v, want bad-config", doc, ref)
 		}
 	}
-	// Personal side as well.
 	for _, doc := range []string{
 		`{"spend":{"monthly_budget_usd":0}}`,
 		`{"spend":{"monthly_budget_usd":-5}}`,

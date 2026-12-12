@@ -17,12 +17,8 @@ import (
 	"github.com/stainless-code/verdict/internal/egress"
 )
 
-// prompt is how long a bounded operation may take before it counts as hung,
-// far under every timeout the proxy arms.
 const prompt = 5 * time.Second
 
-// send writes request to the proxy over a connection that gives up after
-// prompt.
 func send(t *testing.T, proxy *egress.Proxy, request string) *bufio.Reader {
 	t.Helper()
 	conn, err := egress.Dial(proxy.Control())
@@ -39,7 +35,6 @@ func send(t *testing.T, proxy *egress.Proxy, request string) *bufio.Reader {
 	return bufio.NewReader(conn)
 }
 
-// wantHangUp wants status and then the end of the connection.
 func wantHangUp(t *testing.T, name string, reader *bufio.Reader, status int) {
 	t.Helper()
 	resp, err := http.ReadResponse(reader, nil)
@@ -59,8 +54,6 @@ func wantHangUp(t *testing.T, name string, reader *bufio.Reader, status int) {
 	}
 }
 
-// TestProxyHangsUpOnEveryRefusal: a request body that never arrives must not
-// hold the connection, so no answer waits for one.
 func TestProxyHangsUpOnEveryRefusal(t *testing.T) {
 	t.Parallel()
 	proxy := start(t, egress.Config{})
@@ -84,8 +77,6 @@ func TestProxyHangsUpOnEveryRefusal(t *testing.T) {
 	}
 }
 
-// silent is an operator's proxy that reads the tunnel request and never
-// answers it.
 func silent(t *testing.T) (address string, asked <-chan struct{}) {
 	t.Helper()
 	ln, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
@@ -109,7 +100,6 @@ func silent(t *testing.T) (address string, asked <-chan struct{}) {
 	return ln.Addr().String(), read
 }
 
-// wantCloses closes the proxy and fails when that waits on anything.
 func wantCloses(t *testing.T, proxy *egress.Proxy) {
 	t.Helper()
 	closed := make(chan error, 1)
@@ -124,9 +114,6 @@ func wantCloses(t *testing.T, proxy *egress.Proxy) {
 	}
 }
 
-// TestCloseDoesNotWaitForARequestInFlight: a request that declares a body
-// stops net/http noticing its client is gone, so only the proxy's own context
-// can end what it is waiting on.
 func TestCloseDoesNotWaitForARequestInFlight(t *testing.T) {
 	t.Parallel()
 	operator, asked := silent(t)
@@ -141,8 +128,6 @@ func TestCloseDoesNotWaitForARequestInFlight(t *testing.T) {
 	wantCloses(t, proxy)
 }
 
-// TestProxyRefusesAddressesTheListMayNotHold: the list is checked when it is
-// read, and the proxy does not rely on that.
 func TestProxyRefusesAddressesTheListMayNotHold(t *testing.T) {
 	t.Parallel()
 	operator := startOperator(t)
@@ -162,8 +147,6 @@ func TestProxyRefusesAddressesTheListMayNotHold(t *testing.T) {
 	}
 }
 
-// TestProxyMatchesAnAddressHoweverItIsSpelled: the entry and the request are
-// read the same way.
 func TestProxyMatchesAnAddressHoweverItIsSpelled(t *testing.T) {
 	t.Parallel()
 	entry, why := agentcatalog.EgressHost("2001:0DB8:0::1")
@@ -175,9 +158,6 @@ func TestProxyMatchesAnAddressHoweverItIsSpelled(t *testing.T) {
 	wantBanner(t, proxy, "[2001:db8::1]:443", "[2001:0db8:0:0:0:0:0:1]:443")
 }
 
-// TestProxyRefusesANameThatLeadsHome: the list names hosts and the lookup
-// decides where they are, so the address is checked, directly and when the
-// operator's proxy would carry the tunnel.
 func TestProxyRefusesANameThatLeadsHome(t *testing.T) {
 	t.Parallel()
 	_, port := service(t)
@@ -196,8 +176,6 @@ func TestProxyRefusesANameThatLeadsHome(t *testing.T) {
 	}
 }
 
-// wantNoWayHome lists a name that resolves to addr, on a port the launch also
-// holds for loopback, and wants it refused and named.
 func wantNoWayHome(t *testing.T, name, addr string, port int, env []string) {
 	t.Helper()
 	target := "rebind.test:" + strconv.Itoa(port)
@@ -212,8 +190,6 @@ func wantNoWayHome(t *testing.T, name, addr string, port int, env []string) {
 	}
 }
 
-// TestProxyReachesTheOperatorsProxyByName: loopback is the operator's to name
-// for their own proxy, where the agent cannot reach it.
 func TestProxyReachesTheOperatorsProxyByName(t *testing.T) {
 	t.Parallel()
 	operator := startOperator(t)
@@ -221,7 +197,6 @@ func TestProxyReachesTheOperatorsProxyByName(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// 0.0.0.0 reaches the same listener, so only the check keeps it closed.
 	for addr, want := range map[string]int{"127.0.0.1": http.StatusOK, "0.0.0.0": http.StatusBadGateway} {
 		tune := egress.Defaults()
 		tune.Resolver = resolving(map[string]string{"corp-proxy.test": addr, "provider.test": "192.0.2.7"})
@@ -234,7 +209,6 @@ func TestProxyReachesTheOperatorsProxyByName(t *testing.T) {
 	}
 }
 
-// dialSocket is one connection to the proxy that has sent nothing.
 func dialSocket(t *testing.T, proxy *egress.Proxy) net.Conn {
 	t.Helper()
 	conn, err := egress.Dial(proxy.Control())
@@ -248,8 +222,6 @@ func dialSocket(t *testing.T, proxy *egress.Proxy) net.Conn {
 	return conn
 }
 
-// served reports whether the proxy answered a request itself. One turned away
-// may be hung up on before it has finished writing, which is not an answer.
 func served(t *testing.T, proxy *egress.Proxy) bool {
 	t.Helper()
 	conn := dialSocket(t, proxy)
@@ -267,7 +239,6 @@ func served(t *testing.T, proxy *egress.Proxy) bool {
 	return resp.StatusCode == http.StatusForbidden
 }
 
-// waitForASlot asks until a connection is served again.
 func waitForASlot(t *testing.T, proxy *egress.Proxy) {
 	t.Helper()
 	for deadline := time.Now().Add(prompt); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
@@ -278,8 +249,6 @@ func waitForASlot(t *testing.T, proxy *egress.Proxy) {
 	t.Error("a closed connection never gave its place back")
 }
 
-// TestProxyCapsTheConnectionsALaunchHolds: each one costs verdict
-// descriptors, whether or not it ever says anything.
 func TestProxyCapsTheConnectionsALaunchHolds(t *testing.T) {
 	t.Parallel()
 	tune := egress.Defaults()
@@ -294,7 +263,6 @@ func TestProxyCapsTheConnectionsALaunchHolds(t *testing.T) {
 	waitForASlot(t, proxy)
 }
 
-// TestProxyDefaultsToACap pins that Start bounds a launch at all.
 func TestProxyDefaultsToACap(t *testing.T) {
 	t.Parallel()
 	if got := egress.Defaults(); got.MaxConns != 128 || got.Idle != 15*time.Minute {
@@ -302,7 +270,6 @@ func TestProxyDefaultsToACap(t *testing.T) {
 	}
 }
 
-// TestProxyEndsATunnelThatSaysNothing frees what an abandoned tunnel holds.
 func TestProxyEndsATunnelThatSaysNothing(t *testing.T) {
 	t.Parallel()
 	port := holding(t)
@@ -325,7 +292,6 @@ func TestProxyEndsATunnelThatSaysNothing(t *testing.T) {
 	}
 }
 
-// ticking is a loopback service that says one byte every tick, count times.
 func ticking(t *testing.T, tick time.Duration, count int) int {
 	t.Helper()
 	ln, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
@@ -353,8 +319,6 @@ func tickOn(conn net.Conn, tick time.Duration, count int) {
 	}
 }
 
-// TestProxyKeepsATunnelThatIsTalking: the bound is on silence, not on how long
-// an answer streams, one direction included.
 func TestProxyKeepsATunnelThatIsTalking(t *testing.T) {
 	t.Parallel()
 	const count = 40
@@ -372,8 +336,6 @@ func TestProxyKeepsATunnelThatIsTalking(t *testing.T) {
 	}
 }
 
-// ownAddress is an address of this machine's that is neither loopback nor
-// link-local.
 func ownAddress(t *testing.T) string {
 	t.Helper()
 	addrs, err := net.InterfaceAddrs()
@@ -389,8 +351,6 @@ func ownAddress(t *testing.T) string {
 	return ""
 }
 
-// TestProxyRefusesANameThatLeadsToThisMachinesAddress: a service bound to
-// every interface answers there as it does on loopback.
 func TestProxyRefusesANameThatLeadsToThisMachinesAddress(t *testing.T) {
 	t.Parallel()
 	addr := ownAddress(t)

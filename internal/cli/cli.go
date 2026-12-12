@@ -30,32 +30,28 @@ const (
 
 // Runner carries the per-invocation CLI state: routing, prefs, warnings.
 type Runner struct {
-	Out   io.Writer
-	Human io.Writer
-	Diag  io.Writer
-	Now   func() time.Time
-	// written counts the warnings already on the diagnostic stream, by
-	// text, so a refusal's replayed list does not print a line twice.
+	Out                io.Writer
+	Human              io.Writer
+	Diag               io.Writer
+	Now                func() time.Time
 	written            map[string]int
 	inert              []*untrusted.InertWriter
 	Effective          Effective
 	Output             string
 	EnvReviewColorMode string
 	Cmd                string
-	// Verb is the name remedies are spelled for when a subverb accepts other
-	// flags than Cmd does ("threads resolve"); empty means Cmd.
-	Verb         string
-	Rentry       string
-	Pr           string
-	Repo         string
-	refusal      string
-	Warnings     []string
-	Candidates   []any
-	JSONMode     bool
-	JSONPeeked   bool
-	EnvNoColor   bool
-	PrefColorSet bool
-	NoColor      bool
+	Verb               string
+	Rentry             string
+	Pr                 string
+	Repo               string
+	refusal            string
+	Warnings           []string
+	Candidates         []any
+	JSONMode           bool
+	JSONPeeked         bool
+	EnvNoColor         bool
+	PrefColorSet       bool
+	NoColor            bool
 }
 
 // Effective is core's render configuration (alias of core.Effective).
@@ -96,13 +92,6 @@ func (r *Runner) Warn(msg string) {
 // candidate naming a diff path, any line a future caller adds — has its
 // control characters folded before it reaches a terminal. Under --json,
 // RouteHuman points Human at the same wrapped stream.
-//
-// Stdout gets the same fold for the same reason — a finding title or path a
-// PR author wrote reaches it through report, show, next, threads, and drain —
-// except under --json, where it carries one envelope that already escapes
-// every control and must stay byte-identical. The fold is decided at write
-// time from [Runner.JSONMode], so a mode that settles late still routes
-// right. verdict's own styling goes through [untrusted.Raw].
 func NewRunner(cmd, repo, pr string, out, diag io.Writer, getenv func(string) string) *Runner {
 	stderr := untrusted.NewInertWriter(diag)
 	r := &Runner{
@@ -126,26 +115,15 @@ func (r *Runner) Flush() {
 	}
 }
 
-// writeWarning writes one frozen `warn:` line to the diagnostic stream. A
-// warning often quotes a path or a host message a stranger chose, so its
-// controls are folded first: stderr is a terminal more often than not.
 func (r *Runner) writeWarning(msg string) {
-	// A warning is one line: no message of verdict's keeps a break of its own,
-	// so a newline here came from an interpolated value (a path, a title) and
-	// would forge a second `warn:` or `error:` line.
 	msg = untrusted.Line(msg)
 	if r.Effective.Color == colorAlways {
-		// The color codes are verdict's own, so they bypass the fold.
 		fmt.Fprintf(untrusted.Raw(r.Diag), "\033[33mwarn: %s\033[0m\n", msg)
 	} else {
 		fmt.Fprintf(r.Diag, "warn: %s\n", msg)
 	}
 }
 
-// markWarningWritten counts one warning line already on the diagnostic
-// stream, so a refusal that replays a list Warn has partly written prints
-// only the lines still missing. A count, not a set: the same text twice is
-// two lines.
 func (r *Runner) markWarningWritten(msg string) {
 	if r.written == nil {
 		r.written = map[string]int{}
@@ -153,10 +131,6 @@ func (r *Runner) markWarningWritten(msg string) {
 	r.written[msg]++
 }
 
-// emitRefusalWarnings writes the refusal's warnings no Warn call has written
-// yet, before the human error line: a verb that collected warnings and then
-// refused (`pack list` dropping the stray-file warning) would otherwise lose
-// them. JSON mode keeps its envelope-only surface.
 func (r *Runner) emitRefusalWarnings(warnings []string) {
 	for _, msg := range warnings {
 		if r.written[msg] > 0 {
@@ -234,10 +208,6 @@ func (r *Runner) WriteRentry() {
 	}
 }
 
-// writeErrorLine writes the `error:` line, its controls folded like a
-// warning's; the line breaks the message means to carry survive. A value
-// interpolated into a refusal message cannot add one: [core.Msgf] builds
-// every message and folds each argument to one line.
 func (r *Runner) writeErrorLine(msg string) {
 	msg = untrusted.Inert(msg)
 	if r.Effective.Color == colorAlways {
@@ -247,8 +217,6 @@ func (r *Runner) writeErrorLine(msg string) {
 	fmt.Fprintf(r.Diag, "error: %s\n", msg)
 }
 
-// writeProblems prints every review-input problem on the diagnostic stream,
-// one block per problem in document order, then the truncation note.
 func writeProblems(w io.Writer, ref *RefusalError) {
 	for _, p := range ref.Problems {
 		fmt.Fprintf(w, "%s  %s  %s\n", untrusted.Line(p.Path), p.Code, untrusted.Line(p.Message))

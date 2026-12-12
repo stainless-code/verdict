@@ -10,29 +10,16 @@ import (
 	"github.com/stainless-code/verdict/pkg/verdict"
 )
 
-// These tests prove the flags the public facade forwards actually reach the
-// core services: a dry run writes nothing, strict promotes warnings, the
-// cost-name repair renames entries without touching counts, and the fetch
-// flags change which checkout and which controls snapshot the bundle reads.
-
-// sdkRecordReview is the passing review every record fixture merges: one
-// inline comment anchored on the fixture diff's line 2.
 const sdkRecordReview = `{"schema_version":"1","body":"✅ Looks good — one minor note below.","approved":false,` +
 	`"comments":[{"path":"notes.txt","line":2,"side":"RIGHT","body":"Consider clarifying this line.",` +
 	`"rigor":"pointed","severity":"informational"}]}`
 
-// sdkWarnReview is warning-only input: the finding carries no rigor, so a
-// lenient record reports the warning and a strict one refuses.
 const sdkWarnReview = `{"schema_version":"1","findings":[{"path":"notes.txt","line":2,"severity":"important","claim":"A finding with enough substance.","quote":"new line","confidence":"high"}]}`
 
-// sdkCostRecord is a two-entry cost panel with no names yet: the cost-name
-// repair adds them in panel order and leaves every count alone.
 const sdkCostRecord = `{"at":"2026-11-01T00:00:00Z","models":[` +
 	`{"model":"m1","role":"synthesizer","input":10,"output":2},` +
 	`{"model":"m2","role":"lens","input":5,"output":1}]}`
 
-// writeRecordBundle writes one local bundle record can merge, plus the
-// controls snapshot and typed evidence its gates re-verify.
 func writeRecordBundle(t *testing.T, slug, review string) {
 	t.Helper()
 	dir := ".verdict/state/" + slug
@@ -43,9 +30,6 @@ func writeRecordBundle(t *testing.T, slug, review string) {
 	seedControls(t, slug)
 }
 
-// TestClientRecordDryRun proves DryRun reaches the record service: the
-// response reports the dry run and no store or record artifact appears,
-// while the plain call writes both and a second dry run leaves them intact.
 func TestClientRecordDryRun(t *testing.T) {
 	t.Chdir(t.TempDir())
 	writeRecordBundle(t, "local-dryrun", sdkRecordReview)
@@ -57,8 +41,6 @@ func TestClientRecordDryRun(t *testing.T) {
 	assertDryRunLeavesArtifacts(t, c, before)
 }
 
-// assertDryRunEnvelope proves a dry run reports the mode and writes neither
-// findings.json nor record.json.
 func assertDryRunEnvelope(t *testing.T, c *verdict.Client) {
 	t.Helper()
 	out, err := c.Record(context.Background(), &verdict.RecordRequest{
@@ -75,8 +57,6 @@ func assertDryRunEnvelope(t *testing.T, c *verdict.Client) {
 	requireAbsent(t, ".verdict/state/local-dryrun/findings.json", ".verdict/state/local-dryrun/record.json")
 }
 
-// recordAndSnapshot records the fixture, proves both artifacts are non-empty,
-// and returns their bytes for a later no-op check.
 func recordAndSnapshot(t *testing.T, c *verdict.Client) map[string]string {
 	t.Helper()
 	recorded, err := c.Record(context.Background(), &verdict.RecordRequest{
@@ -96,8 +76,6 @@ func recordAndSnapshot(t *testing.T, c *verdict.Client) map[string]string {
 	return before
 }
 
-// assertDryRunLeavesArtifacts proves a later dry run does not rewrite either
-// artifact written by the plain record call.
 func assertDryRunLeavesArtifacts(t *testing.T, c *verdict.Client, before map[string]string) {
 	t.Helper()
 	if _, err := c.Record(context.Background(), &verdict.RecordRequest{
@@ -113,8 +91,6 @@ func assertDryRunLeavesArtifacts(t *testing.T, c *verdict.Client, before map[str
 	}
 }
 
-// TestClientRecordStrict proves Strict reaches the record service: the same
-// warning-only review records leniently and refuses typed with Strict set.
 func TestClientRecordStrict(t *testing.T) {
 	t.Chdir(t.TempDir())
 	writeRecordBundle(t, "local-strict", sdkWarnReview)
@@ -141,9 +117,6 @@ func TestClientRecordStrict(t *testing.T) {
 	requireAbsent(t, ".verdict/state/local-strict/findings.json", ".verdict/state/local-strict/record.json")
 }
 
-// TestClientRecordCostNames proves CostNames with CostPanel reaches the
-// cost-name repair: the unnamed models[] entries take the panel's names in
-// order and every token count stays where it was.
 func TestClientRecordCostNames(t *testing.T) {
 	t.Chdir(t.TempDir())
 	writeRecordBundle(t, "local-costs", sdkRecordReview)
@@ -174,8 +147,6 @@ func TestClientRecordCostNames(t *testing.T) {
 	}
 }
 
-// assertCostNames proves the repaired entries carry the panel names in order
-// with their token counts untouched.
 func assertCostNames(t *testing.T, raw string) {
 	t.Helper()
 	var doc struct {
@@ -207,14 +178,8 @@ func assertCostNames(t *testing.T, raw string) {
 	}
 }
 
-// sdkWorktreeStash is the canned stash-create commit the isolated checkout
-// fixture pins; sdkHeadA is the HEAD it diffs against.
 const sdkWorktreeStash = "cccccccccccccccccccccccccccccccccccccccc"
 
-// worktreeCommander scripts fetch-local --worktree in the default dirty
-// mode: the isolation stash and checkout, the bundle's diff and stats read
-// tree to tree from the named content (scripted as the live diff), and the
-// teardown.
 func worktreeCommander(t *testing.T, wt string) *fakeCommander {
 	t.Helper()
 	return &fakeCommander{t: t, rules: []cannedRule{
@@ -236,14 +201,8 @@ func worktreeCommander(t *testing.T, wt string) *fakeCommander {
 	}}
 }
 
-// headControlsConfig is the caller checkout's trusted-base config the head
-// controls snapshot captures: the minimal valid document, so the capture proves
-// the worktree bytes landed without also carrying a configuration change.
 const headControlsConfig = "{\"schema_version\":\"1\"}\n"
 
-// worktreeAddCommander adds the fake worktree's filesystem side effect that
-// the canned commander cannot express: the checkout exists before controls
-// resolve from it.
 type worktreeAddCommander struct {
 	*fakeCommander
 	dir string
@@ -254,8 +213,6 @@ func (c *worktreeAddCommander) Run(ctx context.Context, cmd *verdict.Command) (v
 		if err := os.MkdirAll(c.dir+"/.verdict", 0o755); err != nil {
 			c.t.Fatal(err)
 		}
-		// The trusted-base config must parse: a head controls snapshot is
-		// validated, so a junk sentinel would refuse the fetch outright.
 		if err := os.WriteFile(c.dir+"/.verdict/config.json", []byte(headControlsConfig), 0o644); err != nil {
 			c.t.Fatal(err)
 		}
@@ -263,10 +220,6 @@ func (c *worktreeAddCommander) Run(ctx context.Context, cmd *verdict.Command) (v
 	return c.fakeCommander.Run(ctx, cmd)
 }
 
-// TestClientFetchLocalWorktreeHeadControls proves the two local fetch flags
-// reach the service: Worktree builds the bundle from the temporary isolated
-// checkout and removes it, and HeadControls records a HEAD controls snapshot
-// instead of reading the base.
 func TestClientFetchLocalWorktreeHeadControls(t *testing.T) {
 	t.Chdir(t.TempDir())
 	stubTools(t, "git")
@@ -294,8 +247,6 @@ func TestClientFetchLocalWorktreeHeadControls(t *testing.T) {
 	if got := readText(t, ".verdict/state/local-probe/controls/config.json"); got != headControlsConfig {
 		t.Errorf("head controls came from the caller checkout, not the isolated worktree: %q", got)
 	}
-	// The trusted configuration read still comes from the base commit; only
-	// the controls inventory moved to HEAD, so no inventory read appears.
 	if cmdr.spawned(".verdict/kb.jsonl") {
 		t.Errorf("head controls still read the base inventory: %q", cmdr.calls)
 	}
@@ -310,9 +261,6 @@ func TestClientFetchLocalWorktreeHeadControls(t *testing.T) {
 	}
 }
 
-// TestClientFetchHeadControls proves HeadControls reaches the remote fetch:
-// the default read snapshots the base through git, while the flag snapshots
-// the worktree and warns about the opt-out.
 func TestClientFetchHeadControls(t *testing.T) {
 	t.Chdir(t.TempDir())
 	stubTools(t, "gh", "git", "curl", "glab")
@@ -348,7 +296,6 @@ func TestClientFetchHeadControls(t *testing.T) {
 	}
 }
 
-// assertArgvSpawned fails unless one recorded spawn joined to exactly argv.
 func assertArgvSpawned(t *testing.T, cmdr *fakeCommander, argv string) {
 	t.Helper()
 	for _, call := range cmdr.calls {
@@ -359,7 +306,6 @@ func assertArgvSpawned(t *testing.T, cmdr *fakeCommander, argv string) {
 	t.Errorf("no spawn matched %q: %q", argv, cmdr.calls)
 }
 
-// requireAbsent fails when any named path exists.
 func requireAbsent(t *testing.T, paths ...string) {
 	t.Helper()
 	for _, path := range paths {

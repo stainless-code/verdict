@@ -14,56 +14,35 @@ import (
 	"testing"
 )
 
-// jsonEscapeDirs are the trees whose non-test code may write JSON a consumer
-// reads. bench/ is the benchmark harness, not a verdict surface, and stays out.
 var jsonEscapeDirs = []string{"cmd", "internal"}
 
-// jsonEscapeHome is the package that owns the rule: its renderers and
-// jq.Marshal / jq.MarshalIndent / jq.EscapeControls apply it, so it may call
-// encoding/json directly.
 const jsonEscapeHome = "internal/jq"
 
-// jsonEscapeFrameWriters are the JSON-RPC frame writers. Each marshals with
-// encoding/json (HTML escaping off, so the text block and structuredContent
-// keep the same bytes) and must pass the bytes through jq.EscapeControls
-// before writing them.
 var jsonEscapeFrameWriters = map[string]int{
-	"internal/mcp/server.go": 2, // writeFrame's encoder; refusalResult's structured payload rides the frame
+	"internal/mcp/server.go": 2,
 	"internal/acp/server.go": 1,
 	"internal/lsp/rpc.go":    1,
 }
 
-// jsonEscapeInternalUses counts the direct encoding/json encoder calls per
-// file whose output no consumer reads: a hash or comparison key, a round trip
-// back into a struct, verdict's own cache, a model prompt, a help line. Every
-// other write goes through jq so C1 and bidi controls never travel raw.
-// A new entry needs a reason a reviewer can check.
 var jsonEscapeInternalUses = map[string]int{
-	"internal/core/stores.go":                 1, // round trip into Verification
-	"internal/core/panel/execution.go":        1, // round trip into CodeQuote
-	"internal/core/panel/executioncompare.go": 1, // comparison key
-	"internal/core/corpus/metrics.go":         1, // round trip into an ordered doc
-	"internal/core/recipe/plan.go":            1, // hashed, never written
-	"internal/core/reviewdoc/review.go":       1, // round trip into a value
-	"internal/core/index/store.go":            4, // verdict's own index cache and its size accounting
-	"internal/core/index/cochange.go":         1, // verdict's own co-change cache
-	"internal/core/repair/repair.go":          2, // repair feedback fed to the model, size-capped
-	"internal/config/runstate.go":             1, // hashed, never written
-	"internal/readcommon/phasecost.go":        1, // round trip into the spend decoder
-	"internal/spend/spend.go":                 1, // round trip into the spend decoder
-	"internal/schemacheck/keywords.go":        1, // message text in a schema failure
-	"internal/packtest/test.go":               1, // fixture fed back into verdict
-	"internal/golden/harness.go":              1, // test-harness fingerprint, not product output
-	"internal/cli/cli.go":                     1, // one help line for a human
+	"internal/core/stores.go":                 1,
+	"internal/core/panel/execution.go":        1,
+	"internal/core/panel/executioncompare.go": 1,
+	"internal/core/corpus/metrics.go":         1,
+	"internal/core/recipe/plan.go":            1,
+	"internal/core/reviewdoc/review.go":       1,
+	"internal/core/index/store.go":            4,
+	"internal/core/index/cochange.go":         1,
+	"internal/core/repair/repair.go":          2,
+	"internal/config/runstate.go":             1,
+	"internal/readcommon/phasecost.go":        1,
+	"internal/spend/spend.go":                 1,
+	"internal/schemacheck/keywords.go":        1,
+	"internal/packtest/test.go":               1,
+	"internal/golden/harness.go":              1,
+	"internal/cli/cli.go":                     1,
 }
 
-// TestJSONWritersApplyTheControlEscape fails when non-test code outside
-// internal/jq calls an encoding/json encoder (Marshal, MarshalIndent,
-// NewEncoder) that is neither a frame writer applying jq.EscapeControls nor
-// an allowlisted internal use, so a new output writer cannot put C1 or bidi
-// controls on the wire raw. It is a syntactic guard: an encoder reached
-// through another function value is out of its reach, and review covers that.
-// So is hand-built JSON (%q, [strconv.Quote], concatenation).
 func TestJSONWritersApplyTheControlEscape(t *testing.T) {
 	t.Parallel()
 	root := moduleRoot(t)
@@ -74,9 +53,6 @@ func TestJSONWritersApplyTheControlEscape(t *testing.T) {
 	}
 }
 
-// TestJSONEscapeGuardFires proves the guard flags a direct encoder call and a
-// frame writer without the escape, and lets an allowlisted count, a frame
-// writer with the escape, and a jq call through.
 func TestJSONEscapeGuardFires(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -120,7 +96,6 @@ func f(v any) { _, _ = json.Marshal(v) }
 	}
 }
 
-// unescapedJSONWriters lists the files breaking the rule, one line each.
 func unescapedJSONWriters(t *testing.T, root string) []string {
 	t.Helper()
 	var bad []string
@@ -132,8 +107,6 @@ func unescapedJSONWriters(t *testing.T, root string) []string {
 	return bad
 }
 
-// jsonEscapeSources lists the non-test Go files under jsonEscapeDirs outside
-// the package that owns the rule.
 func jsonEscapeSources(t *testing.T, root string) []string {
 	t.Helper()
 	var paths []string
@@ -148,7 +121,6 @@ func jsonEscapeSources(t *testing.T, root string) []string {
 	return paths
 }
 
-// jsonEscapeWalker appends each source file the walk visits to paths.
 func jsonEscapeWalker(root string, paths *[]string) fs.WalkDirFunc {
 	return func(path string, d fs.DirEntry, err error) error {
 		switch {
@@ -163,8 +135,6 @@ func jsonEscapeWalker(root string, paths *[]string) fs.WalkDirFunc {
 	}
 }
 
-// jsonEscapeSource reports whether the entry is a non-test Go file outside
-// the package that owns the rule.
 func jsonEscapeSource(root, path string, d fs.DirEntry) bool {
 	if d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
 		return false
@@ -172,7 +142,6 @@ func jsonEscapeSource(root, path string, d fs.DirEntry) bool {
 	return !strings.HasPrefix(filepath.ToSlash(rel(root, path)), jsonEscapeHome+"/")
 }
 
-// jsonWriterFindings reports one file against the allowlists.
 func jsonWriterFindings(t *testing.T, path, name string) []string {
 	t.Helper()
 	file, err := parser.ParseFile(token.NewFileSet(), path, nil, 0)
@@ -198,7 +167,6 @@ func jsonWriterFindings(t *testing.T, path, name string) []string {
 	return out
 }
 
-// jsonImportName is the local name file gives encoding/json, or "".
 func jsonImportName(file *ast.File) string {
 	for _, imp := range file.Imports {
 		if p, err := strconv.Unquote(imp.Path.Value); err != nil || p != "encoding/json" {
@@ -212,8 +180,6 @@ func jsonImportName(file *ast.File) string {
 	return ""
 }
 
-// countJSONCalls counts the encoder calls through the json import and the
-// jq.EscapeControls calls in file.
 func countJSONCalls(file *ast.File, local string) (calls, escapes int) {
 	encoders := map[string]bool{"Marshal": true, "MarshalIndent": true, "NewEncoder": true}
 	ast.Inspect(file, func(n ast.Node) bool {

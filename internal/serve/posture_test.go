@@ -11,9 +11,6 @@ import (
 	"github.com/stainless-code/verdict/internal/cli"
 )
 
-// writeRoutes is every route that writes: the local triage and KB writes, the
-// job routes, and the host submit. A route added to the writable table without
-// a row here fails the pin below, so --read-only cannot silently miss it.
 var writeRoutes = []string{
 	"/v1/jobs/post-preview",
 	"/v1/jobs/verify",
@@ -23,9 +20,6 @@ var writeRoutes = []string{
 	"/v1/triage",
 }
 
-// TestDefaultServerIsWritable pins the shared write posture: with no flag the
-// server serves local writes (it mints the CSRF token and registers every POST
-// route), and --read-only is the only thing that removes them.
 func TestDefaultServerIsWritable(t *testing.T) {
 	t.Parallel()
 	root := writeFixture(t, fixtureFiles())
@@ -46,9 +40,6 @@ func TestDefaultServerIsWritable(t *testing.T) {
 	}
 }
 
-// TestReadOnlyRefusesEveryWriteRoute pins --read-only against every write
-// route, with full credentials so nothing but the posture can refuse: each
-// answers 405, the tree is unchanged, and no CSRF token exists to spend.
 func TestReadOnlyRefusesEveryWriteRoute(t *testing.T) {
 	t.Parallel()
 	root := writeFixture(t, fixtureFiles())
@@ -77,9 +68,6 @@ func TestReadOnlyRefusesEveryWriteRoute(t *testing.T) {
 	}
 }
 
-// TestPostureFlags pins the argv: --read-only sets the one knob, and the
-// retired --interactive is an unknown flag (a usage error), not an alias.
-//
 //nolint:revive // the flag matrix reads as one assertion block
 func TestPostureFlags(t *testing.T) {
 	t.Parallel()

@@ -8,9 +8,6 @@ import (
 	"testing"
 )
 
-// TestParsePersonalAgents pins the operator-defined agent shape: the binary is
-// required, args defaults to empty, the other fields are optional strings, and
-// the definitions are returned in name order for stable discovery.
 func TestParsePersonalAgents(t *testing.T) {
 	binary := filepath.Join(t.TempDir(), "min")
 	give := settingsJSON(t, map[string]any{
@@ -36,8 +33,6 @@ func TestParsePersonalAgents(t *testing.T) {
 	assertFullAgent(t, &got.Agents[1])
 }
 
-// settingsJSON marshals a fixture so absolute paths carry the OS separator
-// without hand-escaping backslashes in a JSON literal.
 func settingsJSON(t *testing.T, doc any) []byte {
 	t.Helper()
 	raw, err := json.Marshal(doc)
@@ -69,9 +64,6 @@ func assertFullAgent(t *testing.T, row *PersonalAgent) {
 	}
 }
 
-// TestPersonalAgentsRefusals pins every closed-shape rule. Each refusal names
-// the prefs key and the offending field, and reuses bad-settings so the CLI
-// renders it with the settings remediation.
 func TestPersonalAgentsRefusals(t *testing.T) {
 	tests := []struct {
 		name   string
@@ -215,8 +207,6 @@ func assertAgentRefusal(t *testing.T, give []byte, want, detail string) {
 	}
 }
 
-// TestAgentDeclaresNoShell pins the one declaration your settings can make
-// about a model's shell, and that leaving it out declares nothing.
 func TestAgentDeclaresNoShell(t *testing.T) {
 	settings, ref := ParsePersonal([]byte(
 		`{"agents":{"bare":{"binary":"a"},"quiet":{"binary":"b","shell":"none"}}}`))
@@ -228,8 +218,6 @@ func TestAgentDeclaresNoShell(t *testing.T) {
 	}
 }
 
-// TestAgentsArePrefsOnly pins the boundary: the same key in a repository
-// configuration refuses as an unknown field, so a PR cannot define an agent.
 func TestAgentsArePrefsOnly(t *testing.T) {
 	_, ref := Parse([]byte(`{"schema_version":"1","agents":{"local":{"binary":"local"}}}`))
 	if ref == nil || ref.Code != CodeBadConfig {
@@ -240,8 +228,6 @@ func TestAgentsArePrefsOnly(t *testing.T) {
 	}
 }
 
-// TestAgentDiagnosticsPreferLexicalName pins the first refusal when more than
-// one agent row is malformed. Map iteration order must never decide the path.
 func TestAgentDiagnosticsPreferLexicalName(t *testing.T) {
 	give := settingsJSON(t, map[string]any{"agents": map[string]any{
 		"z": []any{}, "a": []any{},
@@ -255,8 +241,6 @@ func TestAgentDiagnosticsPreferLexicalName(t *testing.T) {
 	}
 }
 
-// TestAgentNamesAreNotCredentialKeys pins the boundary between a user-defined
-// agent name and a field name. The name is data; fields still scan.
 func TestAgentNamesAreNotCredentialKeys(t *testing.T) {
 	for _, name := range []string{"token", "patchbot"} {
 		t.Run(name, func(t *testing.T) { assertAgentNameAccepted(t, name) })

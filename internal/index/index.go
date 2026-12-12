@@ -41,7 +41,6 @@ func Run(ctx context.Context, r *cli.Runner, args []string, req Request) int {
 	return 0
 }
 
-// invocation is one parsed index command line.
 type invocation struct {
 	query    string
 	from     string
@@ -57,7 +56,6 @@ type invocation struct {
 	depth    int
 }
 
-// request builds the typed service request.
 func (inv *invocation) request(r *cli.Runner, req Request) *indexcore.Request {
 	read := r.Read(req, coreexec.Runner{})
 	read.Pr = inv.pr
@@ -78,7 +76,6 @@ func (inv *invocation) request(r *cli.Runner, req Request) *indexcore.Request {
 	}
 }
 
-// parse reads the subcommand and its flags.
 func parse(r *cli.Runner, args []string) (invocation, int, bool) {
 	if len(args) == 0 {
 		return invocation{}, r.ReportUsage(usageError(indexWants)), true
@@ -107,7 +104,6 @@ func parse(r *cli.Runner, args []string) (invocation, int, bool) {
 	}
 }
 
-// indexWants is the shared "wants" phrase every index usage error carries.
 const (
 	indexWants        = "index wants build, status, prune, callers, tests-for, co-changed, owners, or blast-radius"
 	indexSubcommands  = "build, status, prune, callers, tests-for, co-changed, owners, blast-radius"
@@ -120,11 +116,9 @@ const (
 	flagPrefix        = "-"
 	unknownFlag       = "unknown flag '"
 	unknownSubcommand = "unknown index subcommand '"
-	// nPlaceholder is what a numeric flag's missing-value complaint names.
-	nPlaceholder = "<n>"
+	nPlaceholder      = "<n>"
 )
 
-// parseTestsFor reads `index tests-for` positionals and flags.
 func parseTestsFor(r *cli.Runner, args []string) (invocation, int, bool) {
 	inv := invocation{query: indexcore.QueryTestsFor, limit: indexcore.DefaultLimit}
 	for i := 0; i < len(args); {
@@ -141,7 +135,6 @@ func parseTestsFor(r *cli.Runner, args []string) (invocation, int, bool) {
 	return inv, 0, false
 }
 
-// parseTestsForArg reads one tests-for argument and returns the next index.
 func parseTestsForArg(r *cli.Runner, args []string, i int, inv *invocation) (int, int, bool) {
 	a := args[i]
 	switch {
@@ -170,7 +163,6 @@ func parseTestsForArg(r *cli.Runner, args []string, i int, inv *invocation) (int
 	}
 }
 
-// parseCoChanged reads `index co-changed` positionals and flags.
 func parseCoChanged(r *cli.Runner, args []string) (invocation, int, bool) {
 	inv := invocation{
 		query: indexcore.QueryCoChanged, limit: indexcore.DefaultCoChangeLimit,
@@ -190,7 +182,6 @@ func parseCoChanged(r *cli.Runner, args []string) (invocation, int, bool) {
 	return inv, 0, false
 }
 
-// parseCoChangedArg reads one co-changed argument and returns the next index.
 func parseCoChangedArg(r *cli.Runner, args []string, i int, inv *invocation) (int, int, bool) {
 	a := args[i]
 	switch a {
@@ -218,7 +209,6 @@ func parseCoChangedArg(r *cli.Runner, args []string, i int, inv *invocation) (in
 	}
 }
 
-// coChangeCount reads and validates --commits or --min-count.
 func coChangeCount(r *cli.Runner, args []string, i int, inv *invocation, query, flag string) (int, int, bool) {
 	v, next, u := cli.FlagValue(args, i, flag, nPlaceholder)
 	if u != nil {
@@ -237,7 +227,6 @@ func coChangeCount(r *cli.Runner, args []string, i int, inv *invocation, query, 
 	return next + 1, 0, false
 }
 
-// parseOwners reads `index owners` positionals and its --at tree.
 func parseOwners(r *cli.Runner, args []string) (invocation, int, bool) {
 	inv := invocation{query: indexcore.QueryOwners}
 	for i := 0; i < len(args); {
@@ -253,7 +242,6 @@ func parseOwners(r *cli.Runner, args []string) (invocation, int, bool) {
 	return inv, 0, false
 }
 
-// parseOwnerArg reads one owners argument and returns the next index.
 func parseOwnerArg(r *cli.Runner, args []string, i int, inv *invocation) (int, int, bool) {
 	a := args[i]
 	switch {
@@ -271,7 +259,6 @@ func parseOwnerArg(r *cli.Runner, args []string, i int, inv *invocation) (int, i
 	}
 }
 
-// parseBlastRadius reads `index blast-radius` flags: a PR or a path list.
 func parseBlastRadius(r *cli.Runner, args []string) (invocation, int, bool) {
 	inv := invocation{
 		query: indexcore.QueryBlastRadius, limit: indexcore.DefaultLimit,
@@ -290,12 +277,9 @@ func parseBlastRadius(r *cli.Runner, args []string) (invocation, int, bool) {
 	return inv, 0, false
 }
 
-// blastUsage is the one usage line both missing and doubled inputs print.
 const blastUsage = "usage: verdict index blast-radius --pr <n>|--paths <path> [--paths <path>...] " +
 	"[--at <tree>] [--limit <n>] [--commits <n>] [--since <dur|ref>] [--min-count <n>]"
 
-// parseBlastArg reads one blast-radius argument and returns the next index.
-//
 //nolint:revive // one branch per flag keeps the argv contract readable
 func parseBlastArg(r *cli.Runner, args []string, i int, inv *invocation) (int, int, bool) {
 	a := args[i]
@@ -336,8 +320,6 @@ func parseBlastArg(r *cli.Runner, args []string, i int, inv *invocation) (int, i
 	}
 }
 
-// parseBuild reads `index build` flags.
-//
 //nolint:revive // one branch per flag keeps the argv contract readable
 func parseBuild(r *cli.Runner, args []string) (invocation, int, bool) {
 	inv := invocation{query: indexcore.QueryBuild}
@@ -364,7 +346,6 @@ func parseBuild(r *cli.Runner, args []string) (invocation, int, bool) {
 	return inv, 0, false
 }
 
-// parseCallers reads `index callers` positionals and flags.
 func parseCallers(r *cli.Runner, args []string) (invocation, int, bool) {
 	inv := invocation{query: indexcore.QueryCallers, limit: indexcore.DefaultLimit}
 	for i := 0; i < len(args); {
@@ -380,7 +361,6 @@ func parseCallers(r *cli.Runner, args []string) (invocation, int, bool) {
 	return inv, 0, false
 }
 
-// parseCallerArg reads one callers argument and returns the next index.
 func parseCallerArg(r *cli.Runner, args []string, i int, inv *invocation) (int, int, bool) {
 	a := args[i]
 	switch {
@@ -399,7 +379,6 @@ func parseCallerArg(r *cli.Runner, args []string, i int, inv *invocation) (int, 
 	}
 }
 
-// callerAt reads the --at value.
 func callerAt(r *cli.Runner, args []string, i int, inv *invocation) (int, int, bool) {
 	v, next, u := cli.FlagValue(args, i, flagAt, "<tree>")
 	if u != nil {
@@ -409,7 +388,6 @@ func callerAt(r *cli.Runner, args []string, i int, inv *invocation) (int, int, b
 	return next + 1, 0, false
 }
 
-// callerLimit reads and validates the --limit value.
 func callerLimit(r *cli.Runner, args []string, i int, inv *invocation) (int, int, bool) {
 	v, next, u := cli.FlagValue(args, i, flagLimit, nPlaceholder)
 	if u != nil {
@@ -423,7 +401,6 @@ func callerLimit(r *cli.Runner, args []string, i int, inv *invocation) (int, int
 	return next + 1, 0, false
 }
 
-// queryLimit reads and validates one subcommand's --limit value.
 func queryLimit(r *cli.Runner, args []string, i int, inv *invocation, query string) (int, int, bool) {
 	v, next, u := cli.FlagValue(args, i, flagLimit, nPlaceholder)
 	if u != nil {
@@ -438,7 +415,6 @@ func queryLimit(r *cli.Runner, args []string, i int, inv *invocation, query stri
 	return next + 1, 0, false
 }
 
-// queryDepth reads and validates the transitive walk's --depth value.
 func queryDepth(r *cli.Runner, args []string, i int, inv *invocation) (int, int, bool) {
 	v, next, u := cli.FlagValue(args, i, flagDepth, nPlaceholder)
 	if u != nil {
@@ -453,7 +429,6 @@ func queryDepth(r *cli.Runner, args []string, i int, inv *invocation) (int, int,
 	return next + 1, 0, false
 }
 
-// boundedInt parses one positive integer no larger than the bound.
 func boundedInt(v string, bound int) (int, bool) {
 	n, err := strconv.Atoi(v)
 	if err != nil || n < 1 || n > bound {
@@ -462,5 +437,4 @@ func boundedInt(v string, bound int) (int, bool) {
 	return n, true
 }
 
-// usageError builds one plain usage error.
 func usageError(msg string) *cli.UsageError { return &cli.UsageError{Message: core.Msgf("%s", msg)} }

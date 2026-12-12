@@ -11,14 +11,8 @@ import (
 	"github.com/stainless-code/verdict/internal/storelock"
 )
 
-// creditSeed is one active rule at zero counters, so a committed credit moves
-// hits to 1 and a dropped one leaves the bytes alone.
 const creditSeed = `{"id":"rec-rule","rule":"Prefer table tests","scope":"internal","provenance":"manual","rigor":"walked","hits":0,"false_hits":0,"judged":0,"status":"active"}` + "\n"
 
-// TestCreditWaitsForTheStoreLock proves a flip's credit rewrite is under the
-// same lock as an append: while another writer holds it the store keeps its
-// bytes — the unlocked rewrite landed here — and the credit commits once the
-// holder releases.
 func TestCreditWaitsForTheStoreLock(t *testing.T) {
 	root := t.TempDir()
 	store := filepath.Join(root, kb.File)
@@ -57,7 +51,6 @@ func TestCreditWaitsForTheStoreLock(t *testing.T) {
 	}
 }
 
-// storeText reads the store back.
 func storeText(t *testing.T, store string) string {
 	t.Helper()
 	raw, err := os.ReadFile(store)

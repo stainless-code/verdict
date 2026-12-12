@@ -14,8 +14,6 @@ import (
 // the `matches` helper from evals/lib/common.sh instead, which reads all input.
 var earlyExitGrep = regexp.MustCompile(`\|\s*grep\s+-[A-Za-z]*q`)
 
-// TestEvalsAvoidEarlyExitGrep keeps the SIGPIPE flake class out of the eval
-// suite: no shell file under evals/ may pipe into `grep -q`.
 func TestEvalsAvoidEarlyExitGrep(t *testing.T) {
 	root := moduleRoot(t)
 	files, err := filepath.Glob(filepath.Join(root, "evals", "*", "*.sh"))
@@ -38,8 +36,6 @@ func TestEvalsAvoidEarlyExitGrep(t *testing.T) {
 	}
 }
 
-// earlyExitLines returns the non-comment lines of one file that pipe into
-// grep -q.
 func earlyExitLines(t *testing.T, path string) []string {
 	t.Helper()
 	raw, err := os.ReadFile(path)
@@ -59,7 +55,6 @@ func earlyExitLines(t *testing.T, path string) []string {
 	return hits
 }
 
-// TestEarlyExitGrepPattern pins what the guard flags and what it leaves alone.
 func TestEarlyExitGrepPattern(t *testing.T) {
 	tests := []struct {
 		line string

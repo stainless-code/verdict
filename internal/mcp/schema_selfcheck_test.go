@@ -7,12 +7,6 @@ import (
 	"testing"
 )
 
-// TestSchemaSelfCheck makes the reflected input schema prove its own
-// completeness: every request field that is not explicitly transport-owned
-// has a schema node, every schema property names a unique request field, every
-// enum/bound tag reaches the schema, and no field-doc or internal-field entry
-// is stale.
-//
 //nolint:revive // the schema audit reads as one assertion block
 func TestSchemaSelfCheck(t *testing.T) {
 	t.Parallel()
@@ -43,7 +37,6 @@ func TestSchemaSelfCheck(t *testing.T) {
 	}
 }
 
-//
 //nolint:revive // the audit is one branch per field shape
 func schemaAudit(t *testing.T, tool *tool, typ reflect.Type, omit map[string]bool, path string, node map[string]any) {
 	t.Helper()
@@ -139,10 +132,6 @@ func collectFieldNames(typ reflect.Type, into map[string]bool, visited map[refle
 	}
 }
 
-// TestDecodeCoversSchema proves the explicit per-request decoder accepts every
-// argument the generated schema advertises. A field added to a request struct
-// but forgotten in its decoder fails here as an unknown argument.
-//
 //nolint:revive // the coverage matrix reads as one assertion block
 func TestDecodeCoversSchema(t *testing.T) {
 	t.Parallel()

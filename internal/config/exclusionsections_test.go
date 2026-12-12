@@ -12,9 +12,6 @@ const (
 	sectionsRename = "diff --git a/old/moved.go b/new/moved.go\nsimilarity index 90%\nrename from old/moved.go\nrename to new/moved.go\n"
 )
 
-// TestWithoutExcludedSections pins the shared privacy filter: an excluded
-// section leaves byte-exactly, an unrelated section stays byte-exactly, and a
-// rename is withheld when either endpoint matches.
 func TestWithoutExcludedSections(t *testing.T) {
 	t.Parallel()
 	diff := sectionsNotes + sectionsSecret + sectionsRename
@@ -35,7 +32,6 @@ func TestWithoutExcludedSections(t *testing.T) {
 	})
 }
 
-// assertFiltered compares one filter call with its literal expectation.
 func assertFiltered(t *testing.T, diff string, exclusions []string, want string) {
 	t.Helper()
 	if got := config.WithoutExcludedSections(diff, exclusions); got != want {
@@ -43,8 +39,6 @@ func assertFiltered(t *testing.T, diff string, exclusions []string, want string)
 	}
 }
 
-// TestWithoutExcludedSectionsKeepsPreamble pins the bytes before the first
-// header: a hand-made diff may carry them, and the filter may not drop them.
 func TestWithoutExcludedSectionsKeepsPreamble(t *testing.T) {
 	t.Parallel()
 	diff := "warning: 1 file withheld upstream\n" + sectionsSecret + sectionsNotes
@@ -54,9 +48,6 @@ func TestWithoutExcludedSectionsKeepsPreamble(t *testing.T) {
 	}
 }
 
-// TestExcludedEndpoint pins the endpoint rule the fetch and record filters
-// share: the b-side path, or the a-side path of a rename, never a bare
-// substring of either.
 func TestExcludedEndpoint(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

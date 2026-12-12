@@ -7,7 +7,6 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// The record keys that repeat, and the line every anchor names.
 const (
 	keyLine   = "line"
 	keyPath   = "path"

@@ -9,7 +9,6 @@ import (
 	"testing"
 )
 
-// restoreFragmentMode re-enables a fragment so the temp dir always cleans up.
 func restoreFragmentMode(t *testing.T, path string) {
 	t.Helper()
 	if err := os.Chmod(path, 0o600); err != nil {
@@ -17,9 +16,6 @@ func restoreFragmentMode(t *testing.T, path string) {
 	}
 }
 
-// TestValidateOverridesAtUnreadableFragment pins the read-error posture:
-// a present but unreadable fragment refuses bad-override with the frozen
-// "is unreadable" message, the same rule the record-local copy carried.
 func TestValidateOverridesAtUnreadableFragment(t *testing.T) {
 	if os.Geteuid() == 0 {
 		t.Skip("permission gate does not fail for root")
@@ -41,9 +37,6 @@ func TestValidateOverridesAtUnreadableFragment(t *testing.T) {
 	}
 }
 
-// TestValidateOverridesAtRefusesAFragmentLinkedOutsideTheRepo proves the
-// override validation every reader runs (report --output included) refuses a
-// fragment linked out of its repository and keeps one linked inside it.
 func TestValidateOverridesAtRefusesAFragmentLinkedOutsideTheRepo(t *testing.T) {
 	t.Parallel()
 	repo := t.TempDir()
@@ -61,7 +54,6 @@ func TestValidateOverridesAtRefusesAFragmentLinkedOutsideTheRepo(t *testing.T) {
 	}
 }
 
-// writeFragmentAt writes a valid preamble fragment at path.
 func writeFragmentAt(t *testing.T, path string) string {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -73,7 +65,6 @@ func writeFragmentAt(t *testing.T, path string) string {
 	return path
 }
 
-// linkFragment points link at target, replacing whatever was there.
 func linkFragment(t *testing.T, target, link string) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(link), 0o755); err != nil {

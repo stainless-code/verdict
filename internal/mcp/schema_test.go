@@ -6,10 +6,6 @@ import (
 	"testing"
 )
 
-// TestSchemaEnums proves the reflector copies the closed vocabularies the Go
-// request structs already declare, so a bad status is a schema error before
-// the call rather than a runtime refusal.
-//
 //nolint:revive,gocognit // the vocabulary matrix reads as one block
 func TestSchemaEnums(t *testing.T) {
 	t.Parallel()
@@ -59,10 +55,6 @@ func TestSchemaEnums(t *testing.T) {
 	}
 }
 
-// TestIndexSchemaListsEveryArgument proves the published index schema
-// advertises every argument the index request carries, including pr for the
-// blast-radius bundle form: a schema-respecting client must be able to send
-// it, and additionalProperties:false means an omitted field is unsendable.
 func TestIndexSchemaListsEveryArgument(t *testing.T) {
 	t.Parallel()
 	props, ok := inputSchema(findTool(t, "index"))[schemaProperties].(map[string]any)
@@ -83,10 +75,6 @@ func TestIndexSchemaListsEveryArgument(t *testing.T) {
 	}
 }
 
-// TestSchemaBounds proves min/max struct tags become JSON Schema bounds (the
-// MCP request surface has no numeric field yet, so the test uses a synthetic
-// shape).
-//
 //nolint:revive // the bound matrix reads as one block
 func TestSchemaBounds(t *testing.T) {
 	t.Parallel()
@@ -122,10 +110,6 @@ func TestSchemaBounds(t *testing.T) {
 	}
 }
 
-// TestIngestSourceDescriptions proves the ingest tool describes its own two
-// source fields: a shared field name must never borrow another tool's text, so
-// `from` cannot read as adopt's local bundle slug and `sarif` names the file it
-// reads.
 func TestIngestSourceDescriptions(t *testing.T) {
 	t.Parallel()
 	ingest := inputSchema(findTool(t, "ingest"))
@@ -144,7 +128,6 @@ func TestIngestSourceDescriptions(t *testing.T) {
 	assertDescription(t, adoptProps, "from", "Local bundle slug to adopt findings from.")
 }
 
-// assertDescription checks one property's published description.
 func assertDescription(t *testing.T, props map[string]any, name, want string) {
 	t.Helper()
 	field, ok := props[name].(map[string]any)

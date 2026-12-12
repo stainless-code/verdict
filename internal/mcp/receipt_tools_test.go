@@ -9,7 +9,6 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// truncationReceipt is the exact bytes ScanCut emits on a capped source scan.
 var truncationReceipt = jq.PrettyOrdered(core.Wire(core.ScanCut(true, 100)))
 
 const mcpOpenFinding = `{"kind":"inline","path":"notes.txt","side":"RIGHT","line":2,` +
@@ -19,8 +18,6 @@ const mcpOpenFinding = `{"kind":"inline","path":"notes.txt","side":"RIGHT","line
 	`"firstSeen":"aaaaaaa","lastSeen":"aaaaaaa","status":"open",` +
 	`"rationale":"","history":[]}`
 
-// writeTruncatedBundle lands a PR bundle whose store carries a fetch scan
-// receipt, the fixture the read tools inherit their receipts from.
 func writeTruncatedBundle(t *testing.T) {
 	t.Helper()
 	t.Chdir(t.TempDir())
@@ -32,8 +29,6 @@ func writeTruncatedBundle(t *testing.T) {
 	writeFile(t, dir+"/truncation.json", truncationReceipt)
 }
 
-// receiptJSON extracts the five receipt keys from a tool result's data and
-// renders them compactly for a literal comparison.
 func receiptJSON(t *testing.T, data *jq.Obj) string {
 	t.Helper()
 	receipt := jq.NewObj()
@@ -47,9 +42,6 @@ func receiptJSON(t *testing.T, data *jq.Obj) string {
 	return receipt.MarshalCompact()
 }
 
-// TestNextToolCarriesReceipt proves the next tool restates a truncated
-// bundle's source receipt over its result: reason kept, returned counting the
-// served finding, the scan's total and continuation dropped.
 func TestNextToolCarriesReceipt(t *testing.T) {
 	writeTruncatedBundle(t)
 	registered := findTool(t, "next")
@@ -68,9 +60,6 @@ func TestNextToolCarriesReceipt(t *testing.T) {
 	}
 }
 
-// TestShowToolCarriesReceipt proves the show tool keeps fix beside item and
-// restates the receipt: a found sig counts itself, an unknown sig is a
-// truncated empty result instead of a false unknown-sig refusal.
 func showReq(sig string) *core.ShowRequest {
 	req := &core.ShowRequest{Sig: sig}
 	req.ReadRequest = core.ReadRequest{Repo: "acme/app", Pr: "5101"}
@@ -105,8 +94,6 @@ func TestShowToolCarriesReceipt(t *testing.T) {
 	}
 }
 
-// TestNextToolWithoutReceiptStaysBare proves a complete bundle's next result
-// carries no receipt keys: legacy callers see the same object as before.
 func TestNextToolWithoutReceiptStaysBare(t *testing.T) {
 	t.Chdir(t.TempDir())
 	dir := ".verdict/state/5101"

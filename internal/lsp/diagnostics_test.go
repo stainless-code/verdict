@@ -5,8 +5,6 @@ import (
 	"testing"
 )
 
-// TestSeverityTable pins finding severity → DiagnosticSeverity literally:
-// untagged is a Hint, never inferred upward.
 func TestSeverityTable(t *testing.T) {
 	t.Parallel()
 	for severity, want := range map[string]int{
@@ -18,9 +16,6 @@ func TestSeverityTable(t *testing.T) {
 	}
 }
 
-// TestStatusTable pins which statuses publish and at what severity:
-// deferred only on request and always as a Hint; addressed and triaged
-// statuses never.
 func TestStatusTable(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -48,9 +43,6 @@ func TestStatusTable(t *testing.T) {
 	}
 }
 
-// TestMessageIsOnePlainLine pins the message shape: first body line,
-// control and bidi runes dropped, capped, then the rung and any quote status
-// other than verified.
 func TestMessageIsOnePlainLine(t *testing.T) {
 	t.Parallel()
 	verified := record{Body: "Unbounded read.\nSecond line.", Rigor: "walked"}
@@ -75,8 +67,6 @@ func TestMessageIsOnePlainLine(t *testing.T) {
 	}
 }
 
-// TestUTF16Len pins LSP's default position unit against literals: a BMP rune
-// is one unit, an astral rune two.
 func TestUTF16Len(t *testing.T) {
 	t.Parallel()
 	for s, want := range map[string]int{"": 0, "abc": 3, "é": 1, "日本": 2, "😀": 2, "a😀b": 4} {
@@ -86,10 +76,6 @@ func TestUTF16Len(t *testing.T) {
 	}
 }
 
-// TestDiagnosticRangeAndDrift pins the range forms and the drift check: a
-// whole-line range without text; with text, an exact anchor tightens to the
-// last line's UTF-16 end, every range clamps to the document's last line,
-// and span_matches compares the reviewed hash.
 func TestDiagnosticRangeAndDrift(t *testing.T) {
 	t.Parallel()
 	exact, _ := joinFinding(&record{Sig: "s", Status: "open", Path: "notes.txt", Line: 2}, fixtureFiles())
@@ -137,7 +123,6 @@ func checkDiagnosticRange(t *testing.T, name string, d *Diagnostic, want lspRang
 	}
 }
 
-// TestDocumentLinesStripCR pins that a CRLF buffer hashes like an LF one.
 func TestDocumentLinesStripCR(t *testing.T) {
 	t.Parallel()
 	doc := document{uri: "u", bufs: map[string]*buffer{"u": {text: "top\r\nnew line\r\nbottom\r\n", hasText: true}}}

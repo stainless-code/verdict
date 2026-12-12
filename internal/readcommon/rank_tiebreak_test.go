@@ -8,36 +8,24 @@ import (
 	"github.com/stainless-code/verdict/internal/readcommon"
 )
 
-// rankBase is the shared finding body: every sort key except the ones a case
-// varies, all of them tied between the case's entries.
 var rankBase = []string{
 	`"kind":"inline"`, `"anchored":true`, `"inBounds":true`, `"line":1`,
 }
 
-// rankOpen is the open status every finding carries unless a case varies it.
 const rankOpen = `"status":"open"`
 
-// rankFinding renders one open finding whose differing keys are handed in as
-// raw JSON pairs (so a case can spell a null or a false path).
 func rankFinding(pairs ...string) string {
 	return rankFindingWith(rankOpen, pairs...)
 }
 
-// rankFindingWith renders one finding with an explicit status.
 func rankFindingWith(status string, pairs ...string) string {
 	fields := append(append([]string{}, rankBase...), status)
 	fields = append(fields, pairs...)
 	return "{" + strings.Join(fields, ",") + "}"
 }
 
-// rankDoc renders a findings array from entries.
 func rankDoc(entries ...string) string { return "[" + strings.Join(entries, ",") + "]" }
 
-// assertRankOrder ranks one document and compares the sig order to want.
-// Each fixture is built so the keys under test cannot be substituted by a
-// lower tiebreak: the entries differ only on the key under test, and their
-// sigs/paths are ordered the other way round, so a neutralized key reorders
-// them.
 func assertRankOrder(t *testing.T, doc string, want []string) {
 	t.Helper()
 	ranked := readcommon.Rank(mustEntries(t, doc), readcommon.StatusAll, readcommon.KindAll)
@@ -46,10 +34,6 @@ func assertRankOrder(t *testing.T, doc string, want []string) {
 	}
 }
 
-// TestRankSeverityTiebreak pins the severity leg: critical ranks before
-// informational even when the informational finding sorts first on path and
-// sig. A severity leg that reads every tier as untagged leaves the order to
-// those lower keys, so the sev gate's order silently becomes a path sort.
 func TestRankSeverityTiebreak(t *testing.T) {
 	t.Parallel()
 	assertRankOrder(t, rankDoc(
@@ -58,11 +42,6 @@ func TestRankSeverityTiebreak(t *testing.T) {
 	), []string{"a", "b"})
 }
 
-// TestRankRigorTiebreak pins the rigor leg's two ends: an unknown rung sorts
-// before reproduced (the -1 sentinel the rung table documents), so the
-// unknown-rung finding keeps rank 0 even when its path and sig sort later. A
-// rung table that drops the sentinel (or reads reproduced as untagged) turns
-// that into a path sort.
 func TestRankRigorTiebreak(t *testing.T) {
 	t.Parallel()
 	assertRankOrder(t, rankDoc(
@@ -71,10 +50,6 @@ func TestRankRigorTiebreak(t *testing.T) {
 	), []string{"b", "a"})
 }
 
-// TestRankRigorMissingReadsSaid pins the null/false posture: a rigor that is
-// null or false reads "said" (the bottom rung), not untagged. Untagged sorts
-// first, so confusing the two lifts every unrecorded finding above the ones
-// the reviewer actually ranked.
 func TestRankRigorMissingReadsSaid(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ name, missing string }{
@@ -91,11 +66,6 @@ func TestRankRigorMissingReadsSaid(t *testing.T) {
 	}
 }
 
-// TestRankPathNullAndFalseReadEmpty pins the path normalization: a null or
-// false path reads "" before the comparison, so three findings whose only
-// path spelling differs stay tied on path and fall through to sig. Leaving
-// null or false in place ranks them below the empty string and reorders the
-// tied group.
 func TestRankPathNullAndFalseReadEmpty(t *testing.T) {
 	t.Parallel()
 	assertRankOrder(t, rankDoc(
@@ -105,9 +75,6 @@ func TestRankPathNullAndFalseReadEmpty(t *testing.T) {
 	), []string{"a", "y", "z"})
 }
 
-// TestRankCountsPinBothDirections pins the two count helpers on a store that
-// is not one-of-each: two open findings and one deferred, so an inverted
-// comparison cannot land on the same total by counting the complement.
 func TestRankCountsPinBothDirections(t *testing.T) {
 	t.Parallel()
 	entries := mustEntries(t, rankDoc(
@@ -128,10 +95,6 @@ func TestRankCountsPinBothDirections(t *testing.T) {
 	}
 }
 
-// TestRankLowerKeysBeatSigAndPath pins the anchored, inBounds and line legs
-// where each wins against the keys below it: the winner carries the larger
-// path and sig, so a leg that stops comparing (or a chain that skips it)
-// hands the order to path/sig and reorders the pair.
 func TestRankLowerKeysBeatSigAndPath(t *testing.T) {
 	t.Parallel()
 	pair := func(winner, loser string) string {

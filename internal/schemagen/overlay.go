@@ -8,24 +8,17 @@ import (
 	"strings"
 )
 
-// overlayJSON carries the prose descriptions, patterns, and closed value lists
-// that do not belong in a Go struct tag. Keys are schema names; values map a
-// JSON pointer inside that schema to the annotation keywords to merge.
-//
 //go:embed overlay.json
 var overlayJSON []byte
 
-// schemaOverlay carries one schema's prose, pattern, and enum overlays.
 type schemaOverlay struct {
 	Descriptions map[string]string   `json:"descriptions,omitempty"`
 	Patterns     map[string]string   `json:"patterns,omitempty"`
 	Enums        map[string][]string `json:"enums,omitempty"`
 }
 
-// overlay is the parsed overlay document: schema name to its annotations.
 type overlay map[string]schemaOverlay
 
-// loadOverlay parses the embedded overlay.
 func loadOverlay() (overlay, error) {
 	var o overlay
 	if err := json.Unmarshal(overlayJSON, &o); err != nil {
@@ -34,9 +27,6 @@ func loadOverlay() (overlay, error) {
 	return o, nil
 }
 
-// applyOverlay merges one schema's overlay entries into root. Every pointer
-// must resolve: a stale overlay key fails generation instead of silently
-// dropping prose.
 func applyOverlay(name string, root *node, o overlay) error {
 	entry, ok := o[name]
 	if !ok {
@@ -51,7 +41,6 @@ func applyOverlay(name string, root *node, o overlay) error {
 	return mergeEnums(name, root, entry.Enums)
 }
 
-// mergeDescriptions applies one schema's description overlay.
 func mergeDescriptions(name string, root *node, descriptions map[string]string) error {
 	for _, pointer := range sortedKeys(descriptions) {
 		target, err := overlayTarget(name, root, pointer)
@@ -65,7 +54,6 @@ func mergeDescriptions(name string, root *node, descriptions map[string]string) 
 	return nil
 }
 
-// addDescription inserts one description at its schema-defined position.
 func addDescription(name, pointer string, target *node, description string) error {
 	for _, m := range target.members {
 		if m.key == keyDescription {
@@ -77,7 +65,6 @@ func addDescription(name, pointer string, target *node, description string) erro
 	return nil
 }
 
-// mergePatterns applies one schema's pattern overlay.
 func mergePatterns(name string, root *node, patterns map[string]string) error {
 	for _, pointer := range sortedKeys(patterns) {
 		target, err := overlayTarget(name, root, pointer)
@@ -89,9 +76,6 @@ func mergePatterns(name string, root *node, patterns map[string]string) error {
 	return nil
 }
 
-// mergeEnums applies one schema's enum overlay. A closed value list is schema,
-// not prose, but the widest one widens its struct's tag column far enough to
-// push every neighbor past the line limit, so it is modeled here instead.
 func mergeEnums(name string, root *node, enums map[string][]string) error {
 	for _, pointer := range sortedKeys(enums) {
 		target, err := overlayTarget(name, root, pointer)
@@ -105,9 +89,6 @@ func mergeEnums(name string, root *node, enums map[string][]string) error {
 	return nil
 }
 
-// addEnum inserts one closed value list, refusing to overwrite a tagged enum.
-// The values read exactly like the tag form, including "null" for the null
-// type, and replace the Go type the way a tag does: a closed list is the type.
 func addEnum(name, pointer string, target *node, values []string) error {
 	if len(values) == 0 {
 		return errorf("overlay %s %q: empty enum", name, pointer)
@@ -119,8 +100,6 @@ func addEnum(name, pointer string, target *node, values []string) error {
 	return nil
 }
 
-// clearEnumTarget refuses an enum already set and drops the Go type the list
-// replaces.
 func clearEnumTarget(name, pointer string, target *node) error {
 	kept := target.members[:0]
 	for _, m := range target.members {
@@ -136,7 +115,6 @@ func clearEnumTarget(name, pointer string, target *node) error {
 	return nil
 }
 
-// enumValues builds one closed value list; "null" means the null type.
 func enumValues(values []string) *node {
 	elems := make([]*node, 0, len(values))
 	for _, value := range values {
@@ -149,8 +127,6 @@ func enumValues(values []string) *node {
 	return array(elems...)
 }
 
-// enumIndex places an enum straight after the description, the order a struct
-// tag produces.
 func enumIndex(n *node) int {
 	for i, m := range n.members {
 		if m.key == keyDescription {
@@ -160,7 +136,6 @@ func enumIndex(n *node) int {
 	return 0
 }
 
-// overlayTarget resolves a pointer and requires an object schema target.
 func overlayTarget(name string, root *node, pointer string) (*node, error) {
 	target, err := lookupPointer(root, pointer)
 	if err != nil {
@@ -172,7 +147,6 @@ func overlayTarget(name string, root *node, pointer string) (*node, error) {
 	return target, nil
 }
 
-// sortedKeys returns a map's keys in lexical order for deterministic errors.
 func sortedKeys[V any](m map[string]V) []string {
 	keys := make([]string, 0, len(m))
 	for key := range m {
@@ -182,8 +156,6 @@ func sortedKeys[V any](m map[string]V) []string {
 	return keys
 }
 
-// descriptionIndex picks where a description belongs in a schema object:
-// after the document header keywords when present, first otherwise.
 func descriptionIndex(n *node) int {
 	idx := 0
 	for i, m := range n.members {
@@ -195,7 +167,6 @@ func descriptionIndex(n *node) int {
 	return idx
 }
 
-// lookupPointer resolves a JSON pointer (RFC 6901) inside a node tree.
 func lookupPointer(root *node, pointer string) (*node, error) {
 	if pointer == "" {
 		return root, nil
@@ -215,7 +186,6 @@ func lookupPointer(root *node, pointer string) (*node, error) {
 	return cur, nil
 }
 
-// childNode resolves one pointer segment against a node.
 func childNode(n *node, segment string) (*node, error) {
 	switch n.kind {
 	case kindObject:
@@ -228,7 +198,6 @@ func childNode(n *node, segment string) (*node, error) {
 	return nil, errorf("cannot descend into %v", n.kind)
 }
 
-// objectChild resolves a pointer segment against an object node.
 func objectChild(n *node, segment string) (*node, error) {
 	for _, m := range n.members {
 		if m.key == segment {
@@ -238,7 +207,6 @@ func objectChild(n *node, segment string) (*node, error) {
 	return nil, errorf("no member %q", segment)
 }
 
-// arrayChild resolves a pointer segment as an array index.
 func arrayChild(n *node, segment string) (*node, error) {
 	idx, err := strconv.Atoi(segment)
 	if err != nil {

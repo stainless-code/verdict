@@ -7,17 +7,13 @@ import (
 	"testing"
 )
 
-// repoHooks are the hooks git can run while verdict reads, stages, commits,
-// or checks out content: each writes a marker named after itself.
 var repoHooks = []string{
 	"pre-commit", "prepare-commit-msg", "commit-msg", "post-commit",
 	"post-checkout", "post-index-change", "reference-transaction",
 }
 
-// hookMode makes an armed hook or tool script executable.
 const hookMode = 0o755
 
-// shRun is the config value that runs one tool script through sh.
 func shRun(path string) string { return "sh '" + path + "'\n" }
 
 // RepoCode is a checkout armed so that every program git could run on its
@@ -26,7 +22,6 @@ func shRun(path string) string { return "sh '" + path + "'\n" }
 // textconv driver the checkout's .gitattributes selects for every path, and
 // an external diff program.
 type RepoCode struct {
-	// Markers is the directory each program touches its name into.
 	Markers string
 }
 
@@ -70,7 +65,6 @@ func ArmRepoCode(tb testing.TB, root string) RepoCode {
 	return RepoCode{Markers: markers}
 }
 
-// appendConfig appends text to root's .git/config without running git.
 func appendConfig(tb testing.TB, root, text string) {
 	tb.Helper()
 	f, err := os.OpenFile(filepath.Join(root, ".git", "config"), os.O_APPEND|os.O_WRONLY, 0)

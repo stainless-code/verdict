@@ -11,16 +11,8 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 )
 
-// troubleshootingHeading matches one troubleshooting entry: the refusal code
-// as an exact level-2 heading. The backticks keep a code-shaped word in prose
-// from counting as an entry.
 var troubleshootingHeading = regexp.MustCompile("^## `([a-z0-9-]+)`$")
 
-// TestTroubleshootingCoversRefusalCodes proves docs/troubleshooting.md names
-// exactly the refusal codes the binary can emit, in both directions, with a
-// cause line and a fix line per entry. The doc is hand-written prose; this
-// test is the sync mechanism, the same shape as the generated-union guard in
-// refusalcodes_test.go.
 func TestTroubleshootingCoversRefusalCodes(t *testing.T) {
 	t.Parallel()
 	raw, err := os.ReadFile(filepath.Join(moduleRoot(t), "docs", "troubleshooting.md"))
@@ -39,8 +31,6 @@ func TestTroubleshootingCoversRefusalCodes(t *testing.T) {
 	}
 }
 
-// troubleshootingEntries splits the doc at its entry headings, returning each
-// entry's body keyed by code plus the heading order for the sortedness check.
 func troubleshootingEntries(t *testing.T, doc string) (map[string]string, []string) {
 	t.Helper()
 	entries := map[string]string{}
@@ -58,21 +48,17 @@ func troubleshootingEntries(t *testing.T, doc string) (map[string]string, []stri
 	return entries, order
 }
 
-// troubleshootingEntry is one doc section: the code its heading names and the
-// lines under it.
 type troubleshootingEntry struct {
 	code string
 	body string
 }
 
-// entryAccum gathers sections in doc order; flush closes the open one.
 type entryAccum struct {
 	out     []troubleshootingEntry
 	current string
 	body    []string
 }
 
-// flush closes the open section, if any.
 func (a *entryAccum) flush() {
 	if a.current == "" {
 		return
@@ -80,7 +66,6 @@ func (a *entryAccum) flush() {
 	a.out = append(a.out, troubleshootingEntry{a.current, strings.Join(a.body, "\n")})
 }
 
-// splitTroubleshooting cuts the doc at its entry headings, in doc order.
 func splitTroubleshooting(doc string) []troubleshootingEntry {
 	a := &entryAccum{}
 	for line := range strings.SplitSeq(doc, "\n") {
@@ -97,8 +82,6 @@ func splitTroubleshooting(doc string) []troubleshootingEntry {
 	return a.out
 }
 
-// checkEntryOrder fails when the entries leave registry order, so the diff of
-// a newly registered code lands where a reader expects it.
 func checkEntryOrder(t *testing.T, order []string) {
 	t.Helper()
 	if !slices.IsSorted(order) {
@@ -106,8 +89,6 @@ func checkEntryOrder(t *testing.T, order []string) {
 	}
 }
 
-// checkEntryBody fails when an entry carries no cause or no fix, so a bare
-// heading cannot satisfy the coverage check.
 func checkEntryBody(t *testing.T, code, body string) {
 	t.Helper()
 	if !hasPrefixedLine(body, "Cause: ") {
@@ -118,7 +99,6 @@ func checkEntryBody(t *testing.T, code, body string) {
 	}
 }
 
-// hasPrefixedLine reports whether body carries a non-empty line under prefix.
 func hasPrefixedLine(body, prefix string) bool {
 	for line := range strings.SplitSeq(body, "\n") {
 		if v, ok := strings.CutPrefix(line, prefix); ok && strings.TrimSpace(v) != "" {
@@ -128,9 +108,6 @@ func hasPrefixedLine(body, prefix string) bool {
 	return false
 }
 
-// TestTroubleshootingHeadingsPinTheParser guards the parser above against
-// silent drift: a heading-shaped line without backticks must not count, and
-// the two real headings must parse in doc order with their bodies attached.
 func TestTroubleshootingHeadingsPinTheParser(t *testing.T) {
 	t.Parallel()
 	doc := "## b-code is prose, not an entry\n\n## `b-code`\n\nCause: x\nFix: y\n## `a-code`\n\nCause: x\nFix: y\n"

@@ -25,7 +25,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testenv"
 )
 
-// interactiveJobServer binds an interactive job server with scripted runners.
 func interactiveJobServer(
 	t *testing.T, layer Layer, verify VerifyRunner, postPreview PostPreviewRunner,
 ) (*httptest.Server, *Server) {
@@ -46,7 +45,6 @@ func interactiveJobServer(
 	return ts, server
 }
 
-// okVerifyRunner is a scripted sandboxed verify that never spawns.
 func okVerifyRunner() VerifyRunner {
 	return func(ctx context.Context, req *verifycore.Request) (*verifycore.Response, *core.RefusalError) {
 		if !req.Sandbox {
@@ -63,7 +61,6 @@ func okVerifyRunner() VerifyRunner {
 	}
 }
 
-// okPostPreviewRunner is a scripted dry-run preview that never spawns.
 func okPostPreviewRunner() PostPreviewRunner {
 	return func(ctx context.Context, req *postcore.Request) (*postcore.Response, *core.RefusalError) {
 		if !req.Flags.DryRun {
@@ -80,14 +77,11 @@ func okPostPreviewRunner() PostPreviewRunner {
 	}
 }
 
-// createVerifyJob posts one verify job on bundle 1234 and returns its id.
 func createVerifyJob(t *testing.T, ts *httptest.Server, server *Server, rootID string) string {
 	t.Helper()
 	return createVerifyJobOn(t, ts, server, rootID, "1234")
 }
 
-// createVerifyJobOn posts one verify job on the named bundle and
-// returns its id.
 func createVerifyJobOn(t *testing.T, ts *httptest.Server, server *Server, rootID, bundle string) string {
 	t.Helper()
 	got := post(t, ts, "/v1/jobs/verify", `{"root":"`+rootID+`","bundle":"`+bundle+`"}`, writeHeaders(server))
@@ -101,8 +95,6 @@ func createVerifyJobOn(t *testing.T, ts *httptest.Server, server *Server, rootID
 	return asString(t, asMap(t, env["data"])["id"])
 }
 
-// distinctBundles creates n empty bundle directories for parallel job
-// submission: each job needs its own bundle lock to reach its runner.
 func distinctBundles(t *testing.T, root string, n int) []string {
 	t.Helper()
 	names := make([]string, 0, n)
@@ -116,7 +108,6 @@ func distinctBundles(t *testing.T, root string, n int) []string {
 	return names
 }
 
-// createPostPreviewJob posts one post-preview job and returns its id.
 func createPostPreviewJob(t *testing.T, ts *httptest.Server, server *Server, rootID string) string {
 	t.Helper()
 	got := post(t, ts, "/v1/jobs/post-preview", `{"root":"`+rootID+`","bundle":"1234"}`, writeHeaders(server))
@@ -126,7 +117,6 @@ func createPostPreviewJob(t *testing.T, ts *httptest.Server, server *Server, roo
 	return asString(t, asMap(t, decode(t, got.body)["data"])["id"])
 }
 
-// jobStatus polls GET until one job reaches terminal and returns the snapshot.
 func awaitJobTerminal(t *testing.T, ts *httptest.Server, id string) map[string]any {
 	t.Helper()
 	var snapshot map[string]any
@@ -142,15 +132,12 @@ func awaitJobTerminal(t *testing.T, ts *httptest.Server, id string) map[string]a
 	return snapshot
 }
 
-// jobCount returns the retained job count under the manager lock.
 func jobCount(server *Server) int {
 	server.jobs.mu.Lock()
 	defer server.jobs.mu.Unlock()
 	return len(server.jobs.jobs)
 }
 
-// TestJobsRefusedWithoutInteractive pins the read-only fail-closed matrix:
-// every job path answers 405 with Allow GET and writes nothing.
 func TestJobsRefusedWithoutInteractive(t *testing.T) {
 	t.Parallel()
 	root := writeFixture(t, fixtureFiles())
@@ -179,7 +166,6 @@ func TestJobsRefusedWithoutInteractive(t *testing.T) {
 	}
 }
 
-// assertJobGuardRefusal posts once and pins the transport refusal.
 func assertJobGuardRefusal(
 	t *testing.T, ts *httptest.Server, server *Server, root, path, payload string,
 	headers map[string]string, wantStatus int, wantReason, name string,
@@ -193,8 +179,6 @@ func assertJobGuardRefusal(
 	assertNoJobs(t, server, root, before)
 }
 
-// TestJobsGuardsRefuseBeforeQueue pins CSRF, Origin, and Content-Type
-// failing closed with zero jobs created.
 func TestJobsGuardsRefuseBeforeQueue(t *testing.T) {
 	t.Parallel()
 	root := writeFixture(t, fixtureFiles())
@@ -224,7 +208,6 @@ func TestJobsGuardsRefuseBeforeQueue(t *testing.T) {
 	}
 }
 
-// assertNoJobs proves a refused job created nothing and wrote nothing.
 func assertNoJobs(t *testing.T, server *Server, root string, before map[string]string) {
 	t.Helper()
 	if count := jobCount(server); count != 0 {
@@ -235,7 +218,6 @@ func assertNoJobs(t *testing.T, server *Server, root string, before map[string]s
 	}
 }
 
-// TestJobsBadBodyRefusals pins malformed bodies refusing before queueing.
 func TestJobsBadBodyRefusals(t *testing.T) {
 	t.Parallel()
 	root := writeFixture(t, fixtureFiles())
@@ -262,7 +244,6 @@ func TestJobsBadBodyRefusals(t *testing.T) {
 	}
 }
 
-// TestJobsMethodNotAllowed pins POST-only on the interactive job posts.
 func TestJobsMethodNotAllowed(t *testing.T) {
 	t.Parallel()
 	root := writeFixture(t, fixtureFiles())
@@ -287,9 +268,6 @@ func TestJobsMethodNotAllowed(t *testing.T) {
 	}
 }
 
-// TestVerifyJobRejectsSig pins the honest bundle-scoped shape: verify runs
-// over the whole bundle, so a sig field is an unknown field and refuses
-// as bad-body before any job exists.
 func TestVerifyJobRejectsSig(t *testing.T) {
 	t.Parallel()
 	root := writeFixture(t, fixtureFiles())
@@ -305,8 +283,6 @@ func TestVerifyJobRejectsSig(t *testing.T) {
 	}
 }
 
-// TestVerifyJobSymlinkEscapeRefused proves the write confinement fails
-// closed with a typed refusal and zero writes outside the root.
 func TestVerifyJobSymlinkEscapeRefused(t *testing.T) {
 	t.Parallel()
 	if runtime.GOOS == "windows" {
@@ -339,8 +315,6 @@ func TestVerifyJobSymlinkEscapeRefused(t *testing.T) {
 	assertOutsideUnchanged(t, outside, before)
 }
 
-// recordingVerifyRunner builds a scripted sandboxed verify that records
-// it ran and asserts the hardcoded sandbox posture.
 func recordingVerifyRunner(called *bool) VerifyRunner {
 	return func(_ context.Context, req *verifycore.Request) (*verifycore.Response, *core.RefusalError) {
 		if !req.Sandbox {
@@ -358,8 +332,6 @@ func recordingVerifyRunner(called *bool) VerifyRunner {
 	}
 }
 
-// TestVerifySandboxHappyPath proves the sandboxed runner executes with
-// Sandbox true, the job succeeds, and the query cache invalidates.
 func TestVerifySandboxHappyPath(t *testing.T) {
 	t.Parallel()
 	root := writeFixture(t, fixtureFiles())
@@ -373,7 +345,6 @@ func TestVerifySandboxHappyPath(t *testing.T) {
 	assertVerifySuccess(t, ts, id, &called, &count)
 }
 
-// assertVerifySuccess pins one sandboxed verify reaching succeeded.
 func assertVerifySuccess(t *testing.T, ts *httptest.Server, id string, called *bool, count *int) {
 	t.Helper()
 	snapshot := awaitJobTerminal(t, ts, id)
@@ -392,8 +363,6 @@ func assertVerifySuccess(t *testing.T, ts *httptest.Server, id string, called *b
 	}
 }
 
-// recordingPostRunner builds a scripted dry-run preview that records it
-// ran and asserts the hardcoded dry-run posture.
 func recordingPostRunner(called *bool) PostPreviewRunner {
 	return func(_ context.Context, req *postcore.Request) (*postcore.Response, *core.RefusalError) {
 		if !req.Flags.DryRun {
@@ -408,8 +377,6 @@ func recordingPostRunner(called *bool) PostPreviewRunner {
 	}
 }
 
-// TestPostPreviewDryRunHappyPath proves the preview runner executes with
-// DryRun true and the job succeeds with a dry-run result.
 func TestPostPreviewDryRunHappyPath(t *testing.T) {
 	t.Parallel()
 	root := writeFixture(t, fixtureFiles())
@@ -421,7 +388,6 @@ func TestPostPreviewDryRunHappyPath(t *testing.T) {
 	assertPostSuccess(t, ts, id, &called)
 }
 
-// assertPostSuccess pins one dry-run preview reaching succeeded.
 func assertPostSuccess(t *testing.T, ts *httptest.Server, id string, called *bool) {
 	t.Helper()
 	snapshot := awaitJobTerminal(t, ts, id)
@@ -437,8 +403,6 @@ func assertPostSuccess(t *testing.T, ts *httptest.Server, id string, called *boo
 	}
 }
 
-// TestJobRefusalSurfacesHonestly pins a service refusal becoming a failed
-// job with its code and message, never a success.
 func TestJobRefusalSurfacesHonestly(t *testing.T) {
 	t.Parallel()
 	root := writeFixture(t, fixtureFiles())
@@ -461,8 +425,6 @@ func TestJobRefusalSurfacesHonestly(t *testing.T) {
 	}
 }
 
-// TestJobSSEPublishesLifecycle proves queued, running, and terminal
-// states arrive on the existing SSE stream as jobs events.
 func TestJobSSEPublishesLifecycle(t *testing.T) {
 	t.Parallel()
 	root := writeFixture(t, fixtureFiles())
@@ -480,23 +442,15 @@ func TestJobSSEPublishesLifecycle(t *testing.T) {
 	ts, server := interactiveJobServer(t, testLayer(root, nil), runner, okPostPreviewRunner())
 	stream := openJobSSE(t, ts)
 	defer func() { _ = stream.Body.Close() }()
-	// A stalled read has no deadline of its own; closing the body turns a
-	// missing frame into a failed read instead of the suite's global timeout.
 	watchdog := time.AfterFunc(15*time.Second, func() { _ = stream.Body.Close() })
 	defer watchdog.Stop()
 	reader := bufio.NewReader(stream.Body)
 	rootID := rootIDOf(t, ts, bearer())
 	id := createVerifyJob(t, ts, server, rootID)
 	<-started
-	// The stream keeps only the newest frame per client, so a job released
-	// before its running frame is read can settle first and replace it.
-	// setStatus publishes running before the runner starts and nothing else
-	// publishes until release, so running is the frame waiting in the stream.
 	statuses := readJobEventsUntil(t, reader, id, nil, func(status string) bool { return status == jobStatusRunning })
 	close(release)
 	statuses = readJobEventsUntil(t, reader, id, statuses, isTerminal)
-	// queued is best effort: a client that reads after running replaced it
-	// legitimately never sees it, so only the observed order is pinned.
 	if last := statuses[len(statuses)-1]; last != jobStatusSucceeded {
 		t.Errorf("SSE statuses = %v, want terminal %s", statuses, jobStatusSucceeded)
 	}
@@ -508,7 +462,6 @@ func TestJobSSEPublishesLifecycle(t *testing.T) {
 	}
 }
 
-// openJobSSE opens one authenticated job event stream.
 func openJobSSE(t *testing.T, ts *httptest.Server) *http.Response {
 	t.Helper()
 	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, ts.URL+"/v1/events", nil)
@@ -528,8 +481,6 @@ func openJobSSE(t *testing.T, ts *httptest.Server) *http.Response {
 	return resp
 }
 
-// readJobEventsUntil appends the job's statuses to statuses until one
-// satisfies stop, failing when the stream ends or yields too many frames.
 func readJobEventsUntil(
 	t *testing.T, reader *bufio.Reader, id string, statuses []string, stop func(string) bool,
 ) []string {
@@ -548,7 +499,6 @@ func readJobEventsUntil(
 	return statuses
 }
 
-// readOneJobStatus reads one line and decodes it when it is a jobs frame.
 func readOneJobStatus(t *testing.T, reader *bufio.Reader, id string, statuses []string) string {
 	t.Helper()
 	line, err := reader.ReadString('\n')
@@ -561,7 +511,6 @@ func readOneJobStatus(t *testing.T, reader *bufio.Reader, id string, statuses []
 	return jobEventStatus(t, readJobDataLine(t, reader), id)
 }
 
-// readJobDataLine reads the id, retry, and data lines after one frame.
 func readJobDataLine(t *testing.T, reader *bufio.Reader) string {
 	t.Helper()
 	for range 2 {
@@ -576,7 +525,6 @@ func readJobDataLine(t *testing.T, reader *bufio.Reader) string {
 	return strings.TrimSpace(strings.TrimPrefix(line, "data: "))
 }
 
-// jobEventStatus decodes one SSE payload and returns the job status.
 func jobEventStatus(t *testing.T, data, wantID string) string {
 	t.Helper()
 	if data == "" {
@@ -598,8 +546,6 @@ func jobEventStatus(t *testing.T, data, wantID string) string {
 	return status
 }
 
-// TestJobCancel proves explicit cancellation stops a running job through
-// its context and leaves no runner running.
 func TestJobCancel(t *testing.T) {
 	t.Parallel()
 	root := writeFixture(t, fixtureFiles())
@@ -634,7 +580,6 @@ func TestJobCancel(t *testing.T) {
 	}
 }
 
-// TestJobCancelUnknown proves an unknown id answers 404.
 func TestJobCancelUnknown(t *testing.T) {
 	t.Parallel()
 	root := writeFixture(t, fixtureFiles())
@@ -649,9 +594,6 @@ func TestJobCancelUnknown(t *testing.T) {
 	}
 }
 
-// TestJobStoreBusy proves a held bundle lock refuses the job as
-// store-busy without running the runner. A short lock wait keeps the
-// busy path under 100ms instead of the production multi-second wait.
 func TestJobStoreBusy(t *testing.T) {
 	t.Parallel()
 	root := writeFixture(t, fixtureFiles())
@@ -684,8 +626,6 @@ func TestJobStoreBusy(t *testing.T) {
 	}
 }
 
-// TestJobHealthCapability pins the Tier B advertisement only on an
-// interactive server.
 func TestJobHealthCapability(t *testing.T) {
 	t.Parallel()
 	root := writeFixture(t, fixtureFiles())
@@ -710,8 +650,6 @@ func TestJobHealthCapability(t *testing.T) {
 	}
 }
 
-// TestJobsConcurrentAndShutdown proves concurrent jobs finish under -race
-// and the manager joins them cleanly on stop.
 func TestJobsConcurrentAndShutdown(t *testing.T) {
 	t.Parallel()
 	root := writeFixture(t, fixtureFiles())
@@ -757,11 +695,9 @@ func TestJobsConcurrentAndShutdown(t *testing.T) {
 	case <-t.Context().Done():
 		t.Fatal("job shutdown did not join")
 	}
-	// A second stop is idempotent: the WaitGroup stays joined.
 	server.jobs.stop()
 }
 
-// jobStatusOf polls one job until its status equals want.
 func jobStatusOf(t *testing.T, ts *httptest.Server, id, want string) {
 	t.Helper()
 	testenv.Until(t, func() bool {
@@ -774,9 +710,6 @@ func jobStatusOf(t *testing.T, ts *httptest.Server, id, want string) {
 	})
 }
 
-// blockedVerifyRunner builds a verify runner that entries, then waits
-// for release. Entered counts invocations guarded by mu; maxActive and
-// active track the number of concurrently executing runners.
 func blockedVerifyRunner(release chan struct{}, mu *sync.Mutex, entered, active, maxActive *int) VerifyRunner {
 	return func(ctx context.Context, req *verifycore.Request) (*verifycore.Response, *core.RefusalError) {
 		mu.Lock()
@@ -798,14 +731,12 @@ func blockedVerifyRunner(release chan struct{}, mu *sync.Mutex, entered, active,
 	}
 }
 
-// countLocked reads the shared counters under mu for a polling predicate.
 func countLocked(mu *sync.Mutex, value *int) int {
 	mu.Lock()
 	defer mu.Unlock()
 	return *value
 }
 
-// awaitAllSucceeded awaits each id to succeeded.
 func awaitAllSucceeded(t *testing.T, ts *httptest.Server, ids []string) {
 	t.Helper()
 	for _, id := range ids {
@@ -816,7 +747,6 @@ func awaitAllSucceeded(t *testing.T, ts *httptest.Server, ids []string) {
 	}
 }
 
-// cancelJob posts the cancel for one id and asserts the 200.
 func cancelJob(t *testing.T, ts *httptest.Server, hdrs map[string]string, id string) {
 	t.Helper()
 	got := post(t, ts, "/v1/jobs/"+id+"/cancel", `{}`, hdrs)
@@ -825,7 +755,6 @@ func cancelJob(t *testing.T, ts *httptest.Server, hdrs map[string]string, id str
 	}
 }
 
-// assertTerminalCanceled awaits terminal and asserts canceled.
 func assertTerminalCanceled(t *testing.T, ts *httptest.Server, id string) {
 	t.Helper()
 	snapshot := awaitJobTerminal(t, ts, id)
@@ -834,7 +763,6 @@ func assertTerminalCanceled(t *testing.T, ts *httptest.Server, id string) {
 	}
 }
 
-// assertBoundHeld asserts the concurrency bound while all slots block.
 func assertBoundHeld(t *testing.T, mu *sync.Mutex, entered, maxActive int) {
 	t.Helper()
 	mu.Lock()
@@ -847,7 +775,6 @@ func assertBoundHeld(t *testing.T, mu *sync.Mutex, entered, maxActive int) {
 	}
 }
 
-// assertBoundFinal asserts the bound after release.
 func assertBoundFinal(t *testing.T, mu *sync.Mutex, entered, maxActive int) {
 	t.Helper()
 	mu.Lock()
@@ -860,7 +787,6 @@ func assertBoundFinal(t *testing.T, mu *sync.Mutex, entered, maxActive int) {
 	}
 }
 
-// assertFastDrained asserts one frame arrives for one publish round.
 func assertFastDrained(t *testing.T, fast <-chan jobFrame, i int) {
 	t.Helper()
 	select {
@@ -873,7 +799,6 @@ func assertFastDrained(t *testing.T, fast <-chan jobFrame, i int) {
 	}
 }
 
-// assertSlowBounded asserts the slow channel never overflows its slot.
 func assertSlowBounded(t *testing.T, slow <-chan jobFrame) {
 	t.Helper()
 	if count := len(slow); count > eventBufferSize {
@@ -881,7 +806,6 @@ func assertSlowBounded(t *testing.T, slow <-chan jobFrame) {
 	}
 }
 
-// assertSlowHeld asserts the slow channel still holds one frame.
 func assertSlowHeld(t *testing.T, slow <-chan jobFrame) {
 	t.Helper()
 	select {
@@ -894,7 +818,6 @@ func assertSlowHeld(t *testing.T, slow <-chan jobFrame) {
 	}
 }
 
-// publishRound publishes one frame and checks both subscribers.
 func publishRound(t *testing.T, broker *eventBroker, slow, fast <-chan jobFrame, i int) {
 	t.Helper()
 	broker.publishJobs(jq.NewObj("id", "job-slow", "seq", i))
@@ -902,10 +825,6 @@ func publishRound(t *testing.T, broker *eventBroker, slow, fast <-chan jobFrame,
 	assertSlowBounded(t, slow)
 }
 
-// TestJobCancelWhileQueued proves cancellation while waiting for a
-// concurrency slot transitions to canceled and the runner never runs.
-// Mutation: dropping the ctx.Done case in acquireSlot leaves the fifth
-// job queued instead of canceled, so the terminal wait fails.
 func TestJobCancelWhileQueued(t *testing.T) {
 	t.Parallel()
 	root := writeFixture(t, fixtureFiles())
@@ -936,9 +855,6 @@ func TestJobCancelWhileQueued(t *testing.T) {
 	}
 }
 
-// TestJobCancelWhileWaitingOnLock proves cancellation while waiting on
-// the bundle lock cancels promptly instead of waiting out the lock
-// timeout, and the runner never runs.
 func TestJobCancelWhileWaitingOnLock(t *testing.T) {
 	t.Parallel()
 	root := writeFixture(t, fixtureFiles())
@@ -981,11 +897,6 @@ func TestJobCancelWhileWaitingOnLock(t *testing.T) {
 	}
 }
 
-// TestJobMaxConcurrentBound proves at most four runners execute at
-// once: six blocked jobs hold four active and two queued, then all six
-// finish after release. Mutation: enlarging the semaphore lets all six
-// enter, so the maxActive assertion fires; shrinking it leaves entered
-// below four, so the bound wait fails.
 func TestJobMaxConcurrentBound(t *testing.T) {
 	t.Parallel()
 	root := writeFixture(t, fixtureFiles())
@@ -1010,8 +921,6 @@ func TestJobMaxConcurrentBound(t *testing.T) {
 	assertBoundFinal(t, &mu, entered, maxActive)
 }
 
-// TestJobEvictionCapsHistory proves retained history stays capped at
-// the retained limit: the oldest terminal jobs evict first.
 func TestJobEvictionCapsHistory(t *testing.T) {
 	t.Parallel()
 	root := writeFixture(t, fixtureFiles())
@@ -1038,9 +947,6 @@ func TestJobEvictionCapsHistory(t *testing.T) {
 	}
 }
 
-// TestJobCapacityRefusesFullHistory proves a create that cannot evict
-// refuses 503 job-capacity. A small retained cap on the manager keeps
-// the full-history state reachable without 64 blocked workers.
 func TestJobCapacityRefusesFullHistory(t *testing.T) {
 	t.Parallel()
 	root := writeFixture(t, fixtureFiles())
@@ -1074,10 +980,6 @@ func TestJobCapacityRefusesFullHistory(t *testing.T) {
 	}
 }
 
-// TestStopCancelsRunningJob proves stop cancels an actively running
-// job and joins it: the runner observes cancellation and exits before
-// stop returns. Mutation: dropping the cancel or Wait in stop leaves
-// the runner blocked, so the exited check after stop returns fails.
 func TestStopCancelsRunningJob(t *testing.T) {
 	t.Parallel()
 	root := writeFixture(t, fixtureFiles())
@@ -1114,8 +1016,6 @@ func TestStopCancelsRunningJob(t *testing.T) {
 	}
 }
 
-// TestJobCreateAfterStopRefused proves a late create after stop cannot
-// race wg.Wait: it refuses cleanly with 503 and queues nothing.
 func TestJobCreateAfterStopRefused(t *testing.T) {
 	t.Parallel()
 	root := writeFixture(t, fixtureFiles())
@@ -1135,9 +1035,6 @@ func TestJobCreateAfterStopRefused(t *testing.T) {
 	}
 }
 
-// TestSlowSSEDoesNotBlock proves a subscriber that never reads does
-// not stall publishJobs: publications return immediately while a
-// healthy subscriber still receives each frame.
 func TestSlowSSEDoesNotBlock(t *testing.T) {
 	t.Parallel()
 	broker := newEventBroker()
@@ -1152,7 +1049,5 @@ func TestSlowSSEDoesNotBlock(t *testing.T) {
 	if elapsed := time.Since(start); elapsed > 2*time.Second {
 		t.Fatalf("publishing with a slow subscriber took %s, want immediate returns", elapsed)
 	}
-	// The slow channel never drained, so publishes kept replacing its
-	// single slot instead of blocking: it still holds a frame.
 	assertSlowHeld(t, slow)
 }

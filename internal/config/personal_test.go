@@ -13,9 +13,6 @@ func checkPersonalRefusal(t *testing.T, give, code, fragment string) {
 	requireRefusal(t, ref, code, fragment)
 }
 
-// TestParsePersonal pins the three personal sections: review defaults
-// without budget_usd, the spend authorization limit, and the privacy
-// exclusions.
 func TestParsePersonal(t *testing.T) {
 	give := `{"review":{"panel":["m"],"max_bytes":100,"effort":"deep"},
 		"spend":{"budget_usd":3.0,"require_known_estimate":true},
@@ -35,9 +32,7 @@ func TestParsePersonal(t *testing.T) {
 	}
 }
 
-// TestRegistryPathUsesSettingsDirectory pins platform paths and XDG precedence.
 func TestRegistryPathUsesSettingsDirectory(t *testing.T) {
-	// Only a value absolute on this platform takes precedence.
 	shared, home := "/Shared Config", "/home/alice"
 	if runtime.GOOS == "windows" {
 		shared, home = "C:/Shared Config", "C:/Users/Alice"
@@ -60,8 +55,6 @@ func TestRegistryPathUsesSettingsDirectory(t *testing.T) {
 	}
 }
 
-// TestParsePersonalPrefsKeys pins the shared-file rule: the CLI prefs keys
-// a real operator settings file carries parse but never feed the resolver.
 func TestParsePersonalPrefsKeys(t *testing.T) {
 	give := `{"layout":{"compact":true},"output":{"format":"json"},"color":{"mode":"auto"},"publish":{"footer":true},
 		"review":{"panel":["m"]}}`
@@ -74,23 +67,15 @@ func TestParsePersonalPrefsKeys(t *testing.T) {
 	}
 }
 
-// TestParsePersonalMisplacedBudget pins the placement rule: a budget_usd
-// inside personal review refuses as misplaced instead of silently
-// becoming the authorization limit.
 func TestParsePersonalMisplacedBudget(t *testing.T) {
 	checkPersonalRefusal(t, `{"review":{"budget_usd":5.0}}`, CodeBadConfig, "misplaced")
 }
 
-// TestParsePersonalCredentials pins credentials before unknown fields
-// for the personal sections, with no user-map exemptions.
 func TestParsePersonalCredentials(t *testing.T) {
 	checkPersonalRefusal(t, `{"bogus":1,"api_key":"x"}`, CodeBadCredentials, "api_key")
 	checkPersonalRefusal(t, `{"bogus":1}`, CodeBadConfig, "bogus")
 }
 
-// TestParsePersonalReachesNestedDefaults pins the recursive walk: a misspelled
-// kb_policy member used to be accepted here and silently keep the built-in
-// threshold, while the identical typo in .verdict/config.json refused.
 func TestParsePersonalReachesNestedDefaults(t *testing.T) {
 	checkPersonalRefusal(t, `{"review":{"kb_policy":{"minjudged":3}}}`, CodeBadConfig, "kb_policy")
 	checkPersonalRefusal(t, `{"review":{"kb_policy":{"max_fp_rate":"half"}}}`, CodeBadConfig, "max_fp_rate")
@@ -107,16 +92,12 @@ func TestParsePersonalReachesNestedDefaults(t *testing.T) {
 	}
 }
 
-// TestParsePersonalSemantics pins the personal value rules: non-empty
-// exclusions, portable globs, and a positive limit.
 func TestParsePersonalSemantics(t *testing.T) {
 	checkPersonalRefusal(t, `{"privacy":{"exclusions":[]}}`, CodeBadConfig, "exclusions")
 	checkPersonalRefusal(t, `{"privacy":{"exclusions":["/abs"]}}`, CodeBadConfig, "exclusions")
 	checkPersonalRefusal(t, `{"spend":{"budget_usd":0}}`, CodeBadConfig, "budget_usd")
 }
 
-// TestParsePersonalPacks pins the explicit org pack list: a string array
-// only, no empty entries, and no implicit directory scan.
 func TestParsePersonalPacks(t *testing.T) {
 	got, ref := ParsePersonal([]byte(`{"packs":["org/security","/abs/team"]}`))
 	if ref != nil {
@@ -130,8 +111,6 @@ func TestParsePersonalPacks(t *testing.T) {
 	checkPersonalRefusal(t, `{"packs":[1]}`, CodeBadConfig, "packs[0]")
 }
 
-// TestLoadPersonalRefusalNamesFile proves a settings parse refusal names the
-// settings file it read, so the operator knows which document to fix.
 func TestLoadPersonalRefusalNamesFile(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "settings.json")
 	if err := os.WriteFile(path, []byte(`[]`), 0o600); err != nil {
@@ -144,8 +123,6 @@ func TestLoadPersonalRefusalNamesFile(t *testing.T) {
 	}
 }
 
-// TestLoadPersonalAbsent pins the no-create rule: a missing settings file
-// reads as an empty personal layer and never writes one.
 func TestLoadPersonalAbsent(t *testing.T) {
 	dir := t.TempDir()
 	missing := filepath.Join(dir, "settings.json")

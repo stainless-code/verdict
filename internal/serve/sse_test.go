@@ -23,7 +23,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testenv"
 )
 
-// TestWatchFlags checks polling flag defaults and bounds.
 func TestWatchFlags(t *testing.T) {
 	var output bytes.Buffer
 	runner := &cli.Runner{Cmd: "serve", Out: &output, Human: &output, Diag: &output, Effective: cli.Defaults()}
@@ -46,7 +45,6 @@ func TestWatchFlags(t *testing.T) {
 	}
 }
 
-// TestSSEEventIsOneEnvelope validates the compact event against its schema.
 func TestSSEEventIsOneEnvelope(t *testing.T) {
 	server, err := New(&Config{Layer: testLayer(t.TempDir(), nil), Token: testToken, Now: fixedNow})
 	if err != nil {
@@ -118,7 +116,6 @@ func generatedEnvelopeSchema() (any, error) {
 	return nil, io.ErrUnexpectedEOF
 }
 
-// TestSSEHeartbeat checks heartbeat timing and event-route security guards.
 func TestSSEHeartbeat(t *testing.T) {
 	root := writeFixture(t, fixtureFiles())
 	layer := testLayer(root, nil)
@@ -211,7 +208,6 @@ func assertHeartbeat(t *testing.T, resp *http.Response) {
 	}
 }
 
-// TestNoWatchHasNoEventRoute checks watch health and route absence.
 func TestNoWatchHasNoEventRoute(t *testing.T) {
 	root := writeFixture(t, fixtureFiles())
 	layer := query.New(query.Snapshot{
@@ -266,7 +262,6 @@ func authorizedRequest(t *testing.T, stream *httptest.Server, path string) *http
 		map[string]string{"Authorization": "Bearer " + testToken}, time.Second)
 }
 
-// TestSSEOverflowTruncates checks the bounded per-client event buffer.
 func TestSSEOverflowTruncates(t *testing.T) {
 	broker := newEventBroker()
 	_, events := broker.subscribe()
@@ -284,7 +279,6 @@ func TestSSEOverflowTruncates(t *testing.T) {
 	}
 }
 
-// TestServerShutdownBounded checks cancellation joins the watcher promptly.
 func TestServerShutdownBounded(t *testing.T) {
 	root := writeFixture(t, fixtureFiles())
 	server, err := New(&Config{
@@ -315,7 +309,6 @@ func TestServerShutdownBounded(t *testing.T) {
 	}
 }
 
-// TestShutdownStopsOpenEventsStream stops the stream during shutdown.
 func TestShutdownStopsOpenEventsStream(t *testing.T) {
 	root := writeFixture(t, fixtureFiles())
 	server, err := New(&Config{Root: root, Port: 0, Token: testToken, Now: fixedNow})

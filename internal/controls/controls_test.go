@@ -15,12 +15,10 @@ import (
 	"github.com/stainless-code/verdict/internal/testenv"
 )
 
-// TestMain scrubs the git environment the launcher exported.
 func TestMain(m *testing.M) {
 	os.Exit(testenv.Main(m))
 }
 
-// gitRun runs one git command in the current directory, failing on error.
 func gitRun(t *testing.T, args ...string) string {
 	t.Helper()
 	if _, err := exec.LookPath("git"); err != nil {
@@ -49,7 +47,6 @@ func gitRunNoProtect(t *testing.T, args ...string) string {
 	return gitRun(t, append([]string{"-c", "core.protectNTFS=false"}, args...)...)
 }
 
-// writeAll writes name->content files under the current directory.
 func writeAll(t *testing.T, files map[string]string) {
 	t.Helper()
 	for name, content := range files {
@@ -62,8 +59,6 @@ func writeAll(t *testing.T, files map[string]string) {
 	}
 }
 
-// baseRepo commits files (force-added) in a fresh repo, chdirs into it, and
-// returns the base commit.
 func baseRepo(t *testing.T, files map[string]string) string {
 	t.Helper()
 	t.Chdir(t.TempDir())
@@ -76,9 +71,6 @@ func baseRepo(t *testing.T, files map[string]string) string {
 
 var cmdr = coreexec.Runner{OutputCap: coreexec.FetchOutputCap, MissingTool: true}
 
-// TestResolveReadsBaseNotHead proves a head edit to every control leaves the
-// snapshot at the base bytes, and the gate then accepts it.
-//
 //nolint:revive // the assertions read as one block
 func TestResolveReadsBaseNotHead(t *testing.T) {
 	baseFiles := map[string]string{
@@ -113,8 +105,6 @@ func TestResolveReadsBaseNotHead(t *testing.T) {
 	}
 }
 
-// TestGateRefusals proves a missing, stale, or tampered snapshot refuses typed.
-//
 //nolint:revive // the refusal matrix reads as one block
 func TestGateRefusals(t *testing.T) {
 	base := baseRepo(t, map[string]string{".verdict/config.json": `{"schema_version":"1"}`})
@@ -139,10 +129,6 @@ func TestGateRefusals(t *testing.T) {
 	}
 }
 
-// TestGateAcceptsOnlyAHeadlessLocalBase proves the empty-base pairing is
-// narrow: a local bundle with no commit verifies at the empty base, while the
-// same snapshot under a PR name, a local record naming a commit, or a local
-// record that dropped the key still refuses controls-stale.
 func TestGateAcceptsOnlyAHeadlessLocalBase(t *testing.T) {
 	t.Chdir(t.TempDir())
 	const base = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
@@ -197,8 +183,6 @@ func TestGateAcceptsOnlyAHeadlessLocalBase(t *testing.T) {
 	}
 }
 
-// assertHeadlessGate pins one headless-base verdict: an empty want is the
-// accepting local bundle, any other want is the refusal code.
 func assertHeadlessGate(t *testing.T, name, dir, want string) {
 	t.Helper()
 	_, ref := Gate(dir, "")
@@ -213,12 +197,6 @@ func assertHeadlessGate(t *testing.T, name, dir, want string) {
 	}
 }
 
-// TestGateRefusesAPolicyBaseSnapshotOfAnotherCommit proves the commit a base
-// policy snapshot names is part of the contract: a manifest stamped policy base
-// whose sha is not the bundle's base refuses controls-stale even though every
-// captured file still hashes correctly. The per-file hashes cannot see this — a
-// manifest that names another commit carries the right bytes for that other
-// commit — so the assembled policy-base branch is the only check on it.
 func TestGateRefusesAPolicyBaseSnapshotOfAnotherCommit(t *testing.T) {
 	base := baseRepo(t, map[string]string{".verdict/config.json": `{"schema_version":"1"}`})
 	if _, ref := Resolve(t.Context(), cmdr, &Request{BundleDir: ".verdict/state/12", BaseSHA: base}); ref != nil {
@@ -243,8 +221,6 @@ func TestGateRefusesAPolicyBaseSnapshotOfAnotherCommit(t *testing.T) {
 	}
 }
 
-// restampWithAnotherCommit rewrites one manifest's recorded commit, leaving
-// every captured file byte alone.
 func restampWithAnotherCommit(t *testing.T, manifest, base string) {
 	t.Helper()
 	raw, err := os.ReadFile(manifest)
@@ -268,8 +244,6 @@ func restampWithAnotherCommit(t *testing.T, manifest, base string) {
 	}
 }
 
-// TestResolveRefusals proves every unreadable-base shape refuses typed and
-// never reads the head.
 func TestResolveRefusals(t *testing.T) {
 	base := baseRepo(t, map[string]string{"notes.txt": "x\n"})
 	writeAll(t, map[string]string{".verdict/config.json": "head\n"})
@@ -290,8 +264,6 @@ func TestResolveRefusals(t *testing.T) {
 	}
 }
 
-// TestResolveRefusesSymlinkAndOversize proves a tracked symlink and an
-// over-cap control refuse without materializing anything.
 func TestResolveRefusesSymlinkAndOversize(t *testing.T) {
 	t.Chdir(t.TempDir())
 	gitRun(t, "init", "-q")
@@ -316,8 +288,6 @@ func TestResolveRefusesSymlinkAndOversize(t *testing.T) {
 	}
 }
 
-// TestAllowHeadRecordsPolicy proves the opt-out reads the worktree and is
-// stamped policy head with no commit.
 func TestAllowHeadRecordsPolicy(t *testing.T) {
 	base := baseRepo(t, map[string]string{".verdict/config.json": "base\n"})
 	writeAll(t, map[string]string{".verdict/config.json": "head\n"})
@@ -333,16 +303,12 @@ func TestAllowHeadRecordsPolicy(t *testing.T) {
 	}
 }
 
-// missingGit is a commander whose only binary is absent.
 type missingGit struct{}
 
 func (missingGit) Run(context.Context, *core.Command) (core.Result, error) {
 	return core.Result{}, errors.New("missing tool: git")
 }
 
-// TestStrictInputSources pins the strict posture: REVIEW_STRICT_INPUT=1 is
-// the only source, and a repository file cannot arm it — a PR must never be
-// able to make its own warnings fatal.
 func TestStrictInputSources(t *testing.T) {
 	base := baseRepo(t, map[string]string{".verdict/config.json": `{"schema_version":"1"}`})
 	snap, ref := Resolve(t.Context(), cmdr, &Request{BundleDir: "bundle-repo", BaseSHA: base})
@@ -368,8 +334,6 @@ func TestStrictInputSources(t *testing.T) {
 	}
 }
 
-// TestVerifyEnvSnapshotsBaseOnly proves .verdict/verify-env participates in
-// base snapshotting: base entries survive while PR head edits are ignored.
 func TestVerifyEnvSnapshotsBaseOnly(t *testing.T) {
 	base := baseRepo(t, map[string]string{".verdict/verify-env": "BASE_ONLY\n"})
 	writeAll(t, map[string]string{".verdict/verify-env": "HEAD_SECRET_TOKEN\n"})
@@ -409,8 +373,6 @@ func TestExclusionControlsReadBase(t *testing.T) {
 	}
 }
 
-// recipesBase writes a base commit carrying one valid recipe document and
-// returns its SHA.
 func recipesBase(t *testing.T, recipe string) string {
 	t.Helper()
 	return baseRepo(t, map[string]string{
@@ -419,9 +381,6 @@ func recipesBase(t *testing.T, recipe string) string {
 	})
 }
 
-// TestRecipesControlRow proves .verdict/recipes.json joins the inventory: the
-// base document is a used row holding its exact bytes, and the single-control
-// gate hands the base snapshot back.
 func TestRecipesControlRow(t *testing.T) {
 	const baseRecipe = `{"schema_version":"1","recipes":{"default":{"version":"1.0.0","synthesize":{}}}}`
 	base := recipesBase(t, baseRecipe)
@@ -443,8 +402,6 @@ func TestRecipesControlRow(t *testing.T) {
 	}
 }
 
-// TestRecipesControlTamperRefuses proves a hand edit to the recorded recipe
-// bytes refuses controls-stale on the single-control read.
 func TestRecipesControlTamperRefuses(t *testing.T) {
 	const baseRecipe = `{"schema_version":"1","recipes":{"default":{"version":"1.0.0","synthesize":{}}}}`
 	base := recipesBase(t, baseRecipe)
@@ -457,8 +414,6 @@ func TestRecipesControlTamperRefuses(t *testing.T) {
 	}
 }
 
-// TestRecipesControlAbsentIsNoRefusal proves an absent recipe document is a
-// missing row and found=false, never a refusal.
 func TestRecipesControlAbsentIsNoRefusal(t *testing.T) {
 	base := baseRepo(t, map[string]string{".verdict/config.json": `{"schema_version":"1"}`})
 	if _, ref := Resolve(t.Context(), cmdr, &Request{BundleDir: "bundle", BaseSHA: base}); ref != nil {
@@ -473,9 +428,6 @@ func TestRecipesControlAbsentIsNoRefusal(t *testing.T) {
 	}
 }
 
-// TestRecipesControlIgnoresUnrelatedDrift proves an edited sibling control is
-// not the recipe read's business, while the whole-snapshot gate still refuses
-// it.
 func TestRecipesControlIgnoresUnrelatedDrift(t *testing.T) {
 	base := baseRepo(t, map[string]string{".verdict/config.json": `{"schema_version":"1"}`})
 	if _, ref := Resolve(t.Context(), cmdr, &Request{BundleDir: "bundle", BaseSHA: base}); ref != nil {
@@ -490,8 +442,6 @@ func TestRecipesControlIgnoresUnrelatedDrift(t *testing.T) {
 	}
 }
 
-// TestRecipesControlNoManifest proves a bundle with no controls.json has no
-// recipe row (found=false) while a malformed one refuses controls-unavailable.
 func TestRecipesControlNoManifest(t *testing.T) {
 	t.Chdir(t.TempDir())
 	if snap, found, ref := GateRecordedPath("no-controls", RecipesPath); ref != nil || found || snap != nil {

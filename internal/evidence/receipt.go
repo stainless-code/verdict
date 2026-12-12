@@ -70,9 +70,6 @@ func VerifyReceipts(idx *DiffIndex, receipts []ReceiptInput, exempt func(string)
 	}
 }
 
-// verifyOneReceipt validates a single receipt against the hunk its key names,
-// returning that hunk alongside the check so coverage can count its canonical
-// key. The check always echoes the key the receipt supplied.
 func verifyOneReceipt(idx *DiffIndex, index int, r ReceiptInput) (ReceiptCheck, *DiffHunk) {
 	h, ok := idx.hunkForReceipt(r.Hunk)
 	if !ok {
@@ -105,8 +102,6 @@ func verifyOneReceipt(idx *DiffIndex, index int, r ReceiptInput) (ReceiptCheck, 
 	}, h
 }
 
-// matchReceiptInHunk tries the A2 matcher over the entire hunk on NEW first,
-// then OLD.
 func matchReceiptInHunk(h *DiffHunk, quoteLines []string) (string, bool) {
 	if len(quoteLines) == 0 {
 		return "", false
@@ -126,10 +121,6 @@ func matchReceiptInHunk(h *DiffHunk, quoteLines []string) (string, bool) {
 	return "", false
 }
 
-// markDuplicateMismatches flags non-matching receipts for hunks that already
-// have another matched receipt, so callers can report them as warnings instead
-// of errors (§3.2). The covered set holds canonical keys, so an OLD row is
-// resolved to its hunk before the lookup.
 func markDuplicateMismatches(idx *DiffIndex, checks []ReceiptCheck, covered map[string]struct{}) {
 	for i := range checks {
 		if duplicateMismatch(idx, &checks[i], covered) {
@@ -138,8 +129,6 @@ func markDuplicateMismatches(idx *DiffIndex, checks []ReceiptCheck, covered map[
 	}
 }
 
-// duplicateMismatch reports whether check is a quote mismatch whose canonical
-// hunk another receipt already covered.
 func duplicateMismatch(idx *DiffIndex, check *ReceiptCheck, covered map[string]struct{}) bool {
 	if check.Matched || check.Reason != ReasonReceiptMismatch {
 		return false
@@ -152,8 +141,6 @@ func duplicateMismatch(idx *DiffIndex, check *ReceiptCheck, covered map[string]s
 	return alreadyCovered
 }
 
-// missingReceiptKeys returns the required keys not present in covered,
-// preserving required's sorted order.
 func missingReceiptKeys(required []string, covered map[string]struct{}) []string {
 	var missing []string
 	for _, key := range required {

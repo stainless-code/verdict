@@ -5,8 +5,6 @@ import (
 	"testing"
 )
 
-// TestFirstKeyDeterministic proves firstKey names the same key across
-// repeated map iterations.
 func TestFirstKeyDeterministic(t *testing.T) {
 	tests := []struct {
 		name string

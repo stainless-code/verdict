@@ -179,9 +179,6 @@ func read(root *os.Root, name string) ([]byte, error) {
 
 const notRegular = "reproduction must be a regular file"
 
-// identityTaken runs once a file's identity is taken and before it is matched
-// again, where a swap lands. It is a seam only because a test cannot otherwise
-// stage one there; nothing else may replace it.
 var identityTaken = func(string) {}
 
 func openRead(root *os.Root, name string, before os.FileInfo) ([]byte, error) {
@@ -198,7 +195,6 @@ func readFile(file *os.File, before os.FileInfo) ([]byte, error) {
 	if err != nil {
 		return nil, jq.Sealed("stat reproduction", err)
 	}
-	// before is of a file [read] holds, so one made since cannot have its number.
 	if !hostsandbox.SameFile(info, before) || !info.Mode().IsRegular() || info.Size() > MaxBytes {
 		return nil, invalid("reproduction must be a regular file of at most 64 KiB")
 	}
@@ -283,9 +279,6 @@ func compareExisting(root *os.Root, name string, data []byte) error {
 	if err != nil {
 		return err
 	}
-	// A sidecar written before the encoder escaped C1 and bidi controls holds
-	// them raw: the same receipt, so only that spelling is forgiven. Artifact
-	// content stays byte-exact.
 	if strings.HasSuffix(name, sidecarSuffix) {
 		prior = jq.EscapeControls(prior)
 	}

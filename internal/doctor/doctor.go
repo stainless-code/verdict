@@ -41,8 +41,6 @@ func Run(ctx context.Context, r *cli.Runner, args []string, req Request) int {
 	return 1
 }
 
-// writeStamp prints the human run stamp first; --json carries `at` in the
-// envelope instead, so its streams stay byte-identical.
 func writeStamp(r *cli.Runner, now time.Time) {
 	if r.JSONMode {
 		return
@@ -50,8 +48,6 @@ func writeStamp(r *cli.Runner, now time.Time) {
 	fmt.Fprint(r.Human, core.Msgf("doctor @ %s\n", core.NowUTC(now)))
 }
 
-// writeResponse renders one surface: the single envelope for --json, or the
-// trailing human summary built from the existing check rows.
 func writeResponse(r *cli.Runner, resp *doctorcore.Response) {
 	if r.JSONMode {
 		r.Emit("doctor", "", "", resp.At, resp.Next,
@@ -66,8 +62,6 @@ func writeResponse(r *cli.Runner, resp *doctorcore.Response) {
 	fmt.Fprint(r.Human, core.Msgf("Summary: %s — %d ok, %d warn, %d fail\n", verdict, ok, warn, fail))
 }
 
-// runTime captures one clock read so the human run stamp and the envelope's
-// `at` name the same instant even across a second boundary.
 func runTime(r *cli.Runner) time.Time {
 	if r.Now == nil {
 		return time.Now()
@@ -75,8 +69,6 @@ func runTime(r *cli.Runner) time.Time {
 	return r.Now()
 }
 
-// doctorRequest injects the runner's clock, progress observer, and command
-// runner into the typed service request.
 func doctorRequest(r *cli.Runner, req Request, now time.Time, provider string) *doctorcore.Request {
 	read := r.Read(req, coreexec.Runner{})
 	read.Now = func() time.Time { return now }
@@ -87,9 +79,6 @@ func doctorRequest(r *cli.Runner, req Request, now time.Time, provider string) *
 	}
 }
 
-// parseFlags strips doctor's flags, reporting unknown ones. The provider enum
-// itself is validated by the service, so the CLI, MCP, and SDK surfaces share
-// one refusal.
 func parseFlags(r *cli.Runner, args []string) (string, int, bool) {
 	provider := ""
 	for i := 0; i < len(args); i++ {

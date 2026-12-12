@@ -11,10 +11,6 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// TestEnvelopeSchemaMatchesRenderer pins the published envelope key set to
-// the keys RenderEnvelope actually emits. The description is hand-maintained
-// while the key set is typed, so this guard fails on the next field add or
-// prose drift instead of relying on review.
 func TestEnvelopeSchemaMatchesRenderer(t *testing.T) {
 	doc := loadSchemaDocument(t, "envelope.schema.json")
 	env := core.RenderEnvelope("report", "acme/app", "5101",
@@ -49,8 +45,6 @@ func TestEnvelopeSchemaMatchesRenderer(t *testing.T) {
 	checkEnvelopeDescription(t, doc, len(props))
 }
 
-// checkEnvelopeDescription requires the envelope description to name the
-// renderer and to spell the property count it publishes.
 func checkEnvelopeDescription(t *testing.T, doc map[string]any, keys int) {
 	t.Helper()
 	desc, ok := doc["description"].(string)
@@ -73,9 +67,6 @@ func checkEnvelopeDescription(t *testing.T, doc map[string]any, keys int) {
 	}
 }
 
-// TestRecordDataNormalizedIsObject proves the published schema constrains
-// record --dry-run's data.normalized to an object, matching the description's
-// promise instead of accepting a string or array.
 func TestRecordDataNormalizedIsObject(t *testing.T) {
 	doc := loadSchemaDocument(t, "envelope.schema.json")
 	defs, ok := doc["$defs"].(map[string]any)
@@ -99,9 +90,6 @@ func TestRecordDataNormalizedIsObject(t *testing.T) {
 	}
 }
 
-// TestGeneratedDescriptionsAvoidShellReferences forbids descriptions that
-// cite the deleted bash emitters; the schema is the machine contract, so it
-// describes the Go renderer only.
 func TestGeneratedDescriptionsAvoidShellReferences(t *testing.T) {
 	files, err := Generate()
 	if err != nil {
@@ -112,11 +100,8 @@ func TestGeneratedDescriptionsAvoidShellReferences(t *testing.T) {
 	}
 }
 
-// shellReferenceRe matches prose that cites the deleted bash emitters.
 var shellReferenceRe = regexp.MustCompile(`json_redirect|jq -n|shell`)
 
-// checkNoShellReferences fails when one generated schema's descriptions cite
-// the deleted bash emitters.
 func checkNoShellReferences(t *testing.T, file File) {
 	t.Helper()
 	for _, desc := range descriptions(t, file) {
@@ -126,7 +111,6 @@ func checkNoShellReferences(t *testing.T, file File) {
 	}
 }
 
-// descriptions collects every description string in one generated schema.
 func descriptions(t *testing.T, file File) []string {
 	t.Helper()
 	var doc any
@@ -138,7 +122,6 @@ func descriptions(t *testing.T, file File) []string {
 	return out
 }
 
-// collectDescriptions walks one decoded schema node for description keys.
 func collectDescriptions(node any, out *[]string) {
 	switch v := node.(type) {
 	case map[string]any:
@@ -150,7 +133,6 @@ func collectDescriptions(node any, out *[]string) {
 	}
 }
 
-// collectMapDescriptions collects one object's description, then descends.
 func collectMapDescriptions(object map[string]any, out *[]string) {
 	if desc, ok := object["description"].(string); ok {
 		*out = append(*out, desc)
@@ -160,7 +142,6 @@ func collectMapDescriptions(object map[string]any, out *[]string) {
 	}
 }
 
-// anyStrings converts a decoded JSON string array.
 func anyStrings(values []any) []string {
 	out := make([]string, 0, len(values))
 	for _, value := range values {
@@ -173,10 +154,8 @@ func anyStrings(values []any) []string {
 	return out
 }
 
-// keyCountRe matches the spelled property count ("nine keys").
 var keyCountRe = regexp.MustCompile(`\b([a-z]+) keys\b`)
 
-// numberWords maps a spelled count to its value.
 var numberWords = map[string]int{
 	"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6,
 	"seven": 7, "eight": 8, "nine": 9, "ten": 10, "eleven": 11, "twelve": 12,

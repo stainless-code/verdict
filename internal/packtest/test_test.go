@@ -33,7 +33,6 @@ type layeredCaseFixture struct {
 	reason   string
 }
 
-// TestPackTestCases checks each case expectation against a fixture pack.
 func TestPackTestCases(t *testing.T) {
 	tests := []caseFixture{
 		{name: "passing case", findings: validFinding, expect: `{"rules":["rule-a"]}`, want: "PASS"},
@@ -52,7 +51,6 @@ func TestPackTestCases(t *testing.T) {
 	}
 }
 
-// TestPackTestNextActions pins the next step for each summary state.
 func TestPackTestNextActions(t *testing.T) {
 	tests := []struct {
 		name string
@@ -76,8 +74,6 @@ func TestPackTestNextActions(t *testing.T) {
 	}
 }
 
-// TestPackTestRejectsNonnumericAnchor reproduces the review finding that a
-// nonnumeric line was accepted as a passing inline finding.
 func TestPackTestRejectsNonnumericAnchor(t *testing.T) {
 	findings := `[{"path":"src/sample.go","line":"garbage","body":"The fixture rule matches this changed Go line.","rigor":"walked","kb":["rule-a"]}]`
 	files := testPackFiles(findings, `{"rules":["rule-a"]}`, "")
@@ -96,8 +92,6 @@ func TestPackTestRejectsNonnumericAnchor(t *testing.T) {
 	}
 }
 
-// TestPackTestScopesRulesToTestedPack checks that a higher-layer replacement
-// cannot satisfy the tested pack's expectations or finding citations.
 func TestPackTestScopesRulesToTestedPack(t *testing.T) {
 	tests := []layeredCaseFixture{
 		{
@@ -153,7 +147,6 @@ func checkPackTestCase(t *testing.T, tt *caseFixture) {
 	}
 }
 
-// TestPackTestSkipsIncompleteAndMissingTool checks both skip causes.
 func TestPackTestSkipsIncompleteAndMissingTool(t *testing.T) {
 	t.Run("incomplete", func(t *testing.T) {
 		files := testPackFiles("", `{"rules":[]}`, "")
@@ -175,7 +168,6 @@ func TestPackTestSkipsIncompleteAndMissingTool(t *testing.T) {
 	})
 }
 
-// TestPackTestRefusesNoCasesAndOversize checks no-case and size refusals.
 func TestPackTestRefusesNoCasesAndOversize(t *testing.T) {
 	t.Run("no cases", testPackTestNoCases)
 	t.Run("oversize file", testPackTestOversizeFile)
@@ -214,7 +206,6 @@ func testPackTestTooManyCases(t *testing.T) {
 	}
 }
 
-// TestPackTestSortsReversedDirectoryListings pins deterministic case order.
 func TestPackTestSortsReversedDirectoryListings(t *testing.T) {
 	files := testPackFiles(validFinding, `{"rules":["rule-a"]}`, "")
 	files["evals/zeta/diff.patch"] = &fstest.MapFile{Data: []byte(testDiff)}
@@ -305,9 +296,6 @@ func (f reverseFS) ReadDir(name string) ([]fs.DirEntry, error) {
 	return entries, err
 }
 
-// TestPackTestHumanFlattensLineBreaks proves a rendered case line survives a
-// reason carrying a Unicode line or paragraph separator: those end a line for
-// a renderer even though they are not C0 controls.
 func TestPackTestHumanFlattensLineBreaks(t *testing.T) {
 	p := &packcore.Pack{}
 	p.Name = "acme/test"

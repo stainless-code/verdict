@@ -88,11 +88,9 @@ func (s Set) FooterOrder() ([]string, error) {
 	if raw, err := noblock.ReadFile(s.path("footer-order.md")); err == nil {
 		return parseOrderOrDef(raw)
 	}
-	// A missing fragment file reads as the default order.
 	return def, nil
 }
 
-// parseOrderOrDef parses the fragment, refusing when it lists no fields.
 func parseOrderOrDef(raw []byte) ([]string, error) {
 	order, ref := parseOrderLines(string(raw))
 	if ref != nil {
@@ -105,7 +103,6 @@ func parseOrderOrDef(raw []byte) ([]string, error) {
 	return order, nil
 }
 
-// parseOrderLines parses the footer-order fragment lines.
 func parseOrderLines(raw string) ([]string, error) {
 	var order []string
 	seen := map[string]bool{}
@@ -123,7 +120,6 @@ func parseOrderLines(raw string) ([]string, error) {
 	return order, nil
 }
 
-// checkOrderField gates one footer-order field: known subset, listed once.
 func checkOrderField(line string, seen map[string]bool) error {
 	switch line {
 	case "tier", "cost", "files", "link":
@@ -201,9 +197,6 @@ func parseThresholdEntry(ln string, seen map[string]bool) (key string, val int, 
 	return k, n, false, nil
 }
 
-// checkThreshold gates one threshold entry: unknown keys, non-numeric and
-// overlong values, then duplicates — in shell order — and returns the
-// parsed value.
 func checkThreshold(line, key, val string, seen map[string]bool) (int, error) {
 	if key == "" {
 		return 0, &core.RefusalError{Code: codeBadOverride, Message: core.Msgf(

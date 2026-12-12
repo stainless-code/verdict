@@ -202,8 +202,6 @@ func topologyEquivalenceCases() []topologyEquivalenceCase {
 	}
 }
 
-// TestEdgesMatchLinearScan pins the indexed scan to the linear
-// implementation it replaced, including the empty-path and hash-edge cases.
 func TestEdgesMatchLinearScan(t *testing.T) {
 	for _, tc := range topologyEquivalenceCases() {
 		t.Run(tc.name, func(t *testing.T) {
@@ -281,8 +279,6 @@ func randomEquivalenceLine(rng *equivalenceRand, rows []File) string {
 	return sb.String()
 }
 
-// equivalenceRand is a deterministic splitmix64 generator; the test only
-// needs reproducible choices, not the rand package's API surface.
 type equivalenceRand struct{ state uint64 }
 
 func (r *equivalenceRand) next() uint64 {
@@ -309,8 +305,6 @@ func randomEquivalenceAdded(rng *equivalenceRand, rows []File) [][2]string {
 	return added
 }
 
-// TestEdgesIndexedScan covers the rolling-hash path selected once the
-// pattern count passes the linear threshold.
 func TestEdgesIndexedScan(t *testing.T) {
 	rows := make([]File, 40)
 	for i := range rows {
@@ -338,8 +332,6 @@ func TestEdgesIndexedScan(t *testing.T) {
 	}
 }
 
-// TestMentionIndexHashCollisions proves a shared hash is disambiguated by the
-// pattern text instead of trusted on its own.
 func TestMentionIndexHashCollisions(t *testing.T) {
 	m := &mentionIndex{
 		names:  []string{"aa", "bb"},
@@ -362,8 +354,6 @@ func TestMentionIndexHashCollisions(t *testing.T) {
 	}
 }
 
-// TestEdgesRandomizedEquivalence fuzzes paths, roles, and lines with a
-// fixed seed so failures reproduce.
 func TestEdgesRandomizedEquivalence(t *testing.T) {
 	rng := &equivalenceRand{state: 1}
 	for i := range 300 {

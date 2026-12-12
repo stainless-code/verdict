@@ -24,46 +24,28 @@ import (
 )
 
 const (
-	// verb is the CLI verb name, used for the envelope and the entries.
-	verb = "demo"
-	// agentFlag, keepFlag, and timeoutFlag are the verb-local flags.
-	agentFlag   = "--agent"
-	keepFlag    = "--keep"
-	shellFlag   = "--allow-agent-shell"
-	timeoutFlag = "--timeout"
-	toolingFlag = "--allow-agent-tooling"
-	// flagSeparator ends flag parsing, so a positional never reads as a flag.
-	flagSeparator = "--"
-	// flagAssign is the inline-value spelling `--flag=value`.
-	flagAssign = "="
-	// codeMissingTool is the shared refusal for a binary that is not installed;
-	// the adapter renders its frozen line with no hint, like every other verb.
+	verb            = "demo"
+	agentFlag       = "--agent"
+	keepFlag        = "--keep"
+	shellFlag       = "--allow-agent-shell"
+	timeoutFlag     = "--timeout"
+	toolingFlag     = "--allow-agent-tooling"
+	flagSeparator   = "--"
+	flagAssign      = "="
 	codeMissingTool = "missing-tool"
-	// msgUnknownFlag is the usage refusal for a flag demo does not take.
-	msgUnknownFlag = "unknown flag '%s' for demo (want --agent <name>, --keep, --timeout <secs>, " +
+	msgUnknownFlag  = "unknown flag '%s' for demo (want --agent <name>, --keep, --timeout <secs>, " +
 		"--allow-agent-tooling, --allow-agent-shell, --json)"
-	// msgEmptyAgent refuses an empty --agent value, which would otherwise read
-	// as "no override" and silently fall back to auto-detection.
-	msgEmptyAgent = "flag '--agent' needs a value (want a name from the agent catalog)"
-	// msgEmptyTimeout refuses an empty --timeout value, which would otherwise
-	// read as the default and hide the typo.
+	msgEmptyAgent   = "flag '--agent' needs a value (want a name from the agent catalog)"
 	msgEmptyTimeout = "flag '--timeout' needs a value (want a positive number of seconds)"
-	// msgTooMany names the single-positional contract.
-	msgTooMany = "demo takes one <public-github-pr-url> positional, not %d (want %s)"
-	// urlShape is the one accepted positional spelling the usage refusal names.
-	urlShape = "https://github.com/<owner>/<repo>/pull/<n>"
+	msgTooMany      = "demo takes one <public-github-pr-url> positional, not %d (want %s)"
+	urlShape        = "https://github.com/<owner>/<repo>/pull/<n>"
 )
 
-// flags is demo's parsed surface: the optional URL, the agent override, the
-// watchdog budget, whether the disposable directory is kept, and the opt-ins to
-// an agent's tooling and its model's shell.
 type flags struct {
-	target  string
-	agent   string
-	timeout string
-	keep    bool
-	// agentTooling and agentShell are --allow-agent-tooling and
-	// --allow-agent-shell, run's flags.
+	target       string
+	agent        string
+	timeout      string
+	keep         bool
 	agentTooling bool
 	agentShell   bool
 }
@@ -72,8 +54,6 @@ type flags struct {
 // [--timeout <secs>] [--allow-agent-tooling] [--allow-agent-shell] [--json]`,
 // returning the process exit code.
 func Run(ctx context.Context, r *cli.Runner, args []string, req readcommon.Request) int {
-	// The review body owns stdout; every composed verb's progress moves to the
-	// diagnostic stream so the render is the only thing a pipe reads.
 	r.Human = r.Diag
 	f, code, done := parseFlags(r, args)
 	if done {
@@ -97,7 +77,6 @@ func Run(ctx context.Context, r *cli.Runner, args []string, req readcommon.Reque
 	return cli.ExitOK
 }
 
-// optIns renders the opt-ins the operator typed, for the re-entry line.
 func (f *flags) optIns() string {
 	var out strings.Builder
 	for _, optIn := range []struct {
@@ -111,8 +90,6 @@ func (f *flags) optIns() string {
 	return out.String()
 }
 
-// parseFlags strips demo's flags and its one optional positional, reporting
-// unknown flags and a second positional as usage errors (exit 2).
 func parseFlags(r *cli.Runner, args []string) (flags, int, bool) {
 	var f flags
 	var positionals []string
@@ -126,8 +103,6 @@ func parseFlags(r *cli.Runner, args []string) (flags, int, bool) {
 	return finishFlags(r, &f, positionals)
 }
 
-// parseToken consumes one demo argument: a value flag, a boolean flag, the
-// separator that ends flag parsing, or a positional.
 func parseToken(
 	r *cli.Runner, f *flags, args []string, i int, positionals *[]string,
 ) (next, code int, done bool) {
@@ -157,8 +132,6 @@ func parseToken(
 	return i, 0, false
 }
 
-// takeSwitch sets the flag without an operand that a names, false when it
-// names none.
 func (f *flags) takeSwitch(a string) bool {
 	switch a {
 	case keepFlag:
@@ -173,8 +146,6 @@ func (f *flags) takeSwitch(a string) bool {
 	return true
 }
 
-// parseValueToken consumes one value flag in both spellings, `--flag value`
-// and `--flag=value`, refusing a lost or empty value with emptyMsg.
 func parseValueToken(
 	r *cli.Runner, args []string, i int, name, operand, emptyMsg string,
 ) (value string, next, code int, done bool) {
@@ -183,10 +154,6 @@ func parseValueToken(
 		if u != nil {
 			return "", i, r.ReportUsage(u), true
 		}
-		// A following option is a lost value, not a value: demo's operands are
-		// a number and an agent name, so a token starting with the separator
-		// can only be the next flag. Taking it would consume that flag and
-		// report bad-timeout after a fetch instead of a usage error here.
 		if v == "" || strings.HasPrefix(v, flagSeparator) {
 			return "", i, r.ReportUsage(&cli.UsageError{Message: core.Msgf("%s", emptyMsg)}), true
 		}
@@ -199,7 +166,6 @@ func parseValueToken(
 	return v, i, 0, false
 }
 
-// finishFlags settles the one optional positional and refuses a second.
 func finishFlags(r *cli.Runner, f *flags, positionals []string) (flags, int, bool) {
 	if len(positionals) > 1 {
 		return *f, r.ReportUsage(&cli.UsageError{
@@ -212,12 +178,7 @@ func finishFlags(r *cli.Runner, f *flags, positionals []string) (flags, int, boo
 	return *f, 0, false
 }
 
-// demoRequest injects the runtime, the streams, the checkout, and both
-// commanders into the typed service request.
 func demoRequest(ctx context.Context, r *cli.Runner, req *readcommon.Request, f flags) *democore.Request {
-	// The caller's top level is probed for both forms: a local review reads it,
-	// and a URL review still must never write its bundle inside it. Outside a
-	// repository the probe answers "" and the run continues.
 	callerRoot := ""
 	if root, err := readcommon.RepoRoot(ctx); err == nil {
 		callerRoot = root
@@ -251,9 +212,6 @@ func demoRequest(ctx context.Context, r *cli.Runner, req *readcommon.Request, f 
 	return out
 }
 
-// renderHuman prints the record: the identity of the run, the facts line, the
-// review body record rendered, the topology block record omits below its size
-// gate, the next steps, and where the bundle went.
 func renderHuman(r *cli.Runner, resp *democore.Response) {
 	fmt.Fprintln(r.Out, resp.Header)
 	if resp.Facts != "" {
@@ -276,7 +234,6 @@ func renderHuman(r *cli.Runner, resp *democore.Response) {
 	fmt.Fprintln(r.Out, bundleLine(resp))
 }
 
-// bundleLine says where the artifacts landed and what happens to them.
 func bundleLine(resp *democore.Response) string {
 	if resp.Data == nil {
 		return ""
@@ -287,8 +244,6 @@ func bundleLine(resp *democore.Response) string {
 	return "bundle: " + resp.Data.BundleDir + " (removed; pass --keep to inspect)"
 }
 
-// ensureNewline keeps the body separated from the following block whatever the
-// renderer put at its end.
 func ensureNewline(body string) string {
 	if body == "" || strings.HasSuffix(body, "\n") {
 		return body
@@ -296,10 +251,6 @@ func ensureNewline(body string) string {
 	return body + "\n"
 }
 
-// refuse renders a demo failure: a missing binary prints its frozen line with
-// no hint (nothing a hint could add) in human mode, a cancel exits 3, anything
-// else is a typed refusal at exit 1. Machine mode always renders the envelope,
-// so a missing binary is not the one failure a script cannot parse.
 func refuse(r *cli.Runner, ref *core.RefusalError) int {
 	if ref.Code == codeMissingTool && !r.JSONMode {
 		fmt.Fprintln(r.Diag, ref.Message)
@@ -309,15 +260,10 @@ func refuse(r *cli.Runner, ref *core.RefusalError) int {
 	return r.RefuseTyped(ref)
 }
 
-// rentry renders the re-entry line the refusal prints: the same invocation
-// with the transport and agent the operator asked for, so a failed first run
-// hands back the command that retries it.
 func rentry(target, agent string) string {
 	return "verdict demo " + urlOrPlaceholder(target) + agentFlag + " " + agentOrPlaceholder(agent)
 }
 
-// urlOrPlaceholder renders the re-entry line's positional, with its trailing
-// space so the flag follows on the same line.
 func urlOrPlaceholder(target string) string {
 	if target == "" {
 		return ""
@@ -325,7 +271,6 @@ func urlOrPlaceholder(target string) string {
 	return target + " "
 }
 
-// agentOrPlaceholder renders the re-entry line's agent.
 func agentOrPlaceholder(agent string) string {
 	if agent == "" {
 		return "<name>"

@@ -13,15 +13,10 @@ import (
 	"github.com/stainless-code/verdict/pkg/verdict"
 )
 
-// sdkReview is the review both post tests submit: one inline comment.
 const sdkReview = `{"schema_version":"1","body":"> ✅ Looks good — minor note below.","approved":false,` +
 	`"comments":[{"path":"notes.txt","line":2,"side":"RIGHT","body":"Consider clarifying this line.",` +
 	`"rigor":"pointed","severity":"informational"}]}`
 
-// seedControls snapshots the review controls for a bundle and writes the
-// run bundle that binds them. Post gates on that binding: a snapshot whose
-// run bundle is missing is a deleted bundle and refuses, and the head
-// policy keeps the fixture offline.
 func seedControls(t *testing.T, pr string) {
 	t.Helper()
 	dir := ".verdict/state/" + pr
@@ -44,8 +39,6 @@ func seedControls(t *testing.T, pr string) {
 	}
 }
 
-// postCommander scripts the one live read a dry run performs (the live
-// head) and fails on any other spawn.
 func postCommander(t *testing.T) *fakeCommander {
 	t.Helper()
 	return &fakeCommander{t: t, rules: []cannedRule{{
@@ -54,9 +47,6 @@ func postCommander(t *testing.T) *fakeCommander {
 	}}}
 }
 
-// TestClientPostDryRun proves the dry-run post path through the SDK: the
-// typed payload summary, the staged findings file, the streamed preview
-// lines, and that nothing was submitted.
 func TestClientPostDryRun(t *testing.T) {
 	t.Chdir(t.TempDir())
 	writePRBundle(t, "7")
@@ -88,8 +78,6 @@ func TestClientPostDryRun(t *testing.T) {
 	}
 }
 
-// assertPostDryRun proves the dry-run payload summary and that no review was
-// submitted.
 func assertPostDryRun(t *testing.T, doc map[string]any, cmdr *fakeCommander) {
 	t.Helper()
 	assertFields(t, doc, map[string]any{"dry_run": true, "event": "COMMENT", "commit_id": sdkHeadA})
@@ -103,9 +91,6 @@ func assertPostDryRun(t *testing.T, doc map[string]any, cmdr *fakeCommander) {
 	}
 }
 
-// TestClientPostRefusal proves the post refusal path through the SDK: a
-// missing review file refuses typed with the fetch-first hint, before any
-// spawn.
 func TestClientPostRefusal(t *testing.T) {
 	t.Chdir(t.TempDir())
 	writePRBundle(t, "7")
@@ -125,8 +110,6 @@ func TestClientPostRefusal(t *testing.T) {
 	}
 }
 
-// adoptSource is the local handoff store: one anchor the PR diff covers and
-// one that drifted past it.
 const adoptSource = `[` +
 	`{"kind":"inline","path":"notes.txt","side":"RIGHT","line":2,"anchored":true,` +
 	`"body":"Adopt me.","suggestion":null,"inBounds":true,"rigor":"pointed",` +
@@ -139,7 +122,6 @@ const adoptSource = `[` +
 	`"sig_version":"1","firstSeen":"aaaaaaa","lastSeen":"aaaaaaa","status":"open",` +
 	`"rationale":"","history":[]}]`
 
-// writeLocalBundle writes one local bundle shell carrying a source and diff.
 func writeLocalBundle(t *testing.T, slug, findings string) {
 	t.Helper()
 	writeFile(".verdict/state/local-"+slug+"/source.json", `{"head_sha":"`+sdkHeadA+`","head_ref":"work"}`)
@@ -147,9 +129,6 @@ func writeLocalBundle(t *testing.T, slug, findings string) {
 	writeFile(".verdict/state/local-"+slug+"/findings.json", findings)
 }
 
-// TestClientAdopt proves the adopt handoff through the SDK: the typed
-// summary, the handoff stamp in the target store, the rebuilt hunk snapshot,
-// and the bad-from refusal.
 func TestClientAdopt(t *testing.T) {
 	t.Chdir(t.TempDir())
 	writePRBundle(t, "4311")
@@ -189,15 +168,12 @@ func TestClientAdopt(t *testing.T) {
 	requireRefusal(t, err, "bad-from", "try: name a supported source (ingest: sarif; adopt: a local bundle slug)")
 }
 
-// fixRepoFiles is the scratch worktree the fix scope audit reads.
 var fixRepoFiles = map[string]string{
 	"notes.txt": "line1\nline2\nline3\n",
 	"app.txt":   "alpha\nbeta\ngamma\n",
 	"other.txt": "other1\nother2\n",
 }
 
-// TestClientFix proves one fix pass through the SDK: the ranked finding, the
-// pass ledger, the streamed instructions, and the local-bundle refusal.
 func TestClientFix(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
@@ -232,9 +208,6 @@ func TestClientFix(t *testing.T) {
 
 	writeFindings(t, "4291", "["+
 		sdkFinding("1123456789abcdef0123456789abcdef01234567", "open", "informational", "pointed")+"]")
-	// A PR bundle runs a pass too, landing through post, once the checkout is
-	// on the head it reviewed; a corpus bundle is a benchmark input and still
-	// refuses.
 	writeFile(".verdict/state/4291/PR.json", `{"state":"OPEN","headRefOid":"`+strings.Repeat("d", 40)+`"}`)
 	_, err = c.Fix(context.Background(), &verdict.FixRequest{
 		Invocation: sdkInvocation("4291"),
@@ -257,7 +230,6 @@ func TestClientFix(t *testing.T) {
 	requireRefusal(t, err, "not-local", "try: run the fetch/record step named above first, then re-run")
 }
 
-// assertFixPass proves the ranked pass and the ledger counters.
 func assertFixPass(t *testing.T, doc map[string]any) {
 	t.Helper()
 	assertFields(t, doc, map[string]any{
@@ -271,9 +243,6 @@ func assertFixPass(t *testing.T, doc map[string]any) {
 	}
 }
 
-// TestClientInit proves the scaffold through the SDK: the typed preset data,
-// the written control files, the streamed preview, and the typed refusals for
-// a bad preset and a missing confirmation.
 func TestClientInit(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
@@ -299,14 +268,10 @@ func TestClientInit(t *testing.T) {
 	_, err = c.Init(context.Background(), &verdict.InitRequest{Preset: "bogus", Yes: true})
 	requireRefusal(t, err, "bad-preset", "try: re-run with one of the valid values named above")
 
-	// A changed control needs --yes; without it init refuses instead of
-	// overwriting it.
 	writeFile(".verdict/config.json", "{\"schema_version\":\"1\",\"defaults\":{\"budget_usd\":9.99}}\n")
 	_, err = c.Init(context.Background(), &verdict.InitRequest{Preset: "standard"})
 	requireRefusal(t, err, "needs-confirm", "try: re-run with --yes after reviewing the preview, then re-run")
 
-	// A workflow setting with no provider is refused, never dropped: the CLI
-	// rejects it from argv, and the facade hands the fields over directly.
 	_, err = c.Init(context.Background(), &verdict.InitRequest{
 		Preset: "standard", CommentTrigger: true, Yes: true,
 	})
@@ -317,10 +282,6 @@ func TestClientInit(t *testing.T) {
 	}
 }
 
-// TestClientInitCommentTrigger proves the facade forwards the CI scaffolding
-// flags: the workflow lands with the opt-in /verdict event, and the same
-// trigger on a host without that event refuses typed instead of writing a file
-// the host would ignore.
 func TestClientInitCommentTrigger(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
@@ -356,8 +317,6 @@ func TestClientInitCommentTrigger(t *testing.T) {
 			"(see docs/manual.md), then re-run")
 }
 
-// requireInitArtifacts proves init wrote every shared control and warned
-// truthfully that they are uncommitted.
 func requireInitArtifacts(t *testing.T, warnings []string, human string) {
 	t.Helper()
 	if cfg := readText(t, ".verdict/config.json"); !strings.Contains(cfg, `"budget_usd": 0.50`) {
@@ -374,7 +333,6 @@ func requireInitArtifacts(t *testing.T, warnings []string, human string) {
 	}
 }
 
-// requireFilesExist asserts every named shared control exists on disk.
 func requireFilesExist(t *testing.T, names ...string) {
 	t.Helper()
 	for _, name := range names {
@@ -384,9 +342,6 @@ func requireFilesExist(t *testing.T, names ...string) {
 	}
 }
 
-// assertInitScaffold proves the preset profile, the created controls, and the
-// honest tree verdict: init writes shared files without committing them, so a
-// fresh repository is correctly reported as carrying uncommitted changes.
 func assertInitScaffold(t *testing.T, doc map[string]any) {
 	t.Helper()
 	assertFields(t, doc, map[string]any{"preset": "standard", "budget_usd": "0.50", "check_tree_clean": false})
@@ -398,9 +353,6 @@ func assertInitScaffold(t *testing.T, doc map[string]any) {
 	}
 }
 
-// TestClientLearn proves the knowledge-base verb through the SDK: an append
-// writes the store and returns the typed rule, status lists it, and a short
-// veto reason refuses typed.
 func TestClientLearn(t *testing.T) {
 	t.Chdir(t.TempDir())
 	c := newSDKClient(nil, nil)
@@ -436,7 +388,6 @@ func TestClientLearn(t *testing.T) {
 	requireRefusal(t, err, "bad-reason", "try: re-run with one of the valid values named above")
 }
 
-// assertAppendedRule proves the typed rule the append returned.
 func assertAppendedRule(t *testing.T, rule map[string]any) {
 	t.Helper()
 	assertFields(t, rule, map[string]any{
@@ -447,7 +398,6 @@ func assertAppendedRule(t *testing.T, rule map[string]any) {
 	})
 }
 
-// assertListedRule proves the status listing carries the appended rule.
 func assertListedRule(t *testing.T, rules []any) {
 	t.Helper()
 	if len(rules) != 1 {
@@ -466,9 +416,6 @@ func TestClientPostMinSeverityParity(t *testing.T) {
 	requireRefusal(t, err, "bad-min-severity", "try: pass critical|important|informational|off")
 }
 
-// TestClientIngest proves SARIF 2.1.0 ingest through the SDK: inline payload
-// anchoring, store metadata, and the missing-sarif refusal for an unnamed
-// format and for a missing source.
 func TestClientIngest(t *testing.T) {
 	t.Chdir(t.TempDir())
 	writePRBundle(t, "4312")
@@ -495,8 +442,6 @@ func TestClientIngest(t *testing.T) {
 		t.Errorf("findings.json = %s, want tool metadata", store)
 	}
 
-	// From is required: the same payload with no format named refuses, and
-	// nothing is ingested on the format's behalf.
 	_, err = c.Ingest(t.Context(), &verdict.IngestRequest{
 		Invocation: sdkInvocation("4312"),
 		SARIFData:  []byte(payload),

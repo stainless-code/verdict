@@ -12,9 +12,6 @@ import (
 	packcore "github.com/stainless-code/verdict/internal/core/pack"
 )
 
-// TestPackToolCarriesWarnings proves the pack tool result repeats the
-// repo-layer warnings: an MCP caller never sees the stderr warn line, so a
-// dropped list hides the stray file entirely.
 func TestPackToolCarriesWarnings(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()

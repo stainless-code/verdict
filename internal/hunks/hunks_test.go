@@ -25,7 +25,6 @@ index 3333333..4444444 100644
 -del two
 `
 
-// TestParse checks the diff parser against a two-file fixture.
 func TestParse(t *testing.T) {
 	got := hunks.Parse(twoFileDiff)
 	want := []hunks.Hunk{
@@ -43,9 +42,6 @@ func TestParse(t *testing.T) {
 	}
 }
 
-// TestParseRangeOverflow proves a degenerate @@ range that does not fit in an
-// int coerces to zero, never a wrapped negative span, and that awk's no-sign
-// coercion still reads a signed range as zero.
 func TestParseRangeOverflow(t *testing.T) {
 	t.Parallel()
 	for _, diff := range []string{
@@ -59,7 +55,6 @@ func TestParseRangeOverflow(t *testing.T) {
 	}
 }
 
-// checkDegenerateRange asserts one degenerate header coerces to zero.
 func checkDegenerateRange(t *testing.T, diff string) {
 	t.Helper()
 	got := hunks.Parse(diff)
@@ -77,7 +72,6 @@ func checkDegenerateRange(t *testing.T, diff string) {
 	}
 }
 
-// TestKeepBiasedPartition checks keep-biased anchor partitioning.
 func TestKeepBiasedPartition(t *testing.T) {
 	hs := hunks.Parse(twoFileDiff)
 	tests := []partitionCase{
@@ -95,7 +89,6 @@ func TestKeepBiasedPartition(t *testing.T) {
 	}
 }
 
-// partitionCase is one keep-biased partition expectation.
 type partitionCase struct {
 	name       string
 	file, side string
@@ -104,7 +97,6 @@ type partitionCase struct {
 	inside     bool
 }
 
-// checkPartition checks one keep-biased partition case.
 func checkPartition(t *testing.T, hs []hunks.Hunk, tt partitionCase) {
 	t.Helper()
 	if got := hunks.Indexed(hs, tt.file); got != tt.indexed {
@@ -115,9 +107,6 @@ func checkPartition(t *testing.T, hs []hunks.Hunk, tt partitionCase) {
 	}
 }
 
-// TestFormatRoundTrip checks Format and ParseTSV are inverses. Counting rows
-// alone — the earlier version — could not see a swapped side, a duplicated
-// start, or a dropped field, all of which keep one row per hunk.
 func TestFormatRoundTrip(t *testing.T) {
 	hs := hunks.Parse(twoFileDiff)
 	if back := hunks.ParseTSV(hunks.Format(hs)); !slices.Equal(back, hs) {
@@ -128,19 +117,11 @@ func TestFormatRoundTrip(t *testing.T) {
 	}
 }
 
-// TestParseHostilePathsCannotForgeTSVRows pins that a path git C-quotes
-// because it carries a tab, newline or carriage return never reaches
-// hunks.tsv: the restored control byte would shift the field split or open a
-// forged row (`x\nNEW\t1\t99999` reads back as two hunks for file "x"). Found
-// by FuzzParse. A clean file in the same diff keeps its rows.
-//
-// Break killed: removing the ContainsAny guard in hunkRows (the "tab", "nl"
-// and "cr" rows then produce rows whose fields shift or multiply).
 func TestParseHostilePathsCannotForgeTSVRows(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name string
-		path string // git's C-quoted spelling
+		path string
 	}{
 		{"tab", `x\ty`},
 		{"nl", `x\n9\tNEW\t1\t99999`},
@@ -158,12 +139,6 @@ func TestParseHostilePathsCannotForgeTSVRows(t *testing.T) {
 	}
 }
 
-// TestParseSpanEndSaturates pins that a span whose end does not fit in an int
-// clamps to the largest int instead of wrapping negative (an inverted hunk
-// would make every anchor test against that file wrongly "outside").
-//
-// Break killed: replacing spanEnd's body with `start + count - 1` yields
-// End = -9223372036854775801 for the first row.
 func TestParseSpanEndSaturates(t *testing.T) {
 	t.Parallel()
 	const maxInt = 9223372036854775807

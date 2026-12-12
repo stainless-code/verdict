@@ -8,9 +8,6 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// TestHoverQuoteStatusIsNeverMarkdown proves a stored quote status renders
-// as one of the schema's words or as a code span: a crafted store cannot put
-// a link, an image, an autolink, or HTML into the hover through it.
 func TestHoverQuoteStatusIsNeverMarkdown(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ status, want string }{

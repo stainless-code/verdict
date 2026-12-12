@@ -11,11 +11,8 @@ import (
 	"github.com/stainless-code/verdict/internal/storepath"
 )
 
-// opCreate prefixes a failed create in a sealed error.
 const opCreate = "create "
 
-// The permissions of what a snapshot writes, and what RemoveTree restores so
-// the owner can delete it.
 const (
 	dirPerm       os.FileMode = 0o755
 	filePerm      os.FileMode = 0o644
@@ -31,7 +28,6 @@ func perm(exec bool) os.FileMode {
 	return filePerm
 }
 
-// makeDir creates rel under base, when base is set.
 func makeDir(base, rel string) error {
 	if base == "" {
 		return nil
@@ -43,7 +39,6 @@ func makeDir(base, rel string) error {
 	return nil
 }
 
-// writeFile writes body to a new file at to, creating its parents.
 func writeFile(to string, body []byte, exec bool) error {
 	if err := storepath.MkdirAll(filepath.Dir(to), dirPerm); err != nil {
 		return jq.Sealed(opCreate+filepath.Dir(to), err)
@@ -54,7 +49,6 @@ func writeFile(to string, body []byte, exec bool) error {
 	return nil
 }
 
-// copyFile copies from's bytes to a new file at to.
 func copyFile(from, to string, exec bool) error {
 	if err := storepath.MkdirAll(filepath.Dir(to), dirPerm); err != nil {
 		return jq.Sealed(opCreate+filepath.Dir(to), err)
@@ -96,7 +90,6 @@ func copyLinkTo(from, base, rel string) error {
 	return writeFile(to, []byte(target), false)
 }
 
-// moveEntries moves every top-level entry of staging into dest.
 func moveEntries(staging, dest string) error {
 	names, err := os.ReadDir(staging)
 	if err != nil {
@@ -126,8 +119,6 @@ func RemoveTree(dir string) error {
 	return nil
 }
 
-// ownerWritable restores the owner's access to one walked entry; a walk
-// error or a link is left as found.
 func ownerWritable(path string, d fs.DirEntry, walkErr error) error {
 	switch {
 	case walkErr != nil:
@@ -140,7 +131,6 @@ func ownerWritable(path string, d fs.DirEntry, walkErr error) error {
 	return nil
 }
 
-// tempIndex is a fresh index path in a private directory, and its cleanup.
 func tempIndex() (string, func(), error) {
 	dir, err := os.MkdirTemp("", "verdict-index-")
 	if err != nil {

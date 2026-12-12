@@ -12,10 +12,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testenv"
 )
 
-// TestInitializeAdvertisesOnlyWhatShips pins the capability object literally,
-// writable and read-only: full sync with save text, push diagnostics, hover,
-// and the read commands; code actions and the write commands only when the
-// session may write. No workspace-folder capability is claimed under --root.
 func TestInitializeAdvertisesOnlyWhatShips(t *testing.T) {
 	t.Parallel()
 	const head = `{"capabilities":{"positionEncoding":"utf-16","textDocumentSync":{"openClose":true,"change":1,` +
@@ -47,10 +43,6 @@ func TestInitializeAdvertisesOnlyWhatShips(t *testing.T) {
 	}
 }
 
-// TestLifecycleGates pins the lifecycle table: a request before initialize
-// answers -32002, a notification before it is dropped, a second initialize
-// is invalid, an unknown request answers -32601, unknown and `$/`
-// notifications are silent, and every request after shutdown is invalid.
 func TestLifecycleGates(t *testing.T) {
 	t.Parallel()
 	root := fixtureRoot(t)
@@ -82,14 +74,11 @@ func TestLifecycleGates(t *testing.T) {
 	if err := s.wait(); err != nil {
 		t.Fatalf("Serve = %v", err)
 	}
-	// The didOpen before initialize was dropped, and this session never sent
-	// initialized, so nothing at all was published.
 	if n := countMethod(s.snapshot(), methodPublish); n != 0 {
 		t.Fatalf("a pre-initialize didOpen published %d frames", n)
 	}
 }
 
-// TestExitWithoutShutdownIsAbnormal pins the LSP exit contract.
 func TestExitWithoutShutdownIsAbnormal(t *testing.T) {
 	t.Parallel()
 	s := startSession(t, newConfig(fixtureRoot(t)))
@@ -100,8 +89,6 @@ func TestExitWithoutShutdownIsAbnormal(t *testing.T) {
 	}
 }
 
-// TestStdinEOFIsCleanExit pins that a host closing stdin ends the session
-// cleanly.
 func TestStdinEOFIsCleanExit(t *testing.T) {
 	t.Parallel()
 	s := startSession(t, newConfig(fixtureRoot(t)))
@@ -112,9 +99,6 @@ func TestStdinEOFIsCleanExit(t *testing.T) {
 	}
 }
 
-// TestMalformedFramesAnswerAndStop pins the body-level errors (the session
-// continues) and the header-level one (one error frame, then the session
-// stops with a transport error).
 func TestMalformedFramesAnswerAndStop(t *testing.T) {
 	t.Parallel()
 	s := startSession(t, newConfig(fixtureRoot(t)))
@@ -145,9 +129,6 @@ func TestMalformedFramesAnswerAndStop(t *testing.T) {
 	wantError(t, "a malformed header", &last[4], rpcParseError)
 }
 
-// TestInitializedPublishesEveryFindingPath pins the initial publish: every
-// path carrying an open finding gets its set, rendered with the root's URI,
-// without a version (no document is open yet).
 func TestInitializedPublishesEveryFindingPath(t *testing.T) {
 	t.Parallel()
 	root := fixtureRoot(t)
@@ -170,8 +151,6 @@ func TestInitializedPublishesEveryFindingPath(t *testing.T) {
 	}
 }
 
-// TestDidOpenPublishesVersionedSet pins didOpen: the opened URI gets its set
-// with the document version and the range tightened by the client's text.
 func TestDidOpenPublishesVersionedSet(t *testing.T) {
 	t.Parallel()
 	root := fixtureRoot(t)
@@ -194,9 +173,6 @@ func TestDidOpenPublishesVersionedSet(t *testing.T) {
 	}
 }
 
-// TestDidChangeNeverPublishes is the keystroke invariant: any number of
-// didChange notifications, even ones that move the text off the reviewed
-// span, write zero frames. The fake read model also proves no read happens.
 func TestDidChangeNeverPublishes(t *testing.T) {
 	t.Parallel()
 	root := fixtureRoot(t)
@@ -227,9 +203,6 @@ func TestDidChangeNeverPublishes(t *testing.T) {
 	}
 }
 
-// TestUnchangedSavePublishesNothing proves the dedup by frame count: a save
-// with the same text and version over an unchanged bundle writes no frame,
-// while a save after a didChange (new version) republishes once.
 func TestUnchangedSavePublishesNothing(t *testing.T) {
 	t.Parallel()
 	root := fixtureRoot(t)
@@ -260,10 +233,6 @@ func TestUnchangedSavePublishesNothing(t *testing.T) {
 	}
 }
 
-// TestSaveAfterBundleRewriteRepublishes pins the save trigger against an
-// out-of-band record: with the watcher off, the save re-reads the bundle,
-// the moved digest republishes the whole root, and a finding that turned
-// false-positive clears its path.
 func TestSaveAfterBundleRewriteRepublishes(t *testing.T) {
 	t.Parallel()
 	root := fixtureRoot(t)
@@ -294,9 +263,6 @@ func TestSaveAfterBundleRewriteRepublishes(t *testing.T) {
 	}
 }
 
-// TestRefreshCommandRecomposes pins verdict.refresh: it answers one row per
-// root and republishes, and an unknown command refuses with the registered
-// code and hint.
 func TestRefreshCommandRecomposes(t *testing.T) {
 	t.Parallel()
 	root := fixtureRoot(t)
@@ -321,9 +287,6 @@ func TestRefreshCommandRecomposes(t *testing.T) {
 	}
 }
 
-// TestUnknownCommandRefusesBadParams pins the refusal for a command this
-// build does not advertise: InvalidParams with the registered code, the
-// advertised set, and the hint, byte for byte.
 func TestUnknownCommandRefusesBadParams(t *testing.T) {
 	t.Parallel()
 	s := startSession(t, newConfig(fixtureRoot(t)))
@@ -345,9 +308,6 @@ func TestUnknownCommandRefusesBadParams(t *testing.T) {
 	}
 }
 
-// TestCancelRequestAnswersCancelled pins $/cancelRequest: a refresh blocked
-// in the read model answers -32800 once its id is canceled, and the
-// published state is left as it was.
 func TestCancelRequestAnswersCancelled(t *testing.T) {
 	t.Parallel()
 	root := fixtureRoot(t)
@@ -386,8 +346,6 @@ func TestCancelRequestAnswersCancelled(t *testing.T) {
 	}
 }
 
-// TestNoBundlePublishesNothingAndSaysSo pins the empty root: the session
-// starts, publishes nothing, and logs the remedy once.
 func TestNoBundlePublishesNothingAndSaysSo(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -407,9 +365,6 @@ func TestNoBundlePublishesNothingAndSaysSo(t *testing.T) {
 	}
 }
 
-// TestOutsideRootDocumentIsIgnored pins confinement at the protocol edge: a
-// document under no served root is never tracked and never published, and
-// a store path that leaves the root is dropped with one warning.
 func TestOutsideRootDocumentIsIgnored(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -439,7 +394,6 @@ func TestOutsideRootDocumentIsIgnored(t *testing.T) {
 	}
 }
 
-// countingModel counts read-model calls.
 type countingModel struct {
 	ReadModel
 	mu   sync.Mutex
@@ -487,8 +441,6 @@ func (c *countingModel) Diff(ctx context.Context, r, b string) (*query.View, err
 	return c.ReadModel.Diff(ctx, r, b)
 }
 
-// blockingModel blocks Bundles, once armed, until the caller's ctx ends or
-// release closes.
 type blockingModel struct {
 	ReadModel
 	entered chan struct{}
@@ -521,9 +473,6 @@ func (b *blockingModel) Bundles(ctx context.Context, p string) (*query.View, err
 
 var _ io.Writer = (*lockedWriter)(nil)
 
-// TestShowDeferredOption pins initializationOptions.showDeferred: a
-// deferred finding is hidden by default and publishes as a Hint on request;
-// an initialization option this build does not read changes nothing.
 func TestShowDeferredOption(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -545,7 +494,6 @@ func TestShowDeferredOption(t *testing.T) {
 	}
 }
 
-// initialPublishes runs one session to its initial publish and summarizes it.
 func initialPublishes(t *testing.T, root string, initOptions map[string]any) string {
 	t.Helper()
 	s := startSession(t, newConfig(root))
@@ -558,7 +506,6 @@ func initialPublishes(t *testing.T, root string, initOptions map[string]any) str
 	return got
 }
 
-// deferredDiagnostic returns the notes.txt diagnostic under showDeferred.
 func deferredDiagnostic(t *testing.T, root string) Diagnostic {
 	t.Helper()
 	s := startSession(t, newConfig(root))
@@ -571,9 +518,6 @@ func deferredDiagnostic(t *testing.T, root string) Diagnostic {
 	return got[0].Diagnostics[0]
 }
 
-// TestCanceledOnlyForARealCancel pins the signal contract the CLI maps to
-// exit 3: a cancel that interrupts a running session reports Canceled, while
-// one that lands after the session ended on its own does not.
 func TestCanceledOnlyForARealCancel(t *testing.T) {
 	t.Parallel()
 	running := New(newConfig(fixtureRoot(t)))
@@ -602,7 +546,7 @@ func TestCanceledOnlyForARealCancel(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.server.callMu.Lock()
-	s.server.sawCancel = true // a signal that lands after the clean exit
+	s.server.sawCancel = true
 	s.server.callMu.Unlock()
 	if s.server.Canceled() {
 		t.Fatal("a cancel after a clean shutdown and exit reported Canceled")

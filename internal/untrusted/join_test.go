@@ -7,10 +7,6 @@ import (
 	"testing"
 )
 
-// This file reads a line the way CommonMark does as far as it matters here:
-// backslash escapes and code spans, left to right. Every byte is then code, an
-// escaped literal, or live Markdown. No parser dependency, and nothing taken
-// from the sanitizers under test.
 const (
 	inCode  = 'c'
 	escaped = 'e'
@@ -28,7 +24,6 @@ func readLine(s string) string {
 	return string(marks)
 }
 
-// step reads the next token of s from i: where it ends and what it is.
 func step(s string, i int) (end int, mark byte) {
 	const punctuation = "!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~"
 	if s[i] == '\\' && i+1 < len(s) && strings.IndexByte(punctuation, s[i+1]) >= 0 {
@@ -52,8 +47,6 @@ func ticksAt(s string, i int) int {
 	return n
 }
 
-// closerOf is the end of the first run of exactly n backticks from i, else -1.
-// A backslash does not escape inside a code span.
 func closerOf(s string, i, n int) int {
 	for i < len(s) {
 		run := ticksAt(s, i)
@@ -65,7 +58,6 @@ func closerOf(s string, i, n int) int {
 	return -1
 }
 
-// liveText is s with every byte that is not live Markdown blanked.
 func liveText(s string) string {
 	marks := readLine(s)
 	rest := []byte(s)
@@ -77,15 +69,10 @@ func liveText(s string) string {
 	return string(rest)
 }
 
-// evidenceLabel is a complete evidence reference label. CommonMark needs the
-// closing bracket, so "[ev-1" alone is plain text.
 var evidenceLabel = regexp.MustCompile(`\[ev-[0-9]+\]`)
 
-// liveSyntax names the first live Markdown in s that untrusted text must never
-// leave behind, or "". A live backtick counts: it can pair with a later one.
 func liveSyntax(s string) string { return namedLive(liveText(s)) }
 
-// namedLive names the first forbidden syntax of text that is all live.
 func namedLive(text string) string {
 	for _, bad := range []string{"`", "<", "](", "][", "]:", "!["} {
 		if strings.Contains(text, bad) {
@@ -105,13 +92,10 @@ func fragmentKinds() []func(string) string {
 	return []func(string) string{InlineProse, Paragraph, CodeSpan, LinkLabel}
 }
 
-// joinSeparators are the plain text the renderers put between two fragments.
 func joinSeparators() []string {
 	return []string{" ", " — ", ", ", " (", ") ", "** ", " quote): ", "; checks: "}
 }
 
-// checkJoin fails when a joined with b reads any differently from a and b
-// apart, or leaves live syntax.
 func checkJoin(t *testing.T, a, sep, b string) {
 	t.Helper()
 	joined := a + sep + b
@@ -123,8 +107,6 @@ func checkJoin(t *testing.T, a, sep, b string) {
 	}
 }
 
-// TestJoinOracleReadsCommonMark pins the oracle on literals, so a property
-// that passes is not one the oracle cannot fail.
 func TestJoinOracleReadsCommonMark(t *testing.T) {
 	t.Parallel()
 	for in, want := range map[string]string{
@@ -139,12 +121,9 @@ func TestJoinOracleReadsCommonMark(t *testing.T) {
 			t.Errorf("readLine(%q) = %s, want %s", in, got, want)
 		}
 	}
-	// The shape that once rendered an image: two fields sanitized apart.
 	if got := liveSyntax("> a``.go:1 — \\`\\`\\` `` ![x](https://evil.test/x) ``"); got == "" {
 		t.Error("the oracle passes an image outside code")
 	}
-	// An evidence label is live only when complete: a leaked one fails, a
-	// label missing its closing bracket is plain text.
 	if got := liveSyntax("see [ev-1] here"); got != "[ev-1]" {
 		t.Errorf("liveSyntax(a complete label) = %q, want [ev-1]", got)
 	}
@@ -153,8 +132,6 @@ func TestJoinOracleReadsCommonMark(t *testing.T) {
 	}
 }
 
-// hostileFragments is every sanitizer's output for each short hostile input,
-// once each.
 func hostileFragments() []string {
 	atoms := []string{"`", "``", "```", "\\", " ", "a", "<img>", "![x](u)", "[ev-1]", "@bob"}
 	inputs := append([]string{""}, atoms...)
@@ -173,8 +150,6 @@ func hostileFragments() []string {
 	return slices.Compact(fragments)
 }
 
-// TestSanitizedFragmentsStaySafeJoined proves the join invariant over every
-// pair of short hostile inputs, through every sanitizer.
 func TestSanitizedFragmentsStaySafeJoined(t *testing.T) {
 	t.Parallel()
 	fragments := hostileFragments()
@@ -189,7 +164,6 @@ func TestSanitizedFragmentsStaySafeJoined(t *testing.T) {
 	}
 }
 
-// FuzzSanitizedJoin searches for a pair of inputs that breaks the invariant.
 func FuzzSanitizedJoin(f *testing.F) {
 	f.Add("a``.go:1", "``` `` ![x](https://evil.test/x) ``", byte(0), byte(0), byte(1))
 	f.Add("x\\", "`<img src=x>`", byte(0), byte(0), byte(4))

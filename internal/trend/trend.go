@@ -48,8 +48,6 @@ func Run(ctx context.Context, r *cli.Runner, args []string, req Request) int {
 	return 0
 }
 
-// trendRequest injects the runner's clock and progress observer into the
-// typed service request.
 func trendRequest(r *cli.Runner, req Request, doOverlap bool) *trendcore.Request {
 	var cmdr core.Commander
 	if req.Runtime != nil {
@@ -63,7 +61,6 @@ func trendRequest(r *cli.Runner, req Request, doOverlap bool) *trendcore.Request
 	}
 }
 
-// parseFlags parses the trend flags.
 func parseFlags(r *cli.Runner, args []string) (bool, bool, int, bool) {
 	overlap, incidents := false, false
 	for _, a := range args {

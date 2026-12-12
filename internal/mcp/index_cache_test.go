@@ -19,9 +19,6 @@ import (
 // test.
 const gitWaitDelay = time.Minute
 
-// TestIndexMCPNeverWritesCoChangeCache proves a co-changed call that misses the
-// cache computes its rows and leaves the cache byte-identical: no new file and
-// no prune.
 func TestIndexMCPNeverWritesCoChangeCache(t *testing.T) {
 	dir := coChangeRepo(t)
 	cacheDir := filepath.Join(dir, ".verdict", "index", "cochange")
@@ -45,8 +42,6 @@ func TestIndexMCPNeverWritesCoChangeCache(t *testing.T) {
 	}
 }
 
-// TestIndexMCPReadsCoChangeCache proves a valid cached window is still read
-// without writing or pruning it.
 func TestIndexMCPReadsCoChangeCache(t *testing.T) {
 	dir := coChangeRepo(t)
 	cacheDir := filepath.Join(dir, ".verdict", "index", "cochange")
@@ -80,10 +75,6 @@ func TestIndexMCPReadsCoChangeCache(t *testing.T) {
 	}
 }
 
-// TestIndexMCPNeverWritesBlastRadiusCache proves a blast-radius call is
-// read-only too: it computes the git-derived lists and leaves the cache
-// byte-identical even though it reads a co-change window.
-//
 //nolint:revive // the fixture assertions read as one block
 func TestIndexMCPNeverWritesBlastRadiusCache(t *testing.T) {
 	dir := coChangeRepo(t)
@@ -116,19 +107,16 @@ func TestIndexMCPNeverWritesBlastRadiusCache(t *testing.T) {
 	}
 }
 
-// coChangeCall builds one tools/call frame for index co-changed.
 func coChangeCall(id int) string {
 	return fmt.Sprintf(`{"jsonrpc":"2.0","id":%d,"method":"tools/call",`+
 		`"params":{"name":"index","arguments":{"query":"co-changed","path":"a/target.go"}}}`, id)
 }
 
-// blastCall builds one tools/call frame for index blast-radius.
 func blastCall(id int) string {
 	return fmt.Sprintf(`{"jsonrpc":"2.0","id":%d,"method":"tools/call",`+
 		`"params":{"name":"index","arguments":{"query":"blast-radius","paths":["a/target.go"]}}}`, id)
 }
 
-// callIndex decodes one index tool result and requires success.
 func callIndex(t *testing.T, f frame) map[string]any {
 	t.Helper()
 	var result callToolResult
@@ -145,7 +133,6 @@ func callIndex(t *testing.T, f frame) map[string]any {
 	return data
 }
 
-// assertPartner requires the git-derived partner row for a/target.go.
 func assertPartner(t *testing.T, data map[string]any) {
 	t.Helper()
 	rows, ok := data["rows"].([]any)
@@ -158,8 +145,6 @@ func assertPartner(t *testing.T, data map[string]any) {
 	}
 }
 
-// coChangeRepo creates one repository whose target and partner move together
-// twice, so the second commit reaches the default --min-count.
 func coChangeRepo(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -195,7 +180,6 @@ func coChangeRepo(t *testing.T) string {
 	return dir
 }
 
-// gitOut runs one git command in dir and returns its trimmed stdout.
 func gitOut(t *testing.T, dir string, args ...string) string {
 	t.Helper()
 	cmd := exec.CommandContext(t.Context(), "git", args...)
@@ -209,7 +193,6 @@ func gitOut(t *testing.T, dir string, args ...string) string {
 	return strings.TrimSpace(string(out))
 }
 
-// snapshotCache reads every cache file keyed by name.
 func snapshotCache(t *testing.T, dir string) map[string]string {
 	t.Helper()
 	entries, err := os.ReadDir(dir)

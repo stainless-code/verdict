@@ -37,8 +37,6 @@ func Run(ctx context.Context, r *cli.Runner, args []string, req readcommon.Reque
 	return cli.ExitOK
 }
 
-// triageRequest injects the runner's clock and progress observer into the
-// typed service request.
 func triageRequest(r *cli.Runner, req *readcommon.Request, flags flags) *triagecore.Request {
 	return &triagecore.Request{
 		ReadRequest: r.Read(*req, nil),
@@ -50,7 +48,6 @@ func triageRequest(r *cli.Runner, req *readcommon.Request, flags flags) *triagec
 	}
 }
 
-// flags carries the parsed triage options.
 type flags struct {
 	sig       string
 	status    string
@@ -59,7 +56,6 @@ type flags struct {
 	dryRun    bool
 }
 
-// parseFlags strips triage's flags, reporting unknown ones.
 func parseFlags(r *cli.Runner, args []string) (flags, int, bool) {
 	var f flags
 	for i := 0; i < len(args); i++ {
@@ -72,8 +68,6 @@ func parseFlags(r *cli.Runner, args []string) (flags, int, bool) {
 	return f, 0, false
 }
 
-// parseToken consumes one triage argument, returning the next index plus a
-// usage refusal when the token is unknown or a value flag lost its operand.
 func parseToken(r *cli.Runner, f *flags, args []string, i int) (int, int, bool) {
 	a := args[i]
 	if want, ok := triageWants[a]; ok {
@@ -96,15 +90,12 @@ func parseToken(r *cli.Runner, f *flags, args []string, i int) (int, int, bool) 
 	return i, 0, false
 }
 
-// triageWants names each value flag's accepted operand for the missing-value
-// usage error.
 var triageWants = map[string]string{
 	"--sig":       "<sig>",
 	"--status":    "<status>",
 	"--rationale": "<text>",
 }
 
-// setFlag stores one value-taking flag.
 func setFlag(f *flags, name, val string) {
 	switch name {
 	case "--sig":

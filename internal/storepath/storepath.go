@@ -21,14 +21,10 @@ import (
 	"strings"
 )
 
-// slash is the separator [elements] splits on.
 const slash = "/"
 
-// home is the directory name every store starts at.
 const home = ".verdict"
 
-// installDir is the one directory under a `.verdict` that is no store:
-// `~/.verdict/bin` holds the installed binary, and its owner may link it.
 const installDir = "bin"
 
 // ErrLinked marks a link where the store needs a real file or directory. Its
@@ -71,7 +67,6 @@ func CheckDir(dir string) error {
 // before it.
 func elements(path string) []string { return strings.Split(filepath.ToSlash(path), slash) }
 
-// walk looks at parts from `.verdict` down to, but not including, end.
 func walk(path string, parts []string, end int) error {
 	if err := refuseClimb(path, parts); err != nil {
 		return err
@@ -85,8 +80,6 @@ func walk(path string, parts []string, end int) error {
 	return nil
 }
 
-// refuseClimb refuses a ".." anywhere after `.verdict`. verdict builds none,
-// and one past a link leaves the directory the look would have passed.
 func refuseClimb(path string, parts []string) error {
 	i := slices.IndexFunc(parts, isHome)
 	if i < 0 {
@@ -95,7 +88,6 @@ func refuseClimb(path string, parts []string) error {
 	return refuseDotDot(path, parts[i:])
 }
 
-// refuseDotDot refuses a ".." among parts.
 func refuseDotDot(path string, parts []string) error {
 	if !slices.Contains(parts, "..") {
 		return nil
@@ -106,8 +98,6 @@ func refuseDotDot(path string, parts []string) error {
 
 func isHome(name string) bool { return strings.EqualFold(name, home) }
 
-// storeStart is the first `.verdict` that is not the install directory's own,
-// or len(parts) when there is none.
 func storeStart(parts []string) int {
 	for i, name := range parts {
 		if isHome(name) && (i+1 == len(parts) || !isInstallDir(parts[i+1])) {
@@ -117,7 +107,6 @@ func storeStart(parts []string) int {
 	return len(parts)
 }
 
-// isInstallDir matches `bin` as the platform's installer would find it.
 func isInstallDir(name string) bool {
 	if runtime.GOOS == "windows" {
 		return strings.EqualFold(name, installDir)

@@ -36,17 +36,13 @@ func Recreate(t *testing.T, path string) {
 	if err := os.Remove(path); err != nil {
 		t.Fatal(err)
 	}
-	// path is the test's own file, written back as it was.
 	if err := os.WriteFile(filepath.Clean(path), body, was.Mode().Perm()); err != nil { //nolint:gosec // as above
 		t.Fatal(err)
 	}
 }
 
-// asideMode is the mode of the directory entries wait in.
 const asideMode = 0o700
 
-// recreateDir moves what dir holds aside, so that only dir itself is removed
-// and made again, then moves it back.
 func recreateDir(t *testing.T, dir string, mode fs.FileMode) {
 	t.Helper()
 	aside := dir + ".aside"
@@ -66,7 +62,6 @@ func recreateDir(t *testing.T, dir string, mode fs.FileMode) {
 	}
 }
 
-// move renames every entry of from into to.
 func move(t *testing.T, from, to string) {
 	t.Helper()
 	entries, err := os.ReadDir(from)
@@ -80,8 +75,6 @@ func move(t *testing.T, from, to string) {
 	}
 }
 
-// holds reports whether one of this process's descriptors is the file info
-// describes. That file is still at its path, so its number is its own.
 func holds(t *testing.T, info fs.FileInfo) bool {
 	t.Helper()
 	const fds = "/proc/self/fd"
@@ -90,7 +83,6 @@ func holds(t *testing.T, info fs.FileInfo) bool {
 		t.Fatal(err)
 	}
 	for _, e := range entries {
-		// A descriptor closed since the listing is not one that holds it.
 		if open, err := os.Stat(filepath.Join(fds, e.Name())); err == nil && os.SameFile(open, info) {
 			return true
 		}

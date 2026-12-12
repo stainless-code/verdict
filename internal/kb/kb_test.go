@@ -26,7 +26,6 @@ func writeKB(t *testing.T, dir string, lines ...string) {
 	t.Chdir(dir)
 }
 
-// TestNormalizeExplicitVsAbsent checks absent/null/[]/mixed/broken cites.
 func TestNormalizeExplicitVsAbsent(t *testing.T) {
 	dir := t.TempDir()
 	writeKB(t, dir, `{"id":"rec-rule","status":"active"}`)
@@ -45,7 +44,6 @@ func TestNormalizeExplicitVsAbsent(t *testing.T) {
 	checkBrokenEmpty(t, entry)
 }
 
-// checkAbsentNil checks absent and null kb read nil (keep prior cite).
 func checkAbsentNil(t *testing.T, c *kb.Ctx, entry func(any, bool) *jq.Obj) {
 	t.Helper()
 	if got := c.NormalizeEntry(entry(nil, false), true); got != nil {
@@ -56,7 +54,6 @@ func checkAbsentNil(t *testing.T, c *kb.Ctx, entry func(any, bool) *jq.Obj) {
 	}
 }
 
-// checkExplicitEmpty checks explicit [] reads empty (clear).
 func checkExplicitEmpty(t *testing.T, c *kb.Ctx, entry func(any, bool) *jq.Obj) {
 	t.Helper()
 	got := c.NormalizeEntry(entry([]any{}, true), true)
@@ -66,7 +63,6 @@ func checkExplicitEmpty(t *testing.T, c *kb.Ctx, entry func(any, bool) *jq.Obj) 
 	}
 }
 
-// checkMixedDrops checks present ids normalize with warn-and-drop.
 func checkMixedDrops(t *testing.T, entry func(any, bool) *jq.Obj) {
 	t.Helper()
 	var warns []string
@@ -81,7 +77,6 @@ func checkMixedDrops(t *testing.T, entry func(any, bool) *jq.Obj) {
 	}
 }
 
-// checkBrokenEmpty checks a broken store reads [] (cites ignored).
 func checkBrokenEmpty(t *testing.T, entry func(any, bool) *jq.Obj) {
 	t.Helper()
 	c3 := kb.New(func(string) {})
@@ -92,9 +87,6 @@ func checkBrokenEmpty(t *testing.T, entry func(any, bool) *jq.Obj) {
 	}
 }
 
-// TestCreditSkipsBundledPackRuleQuietly proves a flip of a finding citing a
-// bundled pack rule stages no credit and warns nothing (pack rules carry no
-// counters), while a cite with no store row and no bundle listing still warns.
 func TestCreditSkipsBundledPackRuleQuietly(t *testing.T) {
 	dir := t.TempDir()
 	writeKB(t, dir, `{"id":"rec-rule","status":"active"}`)
@@ -113,8 +105,6 @@ func TestCreditSkipsBundledPackRuleQuietly(t *testing.T) {
 	}
 }
 
-// TestBundledRulesReadsPackRowsOnly proves only manifest rows fetch rendered
-// from a pack rule count as bundled: a store row must still pass the store.
 func TestBundledRulesReadsPackRowsOnly(t *testing.T) {
 	dir := t.TempDir()
 	manifest := `[{"id":"store-rule","score":0.5,"hits":0,"judged":0},` +

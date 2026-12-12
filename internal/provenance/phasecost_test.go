@@ -49,9 +49,6 @@ func TestPhaseSpendReadsTierFromPhasedRecords(t *testing.T) {
 	}
 }
 
-// TestPhaseSpendFooterReadsMeasuredReceipt proves the footer prices a
-// two-finder bundle from the spend its spawns measured, rounded the way
-// every money line prints, before any agent-written phase record.
 func TestPhaseSpendFooterReadsMeasuredReceipt(t *testing.T) {
 	dir := writeBundle(t, map[string]string{
 		"run.json": `{"execution":{"id":"execution-A","finders":2}}`,
@@ -65,9 +62,6 @@ func TestPhaseSpendFooterReadsMeasuredReceipt(t *testing.T) {
 	}
 }
 
-// TestPhaseSpendFooterReadsOnlyTheCurrentExecution proves the footer prices
-// the execution run.json captured, not an earlier execution's receipt, and
-// not one still waiting on an unsettled invocation.
 func TestPhaseSpendFooterReadsOnlyTheCurrentExecution(t *testing.T) {
 	ledger := `[{"at":"2026-11-24T09:00:00Z","execution_id":"execution-old","scope":"invocation",` +
 		`"invocation_id":"execution-old@1","projected_usd":5,"priced_by":"measured"},` +
@@ -90,9 +84,6 @@ func TestPhaseSpendFooterReadsOnlyTheCurrentExecution(t *testing.T) {
 	}
 }
 
-// TestSpendFooterReadsMeasuredSpawnReceipts proves a bundle whose spawns the
-// loop receipted, with no priced self-report, prices from those receipts
-// instead of reading unrecorded.
 func TestSpendFooterReadsMeasuredSpawnReceipts(t *testing.T) {
 	dir := writeBundle(t, map[string]string{
 		"budget.json": `[{"at":"2026-11-24T10:00:00Z","execution_id":"loop-1-review","scope":"spawn",` +

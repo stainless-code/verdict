@@ -6,15 +6,8 @@ import (
 	"unicode"
 )
 
-// runeRange is one inclusive code point interval.
 type runeRange struct{ lo, hi rune }
 
-// wideRanges are the code points Unicode 17.0.0 EastAsianWidth.txt
-// marks W (wide) or F (fullwidth), merged into sorted inclusive intervals:
-// the cells a terminal draws two columns wide, emoji presentation included.
-// Generated from Python's unicodedata.east_asian_width; keeping the table
-// here, not in a module, is what keeps go.mod at zero requirements. Combining
-// marks inside these blocks still measure 0 (runeWidth checks them first).
 var wideRanges = []runeRange{
 	{0x1100, 0x115F},
 	{0x231A, 0x231B},
@@ -141,9 +134,6 @@ var wideRanges = []runeRange{
 	{0x30000, 0x3FFFD},
 }
 
-// runeWidth is the number of terminal cells r occupies: 0 for controls,
-// combining marks, and format runes (a ZWJ, a variation selector), 2 for a
-// wide rune, 1 otherwise.
 func runeWidth(r rune) int {
 	switch {
 	case unicode.IsControl(r) || unicode.In(r, unicode.Mn, unicode.Me, unicode.Cf):
@@ -172,7 +162,6 @@ func isWide(r rune) bool {
 	return found
 }
 
-// stringWidth is the cell width of s.
 func stringWidth(s string) int {
 	w := 0
 	for _, r := range s {
@@ -181,9 +170,6 @@ func stringWidth(s string) int {
 	return w
 }
 
-// truncate fits s into limit cells. A cut ends in ellipsis and never splits a
-// wide rune: when the next wide rune would cross the budget the text stops
-// one cell short, so the result is never wider than limit.
 func truncate(s string, limit int, ellipsis rune) string {
 	if limit <= 0 {
 		return ""

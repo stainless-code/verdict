@@ -28,20 +28,15 @@ const (
 	codeNoTTY   = "dashboard-no-tty"
 	codeNoVT    = "dashboard-no-vt"
 	codeBadRoot = "bad-root"
-	// msgErrText is a refusal that is an error's own text, folded to one line.
-	msgErrText = "%v"
+	msgErrText  = "%v"
 
 	keyEsc = 0x1b
-	// keyBuf holds one read's worth of keys; a paste longer than this is
-	// simply read over the next ticks.
 	keyBuf = 64
 )
 
 // Request carries what the CLI front door resolved for the verb.
 type Request struct {
-	// In is the terminal the live view reads keys from; nil means none.
-	In *os.File
-	// Term is $TERM; "dumb" selects ASCII glyphs and no color.
+	In      *os.File
 	Term    string
 	Version string
 }
@@ -67,10 +62,6 @@ func Run(ctx context.Context, r *cli.Runner, args []string, req Request) int {
 	return runLive(ctx, r, src, &opts, req, out)
 }
 
-// preflight refuses what cannot work before any store is read. Without a
-// terminal the live view refuses dashboard-no-tty (an envelope under --json,
-// the one thing --json shapes); with one, --json is a usage error, since
-// neither the live view nor --once has a JSON form.
 func preflight(r *cli.Runner, opts *options, inTTY, outTTY bool) (int, bool) {
 	if !opts.once && (!inTTY || !outTTY) {
 		return r.Refuse(&cli.RefusalError{Code: codeNoTTY, Message: core.Msgf(msgErrText, errNoTTY)}), true
@@ -82,17 +73,10 @@ func preflight(r *cli.Runner, opts *options, inTTY, outTTY bool) (int, bool) {
 	return 0, false
 }
 
-// stdoutFile is the process stdout under the runner's inert wrapper. The live
-// view paints its own cursor, color, and OSC 52 clipboard sequences straight
-// to that file, so it must see past the fold; every stranger-written cell
-// string is flattened before it is drawn (grid.text), and the clipboard
-// payload is base64, which is what keeps that raw path safe.
 func stdoutFile(r *cli.Runner) *os.File {
 	return fileOf(untrusted.Raw(r.Out))
 }
 
-// fileOf is the writer as a file, or nil when a test substituted a buffer
-// (which is never a terminal).
 func fileOf(w io.Writer) *os.File {
 	if f, ok := w.(*os.File); ok {
 		return f
@@ -104,9 +88,6 @@ func isTerminal(f *os.File) bool {
 	return f != nil && cli.IsTerminal(f)
 }
 
-// runOnce composes one tab (--tab, the Overview by default) and prints it as
-// plain text. Refused or partial bundles, and a refused tab view, are
-// content drawn in the frame, so the exit is 0.
 func runOnce(ctx context.Context, r *cli.Runner, src source, opts *options, term string, out *os.File) int {
 	st := &frameState{tab: opts.tab, repo: opts.repo}
 	res := runJob(ctx, src, pickTarget(st))
@@ -127,9 +108,6 @@ func runOnce(ctx context.Context, r *cli.Runner, src source, opts *options, term
 	return cli.ExitOK
 }
 
-// onceSize is the --once frame: the flags, else the terminal stdout is, else
-// 80×24. A terminal smaller than that still gets the minimum frame, since a
-// snapshot has no resize to wait for.
 func onceSize(opts *options, out *os.File) (cols, rows int) {
 	cols, rows = minCols, minRows
 	if out != nil {
@@ -165,9 +143,6 @@ func runLive(ctx context.Context, r *cli.Runner, src source, opts *options, req 
 	return cli.ExitOK
 }
 
-// frameSize is the terminal's current size, narrowed by --width/--height
-// when given: a frame wider or taller than the terminal would wrap and
-// scroll, so the flags can only shrink the live frame.
 func frameSize(t tty, opts *options) (cols, rows int, err error) {
 	cols, rows, err = t.size()
 	if err != nil {
@@ -182,10 +157,7 @@ func frameSize(t tty, opts *options) (cols, rows int, err error) {
 	return cols, rows, nil
 }
 
-// openLayer builds the read model: the current checkout, or every repository
-// discovery finds below --root (through the same registry cache serve keeps).
 func openLayer(ctx context.Context, r *cli.Runner, opts *options, req Request) (source, *cli.RefusalError) {
-	// A --once frame is one compose, so it never starts the watcher.
 	layerOpts := query.Options{
 		NoWatch: opts.noWatch || opts.once, Interval: opts.interval, Sweep: opts.sweep,
 		Check: opts.check, MaxBundles: query.DefaultMaxBundles, Clock: r.Now, Verb: verb,
@@ -211,8 +183,6 @@ func openLayer(ctx context.Context, r *cli.Runner, opts *options, req Request) (
 	}, layerOpts), nil
 }
 
-// discover walks root with serve's defaults and its 24-hour registry cache:
-// the dashboard's one write, outside every repository.
 func discover(root string, now func() time.Time) (query.Discovery, error) {
 	opts := query.DiscoveryOptions{
 		Depth: query.DefaultDiscoveryDepth, MaxVisits: query.DefaultMaxVisits, MaxRepos: query.DefaultMaxRepos, Now: now(), Verb: verb,

@@ -8,7 +8,6 @@ import (
 	"unicode"
 )
 
-// Home-relative roots, and the names below them, that rows share.
 const (
 	rootLocalShare  = ".local/share"
 	rootClaude      = ".claude"
@@ -26,10 +25,9 @@ const (
 
 // Agent has optional capabilities; absence keeps it out of that verb.
 type Agent struct {
-	Launch *Launch
-	Skills *Skills
-	MCP    *MCP
-	// Logins is where the row keeps credentials in files.
+	Launch  *Launch
+	Skills  *Skills
+	MCP     *MCP
 	Logins  *Logins
 	Name    string
 	Aliases []string
@@ -56,210 +54,77 @@ type MCP struct {
 // SIGTERM. The server prints the Ready line once it listens, and the client
 // reaches it at URL through Flag. Each pattern's %d is the port.
 type ServerAttach struct {
-	// Ready is the whole line the server prints once it listens.
-	Ready string
-	// URL is where the client reaches the server, and Flag the client's flag
-	// that takes it.
-	URL, Flag string
-	// Password is the variable the server and the client read the credential from.
-	Password string
-	// Citation is the source that states the rest.
-	Citation string
-	// Serve is the argv after the binary that starts the server, ending where
-	// the port goes.
-	Serve []string
-	// OwnedFlags are the client spellings that choose another server or start
-	// a private one: an operator's `--` argument spelling one leaves the
-	// launch to its own transport, behind the profile's loopback denial.
+	Ready      string
+	URL, Flag  string
+	Password   string
+	Citation   string
+	Serve      []string
 	OwnedFlags []string
 }
 
 // Launch describes one non-interactive invocation.
 type Launch struct {
-	// Shell is what a review leaves the model able to run.
-	Shell Shell
-	// BoxedArgs replace SnapshotWriteArgs on a review inside verdict's
-	// sandbox, to turn the CLI's own off: the two do not nest.
-	BoxedArgs []string
-	Usage     *Usage
-	// Project is what the CLI loads from the directory it starts in; a review
-	// launch's copy of the tree holds none of it, nor any other row's
-	// ([ProjectConfigPaths]).
-	Project ProjectConfig
-	// Tooling is what the CLI starts by itself over the tree, and how a
-	// review turns that off.
-	Tooling Tooling
-	// ProxySetting names the key of a file in the ephemeral home that the CLI
-	// takes as its HTTPS proxy when the environment sets none.
-	ProxySetting   *SeedKey
-	KeyEnvCitation string
-	Citation       string
-	Name           string
-	Binary         string
-	Install        string
-	ModelFlag      string
-	// ModelAliasCitation is the doc that names ModelFlagAliases.
-	ModelAliasCitation string
-	PromptFlag         string
-	Source             string
-	PermissionHint     string
-	KeyEnv             string
-	// KeychainLoginEnv is, for a CLI whose saved macOS sign-in lives in the
-	// login keychain, the variable that signs it in instead when verdict's
-	// review sandbox keeps the keychain closed to it: a sandboxed macOS
-	// review launch with the keychain closed and the variable unset warns
-	// that the sign-in cannot be reached. The keychain opens only to a row
-	// whose own login it is (a Library/Keychains state entry, claude's) and
-	// only while its shell is denied: with the brokers open, a shell could
-	// read every item `security` stored, gh's token among them, so under
-	// --allow-shell it stays closed to claude too.
-	KeychainLoginEnv   string
-	PermissionCitation string
-	// SandboxSignIn says whether this row's sign-in has been run live inside
-	// verdict's review sandbox. Every other row's sign-in — a prefs-defined
-	// agent's included — has not been run there, so a sandboxed review launch
-	// that fails says the sandbox may hide the login: the row's auth error
-	// names nothing verdict can act on, and no error text is matched to tell
-	// one cause from another.
-	SandboxSignIn     SignInVerification
-	LaunchWarning     string
-	ProbeMatch        string
-	DiscoveryCitation string
-	ResumeCitation    string
-	// EditCitation is the doc that states EditArgs.
-	EditCitation string
-	// ReviewWriteCitation is the doc that states ReviewWriteArgs' rule syntax.
-	ReviewWriteCitation string
-	// SnapshotWriteCitation is the doc that states SnapshotWriteArgs.
+	Shell                 Shell
+	BoxedArgs             []string
+	Usage                 *Usage
+	Project               ProjectConfig
+	Tooling               Tooling
+	ProxySetting          *SeedKey
+	KeyEnvCitation        string
+	Citation              string
+	Name                  string
+	Binary                string
+	Install               string
+	ModelFlag             string
+	ModelAliasCitation    string
+	PromptFlag            string
+	Source                string
+	PermissionHint        string
+	KeyEnv                string
+	KeychainLoginEnv      string
+	PermissionCitation    string
+	SandboxSignIn         SignInVerification
+	LaunchWarning         string
+	ProbeMatch            string
+	DiscoveryCitation     string
+	ResumeCitation        string
+	EditCitation          string
+	ReviewWriteCitation   string
 	SnapshotWriteCitation string
 	// Server, when set, is a row whose non-interactive run talks to a server
 	// over loopback and would start a private one on a kernel-assigned port
 	// (opencode's `run` without --server): no profile rule can name that port,
 	// so a macOS review launch starts the server itself, on a port verdict
 	// chose and the profile allows alone, and points the client at it.
-	Server *ServerAttach
-	// EgressHosts are the provider hosts, as `host:port`, a Linux review
-	// launch may reach through verdict's proxy, the only way out of its
-	// network namespace. A non-empty list also states that the CLI was run
-	// there and reached its API through the proxy variables: a row with none
-	// refuses on Linux. Never add one to a row nobody ran.
-	EgressHosts []string
-	// EgressEnv are set on those launches, to stop traffic the review does
-	// not need from being refused and warned about.
-	EgressEnv []string
-	// EgressCitation says how those hosts and that run were established.
-	EgressCitation string
-	// ReviewArgsCitation is the doc that states ReviewArgs and
-	// ReviewOwnedFlags.
-	ReviewArgsCitation string
-	ProbeArgs          []string
-	DiscoveryArgs      []string
-	// DiscoveryOwnedFlags are the spellings of the flag the restriction
-	// itself uses (DiscoveryArgs is that flag and its value). A later
-	// spelling may replace verdict's, and one the agent does not parse drops
-	// it, so on a review launch verdict owns the flag: an operator spelling
-	// after `--`, in any form, refuses unless --allow-shell is set.
-	DiscoveryOwnedFlags []string
-	ResumeArgs          []string
-	// DiscoveryOverrideFlags are the flags that decide the agent's whole tool
-	// set. They never drop the shell denial — only --allow-shell does — but
-	// they decide the review write grant's question, so they drop the grant.
+	Server                 *ServerAttach
+	EgressHosts            []string
+	EgressEnv              []string
+	EgressCitation         string
+	ReviewArgsCitation     string
+	ProbeArgs              []string
+	DiscoveryArgs          []string
+	DiscoveryOwnedFlags    []string
+	ResumeArgs             []string
 	DiscoveryOverrideFlags []string
-	// ModelFlagAliases are other documented spellings of ModelFlag (codex's
-	// -m); the self-review loop's `--` allowlist accepts them beside it.
-	ModelFlagAliases []string
-	Args             []string
-	// EditArgs is the documented flag set that lets the CLI edit files in its
-	// working directory non-interactively, with the narrowest shell scope its
-	// docs allow and no permission checks skipped. Only `verdict loop` applies
-	// it, to its fix spawn — whose contract is editing the working tree; the
-	// loop's verify step runs the tests, so the fix needs no shell where the
-	// row can deny it. A row with no equally scoped flag leaves it and
-	// EditCitation empty: an approval bypass is never an edit grant.
-	EditArgs []string
-	// PermissionFlags are the row's documented flags that decide what the
-	// agent may write or run (permission modes, sandboxes, allow lists, extra
-	// writable directories, approval bypasses). An operator spelling of one
-	// after `--` owns the review grant's question, so run drops the grant;
-	// loop refuses them outright, since its `--` reaches the review of
-	// untrusted content. PermissionCitation names the doc.
-	PermissionFlags []string
-	// ModelConfigFlags are the row's config-override flags, and
-	// ModelConfigKeys the settings (a `*` segment is one table name) such an
-	// override may set without deciding the agent's permissions: model,
-	// provider, and connection settings alone, none that starts, runs, or
-	// widens anything. Every other override stays a PermissionFlags spelling.
-	ModelConfigFlags []string
-	ModelConfigKeys  []string
-	// ReviewWriteArgs is the documented grant that lets a review launch write
-	// its artifacts without a prompt, scoped to the launch's own output
-	// directory: [ReviewDir] in each argument is replaced by that directory as
-	// the CLI's rule path. verdict run adds it to every review launch unless
-	// the operator's `--` arguments already decide tool permissions (a
-	// PermissionFlags or DiscoveryOverrideFlags spelling). A row without an
-	// equally scoped option leaves both it and ReviewWriteCitation empty.
-	ReviewWriteArgs []string
-	// SnapshotWriteArgs is the documented flag set that lets a review launch
-	// write in its working directory, for a row whose only write path is
-	// that broad. It is sound only because every review launch runs in a
-	// disposable snapshot whose expected artifacts alone are copied back:
-	// verdict run adds it to real review launches, never to a --print
-	// render (that command runs wherever the operator runs it), and drops it
-	// like ReviewWriteArgs when the operator's `--` arguments decide
-	// permissions.
-	SnapshotWriteArgs []string
-	// ReviewArgs are the documented flags every review launch carries,
-	// --allow-shell or not, and every render prints: they keep the reviewed
-	// tree's own agent configuration (settings, hooks, MCP servers) from
-	// loading, since that tree is untrusted content.
-	ReviewArgs []string
-	// ReviewEnv are `NAME=value` variables set on every review launch where
-	// the CLI documents one that turns its project configuration off: a second
-	// layer behind the copy that leaves it out. ReviewEnvCitation names it.
-	ReviewEnv         []string
-	ReviewEnvCitation string
-	// ReviewOmits are files of the tree this row alone acts on, left out of
-	// its review copy beside the ones every row loses (ProjectConfigPaths).
-	ReviewOmits ProjectConfig
-	// ReviewOwnedFlags are the flags that would undo ReviewArgs or point the
-	// agent at configuration or directories outside its review snapshot. An
-	// operator spelling of one after `--` refuses on a review launch, as a
-	// DiscoveryOwnedFlags spelling does, unless --allow-shell is set: then the
-	// operator owns the agent's tool set and its configuration.
-	ReviewOwnedFlags []string
-	// StateWritable are the home-relative paths, in slash form, where the
-	// CLI keeps its own data — sessions, logs, caches, its login's token
-	// refresh — the only paths besides its review snapshot a review launch in
-	// verdict's OS sandbox may write. They may be read even where the
-	// credential table hides a path (claude's macOS login keychain). An entry
-	// is a directory (created before a Linux launch so bwrap can bind it), or,
-	// ending in `*`, a name prefix for files: one file beside its atomic-write
-	// siblings. StateCitation names where each was read or observed.
-	StateWritable []string
-	// StateReadOnly are the CLI's own config and code under the same roots —
-	// settings, plugins, extensions, hooks, agent definitions, MCP config —
-	// which a later run outside verdict loads: readable in the sandbox, never
-	// writable, so a prompt-injected review cannot persist past it. No
-	// StateWritable entry may sit inside one or name one as a prefix. One
-	// inside a writable directory names a directory, made before every
-	// sandboxed launch so the agent cannot make it its own, and stays
-	// read-only over it. A `*` segment matches any one directory
-	// (`.claude/projects/*/memory`).
-	StateReadOnly []string
-	// StateDirs are directories under read-only state the CLI makes at
-	// startup and fails without; each is made, empty, before every sandboxed
-	// launch, and stays read-only.
-	StateDirs []string
-	// StateEphemeral are the variables every review launch points at a
-	// throwaway directory in its wrapper instead of the CLI's real one —
-	// for state a later session would trust — each seeded with no-follow
-	// copies of the files Seed names below the real one (its login).
-	StateEphemeral []EphemeralVar
-	// ProjectState is the per-working-directory state the CLI keeps under
-	// one root; a sandboxed review launch may write only its own, made
-	// before the launch and removed after.
-	ProjectState  *ProjectState
-	StateCitation string
+	ModelFlagAliases       []string
+	Args                   []string
+	EditArgs               []string
+	PermissionFlags        []string
+	ModelConfigFlags       []string
+	ModelConfigKeys        []string
+	ReviewWriteArgs        []string
+	SnapshotWriteArgs      []string
+	ReviewArgs             []string
+	ReviewEnv              []string
+	ReviewEnvCitation      string
+	ReviewOmits            ProjectConfig
+	ReviewOwnedFlags       []string
+	StateWritable          []string
+	StateReadOnly          []string
+	StateDirs              []string
+	StateEphemeral         []EphemeralVar
+	ProjectState           *ProjectState
+	StateCitation          string
 	// Confinement is how the CLI confines its own review launch without
 	// verdict's OS sandbox, "" for not at all. [OwnSandbox]: its
 	// SnapshotWriteArgs start the CLI's own OS sandbox, which verdict's would
@@ -272,14 +137,8 @@ type Launch struct {
 	// names the doc.
 	Confinement         string
 	ConfinementCitation string
-	// TempEnv are the variables that move the CLI's own scratch directory
-	// off a hardcoded host temp root; every review launch points them at its
-	// private TMPDIR, since the sandbox closes the host temp roots.
-	TempEnv []string
-	// StateEnv are the variables that relocate the state: an absolute value
-	// replaces its Root, so every StateWritable entry at or below Root moves
-	// under the value instead.
-	StateEnv []StateVar
+	TempEnv             []string
+	StateEnv            []StateVar
 }
 
 // SignInVerification is what a row's catalog entry says about its sign-in
@@ -387,77 +246,39 @@ const (
 	UsagePiJSON = "pi-json"
 )
 
-// The provider hosts a Linux review launch may reach.
 const (
-	hostAnthropic    = "api.anthropic.com:443"
-	hostClaudeSignIn = "platform.claude.com:443"
-	hostOpenAI       = "api.openai.com:443"
-	hostChatGPT      = "chatgpt.com:443"
-	hostOpenAISignIn = "auth.openai.com:443"
-	// The API hosts were dialed through verdict's proxy; the sign-in hosts
-	// are the token endpoints the CLI's own code names.
+	hostAnthropic      = "api.anthropic.com:443"
+	hostClaudeSignIn   = "platform.claude.com:443"
+	hostOpenAI         = "api.openai.com:443"
+	hostChatGPT        = "chatgpt.com:443"
+	hostOpenAISignIn   = "auth.openai.com:443"
 	egressVerifiedLive = "verified empirically against the agent's CLI"
 )
 
-// modelFlag is the argument every shipped row takes a model name on; a row
-// whose binary spells it differently carries its own value.
 const modelFlag = "--model"
 
 const filePiSettings = "settings.json"
 
-// The docs each row cites for its CLI facts, shared by the launch citation and
-// the permission or continuation claim beside it.
 const (
-	docBobShell  = "https://bob.ibm.com/docs/shell/getting-started/start-bobshell-non-interactive"
-	docClaudeCLI = "https://code.claude.com/docs/en/cli-reference.md"
-	// docClaudePermissions states the Edit rule syntax: Edit rules cover every
-	// built-in file-editing tool, `./path` is relative to the working
-	// directory, `//path` is absolute (a Windows path in its /c/... form),
-	// and `**` crosses directories — read 2026-11-26.
+	docBobShell          = "https://bob.ibm.com/docs/shell/getting-started/start-bobshell-non-interactive"
+	docClaudeCLI         = "https://code.claude.com/docs/en/cli-reference.md"
 	docClaudePermissions = "https://code.claude.com/docs/en/permissions"
-	// docClaudeHeadless states the json output's result object, including
-	// total_cost_usd and the final text in result — read 2026-11-25.
-	docClaudeHeadless = "https://code.claude.com/docs/en/headless"
-	// docCodexExecJSON states `codex exec --json` and its event stream;
-	// codex-rs/exec/src/exec_events.rs holds turn.completed's usage struct —
-	// read 2026-11-25.
-	docCodexExecJSON = "https://learn.chatgpt.com/docs/non-interactive-mode"
-	// docOpenCodeRun states `opencode run --format json`; the event shape
-	// (step_finish's part.cost and tokens, text deltas) is in
-	// anomalyco/opencode packages/cli/src/run/noninteractive.ts — read
-	// 2026-11-25.
-	docOpenCodeRun = "https://opencode.ai/docs/cli/commands"
-	docCodexReadme = "https://github.com/openai/codex/blob/main/README.md"
-	// docCodexConfig documents the sandbox_workspace_write table
-	// (writable_roots, exclude_tmpdir_env_var, exclude_slash_tmp).
-	docCodexConfig = "https://github.com/openai/codex/blob/main/docs/config.md"
-	// docCodexCLIRef lists codex's and codex exec's flags, `--model, -m`
-	// among them — read 2026-11-27.
-	docCodexCLIRef  = "https://learn.chatgpt.com/docs/developer-commands?surface=cli"
-	docOpenCodeCLI  = "https://opencode.ai/docs/cli/"
-	docPiCLI        = "https://github.com/badlogic/pi-mono/blob/main/packages/coding-agent/docs/cli.md"
-	docPiQuickstart = "https://github.com/badlogic/pi-mono/blob/main/packages/coding-agent/docs/quickstart.md"
-	// docPiJSON states `pi --mode json` and its session-event stream, whose
-	// message_end records carry the usage (cost included) of one message.
-	docPiJSON = "https://github.com/badlogic/pi-mono/blob/main/packages/coding-agent/docs/json.md"
-	// docClaudeSettings names ~/.claude/settings.json and ~/.claude.json,
-	// and CLAUDE_CONFIG_DIR — read 2026-11-27.
-	docClaudeSettings = "https://code.claude.com/docs/en/settings"
-	// docClaudeIAM states that macOS keeps Claude Code's credentials in the
-	// encrypted macOS Keychain — read 2026-11-27.
-	docClaudeIAM = "https://code.claude.com/docs/en/iam"
-	// docCodexSandbox states workspace-write's Seatbelt and Landlock
-	// sandboxes and what they let the agent write — read 2026-11-27.
-	docCodexSandbox = "https://developers.openai.com/codex/security"
-	// docAgy is Antigravity CLI's repository — read 2026-11-17.
-	docAgy = "https://github.com/google-antigravity/antigravity-cli"
-	// docOpenCodeStorage names opencode's data directory
-	// (~/.local/share/opencode: auth, sessions, logs), its config directory
-	// and its cache (~/.cache/opencode) — read 2026-11-27.
-	docOpenCodeStorage = "https://opencode.ai/docs/troubleshooting/"
-	// docPiConfig is getAgentDir: PI_CODING_AGENT_DIR, else ~/.pi/agent —
-	// read 2026-11-27.
-	docPiConfig = "https://github.com/badlogic/pi-mono/blob/main/packages/coding-agent/src/config.ts"
+	docClaudeHeadless    = "https://code.claude.com/docs/en/headless"
+	docCodexExecJSON     = "https://learn.chatgpt.com/docs/non-interactive-mode"
+	docOpenCodeRun       = "https://opencode.ai/docs/cli/commands"
+	docCodexReadme       = "https://github.com/openai/codex/blob/main/README.md"
+	docCodexConfig       = "https://github.com/openai/codex/blob/main/docs/config.md"
+	docCodexCLIRef       = "https://learn.chatgpt.com/docs/developer-commands?surface=cli"
+	docOpenCodeCLI       = "https://opencode.ai/docs/cli/"
+	docPiCLI             = "https://github.com/badlogic/pi-mono/blob/main/packages/coding-agent/docs/cli.md"
+	docPiQuickstart      = "https://github.com/badlogic/pi-mono/blob/main/packages/coding-agent/docs/quickstart.md"
+	docPiJSON            = "https://github.com/badlogic/pi-mono/blob/main/packages/coding-agent/docs/json.md"
+	docClaudeSettings    = "https://code.claude.com/docs/en/settings"
+	docClaudeIAM         = "https://code.claude.com/docs/en/iam"
+	docCodexSandbox      = "https://developers.openai.com/codex/security"
+	docAgy               = "https://github.com/google-antigravity/antigravity-cli"
+	docOpenCodeStorage   = "https://opencode.ai/docs/troubleshooting/"
+	docPiConfig          = "https://github.com/badlogic/pi-mono/blob/main/packages/coding-agent/src/config.ts"
 )
 
 const (
@@ -470,7 +291,6 @@ const (
 	argsHelp     = "--help"
 )
 
-// The spellings several denials share.
 const (
 	flagTools           = "--tools"
 	flagDisallowedTools = "--disallowed-tools"
@@ -480,25 +300,15 @@ const (
 	docZCodeCLI         = "https://github.com/zai-org/ZCode/blob/main/apps/zcode-cli/docs/usage/02-cli-reference.md"
 )
 
-// flagDisableToolGroups is Bob's tool-group switch, spelled once for the row's
-// probe match, its discovery restriction, and the operator spelling that
-// replaces it.
 const flagDisableToolGroups = "--disable-tool-groups"
 
-// flagPermissionMode is claude's permission-mode flag, spelled once for its
-// edit grant, its permission flags, and the mode a review pins.
 const flagPermissionMode = "--permission-mode"
 
-// flagSandbox and valueWorkspaceWrite are codex's sandbox flag and the mode
-// that writes its working directory.
 const (
 	flagSandbox         = "--sandbox"
 	valueWorkspaceWrite = "workspace-write"
 )
 
-// agyLaunchWarning flags Antigravity CLI's headless write soft-denial before
-// launch: outside trustedWorkspaces, `agy -p` auto-denies file edits and exits
-// 0 with no artifact, while approval flags stay with the operator after `--`.
 const agyLaunchWarning = "agy print mode (-p) soft-denies file edits outside trusted workspaces, " +
 	"and a review runs in a fresh copy outside them, so review.json may never be written; " +
 	"review with claude instead, or opt into a trade-off the manual names " +
@@ -515,8 +325,6 @@ const valueJSON = "json"
 const valueGoose = "goose"
 
 var catalog = []Agent{
-	// --agent 'adal' is Sylph's product slug.
-	// https://docs.sylph.ai/integration/headless.md — read 2026-11-17
 	{
 		Name: "adal",
 		Logins: &Logins{
@@ -532,7 +340,6 @@ var catalog = []Agent{
 			Install: "curl -fsSL https://adal.sylph.ai/install.sh | bash",
 		},
 	},
-	// https://github.com/google-antigravity/antigravity-cli — read 2026-11-17
 	{
 		Name: "agy",
 		Logins: &Logins{
@@ -549,10 +356,6 @@ var catalog = []Agent{
 			Binary:             "agy", ModelFlag: modelFlag, PromptFlag: "-p",
 			LaunchWarning: agyLaunchWarning,
 			Install:       "curl -fsSL https://antigravity.google/cli/install.sh | bash",
-			// ~/.gemini holds its settings, MCP config, plugins and skills,
-			// and the conversations, memories, and summaries a later session
-			// loads; a review reaches its API with all of it read-only —
-			// verified empirically against the agent's CLI.
 			StateReadOnly: []string{".gemini"},
 			StateCitation: docAgy,
 			// Its saved macOS sign-in is a login-keychain item it reads
@@ -562,7 +365,6 @@ var catalog = []Agent{
 			KeychainLoginEnv: "GEMINI_API_KEY",
 		},
 	},
-	// https://ampcode.com/docs/markdown/cli/execute-mode — read 2026-11-17
 	{
 		Name: "amp",
 		Logins: &Logins{
@@ -582,8 +384,6 @@ var catalog = []Agent{
 			Install: "npm install -g @ampcode/cli",
 		},
 	},
-	// --agent 'auggie' is the CLI name for Augment.
-	// https://docs.augmentcode.com/cli/reference.md — read 2026-11-17
 	{
 		Name: "auggie",
 		Logins: &Logins{
@@ -596,14 +396,11 @@ var catalog = []Agent{
 			// built in, carry their own tool lists, and can be defined by you
 			// (https://docs.augmentcode.com/cli/subagents.md), so the row counts
 			// as having a shell.
-			Shell: openShell("https://docs.augmentcode.com/cli/subagents.md"),
-			// An allowlist of built-in tools without its shell, and no extension to
-			// add one back.
+			Shell:               openShell("https://docs.augmentcode.com/cli/subagents.md"),
 			DiscoveryArgs:       []string{flagTools, "read,edit,write,grep,find,ls", "--no-extensions"},
 			DiscoveryCitation:   "https://docs.augmentcode.com/cli/reference.md",
 			DiscoveryOwnedFlags: []string{flagTools, "--no-extensions", "--extension", "-e"},
 			Tooling:             closedSource("https://docs.augmentcode.com/llms.txt"),
-			// .augmentignore: https://docs.augmentcode.com/cli/setup-auggie/workspace-indexing.md
 			Project: ProjectConfig{
 				Paths:    []string{".augment", ".augmentignore"},
 				Citation: "https://docs.augmentcode.com/cli/hooks.md",
@@ -614,8 +411,6 @@ var catalog = []Agent{
 			Install: "npm install -g @augmentcode/auggie@prerelease",
 		},
 	},
-	// --agent 'autohand' is the CLI name for Autohand Code.
-	// https://github.com/autohandai/code-cli/blob/main/src/index.ts — read 2026-11-17
 	{
 		Name: "autohand",
 		Logins: &Logins{
@@ -629,8 +424,7 @@ var catalog = []Agent{
 			},
 		},
 		Launch: &Launch{
-			Shell: openShell("https://github.com/autohandai/code-cli/blob/main/src/index.ts"),
-			// Its other tools can still start processes, so the row stays unrestricted.
+			Shell:               openShell("https://github.com/autohandai/code-cli/blob/main/src/index.ts"),
 			DiscoveryArgs:       []string{flagDisallowedTools, "run_command"},
 			DiscoveryCitation:   "https://github.com/autohandai/code-cli/blob/main/src/index.ts",
 			DiscoveryOwnedFlags: []string{flagDisallowedTools},
@@ -641,12 +435,6 @@ var catalog = []Agent{
 				Paths:    []string{".autohand"},
 				Citation: "https://github.com/autohandai/code-cli/blob/main/README.md",
 			},
-			// Its command mode manages the project's dependencies and checks from
-			// these.
-			// It takes skills from a bare skills/ directory and from other tools'
-			// own, each one a SKILL.md. Sources:
-			// https://github.com/autohandai/code-cli/blob/main/src/constants.ts
-			// https://github.com/autohandai/code-cli/blob/main/src/skills/SkillsRegistry.ts
 			ReviewOmits: ProjectConfig{
 				Paths: []string{
 					"package.json", "package-lock.json", "yarn.lock", "pnpm-lock.yaml", "bun.lock", "bun.lockb",
@@ -659,9 +447,6 @@ var catalog = []Agent{
 			Install: "curl -fsSL https://autohand.ai/install.sh | bash",
 		},
 	},
-	// brew info bob: neovim version manager; brew search --formula /^bob$/ -> bob (clash).
-	// `--disable-tool-groups <groups>` "Disable specific tool groups (comma-separated, for example execute,mcp)"
-	// https://bob.ibm.com/docs/shell/getting-started/start-bobshell-non-interactive — read 2026-11-17
 	{
 		Name: "bob",
 		Logins: &Logins{
@@ -671,7 +456,6 @@ var catalog = []Agent{
 		Launch: &Launch{
 			Shell:   noShell(docBobShell),
 			Tooling: closedSource("https://bob.ibm.com/docs/shell/getting-started/start-bobshell-non-interactive"),
-			// .bobignore: https://bob.ibm.com/docs/shell/configuration/configuring
 			Project: ProjectConfig{
 				Paths:    []string{".bob", ".bobignore"},
 				Citation: "https://bob.ibm.com/docs/shell/configuration/mcp/mcp-bobshell",
@@ -680,14 +464,12 @@ var catalog = []Agent{
 			Binary:    "bob",
 			Args:      []string{argsRun},
 			ProbeArgs: []string{argsRun, argsHelp}, ProbeMatch: flagDisableToolGroups,
-			// The execute group is the shell; the write path stays open.
 			DiscoveryArgs:       []string{flagDisableToolGroups, "execute,mcp"},
 			DiscoveryCitation:   docBobShell,
 			DiscoveryOwnedFlags: []string{flagDisableToolGroups},
 			Install:             "curl -fsSL https://bob.ibm.com/download/bobshell.sh | bash",
 		},
 	},
-	// https://code.claude.com/docs/en/cli-reference.md — read 2026-11-17
 	{
 		Name: "claude",
 		Logins: &Logins{
@@ -720,9 +502,6 @@ var catalog = []Agent{
 			KeyEnv:              "ANTHROPIC_API_KEY",
 			KeyEnvCitation:      docClaudeCLI,
 			Binary:              nameClaude, ModelFlag: modelFlag,
-			// The API, and the token endpoint its saved sign-in refreshes at.
-			// Its update and telemetry hosts are not provider hosts, and its
-			// own switch keeps it from dialing them on every review.
 			EgressHosts:    []string{hostAnthropic, hostClaudeSignIn},
 			EgressEnv:      []string{"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1"},
 			EgressCitation: egressVerifiedLive,
@@ -748,31 +527,12 @@ var catalog = []Agent{
 			ReviewOwnedFlags: []string{
 				"--settings", "--setting-sources", "--plugin-dir", "--mcp-config", "--strict-mcp-config",
 			},
-			// The shell denial is never dropped for an operator flag; a deny rule
-			// beats any allow. --tools decides the tool set, so it drops the
-			// review write grant.
 			DiscoveryOverrideFlags: []string{flagTools},
 			Usage: &Usage{
 				Format: UsageClaudeJSON, Citation: docClaudeHeadless,
 				Args: []string{"--output-format", "json"},
 			},
 			Install: "curl -fsSL https://claude.ai/install.sh | bash",
-			// ~/.claude holds settings, plugins, skills, agents, commands,
-			// hooks and output styles beside its session data, and
-			// ~/.claude.json holds mcpServers beside its counters, per the
-			// settings doc; CLAUDE_CONFIG_DIR relocates ~/.claude. The macOS
-			// login lives in the login keychain, which the Security framework
-			// reads and writes in-process (token refresh). The data
-			// directories and ~/Library/Caches/claude-cli-nodejs, and that it
-			// reaches its API with nothing under ~/.claude writable but its
-			// debug log and its launch's project directory, were verified
-			// empirically against the agent's CLI.
-			// Read-only, because a later session loads them as instructions
-			// or code: shell-snapshots and session-env (sourced scripts),
-			// sessions, todos and file-history (a resumed session's state and
-			// the files /rewind restores), backups (a corrupt ~/.claude.json
-			// is restored from them), cache and statsig (cached configuration
-			// and feature gates). .credentials.json is the Linux login.
 			StateWritable: []string{
 				".claude/debug", ".claude/.credentials.json*", "Library/Caches/claude-cli-nodejs", "Library/Keychains",
 			},
@@ -792,15 +552,10 @@ var catalog = []Agent{
 			// claude makes /tmp/claude-<uid> whatever TMPDIR says;
 			// CLAUDE_CODE_TMPDIR moves it (named in its own disk-quota
 			// message) — verified empirically against the agent's CLI.
-			TempEnv:       []string{"CLAUDE_CODE_TMPDIR"},
-			StateCitation: docClaudeSettings + " ; " + docClaudeIAM,
-			// Its keychain sign-in is closed under --allow-shell, which gives
-			// it a shell; the API key signs it in instead.
-			KeychainLoginEnv: "ANTHROPIC_API_KEY",
-			SandboxSignIn:    SignInVerified,
-			// Bash and PowerShell denied (DiscoveryArgs) and Edit allowed only
-			// under the bundle (ReviewWriteArgs): Write/Edit outside an allow
-			// rule are denied in print mode.
+			TempEnv:             []string{"CLAUDE_CODE_TMPDIR"},
+			StateCitation:       docClaudeSettings + " ; " + docClaudeIAM,
+			KeychainLoginEnv:    "ANTHROPIC_API_KEY",
+			SandboxSignIn:       SignInVerified,
 			Confinement:         OwnWrites,
 			ConfinementCitation: docClaudePermissions,
 		},
@@ -839,8 +594,6 @@ var catalog = []Agent{
 		Launch: &Launch{
 			Shell:   openShell("https://github.com/cline/cline/blob/main/apps/cli/README.md"),
 			Tooling: startsNone("https://github.com/cline/cline"),
-			// .clineignore:
-			// https://github.com/cline/cline/blob/main/apps/vscode/src/core/ignore/ClineIgnoreController.ts
 			Project: ProjectConfig{
 				Paths:    []string{".cline", ".clinerules", ".clineignore", configClaude, configAgents},
 				Citation: "https://github.com/cline/cline/blob/main/sdk/packages/shared/src/storage/paths.ts",
@@ -850,8 +603,6 @@ var catalog = []Agent{
 			Install: "npm install -g cline",
 		},
 	},
-	// --agent 'codearts' is the CLI name for CodeArts Agent.
-	// https://support.huaweicloud.com/usermanual-cli/codeartsagent_cli_0034.html — read 2026-11-17
 	{
 		Name: "codearts",
 		Logins: &Logins{
@@ -876,7 +627,6 @@ var catalog = []Agent{
 				"codearts/cli_tui/install_script/install.sh)\"",
 		},
 	},
-	// https://www.codebuddy.ai/docs/cli/headless — read 2026-11-17
 	{
 		Name: "codebuddy",
 		Logins: &Logins{
@@ -888,8 +638,7 @@ var catalog = []Agent{
 			Moved: []LoginVar{{Name: "CODEBUDDY_CONFIG_DIR", Root: ".codebuddy"}},
 		},
 		Launch: &Launch{
-			Shell: noShell("https://www.codebuddy.ai/docs/cli/cli-reference"),
-			// An allowlist of built-in tools: no Bash, PowerShell, or subagent.
+			Shell:               noShell("https://www.codebuddy.ai/docs/cli/cli-reference"),
 			DiscoveryArgs:       []string{"--tools=Read,Glob,Grep,Edit,Write"},
 			DiscoveryCitation:   "https://www.codebuddy.ai/docs/cli/cli-reference",
 			DiscoveryOwnedFlags: []string{flagTools},
@@ -904,7 +653,6 @@ var catalog = []Agent{
 			Install: "npm install -g @tencent-ai/codebuddy-code",
 		},
 	},
-	// https://github.com/openai/codex/blob/main/README.md — read 2026-11-17
 	{
 		Name: "codex",
 		Logins: &Logins{
@@ -928,27 +676,16 @@ var catalog = []Agent{
 			// /tmp unless excluded; TMPDIR is the review's private one.
 			SnapshotWriteArgs: []string{
 				flagSandbox, valueWorkspaceWrite, "-c", "sandbox_workspace_write.exclude_slash_tmp=true",
-				// A writable root in the operator's config.toml would widen the
-				// sandbox past the snapshot; the override empties the list.
 				"-c", "sandbox_workspace_write.writable_roots=[]",
 			},
 			SnapshotWriteCitation: docCodexConfig,
-			// Inside verdict's sandbox, on Linux, codex's own sandbox is off:
-			// verdict's confines it, with the credential files hidden and the
-			// kernel keyrings closed, which codex's own leaves open.
-			BoxedArgs: []string{flagSandbox, "danger-full-access"},
-			// A working directory, a managed worktree, an approval reviewer,
-			// or trusted repository hooks would each take the review out of
-			// its snapshot or run the tree's own code.
-			// --ephemeral persists no session: verdict resumes none, and a
-			// later `codex resume` would load one as its context.
-			ReviewArgs: []string{"--ephemeral"},
+			BoxedArgs:             []string{flagSandbox, "danger-full-access"},
+			ReviewArgs:            []string{"--ephemeral"},
 			ReviewOwnedFlags: []string{
 				"-C", "--cd", "--worktree", "--approve-for-me", "--dangerously-bypass-hook-trust", "--ephemeral",
 				"--ignore-user-config",
 			},
 			ReviewArgsCitation: docCodexCLIRef,
-			// `--model, -m` per the codex CLI reference.
 			ModelFlagAliases:   []string{"-m"},
 			ModelAliasCitation: docCodexCLIRef,
 			// workspace-write also runs shell commands, sandboxed to the
@@ -969,8 +706,6 @@ var catalog = []Agent{
 			KeyEnv:           "OPENAI_API_KEY",
 			KeyEnvCitation:   docCodexReadme,
 			Binary:           nameCodex, ModelFlag: modelFlag,
-			// The API-key endpoint, and the ChatGPT sign-in's API and token
-			// endpoints.
 			EgressHosts:    []string{hostOpenAI, hostChatGPT, hostOpenAISignIn},
 			EgressCitation: egressVerifiedLive,
 			Args:           []string{argsExec},
@@ -978,17 +713,7 @@ var catalog = []Agent{
 			ResumeCitation: docCodexReadme,
 			Usage:          &Usage{Format: UsageCodexJSONL, Citation: docCodexExecJSON, Args: []string{"--json"}},
 			Install:        "npm install -g @openai/codex",
-			// CODEX_HOME, ~/.codex by default, holds config.toml, AGENTS.md,
-			// rules, prompts, skills and plugins beside auth.json, sessions,
-			// history and logs — and its cache (MCP tool schemas, the plugin
-			// catalog), scratch (plugin and git staging) and tmp/arg0* (the
-			// PATH shims of running sessions), which later sessions load or
-			// run. So every review launch, its own sandbox or verdict's, gets
-			// a throwaway CODEX_HOME in its wrapper seeded with its login and
-			// config, and the real one is read-only; with --ephemeral it
-			// starts and reaches its API there — verified empirically against
-			// the agent's CLI.
-			StateReadOnly: []string{dirCodex},
+			StateReadOnly:  []string{dirCodex},
 			StateEphemeral: []EphemeralVar{
 				{
 					Name: envCodexHome, Root: dirCodex, Seed: []string{"auth.json", fileCodexConfig},
@@ -1019,7 +744,6 @@ var catalog = []Agent{
 			Citation:  "https://developers.openai.com/codex/mcp",
 		},
 	},
-	// https://commandcode.ai/docs/headless — read 2026-11-17
 	{
 		Name: "commandcode",
 		Logins: &Logins{
@@ -1037,8 +761,6 @@ var catalog = []Agent{
 			Install: "npm i -g command-code@latest",
 		},
 	},
-	// --agent 'continue' is Continue's product slug; the binary is cn.
-	// https://github.com/continuedev/continue/blob/main/docs/cli/quickstart.mdx — read 2026-11-17
 	{
 		Name: "continue",
 		Logins: &Logins{
@@ -1054,9 +776,6 @@ var catalog = []Agent{
 			DiscoveryCitation:   "https://github.com/continuedev/continue/tree/main/extensions/cli/src",
 			DiscoveryOwnedFlags: []string{"--exclude", "--auto", "--beta-subagent-tool"},
 			Tooling:             startsNone("https://github.com/continuedev/continue/tree/main/extensions/cli/src"),
-			// .continuerc.json and .continueignore:
-			// https://github.com/continuedev/continue/blob/main/core/config/json/loadRcConfigs.ts
-			// https://github.com/continuedev/continue/blob/main/core/indexing/walkDir.ts
 			Project: ProjectConfig{
 				Paths:    []string{".continue", ".continuerc.json", ".continueignore", configClaude},
 				Citation: "https://github.com/continuedev/continue/blob/main/extensions/cli/src/hooks/hookConfig.ts",
@@ -1067,7 +786,6 @@ var catalog = []Agent{
 			Install: "npm i -g @continuedev/cli",
 		},
 	},
-	// https://docs.github.com/en/copilot/how-tos/copilot-cli/automate-copilot-cli/run-cli-programmatically — read 2026-11-17
 	{
 		Name: "copilot",
 		Logins: &Logins{
@@ -1116,9 +834,6 @@ var catalog = []Agent{
 			Citation:  "https://code.visualstudio.com/docs/copilot/customization/mcp-servers",
 		},
 	},
-	// brew info cortex: Prometheus long-term storage; brew search --formula /^cortex$/ -> cortex (clash).
-	// `--bypass, --dangerously-allow-all-tool-calls` "Enable bypass mode, automatically approving all tool calls"
-	// https://docs.snowflake.com/en/user-guide/cortex-code/cli-reference — read 2026-11-17
 	{
 		Name: "cortex",
 		Logins: &Logins{
@@ -1127,8 +842,7 @@ var catalog = []Agent{
 			Moved:    []LoginVar{{Name: "SNOWFLAKE_HOME", Root: ".snowflake"}},
 		},
 		Launch: &Launch{
-			Shell: openShell("https://docs.snowflake.com/en/user-guide/cortex-code/cli-reference"),
-			// Removes Bash only; the row stays unrestricted.
+			Shell:               openShell("https://docs.snowflake.com/en/user-guide/cortex-code/cli-reference"),
 			DiscoveryArgs:       []string{flagDisallowedTools, toolBash},
 			DiscoveryCitation:   "https://docs.snowflake.com/en/user-guide/cortex-code/cli-reference",
 			DiscoveryOwnedFlags: []string{flagDisallowedTools},
@@ -1143,7 +857,6 @@ var catalog = []Agent{
 			Install: "curl -qLsS https://ai.snowflake.com/static/cc-scripts/install.sh | sh",
 		},
 	},
-	// https://github.com/charmbracelet/crush/blob/main/internal/cmd/run.go — read 2026-11-17
 	{
 		Name: "crush",
 		Logins: &Logins{
@@ -1158,7 +871,6 @@ var catalog = []Agent{
 			Shell: openShell("https://github.com/charmbracelet/crush/blob/main/internal/cmd/run.go"),
 			Tooling: startsUnstoppably("https://github.com/charmbracelet/crush/blob/main/internal/lsp/manager.go",
 				"the language servers you configure, when it reads a file one covers"),
-			// .crushignore: https://github.com/charmbracelet/crush/blob/main/internal/fsext/ls.go
 			Project: ProjectConfig{
 				Paths: []string{
 					"crush.json", ".crush.json", "crushrc", ".crushrc", ".crush", ".crushignore", configAgents, configClaude, configCursor,
@@ -1171,7 +883,6 @@ var catalog = []Agent{
 			Install: "brew install charmbracelet/tap/crush",
 		},
 	},
-	// https://cursor.com/docs/cli/headless — read 2026-11-17
 	{
 		Name: "cursor",
 		Logins: &Logins{
@@ -1182,7 +893,6 @@ var catalog = []Agent{
 		Launch: &Launch{
 			Shell:   openShell("https://cursor.com/docs/cli/reference/permissions.md"),
 			Tooling: closedSource("https://cursor.com/llms.txt"),
-			// The ignore files: https://cursor.com/docs/context/ignore-files
 			Project: ProjectConfig{
 				Paths:    []string{configCursor, ".cursorignore", ".cursorindexingignore", configClaude, configCodex, configAgents},
 				Citation: "https://cursor.com/docs/context/mcp",
@@ -1207,8 +917,6 @@ var catalog = []Agent{
 			Citation:  "https://cursor.com/docs/context/mcp",
 		},
 	},
-	// --agent 'dcode' is the CLI name for Deep Agents.
-	// https://github.com/langchain-ai/deepagents/blob/main/libs/code/deepagents_code/main.py — read 2026-11-17
 	{
 		Name: "dcode",
 		Logins: &Logins{
@@ -1228,8 +936,6 @@ var catalog = []Agent{
 			Install: "curl -LsSf https://langch.in/dcode | bash",
 		},
 	},
-	// --agent 'devin' is the product slug for Devin for Terminal.
-	// https://docs.devin.ai/cli/reference/commands.md — read 2026-11-17
 	{
 		Name: "devin",
 		Logins: &Logins{
@@ -1240,8 +946,6 @@ var catalog = []Agent{
 		Launch: &Launch{
 			Shell:   openShell("https://docs.devin.ai/cli/reference/commands.md"),
 			Tooling: closedSource("https://docs.devin.ai/llms.txt"),
-			// Plugins of the repository: https://docs.devin.ai/cli/extensibility/plugins/overview.md
-			// The ignore files: https://docs.devin.ai/desktop/context-awareness/devin-ignore
 			Project: ProjectConfig{
 				Paths: []string{
 					".devin", ".devin-plugin", ".claude-plugin", ".devinignore", ".codeiumignore", ".windsurfignore", configClaude,
@@ -1253,7 +957,6 @@ var catalog = []Agent{
 			Install: "curl -fsSL https://cli.devin.ai/install.sh | bash",
 		},
 	},
-	// https://github.com/truffle-ai/dexto/blob/main/packages/cli/src/cli/commands/run/register.ts — read 2026-11-17
 	{
 		Name: "dexto",
 		Logins: &Logins{
@@ -1270,7 +973,6 @@ var catalog = []Agent{
 			Install: "npm install -g dexto",
 		},
 	},
-	// https://docs.factory.com/droid-cli/cli-reference.md — read 2026-11-17
 	{
 		Name: "droid",
 		Logins: &Logins{
@@ -1284,14 +986,11 @@ var catalog = []Agent{
 			Moved: []LoginVar{{Name: "FACTORY_HOME_OVERRIDE"}},
 		},
 		Launch: &Launch{
-			Shell: noShell("https://docs.factory.com/droid-cli/cli-reference.md"),
-			// An allowlist without Execute, which exec mode otherwise allows.
+			Shell:               noShell("https://docs.factory.com/droid-cli/cli-reference.md"),
 			DiscoveryArgs:       []string{"--only-tools=Read,LS,Grep,Glob,Create,Edit"},
 			DiscoveryCitation:   "https://docs.factory.com/droid-cli/cli-reference.md",
 			DiscoveryOwnedFlags: []string{"--only-tools", "--add-tools"},
 			Tooling:             closedSource("https://docs.factory.com/llms.txt"),
-			// Its settings, hooks, MCP servers, droids, commands and skills all sit
-			// under .factory, and it reads the vendor-neutral directories too.
 			Project: ProjectConfig{
 				Paths:    []string{".factory", configAgent, configAgents, configClaude},
 				Citation: "https://docs.factory.com/droid-cli/settings.md",
@@ -1302,9 +1001,6 @@ var catalog = []Agent{
 			Install: "curl -fsSL https://app.factory.ai/cli | sh",
 		},
 	},
-	// brew info forge: ArrayFire visualization; brew search --formula /^forge$/ -> forge (clash).
-	// `#[arg(long, alias = "cid")] pub conversation_id: Option<ConversationId>,`
-	// https://github.com/tailcallhq/forgecode/blob/main/crates/forge_main/src/cli.rs — read 2026-11-17
 	{
 		Name: "forge",
 		Logins: &Logins{
@@ -1328,9 +1024,6 @@ var catalog = []Agent{
 			Install: "curl -fsSL https://forgecode.dev/cli | sh",
 		},
 	},
-	// brew info fx: terminal JSON viewer; brew search --formula /^fx$/ -> fx (clash).
-	// `fx ask` documents `--model`, `--effort`, `--fast`, `--ultrafast` per request
-	// https://fx.sh/docs/using-fx/fx-ask — read 2026-11-17
 	{
 		Name: "fx",
 		Logins: &Logins{
@@ -1343,16 +1036,12 @@ var catalog = []Agent{
 		Launch: &Launch{
 			Shell:   openShell("https://fx.sh/llms-full.txt"),
 			Tooling: closedSource("https://fx.sh/llms-full.txt"),
-			// Its settings, agents and MCP servers, and the other CLIs' directories
-			// it takes skills from.
 			Project: ProjectConfig{
 				Paths: []string{
 					".fx", ".fx.json", ".claw", configCodex, configClaude, configAgents, configOCDir, configMCP,
 				},
 				Citation: "https://fx.sh/llms-full.txt",
 			},
-			// It also takes skills from a bare skills/ directory, which in other
-			// repositories is ordinary code: only the file that makes one goes.
 			ReviewOmits: ProjectConfig{Paths: []string{fileSkill}, Citation: "https://fx.sh/llms-full.txt"},
 			Citation:    "https://fx.sh/docs/using-fx/fx-ask",
 			Binary:      "fx", ModelFlag: modelFlag,
@@ -1361,7 +1050,6 @@ var catalog = []Agent{
 			Install: "curl -fsSL https://fx.sh/setup.sh | bash",
 		},
 	},
-	// https://github.com/google-gemini/gemini-cli/blob/main/README.md — read 2026-11-17
 	{
 		Name: "gemini",
 		Logins: &Logins{
@@ -1375,8 +1063,6 @@ var catalog = []Agent{
 		Launch: &Launch{
 			Shell:   openShell("https://github.com/google-gemini/gemini-cli/tree/main/packages/core/src/policy"),
 			Tooling: startsNone("https://github.com/google-gemini/gemini-cli/tree/main/packages/core/src/tools"),
-			// .geminiignore:
-			// https://github.com/google-gemini/gemini-cli/blob/main/packages/core/src/config/constants.ts
 			Project: ProjectConfig{
 				Paths:    []string{configGemini, ".geminiignore", configEnv, configAgents},
 				Citation: "https://github.com/google-gemini/gemini-cli/blob/main/docs/reference/configuration.md",
@@ -1400,7 +1086,6 @@ var catalog = []Agent{
 			Citation:  "https://geminicli.com/docs/tools/mcp-server/",
 		},
 	},
-	// https://github.com/aaif-goose/goose/blob/main/documentation/docs/guides/running-tasks.md — read 2026-11-17
 	{
 		Name: valueGoose,
 		Logins: &Logins{
@@ -1443,9 +1128,6 @@ var catalog = []Agent{
 			Citation:  "https://block.github.io/goose/docs/getting-started/using-extensions/",
 		},
 	},
-	// brew info grok: regex tool; brew search --formula /^grok$/ -> grok (clash).
-	// headless flags list `--prompt-json <JSON>`
-	// https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-pager/docs/user-guide/14-headless-mode.md — read 2026-11-17
 	{
 		Name: "grok",
 		Logins: &Logins{
@@ -1465,8 +1147,6 @@ var catalog = []Agent{
 			Tooling: startsUnstoppably(
 				"https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-pager/docs/user-guide/05-configuration.md",
 				"the language servers you or its trusted plugins configure"),
-			// .envrc, which load_envrc puts into its shell:
-			// https://docs.grok.com/build/settings/reference.md
 			Project: ProjectConfig{
 				Paths:    []string{".grok", ".envrc", configCursor, configClaude, configAgents, configMCP},
 				Citation: "https://docs.grok.com/build/features/hooks.md",
@@ -1478,8 +1158,6 @@ var catalog = []Agent{
 			Install: "curl -fsSL https://x.ai/cli/install.sh | bash",
 		},
 	},
-	// --agent 'hermes' is the CLI name for Hermes Agent.
-	// https://github.com/NousResearch/hermes-agent/blob/main/hermes_cli/_parser.py — read 2026-11-17
 	{
 		Name: "hermes",
 		Logins: &Logins{
@@ -1534,8 +1212,6 @@ var catalog = []Agent{
 			Install:  "curl -fsSL https://github.com/lvndry/jazz/releases/latest/download/install.sh | bash",
 		},
 	},
-	// --model is confirmed in the Junie CLI reference (parameters.html, read 2026-11-17).
-	// https://junie.jetbrains.com/docs/junie-headless.html — read 2026-11-17
 	{
 		Name: "junie",
 		Logins: &Logins{
@@ -1552,9 +1228,6 @@ var catalog = []Agent{
 			Install: "curl -fsSL https://junie.jetbrains.com/install.sh | bash",
 		},
 	},
-	// brew info kilo: no formula; brew search --formula /^kilo$/ -> none; antirez/kilo is a text editor (clash).
-	// `.option("cloud-fork", { … describe: "fetch session from cloud and continue locally (use with --session)"`
-	// https://github.com/Kilo-Org/kilocode/blob/main/packages/opencode/src/cli/cmd/run.ts — read 2026-11-17
 	{
 		Name: "kilo",
 		Logins: &Logins{
@@ -1566,9 +1239,7 @@ var catalog = []Agent{
 			},
 		},
 		Launch: &Launch{
-			Shell: kiloShell(),
-			// The denial is an agent's in this process, so choosing another agent,
-			// or another server, is verdict's.
+			Shell:               kiloShell(),
 			DiscoveryOwnedFlags: []string{flagAgentName, "--attach"},
 			Tooling: Tooling{
 				Citation: "https://github.com/Kilo-Org/kilocode/blob/main/packages/opencode/src/config/config.ts" +
@@ -1578,8 +1249,6 @@ var catalog = []Agent{
 				ConfigVar:   "KILO_CONFIG_CONTENT",
 				ConfigFalse: formattersAndServers,
 			},
-			// .kilocodemodes and .kilocodeignore, below https://github.com/Kilo-Org/kilocode/blob/main/packages:
-			// opencode/src/kilocode/modes-migrator.ts, kilo-indexing/src/indexing/shared/load-ignore.ts
 			Project: ProjectConfig{
 				Paths: []string{
 					configKilo, ".kilocode", configOCDir, "kilo.json", "kilo.jsonc", ".kilocodemodes", ".kilocodeignore",
@@ -1599,8 +1268,6 @@ var catalog = []Agent{
 			Install:           "npm install -g @kilocode/cli",
 		},
 	},
-	// --agent 'kimchi' is the product slug.
-	// https://docs.kimchi.dev/docs/coding-headless.md — read 2026-11-17
 	{
 		Name: "kimchi",
 		Logins: &Logins{
@@ -1609,8 +1276,7 @@ var catalog = []Agent{
 			Moved:    []LoginVar{{Name: "KIMCHI_CODING_AGENT_DIR", Root: ".config/kimchi/harness"}},
 		},
 		Launch: &Launch{
-			Shell: openShell(docKimchiHeadless),
-			// Denies the bash tool only; the row stays unrestricted.
+			Shell:               openShell(docKimchiHeadless),
 			DiscoveryArgs:       []string{"--deny-tool", "bash"},
 			DiscoveryCitation:   docKimchiHeadless,
 			DiscoveryOwnedFlags: []string{"--deny-tool"},
@@ -1622,8 +1288,6 @@ var catalog = []Agent{
 			Install: "curl -fsSL https://github.com/getkimchi/kimchi/releases/latest/download/install.sh | bash",
 		},
 	},
-	// --agent 'kimi' is the CLI name for Kimi Code.
-	// https://github.com/MoonshotAI/kimi-code/blob/main/docs/en/reference/kimi-command.md — read 2026-11-17
 	{
 		Name: "kimi",
 		Logins: &Logins{
@@ -1645,7 +1309,6 @@ var catalog = []Agent{
 			Install: "curl -fsSL https://code.kimi.com/kimi-code/install.sh | bash",
 		},
 	},
-	// https://kiro.dev/docs/cli/headless.md — read 2026-11-17
 	{
 		Name: "kiro",
 		Logins: &Logins{
@@ -1656,9 +1319,6 @@ var catalog = []Agent{
 		Launch: &Launch{
 			Shell:   openShell("https://kiro.dev/docs/cli/headless.md"),
 			Tooling: startsNone("https://kiro.dev/docs/tools/code-intelligence.md"),
-			// .kiroignore: https://kiro.dev/docs/kiroignore.md
-			// .amazonq, the project configuration of its predecessor:
-			// https://kiro.dev/docs/cli/v3/upgrade-agent.md
 			Project: ProjectConfig{
 				Paths:    []string{".kiro", ".kiroignore", ".amazonq"},
 				Citation: "https://kiro.dev/docs/hooks.md",
@@ -1669,8 +1329,6 @@ var catalog = []Agent{
 			Install: "curl -fsSL https://cli.kiro.dev/install | bash",
 		},
 	},
-	// --agent 'kode' is the product slug.
-	// https://github.com/shareAI-lab/Kode-CLI/blob/main/apps/cli/src/entrypoints/cli/cliParser/program.tsx — read 2026-11-17
 	{
 		Name: "kode",
 		Logins: &Logins{
@@ -1689,8 +1347,6 @@ var catalog = []Agent{
 			DiscoveryOwnedFlags: []string{flagTools},
 			Tooling: startsNone(
 				"https://github.com/shareAI-lab/Kode-CLI/blob/main/packages/tools/src/tools/system/LspTool/call.ts"),
-			// .mcprc:
-			// https://github.com/shareAI-lab/Kode-CLI/blob/main/packages/core/src/mcp/client/config.ts
 			Project: ProjectConfig{
 				Paths:    []string{".kode", ".mcprc", configClaude, configMCP},
 				Citation: "https://github.com/shareAI-lab/Kode-CLI/blob/main/README.md",
@@ -1701,8 +1357,6 @@ var catalog = []Agent{
 			Install: "npm install -g @shareai-lab/kode",
 		},
 	},
-	// --agent 'mcode' is the CLI name for MiniMax Code.
-	// https://github.com/MiniMax-AI/minimax-code/blob/main/packages/tui/src/cli/contract.ts — read 2026-11-17
 	{
 		Name: "mcode",
 		Logins: &Logins{
@@ -1716,8 +1370,6 @@ var catalog = []Agent{
 		Launch: &Launch{
 			Shell:   openShell("https://github.com/MiniMax-AI/minimax-code/blob/main/packages/tui/src/cli/contract.ts"),
 			Tooling: startsNone("https://github.com/MiniMax-AI/minimax-code/tree/main/packages"),
-			// .mcode:
-			// https://github.com/MiniMax-AI/minimax-code/blob/main/third_party/sandbox-runtime/src/sandbox/sandbox-utils.ts
 			Project: ProjectConfig{
 				Paths:    []string{configMinimax, ".mcode"},
 				Citation: "https://github.com/MiniMax-AI/minimax-code/blob/main/README.md",
@@ -1728,7 +1380,6 @@ var catalog = []Agent{
 			Install: "curl -fsSL https://filecdn.minimax.chat/public/install.sh | bash",
 		},
 	},
-	// https://github.com/neovateai/neovate-code/blob/master/src/index.ts — read 2026-11-17
 	{
 		Name: "neovate",
 		Logins: &Logins{
@@ -1736,8 +1387,7 @@ var catalog = []Agent{
 			Files:    []string{".neovate/config.json"},
 		},
 		Launch: &Launch{
-			Shell: noShell("https://github.com/neovateai/neovate-code/blob/master/src/tool.ts"),
-			// Turns off its shell tools, in yolo mode too.
+			Shell:               noShell("https://github.com/neovateai/neovate-code/blob/master/src/tool.ts"),
 			DiscoveryArgs:       []string{`--tools={"bash":false,"bash_output":false,"kill_bash":false}`},
 			DiscoveryCitation:   "https://github.com/neovateai/neovate-code/blob/master/src/tool.ts",
 			DiscoveryOwnedFlags: []string{flagTools},
@@ -1751,8 +1401,6 @@ var catalog = []Agent{
 			Install: "npm install -g @neovate/code",
 		},
 	},
-	// --agent 'openclaw' is the product slug.
-	// https://github.com/openclaw/openclaw/blob/main/docs/cli/agent.md — read 2026-11-17
 	{
 		Name: "openclaw",
 		Logins: &Logins{
@@ -1770,8 +1418,7 @@ var catalog = []Agent{
 			},
 		},
 		Launch: &Launch{
-			Shell: openShell("https://github.com/openclaw/openclaw/blob/main/docs/cli/agent.md"),
-			// Denies exec only; the row stays unrestricted.
+			Shell:               openShell("https://github.com/openclaw/openclaw/blob/main/docs/cli/agent.md"),
 			DiscoveryArgs:       []string{"--config-override", `{"tools":{"deny":["exec"]}}`},
 			DiscoveryCitation:   "https://github.com/openclaw/openclaw/blob/main/docs/cli/agent.md",
 			DiscoveryOwnedFlags: []string{"--config-override"},
@@ -1782,8 +1429,6 @@ var catalog = []Agent{
 				Paths:    []string{".openclaw", configAgents},
 				Citation: "https://github.com/openclaw/openclaw/blob/main/docs/tools/skills.md",
 			},
-			// Its exec workspace is the directory it starts in, whose bare skills/
-			// it reads: only the file that makes one goes.
 			ReviewOmits: ProjectConfig{
 				Paths:    []string{fileSkill},
 				Citation: "https://github.com/openclaw/openclaw/blob/main/docs/tools/skills.md",
@@ -1794,7 +1439,6 @@ var catalog = []Agent{
 			Install: "curl -fsSL https://openclaw.ai/install.sh | bash",
 		},
 	},
-	// https://opencode.ai/docs/cli/ — read 2026-11-17
 	{
 		Name: "opencode",
 		Logins: &Logins{
@@ -1807,8 +1451,6 @@ var catalog = []Agent{
 		Launch: &Launch{
 			Shell: noShellAgent("https://github.com/anomalyco/opencode/blob/v2.4.5/packages/core/src/config.ts",
 				"OPENCODE_CONFIG_CONTENT", `{"bash":"deny","task":"deny"}`),
-			// The denial is an agent's in this process, so choosing another agent,
-			// or another server, is verdict's.
 			DiscoveryOwnedFlags: []string{flagAgentName, flagServer},
 			Tooling: Tooling{
 				Citation: "https://github.com/anomalyco/opencode/blob/v2.4.5/packages/core/src/config.ts" +
@@ -1826,9 +1468,6 @@ var catalog = []Agent{
 			},
 			Citation: docOpenCodeCLI,
 			Binary:   nameOpenCode, ModelFlag: modelFlag,
-			// Any of many providers: its own gateway and model catalog, and
-			// Anthropic and OpenAI. Another provider is the operator's
-			// sandbox.egress_hosts to name.
 			EgressHosts: []string{
 				"opencode.ai:443", "models.opencode.ai:443",
 				hostAnthropic, hostClaudeSignIn, hostOpenAI, hostChatGPT, hostOpenAISignIn,
@@ -1879,23 +1518,6 @@ var catalog = []Agent{
 				Args: []string{"--format", "json"},
 			},
 			Install: "npm install -g @opencode/cli",
-			// The XDG data directory holds auth, sessions (opencode.db),
-			// logs, snapshots and tool output; the config directory holds
-			// opencode.json, plugins, agents, commands and skills, and the
-			// cache directory the provider and plugin packages it installs.
-			// ~/.local/state/opencode (model, kv, locks, prompt history) was
-			// verified empirically against the agent's CLI.
-			// Its data directory also holds what a later session trusts — the
-			// shadow git repositories of snapshot and repos (a planted
-			// core.fsmonitor runs on the next session), managed tools, LSP
-			// binaries and packages — so a review launch gets a throwaway data
-			// and state home in its wrapper, seeded with copies of its logins,
-			// and the real ones stay read-only. It makes the cache's bin at
-			// startup. Its current releases keep the logins in the database's
-			// credential table instead (OPENCODE_DB relocates the database),
-			// and a fresh database imports auth.json when it starts, so the
-			// seeded auth.json carries the table's provider logins. Verified
-			// empirically against the agent's CLI.
 			StateReadOnly: []string{
 				".config/opencode", ".cache/opencode", ".local/share/opencode", ".local/state/opencode",
 			},
@@ -1931,8 +1553,6 @@ var catalog = []Agent{
 			Citation:  "https://opencode.ai/docs/mcp-servers/",
 		},
 	},
-	// --agent 'pa' is the CLI name for Posit Assistant.
-	// https://assistant.posit.co/docs/reference/tui/ — read 2026-11-17
 	{
 		Name: "pa",
 		Logins: &Logins{
@@ -1948,7 +1568,6 @@ var catalog = []Agent{
 			Install: "curl -fsSL https://assistant.posit.co/builds/install-tui.sh | bash",
 		},
 	},
-	// https://github.com/badlogic/pi-mono/blob/main/packages/coding-agent/docs/quickstart.md — read 2026-11-17
 	{
 		Name: "pi",
 		Logins: &Logins{
@@ -1962,15 +1581,11 @@ var catalog = []Agent{
 			Project:  ProjectConfig{Paths: []string{".pi", configAgents}, Citation: docPiCLI},
 			Citation: docPiQuickstart,
 			Binary:   "pi", ModelFlag: modelFlag,
-			// Any of many providers: Anthropic and OpenAI. Another provider is
-			// the operator's sandbox.egress_hosts to name.
-			EgressHosts:    []string{hostAnthropic, hostClaudeSignIn, hostOpenAI, hostChatGPT, hostOpenAISignIn},
-			EgressCitation: egressVerifiedLive,
-			Args:           []string{"-p"},
-			ResumeArgs:     []string{"-c", "--fork"},
-			ResumeCitation: docPiQuickstart,
-			// A denylist, so read/edit/write stay and only the two shell tools
-			// go: `bash` on Unix, `powershell` on Windows.
+			EgressHosts:       []string{hostAnthropic, hostClaudeSignIn, hostOpenAI, hostChatGPT, hostOpenAISignIn},
+			EgressCitation:    egressVerifiedLive,
+			Args:              []string{"-p"},
+			ResumeArgs:        []string{"-c", "--fork"},
+			ResumeCitation:    docPiQuickstart,
 			DiscoveryArgs:     []string{flagExcludeTools, "bash,powershell"},
 			DiscoveryCitation: docPiCLI,
 			// --no-approve ignores the reviewed tree's project-local files
@@ -1988,18 +1603,8 @@ var catalog = []Agent{
 			DiscoveryOverrideFlags: []string{
 				flagTools, "-t", "--no-builtin-tools", "-nbt", "--no-tools", "-nt",
 			},
-			Usage:   &Usage{Format: UsagePiJSON, Citation: docPiJSON, Args: []string{"--mode", valueJSON}},
-			Install: "curl -fsSL https://pi.dev/install.sh | sh",
-			// The agent directory (~/.pi/agent) holds auth.json and sessions
-			// beside settings.json, models.json, extensions, skills, prompts,
-			// themes, AGENTS.md and the managed install (bin, install, npm)
-			// — per its docs, verified empirically against the agent's CLI.
-			// auth.json is executable config (a `!command` value runs), so no
-			// review writes it: every review launch gets a throwaway agent
-			// directory in its wrapper seeded with its login, its models, and
-			// the model and network keys of its settings — never extensions,
-			// packages, skills, prompts, themes, or a command or path setting,
-			// third-party code a review does not need.
+			Usage:         &Usage{Format: UsagePiJSON, Citation: docPiJSON, Args: []string{"--mode", valueJSON}},
+			Install:       "curl -fsSL https://pi.dev/install.sh | sh",
 			StateReadOnly: []string{".pi"},
 			StateEphemeral: []EphemeralVar{{
 				Name: envPiAgentDir, Root: rootPiAgent, Seed: []string{"auth.json", "models.json", filePiSettings},
@@ -2017,8 +1622,6 @@ var catalog = []Agent{
 			SandboxSignIn: SignInVerified,
 		},
 	},
-	// --agent 'qoder' is the product slug.
-	// https://docs.qoder.com/cli/run-in-scripts.md — read 2026-11-17
 	{
 		Name: "qoder",
 		Logins: &Logins{
@@ -2039,8 +1642,6 @@ var catalog = []Agent{
 			Install: "curl -fsSL https://qoder.com/install | bash",
 		},
 	},
-	// --agent 'qodercn' is the CLI name for Qoder CN.
-	// https://docs.qoder.cn/cli/run-in-scripts.md — read 2026-11-17
 	{
 		Name: "qodercn",
 		Logins: &Logins{
@@ -2061,7 +1662,6 @@ var catalog = []Agent{
 			Install: "curl -fsSL https://static.qoder.com.cn/qoder-cli-cn/install.sh | bash",
 		},
 	},
-	// https://github.com/QwenLM/qwen-code/blob/main/packages/cli/src/config/top-level-options.ts — read 2026-11-17
 	{
 		Name: "qwen",
 		Logins: &Logins{
@@ -2084,8 +1684,6 @@ var catalog = []Agent{
 				Off:      "language servers",
 				Env:      []string{"QWEN_CODE_DISABLE_LSP=1"},
 			},
-			// The ignore files and .lsp.json, below https://github.com/QwenLM/qwen-code/blob/main/packages/core/src:
-			// utils/qwenIgnoreParser.ts, lsp/LspConfigLoader.ts
 			Project: ProjectConfig{
 				Paths:    []string{configQwen, ".qwenignore", ".agentignore", ".aiignore", ".lsp.json", configEnv, configAgents},
 				Citation: "https://github.com/QwenLM/qwen-code/blob/main/docs/users/configuration/settings.md",
@@ -2109,8 +1707,6 @@ var catalog = []Agent{
 			Citation:  "https://qwenlm.github.io/qwen-code-docs/en/users/features/mcp/",
 		},
 	},
-	// --agent 'rovodev' is the product slug; the binary is acli.
-	// https://support.atlassian.com/rovo/docs/rovo-dev-cli-commands/ — read 2026-11-17
 	{
 		Name:   "rovodev",
 		Logins: &Logins{Unverified: "Atlassian publishes no source for it, and its docs name no credential file"},
@@ -2127,8 +1723,6 @@ var catalog = []Agent{
 			Install:  "install Atlassian CLI (acli)",
 		},
 	},
-	// --agent 'vibe' is the CLI name for Mistral Vibe.
-	// https://github.com/mistralai/mistral-vibe/blob/main/docs/programmatic-mode.md — read 2026-11-17
 	{
 		Name: "vibe",
 		Logins: &Logins{
@@ -2145,7 +1739,6 @@ var catalog = []Agent{
 			DiscoveryCitation:   "https://github.com/mistralai/mistral-vibe/blob/main/docs/programmatic-mode.md",
 			DiscoveryOwnedFlags: []string{"--enabled-tools"},
 			Tooling:             startsNone("https://github.com/mistralai/mistral-vibe/tree/main/vibe/core/tools"),
-			// .vibeignore: https://github.com/mistralai/mistral-vibe/blob/main/vibe/core/tools/builtins/grep.py
 			Project: ProjectConfig{
 				Paths:    []string{".vibe", ".vibeignore", configAgents},
 				Citation: "https://github.com/mistralai/mistral-vibe/blob/main/vibe/core/paths/_local_config_files.py",
@@ -2155,8 +1748,6 @@ var catalog = []Agent{
 			Install: "curl -LsSf https://mistral.ai/vibe/install.sh | bash",
 		},
 	},
-	// --agent 'zcode' is the product slug.
-	// https://github.com/zai-org/ZCode/blob/main/apps/zcode-cli/docs/usage/02-cli-reference.md — read 2026-11-17
 	{
 		Name: "zcode",
 		Logins: &Logins{
@@ -2168,15 +1759,12 @@ var catalog = []Agent{
 			},
 		},
 		Launch: &Launch{
-			Shell: openShell(docZCodeCLI),
-			// Removes Bash only; the row stays unrestricted.
+			Shell:               openShell(docZCodeCLI),
 			DiscoveryArgs:       []string{flagDisallowedTools, toolBash},
 			DiscoveryCitation:   docZCodeCLI,
 			DiscoveryOwnedFlags: []string{flagDisallowedTools, "--disallowedTools"},
 			Tooling: startsNone(
 				"https://github.com/zai-org/ZCode/blob/main/apps/zcode-cli/packages/adapters/src/plugins/index.ts"),
-			// .zcodeignore:
-			// https://github.com/zai-org/ZCode/blob/main/packages/services/src/file/workspaceFileMentionFilter.ts
 			Project: ProjectConfig{
 				Paths:    []string{".zcode", ".zcodeignore"},
 				Citation: docZCodeCLI,
@@ -2217,26 +1805,12 @@ var catalog = []Agent{
 	},
 }
 
-// dirCodex is codex's home directory below HOME, envCodexHome the variable
-// that relocates it, and fileCodexConfig its configuration file there.
 const (
 	dirCodex        = ".codex"
 	envCodexHome    = "CODEX_HOME"
 	fileCodexConfig = "config.toml"
 )
 
-// codexModelKeys are codex's model, provider, and connection settings: the
-// keys its review's copy of config.toml keeps, and the only ones an
-// operator's override may set without deciding its permissions. An MCP
-// server, a notify or hook command, a profile, a feature, project trust, or a
-// sandbox setting would start or widen something outside every sandbox (codex
-// merges `-c` overrides, so none can clear a seeded one), so none belongs
-// here. The connection and provider keys are safe to forward because they
-// start nothing and leave codex's sandbox as it is, and verdict takes them
-// only from the operator's `--` tail and own config.toml. Their values can
-// still carry credentials (a URL, header, or query parameter) and choose
-// where codex sends one, so a render refuses them and a launch record redacts
-// them.
 func codexModelKeys() []string {
 	return []string{
 		"model", "model_provider", "model_reasoning_effort", "model_reasoning_summary",
@@ -2251,7 +1825,6 @@ func codexModelKeys() []string {
 	}
 }
 
-// cloneEphemeral copies the ephemeral variables and their seeds.
 func cloneEphemeral(in []EphemeralVar) []EphemeralVar {
 	out := slices.Clone(in)
 	for i := range out {
@@ -2269,7 +1842,6 @@ func cloneEphemeral(in []EphemeralVar) []EphemeralVar {
 	return out
 }
 
-// cloneProject copies the project state and its read-only list.
 func cloneProject(in *ProjectState) *ProjectState {
 	if in == nil {
 		return nil
@@ -2279,7 +1851,6 @@ func cloneProject(in *ProjectState) *ProjectState {
 	return &p
 }
 
-// clone is the server contract with its own slices, nil for none.
 func (s *ServerAttach) clone() *ServerAttach {
 	if s == nil {
 		return nil
@@ -2354,8 +1925,6 @@ func Lookup(name string) (Agent, bool) {
 	return Agent{}, false
 }
 
-// maxModelNameBytes bounds a price-table key: the name is matched exactly
-// against what an agent CLI reports, and no CLI reports one this long.
 const maxModelNameBytes = 128
 
 // ModelNameShape says why a price-table key cannot name a model, "" when it

@@ -6,8 +6,6 @@ import (
 	"testing"
 )
 
-// listCommand runs one executeCommand in a fresh read-only session over root:
-// the list commands read, so --read-only keeps them.
 func listCommand(t *testing.T, root, name string, argument any) wireFrame {
 	t.Helper()
 	cfg := newConfig(root)
@@ -39,7 +37,6 @@ type listedRow struct {
 	Open   int    `json:"open"`
 }
 
-// listData is a list command's envelope data.
 func listData(t *testing.T, resp *wireFrame) listedData {
 	t.Helper()
 	if resp.Error != nil {
@@ -58,7 +55,6 @@ func listData(t *testing.T, resp *wireFrame) listedData {
 	return envelope.Data
 }
 
-// rootID is the served identity of the one root, read from the listing.
 func rootID(t *testing.T, root string) string {
 	t.Helper()
 	resp := listCommand(t, root, CommandBundles, nil)
@@ -81,7 +77,6 @@ func TestBundlesCommandListsAndNamesThePublishedBundle(t *testing.T) {
 	}
 }
 
-// listedPaths checks each file's uri against its path and joins the paths.
 func listedPaths(t *testing.T, root string, files json.RawMessage) string {
 	t.Helper()
 	var listed []struct {
@@ -101,8 +96,6 @@ func listedPaths(t *testing.T, root string, files json.RawMessage) string {
 	return strings.Join(paths, ",")
 }
 
-// TestFindingsCommandFilters pins the grouping and both filters: a file with
-// no matching finding is absent, and triaged is every status but open.
 func TestFindingsCommandFilters(t *testing.T) {
 	t.Parallel()
 	root := checkout(t)
@@ -132,8 +125,6 @@ func TestFindingsCommandFilters(t *testing.T) {
 	}
 }
 
-// TestFindingsCommandCarriesTheReportItem pins one row: the report's own
-// fields, and the 0-based whole-line range of its line.
 func TestFindingsCommandCarriesTheReportItem(t *testing.T) {
 	t.Parallel()
 	root := fixtureRoot(t)
@@ -150,8 +141,6 @@ func TestFindingsCommandCarriesTheReportItem(t *testing.T) {
 	}
 }
 
-// threadsFeed writes a feed with one open thread, one resolved, and one whose
-// path leaves the root.
 func threadsFeed(t *testing.T, root string) {
 	t.Helper()
 	thread := func(id, resolved, path string) string {
@@ -165,8 +154,6 @@ func threadsFeed(t *testing.T, root string) {
 			thread("T_escape", "false", "../outside")+`]}`)
 }
 
-// TestThreadsCommandListsOpenThreads pins that only unresolved threads come
-// back, with their place, from the feed on disk.
 func TestThreadsCommandListsOpenThreads(t *testing.T) {
 	t.Parallel()
 	root := fixtureRoot(t)

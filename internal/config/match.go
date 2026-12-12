@@ -8,11 +8,6 @@ import (
 
 const slashSep = "/"
 
-// Portable path globs: repository-relative, `/`-separated patterns where
-// `*` stays inside one path segment and `**` spans directories. Matching
-// is case-sensitive on the Git path spelling. Only `*` is special; every
-// other character (including `?` and `[`) matches literally.
-
 // ValidGlob reports whether pattern is a portable relative glob: non-empty,
 // relative, with no `..` escape, no empty segment, and no backslash (kept
 // portable across separators).
@@ -20,7 +15,6 @@ func ValidGlob(pattern string) bool {
 	return checkGlob(pattern, "glob") == nil
 }
 
-// checkGlob refuses a non-portable glob, naming the path and the rule.
 func checkGlob(pattern, path string) *core.RefusalError {
 	if pattern == "" {
 		return refuse(CodeBadConfig, "%s: want a non-empty glob", path)
@@ -50,7 +44,6 @@ func Match(pattern, path string) bool {
 	return matchSegments(strings.Split(pattern, slashSep), strings.Split(path, slashSep))
 }
 
-// matchSegments matches pattern segments against path segments.
 func matchSegments(pattern, segments []string) bool {
 	if len(pattern) == 0 {
 		return len(segments) == 0
@@ -64,8 +57,6 @@ func matchSegments(pattern, segments []string) bool {
 	return matchSegment(pattern[0], segments[0]) && matchSegments(pattern[1:], segments[1:])
 }
 
-// matchSpan matches a `**` segment against zero or more path segments,
-// except in trailing position, where it consumes at least one.
 func matchSpan(rest, segments []string, trailing bool) bool {
 	start := 0
 	if trailing {
@@ -79,8 +70,6 @@ func matchSpan(rest, segments []string, trailing bool) bool {
 	return false
 }
 
-// matchSegment matches one segment with `*` wildcards (byte-wise; `*`
-// itself is ASCII so multibyte text compares exactly).
 func matchSegment(pattern, name string) bool {
 	px, nx := 0, 0
 	star, mark := -1, 0

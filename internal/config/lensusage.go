@@ -17,10 +17,7 @@ import (
 // bundle. Every field is agent self-report: the CLI never observed the
 // dispatches, so a clean verdict is attestation, not tool proof.
 type LensUsage struct {
-	State string `json:"state"`
-	// Problem is the actionable sentence behind a refused record: which
-	// field or version, and what fixes it. It is empty when the record was
-	// refused for a reason that names no single cause.
+	State     string           `json:"state"`
 	Problem   string           `json:"problem,omitempty"`
 	Groups    []LensGroupUsage `json:"groups"`
 	Unknown   []string         `json:"unknown,omitempty"`
@@ -101,9 +98,6 @@ func EvaluateLensUsage(plan *Plan, state string, entries []core.LensUsage) LensU
 	return usage
 }
 
-// planGroups lists the plan's groups in plan order with their caps and
-// indexes them by id, so one recorded entry can be attributed to the
-// group whose cap constrains it. The usage state is carried through.
 func usageGroups(plan *Plan, state string) (LensUsage, map[string]int) {
 	usage := LensUsage{State: state}
 	groupAt := map[string]int{}
@@ -122,10 +116,6 @@ func usageGroups(plan *Plan, state string) (LensUsage, map[string]int) {
 	return usage, groupAt
 }
 
-// applyLensEntry attributes one recorded entry: an entry naming no plan
-// group is collected as unknown, a group attested twice is marked
-// ambiguous without merging its lists, and a first entry contributes its
-// unique labels.
 func applyLensEntry(usage *LensUsage, groupAt map[string]int, entry core.LensUsage,
 	seen map[string]int, ambiguous map[string]bool,
 ) {
@@ -144,8 +134,6 @@ func applyLensEntry(usage *LensUsage, groupAt map[string]int, entry core.LensUsa
 	usage.Groups[at].Lenses = uniqueLabels(entry.Labels)
 }
 
-// uniqueLabels drops empty and repeated labels, then sorts them: a group's
-// usage counts unique labels, never repeated dispatches.
 func uniqueLabels(labels []string) []string {
 	out := make([]string, 0, len(labels))
 	for _, label := range labels {
@@ -158,8 +146,6 @@ func uniqueLabels(labels []string) []string {
 	return out
 }
 
-// ambiguousGroups returns the ambiguous group ids in sorted order, nil
-// when none: the report order never depends on map iteration.
 func ambiguousGroups(set map[string]bool) []string {
 	if len(set) == 0 {
 		return nil
@@ -172,10 +158,6 @@ func ambiguousGroups(set map[string]bool) []string {
 	return out
 }
 
-// finaliseUsage records each group's unique-label count and whether its
-// usage is known. Known needs a recorded state, no ambiguity, and either
-// an entry naming the group or an explicit empty record attesting zero for
-// every group: an omitted group stays unknown, never zero.
 func finaliseUsage(usage *LensUsage, state string, entries int, seen map[string]int, ambiguous map[string]bool) {
 	explicitZero := state == LensUsageRecorded && entries == 0
 	for i := range usage.Groups {
@@ -206,9 +188,6 @@ func (u *LensUsage) Violations() []LensViolation {
 	return out
 }
 
-// groupViolation reports one group's failure. An unset cap never violates
-// — unconfigured is uncapped; a known count over the cap is over-cap; a
-// capped group with no usable attestation is unknown or ambiguous.
 func (u *LensUsage) groupViolation(group *LensGroupUsage) (LensViolation, bool) {
 	if group.Cap == nil {
 		return LensViolation{}, false
@@ -225,8 +204,6 @@ func (u *LensUsage) groupViolation(group *LensGroupUsage) (LensViolation, bool) 
 	return LensViolation{}, false
 }
 
-// unknownViolation picks the reason a capped group cannot be certified:
-// an ambiguous attestation is named as such, everything else is unknown.
 func (u *LensUsage) unknownViolation(group *LensGroupUsage) LensViolation {
 	if slices.Contains(u.Ambiguous, group.GroupID) {
 		return LensViolation{
@@ -240,14 +217,11 @@ func (u *LensUsage) unknownViolation(group *LensGroupUsage) LensViolation {
 	}
 }
 
-// detail prefixes shared by the violation sentences.
 const (
 	profilePrefix = "profile "
 	capSentence   = " caps lenses at "
 )
 
-// unknownDetail explains why a capped group has no certifiable usage: the
-// record's own problem sentence when it named one, otherwise the state.
 func (u *LensUsage) unknownDetail(group *LensGroupUsage) string {
 	limit := strconv.Itoa(*group.Cap)
 	switch u.State {
@@ -266,12 +240,10 @@ func (u *LensUsage) unknownDetail(group *LensGroupUsage) string {
 	}
 }
 
-// ambiguousDetail explains a group attested more than once.
 func ambiguousDetail(group *LensGroupUsage) string {
 	return profilePrefix + group.Label + " appears in more than one lens entry — its dispatch list is ambiguous, not a readable attestation"
 }
 
-// overCapDetail names the cap and the observed count.
 func overCapDetail(group *LensGroupUsage) string {
 	return profilePrefix + group.Label + capSentence + strconv.Itoa(*group.Cap) +
 		" but recorded " + strconv.Itoa(group.Count) + " unique labels"
@@ -295,15 +267,8 @@ func ReadLensUsage(rs *RunState, dir string) LensUsage {
 	return usage
 }
 
-// lensSchemaVersion is the only cost-record version whose lens entries carry
-// the run binding this reader can certify.
 const lensSchemaVersion = "2"
 
-// lensRecordKeysByVersion maps every certifiable cost-record version to the
-// exact top-level shape that version defines. Certification is version
-// scoped: a field a version does not define refuses under that version and
-// names both, instead of being read as if it were evidence. A new field that
-// affects lens evidence requires a new version, not a silent addition.
 var lensRecordKeysByVersion = map[string]map[string]bool{
 	lensSchemaVersion: {
 		"schema_version": true, "effort": true, "models": true, "est_usd": true,
@@ -312,19 +277,10 @@ var lensRecordKeysByVersion = map[string]map[string]bool{
 	},
 }
 
-// groupCostKeys is the complete per-group cost shape: an unknown field is an
-// unsupported claim, never silently ignored into a priced group.
 var groupCostKeys = map[string]bool{"group": true, "effort": true, "est_usd": true}
 
-// lensEntryKeys is the complete lens-entry shape: an unknown field is an
-// unsupported attestation, never silently ignored into a pass.
 var lensEntryKeys = map[string]bool{"group": true, "labels": true}
 
-// readLensEntries reads the attestation bound to the current capture. Only
-// the last schema-v2 record whose run name and inputs hash both equal the
-// verified bundle's can certify: earlier history is billing evidence, and an
-// incomplete bound record never falls back to an earlier success. The problem
-// sentence names the refused field or version when there is one to name.
 func readLensEntries(rs *RunState, path string) ([]core.LensUsage, string, string) {
 	raw, missing := readCostFile(path)
 	if missing != "" {
@@ -337,8 +293,6 @@ func readLensEntries(rs *RunState, path string) ([]core.LensUsage, string, strin
 	return certifiedEntries(bound, version)
 }
 
-// certificateRecord decodes the cost file and names the record that certifies
-// this capture, or the state and sentence that refuse it.
 func certificateRecord(rs *RunState, raw []byte) (record map[string]any, version, state, problem string) {
 	doc, ref := decodeStrict(raw)
 	if ref != nil {
@@ -361,7 +315,6 @@ func certificateRecord(rs *RunState, raw []byte) (record map[string]any, version
 	return bound, declared, "", ""
 }
 
-// certifiedEntries reads the lens list of the record that certifies the run.
 func certifiedEntries(bound map[string]any, version string) ([]core.LensUsage, string, string) {
 	entries, present, ok, problem := lensRecordEntries(bound, version)
 	if !ok {
@@ -373,8 +326,6 @@ func certifiedEntries(bound map[string]any, version string) ([]core.LensUsage, s
 	return entries, LensUsageRecorded, ""
 }
 
-// lensRecords splits a cost document into its records: one object, or the
-// history array a re-reviewed bundle appends to.
 func lensRecords(doc any) ([]map[string]any, bool) {
 	switch value := doc.(type) {
 	case map[string]any:
@@ -394,17 +345,6 @@ func lensRecords(doc any) ([]map[string]any, bool) {
 	}
 }
 
-// newestBinding picks the newest record that binds the current capture and
-// declares a version: run and inputs_sha256 both match the verified bundle.
-// That record is the attestation, so a version this build does not certify
-// refuses even when an older certified record sits behind it — an older success
-// never stands in for the newest binding. Only a binding that declares no
-// version at all is skipped: it cannot certify, and it is not the diagnosis
-// either. A declared version this build cannot read is the newest binding and
-// refuses, because presence is the key, never the string: `"schema_version":
-// null` is a declaration, and reading it as absent would let an older record
-// stand in for the newest attestation. Without a verified name and inputs hash
-// nothing can be bound, so no record can certify.
 func newestBinding(records []map[string]any, rs *RunState) (map[string]any, string, bool) {
 	if !bindable(rs) {
 		return nil, "", false
@@ -420,25 +360,15 @@ func newestBinding(records []map[string]any, rs *RunState) (map[string]any, stri
 	return nil, "", false
 }
 
-// boundTo reports whether one record names this capture: schema-v2 evidence
-// whose run and inputs hash both equal the verified bundle's.
 func boundTo(record map[string]any, rs *RunState) bool {
 	return schemaV2(record) && bindsCapture(record, rs)
 }
 
-// schemaV2 reports the record version that carries the run binding. Both the
-// string and the number spelling are accepted; any other version, including
-// an absent one, cannot certify.
 func schemaV2(record map[string]any) bool {
 	version, _ := recordVersion(record)
 	return version == lensSchemaVersion
 }
 
-// recordVersion reads the declared cost-schema version in either spelling.
-// declared says the key is present, which is not the same as readable: an
-// empty, null, boolean, array, or object value is a declaration this build
-// cannot read, and a caller that tested the string instead of the key would
-// treat it as no declaration at all.
 func recordVersion(record map[string]any) (version string, declared bool) {
 	raw, ok := record["schema_version"]
 	if !ok {
@@ -454,59 +384,36 @@ func recordVersion(record map[string]any) (version string, declared bool) {
 	}
 }
 
-// certifies reports whether this build can certify a record of that version.
 func certifies(version string) bool {
 	_, ok := lensRecordKeysByVersion[version]
 	return ok
 }
 
-// bindable reports a verified capture name and inputs hash: without both, no
-// record can be bound to the run.
 func bindable(rs *RunState) bool {
 	return rs != nil && rs.Name != "" && rs.InputsSHA256 != ""
 }
 
-// bindsCapture reports whether one record names this capture by run and inputs
-// hash, whatever version it declares: a newer writer's evidence is still this
-// run's evidence, refused by version rather than reported as missing.
 func bindsCapture(record map[string]any, rs *RunState) bool {
 	return phaseCaptureMatches(record, rs) && recordString(record, "run") == rs.Name &&
 		recordString(record, "inputs_sha256") == rs.InputsSHA256
 }
 
-// unregisteredFieldProblem names the top-level field a record declares beyond
-// its own version's shape, and the one fix that works today: drop the field.
-// A newer version that defines it does not exist for this build, so telling the
-// author to declare one would name a step they cannot take.
 func unregisteredFieldProblem(version, field string) string {
 	return "cost.json declares schema_version " + version + " but carries top-level field " +
 		strconv.Quote(field) + ", which that version does not define — remove the field; " +
 		"no version this build certifies defines it"
 }
 
-// foreignVersionProblem names the version that arrived and the one this build
-// certifies: a newer record is refused by version, never re-read as v2. The
-// version is agent-written text, so it is quoted: an unquoted newline would
-// start a second sentence inside the one-line diagnostic.
 func foreignVersionProblem(version string) string {
 	return "cost.json binds this run at schema_version " + strconv.Quote(version) +
 		", but this build certifies schema_version " + lensSchemaVersion + " — upgrade verdict"
 }
 
-// unreadableVersionProblem refuses a declaration this build cannot read. It is
-// malformed rather than version-unsupported: there is no version to upgrade
-// from, and an upgrade would not make `null` readable.
 func unreadableVersionProblem() string {
 	return "cost.json declares a schema_version this build cannot read — it must be a string or number, " +
 		"and this build certifies schema_version " + lensSchemaVersion
 }
 
-// unregisteredField returns the first top-level field obj declares beyond the
-// version's shape, in sorted order so the sentence never depends on map
-// iteration. found says whether any field was unregistered, because the empty
-// string is itself a key a writer can declare: it sorts first, so a predicate
-// that read "" as "clean" would let `"": true` stand in for any other
-// unregistered field and certify a record the version does not define.
 func unregisteredField(obj map[string]any, allowed map[string]bool) (string, bool) {
 	extra := make([]string, 0, len(obj))
 	for key := range obj {
@@ -521,7 +428,6 @@ func unregisteredField(obj map[string]any, allowed map[string]bool) (string, boo
 	return extra[0], true
 }
 
-// recordString reads one string field, empty when absent or not a string.
 func recordString(record map[string]any, key string) string {
 	value, ok := record[key].(string)
 	if !ok {
@@ -530,10 +436,6 @@ func recordString(record map[string]any, key string) string {
 	return value
 }
 
-// lensRecordEntries reads the chosen record's lens list. present reports a
-// non-null list, so an empty list attests explicit zero for every group; ok
-// is false for an unreadable entry, and problem carries the sentence when the
-// refusal can name a field or a version.
 func lensRecordEntries(record map[string]any, version string) (entries []core.LensUsage, present, ok bool, problem string) {
 	keys := lensRecordKeysByVersion[version]
 	if field, found := unregisteredField(record, keys); found {
@@ -546,9 +448,6 @@ func lensRecordEntries(record map[string]any, version string) (entries []core.Le
 	return lensListEntries(record)
 }
 
-// lensListEntries reads the lenses list of a certified record. present reports
-// a non-null list, so an empty list attests explicit zero for every group; ok
-// is false for an unreadable entry.
 func lensListEntries(record map[string]any) (entries []core.LensUsage, present, ok bool, problem string) {
 	raw, present := record["lenses"]
 	if !present || raw == nil {
@@ -569,7 +468,6 @@ func lensListEntries(record map[string]any) (entries []core.LensUsage, present, 
 	return entries, true, true, ""
 }
 
-// lensListItem reads one list item as a shaped group entry.
 func lensListItem(item any) (core.LensUsage, bool) {
 	entry, ok := item.(map[string]any)
 	if !ok || !knownKeys(entry, lensEntryKeys) {
@@ -578,9 +476,6 @@ func lensListItem(item any) (core.LensUsage, bool) {
 	return lensEntry(entry)
 }
 
-// lensEntry reads one group entry: a string group and a labels list, which
-// is required so an absent or null labels value stays unreadable rather than
-// an implied zero.
 func lensEntry(entry map[string]any) (core.LensUsage, bool) {
 	group, ok := entry["group"].(string)
 	if !ok {
@@ -605,8 +500,6 @@ func lensEntry(entry map[string]any) (core.LensUsage, bool) {
 	return core.LensUsage{Group: group, Labels: labels}, true
 }
 
-// knownKeys reports whether every key of obj is in allowed: an unknown field
-// is an unsupported shape, not something to normalize away.
 func knownKeys(obj map[string]any, allowed map[string]bool) bool {
 	for key := range obj {
 		if !allowed[key] {
@@ -616,21 +509,14 @@ func knownKeys(obj map[string]any, allowed map[string]bool) bool {
 	return true
 }
 
-// closeRecord releases the record handle; a close error cannot change an
-// already-parsed attestation.
 func closeRecord(file *os.File) {
 	if err := file.Close(); err != nil {
 		return
 	}
 }
 
-// maxCostRecordBytes caps the record read: a cost record is a small JSON
-// document, so oversized bytes are malformed rather than decoded.
 const maxCostRecordBytes = 1 << 20
 
-// readCostFile reads the record under a hard size cap. A file that cannot
-// be found is absent; other open failures and oversized files are malformed,
-// never treated as zero usage.
 func readCostFile(path string) ([]byte, string) {
 	file, err := os.Open(path)
 	if errors.Is(err, os.ErrNotExist) {

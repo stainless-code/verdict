@@ -12,14 +12,8 @@ import (
 	contract "github.com/stainless-code/verdict/release"
 )
 
-// recordedBundle is the sigstore bundle GoReleaser published for the v0.4.0
-// release (run 41803129279, commit 72e7d30), reformatted by `bun fmt` with the
-// content untouched. It is a real certificate, so it pins the identity the
-// release pipeline mints without trusting the contract to describe itself.
 const recordedBundle = "testdata/v0.4.0-checksums.txt.sigstore.json"
 
-// Fulcio OIDC extensions: 1.1 is the token issuer, 1.2 is the workflow
-// trigger, 1.3 is the workflow SHA, 1.6 is the git ref.
 const (
 	oidcIssuerExt          = "1.3.6.1.4.1.57264.1.1"
 	oidcWorkflowTriggerExt = "1.3.6.1.4.1.57264.1.2"
@@ -27,7 +21,6 @@ const (
 	oidcRefExt             = "1.3.6.1.4.1.57264.1.6"
 )
 
-// cosignPolicy is the contract's signing section.
 type cosignPolicy struct {
 	Identity       string `json:"identity"`
 	IdentityRegexp string `json:"identityRegexp"`
@@ -35,7 +28,6 @@ type cosignPolicy struct {
 	Trigger        string `json:"trigger"`
 }
 
-// contractCosign reads the cosign section of the embedded contract.
 func contractCosign(t *testing.T) cosignPolicy {
 	t.Helper()
 	var doc struct {
@@ -50,7 +42,6 @@ func contractCosign(t *testing.T) cosignPolicy {
 	return doc.Cosign
 }
 
-// recordedCert decodes the leaf certificate out of the recorded bundle.
 func recordedCert(t *testing.T) *x509.Certificate {
 	t.Helper()
 	raw, err := os.ReadFile(recordedBundle)
@@ -78,7 +69,6 @@ func recordedCert(t *testing.T) *x509.Certificate {
 	return cert
 }
 
-// extValue returns one Fulcio extension's string value.
 func extValue(t *testing.T, cert *x509.Certificate, oid string) string {
 	t.Helper()
 	for _, ext := range cert.Extensions {
@@ -90,11 +80,6 @@ func extValue(t *testing.T, cert *x509.Certificate, oid string) string {
 	return ""
 }
 
-// TestContractIdentityMatchesRecordedCertificate proves the identity the
-// installers and `verdict upgrade` verify is the SAN a release run really
-// mints. While the contract carried `refs/tags/v…` the recorded certificate
-// did not match it, so every signed install, self-replace, and setup-verdict
-// run failed closed; this test fails for the same reason.
 func TestContractIdentityMatchesRecordedCertificate(t *testing.T) {
 	doc := contractCosign(t)
 	cert := recordedCert(t)
@@ -111,8 +96,6 @@ func TestContractIdentityMatchesRecordedCertificate(t *testing.T) {
 	if !identity.MatchString(san) {
 		t.Errorf("contract regexp %q rejects the recorded SAN %q", doc.IdentityRegexp, san)
 	}
-	// Anchored: a regexp that also accepted another ref would let an
-	// unrelated workflow run sign this file.
 	other := strings.Replace(san, "@refs/heads/main", "@refs/heads/attacker", 1)
 	if other == san || identity.MatchString(other) {
 		t.Errorf("contract regexp %q matches %q; want it anchored on the recorded SAN", doc.IdentityRegexp, other)
@@ -121,8 +104,6 @@ func TestContractIdentityMatchesRecordedCertificate(t *testing.T) {
 	if issuer := extValue(t, cert, oidcIssuerExt); issuer != doc.Issuer {
 		t.Errorf("bundle issuer = %q; contract issuer = %q", issuer, doc.Issuer)
 	}
-	// The SAN names the ref that fired the run. Re-record the fixture and
-	// revisit the contract if this ever becomes a tag ref.
 	if ref := extValue(t, cert, oidcRefExt); !strings.HasSuffix(san, "@"+ref) {
 		t.Errorf("SAN %q does not end in the certificate's ref %q", san, ref)
 	}

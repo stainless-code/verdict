@@ -10,13 +10,9 @@ import (
 	"github.com/stainless-code/verdict/internal/cli"
 )
 
-// TestPrefsExtensionEntries proves the settings every verb reads accept an
-// allowlist entry, whose `path` field holds the substring "pat", and still
-// refuse a credential key inside one.
 func TestPrefsExtensionEntries(t *testing.T) {
 	pin := `"sha256":"` + strings.Repeat("a", 64) + `"`
 	dir := t.TempDir()
-	// Absolute as this system spells it, escaped as JSON.
 	path := func(name string) string {
 		quoted, err := json.Marshal(filepath.Join(dir, name))
 		if err != nil {
@@ -42,7 +38,6 @@ func TestPrefsExtensionEntries(t *testing.T) {
 	}
 }
 
-// assertPrefsCode reads body as the settings file: code "" must be accepted.
 func assertPrefsCode(t *testing.T, body, code string) {
 	t.Helper()
 	_, err := cli.ResolvePrefs(&cli.Runner{}, map[string]string{"HOME": t.TempDir()},

@@ -12,9 +12,6 @@ type uriCase struct {
 	rel  string
 }
 
-// TestRelFromURIPOSIX pins URI confinement against a POSIX root: only an
-// absolute local file URI strictly under the root maps, and every traversal
-// spelling refuses after exactly one percent-decode.
 func TestRelFromURIPOSIX(t *testing.T) {
 	t.Parallel()
 	root := newServedRoot("/work/repo", false)
@@ -46,9 +43,6 @@ func TestRelFromURIPOSIX(t *testing.T) {
 	})
 }
 
-// TestRelFromURIWindows pins the drive-letter rules: the volume and the root
-// prefix fold case, an encoded colon decodes, a drive-relative path refuses,
-// and backslashes normalize before confinement.
 func TestRelFromURIWindows(t *testing.T) {
 	t.Parallel()
 	root := newServedRoot(`C:\work\repo`, true)
@@ -67,7 +61,6 @@ func TestRelFromURIWindows(t *testing.T) {
 	})
 }
 
-// TestRelFromURIUNC pins a UNC root: only its own host confines.
 func TestRelFromURIUNC(t *testing.T) {
 	t.Parallel()
 	root := newServedRoot(`\\server\share\repo`, true)
@@ -94,8 +87,6 @@ func runURICases(t *testing.T, root *servedRoot, cases []uriCase) {
 	}
 }
 
-// TestURIForRoundTrips pins the rendered URI literally per convention and
-// proves each maps back to the same root-relative path.
 func TestURIForRoundTrips(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -125,8 +116,6 @@ func TestURIForRoundTrips(t *testing.T) {
 	}
 }
 
-// TestConfineRelRefusesEveryEscape pins the finding-path confinement every
-// store path passes before it can become a diagnostic URI.
 func TestConfineRelRefusesEveryEscape(t *testing.T) {
 	t.Parallel()
 	for _, rel := range []string{
@@ -144,8 +133,6 @@ func TestConfineRelRefusesEveryEscape(t *testing.T) {
 	}
 }
 
-// TestPathKeyFoldsOnlyOnWindows pins the lookup key: Windows folds case,
-// POSIX never does.
 func TestPathKeyFoldsOnlyOnWindows(t *testing.T) {
 	t.Parallel()
 	win := newServedRoot(`C:\r`, true)

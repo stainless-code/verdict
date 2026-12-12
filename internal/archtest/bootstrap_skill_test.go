@@ -19,11 +19,6 @@ var (
 	bootstrapCompound    = regexp.MustCompile(`\b[a-z][a-z0-9]*(?:[-_][a-z0-9]+)+\b`)
 )
 
-// TestBootstrapSkillStaysThin keeps the installed skill a stable router. The
-// size cap, frontmatter keys, command mentions, and absent Procedure doctrine
-// are all checked against the file itself; the schema-name check looks for
-// code-formed property tokens (backticked or snake/kebab cased), so ordinary
-// prose words such as "file" and "<path>" are not mistaken for schema fields.
 func TestBootstrapSkillStaysThin(t *testing.T) {
 	t.Parallel()
 	raw, frontmatter, body := bootstrapSkillParts(t)

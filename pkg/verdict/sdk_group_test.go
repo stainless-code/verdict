@@ -21,7 +21,6 @@ func sdkGit(t *testing.T, dir string, args ...string) string {
 	t.Helper()
 	cmd := exec.CommandContext(t.Context(), "git", args...)
 	cmd.Dir = dir
-	// A descendant holding the output pipe cannot hang the read (GO-CONC-06).
 	cmd.WaitDelay = 10 * time.Second
 	out, err := cmd.CombinedOutput()
 	if err != nil {
@@ -30,8 +29,6 @@ func sdkGit(t *testing.T, dir string, args ...string) string {
 	return strings.TrimSpace(string(out))
 }
 
-// setupSDKGroupRepo builds a committed repository and the verified bundle
-// used by both group-validation entrypoint tests.
 func setupSDKGroupRepo(t *testing.T) (root, head, dir string) {
 	t.Helper()
 	root = t.TempDir()
@@ -68,10 +65,6 @@ func setupSDKGroupRepo(t *testing.T) (root, head, dir string) {
 	return root, head, dir
 }
 
-// TestSDKVerifyGroupRunsWithoutPatch proves the public SDK entrypoint: the
-// optional Group/Command pair executes the explicit command at the reviewed
-// root with the real watchdog, records a receipt bound to the real head, and
-// never fabricates patch.json.
 func TestSDKVerifyGroupRunsWithoutPatch(t *testing.T) {
 	dir, head, bundle := setupSDKGroupRepo(t)
 	_ = dir
@@ -90,8 +83,6 @@ func TestSDKVerifyGroupRunsWithoutPatch(t *testing.T) {
 	requireSDKReceipt(t, bundle, resp.Receipt)
 }
 
-// requireSDKReceipt asserts no patch was fabricated and the receipt records a
-// pass bound to the group.
 func requireSDKReceipt(t *testing.T, bundle, receiptPath string) {
 	t.Helper()
 	if _, err := os.Stat(filepath.Join(bundle, "patch.json")); !os.IsNotExist(err) {
@@ -106,8 +97,6 @@ func requireSDKReceipt(t *testing.T, bundle, receiptPath string) {
 	}
 }
 
-// TestSDKVerifyGroupBothOrNeither proves the SDK surface cannot half-specify
-// deep validation: group alone refuses before anything executes.
 func TestSDKVerifyGroupBothOrNeither(t *testing.T) {
 	t.Chdir(t.TempDir())
 	c := verdict.New(verdict.Options{Now: func() time.Time { return sdkNow }})
@@ -125,10 +114,6 @@ func TestSDKVerifyGroupBothOrNeither(t *testing.T) {
 	}
 }
 
-// TestVerifyGroupForwardsDirToInjectedCommander proves the public Commander
-// seam keeps the working directory: a custom runner must see Dir set to the
-// canonical snapshot of the reviewed content, or a deep command would
-// silently run in the caller's directory while the receipt certifies it.
 func TestVerifyGroupForwardsDirToInjectedCommander(t *testing.T) {
 	root, head, _ := setupSDKGroupRepo(t)
 	cmdr := &dirCommander{head: head}
@@ -143,9 +128,6 @@ func TestVerifyGroupForwardsDirToInjectedCommander(t *testing.T) {
 	requireCommanderDir(t, root, cmdr)
 }
 
-// requireCommanderDir asserts a custom runner saw the canonical snapshot of
-// the reviewed content — a private directory under the physical temp root,
-// outside the checkout — not the caller's directory or an empty Dir.
 func requireCommanderDir(t *testing.T, root string, cmdr *dirCommander) {
 	t.Helper()
 	if cmdr.commandDir == "" {
@@ -163,8 +145,6 @@ func requireCommanderDir(t *testing.T, root string, cmdr *dirCommander) {
 	}
 }
 
-// dirCommander answers every git read with one id — so the checkout's content
-// tree equals the reviewed commit's — and records the command Dir.
 type dirCommander struct {
 	head       string
 	commandDir string

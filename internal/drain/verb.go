@@ -39,16 +39,14 @@ const (
 type Request = readcommon.Request
 
 type flags struct {
-	provider string
-	max      string
-	agent    string
-	timeout  string
-	pass     []string
-	args     []string
-	post     bool
-	dryRun   bool
-	// agentTooling and agentShell are --allow-agent-tooling and
-	// --allow-agent-shell, run's flags, for the draft launch.
+	provider     string
+	max          string
+	agent        string
+	timeout      string
+	pass         []string
+	args         []string
+	post         bool
+	dryRun       bool
 	agentTooling bool
 	agentShell   bool
 }
@@ -176,11 +174,6 @@ func retainReceipt(in *planInputs, plan *draincore.File) error {
 	return nil
 }
 
-// A dry run leaves the real bundle's host state, threads, plan, and any
-// existing drain.procedure.md untouched; its live read uses a scratch copy
-// that is removed when the refresh returns. A draft agent still reads its
-// directive from the real bundle, so a missing Procedure is created there
-// only when drafting will run — never overwritten.
 func writePlanArtifacts(dir string, plan *draincore.File, dryRun, drafting bool) error {
 	if err := draincore.WritePlan(dir+pathSep+draincore.KeyPlanJSON, plan); err != nil {
 		return jq.Sealed("could not write "+dir+"/"+draincore.KeyPlanJSON, err)
@@ -197,9 +190,6 @@ func writePlanArtifacts(dir string, plan *draincore.File, dryRun, drafting bool)
 	return nil
 }
 
-// ensureDraftProcedure creates the draft agent's Procedure only when the real
-// bundle lacks it, and always repairs missing refs. An existing procedure is
-// left byte-identical: only its pull resources may need restoring.
 func ensureDraftProcedure(dir string) error {
 	exists, err := procedureFileExists(dir)
 	if err != nil {
@@ -217,8 +207,6 @@ func ensureDraftProcedure(dir string) error {
 	return nil
 }
 
-// procedureFileExists reports whether the draft agent's Procedure is already
-// present in the real bundle.
 func procedureFileExists(dir string) (bool, error) {
 	path := dir + pathSep + draincore.KeyProcedureMD
 	_, err := os.Stat(path)
@@ -376,8 +364,6 @@ func consumeFlag(r *cli.Runner, fl *flags, args []string, i int) (int, int, bool
 	}
 }
 
-// takeSwitch sets the flag without an operand that a names, false when it
-// names none.
 func (fl *flags) takeSwitch(a string) bool {
 	switch a {
 	case "--post":

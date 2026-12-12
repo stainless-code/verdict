@@ -32,7 +32,6 @@ const (
 	ReasonRangeInvalid      = "range-invalid"
 )
 
-// Diff line markers and header prefixes.
 const (
 	diffNewline         = "\n"
 	diffHunkPrefix      = "@@ "
@@ -110,8 +109,6 @@ type DiffIndex struct {
 	positions []diffPosition
 }
 
-// A context row may map to both sides. One-based offsets leave zero for a
-// side the row doesn't carry, or a row outside the hunk body.
 type diffPosition struct {
 	file      *DiffFile
 	hunk      *DiffHunk
@@ -193,11 +190,6 @@ func (d *DiffIndex) HunkByKey(key string) (*DiffHunk, bool) {
 	return h, ok
 }
 
-// hunkForReceipt resolves a receipt's key to the hunk it names. The canonical
-// A3 key is checked first, then the OLD row of a modified hunk: hunks.tsv
-// prints both rows for such a hunk, and a reviewer copying rows verbatim names
-// the same change either way. Coverage still counts the canonical key alone, so
-// both rows together never double-count.
 func (d *DiffIndex) hunkForReceipt(key string) (*DiffHunk, bool) {
 	if h, ok := d.HunkByKey(key); ok {
 		return h, true
@@ -223,14 +215,10 @@ func HasHunkIndexDrift(diff []byte, snapshot []hunks.Hunk) bool {
 	return !slices.Equal(hunks.Parse(normalizeDiffText(diff)), snapshot)
 }
 
-// normalizeDiffText converts one diff's CRLF line endings to LF, the only
-// normalization every derivation (paths, hunk rows, line text) needs.
 func normalizeDiffText(diff []byte) string {
 	return strings.ReplaceAll(string(diff), crlfSeq, diffNewline)
 }
 
-// addFile registers df under all of its distinct paths and indexes its hunks
-// by their A3 receipt keys.
 func (d *DiffIndex) addFile(df *DiffFile) {
 	d.files = append(d.files, df)
 	for _, p := range distinctPaths(df.OldPath, df.Path, df.Canonical) {
@@ -248,9 +236,6 @@ func (d *DiffIndex) addFile(df *DiffFile) {
 	}
 }
 
-// aliasOldRow registers h's OLD row as a second name for the hunk whose
-// canonical key is key. It keeps the first hunk seen for a row and never
-// touches byHunkKey, so a canonical key always resolves to itself.
 func (d *DiffIndex) aliasOldRow(h *DiffHunk, key string) {
 	if h.OldRow == "" || h.OldRow == key {
 		return
@@ -260,7 +245,6 @@ func (d *DiffIndex) aliasOldRow(h *DiffHunk, key string) {
 	}
 }
 
-// distinctPaths returns non-empty paths in order without duplicates.
 func distinctPaths(paths ...string) []string {
 	var out []string
 	for _, p := range paths {
@@ -271,7 +255,6 @@ func distinctPaths(paths ...string) []string {
 	return out
 }
 
-// receiptKeyEntry pairs a canonical key with its structured sort fields.
 type receiptKeyEntry struct {
 	file  string
 	side  string
@@ -280,8 +263,6 @@ type receiptKeyEntry struct {
 	end   int
 }
 
-// partitionReceiptKeys collects unique non-exempt receipt keys sorted by
-// (file, side, start, end) and returns the count of unique exempt keys.
 func (d *DiffIndex) partitionReceiptKeys(exempt func(string) bool) ([]string, int) {
 	if d == nil {
 		return nil, 0
@@ -300,8 +281,6 @@ func (d *DiffIndex) partitionReceiptKeys(exempt func(string) bool) ([]string, in
 	return keys, exemptCount
 }
 
-// collectFileReceiptKeys adds one file's unique hunk keys to entries or the
-// exempt count.
 func collectFileReceiptKeys(
 	f *DiffFile,
 	exempt func(string) bool,
@@ -323,7 +302,6 @@ func collectFileReceiptKeys(
 	return entries, exemptCount
 }
 
-// nextUniqueReceiptKey returns h's receipt key entry if non-empty and unseen.
 func nextUniqueReceiptKey(h *DiffHunk, seen map[string]struct{}) (receiptKeyEntry, bool) {
 	entry, ok := makeReceiptKeyEntry(h)
 	if !ok {
@@ -336,7 +314,6 @@ func nextUniqueReceiptKey(h *DiffHunk, seen map[string]struct{}) (receiptKeyEntr
 	return entry, true
 }
 
-// makeReceiptKeyEntry builds the sort record for one hunk's A3 key.
 func makeReceiptKeyEntry(h *DiffHunk) (receiptKeyEntry, bool) {
 	if h.NewRow != "" {
 		return receiptKeyEntry{
@@ -359,7 +336,6 @@ func makeReceiptKeyEntry(h *DiffHunk) (receiptKeyEntry, bool) {
 	return receiptKeyEntry{}, false
 }
 
-// compareReceiptKeyEntries orders keys by (file, side, start, end).
 func compareReceiptKeyEntries(a, b receiptKeyEntry) int {
 	if c := cmp.Compare(a.file, b.file); c != 0 {
 		return c
@@ -373,7 +349,6 @@ func compareReceiptKeyEntries(a, b receiptKeyEntry) int {
 	return cmp.Compare(a.end, b.end)
 }
 
-// sectionScanner scans one `diff --git` section into a DiffFile.
 type sectionScanner struct {
 	df       *DiffFile
 	cur      *DiffHunk
@@ -385,7 +360,6 @@ type sectionScanner struct {
 	inHunk   bool
 }
 
-// indexSection parses one hunks.File section's slice of diff lines.
 func indexSection(sec *hunks.File, allLines []string, positions []diffPosition) *DiffFile {
 	oldPath, newPath := hunks.HeaderPaths(sec.Header)
 	df := &DiffFile{
@@ -408,8 +382,6 @@ func indexSection(sec *hunks.File, allLines []string, positions []diffPosition) 
 	return df
 }
 
-// visitLine routes one line inside a diff section to either header or hunk body
-// handling.
 func (s *sectionScanner) visitLine(ln string, position *diffPosition) {
 	if strings.HasPrefix(ln, diffHunkPrefix) {
 		s.openHunk(ln)
@@ -426,7 +398,6 @@ func (s *sectionScanner) visitLine(ln string, position *diffPosition) {
 	s.visitHeaderLine(ln)
 }
 
-// visitHeaderLine records rename and deletion metadata before the first hunk.
 func (s *sectionScanner) visitHeaderLine(ln string) {
 	switch {
 	case strings.HasPrefix(ln, diffRenameFrom):
@@ -442,7 +413,6 @@ func (s *sectionScanner) visitHeaderLine(ln string) {
 	}
 }
 
-// openHunk finalizes any open hunk and starts a new one from an `@@ ` header.
 func (s *sectionScanner) openHunk(ln string) {
 	s.flushHunk()
 	oldStart, oldCount, newStart, newCount, ok := parseHunkHeader(ln)
@@ -458,7 +428,6 @@ func (s *sectionScanner) openHunk(ln string) {
 	s.inHunk = oldCount > 0 || newCount > 0
 }
 
-// newDiffHunk initializes a DiffHunk's range metadata and canonical TSV rows.
 func newDiffHunk(file string, oldStart, oldCount, newStart, newCount int) DiffHunk {
 	h := DiffHunk{File: file}
 	safeRow := !strings.ContainsAny(file, diffUnsafeRowChars)
@@ -475,7 +444,6 @@ func newDiffHunk(file string, oldStart, oldCount, newStart, newCount int) DiffHu
 	return h
 }
 
-// maybeHunkRow returns the canonical TSV row when safeRow is true.
 func maybeHunkRow(safeRow bool, file, side string, start, end int) string {
 	if !safeRow {
 		return ""
@@ -483,8 +451,6 @@ func maybeHunkRow(safeRow bool, file, side string, start, end int) string {
 	return formatHunkRow(file, side, start, end)
 }
 
-// visitHunkLine appends one hunk body line to OLD and/or NEW indices, skipping
-// `\ No newline at end of file` markers.
 func (s *sectionScanner) visitHunkLine(ln string) {
 	if strings.HasPrefix(ln, diffNoNewlinePrefix) {
 		return
@@ -495,7 +461,6 @@ func (s *sectionScanner) visitHunkLine(ln string) {
 	}
 }
 
-// consumeHunkLine dispatches a single non-marker hunk line by its diff prefix.
 func (s *sectionScanner) consumeHunkLine(ln string) {
 	if ln == "" {
 		if s.oldRem > 0 && s.newRem > 0 {
@@ -513,21 +478,18 @@ func (s *sectionScanner) consumeHunkLine(ln string) {
 	}
 }
 
-// tryAddNew appends a NEW-side line if the hunk still expects NEW lines.
 func (s *sectionScanner) tryAddNew(text string) {
 	if s.newRem > 0 {
 		s.addNew(text)
 	}
 }
 
-// tryAddOld appends an OLD-side line if the hunk still expects OLD lines.
 func (s *sectionScanner) tryAddOld(text string, deleted bool) {
 	if s.oldRem > 0 {
 		s.addOld(text, deleted)
 	}
 }
 
-// addContext records a shared context line on both OLD and NEW sides.
 func (s *sectionScanner) addContext(text string) {
 	if s.oldRem > 0 {
 		s.addOld(text, false)
@@ -537,7 +499,6 @@ func (s *sectionScanner) addContext(text string) {
 	}
 }
 
-// addOld records one OLD-side line and advances the OLD cursor.
 func (s *sectionScanner) addOld(text string, deleted bool) {
 	s.cur.OldLines = append(s.cur.OldLines, text)
 	s.position.oldOffset = len(s.cur.OldLines)
@@ -549,7 +510,6 @@ func (s *sectionScanner) addOld(text string, deleted bool) {
 	s.oldRem--
 }
 
-// addNew records one NEW-side line and advances the NEW cursor.
 func (s *sectionScanner) addNew(text string) {
 	s.cur.NewLines = append(s.cur.NewLines, text)
 	s.position.newOffset = len(s.cur.NewLines)
@@ -560,7 +520,6 @@ func (s *sectionScanner) addNew(text string) {
 	s.newRem--
 }
 
-// flushHunk appends the active hunk to the section if one is open.
 func (s *sectionScanner) flushHunk() {
 	if s.cur == nil {
 		return
@@ -570,14 +529,11 @@ func (s *sectionScanner) flushHunk() {
 	s.inHunk = false
 }
 
-// formatHunkRow renders one hunks.tsv row string without the trailing newline.
 func formatHunkRow(file, side string, start, end int) string {
 	h := hunks.Hunk{File: file, Side: side, Start: start, End: end}
 	return strings.TrimSuffix(h.Row(), diffNewline)
 }
 
-// parseHunkHeader extracts the old and new start/count ranges from an `@@ `
-// header, mirroring internal/hunks.
 func parseHunkHeader(ln string) (oldStart, oldCount, newStart, newCount int, ok bool) {
 	f := strings.Fields(ln)
 	if len(f) < diffMinHeaderFields {
@@ -588,7 +544,6 @@ func parseHunkHeader(ln string) (oldStart, oldCount, newStart, newCount int, ok 
 	return oldStart, oldCount, newStart, newCount, true
 }
 
-// parseRange splits "start[,count]" with missing count defaulting to 1.
 func parseRange(s string) (int, int) {
 	startStr, countStr := s, "1"
 	if pre, post, ok := strings.Cut(s, ","); ok {
@@ -600,8 +555,6 @@ func parseRange(s string) (int, int) {
 	return prefixInt(startStr), prefixInt(countStr)
 }
 
-// prefixInt parses the leading non-negative decimal integer prefix, saturating
-// at [math.MaxInt] on overflow.
 func prefixInt(s string) int {
 	n := 0
 	for i := range len(s) {
@@ -618,8 +571,6 @@ func prefixInt(s string) int {
 	return n
 }
 
-// spanEnd computes the inclusive end of a count-line span from start,
-// saturating at [math.MaxInt] instead of wrapping negative.
 func spanEnd(start, count int) int {
 	if start > math.MaxInt-count+1 {
 		return math.MaxInt

@@ -9,8 +9,6 @@ import (
 	"testing"
 )
 
-// decodeStd decodes one JSON document with encoding/json (numbers kept
-// literal): the oracle for what the operator's file meant before the merge.
 func decodeStd(data []byte) (any, bool) {
 	if !json.Valid(data) {
 		return nil, false
@@ -24,14 +22,8 @@ func decodeStd(data []byte) (any, bool) {
 	return v, true
 }
 
-// refusalCodes are the typed refusals mergeJSON/mergeTOML may return.
 var refusalCodes = map[string]bool{CodeUnparseable: true, CodeForeign: true, CodeUnmergeable: true}
 
-// FuzzMergeJSON holds the .mcp.json / mcp.json merge to the promise in the
-// package doc — never rewrite the operator's file into something else: a
-// merged result is valid JSON that keeps every key and value of the original
-// (only mcpServers.verdict is added), a second merge is a no-op, and anything
-// unmergeable refuses with a documented code and no bytes.
 func FuzzMergeJSON(f *testing.F) {
 	for _, s := range []string{
 		``, `{}`, `{"mcpServers":{}}`, `{"mcpServers":{"other":{"command":"x","args":[1,2.50,1e999]}},"theme":"dark","n":-0.0}`,
@@ -60,8 +52,6 @@ func FuzzMergeJSON(f *testing.F) {
 	})
 }
 
-// assertRefusalIsClean checks a refusal carries a documented code and no
-// bytes.
 func assertRefusalIsClean(t *testing.T, code string, out []byte, changed bool) {
 	t.Helper()
 	if out != nil || changed || !refusalCodes[code] {
@@ -69,8 +59,6 @@ func assertRefusalIsClean(t *testing.T, code string, out []byte, changed bool) {
 	}
 }
 
-// assertAlreadyConfigured checks a keep verdict: the original already holds
-// the canonical verdict entry.
 func assertAlreadyConfigured(t *testing.T, old []byte) {
 	t.Helper()
 	doc, ok := decodeStd(old)
@@ -84,7 +72,6 @@ func assertAlreadyConfigured(t *testing.T, old []byte) {
 	}
 }
 
-// asObject reads v as a JSON object, nil for anything else.
 func asObject(v any) map[string]any {
 	m, ok := v.(map[string]any)
 	if !ok {
@@ -93,8 +80,6 @@ func asObject(v any) map[string]any {
 	return m
 }
 
-// stdRoot decodes a JSON object document with encoding/json, nil when it is
-// not one.
 func stdRoot(data []byte) map[string]any {
 	doc, ok := decodeStd(data)
 	if !ok {
@@ -103,7 +88,6 @@ func stdRoot(data []byte) map[string]any {
 	return asObject(doc)
 }
 
-// assertMergedJSON checks a changed merge against the original.
 func assertMergedJSON(t *testing.T, old, out []byte) {
 	t.Helper()
 	merged := stdRoot(out)
@@ -130,8 +114,6 @@ func assertMergedJSON(t *testing.T, old, out []byte) {
 	}
 }
 
-// assertOwnedEntryKept checks the in-place update: command and every key but
-// args survive, and only args move to the requested argv.
 func assertOwnedEntryKept(t *testing.T, before, after map[string]any) {
 	t.Helper()
 	was := maps.Clone(before)
@@ -143,8 +125,6 @@ func assertOwnedEntryKept(t *testing.T, before, after map[string]any) {
 	}
 }
 
-// assertOperatorKeysKept checks that, once the verdict entry is removed, the
-// merged document means what the original did.
 func assertOperatorKeysKept(t *testing.T, orig, merged map[string]any, old []byte) {
 	t.Helper()
 	if origServers := asObject(orig["mcpServers"]); origServers == nil {
@@ -160,11 +140,6 @@ func assertOperatorKeysKept(t *testing.T, orig, merged map[string]any, old []byt
 	}
 }
 
-// FuzzMergeTOML holds the Codex config.toml merge to what a text-level edit
-// can promise without a parser: it only inserts lines (every non-blank
-// original line survives in order), the result carries one canonical
-// [mcp_servers.verdict] table with the `verdict mcp` command, a second merge
-// is a no-op, and anything it cannot place refuses with no bytes.
 func FuzzMergeTOML(f *testing.F) {
 	for _, s := range []string{
 		``, "model = \"x\"\n", "[mcp_servers.other]\ncommand = \"o\"\n", "[mcp_servers.verdict]\n",
@@ -183,9 +158,6 @@ func FuzzMergeTOML(f *testing.F) {
 	} {
 		f.Add([]byte(s))
 	}
-	// Shapes that must gain the table: a merge that reports no change here
-	// leaves the operator without the config the command exists to add, so
-	// these rows keep the fuzz body from passing on a do-nothing merge.
 	for _, s := range []string{
 		"", "model = \"x\"\n", "[mcp_servers.other]\ncommand = \"o\"\n",
 		"note = \"see [mcp_servers.verdict] in the docs\"\n",
@@ -206,8 +178,6 @@ func FuzzMergeTOML(f *testing.F) {
 	})
 }
 
-// mustMergeTOML fails when a config with no verdict table comes back
-// unchanged or without the table.
 func mustMergeTOML(f *testing.F, s string) {
 	f.Helper()
 	out, changed, ref := mergeTOML([]byte(s), "config.toml", []string{"mcp"})
@@ -216,7 +186,6 @@ func mustMergeTOML(f *testing.F, s string) {
 	}
 }
 
-// assertMergedTOML checks a changed TOML merge.
 func assertMergedTOML(t *testing.T, old, out []byte) {
 	t.Helper()
 	if !isSubsequence(operatorLines(string(old)), nonBlankLines(string(out))) {
@@ -230,11 +199,6 @@ func assertMergedTOML(t *testing.T, old, out []byte) {
 	}
 }
 
-// operatorLines returns the non-blank lines the merge must keep, dropping the
-// verdict table's args lines: that is the one line an in-place posture update
-// rewrites. The scan is the merge's own line model, because only it can say
-// which of TOML's many spellings a line is; everything it does not read as an
-// args line must survive byte-for-byte, in order.
 func operatorLines(s string) []string {
 	doc := scanTOML(s)
 	start, end := doc.verdictTable()
@@ -250,7 +214,6 @@ func operatorLines(s string) []string {
 	return out
 }
 
-// nonBlankLines returns the trimmed-right non-empty lines of s.
 func nonBlankLines(s string) []string {
 	var out []string
 	for ln := range strings.SplitSeq(s, "\n") {
@@ -261,7 +224,6 @@ func nonBlankLines(s string) []string {
 	return out
 }
 
-// isSubsequence reports whether sub appears in full in order.
 func isSubsequence(sub, full []string) bool {
 	i := 0
 	for _, l := range full {

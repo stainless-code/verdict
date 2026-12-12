@@ -1,11 +1,5 @@
 package mcp
 
-// The dashboard query tools and resources share one read model with
-// `verdict serve` and `verdict acp`: every read below
-// composes through internal/core/query, root-confined and read-only. There
-// is no counting, finding, or cost aggregation logic in this package: the
-// tools and the verdict:// resources are thin renderings of query.View.
-
 import (
 	"context"
 	"errors"
@@ -20,10 +14,6 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 	"github.com/stainless-code/verdict/internal/readcommon"
 )
-
-// Query request shapes. Each carries only its public arguments; the query
-// layer and the served root identity are wired from the session bindings
-// and stay unexported, so the generated schemas never offer them.
 
 type queryBundlesRequest struct {
 	Pattern string `json:"pattern,omitempty"`
@@ -104,13 +94,6 @@ func wireQueryHealth(ctx context.Context, b *bindings, req *queryHealthRequest) 
 	return err
 }
 
-// servedQueryLayer serves the repository the server runs in, the root
-// ACP and LSP serve and the target-taking tools read. Config.Root is the
-// binary's install root (embedded skill and version reads): for an installed
-// binary it holds no bundles, so serving it would answer every query empty.
-//
-// A root that will not resolve refuses typed, so a tool and a resource
-// answer the same code: canceled when the call was, else not-a-repo.
 func servedQueryLayer(ctx context.Context, version string, now func() time.Time) (*query.Layer, string, error) {
 	root, err := readcommon.RepoRoot(ctx)
 	if err != nil {
@@ -123,11 +106,6 @@ func servedQueryLayer(ctx context.Context, version string, now func() time.Time)
 	return layer, id, nil
 }
 
-// queryLayerFor builds the ephemeral read model over the one served root
-// and returns the root identity a detail or show call addresses. The root
-// is normalized exactly as the query layer normalizes it, so the identity
-// matches the layer's. The watcher stays off: a stdio process may not leak
-// a background goroutine.
 func queryLayerFor(root, version string, now func() time.Time) (*query.Layer, string) {
 	abs, err := filepath.Abs(root)
 	if err != nil {
@@ -142,8 +120,6 @@ func queryLayerFor(root, version string, now func() time.Time) (*query.Layer, st
 	return layer, id
 }
 
-// badGlobRefusal refuses one non-portable bundles pattern with the same
-// code and wording the serve route answers.
 func badGlobRefusal() *core.RefusalError {
 	return &core.RefusalError{
 		Code:    "bad-glob",
@@ -186,14 +162,10 @@ func invokeQueryCopy(ctx context.Context, req *queryFindingRequest) (*jq.Obj, *c
 	return mergeView(view), nil
 }
 
-// findingURIParts counts the segments of verdict://finding/{bundle}/{sig}.
 const findingURIParts = 3
 
-// bundleURIParts counts the segments of the two-segment dashboard kinds:
-// verdict://findings/{bundle}, verdict://cost/{by}, verdict://precision/{by}.
 const bundleURIParts = 2
 
-// compareURIParts counts the segments of verdict://compare/{bundle}/{baseline}.
 const compareURIParts = 3
 
 func invokeQueryCost(ctx context.Context, req *queryCostRequest) (*jq.Obj, *core.RefusalError) {
@@ -212,9 +184,6 @@ func invokeQueryHealth(ctx context.Context, req *queryHealthRequest) (*jq.Obj, *
 	return mergeView(req.layer.Health(ctx)), nil
 }
 
-// mergeView renders one composed view as the tool data object: the view's
-// data fields verbatim, plus the envelope clock, repo, pr, next step, and
-// warnings the transport renders.
 func mergeView(view *query.View) *jq.Obj {
 	out := jq.NewObj()
 	if view.Data != nil {
@@ -228,9 +197,6 @@ func mergeView(view *query.View) *jq.Obj {
 	return out
 }
 
-// queryRefusal maps one layer failure onto the refusal a tool returns: a
-// typed refusal passes through, and a root or bundle outside the served set
-// is not-found. Anything else is internal.
 func queryRefusal(err error) *core.RefusalError {
 	if ref, ok := errors.AsType[*core.RefusalError](err); ok {
 		return ref
@@ -244,11 +210,6 @@ func queryRefusal(err error) *core.RefusalError {
 	return &core.RefusalError{Code: "internal", Message: "query failed"}
 }
 
-// The verdict:// dashboard resources. Static reads list in resources/list;
-// per-bundle reads are templates in resources/templates/list. The URI is
-// validated before any layer call, so a traversal or foreign scheme never
-// reaches the served root, and the layer confines every bundle it reads.
-
 const (
 	kindRoots     = "roots"
 	kindBundles   = "bundles"
@@ -260,7 +221,6 @@ const (
 	kindPrecision = "precision"
 )
 
-// queryURI is one validated dashboard resource address.
 type queryURI struct {
 	kind     string
 	bundle   string
@@ -269,10 +229,6 @@ type queryURI struct {
 	by       string
 }
 
-// parseQueryURI validates one dashboard resource URI strictly: only the
-// verdict:// scheme, no query/fragment escapes or backslashes, and an exact
-// known shape. An unknown shape, a dot segment, or an unaddressable sig is
-// not a resource, and the transport answers resource-not-found.
 func parseQueryURI(uri string) (*queryURI, bool) {
 	rest, ok := strings.CutPrefix(uri, "verdict://")
 	if !ok || rest == "" || strings.ContainsAny(rest, "?#%\\") {
@@ -284,7 +240,6 @@ func parseQueryURI(uri string) (*queryURI, bool) {
 	return matchQueryURI(strings.Split(rest, "/"))
 }
 
-// matchQueryURI maps one clean URI shape onto its kind.
 func matchQueryURI(parts []string) (*queryURI, bool) {
 	switch parts[0] {
 	case kindRoots:
@@ -353,8 +308,6 @@ func compareQueryURI(parts []string) (*queryURI, bool) {
 	return &queryURI{kind: kindCompare, bundle: parts[1], baseline: parts[2]}, true
 }
 
-// queryResourceView composes one validated dashboard address through the
-// query layer, the same reads the query tools render.
 func queryResourceView(ctx context.Context, layer *query.Layer, rootID string, q *queryURI) (*query.View, error) {
 	switch q.kind {
 	case kindRoots:

@@ -38,8 +38,6 @@ const CodeAuthMissing = "auth-missing"
 // one names the malformed one).
 const CodeBadTarget = "bad-target"
 
-// slash joins the workspace and slug in a `workspace/slug` repo and marks
-// the segment boundary everywhere one is spliced.
 const slash = "/"
 
 const apiRoot = "https://api.bitbucket.org/2.0"
@@ -118,8 +116,6 @@ func Resolve(env map[string]string, repo, pr string) (auth curlauth.Credential, 
 		"/pullrequests/" + strconv.Itoa(n), nil
 }
 
-// splitRepo splits one `workspace/slug` repo into its two non-empty
-// segments.
 func splitRepo(repo string) (string, string, bool) {
 	ws, slug, ok := strings.Cut(repo, slash)
 	if !ok || !plainSegment(ws) || !plainSegment(slug) || strings.Contains(slug, slash) {
@@ -128,8 +124,6 @@ func splitRepo(repo string) (string, string, bool) {
 	return ws, slug, true
 }
 
-// plainSegment is a path segment that names something: empty and dot segments
-// are not, because a client resolves them off the path they sit in.
 func plainSegment(s string) bool { return s != "" && s != "." && s != ".." }
 
 // Auth gates the environment alone, for a caller that has not resolved a
@@ -197,7 +191,6 @@ func DecodeUser(raw string) (User, bool) {
 	return user, true
 }
 
-// commentIDBase is the decimal base a numeric comment id renders in.
 const commentIDBase = 10
 
 // Comment is one created comment row: what post reads back from an

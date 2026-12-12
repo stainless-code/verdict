@@ -17,9 +17,6 @@ func StoreEntries(state string) ([]os.DirEntry, error) {
 	return storeEntries(state, os.Stat, os.ReadDir)
 }
 
-// storeEntries is StoreEntries over injectable filesystem calls, so the
-// Windows shape — a regular file whose ReadDir answers instead of failing —
-// is a test, not an argument.
 func storeEntries(
 	state string,
 	stat func(string) (os.FileInfo, error),

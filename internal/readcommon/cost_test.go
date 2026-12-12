@@ -11,10 +11,6 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// TestCostFilesListsBundleAndChunks pins the file list the rollup and the
-// cost-name repair share: the bundle's own record first, then each chunk
-// record once, sorted — a chunk named by the manifest and found by the glob
-// must not be read twice, because pricing it twice would double real spend.
 func TestCostFilesListsBundleAndChunks(t *testing.T) {
 	dir := t.TempDir()
 	writeCostFixture(t, dir, CostFile, `{"models":[]}`)
@@ -39,10 +35,6 @@ func TestCostFilesListsBundleAndChunks(t *testing.T) {
 	}
 }
 
-// TestCostFilesWithoutChunks pins the list as candidates, not as existing
-// files: the bundle's own record is named whether or not it is on disk, so a
-// caller decides how to treat its absence, and a bundle with no chunk
-// directory contributes no chunk paths at all.
 func TestCostFilesWithoutChunks(t *testing.T) {
 	for _, tt := range []struct {
 		prepare func(t *testing.T, dir string)
@@ -73,7 +65,6 @@ func TestCostFilesWithoutChunks(t *testing.T) {
 	}
 }
 
-// writeCostFixture writes one relative file under dir.
 func writeCostFixture(t *testing.T, dir, name, body string) {
 	t.Helper()
 	path := filepath.Join(dir, name)
@@ -85,9 +76,6 @@ func writeCostFixture(t *testing.T, dir, name, body string) {
 	}
 }
 
-// objectElements counts the record objects a document carries, which is what an
-// accepted classification must return: a lenient classifier returning too few
-// records would name part of a file and call it repaired.
 func objectElements(doc any) int {
 	switch d := doc.(type) {
 	case *jq.Obj:
@@ -104,11 +92,6 @@ func objectElements(doc any) int {
 	return 0
 }
 
-// TestCostRecordObjectsPinsTheRollupRule holds the classifier to the rollup's
-// own verdict: a shape it accepts must price without an unreadable warning, and
-// a shape it rejects must be exactly the one the rollup warns about. The
-// `record --cost-names` repair refuses on the same predicate, so the two cannot
-// drift into disagreeing about what a cost record is.
 func TestCostRecordObjectsPinsTheRollupRule(t *testing.T) {
 	cases := map[string]string{
 		"record object":         `{"models":[{"input_tokens":1}]}`,
@@ -130,8 +113,6 @@ func TestCostRecordObjectsPinsTheRollupRule(t *testing.T) {
 	}
 }
 
-// classifyAndPrice holds one document to both readers and fails when they
-// disagree: accepted shapes must price, rejected shapes must warn unreadable.
 func classifyAndPrice(t *testing.T, body string) {
 	t.Helper()
 	dir := t.TempDir()
@@ -153,9 +134,6 @@ func classifyAndPrice(t *testing.T, body string) {
 	}
 }
 
-// TestCostRollupKeepsChunkSpendWhenTopIsUnreadable pins the top-level half of
-// the chunk-loss guard: an unreadable cost.json must not void the spend of a
-// chunk that prices on its own, and it must blame itself exactly once.
 func TestCostRollupKeepsChunkSpendWhenTopIsUnreadable(t *testing.T) {
 	dir := t.TempDir()
 	writeCostFixture(t, dir, CostFile, `{"models":{"a":1}}`)
@@ -174,7 +152,6 @@ func TestCostRollupKeepsChunkSpendWhenTopIsUnreadable(t *testing.T) {
 	}
 }
 
-// countWarn counts exact warn lines, so one repeated warning fails the test.
 func countWarn(warns []string, want string) int {
 	n := 0
 	for _, w := range warns {

@@ -10,16 +10,12 @@ import (
 	"github.com/stainless-code/verdict/internal/spend"
 )
 
-// operatorPrices is the price table these cases price codex tokens against:
-// the rates gpt-6.2-sol costs, as the operator would state them.
 func operatorPrices() agentcatalog.Prices {
 	return agentcatalog.PricesOf(map[string]agentcatalog.PriceOverride{
 		"gpt-6.2-sol": {InputUSD: "2.00", CachedInputUSD: "0.10", OutputUSD: "10.00"},
 	})
 }
 
-// pricedCapture is a finished capture whose tap prices tokens from the
-// operator's table, the way a measuring launch builds one.
 func pricedCapture(format string, out []byte) *Tap {
 	tap := Capture(format, out)
 	tap.Prices(operatorPrices())
@@ -35,10 +31,6 @@ func fixture(t *testing.T, name string) []byte {
 	return raw
 }
 
-// TestMeasureReadsEachCLIsOwnShape pins each parser to a real-shaped capture:
-// the CLI's own cost when it reports one, tokens priced from the table when it
-// reports only usage, and nothing for a capture that does not match the
-// documented shape.
 func TestMeasureReadsEachCLIsOwnShape(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -65,8 +57,6 @@ func TestMeasureReadsEachCLIsOwnShape(t *testing.T) {
 		{"claude without a cost", agentcatalog.UsageClaudeJSON, "claude-nocost.out", "", Measurement{}, false},
 		{"claude negative cost", agentcatalog.UsageClaudeJSON, "claude-negative.out", "", Measurement{}, false},
 		{"claude string cost", agentcatalog.UsageClaudeJSON, "claude-string-cost.out", "", Measurement{}, false},
-		// The last turn.completed is the thread's running total: 315 fresh
-		// input at $2, 24448 cached at $0.10, 122 output at $10, per million.
 		{
 			"codex tokens priced by the operator", agentcatalog.UsageCodexJSONL, "codex.jsonl", "gpt-6.2-sol",
 			Measurement{USD: "0.0042948", PricedBy: spend.PricedTokens, Model: "gpt-6.2-sol"},
@@ -111,8 +101,6 @@ func TestMeasureReadsEachCLIsOwnShape(t *testing.T) {
 	}
 }
 
-// TestTextReadsTheAgentsFinalMessage proves the text a review salvage reads
-// comes out of each structured stream.
 func TestTextReadsTheAgentsFinalMessage(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -134,7 +122,6 @@ func TestTextReadsTheAgentsFinalMessage(t *testing.T) {
 	}
 }
 
-// TestSumIsExactAndTokenPricedWhenAnyPartIs proves the meter's total.
 func TestSumIsExactAndTokenPricedWhenAnyPartIs(t *testing.T) {
 	t.Parallel()
 	usd, by, ok := Sum([]Measurement{
@@ -149,10 +136,6 @@ func TestSumIsExactAndTokenPricedWhenAnyPartIs(t *testing.T) {
 	}
 }
 
-// TestTapReadsStdoutPastTheCaptureAndFlagsOverflow proves the tap's bounds:
-// a long stream is read whole as it arrives (no tail cap drops the early
-// steps), while an over-long line makes the stream unmeasurable rather than
-// half-read.
 func TestTapReadsStdoutPastTheCaptureAndFlagsOverflow(t *testing.T) {
 	t.Parallel()
 	tap := NewTap(agentcatalog.UsageOpenCodeJSONL)
@@ -174,10 +157,6 @@ func TestTapReadsStdoutPastTheCaptureAndFlagsOverflow(t *testing.T) {
 	}
 }
 
-// TestCodexModelFollowsTheLaunchAndConfig proves the model a codex launch is
-// priced for: an explicit flag or override first, then the selected profile,
-// then config.toml's model. A local or non-OpenAI provider is named like any
-// other, because the operator prices whatever model codex runs.
 func TestCodexModelFollowsTheLaunchAndConfig(t *testing.T) {
 	t.Parallel()
 	home := t.TempDir()
@@ -218,9 +197,6 @@ func TestCodexModelFollowsTheLaunchAndConfig(t *testing.T) {
 	}
 }
 
-// TestCodexConfigCommentsAndProfileFiles proves the config reader: trailing
-// comments are stripped, a profile kept in its own <name>.config.toml is
-// read, and a model, provider, or profile key it cannot read is no price.
 func TestCodexConfigCommentsAndProfileFiles(t *testing.T) {
 	t.Parallel()
 	cases := []struct {

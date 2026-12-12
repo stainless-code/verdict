@@ -136,8 +136,6 @@ func Cmp(a, b any) int {
 	}
 }
 
-// asString renders a string-ranked value (plain strings only reach here;
-// exotic String() implementations fall back to their literal).
 func asString(v any) string {
 	if s, ok := v.(string); ok {
 		return s

@@ -28,34 +28,24 @@ type Filtered struct {
 	Paths  []string
 }
 
-// filterListing lists the configured filter drivers' keys
-// ([gitcmd.ListFilters]), read with the same environment as every other
-// call, so a driver configured through GIT_CONFIG_COUNT is listed too.
 func (g Git) filterListing(ctx context.Context) (string, error) {
 	res, err := g.exec(ctx, gitcmd.ListFilters...)
 	switch {
 	case err != nil:
 		return "", err
 	case res.ExitCode == 1 && res.Stdout == "":
-		return "", nil // no filter.* key at all
+		return "", nil
 	case res.ExitCode != 0:
 		return "", jq.NewErrf("git config exited %d: %s", res.ExitCode, reason(res))
 	}
 	return res.Stdout, nil
 }
 
-// staged is what naming a snapshot's copies reports beside the ids: the
-// paths a filter driver would have handled, and the paths written as git's
-// checkout expands them ([Git.expand]).
 type staged struct {
 	filtered []Filtered
 	expanded []string
 }
 
-// batchIDs names each batched file by the blob `git add` would make of the
-// checkout's bytes ([Git.cleaned]); a snapshot's re-check (exact) names the
-// copy's bytes as they are ([Git.exactIDs]). With copyTo set, the copies
-// are made to hold what a checkout of those blobs holds ([Git.fillCopies]).
 func (g Git) batchIDs(ctx context.Context, b *hashBatch, copyTo string) (map[string]string, staged, error) {
 	if g.recheck != nil {
 		ids, err := g.exactIDs(ctx, b)
@@ -80,8 +70,6 @@ func (g Git) batchIDs(ctx context.Context, b *hashBatch, copyTo string) (map[str
 	return ids, st, err
 }
 
-// exactIDs names each batched file's bytes as they are, except the reclean
-// paths, which are cleaned back to the blob their expansion came from.
 func (g Git) exactIDs(ctx context.Context, b *hashBatch) (map[string]string, error) {
 	ids, err := g.rawIDs(ctx, b)
 	if err != nil || len(g.recheck.reclean) == 0 {
@@ -102,10 +90,6 @@ func (g Git) exactIDs(ctx context.Context, b *hashBatch) (map[string]string, err
 	return ids, err
 }
 
-// fillCopies makes the copies hold what a checkout of their cleaned blobs
-// holds — the stale copies rewritten with their blob, then the paths git's
-// checkout expands written as it writes them — and names the changed paths
-// a configured driver would have handled.
 func (g Git) fillCopies(ctx context.Context, b *hashBatch, clean, stale, changed map[string]string,
 	drivers []string, copyTo string,
 ) (staged, error) {
@@ -128,11 +112,6 @@ func (g Git) fillCopies(ctx context.Context, b *hashBatch, clean, stale, changed
 	return staged{filtered: filtered, expanded: expanded}, err
 }
 
-// compareCleaned keys each batched file's cleaned id (clean, by path) by
-// file, and returns the copies whose bytes (raw, nil when there are none)
-// are not their cleaned blob, and, by path, the cleaned ids that are not
-// what the index records. A file whose bytes are what the index holds — an
-// LFS pointer left unsmudged — is named as a commit names it, driver or not.
 func compareCleaned(b *hashBatch, clean, raw map[string]string) (ids, stale, changed map[string]string) {
 	ids = make(map[string]string, len(b.files))
 	stale, changed = map[string]string{}, map[string]string{}
@@ -149,19 +128,6 @@ func compareCleaned(b *hashBatch, clean, raw map[string]string) (ids, stale, cha
 	return ids, stale, changed
 }
 
-// cleaned returns, by path, the blob id `git add` would give each file's
-// working-tree bytes: git's own built-in clean step — core.autocrlf,
-// core.eol, the text/eol/crlf attributes, ident, working-tree-encoding —
-// with every configured filter driver switched off ([gitcmd.FilterOptions]),
-// so no clean or process program (git-lfs included) runs. It also returns
-// the drivers the listing named.
-//
-// The files are re-added into a throwaway index seeded with every entry of
-// the user's index (seed), so the clean step reads what `git add` reads
-// there: git leaves CRLF alone in a file whose indexed blob already holds
-// CRLF (`hash-object` reads no index), and a tracked .gitattributes missing
-// from disk is read from its indexed copy. A seeded entry has no stat data,
-// so update-index hashes every file afresh instead of trusting a cache.
 func (g Git) cleaned(ctx context.Context, seed, files []entry) (ids map[string]string, drivers []string, err error) {
 	listing, err := g.filterListing(ctx)
 	if err != nil {
@@ -192,8 +158,6 @@ func (g Git) cleaned(ctx context.Context, seed, files []entry) (ids map[string]s
 	return ids, gitcmd.FilterDrivers(listing), nil
 }
 
-// readd seeds index with the seed entries and re-adds each file from the
-// working tree under filterOff.
 func (g Git) readd(ctx context.Context, index string, seed, files []entry, filterOff []string) error {
 	var records, paths bytes.Buffer
 	for _, e := range seed {
@@ -211,9 +175,6 @@ func (g Git) readd(ctx context.Context, index string, seed, files []entry, filte
 	return err
 }
 
-// filtered names the changed paths whose `filter` attribute selects one of
-// the configured drivers and whose cleaned blob is not HEAD's either: the
-// ones git would have run a program for, where that changes the content.
 func (g Git) filtered(ctx context.Context, attrs map[string]pathAttrs, changed map[string]string, drivers []string) ([]Filtered, error) {
 	byDriver := map[string][]string{}
 	for path := range changed {
@@ -231,8 +192,6 @@ func (g Git) filtered(ctx context.Context, attrs map[string]pathAttrs, changed m
 	return unlikeHead(byDriver, changed, head), nil
 }
 
-// unlikeHead keeps, by driver and sorted, the paths whose cleaned id
-// (changed) is not HEAD's blob for them.
 func unlikeHead(byDriver map[string][]string, changed, head map[string]string) []Filtered {
 	var out []Filtered
 	for _, driver := range slices.Sorted(maps.Keys(byDriver)) {
@@ -245,13 +204,8 @@ func unlikeHead(byDriver map[string][]string, changed, head map[string]string) [
 	return out
 }
 
-// batchFields is the field count of a `cat-file --batch` header.
 const batchFields = 3
 
-// writeCleaned overwrites each staged copy whose cleaned blob differs from
-// its bytes with that blob, so the snapshot holds exactly what the tree
-// names. want maps a copy's path to the blob it must hold. One `cat-file
-// --batch` run streams every blob to its file, so none is held in memory.
 func (g Git) writeCleaned(ctx context.Context, want map[string]string) error {
 	if len(want) == 0 {
 		return nil
@@ -274,7 +228,7 @@ func (g Git) writeCleaned(ctx context.Context, want map[string]string) error {
 		case res.ExitCode != 0:
 			err = jq.NewErrf("git cat-file exited %d: %s", res.ExitCode, reason(res))
 		}
-		_ = w.Close() // a pipe close never fails; the reader sees EOF
+		_ = w.Close()
 		ran <- err
 	}()
 	written := writeBatch(bufio.NewReader(r), files, want)
@@ -285,8 +239,6 @@ func (g Git) writeCleaned(ctx context.Context, want map[string]string) error {
 	return written
 }
 
-// writeBatch writes each of files from the next `<id> blob <size>\n<bytes>\n`
-// record of out.
 func writeBatch(out *bufio.Reader, files []string, want map[string]string) error {
 	for _, f := range files {
 		if err := writeRecord(out, f, want[f]); err != nil {
@@ -296,9 +248,8 @@ func writeBatch(out *bufio.Reader, files []string, want map[string]string) error
 	return nil
 }
 
-// recordSize reads one record's header, which must be the blob id asked for.
 func recordSize(out *bufio.Reader, id string) (int64, error) {
-	header, err := out.ReadSlice('\n') // a header longer than the buffer is no header
+	header, err := out.ReadSlice('\n')
 	fields := strings.Fields(string(header))
 	if err != nil || len(fields) != batchFields || fields[0] != id || fields[1] != "blob" {
 		return 0, jq.NewErrf("git cat-file printed %q for blob %s", truncate(strings.TrimSpace(string(header))), id)
@@ -310,13 +261,11 @@ func recordSize(out *bufio.Reader, id string) (int64, error) {
 	return size, nil
 }
 
-// cat-file prints a size in decimal, and a file can be larger than 2 GiB.
 const (
 	sizeBase = 10
 	sizeBits = 64
 )
 
-// writeRecord streams one record's bytes over file.
 func writeRecord(out *bufio.Reader, file, id string) error {
 	size, err := recordSize(out, id)
 	if err != nil {

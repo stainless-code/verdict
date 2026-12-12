@@ -6,9 +6,6 @@ import (
 	"testing"
 )
 
-// groupBudgetFixture is one two-group resolution: group-a owns a.txt and b.txt,
-// group-b owns c.txt. Literal expectations keep the arithmetic checkable by
-// hand rather than recomputed by the code under test.
 func groupBudgetFixture() *Resolved {
 	return &Resolved{
 		Defaults: ResolvedDefaults{Values: EffectiveDefaults{Effort: "standard"}},
@@ -26,17 +23,14 @@ func groupBudgetFixture() *Resolved {
 
 func usd(v float64) *float64 { return new(v) }
 
-// sample is one historic cost record bound to its own capture.
 func sample(run, inputs string, costs ...GroupCostAttribution) CostSample {
 	return CostSample{Binding: RunBinding{Run: run, InputsSHA256: inputs}, Costs: costs}
 }
 
-// cost is one group's attribution inside a record.
 func cost(group, effort, est string) GroupCostAttribution {
 	return GroupCostAttribution{Group: group, Effort: effort, EstUSD: est}
 }
 
-// TestRepeatingMeanUsesExactGuards keeps display rounding out of decisions.
 func TestRepeatingMeanUsesExactGuards(t *testing.T) {
 	budgets := GroupBudgets(groupBudgetFixture())
 	budgets[0].GuardUSD = "0.3333332"
@@ -51,9 +45,6 @@ func TestRepeatingMeanUsesExactGuards(t *testing.T) {
 	}
 }
 
-// TestGroupSpendAggregatesAgainstThePersonalLimit is the accepted example:
-// two groups each inside their own guard ($3 and $4 against $5) whose exact
-// sum ($7) exceeds the personal whole-run limit ($6).
 func TestGroupSpendAggregatesAgainstThePersonalLimit(t *testing.T) {
 	budgets := GroupBudgets(groupBudgetFixture())
 	samples := []CostSample{
@@ -69,8 +60,6 @@ func TestGroupSpendAggregatesAgainstThePersonalLimit(t *testing.T) {
 	}
 }
 
-// assertGroupsWithinGuards requires two groups guarded at 5, both known and
-// inside their own guard.
 func assertGroupsWithinGuards(t *testing.T, groups []GroupSpend) {
 	t.Helper()
 	if len(groups) != 2 || groups[0].GuardUSD != "5" || groups[1].GuardUSD != "5" {
@@ -83,8 +72,6 @@ func assertGroupsWithinGuards(t *testing.T, groups []GroupSpend) {
 	}
 }
 
-// TestGroupSpendRefusesOneGroupOverItsGuard keeps a known group violation
-// visible even though the aggregate stays under the personal limit.
 func TestGroupSpendRefusesOneGroupOverItsGuard(t *testing.T) {
 	budgets := GroupBudgets(groupBudgetFixture())
 	samples := []CostSample{
@@ -102,8 +89,6 @@ func TestGroupSpendRefusesOneGroupOverItsGuard(t *testing.T) {
 	}
 }
 
-// TestGroupSpendUnknownIsNeverZero: the unpriced group leaves the aggregate
-// unknown instead of silently contributing zero.
 func TestGroupSpendUnknownIsNeverZero(t *testing.T) {
 	budgets := GroupBudgets(groupBudgetFixture())
 	samples := []CostSample{sample("r0", "h0", cost("group-a", "standard", "3"))}
@@ -119,8 +104,6 @@ func TestGroupSpendUnknownIsNeverZero(t *testing.T) {
 	}
 }
 
-// TestGroupSpendNeedsTheGroupsOwnEffortTier: an explicit per-group tier is
-// never priced from another tier's history.
 func TestGroupSpendNeedsTheGroupsOwnEffortTier(t *testing.T) {
 	res := groupBudgetFixture()
 	res.Plan.Groups[0].Files = []string{"a.txt", "b.txt"}
@@ -144,8 +127,6 @@ func TestGroupSpendNeedsTheGroupsOwnEffortTier(t *testing.T) {
 	}
 }
 
-// TestGroupSpendIgnoresHistoryBoundToAnotherCapture: a record naming another
-// run or another captured input can never price the current groups.
 func TestGroupSpendIgnoresHistoryBoundToAnotherCapture(t *testing.T) {
 	budgets := GroupBudgets(groupBudgetFixture())
 	samples := []CostSample{
@@ -160,8 +141,6 @@ func TestGroupSpendIgnoresHistoryBoundToAnotherCapture(t *testing.T) {
 	}
 }
 
-// TestGroupSpendDuplicateAttributionIsUnknown: two records claiming the same
-// group at the same tier are ambiguous, so the group stays unknown.
 func TestGroupSpendDuplicateAttributionIsUnknown(t *testing.T) {
 	budgets := GroupBudgets(groupBudgetFixture())
 	samples := []CostSample{
@@ -174,8 +153,6 @@ func TestGroupSpendDuplicateAttributionIsUnknown(t *testing.T) {
 	}
 }
 
-// TestGroupBudgetsCountsAnOverlappingPathOnce: a path claimed by an earlier
-// group is not counted again for a later one.
 func TestGroupBudgetsCountsAnOverlappingPathOnce(t *testing.T) {
 	res := &Resolved{
 		Plan: Plan{Groups: []PlanGroup{
@@ -193,8 +170,6 @@ func TestGroupBudgetsCountsAnOverlappingPathOnce(t *testing.T) {
 	}
 }
 
-// TestGroupSpendSumsExactly pins exact decimal addition: 0.1 + 0.2 is exactly
-// 0.3, so the personal-limit comparison is not a float rounding artifact.
 func TestGroupSpendSumsExactly(t *testing.T) {
 	budgets := GroupBudgets(groupBudgetFixture())
 	samples := []CostSample{
@@ -209,8 +184,6 @@ func TestGroupSpendSumsExactly(t *testing.T) {
 	}
 }
 
-// TestGroupSpendMeansSeveralPastCaptures: two valid past records for one group
-// legitimately average ($2 and $4 give $3); duplicate history is not ambiguity.
 func TestGroupSpendMeansSeveralPastCaptures(t *testing.T) {
 	budgets := GroupBudgets(groupBudgetFixture())
 	samples := []CostSample{
@@ -226,8 +199,6 @@ func TestGroupSpendMeansSeveralPastCaptures(t *testing.T) {
 	}
 }
 
-// TestGroupSpendRejectsTheSameGroupTwiceInOneRecord: duplication inside one
-// cost record is ambiguous for that group, so it stays unknown.
 func TestGroupSpendRejectsTheSameGroupTwiceInOneRecord(t *testing.T) {
 	budgets := GroupBudgets(groupBudgetFixture())
 	samples := []CostSample{
@@ -243,8 +214,6 @@ func TestGroupSpendRejectsTheSameGroupTwiceInOneRecord(t *testing.T) {
 	}
 }
 
-// TestGroupSpendRejectsASampleWithoutItsOwnCapture: a sample whose binding is
-// incomplete cannot be validated against its own run.json, so it is dropped.
 func TestGroupSpendRejectsASampleWithoutItsOwnCapture(t *testing.T) {
 	budgets := GroupBudgets(groupBudgetFixture())
 	samples := []CostSample{
@@ -257,9 +226,6 @@ func TestGroupSpendRejectsASampleWithoutItsOwnCapture(t *testing.T) {
 	}
 }
 
-// TestGroupSpendUsesTheHistoricalTierWhenEffortIsBuiltIn: with no explicit
-// effort layer the estimate reads the tier past records used, not a forced
-// standard.
 func TestGroupSpendUsesTheHistoricalTierWhenEffortIsBuiltIn(t *testing.T) {
 	res := groupBudgetFixture()
 	res.Defaults.Values.Effort = "standard"
@@ -277,8 +243,6 @@ func TestGroupSpendUsesTheHistoricalTierWhenEffortIsBuiltIn(t *testing.T) {
 	}
 }
 
-// TestGroupSpendComparesExactDecimals: 0.100000000000000001 + 0.2 is above 0.3,
-// a difference a float comparison would lose.
 func TestGroupSpendComparesExactDecimals(t *testing.T) {
 	budgets := GroupBudgets(groupBudgetFixture())
 	samples := []CostSample{
@@ -294,8 +258,6 @@ func TestGroupSpendComparesExactDecimals(t *testing.T) {
 	}
 }
 
-// TestReadGroupCostsBindsEachRecordToItsOwnCapture: two records bound to two
-// different past captures both reach the model, and their group costs average.
 func TestReadGroupCostsBindsEachRecordToItsOwnCapture(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "cost.json")
@@ -318,8 +280,6 @@ func TestReadGroupCostsBindsEachRecordToItsOwnCapture(t *testing.T) {
 	}
 }
 
-// TestReadGroupCostsRejectsUnsupportedShape: an unknown group-cost field is
-// malformed evidence, never a silently accepted claim.
 func TestReadGroupCostsRejectsUnsupportedShape(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "cost.json")
@@ -330,11 +290,6 @@ func TestReadGroupCostsRejectsUnsupportedShape(t *testing.T) {
 	}
 }
 
-// TestReadGroupCostsIgnoresLegacyRun pins the incomplete-binding guard: a run
-// with no verified inputs hash binds nothing. Without the guard an empty hash
-// matches every record that omits one, so a record with no binding at all
-// would still turn "unbound" into "recorded" — and its sample would carry an
-// empty binding the estimate then silently drops.
 func TestReadGroupCostsIgnoresLegacyRun(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "cost.json")
@@ -349,7 +304,6 @@ func TestReadGroupCostsIgnoresLegacyRun(t *testing.T) {
 	}
 }
 
-// writeRecord plants one cost document in the fixture directory.
 func writeRecord(t *testing.T, path, body string) {
 	t.Helper()
 	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
@@ -357,11 +311,6 @@ func writeRecord(t *testing.T, path, body string) {
 	}
 }
 
-// TestReadGroupCostsIgnoresUnregisteredTopLevelField pins the split by plane:
-// aggregation prices the fields it knows and ignores a top-level field a newer
-// writer added, so one run's stray key never voids the group history the
-// estimate is built from. The nested entry shape stays strict — see
-// TestReadGroupCostsRejectsUnsupportedShape.
 func TestReadGroupCostsIgnoresUnregisteredTopLevelField(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "cost.json")

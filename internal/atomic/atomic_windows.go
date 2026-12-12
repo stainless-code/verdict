@@ -22,9 +22,6 @@ const (
 	errLockViolation    syscall.Errno = 33
 )
 
-// replaceFile renames the finished temp file over the store, retrying the
-// transient Windows sharing/access errors with a bounded exponential
-// backoff. Any other failure, or the last attempt, is returned unchanged.
 func replaceFile(from, to string) error {
 	wait := retryBackoff
 	for attempt := 1; ; attempt++ {
@@ -51,10 +48,6 @@ func replaceRootFile(root *os.Root, from, to string) error {
 	}
 }
 
-// transientFileLock reports whether a file call failed on a transient Windows
-// lock — a sharing violation from another handle, an access denial from an
-// antivirus/indexer, or a held byte range — rather than permanently (a missing
-// directory, a read-only target, a cross-volume rename).
 func transientFileLock(err error) bool {
 	return errors.Is(err, syscall.ERROR_ACCESS_DENIED) ||
 		errors.Is(err, errSharingViolation) ||

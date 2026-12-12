@@ -23,8 +23,6 @@ import (
 // Request wires a report-family run.
 type Request = readcommon.Request
 
-// Shared vocabulary: filter values and flags repeated across the report
-// family parsers.
 const (
 	statusAll      = "all"
 	statusOpen     = "open"
@@ -63,16 +61,9 @@ func Run(ctx context.Context, r *cli.Runner, args []string, req Request) int {
 	return cli.ExitOK
 }
 
-// replayFlagRefusal explains why a replay refuses --compare: it prints its own
-// two-sided comparison, so a second baseline would be ignored.
 const replayFlagRefusal = "--policy reports a comparison and exits 0; --compare would be ignored, " +
 	"so drop it"
 
-// runReplay answers `report --policy`: it prints the decision the captured
-// policy derives and the one the candidate file derives over the same stored
-// findings. A replay writes nothing, so it refuses the artifact paths rather
-// than silently ignore them; it exits 0 whatever the candidate decides, because
-// it reports a comparison and does not gate this run.
 func runReplay(ctx context.Context, r *cli.Runner, req Request, flags *reportcore.Flags) int {
 	if flags.Output != "" || flags.Sarif != "" {
 		return r.ReportUsage(&cli.UsageError{Message: "--policy is read-only; it writes no --output or --sarif"})
@@ -91,16 +82,6 @@ func runReplay(ctx context.Context, r *cli.Runner, req Request, flags *reportcor
 	return cli.ExitOK
 }
 
-// emitReplayEnvelope prints the ordinary report envelope for the captured
-// policy with the comparison attached under `replay`, so a replay stays a
-// schema-valid report and can never be mistaken for it: the key is absent
-// unless --policy named a file.
-//
-// The envelope re-reads the bundle where Replay already did. That is a second
-// read, not a second decision: the store has no snapshot handle to share, and a
-// re-fetch landing between the two reads can only make the envelope's rows
-// newer than the decisions beside them, never the reverse. A caller that needs
-// both from one revision replays after the fetch settles.
 func emitReplayEnvelope(ctx context.Context, r *cli.Runner, req Request, flags *reportcore.Flags, replay *reportcore.PolicyReplay) int {
 	resp, ref := reportcore.Run(ctx, reportRequest(r, req, flags))
 	if ref != nil {
@@ -115,8 +96,6 @@ func emitReplayEnvelope(ctx context.Context, r *cli.Runner, req Request, flags *
 	return cli.ExitOK
 }
 
-// replayWire maps the replay onto the published envelope shape, keeping the
-// captured-side dimension order so the `changed` list reads in gate order.
 func replayWire(path string, replay *reportcore.PolicyReplay) *core.ReportReplay {
 	moves := make([]core.ReportReplayMove, 0, len(replay.Captured.Dimensions))
 	for _, move := range replay.Moves() {
@@ -130,12 +109,10 @@ func replayWire(path string, replay *reportcore.PolicyReplay) *core.ReportReplay
 	}
 }
 
-// replaySide maps one decision onto its wire side.
 func replaySide(d reportcore.Decision) core.ReportReplaySide {
 	return core.ReportReplaySide{Reason: d.Reason, GatePassed: d.GatePassed, Approved: d.Approved}
 }
 
-// renderReplay prints the two decisions and the dimensions whose status moved.
 func renderReplay(r *cli.Runner, path string, replay *reportcore.PolicyReplay) {
 	fmt.Fprint(r.Human, core.Msgf("policy replay (read-only): captured policy vs %s\n", path))
 	fmt.Fprint(r.Human, core.Msgf("  gate      %s -> %s\n",
@@ -150,7 +127,6 @@ func renderReplay(r *cli.Runner, path string, replay *reportcore.PolicyReplay) {
 	}
 }
 
-// passLabel names a gate decision.
 func passLabel(passed bool) string {
 	if passed {
 		return "pass"
@@ -158,7 +134,6 @@ func passLabel(passed bool) string {
 	return "fail"
 }
 
-// approvalLabel names an approval decision.
 func approvalLabel(decision reportcore.Decision) string {
 	if decision.Approved {
 		return "approved"
@@ -166,8 +141,6 @@ func approvalLabel(decision reportcore.Decision) string {
 	return "withheld"
 }
 
-// writeOutputs writes the requested artifacts in shell order: --output
-// first, then --sarif.
 func writeOutputs(resp *reportcore.Response) *cli.RefusalError {
 	if ref := writeArtifact(resp.Output); ref != nil {
 		return ref
@@ -175,8 +148,6 @@ func writeOutputs(resp *reportcore.Response) *cli.RefusalError {
 	return writeArtifact(resp.Sarif)
 }
 
-// emitReport writes the artifact notices, then the envelope or the human
-// summary.
 func emitReport(r *cli.Runner, req Request, resp *reportcore.Response) {
 	if resp.Sarif != nil {
 		fmt.Fprint(r.Human, core.Msgf("wrote %s\n", resp.Sarif.Path))
@@ -192,7 +163,6 @@ func emitReport(r *cli.Runner, req Request, resp *reportcore.Response) {
 	r.HumanLines(resp.Human)
 }
 
-// reportRequest builds the core request from the parsed flags and runner.
 func reportRequest(r *cli.Runner, req Request, flags *reportcore.Flags) *reportcore.Request {
 	return &reportcore.Request{
 		ReadRequest: readRequest(r, req),
@@ -203,17 +173,11 @@ func reportRequest(r *cli.Runner, req Request, flags *reportcore.Flags) *reportc
 	}
 }
 
-// readRequest injects the runner's clock, progress observer, and command
-// runner into the typed read request.
 func readRequest(r *cli.Runner, req Request) core.ReadRequest {
 	read := r.Read(req, coreexec.Runner{})
 	return read
 }
 
-// writeArtifact writes one requested output file atomically (0600 when it
-// creates the file: the report can carry reviewed-diff excerpts; an existing
-// file keeps its own mode). A symlink is resolved first so the link survives
-// and only its target is replaced; a device or FIFO keeps the direct write.
 func writeArtifact(a *core.FileArtifact) *cli.RefusalError {
 	if a == nil {
 		return nil
@@ -227,14 +191,10 @@ func writeArtifact(a *core.FileArtifact) *cli.RefusalError {
 	return nil
 }
 
-// setupRunner records the invocation (no re-entry line: report sets none).
 func setupRunner(r *cli.Runner, req Request) {
 	r.Repo, r.Pr = req.Repo, req.Pr
 }
 
-// setRentry records the re-run line every refusal of this family prints: the
-// invocation the operator typed, so the way forward after the named cause is
-// the same command instead of a bare `try:`.
 func setRentry(r *cli.Runner, verb string, req Request, args []string) {
 	words := []string{"verdict", verb, shellquote.Arg(req.Repo), shellquote.Arg(req.Pr)}
 	for _, a := range args {
@@ -246,10 +206,6 @@ func setRentry(r *cli.Runner, verb string, req Request, args []string) {
 	r.Rentry = strings.Join(words, " ")
 }
 
-// shellArg renders one argument for the re-enter line. [shellquote.Arg] drops
-// an empty word, which would close the gap and hand the value to the next
-// token (`--json` included), so an empty argument keeps its place as a pair of
-// single quotes.
 func shellArg(arg string) string {
 	if arg == "" {
 		return "''"
@@ -257,7 +213,6 @@ func shellArg(arg string) string {
 	return shellquote.Arg(arg)
 }
 
-// refuse renders a typed refusal, keeping the warnings it carries.
 func refuse(r *cli.Runner, err error) int {
 	if ref, ok := errors.AsType[*cli.RefusalError](err); ok && ref.Warnings != nil {
 		r.Warnings = ref.Warnings
@@ -265,8 +220,6 @@ func refuse(r *cli.Runner, err error) int {
 	return r.Refuse(err)
 }
 
-// parseFlags parses the report flags left to right. A value flag with no
-// operand is a usage error (exit 2, no envelope); an invalid value is too.
 func parseFlags(r *cli.Runner, args []string) (reportcore.Flags, int, bool) {
 	flags := reportcore.Flags{Status: statusAll, Kind: statusAll}
 	i := 0
@@ -281,14 +234,11 @@ func parseFlags(r *cli.Runner, args []string) (reportcore.Flags, int, bool) {
 	return flags, 0, false
 }
 
-// flagStatus names the --status filter shared by report and next.
 const (
 	flagStatus   = "--status"
 	flagCoverage = "--coverage"
 )
 
-// reportValueWants names each report value flag's operand for the
-// missing-value usage error.
 var reportValueWants = map[string]string{
 	flagStatus:   "all|open|addressed|deferred|wont-fix|false-positive",
 	"--kind":     "all|inline|section",
@@ -320,9 +270,6 @@ func reportWantedFlags() string {
 	return strings.Join(names, ", ")
 }
 
-// parseFlag handles one report flag, returning how many args it consumed.
-// An unknown flag or a missing/invalid value is a usage error (exit 2, no
-// envelope).
 func parseFlag(r *cli.Runner, flags *reportcore.Flags, args []string, i int) (int, int, bool) {
 	a := args[i]
 	if want, ok := reportValueWants[a]; ok {
@@ -335,7 +282,6 @@ func parseFlag(r *cli.Runner, flags *reportcore.Flags, args []string, i int) (in
 	return 0, r.ReportUsage(&cli.UsageError{Message: core.Msgf("unknown flag '%s' for report (want %s)", a, reportWantedFlags())}), true
 }
 
-// parseReportValue consumes one report value flag and applies its validation.
 func parseReportValue(r *cli.Runner, flags *reportcore.Flags, args []string, i int, want string) (int, int, bool) {
 	v, next, u := cli.FlagValue(args, i, args[i], want)
 	if u != nil {
@@ -359,13 +305,12 @@ func parseReportValue(r *cli.Runner, flags *reportcore.Flags, args []string, i i
 		}
 		flags.Policy = v
 		return next - i + 1, 0, false
-	default: // --output, --sarif
+	default:
 		setReportPath(flags, args[i], v)
 		return next - i + 1, 0, false
 	}
 }
 
-// setReportPath applies the --output/--sarif artifact paths.
 func setReportPath(flags *reportcore.Flags, name, value string) {
 	switch name {
 	case "--output":
@@ -375,7 +320,6 @@ func setReportPath(flags *reportcore.Flags, name, value string) {
 	}
 }
 
-// parseStatusFlag consumes --status, defaulting to all like ${2:-all}.
 func parseStatusFlag(r *cli.Runner, flags *reportcore.Flags, next string) (int, int, bool) {
 	flags.Status = orDefault(next, statusAll)
 	if !validStatus(flags.Status) {
@@ -386,7 +330,6 @@ func parseStatusFlag(r *cli.Runner, flags *reportcore.Flags, next string) (int, 
 	return 2, 0, false
 }
 
-// parseKindFlag consumes --kind, defaulting to all like ${2:-all}.
 func parseKindFlag(r *cli.Runner, flags *reportcore.Flags, next string) (int, int, bool) {
 	flags.Kind = orDefault(next, statusAll)
 	if !validKind(flags.Kind) {
@@ -397,9 +340,6 @@ func parseKindFlag(r *cli.Runner, flags *reportcore.Flags, next string) (int, in
 	return 2, 0, false
 }
 
-// parseCategoryFlag consumes --category, refusing an unknown filter value as
-// the bad-category usage error (a typo would otherwise silently show zero
-// findings).
 func parseCategoryFlag(r *cli.Runner, flags *reportcore.Flags, next string) (int, int, bool) {
 	flags.Category = next
 	if !core.ValidCategory(flags.Category) {
@@ -410,8 +350,6 @@ func parseCategoryFlag(r *cli.Runner, flags *reportcore.Flags, next string) (int
 	return 2, 0, false
 }
 
-// orDefault reads a missing or empty value as the default (the flag is
-// consumed either way).
 func orDefault(v, dflt string) string {
 	if v == "" {
 		return dflt
@@ -419,12 +357,10 @@ func orDefault(v, dflt string) string {
 	return v
 }
 
-// usageErr builds a verb usage error.
 func usageErr(format string, args ...any) *cli.UsageError {
 	return &cli.UsageError{Message: core.Msgf(format, args...)}
 }
 
-// validStatus reports whether s is a known status filter.
 func validStatus(s string) bool {
 	switch s {
 	case statusAll, statusOpen, "addressed", "deferred", "wont-fix", "false-positive":
@@ -434,7 +370,6 @@ func validStatus(s string) bool {
 	}
 }
 
-// validKind reports whether s is a known kind filter.
 func validKind(s string) bool {
 	switch s {
 	case statusAll, kindInline, kindSection:

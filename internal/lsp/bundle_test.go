@@ -25,11 +25,6 @@ func writePRBundle(t *testing.T, root, pr string) {
 	writeFile(t, root, dir+"findings.json", "["+findingJSON(sigCrit, "open", "critical", "notes.txt", 2)+"]")
 }
 
-// TestSelectBundleRanking pins auto-selection: local- bundles beat newer PR
-// bundles, the newest findings store wins among locals, a tie breaks by
-// name, corpus bundles and bundles without a findings store never win, and
-// the operator's --bundle and the client's initializationOptions.bundle
-// override the ranking in that order.
 func TestSelectBundleRanking(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -68,8 +63,6 @@ func TestSelectBundleRanking(t *testing.T) {
 	}
 }
 
-// TestSelectBundlePrefersPRWithoutLocal pins the fallback: with no local
-// bundle, the newest PR bundle wins.
 func TestSelectBundlePrefersPRWithoutLocal(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -84,8 +77,6 @@ func TestSelectBundlePrefersPRWithoutLocal(t *testing.T) {
 	}
 }
 
-// TestPreflightRefusesAnUnknownBundle pins the startup refusal for a
-// --bundle no served root carries, and accepts one any root carries.
 func TestPreflightRefusesAnUnknownBundle(t *testing.T) {
 	t.Parallel()
 	empty := t.TempDir()
@@ -106,8 +97,6 @@ func TestPreflightRefusesAnUnknownBundle(t *testing.T) {
 	}
 }
 
-// TestMultiRootPublishesPerRoot pins multi-root serving: each root
-// publishes its own bundle under its own URIs.
 func TestMultiRootPublishesPerRoot(t *testing.T) {
 	t.Parallel()
 	first := fixtureRoot(t)

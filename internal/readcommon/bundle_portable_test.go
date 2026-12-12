@@ -7,9 +7,6 @@ import (
 	"github.com/stainless-code/verdict/internal/readcommon"
 )
 
-// TestPortableBundlePaths pins the wire contract every bundle path shares:
-// slash-form on every OS, so human lines, data profiles, and goldens never
-// carry a native separator. It holds vacuously on Unix and guards Windows.
 func TestPortableBundlePaths(t *testing.T) {
 	t.Parallel()
 	paths := []string{

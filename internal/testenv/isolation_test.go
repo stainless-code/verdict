@@ -11,13 +11,10 @@ import (
 	"github.com/stainless-code/verdict/internal/testenv"
 )
 
-// TestMain isolates the process before any fixture child inherits its env.
 func TestMain(m *testing.M) {
 	os.Exit(testenv.Main(m))
 }
 
-// gitLocationNames are the variables git exports to hooks; each one would
-// retarget a fixture at the launcher's checkout.
 var gitLocationNames = []string{
 	"GIT_DIR",
 	"GIT_WORK_TREE",
@@ -28,8 +25,6 @@ var gitLocationNames = []string{
 	"GIT_COMMON_DIR",
 }
 
-// TestBaseScrubsGitLocation proves a hook-launched parent cannot retarget a
-// child built through Base, and that the pinned identity survives the scrub.
 func TestBaseScrubsGitLocation(t *testing.T) {
 	leaked := slices.Concat(gitLocationNames, []string{"GIT_CONFIG_PARAMETERS", "GIT_AUTHOR_DATE", "GIT_AUTHOR_NAME"})
 	for _, name := range leaked {
@@ -51,8 +46,6 @@ func checkDropped(t *testing.T, env map[string]string, names []string) {
 	}
 }
 
-// TestIsolateDropsInheritedGit proves a process launched with a hook's git
-// variables loses them before any fixture runs.
 func TestIsolateDropsInheritedGit(t *testing.T) {
 	t.Setenv("GIT_DIR", "/leaked")
 	t.Setenv("GIT_CONFIG_PARAMETERS", "'user.name=leaked'")
@@ -69,9 +62,6 @@ func TestIsolateDropsInheritedGit(t *testing.T) {
 	}
 }
 
-// TestIsolateLeavesTheLauncherRepoUntouched re-execs this suite with git's
-// hook variables pointed at a victim repository: the child's fixture commit
-// must land in its own checkout and leave the victim's config and refs alone.
 func TestIsolateLeavesTheLauncherRepoUntouched(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git not installed")
@@ -108,9 +98,6 @@ func TestIsolateLeavesTheLauncherRepoUntouched(t *testing.T) {
 	}
 }
 
-// TestGitFixtureChild is the child half of
-// TestIsolateLeavesTheLauncherRepoUntouched: it runs the fixture sequence that
-// used to write through GIT_DIR, with the inherited environment untouched.
 func TestGitFixtureChild(t *testing.T) {
 	fixture := os.Getenv("TESTENV_FIXTURE_DIR")
 	if fixture == "" {

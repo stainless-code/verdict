@@ -12,24 +12,8 @@ import (
 	"testing"
 )
 
-// baselineDir is the committed snapshot of the accepted published schemas.
-// `make schemas-baseline` re-takes it; see schemas/README.md.
 const baselineDir = "internal/schemagen/testdata/baseline"
 
-// TestSchemasStayAdditive compares every generated schema with the committed
-// baseline and fails on a change that would break an existing consumer:
-// a removed property or $defs entry, a removed enum value, a newly required
-// key, closed additionalProperties, narrowed types or bounds, or a changed
-// $ref/const. Additions pass.
-//
-// Re-take the baseline (`make schemas-baseline`) in the same change whenever
-// the generator's shape moves at all, additions included. A baseline older
-// than a field cannot report that field's removal — the comparison sees no
-// delta — so a snapshot left behind is a gate that cannot fail for everything
-// added after it.
-//
-// Accepting a deliberate break is therefore explicit too: the baseline diff in
-// the same change shows reviewers exactly what stopped being compatible.
 func TestSchemasStayAdditive(t *testing.T) {
 	files, err := Generate()
 	if err != nil {
@@ -57,8 +41,6 @@ func TestSchemasStayAdditive(t *testing.T) {
 	}
 }
 
-// checkAdditive compares one committed baseline document with its generated
-// counterpart.
 func checkAdditive(t *testing.T, dir string, file File) {
 	t.Helper()
 	raw, err := os.ReadFile(filepath.Join(dir, file.Name))
@@ -80,7 +62,6 @@ func checkAdditive(t *testing.T, dir string, file File) {
 		file.Name, strings.Join(changes, "\n  "))
 }
 
-// baselineNames lists the schema files in the baseline directory.
 func baselineNames(entries []os.DirEntry) []string {
 	var names []string
 	for _, entry := range entries {
@@ -93,7 +74,6 @@ func baselineNames(entries []os.DirEntry) []string {
 	return names
 }
 
-// mustSchema decodes one schema document with number fidelity.
 func mustSchema(t *testing.T, raw []byte) map[string]any {
 	t.Helper()
 	var doc map[string]any
@@ -101,9 +81,6 @@ func mustSchema(t *testing.T, raw []byte) map[string]any {
 	return doc
 }
 
-// TestBreakingChangesClassifies pins the classifier in both directions:
-// each consumer-breaking shape is reported, and each additive shape is not.
-//
 //nolint:revive // the two-direction table reads best inline
 func TestBreakingChangesClassifies(t *testing.T) {
 	cases := []struct {
@@ -201,7 +178,6 @@ func TestBreakingChangesClassifies(t *testing.T) {
 	}
 }
 
-// containsSubstring reports whether one reported change names want.
 func containsSubstring(changes []string, want string) bool {
 	for _, change := range changes {
 		if strings.Contains(change, want) {
@@ -211,17 +187,12 @@ func containsSubstring(changes []string, want string) bool {
 	return false
 }
 
-// breakingChanges reports every baseline contract the current document no
-// longer honors. New properties, enum values, optional keys, definitions and
-// accepted types are additive and never reported.
 func breakingChanges(base, current map[string]any) []string {
 	var changes []string
 	walkBreaking("$", base, current, &changes)
 	return changes
 }
 
-// walkBreaking compares one pair of schema nodes.
-//
 //nolint:revive // one pass over the schema keywords the generator emits
 func walkBreaking(path string, base, current map[string]any, changes *[]string) {
 	if base == nil || current == nil {
@@ -253,7 +224,6 @@ func walkBreaking(path string, base, current map[string]any, changes *[]string) 
 	checkAnyOf(path, base, current, changes)
 }
 
-// checkTypes reports a type that the current schema no longer accepts.
 func checkTypes(path string, base, current map[string]any, changes *[]string) {
 	want, constrained := typeSet(base["type"])
 	got, stillConstrained := typeSet(current["type"])
@@ -271,7 +241,6 @@ func checkTypes(path string, base, current map[string]any, changes *[]string) {
 	}
 }
 
-// typeSet normalizes a type keyword; ok is false when it is unconstrained.
 func typeSet(raw any) (map[string]bool, bool) {
 	switch typ := raw.(type) {
 	case string:
@@ -291,8 +260,6 @@ func typeSet(raw any) (map[string]bool, bool) {
 	}
 }
 
-// checkEnums reports a value the current enum no longer accepts. Dropping the
-// enum keyword itself widens the contract, so it is additive.
 func checkEnums(path string, base, current map[string]any, changes *[]string) {
 	want, ok := base["enum"].([]any)
 	if !ok {
@@ -309,7 +276,6 @@ func checkEnums(path string, base, current map[string]any, changes *[]string) {
 	}
 }
 
-// checkRequired reports a key that became required.
 func checkRequired(path string, base, current map[string]any, changes *[]string) {
 	want := nameSet(base["required"])
 	for name := range nameSet(current["required"]) {
@@ -319,8 +285,6 @@ func checkRequired(path string, base, current map[string]any, changes *[]string)
 	}
 }
 
-// boundOf reads one numeric bound from a decoded schema, whether the document
-// was decoded as float64 or with number fidelity.
 func boundOf(s map[string]any, key string) (float64, bool) {
 	switch raw := s[key].(type) {
 	case float64:
@@ -335,20 +299,17 @@ func boundOf(s map[string]any, key string) (float64, bool) {
 	}
 }
 
-// checkAdditional reports additionalProperties closing.
 func checkAdditional(path string, base, current map[string]any, changes *[]string) {
 	if openSchema(base["additionalProperties"]) && !openSchema(current["additionalProperties"]) {
 		*changes = append(*changes, path+": additionalProperties closed")
 	}
 }
 
-// checkBounds reports a numeric range that narrowed.
 func checkBounds(path string, base, current map[string]any, changes *[]string) {
 	checkMinimum(path, base, current, changes)
 	checkMaximum(path, base, current, changes)
 }
 
-// checkMinimum reports a raised or newly added lower bound.
 func checkMinimum(path string, base, current map[string]any, changes *[]string) {
 	low, bounded := boundOf(base, keyMinimum)
 	if !bounded {
@@ -362,7 +323,6 @@ func checkMinimum(path string, base, current map[string]any, changes *[]string) 
 	}
 }
 
-// checkMaximum reports a lowered or newly added upper bound.
 func checkMaximum(path string, base, current map[string]any, changes *[]string) {
 	high, bounded := boundOf(base, keyMaximum)
 	if !bounded {
@@ -376,7 +336,6 @@ func checkMaximum(path string, base, current map[string]any, changes *[]string) 
 	}
 }
 
-// checkProperties reports removed properties and compares the survivors.
 func checkProperties(path string, base, current map[string]any, changes *[]string) {
 	want := objectOf(base, "properties")
 	got := objectOf(current, "properties")
@@ -390,7 +349,6 @@ func checkProperties(path string, base, current map[string]any, changes *[]strin
 	}
 }
 
-// checkDefs reports removed definitions and compares the survivors.
 func checkDefs(path string, base, current map[string]any, changes *[]string) {
 	want := objectOf(base, "$defs")
 	got := objectOf(current, "$defs")
@@ -404,13 +362,10 @@ func checkDefs(path string, base, current map[string]any, changes *[]string) {
 	}
 }
 
-// checkItems compares array element schemas.
 func checkItems(path string, base, current map[string]any, changes *[]string) {
 	walkSubschema(path+".items", base["items"], current["items"], changes)
 }
 
-// checkAnyOf compares tagged-union branches by position; dropping a branch
-// narrows the accepted shapes.
 func checkAnyOf(path string, base, current map[string]any, changes *[]string) {
 	want, ok := base["anyOf"].([]any)
 	if !ok {
@@ -431,7 +386,6 @@ func checkAnyOf(path string, base, current map[string]any, changes *[]string) {
 	}
 }
 
-// walkSubschema recurses when both values are schema objects.
 func walkSubschema(path string, base, current any, changes *[]string) {
 	baseMap, baseOK := base.(map[string]any)
 	currentMap, currentOK := current.(map[string]any)
@@ -440,7 +394,6 @@ func walkSubschema(path string, base, current any, changes *[]string) {
 	}
 }
 
-// objectOf returns one nested object member, or nil when absent/mistyped.
 func objectOf(m map[string]any, key string) map[string]any {
 	obj, ok := m[key].(map[string]any)
 	if !ok {
@@ -449,7 +402,6 @@ func objectOf(m map[string]any, key string) map[string]any {
 	return obj
 }
 
-// nameSet turns a required array into a set.
 func nameSet(raw any) map[string]bool {
 	list, ok := raw.([]any)
 	if !ok {
@@ -464,7 +416,6 @@ func nameSet(raw any) map[string]bool {
 	return out
 }
 
-// openSchema reports whether additionalProperties leaves the object open.
 func openSchema(raw any) bool {
 	closed, ok := raw.(bool)
 	return !ok || closed

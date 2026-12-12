@@ -47,8 +47,6 @@ func BreakRuns(s string, marker byte) string {
 	return sb.String()
 }
 
-// writeRun writes one run of n marker bytes: a run long enough to spell a fence
-// is broken, a shorter one is ordinary text and stays as it was.
 func writeRun(sb *strings.Builder, n int, marker byte) {
 	if n < Marker {
 		for range n {
@@ -59,8 +57,6 @@ func writeRun(sb *strings.Builder, n int, marker byte) {
 	writeBrokenRun(sb, n, marker)
 }
 
-// writeBrokenRun writes n marker bytes with a zero-width space after every
-// second one, leaving runs of at most two.
 func writeBrokenRun(sb *strings.Builder, n int, marker byte) {
 	for k := range n {
 		sb.WriteByte(marker)
@@ -70,7 +66,6 @@ func writeBrokenRun(sb *strings.Builder, n int, marker byte) {
 	}
 }
 
-// runEnd returns the end of the run of marker bytes that starts at i.
 func runEnd(s string, i int, marker byte) int {
 	end := i
 	for end < len(s) && s[end] == marker {

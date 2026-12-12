@@ -7,8 +7,6 @@ import (
 	"testing"
 )
 
-// reviewConfigSection is the manual's statement of what a review loads from
-// the reviewed tree.
 func reviewConfigSection(t *testing.T) string {
 	t.Helper()
 	raw, err := os.ReadFile(filepath.Join("..", "..", "docs", "manual.md"))
@@ -23,8 +21,6 @@ func reviewConfigSection(t *testing.T) string {
 	return section
 }
 
-// The manual states what a review loads from the tree, so its section names
-// every path the snapshot leaves out and every switch a review launch sets.
 func TestManualNamesWhatAReviewLeavesOut(t *testing.T) {
 	t.Parallel()
 	section := reviewConfigSection(t)
@@ -40,8 +36,6 @@ func TestManualNamesWhatAReviewLeavesOut(t *testing.T) {
 	}
 }
 
-// assertSwitchesNamed requires the files only this row leaves out, and each of
-// its switches with its source.
 func assertSwitchesNamed(t *testing.T, section string, agent *Agent) {
 	t.Helper()
 	for _, p := range agent.Launch.ReviewOmits.Paths {

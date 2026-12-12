@@ -26,11 +26,9 @@ import (
 )
 
 const (
-	jsonRPCVersion = "2.0"
-	latestProtocol = "2025-06-18"
-	maxFrameBytes  = 16 << 20
-	// maxResultTextBytes caps the text block of one tool result. The data stays
-	// whole in structuredContent; only the text an agent reads is budgeted.
+	jsonRPCVersion      = "2.0"
+	latestProtocol      = "2025-06-18"
+	maxFrameBytes       = 16 << 20
 	maxResultTextBytes  = 256 << 10
 	methodInitialize    = "initialize"
 	methodInitialized   = "notifications/initialized"
@@ -52,7 +50,6 @@ const (
 
 const capabilityListChanged = "listChanged"
 
-// supportedProtocols are the MCP revisions the server can speak.
 var supportedProtocols = []string{"2024-11-05", "2025-03-26", latestProtocol}
 
 // Config is the transport's injected environment: the version string, the
@@ -112,9 +109,6 @@ func New(cfg *Config) *Server {
 	if cfg.Stderr == nil {
 		cfg.Stderr = io.Discard
 	}
-	// Every tool's progress, warning, and log line shares this stream, and a
-	// tool reports paths and spec items a stranger chose: the fold keeps
-	// their control characters off the operator's terminal.
 	cfg.Stderr = &diagWriter{dst: untrusted.NewInertWriter(cfg.Stderr)}
 	rule := Posture(cfg.ReadOnly)
 	tools := allTools(rule)
@@ -268,8 +262,6 @@ func (s *Server) dispatch(ctx context.Context, req *rpcRequest) {
 	case methodInitialize:
 		s.handleInitialize(req)
 	case methodInitialized:
-		// The initialized notification needs no state: this subset has no
-		// server-to-client requests.
 	case methodPing:
 		s.writeResult(req.ID, map[string]any{})
 	case methodToolsList:
@@ -287,7 +279,6 @@ func (s *Server) dispatch(ctx context.Context, req *rpcRequest) {
 	}
 }
 
-// handleProcedure routes the read-only prompt and resource methods.
 func (s *Server) handleProcedure(ctx context.Context, req *rpcRequest) {
 	switch req.Method {
 	case methodPromptsList:
@@ -507,10 +498,6 @@ func (s *Server) listTools() toolsListResult {
 	return toolsListResult{Tools: out}
 }
 
-// diagWriter serializes one session's diagnostic stream. Every concurrent
-// tool call shares stderr through this writer, so each progress, tool and log
-// write takes the same lock and no line interleaves. Stdout frames keep their
-// own path and ordering.
 type diagWriter struct {
 	dst io.Writer
 	mu  sync.Mutex
@@ -521,9 +508,6 @@ func (w *diagWriter) Write(p []byte) (int, error) {
 	defer w.mu.Unlock()
 	n, err := w.dst.Write(p)
 	if err != nil {
-		// Diagnostics are best effort: no progress or log caller can act on a
-		// failed stderr write, so the error stops here rather than failing the
-		// tool call whose result is already being produced.
 		return n, nil
 	}
 	return n, nil
@@ -612,9 +596,6 @@ func truncationSummary(tool string, data *jq.Obj, size int) string {
 	return receipt.Apply(jq.NewObj(pairs...)).MarshalCompact()
 }
 
-// wireRefusal maps a wiring error to its typed refusal: parameter errors become
-// bad-flags, typed refusals pass through, and failed repository-root probes
-// become not-a-repo so a call never falls back to cwd.
 func wireRefusal(err error) *core.RefusalError {
 	if _, ok := errors.AsType[*paramError](err); ok {
 		return &core.RefusalError{Code: codeBadFlags, Message: core.Msgf("%v", err)}
@@ -629,10 +610,6 @@ func rootResolutionRefusal(err error) *core.RefusalError {
 	return &core.RefusalError{Code: "not-a-repo", Message: core.Msgf("%v", err)}
 }
 
-// refusalData builds the refusal payload every surface renders: tools as
-// structuredContent, resources as error data. The hint is the remediation
-// for the code, so a -32602 resource refusal carries the same guidance a
-// tool refusal does.
 func refusalData(ref *core.RefusalError) refusalContent {
 	return refusalContent{
 		Code:     ref.Code,
@@ -646,7 +623,6 @@ func refusalData(ref *core.RefusalError) refusalContent {
 
 func refusalResult(ref *core.RefusalError) callToolResult {
 	payload := refusalData(ref)
-	// code, hint, and retry_at are joined beside one warn: line per warning.
 	lines := make([]string, 0, refusalTextLines+len(ref.Warnings))
 	lines = append(lines, ref.Code+": "+ref.Message, payload.Hint)
 	for _, w := range ref.Warnings {
@@ -702,8 +678,6 @@ type initializeParams struct {
 	ProtocolVersion string `json:"protocolVersion"`
 }
 
-// cancelParams is the notifications/cancelled params subset.
-//
 //nolint:misspell // MCP spells the method "cancelled"
 type cancelParams struct {
 	RequestID json.RawMessage `json:"requestId"`
@@ -739,10 +713,6 @@ type callToolResult struct {
 	IsError           bool            `json:"isError"`
 }
 
-// refusalContent is the structuredContent every tool's refusal carries. It is
-// additive by contract: a field is dropped with omitempty rather than omitted,
-// and warnings ride along so the refusal does not lose what the verb already
-// warned about before it stopped.
 type refusalContent struct {
 	Code              string         `json:"code"`
 	Message           string         `json:"message"`
@@ -760,7 +730,6 @@ type initializeResult struct {
 	Instructions    string         `json:"instructions"`
 }
 
-// serverInfo names the server in the initialize result.
 type serverInfo struct {
 	Name    string `json:"name"`
 	Version string `json:"version"`

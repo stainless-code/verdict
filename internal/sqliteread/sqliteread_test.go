@@ -12,13 +12,6 @@ import (
 	"testing"
 )
 
-// The fixtures were written by Python's sqlite3 module at a 1024-byte page:
-// rollback.db holds opencode's credential schema with 120 small rows (an
-// interior root), one row whose value overflows across pages, and one added
-// after an ALTER TABLE ADD COLUMN, beside a table of every value width;
-// wal.db holds a first commit checkpointed into the file and a second (an
-// update and an insert) only in wal.db-wal.
-
 func open(t *testing.T, name string, withWAL bool) *DB {
 	t.Helper()
 	file := readFixture(t, name)
@@ -47,7 +40,6 @@ func readFixture(t *testing.T, name string) []byte {
 	return raw
 }
 
-// byID indexes rows by their id column.
 func byID(t *testing.T, rows []map[string]any) map[string]map[string]any {
 	t.Helper()
 	out := map[string]map[string]any{}
@@ -82,7 +74,6 @@ func TestTableReadsEveryRowAcrossInteriorAndOverflowPages(t *testing.T) {
 	}
 }
 
-// assertSmallRows checks the 120 small rows the fixture wrote in a loop.
 func assertSmallRows(t *testing.T, got map[string]map[string]any) {
 	t.Helper()
 	for i := range 120 {
@@ -163,10 +154,6 @@ func assertValues(t *testing.T, rows []map[string]any, want map[string]string) {
 	}
 }
 
-// TestTableIgnoresAnIncompleteOrCorruptCommit proves only a whole, valid
-// commit in the log counts: a torn last frame or a flipped byte in it drops
-// that commit (the file's state is read), and trailing garbage after it is
-// ignored.
 func TestTableIgnoresAnIncompleteOrCorruptCommit(t *testing.T) {
 	file, wal := readFixture(t, "wal.db"), readFixture(t, "wal.db-wal")
 	frame := walFrameHead + 1024
@@ -222,8 +209,6 @@ func TestOpenRefusesAFileThatIsNotADatabase(t *testing.T) {
 	}
 }
 
-// TestTableRefusesAPageCycle proves a b-tree whose interior page points back
-// at itself is an error, not an endless walk.
 func TestTableRefusesAPageCycle(t *testing.T) {
 	raw := slices.Clone(readFixture(t, "rollback.db"))
 	root := credentialRoot(t, raw)
@@ -241,7 +226,6 @@ func TestTableRefusesAPageCycle(t *testing.T) {
 	}
 }
 
-// credentialRoot reads the credential table's root page from the schema.
 func credentialRoot(t *testing.T, raw []byte) uint32 {
 	t.Helper()
 	db, err := Open(bytes.NewReader(raw), int64(len(raw)), nil, 0)
@@ -285,8 +269,6 @@ func TestColumnsNamesEachColumnAndSkipsConstraints(t *testing.T) {
 	}
 }
 
-// FuzzTable feeds arbitrary bytes as the database file and as its log: any
-// input is a table or an error, never a panic or a hang.
 func FuzzTable(f *testing.F) {
 	rollback, file, wal := fuzzSeed(f, "rollback.db"), fuzzSeed(f, "wal.db"), fuzzSeed(f, "wal.db-wal")
 	f.Add(rollback, []byte(nil))
@@ -303,7 +285,6 @@ func FuzzTable(f *testing.F) {
 	})
 }
 
-// fuzzSeed reads one fixture for the fuzz corpus.
 func fuzzSeed(f *testing.F, name string) []byte {
 	f.Helper()
 	raw, err := os.ReadFile(filepath.Join("testdata", name))
@@ -313,11 +294,8 @@ func fuzzSeed(f *testing.F, name string) []byte {
 	return raw
 }
 
-// craftPage is the page size of the crafted files: 64 KiB, the largest, whose
-// header spells it 1.
 const craftPage = 1 << 16
 
-// craftHeader writes a database header for a file of pages pages.
 func craftHeader(file []byte, pages int) {
 	copy(file, headerMagic)
 	binary.BigEndian.PutUint16(file[offPageSize:], pageSizeAsMax)
@@ -327,8 +305,6 @@ func craftHeader(file []byte, pages int) {
 	binary.BigEndian.PutUint32(file[offTextEncoding:], textUTF8)
 }
 
-// putVarint writes SQLite's varint for v (under 2^56) at b and returns its
-// length.
 func putVarint(b []byte, v uint64) int {
 	var groups []byte
 	for {
@@ -343,9 +319,6 @@ func putVarint(b []byte, v uint64) int {
 	return copy(b, groups)
 }
 
-// craftCell writes at off one leaf cell holding a one-text-column record of
-// size payload bytes whose overflow continues on page overflow, and returns
-// its end.
 func craftCell(page []byte, off, size int, overflow uint32) {
 	at := off + putVarint(page[off:], uint64(size))
 	at += putVarint(page[at:], 1)
@@ -358,7 +331,6 @@ func craftCell(page []byte, off, size int, overflow uint32) {
 	binary.BigEndian.PutUint32(page[at+local:], overflow)
 }
 
-// craftLeaf writes a leaf b-tree header at hdr pointing at cells.
 func craftLeaf(page []byte, hdr int, cells []int) {
 	page[hdr] = pageLeafTable
 	binary.BigEndian.PutUint16(page[hdr+offCellCount:], uint16(len(cells)))
@@ -367,9 +339,6 @@ func craftLeaf(page []byte, hdr int, cells []int) {
 	}
 }
 
-// TestTableRefusesCellsSharingOnePayload proves a schema page whose 100
-// pointers all name one 512 KiB cell, its overflow looping on one page, is
-// refused before its payload is decoded a hundred times.
 func TestTableRefusesCellsSharingOnePayload(t *testing.T) {
 	t.Parallel()
 	file := make([]byte, 2*craftPage)
@@ -387,9 +356,6 @@ func TestTableRefusesCellsSharingOnePayload(t *testing.T) {
 	}
 }
 
-// TestTableCapsTheBytesItDecodes proves distinct cells on many leaves, each
-// a 1000000-byte record sharing one looping overflow page, stop at the
-// decode cap instead of decoding every one.
 func TestTableCapsTheBytesItDecodes(t *testing.T) {
 	t.Parallel()
 	const leaves = 20
@@ -419,9 +385,6 @@ func TestTableCapsTheBytesItDecodes(t *testing.T) {
 	}
 }
 
-// TestColumnsRefusesAVirtualColumn proves a generated VIRTUAL column, which
-// no record stores, refuses rather than shifting the columns after it; a
-// STORED one is read.
 func TestColumnsRefusesAVirtualColumn(t *testing.T) {
 	t.Parallel()
 	if _, err := Columns("CREATE TABLE t (a, b AS (a + 1), c)"); err == nil {
@@ -433,10 +396,6 @@ func TestColumnsRefusesAVirtualColumn(t *testing.T) {
 	}
 }
 
-// TestTableReadsAFreshWALDatabase proves a database never checkpointed —
-// its main-file header still leaves the encoding unset, page 1 living only in
-// the log, as a fresh opencode database is — reads from its log, and the same
-// main file without the log refuses.
 func TestTableReadsAFreshWALDatabase(t *testing.T) {
 	t.Parallel()
 	file := readFixture(t, "fresh.db")
@@ -453,9 +412,6 @@ func TestTableReadsAFreshWALDatabase(t *testing.T) {
 	}
 }
 
-// TestOpenRefusesALogPastTheFrameCap proves a log whose frames run past the
-// cap is an error, not its last commit before the cap, while a log that ends
-// at the cap reads.
 func TestOpenRefusesALogPastTheFrameCap(t *testing.T) {
 	t.Parallel()
 	file, wal := readFixture(t, "wal.db"), readFixture(t, "wal.db-wal")
@@ -476,9 +432,6 @@ func TestOpenRefusesALogPastTheFrameCap(t *testing.T) {
 	}
 }
 
-// TestColumnsSkipsSQLComments proves a comment, which SQLite keeps in the
-// schema's CREATE statement, is no column name, while the same text quoted
-// is part of a name.
 func TestColumnsSkipsSQLComments(t *testing.T) {
 	t.Parallel()
 	for sql, want := range map[string][]string{
@@ -492,7 +445,6 @@ func TestColumnsSkipsSQLComments(t *testing.T) {
 	}
 }
 
-// assertColumns checks one statement's columns, nil wanting an error.
 func assertColumns(t *testing.T, sql string, want []string) {
 	t.Helper()
 	got, err := Columns(sql)
@@ -504,9 +456,6 @@ func assertColumns(t *testing.T, sql string, want []string) {
 	}
 }
 
-// TestColumnsReadsTheStorageClauseOnly proves STORED counts only as the
-// storage clause after a generated column's expression: inside a string
-// literal or the expression it is text, and the column stays VIRTUAL.
 func TestColumnsReadsTheStorageClauseOnly(t *testing.T) {
 	t.Parallel()
 	for sql, want := range map[string][]string{
@@ -523,10 +472,6 @@ func TestColumnsReadsTheStorageClauseOnly(t *testing.T) {
 	}
 }
 
-// TestTableRefusesALogResetUnderIt proves a log rewritten after it was
-// indexed — new salts, another page at an indexed offset, as a writer's
-// reset leaves it — is an error when a page is read from it, never another
-// page's rows.
 func TestTableRefusesALogResetUnderIt(t *testing.T) {
 	t.Parallel()
 	file, wal := readFixture(t, "wal.db"), slices.Clone(readFixture(t, "wal.db-wal"))
@@ -547,8 +492,6 @@ func TestTableRefusesALogResetUnderIt(t *testing.T) {
 	}
 }
 
-// loggedFixture opens wal.db over a mutable copy of its log and returns the
-// log, one page the log holds, and that page's indexed frame.
 func loggedFixture(t *testing.T) (*DB, []byte, uint32, frameRef) {
 	t.Helper()
 	file, wal := readFixture(t, "wal.db"), slices.Clone(readFixture(t, "wal.db-wal"))
@@ -563,8 +506,6 @@ func loggedFixture(t *testing.T) (*DB, []byte, uint32, frameRef) {
 	return nil, nil, 0, frameRef{}
 }
 
-// resum rewrites a frame's checksum over its current bytes, continuing the
-// running checksum recorded before it, so only another check can catch it.
 func resum(db *DB, frame []byte, ref frameRef) {
 	s0, s1 := walChecksum(db.order, frame[:offFrameSalt], ref.s0, ref.s1)
 	s0, s1 = walChecksum(db.order, frame[walFrameHead:], s0, s1)
@@ -572,10 +513,6 @@ func resum(db *DB, frame []byte, ref frameRef) {
 	binary.BigEndian.PutUint32(frame[offFrameSum+sumWord:], s1)
 }
 
-// TestLoggedPageChecksEachFrameField proves each check a page read from the
-// log makes, the frame swapped under the read after indexing: another page
-// number (its checksum rewritten to hold), other salts, and a page byte that
-// breaks the checksum each refuse, never returning the bytes.
 func TestLoggedPageChecksEachFrameField(t *testing.T) {
 	t.Parallel()
 	for name, mutate := range map[string]func(db *DB, frame []byte, ref frameRef){

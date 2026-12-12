@@ -145,8 +145,6 @@ func TestIndexDiffAmbiguousPathAndDrift(t *testing.T) {
 	if !evidence.HasHunkIndexDrift([]byte(diff), staleSnapshot) {
 		t.Fatal("HasHunkIndexDrift = false for stale snapshot, want true")
 	}
-	// The same diff written CRLF is the same diff: its snapshot compares
-	// equal once the line endings are normalized.
 	if evidence.HasHunkIndexDrift([]byte(crlfDiff(diff)), matchingSnapshot) {
 		t.Fatal("HasHunkIndexDrift = true for a CRLF diff with a matching snapshot, want false")
 	}
@@ -191,15 +189,10 @@ func assertLineMap(t *testing.T, label string, got, want map[int]string) {
 	}
 }
 
-// crlfDiff is the LF fixture above with every line ending written CRLF, the
-// way a Windows checkout hands the bytes to full.diff.
 func crlfDiff(lf string) string {
 	return strings.ReplaceAll(lf, "\n", "\r\n")
 }
 
-// TestIndexDiffCRLFMatchesLF proves R2: normalizing at the index entry keeps
-// the receipt keys and the quotable line text identical to the LF diff, so a
-// CRLF bundle is neither unkeyable nor quoted differently.
 func TestIndexDiffCRLFMatchesLF(t *testing.T) {
 	t.Parallel()
 	lf := "diff --git a/pkg/calc.go b/pkg/calc.go\n" +
@@ -228,8 +221,6 @@ func TestIndexDiffCRLFMatchesLF(t *testing.T) {
 	}
 }
 
-// assertCRLFIndexMatches pins one index against the literals the LF diff
-// produces, so a CRLF bundle is graded by the same keys and line text.
 func assertCRLFIndexMatches(t *testing.T, idx *evidence.DiffIndex) {
 	t.Helper()
 	want := []string{"notes.txt\tNEW\t1\t1", "pkg/calc.go\tNEW\t10\t12"}

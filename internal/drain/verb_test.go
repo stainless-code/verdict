@@ -111,9 +111,6 @@ func TestRunAgentAndPostZeroPendingSkipsLaunchAndPost(t *testing.T) {
 	}
 }
 
-// TestEnsureDraftProcedureRestoresRefsKeepsExistingProcedure pins N4: an
-// older procedure is never rewritten, but its pull refs are restored when the
-// bundle lost them.
 func TestEnsureDraftProcedureRestoresRefsKeepsExistingProcedure(t *testing.T) {
 	dir := t.TempDir()
 	procedure := filepath.Join(dir, draincore.KeyProcedureMD)
@@ -160,8 +157,6 @@ func assertProcedureBytes(t *testing.T, path string, want []byte) {
 	}
 }
 
-// drainProcedureBytes builds the expected drain Procedure from the embedded
-// payload paths, not from the function under test.
 func drainProcedureBytes(t *testing.T) []byte {
 	t.Helper()
 	var out []byte
@@ -248,6 +243,4 @@ func TestPlanOnlyLocksBeforeWritingPlan(t *testing.T) {
 	}
 }
 
-// SimulatesProcesses marks a test double: it starts no host process,
-// so no review launch through it is OS-sandboxed.
 func (*lockProbingCommander) SimulatesProcesses() bool { return true }

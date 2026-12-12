@@ -100,11 +100,6 @@ func TestMTDCostJSON(t *testing.T) {
 	}
 }
 
-// TestMTDSingleSourcePerBundle proves budget.json and the recorded cost
-// files are one authoritative source per bundle, not three additive
-// ones: a bundle carrying budget.json ($5), cost.json ($5), and a
-// non-chunk decoy file (chunks/a.cost.json, which the report rollup's
-// chunk selection does not read) must aggregate to $5, not $15.
 func TestMTDSingleSourcePerBundle(t *testing.T) {
 	root := t.TempDir()
 	now := time.Date(2026, 5, 15, 12, 0, 0, 0, time.UTC)
@@ -128,9 +123,6 @@ func TestMTDSingleSourcePerBundle(t *testing.T) {
 }
 
 func TestMTDCostAndChunkMergeAsOneSource(t *testing.T) {
-	// Valid chunk files mirror the report rollup: cost.json plus the
-	// chunk-*.cost.json records form the recorded source, and the
-	// ledger stays out of it.
 	root := t.TempDir()
 	now := time.Date(2026, 5, 15, 12, 0, 0, 0, time.UTC)
 	dir := filepath.Join(root, ".verdict", "state", "42")
@@ -174,13 +166,11 @@ func TestMTDBudgetDedupeByProjectionSHA(t *testing.T) {
 
 func TestMTDOffsetTimestampsBucketByUTC(t *testing.T) {
 	now := time.Date(2026, 5, 15, 12, 0, 0, 0, time.UTC)
-	// 2026-06-01T02:00:00+05:00 is 2026-05-31T21:00:00Z — in May.
 	root := t.TempDir()
 	writeReceipt(t, root, `[{"at":"2026-06-01T02:00:00+05:00","projected_usd":7}]`)
 	if got := spend.AggregateMTD(stateDirOf(root), now); got.KnownUSD != "7" {
 		t.Fatalf("offset-in-May MTD = %+v, want known 7", got)
 	}
-	// 2026-05-31T23:30:00-05:00 is 2026-06-01T04:30:00Z — not in May.
 	root = t.TempDir()
 	writeReceipt(t, root, `[{"at":"2026-05-31T23:30:00-05:00","projected_usd":7}]`)
 	if got := spend.AggregateMTD(stateDirOf(root), now); got.KnownUSD != "" || got.KnownCount != 0 {
@@ -240,7 +230,6 @@ func TestMTDMissingStateDirIsSilent(t *testing.T) {
 }
 
 func TestMTDMonthBoundaryUTC(t *testing.T) {
-	// Just after UTC midnight at month boundary belongs to the new month.
 	now := time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)
 	root := t.TempDir()
 	writeReceipt(t, root, `[{"at":"2026-05-31T23:59:59Z","projected_usd":10},{"at":"2026-06-01T00:00:00Z","projected_usd":1}]`)
@@ -251,7 +240,6 @@ func TestMTDMonthBoundaryUTC(t *testing.T) {
 }
 
 func TestMonthlyExceedsExact(t *testing.T) {
-	// The groupbudget exact case: 0.300000000000000001 > 0.3.
 	if !spend.Exceeds("0.300000000000000001", "0.3") {
 		t.Fatal("exact decimal above 0.3 not detected")
 	}
@@ -276,7 +264,6 @@ func writeBundleFiles(t *testing.T, root string, files map[string]string) {
 	}
 }
 
-// Prior-month recorded cost must not suppress current-month ledger rows.
 func TestMTDPriorMonthCostDoesNotSuppressCurrentLedger(t *testing.T) {
 	root := t.TempDir()
 	now := time.Date(2026, 5, 15, 12, 0, 0, 0, time.UTC)
@@ -290,8 +277,6 @@ func TestMTDPriorMonthCostDoesNotSuppressCurrentLedger(t *testing.T) {
 	}
 }
 
-// Same-month recorded cost with exec-1 suppresses only the matching ledger
-// row; a distinct exec-2 row is counted once.
 func TestMTDSameMonthExecLevelSuppression(t *testing.T) {
 	root := t.TempDir()
 	now := time.Date(2026, 5, 15, 12, 0, 0, 0, time.UTC)
@@ -305,9 +290,6 @@ func TestMTDSameMonthExecLevelSuppression(t *testing.T) {
 	}
 }
 
-// Legacy recorded cost without execution_id uses the timestamp gate: an
-// earlier ledger row is the pre-run projection (not double-counted), a
-// later consented row is counted.
 func TestMTDLegacyCostUsesTimestampGate(t *testing.T) {
 	now := time.Date(2026, 5, 15, 12, 0, 0, 0, time.UTC)
 	root := t.TempDir()
@@ -330,12 +312,6 @@ func TestMTDLegacyCostUsesTimestampGate(t *testing.T) {
 	}
 }
 
-// TestMTDIdentifiedCostDoesNotCoverUnidentifiedRow proves a later identified
-// recorded cost never moves the gate that an unidentified receipt sets: $5
-// unidentified at 12:00, a distinct consented $3 row at 14:00, and another
-// execution's identified $2 at 16:00 is $10 — the 16:00 receipt belongs to
-// exec-3, so it must not suppress the 14:00 row, while the 12:00 row stays
-// covered and is not double-counted.
 func TestMTDIdentifiedCostDoesNotCoverUnidentifiedRow(t *testing.T) {
 	root := t.TempDir()
 	now := time.Date(2026, 5, 15, 12, 0, 0, 0, time.UTC)
@@ -351,12 +327,6 @@ func TestMTDIdentifiedCostDoesNotCoverUnidentifiedRow(t *testing.T) {
 	}
 }
 
-// TestMTDResumedProjectionAfterRecordedCost proves a ledger row strictly
-// later than its own execution's recorded cost is counted: a resumed run
-// authorizes the remaining work after recording the earlier part, so a scan
-// that suppressed it would hide pending spend from every concurrent bundle.
-// The earlier row, at or before the recorded timestamp, stays its pre-run
-// projection and is not double-counted.
 func TestMTDResumedProjectionAfterRecordedCost(t *testing.T) {
 	root := t.TempDir()
 	now := time.Date(2026, 5, 15, 12, 0, 0, 0, time.UTC)
@@ -371,11 +341,6 @@ func TestMTDResumedProjectionAfterRecordedCost(t *testing.T) {
 	}
 }
 
-// TestMTDUnidentifiedCostCoversIdentifiedRow proves the unidentified gate
-// applies to identified ledger rows: cost.json is agent-written, so a legacy
-// record can omit the execution_id the budget.json row it projects carries.
-// The row at 11:55 under exec-1 is that projection of the 12:00 $5 record and
-// must not count again.
 func TestMTDUnidentifiedCostCoversIdentifiedRow(t *testing.T) {
 	root := t.TempDir()
 	now := time.Date(2026, 5, 15, 12, 0, 0, 0, time.UTC)
@@ -389,10 +354,6 @@ func TestMTDUnidentifiedCostCoversIdentifiedRow(t *testing.T) {
 	}
 }
 
-// TestMTDRecordedCostAbsorbsEarlierProjections proves the resumed projection
-// is not a permanent second charge: once exec-1 measures the resumed work
-// again at 14:00, that receipt covers every earlier row of the execution, so
-// the bundle counts its two measured $2 records and neither projection.
 func TestMTDRecordedCostAbsorbsEarlierProjections(t *testing.T) {
 	root := t.TempDir()
 	now := time.Date(2026, 5, 15, 12, 0, 0, 0, time.UTC)
@@ -408,11 +369,6 @@ func TestMTDRecordedCostAbsorbsEarlierProjections(t *testing.T) {
 	}
 }
 
-// TestMTDPartialProjectionCountsKnownSubtotal proves a partially priced
-// receipt — projected_usd null with the priced phases' lower bound in
-// projection.known_subtotal_usd — keeps that known spend. Dropping it let the
-// monthly ceiling read a stale lower month-to-date: $1 fully priced plus a $2
-// known subtotal is $3, not $1, and the partial row is still unknown.
 func TestMTDPartialProjectionCountsKnownSubtotal(t *testing.T) {
 	root := t.TempDir()
 	now := time.Date(2026, 5, 15, 12, 0, 0, 0, time.UTC)
@@ -425,9 +381,6 @@ func TestMTDPartialProjectionCountsKnownSubtotal(t *testing.T) {
 	}
 }
 
-// TestMTDPartialProjectionAloneReportsSubtotal proves one partially priced
-// receipt with no fully priced sibling still reports its known lower bound:
-// the amount is committed spend even though no row is fully priced.
 func TestMTDPartialProjectionAloneReportsSubtotal(t *testing.T) {
 	root := t.TempDir()
 	now := time.Date(2026, 5, 15, 12, 0, 0, 0, time.UTC)
@@ -439,9 +392,6 @@ func TestMTDPartialProjectionAloneReportsSubtotal(t *testing.T) {
 	}
 }
 
-// TestMTDNullProjectionWithoutSubtotalStaysUnknown proves a row with neither
-// projected_usd nor a projection subtotal contributes nothing and stays
-// unknown: no amount is invented for an unpriced authorization.
 func TestMTDNullProjectionWithoutSubtotalStaysUnknown(t *testing.T) {
 	root := t.TempDir()
 	now := time.Date(2026, 5, 15, 12, 0, 0, 0, time.UTC)
@@ -454,10 +404,6 @@ func TestMTDNullProjectionWithoutSubtotalStaysUnknown(t *testing.T) {
 	}
 }
 
-// TestBundleTotalReadsOneBundleAcrossMonths proves the per-bundle sum: the
-// bundle's own records count whatever their month (a round that crosses a
-// UTC month boundary is not cut in two), a neighbor bundle's do not, and an
-// unpriced record stays unknown rather than free.
 func TestBundleTotalReadsOneBundleAcrossMonths(t *testing.T) {
 	root := t.TempDir()
 	now := time.Date(2026, 6, 1, 0, 0, 5, 0, time.UTC)
@@ -473,10 +419,6 @@ func TestBundleTotalReadsOneBundleAcrossMonths(t *testing.T) {
 	}
 }
 
-// TestSpawnReceiptedBundleIsCountedFromItsReceipts proves a bundle whose
-// spawns carry their own receipts is counted from those receipts alone: the
-// agent's bundle-level cost record (dated, in-month, priced) is not counted a
-// second time beside a measured spawn.
 func TestSpawnReceiptedBundleIsCountedFromItsReceipts(t *testing.T) {
 	root := t.TempDir()
 	now := time.Date(2026, 5, 15, 12, 0, 0, 0, time.UTC)
@@ -495,9 +437,6 @@ func TestSpawnReceiptedBundleIsCountedFromItsReceipts(t *testing.T) {
 	}
 }
 
-// TestSettledInvocationsOfOneExecutionEachCount proves a resumed execution's
-// receipts are each counted, settled or not: every invocation authorized and
-// spent on its own, so collapsing them under the execution would drop one.
 func TestSettledInvocationsOfOneExecutionEachCount(t *testing.T) {
 	root := t.TempDir()
 	now := time.Date(2026, 5, 15, 12, 0, 0, 0, time.UTC)
@@ -511,10 +450,6 @@ func TestSettledInvocationsOfOneExecutionEachCount(t *testing.T) {
 	}
 }
 
-// TestMeasuredInvocationOutranksTheSelfReport proves a two-finder receipt
-// settled from the agents' own output is never displaced by a later
-// self-report, while a self-report owned by a newer, unsettled invocation
-// still replaces that invocation's projection.
 func TestMeasuredInvocationOutranksTheSelfReport(t *testing.T) {
 	root := t.TempDir()
 	now := time.Date(2026, 5, 15, 13, 0, 0, 0, time.UTC)
@@ -533,7 +468,6 @@ func TestMeasuredInvocationOutranksTheSelfReport(t *testing.T) {
 	}
 }
 
-// writeCost plants one bundle's cost.json and returns the bundle directory.
 func writeCost(t *testing.T, root, bundle, body string) string {
 	t.Helper()
 	dir := filepath.Join(stateDirOf(root), bundle)
@@ -546,10 +480,6 @@ func writeCost(t *testing.T, root, bundle, body string) string {
 	return dir
 }
 
-// TestMedianMeasuredProjectsFromMeasuredSpawnsOnly proves the projected
-// source: the median of the same agent and model's spawns that the agent's own
-// output priced, ignoring self-reported, projected, other-agent, and
-// non-spawn rows.
 func TestMedianMeasuredProjectsFromMeasuredSpawnsOnly(t *testing.T) {
 	root := t.TempDir()
 	rows := func(rs ...string) string { return "[" + strings.Join(rs, ",") + "]" }

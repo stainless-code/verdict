@@ -6,9 +6,6 @@ import (
 	"github.com/stainless-code/verdict/internal/evidence"
 )
 
-// FuzzMatchQuote holds the diff indexer and A2 quote matcher to safety and
-// vocabulary invariants over arbitrary diff bytes, paths, sides, line windows,
-// and quote strings.
 func FuzzMatchQuote(f *testing.F) {
 	f.Add(
 		"diff --git a/a.go b/a.go\n--- a/a.go\n+++ b/a.go\n@@ -1,3 +1,3 @@\n ctx\n-old\n+newLineWithLongText\n end\n",
@@ -34,8 +31,6 @@ func FuzzMatchQuote(f *testing.F) {
 		0,
 		"new",
 	)
-	// A start_line past the line it bounds is range-invalid; nightly fuzzing
-	// found that reason missing from the vocabulary below.
 	f.Add(
 		"diff --git a/a.go b/a.go\n--- a/a.go\n+++ b/a.go\n@@ -1,3 +1,3 @@\n ctx\n-old\n+newLineWithLongText\n end\n",
 		"a.go",
@@ -45,7 +40,6 @@ func FuzzMatchQuote(f *testing.F) {
 		"newLineWithLongText",
 	)
 
-	// A malformed hunk can number a line 0, which no citation can name.
 	f.Add(
 		"diff --git a/z.go b/z.go\n--- a/z.go\n+++ b/z.go\n@@ -0,0 +0,9 @@\n+zeroNumberedLine\n+b\n+c\n+d\n+e\n+f\n+g\n+h\n+i\n",
 		"z.go",
@@ -78,8 +72,6 @@ func FuzzMatchQuote(f *testing.F) {
 	})
 }
 
-// Lookup puts an exact match ahead of every nearby one, so equality here
-// rules out a translation that merely lands near the quoted run.
 func assertTranslatedQuoteMatches(t *testing.T, idx *evidence.DiffIndex, req evidence.QuoteRequest, res evidence.QuoteResult) {
 	t.Helper()
 	req.Line, req.StartLine = res.MatchFrom, 0
@@ -89,8 +81,6 @@ func assertTranslatedQuoteMatches(t *testing.T, idx *evidence.DiffIndex, req evi
 	}
 }
 
-// assertNamedLineVerifies holds the line LocateQuote names for a quote refused
-// for its text or its line to its meaning: citing it verifies the quote.
 func assertNamedLineVerifies(t *testing.T, idx *evidence.DiffIndex, req evidence.QuoteRequest) {
 	t.Helper()
 	loc, _ := evidence.LocateQuote(idx, req)
@@ -103,8 +93,6 @@ func assertNamedLineVerifies(t *testing.T, idx *evidence.DiffIndex, req evidence
 	}
 }
 
-// assertValidQuoteResult verifies that every MatchQuote outcome uses only the
-// documented status and reason vocabulary.
 func assertValidQuoteResult(t *testing.T, res evidence.QuoteResult) {
 	t.Helper()
 	switch res.Status {
@@ -124,7 +112,6 @@ func assertValidQuoteResult(t *testing.T, res evidence.QuoteResult) {
 	}
 }
 
-// isKnownQuoteReason reports whether reason belongs to the A2/§2.4 vocabulary.
 func isKnownQuoteReason(reason string) bool {
 	switch reason {
 	case "path-not-in-bundle",

@@ -10,10 +10,6 @@ import (
 	"testing"
 )
 
-// TestSeatbeltLiteralQuotesWhatItCanAndRefusesTheRest proves a path becomes
-// a Seatbelt string with its quotes and backslashes escaped and its parens
-// kept literal, and that a control character or invalid UTF-8 — neither of
-// which the profile can represent — refuses.
 func TestSeatbeltLiteralQuotesWhatItCanAndRefusesTheRest(t *testing.T) {
 	for in, want := range map[string]string{
 		`/a b/(c)`:    `"/a b/(c)"`,
@@ -31,17 +27,12 @@ func TestSeatbeltLiteralQuotesWhatItCanAndRefusesTheRest(t *testing.T) {
 	}
 }
 
-// TestSeatbeltRegexQuoteMatchesOnlyItself proves every regex metacharacter
-// in a path is escaped, so a regex built from it matches the path alone.
 func TestSeatbeltRegexQuoteMatchesOnlyItself(t *testing.T) {
 	if got, want := SeatbeltRegexQuote(`/a.b/c+d/(e)[f]{g}*?^$|\`), `/a\.b/c\+d/\(e\)\[f\]\{g\}\*\?\^\$\|\\`; got != want {
 		t.Errorf("SeatbeltRegexQuote = %q, want %q", got, want)
 	}
 }
 
-// TestExpandRealpathsAddsEverySpelling proves a path through a link gains its
-// resolved spelling and its own node's spelling, and a missing tail resolves
-// through its deepest existing ancestor.
 func TestExpandRealpathsAddsEverySpelling(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("symlinks need privileges on Windows")
@@ -64,8 +55,6 @@ func TestExpandRealpathsAddsEverySpelling(t *testing.T) {
 	}
 }
 
-// TestFilesystemRootSeesThroughALink proves the filesystem root is found
-// under its own spelling and through a link that resolves to it.
 func TestFilesystemRootSeesThroughALink(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("symlinks need privileges on Windows")
@@ -85,11 +74,7 @@ func TestFilesystemRootSeesThroughALink(t *testing.T) {
 	}
 }
 
-// TestCredentialTableHidesTheAgentLogins proves the shared table names every
-// agent login store a review sandbox and verify hide, under HOME and under
-// the variables that relocate them.
 func TestCredentialTableHidesTheAgentLogins(t *testing.T) {
-	// Every root is absolute in the platform's own form, as Inputs requires.
 	base := resolvedTempDir(t)
 	h, x := filepath.Join(base, "h"), filepath.Join(base, "x")
 	got, err := Inputs{
@@ -128,9 +113,6 @@ func TestCredentialTableHidesTheAgentLogins(t *testing.T) {
 	}
 }
 
-// TestCredentialTableHidesARelativeOpenCodeDB proves a relative OPENCODE_DB
-// is hidden where opencode resolves it — below each opencode data
-// directory — and ":memory:" names nothing.
 func TestCredentialTableHidesARelativeOpenCodeDB(t *testing.T) {
 	base := resolvedTempDir(t)
 	h, x := filepath.Join(base, "h"), filepath.Join(base, "x")
@@ -153,8 +135,6 @@ func TestCredentialTableHidesARelativeOpenCodeDB(t *testing.T) {
 	}
 }
 
-// TestCredentialTableRefusesToHideAHome proves an OPENCODE_DB directly in
-// HOME refuses, since hiding its directory would hide the home.
 func TestCredentialTableRefusesToHideAHome(t *testing.T) {
 	base := t.TempDir()
 	h := filepath.Join(base, "h")
@@ -165,9 +145,6 @@ func TestCredentialTableRefusesToHideAHome(t *testing.T) {
 	}
 }
 
-// TestCredentialTableHidesALinkedOpenCodeDBTarget proves an OPENCODE_DB that
-// is a link hides the directory of the file it names as well — where SQLite
-// opens the database and keeps its journal and log.
 func TestCredentialTableHidesALinkedOpenCodeDBTarget(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("symlinks need privileges on Windows")
@@ -191,8 +168,6 @@ func TestCredentialTableHidesALinkedOpenCodeDBTarget(t *testing.T) {
 	}
 }
 
-// linkedDB writes a database in target and returns a link to it in a
-// directory of its own under base.
 func linkedDB(t *testing.T, base, target string) string {
 	t.Helper()
 	link := filepath.Join(base, "link", "oc.db")
@@ -210,9 +185,6 @@ func linkedDB(t *testing.T, base, target string) string {
 	return link
 }
 
-// TestCredentialTableHidesALinkedDefaultOpenCodeDB proves the default
-// database, OPENCODE_DB unset, is resolved like an explicit one: an
-// opencode.db that is a link hides its target's directory too.
 func TestCredentialTableHidesALinkedDefaultOpenCodeDB(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("symlinks need privileges on Windows")
@@ -240,9 +212,6 @@ func TestCredentialTableHidesALinkedDefaultOpenCodeDB(t *testing.T) {
 	}
 }
 
-// TestCredentialTableRefusesADataDirLinkedToAHome proves a credential
-// location is compared with the homes by what it resolves to: an opencode
-// data directory that is a link to HOME refuses rather than hiding HOME.
 func TestCredentialTableRefusesADataDirLinkedToAHome(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("symlinks need privileges on Windows")
@@ -262,10 +231,6 @@ func TestCredentialTableRefusesADataDirLinkedToAHome(t *testing.T) {
 	}
 }
 
-// TestCredentialTableHidesADanglingOpenCodeDBLinkTarget proves a database
-// link whose target does not exist yet hides the directory it points into,
-// where the database would appear — an existing one, or a missing one (made
-// before a Linux launch), never skipped.
 func TestCredentialTableHidesADanglingOpenCodeDBLinkTarget(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("symlinks need privileges on Windows")
@@ -285,21 +250,14 @@ func TestCredentialTableHidesADanglingOpenCodeDBLinkTarget(t *testing.T) {
 	}
 }
 
-// TestResolveDBDirFollowsTheKernelsPath proves a database link is resolved
-// as the kernel resolves it: every hop of a chain to a missing leaf, and a
-// relative `..` target against the real directory of a link reached through
-// a linked directory; a chain past the hop limit refuses.
 func TestResolveDBDirFollowsTheKernelsPath(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("symlinks need privileges on Windows")
 	}
 	base := resolvedTempDir(t)
-	// a → b → y/oc.db, missing: the database appears in y.
 	y := filepath.Join(base, "y")
 	b := symlinkIn(t, filepath.Join(base, "x"), "oc.db", filepath.Join(y, "oc.db"), y)
 	a := symlinkIn(t, filepath.Join(base, "w"), "oc.db", b)
-	// share/opencode → disk/oc, and disk/oc/opencode.db → ../store/opencode.db:
-	// the kernel lands in disk/store, not share/store.
 	disk := filepath.Join(base, "disk", "oc")
 	symlinkIn(t, filepath.Join(base, "share"), "opencode", disk, disk, filepath.Join(base, "disk", "store"))
 	symlinkIn(t, disk, "opencode.db", filepath.Join("..", "store", "opencode.db"))
@@ -313,8 +271,6 @@ func TestResolveDBDirFollowsTheKernelsPath(t *testing.T) {
 	}
 }
 
-// TestResolveDBDirRefusesAChainPastTheHopLimit proves a link chain longer
-// than the kernel's bound refuses rather than hiding a guess.
 func TestResolveDBDirRefusesAChainPastTheHopLimit(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("symlinks need privileges on Windows")
@@ -333,8 +289,6 @@ func TestResolveDBDirRefusesAChainPastTheHopLimit(t *testing.T) {
 	}
 }
 
-// resolvedTempDir is a test directory under its resolved spelling, so a
-// resolved path compares equal.
 func resolvedTempDir(t *testing.T) string {
 	t.Helper()
 	dir, err := filepath.EvalSymlinks(t.TempDir())
@@ -344,8 +298,6 @@ func resolvedTempDir(t *testing.T) string {
 	return dir
 }
 
-// symlinkIn makes dir and every extra directory, then a link named name in
-// dir pointing at target, and returns the link.
 func symlinkIn(t *testing.T, dir, name, target string, extra ...string) string {
 	t.Helper()
 	for _, d := range append([]string{dir}, extra...) {
@@ -360,12 +312,6 @@ func symlinkIn(t *testing.T, dir, name, target string, extra ...string) string {
 	return link
 }
 
-// TestResolvePathWalksAsTheKernelDoes pins the one resolver against the
-// layouts a lexical or partial resolver gets wrong: a `..` after a link
-// applied to the link's real target, a dangling link mid-path whose target
-// is where the database will be made, chains with relative and absolute
-// targets, and the refusals — a loop, a file mid-path, a missing tail whose
-// `..` leaves a directory that does not exist yet.
 func TestResolvePathWalksAsTheKernelDoes(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("symlinks need privileges on Windows")
@@ -429,8 +375,6 @@ func checkUncertainLink(t *testing.T, target, reason string) {
 	}
 }
 
-// assertRefused fails for each path ResolvePath resolves instead of
-// refusing.
 func assertRefused(t *testing.T, paths ...string) {
 	t.Helper()
 	for _, path := range paths {
@@ -440,10 +384,6 @@ func assertRefused(t *testing.T, paths ...string) {
 	}
 }
 
-// TestResolvePathMatchesEvalSymlinks is a property test: over seeded random
-// trees of directories and links (relative and absolute, to anywhere in the
-// tree), a random walk through them — links, `.`, and `..` — to a file that
-// exists resolves exactly as [filepath.EvalSymlinks] resolves it.
 func TestResolvePathMatchesEvalSymlinks(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("symlinks need privileges on Windows")
@@ -476,8 +416,6 @@ func assertOperatorDBResolvesLikeKernel(t *testing.T, seed uint64, path, base st
 	}
 }
 
-// assertResolvesLikeKernel compares ResolvePath with EvalSymlinks for a path
-// that exists.
 func assertResolvesLikeKernel(t *testing.T, seed uint64, path string) {
 	t.Helper()
 	want, err := filepath.EvalSymlinks(path)
@@ -489,11 +427,8 @@ func assertResolvesLikeKernel(t *testing.T, seed uint64, path string) {
 	}
 }
 
-// splitmix is a seeded generator (SplitMix64) the property test draws from,
-// so every run builds the same trees.
 type splitmix struct{ state uint64 }
 
-// intN is a draw in [0, n).
 func (r *splitmix) intN(n int) int {
 	r.state += 0x9e3779b97f4a7c15
 	z := r.state
@@ -502,8 +437,6 @@ func (r *splitmix) intN(n int) int {
 	return int((z ^ z>>31) % uint64(n))
 }
 
-// randomTree makes nested directories under base, each holding a file
-// named leaf, and links among them.
 func randomTree(t *testing.T, rng *splitmix, base string) {
 	t.Helper()
 	dirs := []string{base}
@@ -524,8 +457,6 @@ func randomTree(t *testing.T, rng *splitmix, base string) {
 	}
 }
 
-// randomWalk is a path from base through random entries — directories,
-// links, `.`, `..` — ending at a leaf file, written without cleaning.
 func randomWalk(rng *splitmix, base string) string {
 	path := base
 	for range rng.intN(6) + 1 {
@@ -538,9 +469,6 @@ func randomWalk(rng *splitmix, base string) string {
 	return path + string(filepath.Separator) + "leaf"
 }
 
-// walkChoices are the next components a walk at path may take: ".", ".."
-// above base, and every entry but the leaf; false once path does not
-// resolve.
 func walkChoices(path, base string) ([]string, bool) {
 	at, err := filepath.EvalSymlinks(path)
 	if err != nil {
@@ -583,11 +511,6 @@ func link(t *testing.T, target, at string) {
 	}
 }
 
-// TestCredentialLocationsRefusesUnrepresentablePathsFirst proves a home or a
-// relocation value no policy can name refuses typed — a control character —
-// before the table is resolved against the filesystem, on every OS: where
-// the OS rejects the name itself (Windows), its error at the path must not
-// win over this refusal.
 func TestCredentialLocationsRefusesUnrepresentablePathsFirst(t *testing.T) {
 	base := t.TempDir()
 	h := filepath.Join(base, "h")
@@ -603,9 +526,6 @@ func TestCredentialLocationsRefusesUnrepresentablePathsFirst(t *testing.T) {
 	}
 }
 
-// TestCredentialMountsMountALinkAtItsTarget proves a credential location that
-// is a link is mounted at the path it resolves to — bwrap refuses a link as
-// a mount's destination — once, beside its target named directly.
 func TestCredentialMountsMountALinkAtItsTarget(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("symlinks need privileges on Windows")
@@ -620,10 +540,6 @@ func TestCredentialMountsMountALinkAtItsTarget(t *testing.T) {
 	}
 }
 
-// TestCredentialMountsCoverANestedStoreOnce: a directory's cover hides what is
-// in it, so a cover made inside it first is gone by the time it would be turned
-// read-only, and bwrap fails the launch. A sibling sharing the name's start is
-// not inside.
 func TestCredentialMountsCoverANestedStoreOnce(t *testing.T) {
 	t.Parallel()
 	base := resolvedTempDir(t)

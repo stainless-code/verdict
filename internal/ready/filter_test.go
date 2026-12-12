@@ -27,9 +27,6 @@ func TestParseFilterFlag(t *testing.T) {
 	}
 }
 
-// TestReadyFilterCheckKeepsTypedExit proves the --check gate cannot recode a
-// typed trigger miss as a tool failure. The fixture fetch resolves a real
-// base snapshot, so the refusal is the whole gate, not a stubbed code.
 func TestReadyFilterCheckKeepsTypedExit(t *testing.T) {
 	root := t.TempDir()
 	t.Chdir(root)

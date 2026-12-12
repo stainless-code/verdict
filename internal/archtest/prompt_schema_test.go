@@ -11,10 +11,6 @@ import (
 	"github.com/stainless-code/verdict/internal/promptkeys"
 )
 
-// TestPromptNamesReviewKeys holds the prompt to the published key names: every
-// key it tells the model to emit exists in review.schema.json under that exact
-// spelling, so the prompt can never describe a concept the schema names
-// differently.
 func TestPromptNamesReviewKeys(t *testing.T) {
 	t.Parallel()
 	prompt := string(readProcedureFile(t, "prompts/review.md"))
@@ -28,9 +24,6 @@ func TestPromptNamesReviewKeys(t *testing.T) {
 	}
 }
 
-// TestPromptRigorValuesMatchSchema pins the rung values the prompt publishes to
-// the schema enum: a prompt listing a value the schema refuses sends the model
-// into a refusal, and one omitting a value hides an allowed rung.
 func TestPromptRigorValuesMatchSchema(t *testing.T) {
 	t.Parallel()
 	want := promptkeys.RigorValues
@@ -53,7 +46,6 @@ func TestPromptRigorValuesMatchSchema(t *testing.T) {
 	}
 }
 
-// readProcedureFile reads one shipped Procedure file.
 func readProcedureFile(t *testing.T, name string) []byte {
 	t.Helper()
 	raw, err := os.ReadFile(filepath.Join(moduleRoot(t), "procedure", filepath.FromSlash(name)))
@@ -63,7 +55,6 @@ func readProcedureFile(t *testing.T, name string) []byte {
 	return raw
 }
 
-// readSchemaFile reads one published schema from the repository root.
 func readSchemaFile(t *testing.T, name string) []byte {
 	t.Helper()
 	raw, err := os.ReadFile(filepath.Join(moduleRoot(t), "schemas", filepath.FromSlash(name)))
@@ -73,7 +64,6 @@ func readSchemaFile(t *testing.T, name string) []byte {
 	return raw
 }
 
-// schemaBranch returns the schema object at path, failing on a missing branch.
 func schemaBranch(t *testing.T, path ...string) map[string]any {
 	t.Helper()
 	var doc any
@@ -93,7 +83,6 @@ func schemaBranch(t *testing.T, path ...string) map[string]any {
 	return node
 }
 
-// schemaHas reports whether review.schema.json defines path.
 func schemaHas(t *testing.T, path ...string) bool {
 	t.Helper()
 	var doc any

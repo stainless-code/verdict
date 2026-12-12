@@ -2,9 +2,6 @@
 
 package verify_test
 
-// `verify --rerun --sandbox` keeps the unix socket posture its record had,
-// under the real sandbox.
-
 import (
 	"runtime"
 	"slices"
@@ -14,8 +11,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testenv"
 )
 
-// socketSettings is the environment of an operator whose settings have verify's
-// unix socket allowance as given.
 func socketSettings(t *testing.T, open bool) map[string]string {
 	t.Helper()
 	dir := t.TempDir()
@@ -24,8 +19,6 @@ func socketSettings(t *testing.T, open bool) map[string]string {
 	return map[string]string{"XDG_CONFIG_HOME": dir}
 }
 
-// socketRepo proposes a command that passes only where it can make a unix
-// socket, which only the allowance lets a sandboxed one do.
 func socketRepo(t *testing.T) string {
 	t.Helper()
 	if runtime.GOOS != "linux" {
@@ -39,8 +32,6 @@ func socketRepo(t *testing.T) string {
 	return root
 }
 
-// TestRerunRefusesSocketsItsRecordKeptShut: turning the allowance on later
-// gives an already recorded command no socket it did not have.
 func TestRerunRefusesSocketsItsRecordKeptShut(t *testing.T) {
 	root := socketRepo(t)
 	first := jsonVerify(t, root, socketSettings(t, false), "--sandbox")
@@ -54,8 +45,6 @@ func TestRerunRefusesSocketsItsRecordKeptShut(t *testing.T) {
 	}
 }
 
-// TestRerunRunsWithoutSocketsItsRecordHad: the record is a ceiling, not a
-// grant, so the setting turned off since keeps the sockets shut.
 func TestRerunRunsWithoutSocketsItsRecordHad(t *testing.T) {
 	root := socketRepo(t)
 	first := jsonVerify(t, root, socketSettings(t, true), "--sandbox")
@@ -75,8 +64,6 @@ func TestRerunRunsWithoutSocketsItsRecordHad(t *testing.T) {
 	}
 }
 
-// TestRerunGroupRecordsItsSockets: a group run's record carries the allowance
-// too, so replaying it under the same settings is no broader.
 func TestRerunGroupRecordsItsSockets(t *testing.T) {
 	if runtime.GOOS != "linux" {
 		testenv.SkipMechanismf(t, "only the Linux sandbox reads the allowance")

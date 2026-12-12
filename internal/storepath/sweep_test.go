@@ -26,7 +26,6 @@ func text(err error) string {
 	return ""
 }
 
-// unlocked releases a lock the sweep took on a real layout.
 func unlocked(release func(), err error) string {
 	if err == nil {
 		release()
@@ -34,8 +33,6 @@ func unlocked(release func(), err error) string {
 	return text(err)
 }
 
-// inRoot runs write through a root opened on the repository, as the services
-// that confine a write to it do.
 func inRoot(root string, write func(*os.Root, string) error) string {
 	confined, err := os.OpenRoot(root)
 	if err != nil {
@@ -55,8 +52,6 @@ var data = []byte("bytes")
 
 type write = func(ctx context.Context, root string) string
 
-// TestAtomicWritesRefuseALinkedStoreDirectory sweeps every way internal/atomic
-// puts a file somewhere.
 func TestAtomicWritesRefuseALinkedStoreDirectory(t *testing.T) {
 	linksweep.RunAll(t, nil, map[string]write{
 		"internal/atomic.Replace": func(_ context.Context, root string) string {
@@ -100,22 +95,17 @@ func TestAtomicWritesRefuseALinkedStoreDirectory(t *testing.T) {
 	})
 }
 
-// seedLeafLink makes the file a link to its neighbor, which WriteThrough
-// follows by design: only a look at the way to the link can then stop a write
-// through a linked bundle.
 func seedLeafLink(root string) error {
 	if err := os.WriteFile(at(root, "real"), []byte("kept"), 0o600); err != nil {
 		return err
 	}
 	err := os.Symlink("real", at(root, "file"))
 	if runtime.GOOS == "windows" {
-		return nil // an unprivileged host makes no link; the plain row still runs
+		return nil
 	}
 	return err
 }
 
-// TestWriteThroughRefusesALinkedStoreDirectory sweeps the operator-named
-// write, which follows a link at the file itself and never one above it.
 func TestWriteThroughRefusesALinkedStoreDirectory(t *testing.T) {
 	linksweep.Run(t, "internal/atomic.WriteThrough", linksweep.Writer{
 		Seed: seedLeafLink,
@@ -125,8 +115,6 @@ func TestWriteThroughRefusesALinkedStoreDirectory(t *testing.T) {
 	})
 }
 
-// TestStorePrimitivesRefuseALinkedStoreDirectory sweeps the locks and what
-// creates or opens a directory.
 func TestStorePrimitivesRefuseALinkedStoreDirectory(t *testing.T) {
 	linksweep.RunAll(t, nil, map[string]write{
 		"internal/storelock.Acquire": func(_ context.Context, root string) string {
@@ -155,8 +143,6 @@ func TestStorePrimitivesRefuseALinkedStoreDirectory(t *testing.T) {
 	})
 }
 
-// TestStoreRemovalsRefuseALinkedStoreDirectory sweeps the two removals, which
-// need something there to remove.
 func TestStoreRemovalsRefuseALinkedStoreDirectory(t *testing.T) {
 	linksweep.RunAll(t, seedFile, map[string]write{
 		"internal/storepath.Remove": func(_ context.Context, root string) string {

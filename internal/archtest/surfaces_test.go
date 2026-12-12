@@ -15,16 +15,6 @@ import (
 	"unicode"
 )
 
-// mcpOmittedVerbs are CLI verbs with no MCP tool, and why. The distribution
-// lifecycle stays CLI-only on purpose (pkg/verdict/doc.go), and `mcp` is the
-// transport entry point itself: an MCP tool named `mcp` would recurse instead
-// of reviewing. `gate` is omitted because it exists to hand a CI job an exit
-// code: an agent calling it as a tool would read a local verdict as authority
-// to act, when the merge stays the human's. `run` is omitted because it spawns
-// the operator's own agent: an MCP tool that launches a local agent process
-// would make every tool call a recursive launcher of unpriced work, which
-// is the run boundary — the operator selects the finder topology from their
-// own terminal or CI, not from inside a model's turn.
 var mcpOmittedVerbs = map[string]string{
 	"panel":     "CLI-only invoker dispatch contract (STA-91)",
 	"mcp":       "the MCP transport entry point itself",
@@ -44,13 +34,6 @@ var mcpOmittedVerbs = map[string]string{
 	"extension": "launches the operator's external program: the CLI owns it",
 }
 
-// sdkOmittedVerbs are CLI verbs with no Go facade method or TypeScript client
-// method, and why: the distribution lifecycle stays CLI-only. `gate` is not
-// here — a program honoring an exit code may compose the same verdict — while
-// it stays out of the MCP surface above. `run` is here for the same reason
-// it is out of MCP: the facade and the TS client drive review data, while a
-// process launcher belongs to the operator's CLI (a program that wants it can
-// run the same argv the --print output renders).
 var sdkOmittedVerbs = map[string]string{
 	"panel":     "CLI-only invoker dispatch contract (STA-91)",
 	"mcp":       "the MCP transport entry point itself",
@@ -69,23 +52,12 @@ var sdkOmittedVerbs = map[string]string{
 	"extension": "launches the operator's external program: the CLI owns it",
 }
 
-// sdkGaps are review verbs one public surface is still missing. Closing a gap
-// is an API decision (a new method and its types), so the guard records it
-// instead of hiding it: the entry must name the finding tracking it, and it
-// fails as stale the moment the method exists. Empty today: every review verb
-// reaches the facade.
 var sdkGaps = map[string]string{}
 
-// tsMethod matches one interface method declaration in the TS client, with an
-// optional generic parameter list.
 var tsMethod = regexp.MustCompile(`^ {2}([a-z][A-Za-z0-9]*)(<[^>]*>)?\(`)
 
-// tsRunEscapeHatch is the client's generic "any verb" method: it is not a verb,
-// and it keeps a verb the client lacks reachable anyway.
 const tsRunEscapeHatch = "run"
 
-// surfaceVerbs is one read of the four public verb surfaces: the CLI synopsis,
-// the MCP tool registry, the Go facade, and the TypeScript client.
 type surfaceVerbs struct {
 	cli []string
 	mcp []string
@@ -93,8 +65,6 @@ type surfaceVerbs struct {
 	ts  []string
 }
 
-// readSurfaceVerbs reads each surface from where that surface declares it, so
-// the guarantees compare separate sources rather than a list against itself.
 func readSurfaceVerbs(t *testing.T) surfaceVerbs {
 	t.Helper()
 	root := moduleRoot(t)
@@ -106,10 +76,6 @@ func readSurfaceVerbs(t *testing.T) surfaceVerbs {
 	}
 }
 
-// mcpQuerySurface are the MCP tools with no CLI twin: read-only queries
-// over the shared dashboard query layer (internal/core/query), the same
-// reads `verdict serve` and `verdict acp` serve. They are the one MCP
-// surface deliberately outside the CLI-verb parity below.
 var mcpQuerySurface = map[string]string{
 	"query-bundles":  "dashboard bundle listing over the shared query layer (no CLI verb)",
 	"query-findings": "dashboard finding listing over the shared query layer (no CLI verb)",
@@ -119,8 +85,6 @@ var mcpQuerySurface = map[string]string{
 	"query-health":   "dashboard health over the shared query layer (no CLI verb)",
 }
 
-// TestSurfaceParityCLI proves the CLI synopsis is well formed and that every
-// verb it offers reaches MCP or is omitted from that surface.
 func TestSurfaceParityCLI(t *testing.T) {
 	t.Parallel()
 	verbs := readSurfaceVerbs(t)
@@ -132,9 +96,6 @@ func TestSurfaceParityCLI(t *testing.T) {
 	checkIncludes(t, "mcp surface", verbs.mcp, "cli verb", without(verbs.cli, names(mcpOmittedVerbs)))
 }
 
-// TestSurfaceParitySDK proves every Go facade method wraps a CLI verb, and that
-// a CLI verb reaches the facade unless it is omitted from the SDK or listed as
-// a gap.
 func TestSurfaceParitySDK(t *testing.T) {
 	t.Parallel()
 	verbs := readSurfaceVerbs(t)
@@ -144,9 +105,6 @@ func TestSurfaceParitySDK(t *testing.T) {
 	checkIncludes(t, "pkg/verdict surface", verbs.sdk, "cli verb", want)
 }
 
-// TestSurfaceParityTS proves the TypeScript client exposes exactly the verbs
-// the Go facade does, so the two clients of the same wire contract cannot
-// drift.
 func TestSurfaceParityTS(t *testing.T) {
 	t.Parallel()
 	verbs := readSurfaceVerbs(t)
@@ -155,9 +113,6 @@ func TestSurfaceParityTS(t *testing.T) {
 	checkIncludes(t, "TypeScript client", verbs.ts, "sdk method", verbs.sdk)
 }
 
-// TestSurfaceParityAllowlistsStayHonest proves the allowlists name real verbs
-// and go stale loudly: a verb omitted from a surface that now exposes it, or a
-// gap the facade has closed, fails here instead of quietly widening the check.
 func TestSurfaceParityAllowlistsStayHonest(t *testing.T) {
 	t.Parallel()
 	verbs := readSurfaceVerbs(t)
@@ -174,7 +129,6 @@ func TestSurfaceParityAllowlistsStayHonest(t *testing.T) {
 	checkSDKOmissions(t, &verbs)
 }
 
-// checkMcpOmissions fails an MCP-omitted verb the MCP surface carries anyway.
 func checkMcpOmissions(t *testing.T, verbs *surfaceVerbs) {
 	t.Helper()
 	for _, verb := range names(mcpOmittedVerbs) {
@@ -184,8 +138,6 @@ func checkMcpOmissions(t *testing.T, verbs *surfaceVerbs) {
 	}
 }
 
-// checkSDKOmissions fails an SDK-omitted verb a client carries anyway, and a
-// gap the facade has closed (the gap entry would hide the new method).
 func checkSDKOmissions(t *testing.T, verbs *surfaceVerbs) {
 	t.Helper()
 	for _, verb := range names(sdkOmittedVerbs) {
@@ -200,8 +152,6 @@ func checkSDKOmissions(t *testing.T, verbs *surfaceVerbs) {
 	}
 }
 
-// cliVerbs reads the verb list from the frozen usage synopsis in
-// cmd/verdict/usage.go.
 func cliVerbs(t *testing.T, root string) []string {
 	t.Helper()
 	path := filepath.Join(root, "cmd", "verdict", "usage.go")
@@ -216,15 +166,11 @@ func cliVerbs(t *testing.T, root string) []string {
 	return strings.Split(verbs, "|")
 }
 
-// firstLine returns the first line of s.
 func firstLine(s string) string {
 	line, _, _ := strings.Cut(s, "\n")
 	return line
 }
 
-// functionStrings returns the string literals one function builds, in source
-// order and concatenated, which is how the usage block and its wrapped lines
-// read.
 func functionStrings(t *testing.T, path, name string) string {
 	t.Helper()
 	var out strings.Builder
@@ -239,7 +185,6 @@ func functionStrings(t *testing.T, path, name string) string {
 	return out.String()
 }
 
-// functionDecl parses path and returns the named function declaration.
 func functionDecl(t *testing.T, path, name string) *ast.FuncDecl {
 	t.Helper()
 	file := parseGo(t, path)
@@ -252,8 +197,6 @@ func functionDecl(t *testing.T, path, name string) *ast.FuncDecl {
 	return nil
 }
 
-// parseGo parses one Go source file; a file that does not parse fails the
-// guard instead of shrinking the set it reports on.
 func parseGo(t *testing.T, path string) *ast.File {
 	t.Helper()
 	fset := token.NewFileSet()
@@ -264,7 +207,6 @@ func parseGo(t *testing.T, path string) *ast.File {
 	return file
 }
 
-// mcpToolNames reads the tool names the MCP registry declares.
 func mcpToolNames(t *testing.T, root string) []string {
 	t.Helper()
 	var names []string
@@ -281,7 +223,6 @@ func mcpToolNames(t *testing.T, root string) []string {
 	return names
 }
 
-// toolName reports the string literal a `name:` field carries.
 func toolName(n ast.Node) (string, bool) {
 	field, ok := n.(*ast.KeyValueExpr)
 	if !ok || !isNameField(field.Key) {
@@ -290,14 +231,11 @@ func toolName(n ast.Node) (string, bool) {
 	return stringLiteral(field.Value)
 }
 
-// isNameField reports whether key is the `name` field of a tool spec.
 func isNameField(key ast.Expr) bool {
 	ident, ok := key.(*ast.Ident)
 	return ok && ident.Name == "name"
 }
 
-// sdkVerbs reads the Go facade's verb methods: exported methods on *Client that
-// take a context first, which is the facade's method convention.
 func sdkVerbs(t *testing.T, root string) []string {
 	t.Helper()
 	var verbs []string
@@ -312,8 +250,6 @@ func sdkVerbs(t *testing.T, root string) []string {
 	return verbs
 }
 
-// isVerbMethod reports whether fn is a *Client method whose first parameter is
-// a [context.Context].
 func isVerbMethod(fn *ast.FuncDecl) bool {
 	if fn.Recv == nil || len(fn.Recv.List) != 1 || !isClientReceiver(fn.Recv.List[0].Type) {
 		return false
@@ -325,7 +261,6 @@ func isVerbMethod(fn *ast.FuncDecl) bool {
 	return isContextType(params[0].Type)
 }
 
-// isClientReceiver reports whether a method receiver is *Client.
 func isClientReceiver(expr ast.Expr) bool {
 	star, ok := expr.(*ast.StarExpr)
 	if !ok {
@@ -335,7 +270,6 @@ func isClientReceiver(expr ast.Expr) bool {
 	return ok && ident.Name == "Client"
 }
 
-// isContextType reports whether expr is [context.Context].
 func isContextType(expr ast.Expr) bool {
 	selector, ok := expr.(*ast.SelectorExpr)
 	if !ok {
@@ -345,8 +279,6 @@ func isContextType(expr ast.Expr) bool {
 	return ok && pkg.Name == "context" && selector.Sel.Name == "Context"
 }
 
-// tsClientVerbs reads the verb methods the VerdictClient interface declares,
-// minus the generic escape hatch.
 func tsClientVerbs(t *testing.T, root string) []string {
 	t.Helper()
 	path := filepath.Join(root, "clients", "ts", "src", "client.ts")
@@ -362,8 +294,6 @@ func tsClientVerbs(t *testing.T, root string) []string {
 	return verbs
 }
 
-// interfaceBody returns the lines between the interface header line and its
-// closing brace.
 func interfaceBody(t *testing.T, path, header string) []string {
 	t.Helper()
 	lines := readLines(t, path)
@@ -380,8 +310,6 @@ func interfaceBody(t *testing.T, path, header string) []string {
 	return nil
 }
 
-// tsVerbMethod reports the method name a declaration line carries, skipping
-// the generic escape hatch and every non-method field.
 func tsVerbMethod(line string) (string, bool) {
 	match := tsMethod.FindStringSubmatch(line)
 	if match == nil || match[1] == tsRunEscapeHatch {
@@ -390,7 +318,6 @@ func tsVerbMethod(line string) (string, bool) {
 	return match[1], true
 }
 
-// readLines reads path and splits it into lines.
 func readLines(t *testing.T, path string) []string {
 	t.Helper()
 	raw, err := os.ReadFile(path)
@@ -400,8 +327,6 @@ func readLines(t *testing.T, path string) []string {
 	return strings.Split(string(raw), "\n")
 }
 
-// kebabCase renders an exported Go or camelCase TS name as the CLI verb it
-// wraps: Report -> report, FetchLocal -> fetch-local.
 func kebabCase(name string) string {
 	var out strings.Builder
 	for i, r := range name {
@@ -416,8 +341,6 @@ func kebabCase(name string) string {
 	return out.String()
 }
 
-// kebabBoundary reports whether the uppercase rune at i starts a new word: it
-// follows a non-uppercase rune, or it ends an uppercase run.
 func kebabBoundary(name string, i int) bool {
 	if i == 0 {
 		return false
@@ -428,12 +351,10 @@ func kebabBoundary(name string, i int) bool {
 	return i+1 < len(name) && unicode.IsLower(rune(name[i+1]))
 }
 
-// names returns the allowlist keys in a stable order.
 func names(set map[string]string) []string {
 	return slices.Sorted(maps.Keys(set))
 }
 
-// without returns the entries of have that none of the drop lists carry.
 func without(have []string, drops ...[]string) []string {
 	var kept []string
 	for _, name := range have {
@@ -444,8 +365,6 @@ func without(have []string, drops ...[]string) []string {
 	return kept
 }
 
-// checkIncludes fails for every name in want that have does not carry, naming
-// the surface that lacks it.
 func checkIncludes(t *testing.T, haveName string, have []string, wantKind string, want []string) {
 	t.Helper()
 	for _, name := range want {
@@ -455,7 +374,6 @@ func checkIncludes(t *testing.T, haveName string, have []string, wantKind string
 	}
 }
 
-// checkSubset fails for every name in have that want does not carry.
 func checkSubset(t *testing.T, haveKind string, have []string, wantKind string, want []string) {
 	t.Helper()
 	if len(want) == 0 {
@@ -468,8 +386,6 @@ func checkSubset(t *testing.T, haveKind string, have []string, wantKind string, 
 	}
 }
 
-// checkUnique fails on a repeated name, which would make the subset checks
-// read as coverage they do not have.
 func checkUnique(t *testing.T, kind string, list []string) {
 	t.Helper()
 	seen := make(map[string]bool, len(list))
@@ -482,11 +398,6 @@ func checkUnique(t *testing.T, kind string, list []string) {
 	}
 }
 
-// TestVerifySandboxReachesEveryTypedSurface pins the opt-in sandbox knob on
-// the surfaces that carry typed verify arguments: the CLI parser, the core
-// request, the MCP schema snapshot and decoder, and the Go facade. The
-// TypeScript client forwards raw argv, so `verify(["--sandbox"])` reaches the
-// same parser without a typed field to drift.
 func TestVerifySandboxReachesEveryTypedSurface(t *testing.T) {
 	t.Parallel()
 	root := moduleRoot(t)
@@ -509,9 +420,6 @@ func TestVerifySandboxReachesEveryTypedSurface(t *testing.T) {
 	}
 }
 
-// TestVerifySandboxNetworkOnlyReachesEveryTypedSurface pins the Linux
-// network-only opt-in and the mechanism it reports on the same typed
-// surfaces as the full flag, so neither can exist on the CLI alone.
 func TestVerifySandboxNetworkOnlyReachesEveryTypedSurface(t *testing.T) {
 	t.Parallel()
 	root := moduleRoot(t)
@@ -537,8 +445,6 @@ func TestVerifySandboxNetworkOnlyReachesEveryTypedSurface(t *testing.T) {
 	}
 }
 
-// structHasStringField reports whether path declares typeName with a string
-// field.
 func structHasStringField(t *testing.T, path, typeName, field string) bool {
 	t.Helper()
 	st := declaredStruct(t, path, typeName)
@@ -554,7 +460,6 @@ func structHasStringField(t *testing.T, path, typeName, field string) bool {
 	return false
 }
 
-// structHasBoolField reports whether path declares typeName with a bool field.
 func structHasBoolField(t *testing.T, path, typeName, field string) bool {
 	t.Helper()
 	st := declaredStruct(t, path, typeName)
@@ -569,7 +474,6 @@ func structHasBoolField(t *testing.T, path, typeName, field string) bool {
 	return false
 }
 
-// declaredStruct returns one named struct declaration, or nil.
 func declaredStruct(t *testing.T, path, typeName string) *ast.StructType {
 	t.Helper()
 	ts := findTypeSpec(t, path, typeName)
@@ -583,7 +487,6 @@ func declaredStruct(t *testing.T, path, typeName string) *ast.StructType {
 	return st
 }
 
-// findTypeSpec returns the named type declaration, or nil.
 func findTypeSpec(t *testing.T, path, typeName string) *ast.TypeSpec {
 	t.Helper()
 	var found *ast.TypeSpec
@@ -598,7 +501,6 @@ func findTypeSpec(t *testing.T, path, typeName string) *ast.TypeSpec {
 	return found
 }
 
-// isBoolField reports whether f declares one bool field with the given name.
 func isBoolField(f *ast.Field, name string) bool {
 	if len(f.Names) != 1 || f.Names[0].Name != name {
 		return false
@@ -607,7 +509,6 @@ func isBoolField(f *ast.Field, name string) bool {
 	return ok && ident.Name == "bool"
 }
 
-// readSource reads one source file as a string.
 func readSource(t *testing.T, path string) string {
 	t.Helper()
 	raw, err := os.ReadFile(path)
@@ -617,9 +518,6 @@ func readSource(t *testing.T, path string) string {
 	return string(raw)
 }
 
-// TestCompletionTableCoversUsageFlags proves every flag a verb's synopsis
-// documents reaches that verb's completion row. Nothing compared the two
-// surfaces before, so each release added a flag to one of them alone.
 func TestCompletionTableCoversUsageFlags(t *testing.T) {
 	t.Parallel()
 	root := moduleRoot(t)
@@ -634,7 +532,6 @@ func TestCompletionTableCoversUsageFlags(t *testing.T) {
 	}
 }
 
-// checkCompletionVerb fails every documented flag the verb's row omits.
 func checkCompletionVerb(t *testing.T, verb string, documented, offered map[string]bool) {
 	t.Helper()
 	for _, flag := range slices.Sorted(maps.Keys(documented)) {
@@ -644,8 +541,6 @@ func checkCompletionVerb(t *testing.T, verb string, documented, offered map[stri
 	}
 }
 
-// usageFlagSets maps each verb to the flags its synopsis lines carry: the
-// header line plus the wrapped continuation lines before the prose starts.
 func usageFlagSets(t *testing.T, usage string) map[string]map[string]bool {
 	t.Helper()
 	lines := strings.Split(usage, "\n")
@@ -661,7 +556,6 @@ func usageFlagSets(t *testing.T, usage string) map[string]map[string]bool {
 	return out
 }
 
-// usageVerbs reads the verb list from the usage synopsis line.
 func usageVerbs(header string) map[string]bool {
 	verbs := strings.Split(strings.TrimSuffix(strings.TrimPrefix(header, "usage: verdict "), " [opts]"), "|")
 	known := make(map[string]bool, len(verbs))
@@ -671,8 +565,6 @@ func usageVerbs(header string) map[string]bool {
 	return known
 }
 
-// collectSynopsisFlags adds one verb's synopsis flags and returns the index of
-// the last line the synopsis consumed.
 func collectSynopsisFlags(lines []string, start int, verb string, out map[string]map[string]bool) int {
 	if out[verb] == nil {
 		out[verb] = make(map[string]bool)
@@ -689,7 +581,6 @@ func collectSynopsisFlags(lines []string, start int, verb string, out map[string
 	}
 }
 
-// synopsisVerb reads the verb a "  <verb> ..." synopsis header names.
 func synopsisVerb(line string, known map[string]bool) (string, bool) {
 	rest, ok := strings.CutPrefix(line, "  ")
 	if !ok || strings.HasPrefix(rest, " ") {
@@ -699,8 +590,6 @@ func synopsisVerb(line string, known map[string]bool) (string, bool) {
 	return verb, known[verb]
 }
 
-// synopsisContinuation reports whether line continues the synopsis above it:
-// a wrapped flag line, never the four-space prose below the synopsis.
 func synopsisContinuation(line string) bool {
 	if strings.TrimSpace(line) == "" {
 		return false
@@ -709,7 +598,6 @@ func synopsisContinuation(line string) bool {
 		strings.HasPrefix(line, "[") || strings.HasPrefix(line, "-")
 }
 
-// completionFlagSets maps each verb to the flags its _verdict_flags arm offers.
 func completionFlagSets(t *testing.T, script string) map[string]map[string]bool {
 	t.Helper()
 	out := make(map[string]map[string]bool)
@@ -719,7 +607,6 @@ func completionFlagSets(t *testing.T, script string) map[string]map[string]bool 
 	return out
 }
 
-// completionTable returns the body of the _verdict_flags case arm.
 func completionTable(t *testing.T, script string) string {
 	t.Helper()
 	start := strings.Index(script, "_verdict_flags() {")
@@ -730,7 +617,6 @@ func completionTable(t *testing.T, script string) string {
 	return script[start:end]
 }
 
-// addCompletionArm records the flags one `verbs) ... ;;` arm offers.
 func addCompletionArm(line string, out map[string]map[string]bool) {
 	arm := completionArm.FindStringSubmatch(line)
 	if arm == nil {
@@ -750,8 +636,6 @@ var (
 	completionArm  = regexp.MustCompile(`^\s*([a-z][a-z0-9|-]*)\)`)
 )
 
-// mcpSchemaHasBoolean reads the checked-in tools/list snapshot and reports
-// whether one tool's published input schema carries a boolean property.
 func mcpSchemaHasBoolean(t *testing.T, path, tool, property string) bool {
 	t.Helper()
 	var frame struct {

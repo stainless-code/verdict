@@ -1,10 +1,5 @@
 package archtest
 
-// Guard for the nightly fuzz lane: it must stay schedule-only, stay advisory in
-// the gate (a schedule-only lane skips on every pull request), and run every
-// fuzz target the tree declares, so a new parser cannot sit unfuzzed because
-// someone forgot the Makefile list.
-
 import (
 	"io/fs"
 	"os"
@@ -15,18 +10,12 @@ import (
 	"testing"
 )
 
-// fuzzCondition is the only event gate the nightly lane may carry.
 const fuzzCondition = "    if: needs.changes.outputs.full == 'true' && github.event_name == 'schedule'"
 
-// fuzzTargetDecl matches a fuzz target's declaration line.
 var fuzzTargetDecl = regexp.MustCompile(`^func (Fuzz\w+)\(f \*testing\.F\) \{`)
 
-// fuzzEntry matches one FUZZ_TARGETS line, with or without the backslash that
-// continues the variable.
 var fuzzEntry = regexp.MustCompile(`^\t(\./\S+):(Fuzz\w+)(?: \\)?$`)
 
-// TestCIFuzzLane pins the lane's two costs: it never runs on a pull request,
-// and it can never fail a pull request's gate from a distance.
 func TestCIFuzzLane(t *testing.T) {
 	t.Parallel()
 	workflow := readCIWorkflow(t)
@@ -51,24 +40,18 @@ func TestCIFuzzLane(t *testing.T) {
 	}
 }
 
-// TestFuzzTargetsAreAllInTheLane compares the tree against FUZZ_TARGETS in both
-// directions, and catches an entry pointed at the wrong package.
 func TestFuzzTargetsAreAllInTheLane(t *testing.T) {
 	t.Parallel()
 	root := moduleRoot(t)
 	compareFuzzTargets(t, fuzzTargetsInTree(t, root), fuzzTargetsInMakefile(t, root))
 }
 
-// compareFuzzTargets reports a target the lane never runs, an entry with no
-// target behind it, and an entry naming a package that declares something else.
 func compareFuzzTargets(t *testing.T, tree, lane map[string]string) {
 	t.Helper()
 	reportUntestedTargets(t, tree, lane)
 	reportUnbackedEntries(t, tree, lane)
 }
 
-// reportUntestedTargets flags a fuzz target the lane never runs, and an entry
-// that runs it in a different package.
 func reportUntestedTargets(t *testing.T, tree, lane map[string]string) {
 	t.Helper()
 	for name, dir := range tree {
@@ -82,7 +65,6 @@ func reportUntestedTargets(t *testing.T, tree, lane map[string]string) {
 	}
 }
 
-// reportUnbackedEntries flags a lane entry naming a target no package declares.
 func reportUnbackedEntries(t *testing.T, tree, lane map[string]string) {
 	t.Helper()
 	for name, dir := range lane {
@@ -92,8 +74,6 @@ func reportUnbackedEntries(t *testing.T, tree, lane map[string]string) {
 	}
 }
 
-// fuzzTargetsInTree maps every fuzz target to the module-relative package
-// directory that declares it.
 func fuzzTargetsInTree(t *testing.T, root string) map[string]string {
 	t.Helper()
 	targets := make(map[string]string)
@@ -109,7 +89,6 @@ func fuzzTargetsInTree(t *testing.T, root string) map[string]string {
 	return targets
 }
 
-// recordFuzzDecls adds the targets one walked path declares to targets.
 func recordFuzzDecls(root, path string, d fs.DirEntry, walkErr error, targets map[string]string) error {
 	if walkErr != nil {
 		return walkErr
@@ -126,7 +105,6 @@ func recordFuzzDecls(root, path string, d fs.DirEntry, walkErr error, targets ma
 	return recordFuzzFile(root, path, targets)
 }
 
-// recordFuzzFile adds the targets one file declares to targets.
 func recordFuzzFile(root, path string, targets map[string]string) error {
 	raw, err := os.ReadFile(path)
 	if err != nil {
@@ -142,12 +120,10 @@ func recordFuzzFile(root, path string, targets map[string]string) error {
 	return nil
 }
 
-// skipFuzzDir keeps the walk out of trees that hold no Go test files.
 func skipFuzzDir(root, path, name string) bool {
 	return path != root && (strings.HasPrefix(name, ".") || name == "node_modules" || name == "testdata")
 }
 
-// fuzzDecls lists the fuzz targets one file declares.
 func fuzzDecls(raw []byte) []string {
 	var names []string
 	for line := range strings.SplitSeq(string(raw), "\n") {
@@ -158,7 +134,6 @@ func fuzzDecls(raw []byte) []string {
 	return names
 }
 
-// fuzzTargetsInMakefile maps every FUZZ_TARGETS entry to the package it names.
 func fuzzTargetsInMakefile(t *testing.T, root string) map[string]string {
 	t.Helper()
 	raw, err := os.ReadFile(filepath.Join(root, "Makefile"))

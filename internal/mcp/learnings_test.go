@@ -7,7 +7,6 @@ import (
 	learncore "github.com/stainless-code/verdict/internal/core/learn"
 )
 
-// TestLearningLifecycleArguments pins the public MCP lifecycle options.
 func TestLearningLifecycleArguments(t *testing.T) {
 	tool := findTool(t, "learn")
 	decoded, err := decodeArgs(tool, json.RawMessage(`{"propose":true,"from_bundle":"acme/widget","pr":"42","dry_run":true}`))

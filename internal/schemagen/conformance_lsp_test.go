@@ -14,9 +14,6 @@ import (
 	"github.com/stainless-code/verdict/internal/lsp"
 )
 
-// lspPeer is the client end of one in-process language server session. Its
-// frames are drained as they arrive: the pipes are unbuffered, so a client
-// that only read between its own writes would deadlock on a notification.
 type lspPeer struct {
 	in     io.Writer
 	t      *testing.T
@@ -70,7 +67,6 @@ func (p *lspPeer) send(message map[string]any) {
 	}
 }
 
-// call sends one request and returns its result.
 func (p *lspPeer) call(method string, params any) json.RawMessage {
 	p.t.Helper()
 	p.id++
@@ -82,8 +78,6 @@ func (p *lspPeer) call(method string, params any) json.RawMessage {
 	return frame.Result
 }
 
-// answer waits for the response to the last request, passing over
-// notifications.
 func (p *lspPeer) answer(method string) lspFrame {
 	p.t.Helper()
 	deadline := time.After(time.Minute)
@@ -138,8 +132,6 @@ func startLSPPeer(t *testing.T, root string) *lspPeer {
 	return &lspPeer{t: t, in: inW, frames: frames}
 }
 
-// lspList runs one list command and holds its answer to the published
-// profile.
 func lspList(t *testing.T, doc map[string]any, peer *lspPeer, name string, arguments ...any) map[string]any {
 	t.Helper()
 	raw := peer.call("workspace/executeCommand", map[string]any{"command": name, "arguments": arguments})
@@ -156,7 +148,6 @@ func lspList(t *testing.T, doc map[string]any, peer *lspPeer, name string, argum
 	return data
 }
 
-// oneOf is the only element of a list member.
 func oneOf(t *testing.T, data map[string]any, key string) map[string]any {
 	t.Helper()
 	list, ok := data[key].([]any)
@@ -170,8 +161,6 @@ func oneOf(t *testing.T, data map[string]any, key string) map[string]any {
 	return element
 }
 
-// TestRuntimeLSPListEnvelopesValidate runs the three list commands through a
-// real session.
 func TestRuntimeLSPListEnvelopesValidate(t *testing.T) {
 	doc := loadSchemaDocument(t, "envelope.schema.json")
 	root, _ := serveConformanceLayer(t)

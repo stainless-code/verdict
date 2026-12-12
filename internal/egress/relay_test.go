@@ -8,8 +8,6 @@ import (
 	"github.com/stainless-code/verdict/internal/egress"
 )
 
-// TestEnvLeavesNoInheritedProxySetting: an inherited NO_PROXY naming a
-// provider would send it direct, into a namespace with no route.
 func TestEnvLeavesNoInheritedProxySetting(t *testing.T) {
 	t.Parallel()
 	got := egress.Env([]string{
@@ -29,8 +27,6 @@ func TestEnvLeavesNoInheritedProxySetting(t *testing.T) {
 	}
 }
 
-// TestRelayArgvServesEveryListedPortOnce keeps the proxy's own port clear of
-// the listed ones, which the relay listens on too.
 func TestRelayArgvServesEveryListedPortOnce(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

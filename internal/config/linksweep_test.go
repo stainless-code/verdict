@@ -8,8 +8,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testkit/linksweep"
 )
 
-// TestRunStateWritersRefuseALinkedStoreDirectory sweeps the run state's two
-// ways in.
 func TestRunStateWritersRefuseALinkedStoreDirectory(t *testing.T) {
 	bundle := func(root string) string { return filepath.Join(root, VerdictDir, StateDirName, "42") }
 	linksweep.Run(t, "internal/config.WriteRunState", linksweep.Writer{

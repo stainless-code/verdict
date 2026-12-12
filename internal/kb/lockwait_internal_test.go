@@ -7,10 +7,6 @@ import (
 	"github.com/stainless-code/verdict/internal/storelock"
 )
 
-// TestLockWaitForTestSetsAndRestoresTheWait proves the seam an out-of-package
-// test raises reaches the OS lock and that its restore hands the shipped budget
-// back. The budget is read where [storelock.Acquire] receives it, so a hook
-// nothing reads fails here instead of in a wall-clock window.
 func TestLockWaitForTestSetsAndRestoresTheWait(t *testing.T) {
 	waits := recordLockWaits(t)
 	root := t.TempDir()
@@ -24,13 +20,10 @@ func TestLockWaitForTestSetsAndRestoresTheWait(t *testing.T) {
 	}
 }
 
-// lockWaits records the budget [Lock] hands the OS, in call order.
 type lockWaits struct {
 	seen []time.Duration
 }
 
-// recordLockWaits swaps [acquireLock] for this recorder, which takes no real
-// lock, and restores the seam when the test ends.
 func recordLockWaits(t *testing.T) *lockWaits {
 	t.Helper()
 	waits := new(lockWaits)
@@ -43,8 +36,6 @@ func recordLockWaits(t *testing.T) *lockWaits {
 	return waits
 }
 
-// at locks the store over root and reports the wait that one call handed the
-// OS, failing when the call never reached the seam.
 func (w *lockWaits) at(t *testing.T, root string) time.Duration {
 	t.Helper()
 	before := len(w.seen)

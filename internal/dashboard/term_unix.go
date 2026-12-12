@@ -16,10 +16,6 @@ type winsize struct {
 	Row, Col, Xpixel, Ypixel uint16
 }
 
-// unixTTY is a terminal in raw mode: no echo, no line buffering, no CR
-// translation on input, and reads that return after one tick (VMIN=0,
-// VTIME=1). ISIG stays on, so Ctrl-C is still the SIGINT every verb cancels
-// on, and OPOST stays on, so the output side is untouched.
 type unixTTY struct {
 	winch, tstp, cont chan os.Signal
 	orig, raw         syscall.Termios
@@ -27,9 +23,6 @@ type unixTTY struct {
 	cols, rows        int
 }
 
-// openTTY puts in into raw mode. An input with no termios (a pipe) is
-// errNoTTY. A window that reports no size is drawn at 80×24 until the first
-// SIGWINCH says otherwise.
 func openTTY(in, out *os.File) (tty, error) {
 	t := &unixTTY{in: in.Fd(), out: out.Fd(), cols: minCols, rows: minRows}
 	if err := ioctl(t.in, ioctlGetTermios, unsafe.Pointer(&t.orig)); err != nil {
@@ -66,10 +59,6 @@ func (t *unixTTY) stopRequested() bool {
 	}
 }
 
-// suspend does what the default Ctrl-Z action would, with the terminal put
-// back first: cooked mode, then a real SIGTSTP with the default action, so
-// the shell sees an ordinary stopped job. It waits for SIGCONT before raw
-// mode returns, so a stop delivered to another thread cannot race it.
 func (t *unixTTY) suspend(ctx context.Context) error {
 	if err := ioctl(t.in, ioctlSetTermios, unsafe.Pointer(&t.orig)); err != nil {
 		return errRestore
@@ -122,13 +111,10 @@ func (t *unixTTY) restore() error {
 	return nil
 }
 
-// termSize reports f's window size when f is a terminal.
 func termSize(f *os.File) (cols, rows int, ok bool) {
 	return winsizeOf(f.Fd())
 }
 
-// winsizeOf reads one window size; a terminal mid-resize can report zeros,
-// which count as no answer.
 func winsizeOf(fd uintptr) (cols, rows int, ok bool) {
 	var ws winsize
 	if err := ioctl(fd, syscall.TIOCGWINSZ, unsafe.Pointer(&ws)); err != nil || ws.Col == 0 || ws.Row == 0 {

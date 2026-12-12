@@ -16,9 +16,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testenv"
 )
 
-// TestReplayPrintsNoHintForALaunchRefusal pins that a failed review launch is
-// that candidate's row status in backtest, never the verb's refusal: no `try:`
-// line, so none can send the operator to a flag or a file another verb owns.
 func TestReplayPrintsNoHintForALaunchRefusal(t *testing.T) {
 	for _, tc := range []struct{ code, exit string }{
 		{code: "agent-failed", exit: "1"},
@@ -47,9 +44,6 @@ func checkReplayPrintsNoHint(t *testing.T, wantStatus, exit string) {
 	}
 }
 
-// TestReplayHintForAgentToolingOffersTheOptIn pins that the one refusal replay
-// ends on for an agent's tooling offers what replay takes: another agent, or
-// the tooling opt-in.
 func TestReplayHintForAgentToolingOffersTheOptIn(t *testing.T) {
 	root := replayCheckout(t, "0")
 	var out, diag strings.Builder
@@ -71,9 +65,6 @@ func TestReplayHintForAgentToolingOffersTheOptIn(t *testing.T) {
 	}
 }
 
-// replayCheckout stands the test in a two-commit checkout whose run "hint" has
-// mined the second commit, with claude and crush stubs that refuse on stderr,
-// write nothing, and exit with exit.
 func replayCheckout(t *testing.T, exit string) string {
 	t.Helper()
 	root, err := filepath.EvalSymlinks(gitCheckout(t))

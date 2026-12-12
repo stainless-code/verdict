@@ -12,8 +12,6 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 )
 
-// complianceFixture builds a resolution with one scoped file and one
-// root clause for the compliance tests.
 func complianceFixture() (*Resolved, []ClauseProvenance) {
 	root := []ClauseProvenance{
 		{Clause: core.BlockClause{Name: "root-critical", Threshold: "critical"}, Sources: []string{"repo"}},
@@ -57,10 +55,6 @@ func complianceFixture() (*Resolved, []ClauseProvenance) {
 	return res, root
 }
 
-// TestCheckComplianceBlocks pins per-path/category compliance: open
-// findings at or above threshold refuse, deferred and closed findings
-// never block, wrong categories and out-of-scope paths pass, and the
-// threshold ranks informational below important below critical.
 func TestCheckComplianceBlocks(t *testing.T) {
 	res, root := complianceFixture()
 	findings := []FindingView{
@@ -91,8 +85,6 @@ func TestCheckComplianceBlocks(t *testing.T) {
 	}
 }
 
-// TestCheckComplianceRenameOldPath pins the rename rule: a finding on
-// the pre-rename path still evaluates against the file's clauses.
 func TestCheckComplianceRenameOldPath(t *testing.T) {
 	res, root := complianceFixture()
 	blocked := CheckCompliance(res, root, []FindingView{
@@ -103,8 +95,6 @@ func TestCheckComplianceRenameOldPath(t *testing.T) {
 	}
 }
 
-// TestCheckComplianceUnknownSeverity pins the conservative rule:
-// severities outside the vocabulary never block.
 func TestCheckComplianceUnknownSeverity(t *testing.T) {
 	res, root := complianceFixture()
 	blocked := CheckCompliance(res, root, []FindingView{
@@ -115,9 +105,6 @@ func TestCheckComplianceUnknownSeverity(t *testing.T) {
 	}
 }
 
-// TestObservePlanPending pins the pending-until-observed rule: planned
-// checks with no passing observation stay pending, and a passing
-// observation for one group never satisfies another.
 func TestObservePlanPending(t *testing.T) {
 	const head = "aaaaaaa"
 	plan := Plan{Status: PendingStatus, Groups: []PlanGroup{
@@ -138,8 +125,6 @@ func TestObservePlanPending(t *testing.T) {
 	}
 }
 
-// TestRunStateRoundTrip pins the run bundle: write then read returns the
-// captured inputs, and appended outcomes preserve them.
 func TestRunStateRoundTrip(t *testing.T) {
 	dir := roundTripBundle(t)
 	loaded := mustReadRunState(t, dir)
@@ -156,7 +141,6 @@ func TestRunStateRoundTrip(t *testing.T) {
 	}
 }
 
-// roundTripBundle writes one independent run bundle and returns its dir.
 func roundTripBundle(t *testing.T) string {
 	t.Helper()
 	dir := filepath.Join(t.TempDir(), VerdictDir, StateDirName, "42")
@@ -175,7 +159,6 @@ func roundTripBundle(t *testing.T) string {
 	return dir
 }
 
-// mustReadRunState reads a bundle that must exist, failing otherwise.
 func mustReadRunState(t *testing.T, dir string) *RunState {
 	t.Helper()
 	rs, found, err := ReadRunState(dir)
@@ -185,8 +168,6 @@ func mustReadRunState(t *testing.T, dir string) *RunState {
 	return rs
 }
 
-// TestRunStateAbsent pins the no-init degrade: a missing bundle reads
-// absent without error, and appending to it appends nothing.
 func TestRunStateAbsent(t *testing.T) {
 	root := t.TempDir()
 	dir := filepath.Join(root, VerdictDir, StateDirName, "42")
@@ -201,10 +182,6 @@ func TestRunStateAbsent(t *testing.T) {
 	}
 }
 
-// TestVerifyRunState pins the integrity binding with an independently
-// authored bundle: a fresh write verifies, an appended outcome keeps it
-// valid, an edited input refuses controls-stale, a deleted run bundle
-// refuses instead of degrading, and a missing directory reads (nil, nil).
 func TestVerifyRunState(t *testing.T) {
 	_, dir := verifiedRunBundle(t)
 	verified, ref := VerifyRunState(dir)
@@ -220,8 +197,6 @@ func TestVerifyRunState(t *testing.T) {
 	}
 }
 
-// TestVerifyRunStateRefusesEditedInputs pins the tamper rule: an edited
-// captured input refuses controls-stale instead of passing as verified.
 func TestVerifyRunStateRefusesEditedInputs(t *testing.T) {
 	_, dir := verifiedRunBundle(t)
 	rewriteRunState(t, dir, func(rs *RunState) { rs.BaseSHA = "tampered" })
@@ -230,9 +205,6 @@ func TestVerifyRunStateRefusesEditedInputs(t *testing.T) {
 	}
 }
 
-// TestVerifyRunStateRefusesDeletedBundle pins the deletion rule: a bundle
-// directory carrying the controls snapshot without its run bundle is drift,
-// not legacy.
 func TestVerifyRunStateRefusesDeletedBundle(t *testing.T) {
 	_, dir := verifiedRunBundle(t)
 	if err := os.Remove(filepath.Join(dir, runStateFileName)); err != nil {
@@ -243,8 +215,6 @@ func TestVerifyRunStateRefusesDeletedBundle(t *testing.T) {
 	}
 }
 
-// TestVerifyRunStateReadsMissingAsLegacy pins the legacy degrade: a
-// directory with no snapshot and no bundle reads (nil, nil).
 func TestVerifyRunStateReadsMissingAsLegacy(t *testing.T) {
 	root, _ := verifiedRunBundle(t)
 	if got, ref := VerifyRunState(filepath.Join(root, "missing")); got != nil || ref != nil {
@@ -252,10 +222,6 @@ func TestVerifyRunStateReadsMissingAsLegacy(t *testing.T) {
 	}
 }
 
-// TestRunStateRefusesPreIntegrityShape pins the removed pre-integrity read:
-// a run.json without requires_evidence or inputs_sha256 is what an older
-// verdict wrote, so every read refuses bundle-outdated with the re-fetch fix
-// instead of enforcing the stored policy as unverified.
 func TestRunStateRefusesPreIntegrityShape(t *testing.T) {
 	for _, tt := range []struct {
 		mutate func(*RunState)
@@ -274,9 +240,6 @@ func TestRunStateRefusesPreIntegrityShape(t *testing.T) {
 	}
 }
 
-// checkOutdatedRunState rewrites a sealed bundle into one outdated shape and
-// proves every run-state reader refuses it with the same re-fetch message,
-// returning the repository root.
 func checkOutdatedRunState(t *testing.T, mutate func(*RunState)) string {
 	t.Helper()
 	root, dir := verifiedRunBundle(t)
@@ -295,9 +258,6 @@ func checkOutdatedRunState(t *testing.T, mutate func(*RunState)) string {
 	return root
 }
 
-// rewriteRunStateRaw decodes run.json without the reader's checks, mutates
-// it, and writes it back, returning its path: the shape an older verdict
-// left on disk, which ReadRunState itself no longer loads.
 func rewriteRunStateRaw(t *testing.T, dir string, mutate func(*RunState)) string {
 	t.Helper()
 	path := filepath.Join(dir, "run.json")
@@ -320,8 +280,6 @@ func rewriteRunStateRaw(t *testing.T, dir string, mutate func(*RunState)) string
 	return path
 }
 
-// verifiedRunBundle seeds a trusted config, the run bundle, and its controls
-// snapshot, and returns the repository root with the bundle directory.
 func verifiedRunBundle(t *testing.T) (string, string) {
 	t.Helper()
 	root := t.TempDir()
@@ -346,8 +304,6 @@ func verifiedRunBundle(t *testing.T) (string, string) {
 	return root, dir
 }
 
-// rewriteRunState mutates the persisted bundle without updating its controls
-// snapshot, which is what a tamper or an out-of-band edit looks like.
 func rewriteRunState(t *testing.T, dir string, mutate func(*RunState)) {
 	t.Helper()
 	rs, found, readErr := ReadRunState(dir)
@@ -364,9 +320,6 @@ func rewriteRunState(t *testing.T, dir string, mutate func(*RunState)) {
 	}
 }
 
-// TestInventoryHashes pins the capture-time manifest: every support
-// byte hashes by snapshot path with the state-dir prefix shed, so the
-// check recomputes the same map from the verified snapshot.
 func TestInventoryHashes(t *testing.T) {
 	root := t.TempDir()
 	dir := filepath.Join(root, VerdictDir, StateDirName, "7")
@@ -387,7 +340,6 @@ func TestInventoryHashes(t *testing.T) {
 	}
 }
 
-// writeTrustedConfig seeds one tracked config file under a fresh root.
 func writeTrustedConfig(t *testing.T, root, body string) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Join(root, VerdictDir), 0o755); err != nil {

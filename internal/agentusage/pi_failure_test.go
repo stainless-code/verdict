@@ -8,9 +8,6 @@ import (
 	"github.com/stainless-code/verdict/internal/spend"
 )
 
-// TestPiZeroCostIsUnmeasured proves a pi stream whose reported cost is zero
-// prices nothing: a provider that bills without publishing rates reports a
-// zero total, and a zero booked as measured spend is free under a cap.
 func TestPiZeroCostIsUnmeasured(t *testing.T) {
 	t.Parallel()
 	for _, file := range []string{"pi-zero-cost.jsonl", "pi-mixed-zero-cost.jsonl"} {
@@ -20,8 +17,6 @@ func TestPiZeroCostIsUnmeasured(t *testing.T) {
 	}
 }
 
-// TestPiStreamFailureReportsTheRunFailed proves pi's own stream names a run
-// that failed, which its JSON mode does not turn into a nonzero exit status.
 func TestPiStreamFailureReportsTheRunFailed(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -44,9 +39,6 @@ func TestPiStreamFailureReportsTheRunFailed(t *testing.T) {
 	}
 }
 
-// TestPiFailureSurvivesAnOversizeRecord proves the stream's verdict outlives
-// the cost capture: pi's agent_end repeats every message, so on a long run it
-// passes the line bound right after the response that failed.
 func TestPiFailureSurvivesAnOversizeRecord(t *testing.T) {
 	t.Parallel()
 	huge := strings.Repeat("x", maxLineBytes)
@@ -87,8 +79,6 @@ func TestPiFailureSurvivesAnOversizeRecord(t *testing.T) {
 	}
 }
 
-// TestPiCountsItsCompactionCall proves the per-message sum includes the
-// summarization call pi bills separately.
 func TestPiCountsItsCompactionCall(t *testing.T) {
 	t.Parallel()
 	got, ok := Measure(pricedCapture(agentcatalog.UsagePiJSON, fixture(t, "pi-compaction.jsonl")), "")

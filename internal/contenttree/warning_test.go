@@ -11,14 +11,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testenv"
 )
 
-// TestAGitWarningNeverReachesParsedOutput makes git write to stderr on every
-// successful call (GIT_TRACE) and runs the whole naming and snapshot path
-// through verify's watchdog, which captures the two streams together unless
-// asked not to. The CRLF file makes the snapshot read a cleaned blob back,
-// and the committed .gitignore under .verdict is restored from its blob.
-//
-// Break killed: parsing the watchdog's combined capture reads the trace lines
-// as records, and every step below refuses.
 func TestAGitWarningNeverReachesParsedOutput(t *testing.T) { //nolint:revive // one repository walked through every parsing step
 	root := t.TempDir()
 	git(t, root, "init", "-q")
@@ -56,11 +48,6 @@ func TestAGitWarningNeverReachesParsedOutput(t *testing.T) { //nolint:revive // 
 	}
 }
 
-// TestAFailedGitCallNamesTheFatalLine pins the reason an error carries when
-// git printed other lines on stderr first: over a corrupt index, GIT_TRACE's
-// line and git's own `error:` line both come ahead of the fatal one.
-//
-// Break killed: taking stderr's first line names the trace line instead.
 func TestAFailedGitCallNamesTheFatalLine(t *testing.T) {
 	root := t.TempDir()
 	git(t, root, "init", "-q")

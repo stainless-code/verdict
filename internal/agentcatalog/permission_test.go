@@ -10,13 +10,8 @@ import (
 	"testing"
 )
 
-// keyEnvName is the env-var shape a workflow can render as both an env key and
-// a secrets lookup.
 var keyEnvName = regexp.MustCompile(`^[A-Z_][A-Z0-9_]*$`)
 
-// TestKeyEnvDeclaresItsCitation keeps the generated workflow's key wiring on
-// the catalog: a row that names a key variable must cite the doc that says so,
-// and the name must be renderable as a YAML env entry.
 func TestKeyEnvDeclaresItsCitation(t *testing.T) {
 	declared := 0
 	for _, agent := range All() {
@@ -31,7 +26,6 @@ func TestKeyEnvDeclaresItsCitation(t *testing.T) {
 	}
 }
 
-// checkKeyEnv pins one row's key variable to its citation and env shape.
 func checkKeyEnv(t *testing.T, name string, launch *Launch) {
 	t.Helper()
 	if launch.KeyEnvCitation == "" {
@@ -102,23 +96,13 @@ func checkManualResume(t *testing.T, manual string, agent Agent) {
 	}
 }
 
-// discoveryRow is the literal a restricted row must declare: the exact flags
-// the child receives, the doc that spells them, and the operator spellings
-// that suppress them instead of duplicating them.
 type discoveryRow struct {
 	args      []string
 	citation  string
 	overrides []string
-	// owned are the spellings of the denial's own flag verdict owns.
-	owned []string
+	owned     []string
 }
 
-// TestDiscoveryRestrictionsCiteAgentDocs pins the discovery-phase tool
-// restrictions: only rows whose own CLI documents the exact spelling carry one,
-// every one of them cites that doc, names the operator spellings that decide
-// the same question, and appears in the manual's discovery table. The literals
-// are the expectation — a fabricated or re-spelled flag has to change this
-// table first.
 func TestDiscoveryRestrictionsCiteAgentDocs(t *testing.T) {
 	raw, err := os.ReadFile(filepath.Join("..", "..", "docs", "manual.md"))
 	if err != nil {
@@ -144,8 +128,6 @@ func TestDiscoveryRestrictionsCiteAgentDocs(t *testing.T) {
 			},
 		},
 	}
-	// An allowlist or a denial of a CLI's own, one row each: args, citation,
-	// owned flags.
 	for name, row := range map[string][3]string{
 		"auggie": {
 			"--tools read,edit,write,grep,find,ls --no-extensions",
@@ -216,8 +198,6 @@ func TestDiscoveryRestrictionsCiteAgentDocs(t *testing.T) {
 	}
 }
 
-// checkDiscoveryRow pins one row's discovery restriction to its citation and to
-// the manual table that documents it.
 func checkDiscoveryRow(t *testing.T, manual string, agent Agent, want *discoveryRow) {
 	t.Helper()
 	launch := agent.Launch
@@ -236,9 +216,6 @@ func checkDiscoveryRow(t *testing.T, manual string, agent Agent, want *discovery
 	checkDiscoveryManualRow(t, manual, agent)
 }
 
-// checkDiscoveryManualRow proves the manual's discovery table names the row
-// with the exact flags and the cited source, so an operator reads the same
-// words the launcher emits.
 func checkDiscoveryManualRow(t *testing.T, manual string, agent Agent) {
 	t.Helper()
 	row := ""
@@ -258,12 +235,6 @@ func checkDiscoveryManualRow(t *testing.T, manual string, agent Agent) {
 	}
 }
 
-// TestGrantsAreScopedAndCited pins the grants verdict adds on its own: the
-// loop's fix-phase edit grant, run's review-write grant, and the
-// working-directory grant a review launch carries inside its snapshot.
-// Exactly the rows whose docs name such a flag carry one, each cites its doc,
-// and no grant is an approval or sandbox bypass — agy's documented hint is
-// one, so it must never be reused as a grant.
 func TestGrantsAreScopedAndCited(t *testing.T) {
 	t.Parallel()
 	edit, review, snapshot := map[string][]string{}, map[string][]string{}, map[string][]string{}
@@ -298,16 +269,10 @@ func TestGrantsAreScopedAndCited(t *testing.T) {
 	}
 }
 
-// bypassWords are the spellings of an approval or sandbox bypass; no grant may
-// carry one.
 var bypassWords = []string{"dangerous", "skip-permissions", "yolo", "bypass", "danger-full-access", "full-auto", "allow-all"}
 
-// bypassModes are permission-mode values that approve without asking; a
-// grant may name a mode, never one of these.
 var bypassModes = []string{"auto", "dontask", "bypasspermissions"}
 
-// assertNoBypass fails on a grant argument that spells a bypass, as a flag
-// or as the mode a --permission-mode grant selects.
 func assertNoBypass(t *testing.T, name string, args []string) {
 	t.Helper()
 	if mode := permissionMode(args); slices.Contains(bypassModes, strings.ToLower(mode)) {
@@ -322,8 +287,6 @@ func assertNoBypass(t *testing.T, name string, args []string) {
 	}
 }
 
-// permissionMode is the mode a --permission-mode argument selects, in either
-// spelling, "" when none does.
 func permissionMode(args []string) string {
 	for i, arg := range args {
 		flag, value, inline := strings.Cut(arg, "=")
@@ -338,7 +301,6 @@ func permissionMode(args []string) string {
 	return ""
 }
 
-// collectGrant records one row's grant and fails when it cites no doc.
 func collectGrant(t *testing.T, into map[string][]string, name, field string, args []string, citation string) {
 	t.Helper()
 	if len(args) == 0 {
@@ -350,8 +312,6 @@ func collectGrant(t *testing.T, into map[string][]string, name, field string, ar
 	}
 }
 
-// TestModelFlagAliasesAreCited pins the model aliases the loop's `--`
-// allowlist accepts: exactly the documented ones, each row citing its doc.
 func TestModelFlagAliasesAreCited(t *testing.T) {
 	t.Parallel()
 	got := map[string][]string{}
@@ -369,9 +329,6 @@ func TestModelFlagAliasesAreCited(t *testing.T) {
 	}
 }
 
-// TestReviewArgsAreScopedAndCited pins the flags every review launch carries
-// whatever --allow-shell says, and the flags a review launch owns: exactly
-// the rows whose docs name them, each citing its doc.
 func TestReviewArgsAreScopedAndCited(t *testing.T) {
 	t.Parallel()
 	args, owned := map[string][]string{}, map[string][]string{}

@@ -11,9 +11,6 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// writePaddedStore writes valid JSON padded with trailing whitespace to
-// exactly size bytes. The padding parses, so the same bytes decode unless a
-// size cap refuses them: an over-cap leg can only fail through the cap.
 func writePaddedStore(t *testing.T, path, content string, size int64) {
 	t.Helper()
 	if int64(len(content)) > size {
@@ -35,9 +32,6 @@ func writePaddedStore(t *testing.T, path, content string, size int64) {
 	}
 }
 
-// requireOverCap fails unless the store's own read path (jq.CappedFile)
-// refuses path at limit with ErrTooLarge, so the over-cap leg cannot pass on
-// any other failure.
 func requireOverCap(t *testing.T, path string, limit int64) {
 	t.Helper()
 	if _, err := jq.CappedFile(path, limit); !errors.Is(err, jq.ErrTooLarge) {
@@ -45,8 +39,6 @@ func requireOverCap(t *testing.T, path string, limit int64) {
 	}
 }
 
-// TestLoadFindingsStoreCap proves findings.json decodes at the cap and
-// refuses typed corrupt-store one byte over it.
 func TestLoadFindingsStoreCap(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "findings.json")
@@ -63,8 +55,6 @@ func TestLoadFindingsStoreCap(t *testing.T) {
 	}
 }
 
-// TestPrFieldStoreCap proves PR.json decodes at the cap and reads as absent
-// (never allocated) when oversized.
 func TestPrFieldStoreCap(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "PR.json")
@@ -86,8 +76,6 @@ func TestPrFieldStoreCap(t *testing.T) {
 	}
 }
 
-// TestReadCostFileStoreCap proves cost.json decodes at the cap and reads
-// present-but-unparseable when oversized.
 func TestReadCostFileStoreCap(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "cost.json")
 	writePaddedStore(t, path, "[]", jq.MaxCostBytes)

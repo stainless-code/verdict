@@ -15,10 +15,6 @@ import (
 	"strings"
 )
 
-// isASCIISpace reports whether c is in the C-locale [:space:] set the
-// tr uses: space, tab, newline, vertical tab, form feed, carriage return.
-// Notably absent: non-breaking space and every other non-ASCII blank —
-// those bytes survive the squash.
 func isASCIISpace(c byte) bool {
 	switch c {
 	case ' ', '\t', '\n', '\v', '\f', '\r':
@@ -28,7 +24,6 @@ func isASCIISpace(c byte) bool {
 	}
 }
 
-// squashASCII collapses every ASCII-whitespace run to one space.
 func squashASCII(key string) string {
 	var sb strings.Builder
 	sb.Grow(len(key))
@@ -66,10 +61,6 @@ func Sum(data []byte) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// trimSpaces strips leading/trailing ASCII spaces only, the
-// sed -e 's/^ //' -e 's/ $//'. The squash step already reduced every
-// whitespace run (tabs, newlines) to a space, so only spaces can sit at the
-// edges; Trim with a space cutset matches exactly.
 func trimSpaces(s string) string {
 	start := 0
 	for start < len(s) && s[start] == ' ' {

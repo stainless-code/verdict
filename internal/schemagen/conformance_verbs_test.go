@@ -36,18 +36,12 @@ import (
 	"github.com/stainless-code/verdict/internal/testenv"
 )
 
-// fixedNow is the conformance clock: one deterministic, valid RFC 3339
-// instant so the envelope's date-time format is exercised for real.
 func fixedNow() time.Time { return time.Date(2026, 11, 2, 12, 0, 0, 0, time.UTC) }
 
-// fixedRuntime builds the hermetic service runtime.
 func fixedRuntime() *core.Runtime {
 	return &core.Runtime{Now: fixedNow}
 }
 
-// TestRuntimeTriageEnvelopeValidates proves the triage response envelope
-// validates against the generated envelope schema and carries the typed
-// data profile byte-identically.
 func TestRuntimeTriageEnvelopeValidates(t *testing.T) {
 	doc := loadSchemaDocument(t, "envelope.schema.json")
 	dir := t.TempDir()
@@ -71,9 +65,6 @@ func TestRuntimeTriageEnvelopeValidates(t *testing.T) {
 	assertEnvelope(t, doc, "triage", "4251", resp.At, resp.Next, resp.Warnings, data)
 }
 
-// TestRuntimeAdoptEnvelopeValidates proves the adopt response envelope
-// validates against the generated envelope schema and reports the typed
-// handoff counts.
 func TestRuntimeAdoptEnvelopeValidates(t *testing.T) {
 	doc := loadSchemaDocument(t, "envelope.schema.json")
 	dir := t.TempDir()
@@ -99,9 +90,6 @@ func TestRuntimeAdoptEnvelopeValidates(t *testing.T) {
 	assertEnvelope(t, doc, "adopt", "4311", resp.At, resp.Next, resp.Warnings, data)
 }
 
-// TestRuntimeIngestEnvelopeValidates proves the ingest response envelope
-// validates against the generated envelope schema and reports the typed
-// SARIF counts.
 func TestRuntimeIngestEnvelopeValidates(t *testing.T) {
 	doc := loadSchemaDocument(t, "envelope.schema.json")
 	dir := t.TempDir()
@@ -134,8 +122,6 @@ func TestRuntimeIngestEnvelopeValidates(t *testing.T) {
 	assertEnvelope(t, doc, "ingest", "4312", resp.At, resp.Next, resp.Warnings, data)
 }
 
-// TestRuntimePackTestEnvelopeValidates validates the pack test data against
-// the generated data and envelope schemas.
 func TestRuntimePackTestEnvelopeValidates(t *testing.T) {
 	doc := loadSchemaDocument(t, "envelope.schema.json")
 	files := fstest.MapFS{
@@ -168,8 +154,6 @@ func TestRuntimePackTestEnvelopeValidates(t *testing.T) {
 	validateWire(t, doc, "$", doc, decodeWire(t, envelope))
 }
 
-// assertEnvelope validates one rendered envelope against the generated
-// schema and round-trips it through the modeled shape.
 func assertEnvelope(t *testing.T, doc map[string]any, verb, pr, at, next string, warnings []string, data any) {
 	t.Helper()
 	env := core.RenderEnvelope(verb, "acme/app", pr, at, next, warnings, data, nil)
@@ -189,9 +173,6 @@ func assertEnvelope(t *testing.T, doc map[string]any, verb, pr, at, next string,
 	}
 }
 
-// validateDataProfile validates one verb's data block against its pinned
-// profile when the generated schema publishes one, so the runtime verbs pin
-// their published shape instead of only the envelope around it.
 func validateDataProfile(t *testing.T, doc map[string]any, verb string, data any) {
 	t.Helper()
 	defs, ok := doc["$defs"].(map[string]any)
@@ -205,8 +186,6 @@ func validateDataProfile(t *testing.T, doc map[string]any, verb string, data any
 	validateWire(t, doc, verb+" data", def, decodeWire(t, data))
 }
 
-// wireMap decodes an ordered wire value into a plain map with number
-// fidelity.
 func wireMap(t *testing.T, wire any) map[string]any {
 	t.Helper()
 	var out map[string]any
@@ -214,7 +193,6 @@ func wireMap(t *testing.T, wire any) map[string]any {
 	return out
 }
 
-// assertWireFields asserts top-level wire data fields against literals.
 func assertWireFields(t *testing.T, data any, want map[string]any) {
 	t.Helper()
 	got := wireMap(t, data)
@@ -225,7 +203,6 @@ func assertWireFields(t *testing.T, data any, want map[string]any) {
 	}
 }
 
-// wireSubMap returns one nested object from the wire data.
 func wireSubMap(t *testing.T, data any, key string) map[string]any {
 	t.Helper()
 	sub, ok := wireMap(t, data)[key].(map[string]any)
@@ -235,7 +212,6 @@ func wireSubMap(t *testing.T, data any, key string) map[string]any {
 	return sub
 }
 
-// wireList returns one array from the wire data.
 func wireList(t *testing.T, data any, key string) []any {
 	t.Helper()
 	list, ok := wireMap(t, data)[key].([]any)
@@ -245,7 +221,6 @@ func wireList(t *testing.T, data any, key string) []any {
 	return list
 }
 
-// fixtureDiff is the patch both adopt fixtures share.
 func fixtureDiff() string {
 	return "diff --git a/notes.txt b/notes.txt\n" +
 		"index 1111111..2222222 100644\n" +
@@ -258,9 +233,6 @@ func fixtureDiff() string {
 		" bottom\n"
 }
 
-// TestRuntimeIndexEnvelopeValidates proves the index response envelope
-// validates against the generated schema for every query kind and that each
-// kind labels itself: a status profile never masquerades as build.
 func TestRuntimeIndexEnvelopeValidates(t *testing.T) {
 	doc := loadSchemaDocument(t, "envelope.schema.json")
 	dir, env := indexConformanceRepo(t)
@@ -338,8 +310,6 @@ func TestRuntimeIndexEnvelopeValidates(t *testing.T) {
 	}
 }
 
-// indexConformanceRepo writes the two-package index fixture as one commit and
-// returns the checkout plus the hermetic child environment.
 func indexConformanceRepo(t *testing.T) (string, map[string]string) {
 	t.Helper()
 	dir := t.TempDir()
@@ -369,13 +339,6 @@ func indexConformanceRepo(t *testing.T) (string, map[string]string) {
 	return dir, env
 }
 
-// TestCostRecordNamesAreAWriterGateReadersTolerate pins both halves of the
-// cost-record contract in one place, so neither side can drift alone: the
-// schema requires a name on every models entry (the writer's gate), and the
-// reader still prices a record that omits one, reporting the model as
-// unknown rather than the spend as zero and never failing the run (the
-// reader's tolerance). It also pins the one accepted models shape: an object
-// is not a models list.
 func TestCostRecordNamesAreAWriterGateReadersTolerate(t *testing.T) {
 	doc := loadSchemaDocument(t, "cost.schema.json")
 	spend := defOf(t, doc, "modelSpend")
@@ -412,10 +375,6 @@ func TestCostRecordNamesAreAWriterGateReadersTolerate(t *testing.T) {
 	}
 }
 
-// TestCostRecordRoundTrips proves a bundle's cost.json round-trips through
-// the core CostRecord shape field for field and validates against the
-// generated cost schema.
-//
 //nolint:revive,cyclop // one assertion block per modeled field group
 func TestCostRecordRoundTrips(t *testing.T) {
 	doc := loadSchemaDocument(t, "cost.schema.json")
@@ -452,24 +411,18 @@ func TestCostRecordRoundTrips(t *testing.T) {
 	}
 }
 
-// scriptCommander is a canned core.Commander for the read-verb conformance
-// runs: argv selects the canned result, so the live reads stay hermetic.
 type scriptCommander struct {
 	run func(cmd *core.Command) (core.Result, error)
 }
 
-// Run implements core.Commander.
 func (s scriptCommander) Run(_ context.Context, cmd *core.Command) (core.Result, error) {
 	return s.run(cmd)
 }
 
-// errUnexpectedCall refuses an argv the fixture did not script.
 func errUnexpectedCall(argv []string) error {
 	return &core.RefusalError{Code: "stub", Message: "unexpected call: " + strings.Join(argv, " ")}
 }
 
-// readyStub answers the three live reads deterministically: an open,
-// mergeable PR with a passing check and no unresolved threads.
 func readyStub(cmd *core.Command) (core.Result, error) {
 	argv := strings.Join(cmd.Argv, " ")
 	switch {
@@ -486,9 +439,6 @@ func readyStub(cmd *core.Command) (core.Result, error) {
 	return core.Result{}, errUnexpectedCall(cmd.Argv)
 }
 
-// assertServiceEnvelope validates one rendered envelope against the
-// generated schema and round-trips it through the modeled shape, with an
-// explicit repo for the repo-less verbs (doctor, check-tree).
 func assertServiceEnvelope(t *testing.T, doc map[string]any, verb, repo, pr, at, next string,
 	warnings []string, data any,
 ) {
@@ -510,9 +460,6 @@ func assertServiceEnvelope(t *testing.T, doc map[string]any, verb, repo, pr, at,
 	}
 }
 
-// TestRuntimeReadyEnvelopeValidates proves the ready response envelope
-// validates against the generated envelope schema and reports the typed
-// advisory: reviewable with no blockers.
 func TestRuntimeReadyEnvelopeValidates(t *testing.T) {
 	doc := loadSchemaDocument(t, "envelope.schema.json")
 	dir := t.TempDir()
@@ -540,14 +487,13 @@ func TestRuntimeReadyEnvelopeValidates(t *testing.T) {
 	data := resp.Data.Wire()
 	assertServiceEnvelope(t, doc, "ready", "acme/app", "5101", resp.At, resp.Next, resp.Warnings, data)
 	assertWireFields(t, data, map[string]any{
-		"ready":            true,
-		"recommendation":   "review",
-		"state":            "OPEN",
-		"draft":            false,
-		"mergeable":        "MERGEABLE",
-		"mergeStateStatus": "CLEAN",
-		"threads_open":     json.Number("0"),
-		// 73-char description plus the newline bodyLength appends.
+		"ready":             true,
+		"recommendation":    "review",
+		"state":             "OPEN",
+		"draft":             false,
+		"mergeable":         "MERGEABLE",
+		"mergeStateStatus":  "CLEAN",
+		"threads_open":      json.Number("0"),
 		"description_chars": json.Number("74"),
 	})
 	ci := wireSubMap(t, data, "ci")
@@ -556,9 +502,6 @@ func TestRuntimeReadyEnvelopeValidates(t *testing.T) {
 	}
 }
 
-// TestRuntimeRiskEnvelopeValidates proves the risk response envelope validates
-// against the generated envelope schema, both complete and capped: the capped
-// run is what pins the flat receipt keys the data profile publishes.
 func TestRuntimeRiskEnvelopeValidates(t *testing.T) {
 	doc := loadSchemaDocument(t, "envelope.schema.json")
 	dir := t.TempDir()
@@ -569,8 +512,6 @@ func TestRuntimeRiskEnvelopeValidates(t *testing.T) {
 				`"baseRefOid":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}`)
 	}
 	writeFixture(t, ".verdict/state/5101/findings.json", "["+fixtureFinding()+"]")
-	// An unreviewed bundle is queued at the missing-coverage floor, never
-	// dropped, so the tallies cover two bands.
 	writeFixture(t, ".verdict/state/5102/findings.json", "[]")
 	rr := core.ReadRequest{Runtime: fixedRuntime(), Repo: "acme/app"}
 	req := &riskcore.QueueRequest{ReadRequest: rr}
@@ -652,9 +593,6 @@ func TestRuntimeHandoffEnvelopeValidates(t *testing.T) {
 	}
 }
 
-// TestRuntimeTrendEnvelopeValidates proves the trend response envelope
-// validates against the generated envelope schema and reports the typed
-// single-bundle rollup.
 func TestRuntimeTrendEnvelopeValidates(t *testing.T) {
 	doc := loadSchemaDocument(t, "envelope.schema.json")
 	dir := t.TempDir()
@@ -695,8 +633,6 @@ func TestRuntimeTrendEnvelopeValidates(t *testing.T) {
 	}
 }
 
-// calibrateLiveStub answers the live join deterministically: resolved
-// threads matching the posted body and a current live head (no compare).
 func calibrateLiveStub(cmd *core.Command) (core.Result, error) {
 	argv := strings.Join(cmd.Argv, " ")
 	switch {
@@ -712,9 +648,6 @@ func calibrateLiveStub(cmd *core.Command) (core.Result, error) {
 	return core.Result{}, errUnexpectedCall(cmd.Argv)
 }
 
-// TestRuntimeCalibrateLiveEnvelopeValidates proves the calibrate live-join
-// response envelope validates against the generated envelope schema and
-// reports the typed resolved-unfixed outcome.
 func TestRuntimeCalibrateLiveEnvelopeValidates(t *testing.T) {
 	doc := loadSchemaDocument(t, "envelope.schema.json")
 	dir := t.TempDir()
@@ -757,8 +690,6 @@ func TestRuntimeCalibrateLiveEnvelopeValidates(t *testing.T) {
 	}
 }
 
-// calibrateLiveFinding renders the settled join fixture: an open inline
-// finding whose posted body matches the resolved live thread.
 func calibrateLiveFinding() string {
 	return `{"kind":"inline","path":"notes.txt","side":"RIGHT","line":2,` +
 		`"anchored":true,"body":"Fixed body here with enough substance.","suggestion":null,` +
@@ -768,9 +699,6 @@ func calibrateLiveFinding() string {
 		`"history":[],"kb":["r-a1"]}`
 }
 
-// TestRuntimeCalibrateProbeEnvelopeValidates proves the calibrate probe
-// response envelope validates against the generated envelope schema and
-// reports the typed grade counts.
 func TestRuntimeCalibrateProbeEnvelopeValidates(t *testing.T) {
 	doc := loadSchemaDocument(t, "envelope.schema.json")
 	dir := t.TempDir()
@@ -805,8 +733,6 @@ func TestRuntimeCalibrateProbeEnvelopeValidates(t *testing.T) {
 	}
 }
 
-// calibrateProbeFinding renders one probe finding with the triage baseline
-// status and a kb cite.
 func calibrateProbeFinding(status, _ string) string {
 	return `{"kind":"inline","path":"notes.txt","side":"RIGHT","line":2,` +
 		`"anchored":true,"body":"Usable body here with enough substance.","suggestion":null,` +
@@ -816,10 +742,6 @@ func calibrateProbeFinding(status, _ string) string {
 		`"history":[],"kb":["r-a1"]}`
 }
 
-// TestRuntimeDoctorEnvelopeValidates proves the doctor response envelope
-// validates against the generated envelope schema. Row values stay
-// environment-shaped (PATH lookups), so only the envelope identity and
-// the data shape pin: the readparity goldens pin the rows byte-exactly.
 func TestRuntimeDoctorEnvelopeValidates(t *testing.T) {
 	doc := loadSchemaDocument(t, "envelope.schema.json")
 	dir := t.TempDir()
@@ -839,8 +761,6 @@ func TestRuntimeDoctorEnvelopeValidates(t *testing.T) {
 	assertServiceEnvelope(t, doc, "doctor", "", "", resp.At, resp.Next, resp.Warnings, data)
 }
 
-// cleanTreeStub answers the tracked-plus-untracked status probe the clean gate
-// runs with a clean tree.
 func cleanTreeStub(cmd *core.Command) (core.Result, error) {
 	if isStatusProbe(cmd.Argv) {
 		return core.Result{Stdout: ""}, nil
@@ -848,16 +768,11 @@ func cleanTreeStub(cmd *core.Command) (core.Result, error) {
 	return core.Result{}, errUnexpectedCall(cmd.Argv)
 }
 
-// isStatusProbe reports the exact tracked-plus-untracked status argv the clean
-// gate runs, hook-free: git -C root … status --porcelain --untracked-files=all.
 func isStatusProbe(argv []string) bool {
 	_, rest, ok := gitcmd.Split(argv)
 	return ok && len(rest) == 3 && rest[0] == "status" && rest[1] == "--porcelain" && rest[2] == "--untracked-files=all"
 }
 
-// TestRuntimeCheckTreeEnvelopeValidates proves the check-tree response
-// envelope validates against the generated envelope schema and reports
-// the typed clean gate.
 func TestRuntimeCheckTreeEnvelopeValidates(t *testing.T) {
 	doc := loadSchemaDocument(t, "envelope.schema.json")
 	dir := t.TempDir()
@@ -881,9 +796,6 @@ func TestRuntimeCheckTreeEnvelopeValidates(t *testing.T) {
 	})
 }
 
-// TestRuntimeConfigEnvelopeValidates proves the config explain data
-// validates against the pinned configData profile: the stored bundle
-// from a hand-authored policy renders the wire the schema pins.
 func TestRuntimeConfigEnvelopeValidates(t *testing.T) {
 	doc := loadSchemaDocument(t, "envelope.schema.json")
 	dir := t.TempDir()
@@ -923,9 +835,6 @@ func TestRuntimeConfigEnvelopeValidates(t *testing.T) {
 	assertEnvelope(t, doc, "config", "7", "2026-11-02T12:00:00Z", "post, report, and verify enforce this policy; re-fetch to move it", nil, data.Wire())
 }
 
-// TestRuntimeServeEnvelopeValidates proves every serve view validates against
-// the generated serveData profile and that the show route keeps show's data
-// profile byte-for-byte.
 func TestRuntimeServeEnvelopeValidates(t *testing.T) {
 	doc := loadSchemaDocument(t, "envelope.schema.json")
 	assertServeSchemaDefinitions(t, doc)
@@ -1012,8 +921,6 @@ func assertServeAggregateViews(t *testing.T, doc map[string]any, layer *query.La
 	assertEnvelope(t, doc, "serve", "", precision.At, precision.Next, precision.Warnings, precision.Data)
 }
 
-// TestServeCostSchemaDeclaresMeasuredSpend proves a schema reader finds the
-// settled-spend keys the cost view emits, as optional properties.
 func TestServeCostSchemaDeclaresMeasuredSpend(t *testing.T) {
 	t.Parallel()
 	doc := loadSchemaDocument(t, "envelope.schema.json")
@@ -1023,8 +930,6 @@ func TestServeCostSchemaDeclaresMeasuredSpend(t *testing.T) {
 	}
 }
 
-// assertOptionalProperty checks one definition declares key as want and does
-// not require it.
 func assertOptionalProperty(t *testing.T, doc map[string]any, name, key, want string) {
 	t.Helper()
 	raw, err := json.Marshal(doc["$defs"])

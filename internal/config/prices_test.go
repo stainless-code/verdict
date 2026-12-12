@@ -7,9 +7,6 @@ import (
 	"github.com/stainless-code/verdict/internal/agentcatalog"
 )
 
-// TestPersonalPrices parse the operator's price table: the three rates in the
-// canonical literals the price arithmetic reads, and every way a row can be
-// unusable refused with the path of the field to fix.
 func TestPersonalPrices(t *testing.T) { //nolint:revive // the refusal matrix reads as one assertion block
 	t.Parallel()
 	settings, ref := ParsePersonal([]byte(`{"spend":{"prices":{"gpt-5.2":{"input":1.25,"cached_input":0.125,"output":10},` +
@@ -30,8 +27,6 @@ func TestPersonalPrices(t *testing.T) { //nolint:revive // the refusal matrix re
 		}
 	}
 
-	// Each case states its own spend section, so the table-shaped ones fail
-	// where they say and not at a row beneath them.
 	for _, tc := range []struct{ name, doc, want string }{
 		{"negative rate", `{"prices":{"m":{"input":-1,"cached_input":0,"output":2}}}`, "$.spend.prices.m.input"},
 		{"no input", `{"prices":{"m":{"cached_input":0,"output":2}}}`, "$.spend.prices.m: input is required"},
@@ -50,8 +45,6 @@ func TestPersonalPrices(t *testing.T) { //nolint:revive // the refusal matrix re
 	}
 }
 
-// TestPersonalPricesRefuseUnmatchableKeys proves a price the settings file
-// stores under a name no agent can report is refused instead of kept.
 func TestPersonalPricesRefuseUnmatchableKeys(t *testing.T) { //nolint:revive // the key matrix reads as one assertion block
 	t.Parallel()
 	for _, model := range []string{"", " gpt-5", "gpt 5"} {
@@ -61,8 +54,6 @@ func TestPersonalPricesRefuseUnmatchableKeys(t *testing.T) { //nolint:revive // 
 		}
 		_, ref := ParsePersonal([]byte(doc))
 		if model == "gpt 5" {
-			// A space inside a name is reported as-is; the CLI reports such
-			// names, so only the edges are refused here.
 			if ref != nil {
 				t.Errorf("prices[%q] refused: %v", model, ref)
 			}

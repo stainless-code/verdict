@@ -18,7 +18,6 @@ import (
 
 const fixedText = "top\nbetter line\nbottom\n"
 
-// editor is the capabilities of a client that applies workspace edits.
 func editor() map[string]any {
 	caps := literalClient()
 	caps["workspace"] = map[string]any{"applyEdit": true, "workspaceEdit": map[string]any{
@@ -27,8 +26,6 @@ func editor() map[string]any {
 	return caps
 }
 
-// patchRoot is fixtureRoot with a fix.patch that rewrites notes.txt line 2,
-// made by git from the file's current content.
 func patchRoot(t *testing.T) string {
 	t.Helper()
 	root := fixtureRoot(t)
@@ -47,8 +44,6 @@ func patchRoot(t *testing.T) string {
 	return root
 }
 
-// edits starts a session over root as an editor that applies edits, with
-// notes.txt open.
 func edits(t *testing.T, cfg *Config, root string, capabilities map[string]any) *session {
 	t.Helper()
 	s := startSession(t, cfg)
@@ -85,7 +80,6 @@ func patchHash(t *testing.T, f *wireFrame) string {
 	return data.SHA256
 }
 
-// asked waits for the server's own request and returns its frame.
 func asked(t *testing.T, s *session) wireFrame {
 	t.Helper()
 	var found wireFrame
@@ -119,9 +113,6 @@ func readFile(t *testing.T, root, rel string) string {
 	return string(raw)
 }
 
-// TestPatchPreviewAndApply pins the whole round: the preview's texts, the one
-// versioned edit sent to the editor, and the answer once the editor takes it.
-// The server itself writes no file.
 func TestPatchPreviewAndApply(t *testing.T) {
 	t.Parallel()
 	root := patchRoot(t)
@@ -154,8 +145,6 @@ func TestPatchPreviewAndApply(t *testing.T) {
 	finishOK(t, s, 5)
 }
 
-// TestApplyCreatesAndDeletesThroughResourceOperations pins the edit for a
-// patch that adds one file and removes another, neither open.
 func TestApplyCreatesAndDeletesThroughResourceOperations(t *testing.T) {
 	t.Parallel()
 	root := fixtureRoot(t)
@@ -183,7 +172,6 @@ func TestApplyCreatesAndDeletesThroughResourceOperations(t *testing.T) {
 	s.awaitResponse(3)
 	finishOK(t, s, 4)
 
-	// Each operation needs its own capability: either one missing refuses.
 	for _, ops := range [][]string{nil, {"create"}, {"delete"}} {
 		limited := editor()
 		limited["workspace"] = map[string]any{"applyEdit": true, "workspaceEdit": map[string]any{
@@ -200,9 +188,6 @@ func TestApplyCreatesAndDeletesThroughResourceOperations(t *testing.T) {
 	}
 }
 
-// TestApplyNeedsVersionedEdits pins who may apply: only a version on the edit
-// stops it landing on text typed after the check, so a client without
-// workspace/applyEdit or documentChanges gets the preview and nothing else.
 func TestApplyNeedsVersionedEdits(t *testing.T) {
 	t.Parallel()
 	for name, workspace := range map[string]map[string]any{
@@ -243,17 +228,13 @@ func previewsOnly(t *testing.T, workspace map[string]any) {
 	finishOK(t, s, 6)
 }
 
-// movedBase is one way the base under a previewed patch can have moved.
 type movedBase struct {
 	move func(t *testing.T, root string, s *session)
 	sha  string
 	want string
-	// hint is the advice a client shows; empty means the restore line.
 	hint string
 }
 
-// TestApplyRefusesWhatMoved proves each way the base can have moved refuses
-// patch-stale and sends the editor nothing.
 func TestApplyRefusesWhatMoved(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]movedBase{
@@ -324,7 +305,6 @@ func refusesMoved(t *testing.T, tc movedBase) {
 	finishOK(t, s, 4)
 }
 
-// awaitAsked waits for the server's own request under id.
 func awaitAsked(t *testing.T, s *session, id string) {
 	t.Helper()
 	testenv.Until(t, func() bool {
@@ -332,8 +312,6 @@ func awaitAsked(t *testing.T, s *session, id string) {
 	})
 }
 
-// TestApplyReportsAnEditorThatDidNotTakeTheEdit covers the client's refusal,
-// its error answer, and a cancel while the editor has not answered.
 func TestApplyReportsAnEditorThatDidNotTakeTheEdit(t *testing.T) {
 	t.Parallel()
 	root := patchRoot(t)
@@ -359,7 +337,6 @@ func TestApplyReportsAnEditorThatDidNotTakeTheEdit(t *testing.T) {
 	s.notify(methodCancel, map[string]any{"id": 5})
 	_, got := s.awaitResponse(5)
 	wantError(t, "canceled apply", &got, rpcRequestCancelled)
-	// A late answer to a request nobody waits for is dropped, not refused.
 	mark := len(s.snapshot())
 	s.sendRaw(`{"jsonrpc":"2.0","id":"verdict-3","result":{"applied":true}}`)
 	if frames := s.barrier(6, mark); len(frames) != 0 {
@@ -368,9 +345,6 @@ func TestApplyReportsAnEditorThatDidNotTakeTheEdit(t *testing.T) {
 	finishOK(t, s, 7)
 }
 
-// TestPatchPostureAndCapabilities pins who may preview and apply: --read-only
-// previews and refuses the apply, and a client that cannot apply edits is
-// offered neither the command nor the action.
 func TestPatchPostureAndCapabilities(t *testing.T) {
 	t.Parallel()
 	root := patchRoot(t)
@@ -403,8 +377,6 @@ func TestPatchPostureAndCapabilities(t *testing.T) {
 	finishOK(t, s, 4)
 }
 
-// TestPatchRefusals pins the argument, bundle, and patch refusals of both
-// commands.
 func TestPatchRefusals(t *testing.T) {
 	t.Parallel()
 	root := fixtureRoot(t)
@@ -429,8 +401,6 @@ func TestPatchRefusals(t *testing.T) {
 	finishOK(t, s, 7)
 }
 
-// TestACommittedPatchIsRefused proves a fix.patch that arrived with the
-// repository is neither previewed nor applied.
 func TestACommittedPatchIsRefused(t *testing.T) {
 	t.Parallel()
 	root := patchRoot(t)
@@ -453,9 +423,6 @@ func promoteArg(root string) map[string]any {
 	return arg
 }
 
-// TestPromoteWritesOnlyAConfirmedFinding pins promotion: an open finding is
-// refused, an accepted one appends the caller's rule with the finding as its
-// provenance.
 func TestPromoteWritesOnlyAConfirmedFinding(t *testing.T) {
 	t.Parallel()
 	root := fixtureRoot(t)
@@ -486,8 +453,6 @@ func TestPromoteWritesOnlyAConfirmedFinding(t *testing.T) {
 	finishOK(t, s, 6)
 }
 
-// TestPromoteRefusals pins what promotion never does: write under --read-only,
-// make a rule out of a finding's own text, or accept an unknown finding.
 func TestPromoteRefusals(t *testing.T) {
 	t.Parallel()
 	root := fixtureRoot(t)
@@ -516,8 +481,6 @@ func TestPromoteRefusals(t *testing.T) {
 	finishOK(t, s, 6)
 }
 
-// publishedFor is the last diagnostics set published for uri, one line per
-// diagnostic.
 func publishedFor(t *testing.T, frames []wireFrame, uri string) string {
 	t.Helper()
 	out := "none"
@@ -559,8 +522,6 @@ const badManifest = `{
 }
 `
 
-// TestPackManifestIsValidatedAgainstThePublishedSchema pins the diagnostics of
-// an open pack.json, which files count as one, and that closing clears them.
 func TestPackManifestIsValidatedAgainstThePublishedSchema(t *testing.T) {
 	t.Parallel()
 	root := fixtureRoot(t)
@@ -584,7 +545,6 @@ func TestPackManifestIsValidatedAgainstThePublishedSchema(t *testing.T) {
 	finishOK(t, s, 6)
 }
 
-// writeEvalPack writes a pack with one eval case whose expectation is expect.
 func writeEvalPack(t *testing.T, root, dir, expect string) {
 	t.Helper()
 	writeFile(t, root, dir+"/pack.json", `{"schema_version":"1","name":"acme/team","version":"1.0.0",`+
@@ -596,9 +556,6 @@ func writeEvalPack(t *testing.T, root, dir, expect string) {
 	writeFile(t, root, dir+"/evals/case/expect.json", expect)
 }
 
-// TestPackTestPublishesFailures runs a pack's eval cases from the editor,
-// under --read-only because it writes nothing: the failure lands on the case
-// file, and a later passing run clears it.
 func TestPackTestPublishesFailures(t *testing.T) {
 	t.Parallel()
 	root := fixtureRoot(t)
@@ -621,8 +578,6 @@ func TestPackTestPublishesFailures(t *testing.T) {
 	finishOK(t, s, 5)
 }
 
-// TestPackTestRefusals pins that only a pack.json inside a served root is
-// read, and that a loader refusal lands on the manifest.
 func TestPackTestRefusals(t *testing.T) {
 	t.Parallel()
 	root := fixtureRoot(t)
@@ -652,8 +607,6 @@ func TestPackTestRefusals(t *testing.T) {
 	finishOK(t, s, 8)
 }
 
-// plannedCall plans the bundle's patch against the session's open buffers, so
-// a test can move one between the plan and the edit.
 func plannedCall(t *testing.T, s *session, root string) *patchCall {
 	t.Helper()
 	served := newServedRoot(root, runtime.GOOS == "windows")
@@ -678,9 +631,6 @@ func editJSON(t *testing.T, s *session, call *patchCall) string {
 	return string(raw)
 }
 
-// TestEditKeepsTheVersionThePlanChecked proves a buffer that moves between the
-// plan and the edit keeps the checked version on the edit, which the editor
-// then refuses.
 func TestEditKeepsTheVersionThePlanChecked(t *testing.T) {
 	t.Parallel()
 	root := patchRoot(t)
@@ -702,8 +652,6 @@ const deletePatch = "diff --git a/gone.txt b/gone.txt\ndeleted file mode 100644\
 	"index b023018cabc396e7692c70bbf5784a93d3f738ab..0000000000000000000000000000000000000000\n" +
 	"--- a/gone.txt\n+++ /dev/null\n@@ -1 +0,0 @@\n-bye\n"
 
-// TestDeletingAnOpenFileCarriesItsVersion: a delete operation takes no
-// version, so an open file's goes ahead of it on an edit that changes nothing.
 func TestDeletingAnOpenFileCarriesItsVersion(t *testing.T) {
 	t.Parallel()
 	root := fixtureRoot(t)
@@ -719,7 +667,6 @@ func TestDeletingAnOpenFileCarriesItsVersion(t *testing.T) {
 	finishOK(t, s, 4)
 }
 
-// foldsCase reports a filesystem that reads two cases of a name as one file.
 func foldsCase(t *testing.T) bool {
 	t.Helper()
 	dir := t.TempDir()
@@ -728,8 +675,6 @@ func foldsCase(t *testing.T) bool {
 	return err == nil
 }
 
-// TestACaseVariantIsAnotherFile: where case matters, a patch for notes.txt
-// neither reads nor edits an open Notes.txt that holds the same text.
 func TestACaseVariantIsAnotherFile(t *testing.T) {
 	t.Parallel()
 	if foldsCase(t) {
@@ -749,9 +694,6 @@ func TestACaseVariantIsAnotherFile(t *testing.T) {
 	finishOK(t, s, 3)
 }
 
-// TestACaseVariantOfOneFileIsItsDocument: where case folds, the same two
-// spellings are one file, so the open one takes the edit and its unsaved text
-// refuses it.
 func TestACaseVariantOfOneFileIsItsDocument(t *testing.T) {
 	t.Parallel()
 	if !foldsCase(t) {
@@ -777,8 +719,6 @@ func TestACaseVariantOfOneFileIsItsDocument(t *testing.T) {
 	finishOK(t, s, 4)
 }
 
-// TestPackManifestWithBytesAfterTheValue pins a syntax diagnostic for what
-// follows the manifest, and none for trailing whitespace.
 func TestPackManifestWithBytesAfterTheValue(t *testing.T) {
 	t.Parallel()
 	root := fixtureRoot(t)
@@ -802,9 +742,6 @@ func TestPackManifestWithBytesAfterTheValue(t *testing.T) {
 	finishOK(t, s, 7)
 }
 
-// TestAFolderChangeKeepsServedPackDiagnostics: adding an unrelated folder
-// leaves a served pack's schema and test diagnostics alone, and removing its
-// folder clears them.
 func TestAFolderChangeKeepsServedPackDiagnostics(t *testing.T) {
 	t.Parallel()
 	first, second := fixtureRoot(t), fixtureRoot(t)
@@ -833,8 +770,6 @@ func TestAFolderChangeKeepsServedPackDiagnostics(t *testing.T) {
 	finishOK(t, s, 3)
 }
 
-// TestPackRunForARemovedRootIsDropped: a test that outlives its folder
-// publishes nothing.
 func TestPackRunForARemovedRootIsDropped(t *testing.T) {
 	t.Parallel()
 	root, gone := fixtureRoot(t), fixtureRoot(t)
@@ -857,9 +792,6 @@ func TestPackRunForARemovedRootIsDropped(t *testing.T) {
 	finishOK(t, s, 5)
 }
 
-// TestAnUnsavedNewFileBlocksItsCreate: with neither spelling on disk nothing
-// says whether they are one file, so an unsaved New.txt refuses a patch that
-// creates new.txt, on any filesystem.
 func TestAnUnsavedNewFileBlocksItsCreate(t *testing.T) {
 	t.Parallel()
 	root := fixtureRoot(t)

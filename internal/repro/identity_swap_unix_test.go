@@ -11,8 +11,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testenv"
 )
 
-// TestReadRefusesAReproductionMadeAgain proves the file read is the one
-// checked. It is not parallel: it replaces the seam every read passes through.
 func TestReadRefusesAReproductionMadeAgain(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "repro.sh"), []byte("true\n"), 0o600); err != nil {

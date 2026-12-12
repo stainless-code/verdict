@@ -9,13 +9,8 @@ import (
 	"testing"
 )
 
-// launchVerbs are the adapters of the verbs a hint row can replace its line
-// for, or that print none.
 var launchVerbs = []string{"backtest", "demo", "drain", "loop", "run"}
 
-// TestLaunchVerbsRenderHintsByVerb holds the adapters that render a refusal
-// themselves to core.VerbRefusalHint: the shared lookups skip the verb's own
-// line, so a --json envelope built on one would disagree with the terminal.
 func TestLaunchVerbsRenderHintsByVerb(t *testing.T) {
 	t.Parallel()
 	root := moduleRoot(t)

@@ -11,8 +11,6 @@ import (
 // read, so no flag lifts it.
 const CodeSpendUnreadable = "spend-unreadable"
 
-// unreadableNamed is how many receipts one refusal names before it counts the
-// rest.
 const unreadableNamed = 3
 
 // SpendUnreadable is the refusal for the receipts errs name, each carrying its

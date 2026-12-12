@@ -31,12 +31,10 @@ var Review = []ReviewKey{
 // and one omitting a value hides an allowed rung.
 var RigorValues = []string{"said", "pointed", "walked", "ran", "reproduced"}
 
-// commentBranch is review.schema.json's path to one comment key.
 func findingBranch(key string) []string {
 	return []string{"$defs", "finding", "properties", key}
 }
 
-// coverageBranch is review.schema.json's path to one coverage entry key.
 func coverageBranch(key string) []string {
 	return []string{"$defs", "coverageClaim", "properties", key}
 }

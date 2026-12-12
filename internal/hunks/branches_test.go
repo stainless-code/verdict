@@ -6,13 +6,6 @@ import (
 	"github.com/stainless-code/verdict/internal/hunks"
 )
 
-// TestParseZeroCountSideSkipsRow pins the awk port's zero-count rule: a side
-// whose count is 0 contributes no row at all, so a pure addition (a new file,
-// `@@ -0,0 +1,3 @@`) indexes 1-3 on the NEW side and nothing on the OLD side.
-// A row invented for the empty side would carry End = -1 and make every anchor
-// on that file read as outside its hunk.
-//
-// Kill: hunks.go `if oldCount > 0` -> `>=` (the OLD row reappears as 0..-1).
 func TestParseZeroCountSideSkipsRow(t *testing.T) {
 	t.Parallel()
 	diff := "diff --git a/fresh.txt b/fresh.txt\n" +
@@ -28,14 +21,6 @@ func TestParseZeroCountSideSkipsRow(t *testing.T) {
 	}
 }
 
-// TestParseHeaderFieldGate pins the field-count gate: a header carrying the
-// OLD range as field 2 and the NEW range as field 3 indexes normally even
-// without a trailing `@@` context marker, and a header short of the NEW range
-// indexes nothing. Both readings are the keep-biased default (an unindexed
-// path keeps its anchors inline with a warning).
-//
-// Kill: hunks.go `len(f) < minHeaderFields` -> `<=` (the 3-field header stops
-// indexing); its negation (`>=`) makes the 2-field header index a bogus range.
 func TestParseHeaderFieldGate(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -65,7 +50,6 @@ func TestParseHeaderFieldGate(t *testing.T) {
 	}
 }
 
-// assertParseHunks checks Parse's rows against want, in order and in number.
 func assertParseHunks(t *testing.T, diff string, want []hunks.Hunk) {
 	t.Helper()
 	got := hunks.Parse(diff)
@@ -79,16 +63,8 @@ func assertParseHunks(t *testing.T, diff string, want []hunks.Hunk) {
 	}
 }
 
-// TestParseSpanEndStaysExactBelowSaturation pins the last span that still fits
-// in an int: a hunk starting MaxInt-count must end MaxInt-1, not MaxInt. The
-// saturated clamp is only for spans that would overflow, so widening it by one
-// silently extends a real hunk over the file's last line.
-//
-// Kill: hunks.go spanEnd's overflow bound (start > [math.MaxInt]-count+1) moved
-// one lower (end reads 9223372036854775807 instead of 9223372036854775806).
 func TestParseSpanEndStaysExactBelowSaturation(t *testing.T) {
 	t.Parallel()
-	// 9223372036854775798 = MaxInt-9, so start+count-1 = MaxInt-1 exactly.
 	diff := "diff --git a/x b/x\n@@ -1,2 +9223372036854775798,9 @@\n"
 	got := hunks.Parse(diff)
 	want := hunks.Hunk{File: "x", Side: "NEW", Start: 9223372036854775798, End: 9223372036854775806}
@@ -97,13 +73,6 @@ func TestParseSpanEndStaysExactBelowSaturation(t *testing.T) {
 	}
 }
 
-// TestFilesCountsCombinedDiffMarks pins the two hunk counters apart on a
-// diff3 combined header (`@@@ -1,3 -1,3 +1,3 @@@`, what a conflicted merge
-// emits): the overview column counts only `@@ ` headers, while the coverage
-// total counts every `@@`-prefixed line. Overwriting the counter instead of
-// incrementing hides those marks from the file totals.
-//
-// Kill: files.go `f.HunkMarks++` in the `@@` case -> `--`.
 func TestFilesCountsCombinedDiffMarks(t *testing.T) {
 	t.Parallel()
 	diff := "diff --git a/m.txt b/m.txt\n" +

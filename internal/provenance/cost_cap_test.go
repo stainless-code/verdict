@@ -11,9 +11,6 @@ import (
 	"github.com/stainless-code/verdict/internal/readcommon"
 )
 
-// writePaddedStore writes valid JSON padded with trailing whitespace to
-// exactly size bytes. The padding parses, so the same bytes decode unless a
-// size cap refuses them: an over-cap leg can only fail through the cap.
 func writePaddedStore(t *testing.T, path, content string, size int64) {
 	t.Helper()
 	if int64(len(content)) > size {
@@ -32,9 +29,6 @@ func writePaddedStore(t *testing.T, path, content string, size int64) {
 	}
 }
 
-// requireOverCap fails unless the store's own read path (jq.CappedFile)
-// refuses path at limit with ErrTooLarge, so the over-cap leg cannot pass on
-// any other failure.
 func requireOverCap(t *testing.T, path string, limit int64) {
 	t.Helper()
 	if _, err := jq.CappedFile(path, limit); !errors.Is(err, jq.ErrTooLarge) {
@@ -42,8 +36,6 @@ func requireOverCap(t *testing.T, path string, limit int64) {
 	}
 }
 
-// TestCostRecordsStoreCap proves cost.json decodes at the cap and reads as
-// absent (never allocated) one byte over it.
 func TestCostRecordsStoreCap(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, readcommon.CostFile)

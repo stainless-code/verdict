@@ -584,7 +584,6 @@ func assertQuoteOutcome(t *testing.T, idx *evidence.DiffIndex, req evidence.Quot
 	}
 }
 
-// spacedDiff has two hunks with a gap between them: lines 10-12 and 20-22.
 const spacedDiff = "" +
 	"diff --git a/pkg/spaced.go b/pkg/spaced.go\n" +
 	"--- a/pkg/spaced.go\n" +
@@ -598,9 +597,6 @@ const spacedDiff = "" +
 	"+\tfifthAdded := epsilon()\n" +
 	" \tsixthContext := zeta()\n"
 
-// TestMatchQuoteInvalidRange proves R9: a start_line before the line it starts
-// from, or a negative start_line, is reported as range-invalid instead of
-// being repaired into a window the agent never asked for.
 func TestMatchQuoteInvalidRange(t *testing.T) {
 	t.Parallel()
 	idx := evidence.IndexDiff([]byte(spacedDiff))
@@ -629,8 +625,6 @@ func TestMatchQuoteInvalidRange(t *testing.T) {
 			assertQuoteOutcome(t, idx, tc.req, "unverified", "range-invalid")
 		})
 	}
-	// The same quote with no start_line, or with start at the line, verifies:
-	// the guard rejects impossible ranges, not ordinary ones.
 	assertQuoteOutcome(t, idx, evidence.QuoteRequest{
 		Path: "pkg/spaced.go", Line: 11,
 		Quote: "secondAdded := beta()",
@@ -641,9 +635,6 @@ func TestMatchQuoteInvalidRange(t *testing.T) {
 	}, "verified", "")
 }
 
-// TestMatchQuoteEmptyAndGapReasons proves R10: an empty quote differs, and a
-// cited line that falls between two hunks is not in the bundle — neither is
-// reported as a range crossing hunks.
 func TestMatchQuoteEmptyAndGapReasons(t *testing.T) {
 	t.Parallel()
 	idx := evidence.IndexDiff([]byte(spacedDiff))
@@ -666,9 +657,6 @@ func TestMatchQuoteEmptyAndGapReasons(t *testing.T) {
 			wantReason: "line-not-in-bundle",
 		},
 		{
-			// The stitched quote matches lines 12 and 20, which really do span
-			// two hunks; the cited line 16 is in neither, so it is absent from
-			// the bundle rather than a crossing range.
 			name: "gap line with a quote that stitches two hunks",
 			req: evidence.QuoteRequest{
 				Path: "pkg/spaced.go", Line: 16,

@@ -9,26 +9,16 @@ import (
 	"testing"
 )
 
-// markdownShapes matches a string literal that writes or reads Markdown: a
-// line that opens a heading, quote, or bullet, a link around a value, or a
-// fence, collapsed block, or HTML comment anywhere.
 var markdownShapes = regexp.MustCompile("(?m)\\A(#{1,6} |> |- )|\n(#{1,6} |> |- )|" +
 	"\\A\\]\\(|\\]\\(\\z|\\]\\(%|\\]\\(http|\\]\\[ev-|```|<details|<summary|<!--")
 
-// markdownSource says why one file that holds such a literal cannot leave
-// stored text live: the sweep that proves it, or the reason there is nothing to
-// prove.
 type markdownSource struct {
-	sweep string // a test, in the same package unless `in` names another
+	sweep string
 	in    string
 	inert string
 }
 
-// markdownSources lists every such file. A new one fails the guard: sanitize
-// each stored value it writes through internal/untrusted and add it to a sweep
-// that runs internal/testkit/mdoracle, or say here why it writes none.
 var markdownSources = map[string]markdownSource{
-	// What verdict posts or writes for a host or a person to render.
 	"internal/core/extension/evidence.go":   {sweep: "TestProgramTextStaysInertInTheEvidence"},
 	"internal/core/handoff/render.go":       {sweep: "TestStoredTextStaysInertInTheHandoff"},
 	"internal/core/post/messages.go":        {sweep: "TestStoredTextStaysInertInPostedBodies"},
@@ -51,21 +41,17 @@ var markdownSources = map[string]markdownSource{
 	"internal/provenance/provenance.go":     {sweep: "TestStoredTextStaysInertInProvenanceLines"},
 	"internal/provenance/receipt.go":        {sweep: "TestStoredTextStaysInertInProvenanceLines"},
 
-	// Labels are cut to an allowlist of runes inside a mermaid fence.
 	"internal/diagram/behavioral.go": {sweep: "TestHostileLabelsAreNeutralized"},
 
-	// The sanitizers and the splitter, which the fuzz targets judge.
 	"internal/untrusted/fence.go":    {sweep: "FuzzSanitizedJoin"},
 	"internal/untrusted/markdown.go": {sweep: "FuzzSanitizedJoin"},
 	"internal/untrusted/mentions.go": {sweep: "FuzzMarkdown"},
 	"internal/untrusted/split.go":    {sweep: "FuzzSplit"},
 
-	// Fixed text: no stored value is written.
 	"internal/core/config.go":           {inert: "fixed marker and heading constants"},
 	"internal/core/reviewdoc/review.go": {inert: "fixed lead lines"},
 	"internal/provenance/basis.go":      {inert: "counts and fixed words; it reads the lines it matches"},
 
-	// Files an agent reads as input. Nothing renders them.
 	"internal/core/backtest/reverts.go":    {inert: "agent input"},
 	"internal/core/fetch/bundle.go":        {inert: "agent input"},
 	"internal/core/fetch/cap.go":           {inert: "agent input"},
@@ -88,11 +74,8 @@ var markdownSources = map[string]markdownSource{
 	"internal/core/recipe/load.go":         {inert: "agent input"},
 	"internal/core/run/finderprocedure.go": {inert: "agent input"},
 
-	// A local proposal a person reads before accepting: fixed prose and the
-	// quoted thread inside a fence longer than any run in it.
 	"internal/core/learn/propose.go": {inert: "fenced quote in a local file"},
 
-	// Reads Markdown or matches it; writes none.
 	"internal/core/drain/drafts.go":       {inert: "matches markers"},
 	"internal/core/post/live_reviews.go":  {inert: "the marker holds two hashes"},
 	"internal/core/ready/service.go":      {inert: "strips comments"},
@@ -105,7 +88,6 @@ var markdownSources = map[string]markdownSource{
 	"internal/lsp/join.go":                {inert: "matches the suggestion fence"},
 	"internal/overrides/overrides.go":     {inert: "refuses machine markers"},
 
-	// Not Markdown: comment lines of other formats, and terminal messages.
 	"internal/config/state.go":         {inert: "gitignore comment"},
 	"internal/core/demo/summary.go":    {inert: "shell comment"},
 	"internal/core/fetch/scan.go":      {inert: "git porcelain header"},
@@ -133,7 +115,6 @@ func TestEveryMarkdownRendererIsSwept(t *testing.T) {
 	}
 }
 
-// markdownWriters is every shipped file that holds a Markdown-shaped literal.
 func markdownWriters(t *testing.T) map[string]bool {
 	t.Helper()
 	found := map[string]bool{}
@@ -145,8 +126,6 @@ func markdownWriters(t *testing.T) map[string]bool {
 	return found
 }
 
-// checkMarkdownRow fails a row for a file that writes no Markdown, one that
-// says nothing or both things, and one naming a test that does not exist.
 func checkMarkdownRow(t *testing.T, name string, row markdownSource, found bool, tests map[string]bool) {
 	t.Helper()
 	dir := cmp.Or(row.in, packageDir(name))
@@ -172,7 +151,6 @@ func writesMarkdown(file *ast.File) bool {
 	return found
 }
 
-// testFuncs names every top-level function of the test files by directory.
 func testFuncs(files []sourceFile) map[string]bool {
 	out := map[string]bool{}
 	for _, file := range files {

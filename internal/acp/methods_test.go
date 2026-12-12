@@ -18,9 +18,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testenv"
 )
 
-// TestInitializeNegotiatesVersionOne proves the handshake answers protocol 1
-// with the verdict identity and honest read-only capabilities.
-//
 //nolint:revive,gocognit,cyclop // the handshake matrix reads as one assertion block
 func TestInitializeNegotiatesVersionOne(t *testing.T) {
 	t.Parallel()
@@ -69,8 +66,6 @@ func TestInitializeNegotiatesVersionOne(t *testing.T) {
 	}
 }
 
-// TestInitializeRejectsMissingVersion proves a handshake without a protocol
-// version is invalid params, not a silent default.
 func TestInitializeRejectsMissingVersion(t *testing.T) {
 	t.Parallel()
 	dir := fixture(t)
@@ -90,8 +85,6 @@ func TestInitializeRejectsMissingVersion(t *testing.T) {
 	}
 }
 
-// TestInitializeRejectsNonPositiveAndNullVersion proves null and non-positive
-// protocol versions are invalid params, not silently accepted.
 func TestInitializeRejectsNonPositiveAndNullVersion(t *testing.T) {
 	t.Parallel()
 	dir := fixture(t)
@@ -112,9 +105,6 @@ func TestInitializeRejectsNonPositiveAndNullVersion(t *testing.T) {
 	}
 }
 
-// TestBundlesListAreLiterals proves the inbox rows carry the fixture bundles
-// with their literal counts.
-//
 //nolint:revive,cyclop // the inbox matrix reads as one assertion block
 func TestBundlesListAreLiterals(t *testing.T) {
 	t.Parallel()
@@ -151,9 +141,6 @@ func TestBundlesListAreLiterals(t *testing.T) {
 	}
 }
 
-// TestFindingsListCarriesEvidenceRungs proves the detail view lists findings
-// with their rigor rungs and drops the policy-withheld one.
-//
 //nolint:revive // the rungs matrix reads as one assertion block
 func TestFindingsListCarriesEvidenceRungs(t *testing.T) {
 	t.Parallel()
@@ -195,8 +182,6 @@ func TestFindingsListCarriesEvidenceRungs(t *testing.T) {
 	}
 }
 
-// TestFindingsGetIsLiteral proves one finding comes back with its literal
-// fields through the show service.
 func TestFindingsGetIsLiteral(t *testing.T) {
 	t.Parallel()
 	dir := fixture(t)
@@ -218,8 +203,6 @@ func TestFindingsGetIsLiteral(t *testing.T) {
 	}
 }
 
-// TestCopyPayloadsAreLiterals proves the prompt and triage command are the
-// deterministic texts a copy button pastes.
 func TestCopyPayloadsAreLiterals(t *testing.T) {
 	t.Parallel()
 	dir := fixture(t)
@@ -255,8 +238,6 @@ func TestCopyPayloadsAreLiterals(t *testing.T) {
 	}
 }
 
-// TestCopyRefusesAWithheldFinding proves a policy-withheld finding has no
-// copy: it answers not-found and never renders its prompt.
 func TestCopyRefusesAWithheldFinding(t *testing.T) {
 	t.Parallel()
 	dir := fixture(t)
@@ -273,9 +254,6 @@ func TestCopyRefusesAWithheldFinding(t *testing.T) {
 	}
 }
 
-// TestMalformedFramesAreTypedErrors proves parse errors, unknown methods, and
-// invalid params are clean JSON-RPC errors, never panics or silent drops.
-//
 //nolint:revive // the error matrix reads as one assertion block
 func TestMalformedFramesAreTypedErrors(t *testing.T) {
 	t.Parallel()
@@ -308,8 +286,6 @@ func TestMalformedFramesAreTypedErrors(t *testing.T) {
 	}
 }
 
-// TestMissingBundleAndSigAreTypedErrors proves a bundle or sig outside the
-// served root is a clean refusal naming not-found or the refusal code.
 func TestMissingBundleAndSigAreTypedErrors(t *testing.T) {
 	t.Parallel()
 	dir := fixture(t)
@@ -336,9 +312,6 @@ func TestMissingBundleAndSigAreTypedErrors(t *testing.T) {
 	}
 }
 
-// TestTraversalBundlesAreRefused proves a bundle name that leaves the served
-// root is refused before anything reads outside it.
-//
 //nolint:revive // the traversal matrix reads as one assertion block
 func TestTraversalBundlesAreRefused(t *testing.T) {
 	t.Parallel()
@@ -363,8 +336,6 @@ func TestTraversalBundlesAreRefused(t *testing.T) {
 	}
 }
 
-// TestNotificationsAnswerNothing proves a notification gets no response, and
-// a blank line is skipped rather than parsed as a frame.
 func TestNotificationsAnswerNothing(t *testing.T) {
 	t.Parallel()
 	dir := fixture(t)
@@ -383,8 +354,6 @@ func TestNotificationsAnswerNothing(t *testing.T) {
 	}
 }
 
-// TestCleanEOFShutsDownSilently proves stdin EOF ends Serve with no error and
-// no goroutine left behind.
 func TestCleanEOFShutsDownSilently(t *testing.T) {
 	dir := fixture(t)
 	cfg := testConfig(dir)
@@ -396,8 +365,6 @@ func TestCleanEOFShutsDownSilently(t *testing.T) {
 	}
 }
 
-// blockingLayer is a query layer whose reads wait for cancellation, so the
-// cancel path can be observed mid-flight under -race.
 type blockingLayer struct{ entered chan struct{} }
 
 func (l *blockingLayer) Bundles(ctx context.Context, _ string) (*query.View, error) {
@@ -418,9 +385,6 @@ func (l *blockingLayer) Copy(context.Context, string, string, string) (*query.Vi
 	return nil, query.ErrNotFound
 }
 
-// TestCancelRequestStopsAnInflightCall proves $/cancel_request cancels a
-// running query instead of letting it linger.
-//
 //nolint:revive // the cancel handshake reads as one assertion block
 func TestCancelRequestStopsAnInflightCall(t *testing.T) {
 	t.Parallel()
@@ -462,11 +426,6 @@ func TestCancelRequestStopsAnInflightCall(t *testing.T) {
 	}
 }
 
-// TestContextCancelShutsDownServe proves canceling the parent context ends
-// Serve even when stdin stays open: the read loop is still blocked on the
-// pipe and Serve must return without waiting for the host to close it. The
-// writer stays open until cleanup so this test really proves cancellation,
-// not EOF.
 func TestContextCancelShutsDownServe(t *testing.T) {
 	t.Parallel()
 	cfg := testConfig(t.TempDir())
@@ -515,9 +474,6 @@ func (r *closableBlockingReader) Close() error {
 	return nil
 }
 
-// TestServeInterruptibleCancel proves a canceled context interrupts a
-// blocked reader cleanly through ServeInterruptible with no goroutine leak:
-// Serve returns only after the read loop has exited.
 func TestServeInterruptibleCancel(t *testing.T) {
 	t.Parallel()
 	cfg := testConfig(t.TempDir())
@@ -555,8 +511,6 @@ func TestServeInterruptibleCancel(t *testing.T) {
 	}
 }
 
-// failingLayer is a query layer whose Bundles logs and fails with an internal
-// error, so concurrent in-flight queries exercise s.logf concurrently.
 type failingLayer struct{}
 
 func (failingLayer) Bundles(context.Context, string) (*query.View, error) {
@@ -575,10 +529,6 @@ func (failingLayer) Copy(context.Context, string, string, string) (*query.View, 
 	return nil, query.ErrNotFound
 }
 
-// TestConcurrentStderrWritesAreSerialized drives many requests in flight at
-// once over an [io.Pipe] and proves every response is whole and that concurrent
-// s.logf writes to a [bytes.Buffer] Stderr never interleave or race. Under
-// -race this fails without the diagWriter mutex wrapper.
 func TestConcurrentStderrWritesAreSerialized(t *testing.T) {
 	t.Parallel()
 	dir := fixture(t)

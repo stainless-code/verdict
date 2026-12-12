@@ -8,9 +8,6 @@ import (
 	"github.com/stainless-code/verdict/internal/retry"
 )
 
-// TestDelayTransientSet pins the one transient set fetch and post share: an
-// internal-error retry note and 403/429 secondary rate limits retry; plain
-// auth, validation, and connection failures never do.
 func TestDelayTransientSet(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []delayLeg{
@@ -32,8 +29,6 @@ func TestDelayTransientSet(t *testing.T) {
 	}
 }
 
-// TestDelayBounded proves the backoff never exceeds the cap even with absurd
-// hints.
 func TestDelayBounded(t *testing.T) {
 	t.Parallel()
 	wait, ok := retry.Delay("secondary rate limit retry-after: 3600", 2)
@@ -42,8 +37,6 @@ func TestDelayBounded(t *testing.T) {
 	}
 }
 
-// TestSleepHonorsContext proves the shared backoff wait stops at once when
-// the run is canceled instead of sleeping through the hint.
 func TestSleepHonorsContext(t *testing.T) {
 	t.Parallel()
 	ctx, cancel := context.WithCancel(context.Background())
@@ -60,8 +53,6 @@ func TestSleepHonorsContext(t *testing.T) {
 	}
 }
 
-// TestAtFormatsRetryTime proves retry_at uses the injected clock and the
-// envelope's RFC 3339 shape.
 func TestAtFormatsRetryTime(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 2, 12, 0, 0, 0, time.UTC)
@@ -70,7 +61,6 @@ func TestAtFormatsRetryTime(t *testing.T) {
 	}
 }
 
-// delayLeg is one backoff leg: want < 0 means any bounded positive wait.
 type delayLeg struct {
 	name    string
 	stderr  string
@@ -79,7 +69,6 @@ type delayLeg struct {
 	want    time.Duration
 }
 
-// checkDelayLeg asserts one backoff leg.
 func checkDelayLeg(t *testing.T, tc delayLeg) {
 	t.Helper()
 	wait, ok := retry.Delay(tc.stderr, tc.attempt)

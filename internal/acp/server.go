@@ -79,9 +79,7 @@ type Server struct { //nolint:govet // the grouping separates config, the layer,
 	calls    map[string]context.CancelFunc
 	stopping bool
 	closed   bool
-	// ready is set once initialize succeeds. Only the read loop touches it:
-	// dispatch runs there, one frame at a time.
-	ready bool
+	ready    bool
 }
 
 // New builds a server for one session. Config values are normalized here so
@@ -112,8 +110,6 @@ func New(cfg *Config) *Server {
 	}
 }
 
-// productionLayer builds the query read model over the configured root with
-// the watcher off: a stdio process may not leak a background goroutine.
 func productionLayer(cfg *Config) *query.Layer {
 	return query.New(query.Snapshot{
 		Version: cfg.Version,
@@ -122,8 +118,6 @@ func productionLayer(cfg *Config) *query.Layer {
 	}, query.Options{Check: cfg.Check, MaxBundles: cfg.MaxBundles, NoWatch: true, Clock: cfg.Now, Verb: "acp"})
 }
 
-// absRoot makes the served root absolute, falling back to the clean spelling
-// when the OS cannot answer (the layer normalizes the same way).
 func absRoot(root string) string {
 	abs, err := filepath.Abs(root)
 	if err != nil {
@@ -245,8 +239,6 @@ func (s *Server) dispatch(ctx context.Context, req *rpcRequest) {
 			s.writeResult(req.ID, map[string]any{})
 		}
 	case methodInitializedNotice:
-		// The initialized notification needs no state: this subset has no
-		// server-to-client requests.
 	case methodCancelACP, methodCancelMCP:
 		s.handleCancelled(req)
 	case methodBundlesList, methodFindingsList, methodFindingsGet, methodFindingsCopy:
@@ -256,8 +248,6 @@ func (s *Server) dispatch(ctx context.Context, req *rpcRequest) {
 	}
 }
 
-// dispatchBaseline routes the ACP v1 agent methods beyond initialize, and
-// answers anything else -32601.
 func (s *Server) dispatchBaseline(ctx context.Context, req *rpcRequest) {
 	switch req.Method {
 	case methodAuthenticate:
@@ -332,9 +322,6 @@ func (s *Server) writeErrorData(id json.RawMessage, code int, message string, da
 	s.writeFrame(rpcResponse{JSONRPC: jsonRPCVersion, ID: id, Error: &rpcError{Code: code, Message: message, Data: data}})
 }
 
-// writeFrame serializes one frame under the write lock. A failed write is
-// remembered and returned from Serve. HTML escaping stays off so query text
-// (findings carry `>` and markdown) keeps the same bytes on every surface.
 func (s *Server) writeFrame(frame any) {
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
@@ -361,9 +348,6 @@ func (s *Server) logf(format string, args ...any) {
 	fmt.Fprintf(s.cfg.Stderr, "acp: "+format+"\n", args...)
 }
 
-// diagWriter serializes one session's diagnostic stream. Every concurrent
-// query shares stderr through this writer, so each log write takes the same
-// lock and no line interleaves. Stdout frames keep their own path and ordering.
 type diagWriter struct {
 	dst io.Writer
 	mu  sync.Mutex
@@ -374,9 +358,6 @@ func (w *diagWriter) Write(p []byte) (int, error) {
 	defer w.mu.Unlock()
 	n, err := w.dst.Write(p)
 	if err != nil {
-		// Diagnostics are best effort: no log caller can act on a failed
-		// stderr write, so the error stops here rather than failing the
-		// request whose result is already being produced.
 		return n, nil
 	}
 	return n, nil
@@ -389,7 +370,6 @@ type rpcRequest struct {
 	Params  json.RawMessage `json:"params"`
 }
 
-// rpcNotification is one agent-to-client notification: no id, no reply.
 type rpcNotification struct { //nolint:govet // field order mirrors the wire frame
 	JSONRPC string `json:"jsonrpc"`
 	Method  string `json:"method"`

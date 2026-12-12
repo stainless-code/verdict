@@ -11,7 +11,6 @@ import (
 
 const packManifest = `{"schema_version":"1","name":"acme/lenses","version":"1.0.0","lenses":[{"id":"perf"}]}`
 
-// packBase commits one repo pack at base.
 func packBase(t *testing.T, body string) string {
 	t.Helper()
 	return baseRepo(t, map[string]string{
@@ -21,10 +20,6 @@ func packBase(t *testing.T, body string) string {
 	})
 }
 
-// TestResolvePackTreeSnapshotsBase proves the pack tree joins the control
-// inventory at the base bytes, and a snapshot edit refuses controls-stale at
-// the shared post/record gate.
-//
 //nolint:revive // the resolve/gate/tamper sequence reads as one scenario
 func TestResolvePackTreeSnapshotsBase(t *testing.T) {
 	base := packBase(t, "base body\n")
@@ -51,10 +46,6 @@ func TestResolvePackTreeSnapshotsBase(t *testing.T) {
 	}
 }
 
-// TestResolvePackNamesSkipStrayFile proves a regular file directly under the
-// pack root is not a pack directory: the snapshot still carries its bytes as a
-// control row, but it names no pack, so fetch never loads it and never refuses
-// the run.
 func TestResolvePackNamesSkipStrayFile(t *testing.T) {
 	base := baseRepo(t, map[string]string{
 		".verdict/config.json":               `{"schema_version":"1"}`,
@@ -74,9 +65,6 @@ func TestResolvePackNamesSkipStrayFile(t *testing.T) {
 	}
 }
 
-// TestResolvePackNamesSkipStagingSiblings proves a crashed re-add's
-// dot-prefixed temp or backup directory names no pack, so every verb that
-// reads the snapshot keeps working without a hand cleanup.
 func TestResolvePackNamesSkipStagingSiblings(t *testing.T) {
 	base := baseRepo(t, map[string]string{
 		".verdict/config.json":                          `{"schema_version":"1"}`,
@@ -110,9 +98,6 @@ func colonPackBase(t *testing.T) string {
 	return gitRun(t, "commit-tree", tree, "-p", gitRun(t, "rev-parse", "HEAD"), "-m", "colon pack")
 }
 
-// TestResolveWorktreePackEntryBudget proves the head opt-out's pack walk spends
-// the same entry total as the contents fallback: a wide worktree tree refuses
-// instead of being walked in full.
 func TestResolveWorktreePackEntryBudget(t *testing.T) {
 	wide := map[string]string{}
 	for i := range maxTreeEntries {
@@ -122,8 +107,6 @@ func TestResolveWorktreePackEntryBudget(t *testing.T) {
 		"control .verdict/packs lists more than 1024 entries across its tree")
 }
 
-// TestResolveWorktreePackDepthBudget proves the same walk stops at the depth
-// cap, so a hostile worktree cannot nest the pack tree out of the budget.
 func TestResolveWorktreePackDepthBudget(t *testing.T) {
 	segments := make([]string, 0, maxTreeDepth+1)
 	for i := 1; i <= maxTreeDepth+1; i++ {
@@ -134,7 +117,6 @@ func TestResolveWorktreePackDepthBudget(t *testing.T) {
 		"control .verdict/packs nests deeper than 8 directories")
 }
 
-// worktreeFiles writes one slash-relative file map under a fresh temp root.
 func worktreeFiles(t *testing.T, files map[string]string) string {
 	t.Helper()
 	root := t.TempDir()
@@ -150,8 +132,6 @@ func worktreeFiles(t *testing.T, files map[string]string) string {
 	return root
 }
 
-// requireWorktreeRefusal resolves the head opt-out over root and fails unless
-// it refuses controls-too-large with want in the message.
 func requireWorktreeRefusal(t *testing.T, root, want string) {
 	t.Helper()
 	_, ref := Resolve(t.Context(), cmdr, &Request{BundleDir: t.TempDir(), AllowHead: true, Root: root})
@@ -163,10 +143,6 @@ func requireWorktreeRefusal(t *testing.T, root, want string) {
 	}
 }
 
-// TestResolveRefusesDirectoryAtControlPath proves a directory squatting a
-// fixed control path refuses as a non-regular control: the fixed paths are
-// listed without recursion, so the tree entry is visible to validation instead
-// of being replaced by the files beneath it.
 func TestResolveRefusesDirectoryAtControlPath(t *testing.T) {
 	base := baseRepo(t, map[string]string{
 		".verdict/config.json/inner.json": `{"schema_version":"1"}`,
@@ -182,9 +158,6 @@ func TestResolveRefusesDirectoryAtControlPath(t *testing.T) {
 	}
 }
 
-// TestResolveRefusesUnrepresentablePackPath proves a pack file at base whose
-// path the snapshot cannot carry refuses naming that path, instead of dropping
-// the pack from the inventory with no control row and no refusal.
 func TestResolveRefusesUnrepresentablePackPath(t *testing.T) {
 	base := colonPackBase(t)
 	_, ref := Resolve(t.Context(), cmdr, &Request{BundleDir: ".verdict/state/16", BaseSHA: base})
@@ -197,8 +170,6 @@ func TestResolveRefusesUnrepresentablePackPath(t *testing.T) {
 	}
 }
 
-// TestResolvePackTreeIgnoresHead proves a head edit to the pack leaves the
-// snapshot at the base bytes.
 func TestResolvePackTreeIgnoresHead(t *testing.T) {
 	base := packBase(t, "base body\n")
 	writeAll(t, map[string]string{".verdict/packs/acme/lenses/perf.md": "head body\n"})
@@ -211,8 +182,6 @@ func TestResolvePackTreeIgnoresHead(t *testing.T) {
 	}
 }
 
-// TestResolvePackTreeWorktreeRefusesSymlink proves the explicit head opt-out
-// still refuses a symlink under the pack tree.
 func TestResolvePackTreeWorktreeRefusesSymlink(t *testing.T) {
 	base := packBase(t, "base body\n")
 	target := filepath.Join(t.TempDir(), "outside.md")

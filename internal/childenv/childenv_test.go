@@ -7,7 +7,6 @@ import (
 )
 
 func TestSettle(t *testing.T) {
-	// Absolute on whichever system runs the test.
 	root := t.TempDir()
 	own, account := filepath.Join(root, "own"), filepath.Join(root, "account")
 	for _, tc := range []settleCase{

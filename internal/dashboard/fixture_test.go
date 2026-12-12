@@ -9,22 +9,15 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// fixtureSource hands back hand-written layer views, so view tests reach the
-// states real bundles make hard to produce: withheld totals, a refused row, a
-// stranger's escape bytes in a field. calls counts every layer read, and the
-// hooks let a test slow, fail, or panic one of them.
 type fixtureSource struct {
 	roots, bundles *query.View
 	calls          *callLog
 	changes        chan query.Change
 	onBundles      func(ctx context.Context)
 	onDetail       func()
-	prompt         string // the fix prompt Copy assembles; empty falls back to triage
+	prompt         string
 }
 
-// callLog counts layer reads by method; the loop goroutine and one job
-// goroutine never read the same field at once (jobs run one at a time and
-// hand results over a channel), and -race checks it.
 type callLog struct {
 	counts map[string]int
 	mu     sync.Mutex
@@ -98,8 +91,6 @@ func (f fixtureSource) Precision(_ context.Context, by string) (*query.View, err
 	return precisionFixture(by), nil
 }
 
-// Changes is the scripted stream, or an already-closed one (the --no-watch
-// shape) when the test set none.
 func (f fixtureSource) Changes(context.Context) <-chan query.Change {
 	if f.changes != nil {
 		return f.changes
@@ -117,8 +108,6 @@ func bundleObj(bundle, repo, model, head string, open, deferred, addressed, term
 		"open", open, "deferred", deferred, "addressed", addressed, "terminal", terminal)
 }
 
-// partialFixture is one root with four bundles, one of them refused, so the
-// layer withheld the totals.
 func partialFixture() fixtureSource {
 	refused := jq.NewObj("root", "a1b2c3d4e5f6", "bundle", "77", "dir", ".verdict/state/77",
 		"repo", "", "pr", 77, "model", nil, "head", nil,
@@ -147,8 +136,6 @@ func partialFixture() fixtureSource {
 	}
 }
 
-// completeFixture is two roots whose bundles all composed, so the totals
-// stand.
 func completeFixture() fixtureSource {
 	return fixtureSource{
 		roots: &query.View{Data: jq.NewObj("roots", []any{
@@ -188,15 +175,12 @@ func findingObj(sev, status, rigor, quote, locator, body, sig string) *jq.Obj {
 	return o
 }
 
-// detailFixture is one bundle's Detail view: three findings across the
-// tiers and evidence axes, one body carrying a stranger's escape bytes.
 func detailFixture(rootID, bundle string) *query.View {
 	return &query.View{
 		Repo: "acme/api", Pr: bundle,
 		Data: jq.NewObj(
 			"report", jq.NewObj(
 				"head", jq.NewObj("fetched", "9f8e7d6c5b4a39281706"),
-				// The report wire is built by reflection, so its counts are int64.
 				"verdict", jq.NewObj("open", int64(2), "deferred", int64(0), "addressed", int64(1), "terminal", int64(0)),
 				"items", []any{
 					findingObj("critical", "open", "reproduced", "verified", "src/auth.go:42",
@@ -229,8 +213,6 @@ func diffLineObj(kind, text string, oldNo, newNo int, sev string) *jq.Obj {
 	return o
 }
 
-// diffFixture is two files in the source and tests lanes, one change run
-// pairing a deletion with two additions and an anchored critical finding.
 func diffFixture() *query.View {
 	return &query.View{Data: jq.NewObj(
 		"lanes", []any{

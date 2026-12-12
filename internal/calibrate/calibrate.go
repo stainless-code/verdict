@@ -41,8 +41,6 @@ func Run(ctx context.Context, r *cli.Runner, args []string, req Request) int {
 	return 0
 }
 
-// calibrateRequest injects the runner's clock, progress observer, and
-// command runner into the typed service request.
 func calibrateRequest(r *cli.Runner, req Request, st flagState) *calibratecore.Request {
 	read := r.Read(req, coreexec.Runner{})
 	return &calibratecore.Request{
@@ -55,7 +53,6 @@ func calibrateRequest(r *cli.Runner, req Request, st flagState) *calibratecore.R
 	}
 }
 
-// flagState carries the calibrate flag parse.
 type flagState struct {
 	reason    string
 	judgeFile string
@@ -64,9 +61,6 @@ type flagState struct {
 	reactions bool
 }
 
-// parseFlags parses the calibrate flags, in shell order: missing values
-// and unknown flags are usage errors; spec validation happens on the probe
-// run as typed refusals.
 func parseFlags(r *cli.Runner, args []string) (flagState, int, bool) {
 	var st flagState
 	i := 0
@@ -80,8 +74,6 @@ func parseFlags(r *cli.Runner, args []string) (flagState, int, bool) {
 	return st, 0, false
 }
 
-// parseArg handles one flag step, returning the next index (or the usage
-// exit when done).
 func parseArg(r *cli.Runner, st *flagState, args []string, i int) (int, int, bool) {
 	a := args[i]
 	switch {
@@ -111,22 +103,18 @@ func parseArg(r *cli.Runner, st *flagState, args []string, i int) (int, int, boo
 	}
 }
 
-// usage reports one usage error.
 func usage(r *cli.Runner, msg string) int {
 	return r.ReportUsage(&cli.UsageError{Message: core.Msgf("%s", msg)})
 }
 
-// judgeWant and judgeFileWant name the --judge/--judge-file operand forms.
 const (
 	judgeWant     = "SIG:VERDICT[:HELPFUL]"
 	judgeFileWant = "PATH"
 )
 
-// takeJudge handles one --judge value.
 func takeJudge(st *flagState, r *cli.Runner, args []string, i int) (int, int, bool) {
 	v, next, u := cli.FlagValue(args, i, "--judge", judgeWant)
 	if u == nil && v == "" {
-		// An explicit empty operand still carries no judgment.
 		u = cli.MissingValue("--judge", judgeWant)
 	}
 	if u != nil {
@@ -136,7 +124,6 @@ func takeJudge(st *flagState, r *cli.Runner, args []string, i int) (int, int, bo
 	return next + 1, 0, false
 }
 
-// takeJudgeEq handles one --judge= value.
 func takeJudgeEq(st *flagState, r *cli.Runner, value string, i int) (int, int, bool) {
 	if value == "" {
 		return 0, usage(r, "empty value for --judge (want SIG:VERDICT[:HELPFUL])"), true
@@ -145,11 +132,9 @@ func takeJudgeEq(st *flagState, r *cli.Runner, value string, i int) (int, int, b
 	return i + 1, 0, false
 }
 
-// takeJudgeFile handles one --judge-file value.
 func takeJudgeFile(st *flagState, r *cli.Runner, args []string, i int) (int, int, bool) {
 	v, next, u := cli.FlagValue(args, i, "--judge-file", judgeFileWant)
 	if u == nil && v == "" {
-		// An explicit empty operand still names no fragment.
 		u = cli.MissingValue("--judge-file", judgeFileWant)
 	}
 	if u != nil {
@@ -162,7 +147,6 @@ func takeJudgeFile(st *flagState, r *cli.Runner, args []string, i int) (int, int
 	return next + 1, 0, false
 }
 
-// takeJudgeFileEq handles one --judge-file= value.
 func takeJudgeFileEq(st *flagState, r *cli.Runner, value string, i int) (int, int, bool) {
 	if value == "" {
 		return 0, usage(r, "empty value for --judge-file (want PATH)"), true

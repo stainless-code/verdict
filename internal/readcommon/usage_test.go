@@ -12,7 +12,6 @@ import (
 	"github.com/stainless-code/verdict/internal/readcommon"
 )
 
-// writeUsageFixture writes one file under root, creating parents.
 func writeUsageFixture(t *testing.T, path, content string) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -23,7 +22,6 @@ func writeUsageFixture(t *testing.T, path, content string) {
 	}
 }
 
-// usageRefusalCode proves a handoff failure refuses typed as bad-usage.
 func usageRefusalCode(t *testing.T, err error) {
 	t.Helper()
 	if err == nil {
@@ -35,8 +33,6 @@ func usageRefusalCode(t *testing.T, err error) {
 	}
 }
 
-// TestReadContractUsageObject proves one handed .json object reads its
-// source, model, tokens, priced total, and window.
 func TestReadContractUsageObject(t *testing.T) {
 	t.Parallel()
 	file := filepath.Join(t.TempDir(), "usage.json")
@@ -53,7 +49,6 @@ func TestReadContractUsageObject(t *testing.T) {
 	assertContractRecord(t, &usage[0])
 }
 
-// assertContractRecord checks one decoded usage record field by field.
 func assertContractRecord(t *testing.T, got *readcommon.ContractUsage) {
 	t.Helper()
 	assertContractIdentity(t, got)
@@ -61,8 +56,6 @@ func assertContractRecord(t *testing.T, got *readcommon.ContractUsage) {
 	assertContractWindow(t, got)
 }
 
-// assertContractIdentity checks a decoded record's source, model, and
-// tokens.
 func assertContractIdentity(t *testing.T, got *readcommon.ContractUsage) {
 	t.Helper()
 	if got.Source != "bench-harness" || got.Model != "sonnet" {
@@ -73,7 +66,6 @@ func assertContractIdentity(t *testing.T, got *readcommon.ContractUsage) {
 	}
 }
 
-// assertContractPriced checks a decoded record's priced total.
 func assertContractPriced(t *testing.T, got *readcommon.ContractUsage) {
 	t.Helper()
 	if got.USD == nil || *got.USD != 0.42 {
@@ -81,7 +73,6 @@ func assertContractPriced(t *testing.T, got *readcommon.ContractUsage) {
 	}
 }
 
-// assertContractWindow checks a decoded record's window.
 func assertContractWindow(t *testing.T, got *readcommon.ContractUsage) {
 	t.Helper()
 	if !got.Started.Equal(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)) {
@@ -92,10 +83,6 @@ func assertContractWindow(t *testing.T, got *readcommon.ContractUsage) {
 	}
 }
 
-// TestReadContractUsageShapes proves the handed shapes compose: a .json
-// array reads every record, a directory reads its *.json and *.jsonl
-// entries in order while ignoring anything else, and an empty handed
-// directory reads as no measurement.
 func TestReadContractUsageShapes(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -114,8 +101,6 @@ func TestReadContractUsageShapes(t *testing.T) {
 	}
 }
 
-// writeUsageShapes writes the directory-shape fixture: an array file, a
-// log file, and an ignored non-usage entry.
 func writeUsageShapes(t *testing.T, dir string) {
 	t.Helper()
 	record := `{"schema_version":"1","source":"%s","started_at":"2000-01-01T00:00:00Z","ended_at":"2099-01-01T00:00:00Z"}`
@@ -126,8 +111,6 @@ func writeUsageShapes(t *testing.T, dir string) {
 	writeUsageFixture(t, filepath.Join(dir, "notes.txt"), "not usage\n")
 }
 
-// assertUsageShapes checks the directory shape reads every record in order
-// without inventing data.
 func assertUsageShapes(t *testing.T, usage []readcommon.ContractUsage) {
 	t.Helper()
 	if len(usage) != 4 {
@@ -143,10 +126,6 @@ func assertUsageShapes(t *testing.T, usage []readcommon.ContractUsage) {
 	}
 }
 
-// TestReadContractUsageRefusals proves a broken explicit handoff refuses
-// typed — naming the file — instead of silently degrading: missing paths,
-// empty files, non-JSON, wrong stamps, missing sources, bad windows, and
-// negative numbers.
 func TestReadContractUsageRefusals(t *testing.T) {
 	t.Parallel()
 	bad := map[string]string{
@@ -182,9 +161,6 @@ func TestReadContractUsageRefusals(t *testing.T) {
 	usageRefusalCode(t, err)
 }
 
-// TestMatchContractUsage proves a cost record joins the usage session whose
-// window brackets it, nearest end first, and that no containment reads as
-// no measurement.
 func TestMatchContractUsage(t *testing.T) {
 	t.Parallel()
 	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)

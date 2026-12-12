@@ -13,9 +13,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testkit"
 )
 
-// TestRunHintNamesOnlyRunsFlagsAndFiles holds run's `try:` lines against what
-// run really has: every flag named is one it takes, in a combination it
-// accepts, and launcher.json carries the tail where the line says it is.
 func TestRunHintNamesOnlyRunsFlagsAndFiles(t *testing.T) {
 	t.Run("agent-failed", checkRunFailedHint)
 	t.Run("agent-failed with two finders", checkRunTwoFinderFailedHint)
@@ -98,8 +95,7 @@ func TestRunUsageLimitHint(t *testing.T) {
 			name: "agy", agent: "agy",
 			stderr: "AGY_ERROR: {\"short_error\":\"RESOURCE_EXHAUSTED (code 429): Individual quota reached.\"," +
 				"\"status\":\"RESOURCE_EXHAUSTED\",\"error_code\":429,\"code_kind\":\"http\",\"retryable\":true}\n",
-			hint: limitHint,
-			// agy reviews only on the operator's opt-in.
+			hint:  limitHint,
 			flags: []string{"--allow-shell"},
 		},
 		{name: "ordinary failure", agent: "claude", stderr: "unknown option\n", hint: "fix the invocation"},
@@ -171,8 +167,6 @@ func runFailedDiagnostic(t *testing.T, f *fixture, agent, stdout, stderr string,
 	t.Setenv("FAKE_ARGV", "")
 	t.Setenv("FAKE_STDOUT", stdout)
 	t.Setenv("FAKE_STDERR", stderr)
-	// --allow-agent-shell for the rows whose model keeps one, so the failure
-	// under test is the agent's own.
 	argv := append([]string{"--agent", agent, "--allow-unsandboxed-review", "--allow-agent-shell", "--json"}, extra...)
 	code, out, diag := runVerb(t, f, argv...)
 	if code != 7 || !strings.Contains(out, `"code": "agent-failed"`) {
@@ -181,8 +175,6 @@ func runFailedDiagnostic(t *testing.T, f *fixture, agent, stdout, stderr string,
 	return out
 }
 
-// checkRunRepairExhaustedHint drives a review that repeats unchanged: only
-// that stop earns the code, so no larger --rounds would answer it.
 func checkRunRepairExhaustedHint(t *testing.T) {
 	f := newFixture(t)
 	f.plant(t, "write")
@@ -219,8 +211,6 @@ func checkRunTwoFinderFailedHint(t *testing.T) {
 	}
 }
 
-// checkRunNoArtifactHint also renders the line's own flags: --print alone
-// refuses a bundle that launches two finders.
 func checkRunNoArtifactHint(t *testing.T) {
 	f := twoFinderFixture(t, "silent")
 	_, _, diag := runVerb(t, f, "--finders", "2", "--agent", "claude")
@@ -234,7 +224,6 @@ func checkRunNoArtifactHint(t *testing.T) {
 	}
 }
 
-// twoFinderFixture is a bundle the default two-finder launch accepts.
 func twoFinderFixture(t *testing.T, mode string) *fixture {
 	t.Helper()
 	f := newFixture(t)

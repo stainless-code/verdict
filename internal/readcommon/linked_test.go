@@ -7,9 +7,6 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// TestClosingIssueRefs proves the keyword gate: the three closing-verb
-// families, an optional repository slug, dedupe in first-seen order, and the
-// shapes that are not a closing reference at all.
 func TestClosingIssueRefs(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -34,9 +31,6 @@ func TestClosingIssueRefs(t *testing.T) {
 		},
 		{name: "zero is not an issue", body: "Fixes #0", want: nil},
 		{name: "words around it", body: "This fixes #9 by hand", want: []LinkedIssue{{Number: 9}}},
-		// The full GitHub issue URL is the same link as `owner/repo#N`: the
-		// scheme and host are case-insensitive, and a query or fragment after
-		// the number is not part of the reference.
 		{
 			name: "full issue URL", body: "Fixes https://github.com/acme/app/issues/12",
 			want: []LinkedIssue{{Slug: "acme/app", Number: 12}},
@@ -58,8 +52,6 @@ func TestClosingIssueRefs(t *testing.T) {
 	}
 }
 
-// TestClosingIssuesSearchReturnsOnePage reads one closingIssuesReferences
-// payload: the node list, and whether the host held another page.
 func TestClosingIssuesSearchReturnsOnePage(t *testing.T) {
 	t.Parallel()
 	page := `{"data":{"repository":{"pullRequest":{"closingIssuesReferences":{` +
@@ -85,9 +77,6 @@ func TestClosingIssuesSearchReturnsOnePage(t *testing.T) {
 	}
 }
 
-// TestClosingIssuesSearchRefusesPayloadWithoutData proves a failed or
-// unrecognized GraphQL answer is an error: reading it as "this PR links
-// nothing" would drop the issue the review was asked to check against.
 func TestClosingIssuesSearchRefusesPayloadWithoutData(t *testing.T) {
 	t.Parallel()
 	for _, payload := range []string{
@@ -101,10 +90,6 @@ func TestClosingIssuesSearchRefusesPayloadWithoutData(t *testing.T) {
 	}
 }
 
-// TestClosingIssuesPageRefusesAnUnreadablePageEnd proves a page that does not
-// carry a list, or does not say whether it was the last, is refused rather than
-// read as a complete empty list: the issue it would drop never reaches the
-// review.
 func TestClosingIssuesPageRefusesAnUnreadablePageEnd(t *testing.T) {
 	t.Parallel()
 	const head = `{"data":{"repository":{"pullRequest":{"closingIssuesReferences":{`
@@ -128,7 +113,6 @@ func TestClosingIssuesPageRefusesAnUnreadablePageEnd(t *testing.T) {
 	}
 }
 
-// TestClosingIssuesArgv pins the exact argv the linked-issue read fires.
 func TestClosingIssuesArgv(t *testing.T) {
 	t.Parallel()
 	got := ClosingIssuesArgv("acme", "app", "4701")

@@ -35,7 +35,6 @@ func Generated(path string) bool {
 	return PathRole(path) == "generated"
 }
 
-// role patterns, mirroring roles_for_paths.
 var (
 	roleTestRe       = regexp.MustCompile(`(^|/)(test|tests|__tests__|e2e|spec)(s)?/`)
 	roleTestBaseRe   = regexp.MustCompile(`^(test_|spec_)`)
@@ -47,15 +46,12 @@ var (
 	roleConfigExtRe = regexp.MustCompile(`\.(yml|yaml|toml)$`)
 )
 
-// generatedSubstrings lists the generated-path literal markers.
 var generatedSubstrings = []string{
 	"package-lock.json", "pnpm-lock.yaml", "yarn.lock", "bun.lock",
 	"Cargo.lock", "Gemfile.lock", "poetry.lock", ".min.js", ".min.css",
 	"__snapshots__/", ".snap", ".pb.go", ".g.dart", ".generated.", ".gen.", "zz_generated.",
 }
 
-// isGeneratedPath owns the generated branch, including the start-anchored
-// dist/build/vendor prefix.
 func isGeneratedPath(path, base string) bool {
 	for _, sub := range generatedSubstrings {
 		if strings.Contains(path, sub) {
@@ -70,5 +66,4 @@ func isGeneratedPath(path, base string) bool {
 	return strings.HasSuffix(base, ".snap")
 }
 
-// pathSep separates path segments.
 const pathSep = "/"

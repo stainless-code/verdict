@@ -83,9 +83,6 @@ func AppendHistory(row *jq.Obj, ev *jq.Obj) {
 	row.Set(fieldHistory, append(hist, ev))
 }
 
-// lockWait is the wait a writer gives the store lock. The parallel-append test
-// raises it: sixteen waiters can starve one past a budget sized for a single
-// operator write while the machine is loaded.
 var lockWait = storelock.DefaultWait
 
 // LockWaitForTest sets the wait a store writer gives its lock for the rest of
@@ -102,25 +99,12 @@ func LockWaitForTest(wait time.Duration) (restore func()) {
 	return func() { lockWait = prev }
 }
 
-// acquireLock takes the store's OS advisory lock with the given wait. It is a
-// variable so the lock-wait test can read the budget [Lock] hands the OS, which
-// is the value that decides a refusal; nothing else replaces it.
 var acquireLock = storelock.Acquire
 
 // Lock takes the store's OS advisory lock and returns its release. A
 // read-modify-write holds it above its read, so the append, the veto rewrite,
 // and the credit rewrite are one writer each; a lock another writer holds past
 // the wait refuses [storelock.ErrBusy].
-//
-// The lock comes first and the `.verdict/.gitignore` contract second, so
-// parallel writers serialize the contract instead of racing each other's atomic
-// rewrite of one file, and the contract is in place before the write returns: a
-// lock file beside a tracked store is never worktree dirt. The home is created
-// ahead of the lock because the lock file lives inside it.
-//
-// The layout error comes back unwrapped: the layout already names the path and
-// owns the operator sentence, and its caller maps it with [config.RefusalOf]
-// before prefixing anything of its own.
 func Lock(root string) (func(), error) {
 	layout := config.NewLayout(root)
 	if serr := layout.EnsureStateHome(); serr != nil {
@@ -181,7 +165,6 @@ func AppendRow(root, line string) error {
 // triage/retire lookups.
 func ValidID(id string) bool { return idRe.MatchString(id) }
 
-// storePath anchors the knowledge-base store under the reviewed root.
 func storePath(root string) string {
 	if root == "" {
 		return File
@@ -189,7 +172,6 @@ func storePath(root string) string {
 	return filepath.Join(root, File)
 }
 
-// isFile reports whether path is a regular file, mirroring [[ -f ]].
 func isFile(path string) bool {
 	fi, err := os.Stat(path)
 	return err == nil && fi.Mode().IsRegular()

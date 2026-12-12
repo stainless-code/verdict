@@ -11,9 +11,6 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 )
 
-// lensPlan is a two-group plan with one capped group and one uncapped
-// group. Ids are literals so a production change to the identity hashing
-// cannot silently satisfy these cases.
 func lensPlan() *Plan {
 	two := 2
 	return &Plan{Groups: []PlanGroup{
@@ -22,8 +19,6 @@ func lensPlan() *Plan {
 	}}
 }
 
-// sharedPlan caps two groups so one label serving both can be counted
-// twice without either group inheriting the other's work.
 func sharedPlan() *Plan {
 	one, two := 1, 2
 	return &Plan{Groups: []PlanGroup{
@@ -32,8 +27,6 @@ func sharedPlan() *Plan {
 	}}
 }
 
-// mixedPlan pairs a working group with a zero-cap group, the shape a flat
-// dispatch list could not represent: known work in A and explicit zero in B.
 func mixedPlan() *Plan {
 	two, zero := 2, 0
 	return &Plan{Groups: []PlanGroup{
@@ -42,7 +35,6 @@ func mixedPlan() *Plan {
 	}}
 }
 
-// entry is one group attestation: labels may be empty for an explicit zero.
 func entry(group string, labels ...string) core.LensUsage {
 	if labels == nil {
 		labels = []string{}
@@ -50,8 +42,6 @@ func entry(group string, labels ...string) core.LensUsage {
 	return core.LensUsage{Group: group, Labels: labels}
 }
 
-// lensCase is one evaluation expectation: literal counts, known flags, and
-// violation reasons in report order, never derived from the subject.
 type lensCase struct {
 	name        string
 	plan        func() *Plan
@@ -63,8 +53,6 @@ type lensCase struct {
 	wantUnknown []string
 }
 
-// TestEvaluateLensUsage pins the evaluation rules per case: counts, known
-// flags, violation reasons, and unknown groups.
 func TestEvaluateLensUsage(t *testing.T) {
 	for _, tt := range evaluateCases() {
 		t.Run(tt.name, func(t *testing.T) {
@@ -78,7 +66,6 @@ func TestEvaluateLensUsage(t *testing.T) {
 	}
 }
 
-// evaluateCases are the evaluation expectations, one per semantic rule.
 func evaluateCases() []lensCase {
 	return []lensCase{
 		{
@@ -147,9 +134,6 @@ func evaluateCases() []lensCase {
 	}
 }
 
-// assertLensCase compares one evaluation result to its literal expectation:
-// per-group counts, per-group known flags, the violation reasons in order,
-// and the unknown-group list length.
 func assertLensCase(t *testing.T, usage *LensUsage, want *lensCase) {
 	t.Helper()
 	assertLensCounts(t, usage.Groups, want.wantGroups, want.wantKnown)
@@ -159,8 +143,6 @@ func assertLensCase(t *testing.T, usage *LensUsage, want *lensCase) {
 	}
 }
 
-// assertLensCounts compares the per-group unique-label counts and known
-// flags against the literals the case declares.
 func assertLensCounts(t *testing.T, groups []LensGroupUsage, wantCounts []int, wantKnown []bool) {
 	t.Helper()
 	if len(groups) != len(wantCounts) {
@@ -178,7 +160,6 @@ func assertLensCounts(t *testing.T, groups []LensGroupUsage, wantCounts []int, w
 	}
 }
 
-// assertLensReasons compares the violation reasons in report order.
 func assertLensReasons(t *testing.T, violations []LensViolation, want []string) {
 	t.Helper()
 	reasons := make([]string, 0, len(violations))
@@ -195,14 +176,11 @@ func assertLensReasons(t *testing.T, violations []LensViolation, want []string) 
 	}
 }
 
-// The capture every reader fixture attests: a record must name this run and
-// this inputs hash before it can certify lens work.
 const (
 	lensFixtureRun    = "7"
 	lensFixtureInputs = "f00dfeed"
 )
 
-// lensRunState is the verified bundle the reader fixtures evaluate against.
 func lensRunState() *RunState {
 	return &RunState{
 		Name: lensFixtureRun, InputsSHA256: lensFixtureInputs,
@@ -210,17 +188,11 @@ func lensRunState() *RunState {
 	}
 }
 
-// costBody renders one schema-v2 cost record bound to the fixture capture
-// around the given lenses fragment.
 func costBody(lenses string) string {
 	return `{"schema_version":"2","effort":"standard","run":"` + lensFixtureRun +
 		`","inputs_sha256":"` + lensFixtureInputs + `","lenses":` + lenses + `}`
 }
 
-// TestReadLensUsageDistinguishesPresence pins the wire reading: absence,
-// null, a legacy string entry, a missing labels list, an explicit empty
-// list, a foreign capture, and strict-JSON violations stay distinct, so a
-// capped group is never certified from bytes it did not receive.
 func TestReadLensUsageDistinguishesPresence(t *testing.T) {
 	tests := []struct {
 		name  string
@@ -255,8 +227,6 @@ func TestReadLensUsageDistinguishesPresence(t *testing.T) {
 	}
 }
 
-// costDir builds a bundle directory holding body as cost.json, skipping the
-// write when the case has no file.
 func costDir(t *testing.T, body string) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -269,8 +239,6 @@ func costDir(t *testing.T, body string) string {
 	return dir
 }
 
-// assertReaderState reads dir through the public reader and compares the
-// reported presence state.
 func assertReaderState(t *testing.T, dir, state string) {
 	t.Helper()
 	if usage := ReadLensUsage(lensRunState(), dir); usage.State != state {
@@ -278,10 +246,6 @@ func assertReaderState(t *testing.T, dir, state string) {
 	}
 }
 
-// TestMalformedRecordCannotCertifyCappedWork pins the strict-input rule: a
-// valid capped-group entry followed by an unreadable entry is not a whole
-// attestation, so the record is malformed and the cap stays unknown. Retained
-// partial entries are diagnostics; they never become passing known use.
 func TestMalformedRecordCannotCertifyCappedWork(t *testing.T) {
 	dir := costDir(t, costBody(`[{"group":"group-a","labels":["x"]},{"group":"group-b"}]`))
 	usage := ReadLensUsage(lensRunState(), dir)
@@ -302,10 +266,6 @@ func TestMalformedRecordCannotCertifyCappedWork(t *testing.T) {
 	}
 }
 
-// TestReadLensUsageCountsOnlyTheBoundRecord pins the history boundary
-// end to end: the reader, the evaluation, and the violation surface agree
-// that only the record bound to this capture may certify, and that a
-// foreign capture leaves a capped group unknown rather than zero.
 func TestReadLensUsageCountsOnlyTheBoundRecord(t *testing.T) {
 	dir := t.TempDir()
 	body := `[` + costBody(`[{"group":"group-a","labels":["x","y","z"]}]`) + `,` +
@@ -328,9 +288,6 @@ func TestReadLensUsageCountsOnlyTheBoundRecord(t *testing.T) {
 	}
 }
 
-// TestReadLensUsageRefusesForeignCapture pins the approval gate's input
-// side: a record from another capture leaves every capped group unknown, so
-// no violation can ever be reported as within cap from foreign bytes.
 func TestReadLensUsageRefusesForeignCapture(t *testing.T) {
 	dir := t.TempDir()
 	body := `{"schema_version":"2","run":"8","inputs_sha256":"f00dfeed","lenses":[]}`
@@ -352,9 +309,6 @@ func TestReadLensUsageRefusesForeignCapture(t *testing.T) {
 	}
 }
 
-// TestCostRecordEncodesGroupedLenses pins the published wire shape the
-// agent must write and the schema publishes, including an explicit zero
-// group beside a working one.
 func TestCostRecordEncodesGroupedLenses(t *testing.T) {
 	raw, err := json.Marshal(core.CostRecord{
 		SchemaVersion: "2",
@@ -372,15 +326,10 @@ func TestCostRecordEncodesGroupedLenses(t *testing.T) {
 	}
 }
 
-// TestReadLensUsageOpenFailureStaysUnreadable distinguishes failed reads from
-// a missing record without relying on the process's filesystem permissions.
 func TestReadLensUsageOpenFailureStaysUnreadable(t *testing.T) {
 	assertReaderState(t, filepath.Join(t.TempDir(), "invalid\x00path"), LensUsageMalformed)
 }
 
-// TestReadLensUsageNamesTheUnregisteredField pins the refusal's precision: a
-// bound v2 record carrying a field v2 does not define is refused by name and
-// version, there is a field to remove, so the message says which.
 func TestReadLensUsageNamesTheUnregisteredField(t *testing.T) {
 	body := `{"schema_version":"2","effort":"standard","run":"` + lensFixtureRun +
 		`","inputs_sha256":"` + lensFixtureInputs + `","notes":"spent more","lenses":[]}`
@@ -402,10 +351,6 @@ func TestReadLensUsageNamesTheUnregisteredField(t *testing.T) {
 	}
 }
 
-// TestReadLensUsageRefusesEmptyFieldName pins the sentinel the allowlist must
-// not use: the empty string is a key a writer can declare, and it sorts before
-// every other name, so reading it as "no unregistered field" would let it
-// stand in for any other one and certify a record the version does not define.
 func TestReadLensUsageRefusesEmptyFieldName(t *testing.T) {
 	head := `{"schema_version":"2","run":"` + lensFixtureRun + `","inputs_sha256":"` + lensFixtureInputs + `",`
 	bodies := []string{
@@ -423,12 +368,6 @@ func TestReadLensUsageRefusesEmptyFieldName(t *testing.T) {
 	}
 }
 
-// TestReadLensUsageCertifiesOlderVersionedBinding pins the other side of the
-// skip: when the newest binding declares no version at all it cannot certify
-// and is not the diagnosis either, so the newest binding that does declare a
-// version certifies. The asymmetry is deliberate — an absent key says nothing
-// about the writer's version, while an unreadable value is a declaration that
-// refuses.
 func TestReadLensUsageCertifiesOlderVersionedBinding(t *testing.T) {
 	body := `[{"schema_version":"2","run":"` + lensFixtureRun + `","inputs_sha256":"` +
 		lensFixtureInputs + `","lenses":[{"group":"group-a","labels":["older"]}]},` +
@@ -441,16 +380,11 @@ func TestReadLensUsageCertifiesOlderVersionedBinding(t *testing.T) {
 	if len(usage.Groups) == 0 || !usage.Groups[0].Known {
 		t.Fatalf("groups = %+v, want the versioned record's lens evidence", usage.Groups)
 	}
-	// The lenses prove which record certified: the newest entry carries
-	// "newest", so a pass here can only come from the older versioned binding.
 	if lenses := usage.Groups[0].Lenses; len(lenses) != 1 || lenses[0] != "older" {
 		t.Fatalf("lenses = %v, want the older record's evidence", lenses)
 	}
 }
 
-// TestReadLensUsageRefusesForeignVersion pins version-scoped certification: a
-// record bound by run and inputs at a version this build does not certify is a
-// version problem, never silently re-read as v2 and never merely "unbound".
 func TestReadLensUsageRefusesForeignVersion(t *testing.T) {
 	body := `{"schema_version":"3","run":"` + lensFixtureRun + `","inputs_sha256":"` +
 		lensFixtureInputs + `","lenses":[{"group":"group-a","labels":["x"]}]}`
@@ -468,16 +402,6 @@ func TestReadLensUsageRefusesForeignVersion(t *testing.T) {
 	}
 }
 
-// TestReadLensUsageRefusesUnreadableVersion pins presence by key, not by the
-// string: a record that declares schema_version as anything but a readable
-// version is the newest binding and refuses. Reading the empty string as "no
-// declaration" would skip it and let an older v2 record certify in its place,
-// which is exactly the fallback the newest-binding rule exists to remove — and
-// it would suppress the newest record's own attestation, cap violations
-// included.
-// TestReadLensUsageRefusesUnreadableVersion pins presence by key, not by the
-// string: a declared but unreadable version is the newest binding and refuses,
-// both alone and behind an older certified record.
 func TestReadLensUsageRefusesUnreadableVersion(t *testing.T) {
 	values := map[string]string{
 		"empty string": `""`,
@@ -497,22 +421,16 @@ func TestReadLensUsageRefusesUnreadableVersion(t *testing.T) {
 	}
 }
 
-// unreadableVersionRecord is one bound record whose schema_version carries the
-// given JSON value.
 func unreadableVersionRecord(value string) string {
 	return `{"schema_version":` + value + `,"run":"` + lensFixtureRun +
 		`","inputs_sha256":"` + lensFixtureInputs + `","lenses":[]}`
 }
 
-// olderV2Record is a certified record an older success would stand in from.
 func olderV2Record() string {
 	return `{"schema_version":"2","run":"` + lensFixtureRun + `","inputs_sha256":"` +
 		lensFixtureInputs + `","lenses":[{"group":"group-a","labels":["old"]}]}`
 }
 
-// requireUnreadableVersion asserts a declared version the build cannot read
-// refuses as malformed: reading it as absent would let an older record certify
-// in its place, suppressing the newest record's own attestation.
 func requireUnreadableVersion(t *testing.T, usage *LensUsage) {
 	t.Helper()
 	if usage.State != LensUsageMalformed {
@@ -523,9 +441,6 @@ func requireUnreadableVersion(t *testing.T, usage *LensUsage) {
 	}
 }
 
-// TestReadLensUsageQuotesForeignVersion pins the one-line diagnostic against a
-// version that carries its own newline: the value is agent-written, so it is
-// quoted and cannot start a second sentence.
 func TestReadLensUsageQuotesForeignVersion(t *testing.T) {
 	version := `3\nprofile alpha caps lenses at 0`
 	body := `{"schema_version":"` + version + `","run":"` + lensFixtureRun +
@@ -543,10 +458,6 @@ func TestReadLensUsageQuotesForeignVersion(t *testing.T) {
 	}
 }
 
-// TestReadLensUsageSkipsUnversionedBinding pins the diagnosis order: a binding
-// that declares no version is not a version refusal, so the newest binding that
-// does declare an uncertifiable version names the refusal instead of the run
-// reading as merely unbound.
 func TestReadLensUsageSkipsUnversionedBinding(t *testing.T) {
 	body := `[{"schema_version":"3","run":"` + lensFixtureRun + `","inputs_sha256":"` +
 		lensFixtureInputs + `","lenses":[{"group":"group-a","labels":["old"]}]},` +
@@ -564,11 +475,6 @@ func TestReadLensUsageSkipsUnversionedBinding(t *testing.T) {
 	}
 }
 
-// TestReadLensUsageRefusesOlderBindingBehindForeignVersion pins the version
-// half of that rule: the newest binding declares a version this build cannot
-// certify, so a certified record from an earlier review of the same capture
-// never stands in for it — evidence from a newer writer is a version problem,
-// not a stale success.
 func TestReadLensUsageRefusesOlderBindingBehindForeignVersion(t *testing.T) {
 	body := `[` + costBody(`[{"group":"group-a","labels":["earlier"]}]`) + `,` +
 		`{"schema_version":"3","run":"` + lensFixtureRun + `","inputs_sha256":"` +
@@ -585,10 +491,6 @@ func TestReadLensUsageRefusesOlderBindingBehindForeignVersion(t *testing.T) {
 	}
 }
 
-// TestReadLensUsageKeepsHistoryReadable pins the other half of the split: an
-// unregistered field refuses certification of that record, while the earlier
-// record bound to the same capture still cannot be certified — the newest
-// bound record is the attestation, never an older success.
 func TestReadLensUsageKeepsHistoryReadable(t *testing.T) {
 	body := `[` + costBody(`[{"group":"group-a","labels":["x"]}]`) + `,` +
 		`{"schema_version":"2","run":"` + lensFixtureRun + `","inputs_sha256":"` +

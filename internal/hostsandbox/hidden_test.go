@@ -12,7 +12,6 @@ import (
 	"testing"
 )
 
-// namedAt is the hidden file h takes the file at path for.
 func namedAt(t *testing.T, h *Hidden, path string) string {
 	t.Helper()
 	info, err := os.Lstat(path)
@@ -22,9 +21,6 @@ func namedAt(t *testing.T, h *Hidden, path string) string {
 	return got
 }
 
-// TestHiddenKnowsItsFilesUnderOtherNames proves a hidden file is known after it
-// is moved out, one written since by a second name, and the agent's own login
-// not at all.
 func TestHiddenKnowsItsFilesUnderOtherNames(t *testing.T) {
 	t.Parallel()
 	home := viewHome(t, "store/deep/key", "store/login", "plain")
@@ -47,9 +43,6 @@ func TestHiddenKnowsItsFilesUnderOtherNames(t *testing.T) {
 	}
 }
 
-// TestHiddenKnowsADirectoryAboveItsFilesAwayFromItsPath proves a directory on
-// the way to a location is allowed only where it is, as the masks below it are
-// by path.
 func TestHiddenKnowsADirectoryAboveItsFilesAwayFromItsPath(t *testing.T) {
 	t.Parallel()
 	home := viewHome(t, "a/b/key", "other/file")
@@ -67,7 +60,6 @@ func TestHiddenKnowsADirectoryAboveItsFilesAwayFromItsPath(t *testing.T) {
 	}
 }
 
-// shownAt is what h takes the file at path, mounted at point, to show.
 func shownAt(t *testing.T, h *Hidden, path, point string) string {
 	t.Helper()
 	info, err := os.Lstat(path)
@@ -77,8 +69,6 @@ func shownAt(t *testing.T, h *Hidden, path, point string) string {
 	return got
 }
 
-// TestHiddenAndViewRefuseAStoreTheyCannotInspect proves a directory that lists
-// but cannot be searched fails closed: a link out of it may already exist.
 func TestHiddenAndViewRefuseAStoreTheyCannotInspect(t *testing.T) {
 	t.Parallel()
 	if os.Geteuid() == 0 {
@@ -100,9 +90,6 @@ func TestHiddenAndViewRefuseAStoreTheyCannotInspect(t *testing.T) {
 	}
 }
 
-// TestOnlyADirectoryThisUserCannotWriteIsPassedOver proves a closed directory
-// is skipped by whether this user can write it, not by who owns it: /var/tmp is
-// root's, and everyone's to write.
 func TestOnlyADirectoryThisUserCannotWriteIsPassedOver(t *testing.T) {
 	t.Parallel()
 	if os.Geteuid() == 0 {
@@ -119,8 +106,6 @@ func TestOnlyADirectoryThisUserCannotWriteIsPassedOver(t *testing.T) {
 	}
 }
 
-// needsAnothers skips the test unless dir is a directory of another user that
-// this one can write, or cannot, as writes says.
 func needsAnothers(t *testing.T, dir string, writes bool) {
 	t.Helper()
 	info, err := os.Lstat(dir)

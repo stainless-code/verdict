@@ -22,8 +22,6 @@ type LineSlice struct {
 	New  Span
 }
 
-// sliceError says why a section cannot be sliced; operators read it as the
-// tail of "cannot be sliced".
 type sliceError string
 
 func (e sliceError) Error() string { return string(e) }
@@ -61,7 +59,6 @@ func SliceSection(section string, maxBytes int64) ([]LineSlice, error) {
 	return packUnits(header, units, room), nil
 }
 
-// packUnits fills each part with as many consecutive units as fit.
 func packUnits(header string, units []LineSlice, room int) []LineSlice {
 	var out []LineSlice
 	var text []string
@@ -95,8 +92,6 @@ func cover(a, b Span) Span {
 	return Span{Start: min(a.Start, b.Start), End: max(a.End, b.End)}
 }
 
-// bodyLine is one hunk line with any `\` marker that belongs to it, and the
-// old and new line numbers the file is at when the line starts.
 type bodyLine struct {
 	text   string
 	oldAt  int
@@ -113,7 +108,6 @@ type sectionHunk struct {
 	lines   []bodyLine
 }
 
-// hunkHeaderPattern is the two-way `@@` header; combined headers never match.
 var hunkHeaderPattern = regexp.MustCompile(`^@@ -(\d{1,9}(?:,\d{1,9})?) \+(\d{1,9}(?:,\d{1,9})?) @@`)
 
 func parseSection(section string) (string, []sectionHunk, error) {
@@ -135,8 +129,6 @@ func parseSection(section string) (string, []sectionHunk, error) {
 	return strings.Join(lines[:at], ""), out, nil
 }
 
-// parseHunks reads every hunk from the first `@@` line on. A joined provider
-// patch leaves one blank line after a file's last hunk.
 func parseHunks(lines []string) ([]sectionHunk, error) {
 	var out []sectionHunk
 	for at := 0; at < len(lines); {
@@ -154,15 +146,11 @@ func parseHunks(lines []string) ([]sectionHunk, error) {
 	return out, nil
 }
 
-// trail keeps bytes that follow the counted body on its last line, so a slice
-// carries them and record's byte comparison still holds.
 func (h *sectionHunk) trail(s string) {
 	h.text += s
 	h.lines[len(h.lines)-1].text += s
 }
 
-// hunkCursor walks one hunk body: where the file stands on each side, and how
-// many lines the header still promises there.
 type hunkCursor struct {
 	oldAt, newAt     int
 	oldLeft, newLeft int
@@ -170,7 +158,6 @@ type hunkCursor struct {
 
 func (c *hunkCursor) done() bool { return c.oldLeft == 0 && c.newLeft == 0 }
 
-// take reads one body line, refusing one the header did not count.
 func (c *hunkCursor) take(ln string) (bodyLine, error) {
 	next := bodyLine{text: ln, oldAt: c.oldAt, newAt: c.newAt}
 	switch ln[0] {
@@ -191,7 +178,6 @@ func (c *hunkCursor) take(ln string) (bodyLine, error) {
 	return next, nil
 }
 
-// parseHunk reads the header at lines[0] and exactly the body it counts.
 func parseHunk(lines []string) (sectionHunk, int, error) {
 	header := strings.TrimSuffix(lines[0], newline)
 	m := hunkHeaderPattern.FindStringSubmatch(header)
@@ -210,8 +196,6 @@ func parseHunk(lines []string) (sectionHunk, int, error) {
 	return h, used, nil
 }
 
-// body reads the counted lines after the header and reports how many lines the
-// whole hunk spans.
 func (h *sectionHunk) body(c *hunkCursor, lines []string) (int, error) {
 	used := 1
 	for ; used < len(lines) && (!c.done() || h.marks(lines[used])); used++ {
@@ -225,7 +209,6 @@ func (h *sectionHunk) body(c *hunkCursor, lines []string) (int, error) {
 	return used, nil
 }
 
-// marks reports a `\` marker line, which belongs to the body line before it.
 func (h *sectionHunk) marks(ln string) bool {
 	return len(h.lines) > 0 && strings.HasPrefix(ln, `\`)
 }
@@ -253,7 +236,6 @@ func side(spec string) (first, n int) {
 	return first, n
 }
 
-// unit renders lines[from:to] under text, recording the lines it covers.
 func (h *sectionHunk) unit(from, to int, text string) LineSlice {
 	var oldN, newN int
 	for _, l := range h.lines[from:to] {
@@ -273,7 +255,6 @@ func span(first, n int) Span {
 	return Span{Start: first, End: first + n - 1}
 }
 
-// split cuts one over-sized hunk between lines into pieces of at most room.
 func (h *sectionHunk) split(room int) ([]LineSlice, error) {
 	body := room - len(h.widestHeader())
 	if body <= 0 {
@@ -301,8 +282,6 @@ func (h *sectionHunk) split(room int) ([]LineSlice, error) {
 	return out, nil
 }
 
-// keepTailChange moves the last cut back to the previous change when the tail
-// would otherwise be context only, which gives a reviewer nothing to review.
 func (h *sectionHunk) keepTailChange(cuts []int, body int) []int {
 	last := len(cuts) - 1
 	if last == 0 || h.changed(cuts[last], len(h.lines)) {
@@ -322,7 +301,6 @@ func (h *sectionHunk) keepTailChange(cuts []int, body int) []int {
 	return cuts
 }
 
-// size is the byte length of the body from the given line on.
 func (h *sectionHunk) size(from int) int {
 	total := 0
 	for _, l := range h.lines[from:] {
@@ -335,7 +313,6 @@ func (h *sectionHunk) changed(from, to int) bool {
 	return slices.ContainsFunc(h.lines[from:to], func(l bodyLine) bool { return l.changes() })
 }
 
-// widestHeader bounds the length of every piece header of this hunk.
 func (h *sectionHunk) widestHeader() string {
 	var oldN, newN int
 	for _, l := range h.lines {

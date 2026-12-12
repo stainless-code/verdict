@@ -10,9 +10,6 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 )
 
-// Flag names and defaults. The watch defaults are the dashboard's own
-// (2 s ticks, a 60 s sweep): a terminal left open on a busy root should not
-// stat every bundle every second. The validation rules are serve's.
 const (
 	flagRoot     = "--root"
 	flagOnce     = "--once"
@@ -31,7 +28,6 @@ const (
 	minWatchInterval = 100 * time.Millisecond
 )
 
-// options are the parsed flags.
 type options struct {
 	root, repo, check string
 	interval, sweep   time.Duration
@@ -40,7 +36,6 @@ type options struct {
 	once, noWatch     bool
 }
 
-// parseFlags reads the flags left to right; the one positional is [repo].
 func parseFlags(r *cli.Runner, args []string) (options, int, bool) {
 	opts := options{check: defaultCheck, interval: defaultInterval, sweep: defaultSweep}
 	for i := 0; i < len(args); i++ {
@@ -56,7 +51,6 @@ func parseFlags(r *cli.Runner, args []string) (options, int, bool) {
 	return opts, 0, false
 }
 
-// parseFlag reads the argument at args[i] and returns the last index it used.
 func parseFlag(r *cli.Runner, opts *options, args []string, i int) (next, code int, done bool) {
 	switch name := args[i]; name {
 	case flagJSON:
@@ -80,7 +74,6 @@ func parseFlag(r *cli.Runner, opts *options, args []string, i int) (next, code i
 	}
 }
 
-// positional takes the one optional [repo]; anything else is argv shape.
 func positional(r *cli.Runner, opts *options, arg string) (int, bool) {
 	if strings.HasPrefix(arg, "-") {
 		return usage(r, "unknown flag '"+arg+"' for dashboard (want --root, --once, --tab, --width, --height, "+

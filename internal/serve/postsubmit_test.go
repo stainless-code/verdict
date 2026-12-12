@@ -24,8 +24,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testenv"
 )
 
-// postServer starts one allow-post server over cfg with the given post
-// runners, returning the test listener and the server.
 func postServer(
 	t *testing.T, cfg *Config, preview PostPreviewRunner, submit PostSubmitRunner,
 ) (*httptest.Server, *Server) {
@@ -51,7 +49,6 @@ func postServer(
 	return ts, server
 }
 
-// dryRunResponse is the minimal succeeded preview every runner here returns.
 func dryRunResponse(req *postcore.Request) *postcore.Response {
 	return &postcore.Response{
 		Repo: req.Repo, Pr: req.Pr, At: "2026-11-12T09:00:00Z",
@@ -60,8 +57,6 @@ func dryRunResponse(req *postcore.Request) *postcore.Response {
 	}
 }
 
-// renderedData is a dry-run payload that carries the one comment and the
-// digest every confirmable preview has: a preview without a digest is refused.
 func renderedData() *core.PostData {
 	return &core.PostData{
 		DryRun: true, Event: "COMMENT", CommitID: headA,
@@ -70,7 +65,6 @@ func renderedData() *core.PostData {
 	}
 }
 
-// submittedResponse is the minimal succeeded non-dry-run submit.
 func submittedResponse(req *postcore.Request) *postcore.Response {
 	return &postcore.Response{
 		Repo: req.Repo, Pr: req.Pr, At: "2026-11-12T09:00:00Z",
@@ -79,9 +73,6 @@ func submittedResponse(req *postcore.Request) *postcore.Response {
 	}
 }
 
-// TestStartForwardsTheRunnerEnvAndEffective pins the adapter edge: the CLI
-// request's environment and the runner's resolved render configuration reach
-// the server's start state, which is where every job reads them.
 func TestStartForwardsTheRunnerEnvAndEffective(t *testing.T) {
 	t.Parallel()
 	root := writeFixture(t, fixtureFiles())
@@ -105,9 +96,6 @@ func TestStartForwardsTheRunnerEnvAndEffective(t *testing.T) {
 	}
 }
 
-// TestServedPostRequestsCarryConfigEnvAndEffective pins the transport's two
-// carried fields: a preview and its confirmed post both see the environment
-// and the render configuration the server started with, never an empty map.
 func TestServedPostRequestsCarryConfigEnvAndEffective(t *testing.T) {
 	t.Parallel()
 	root := writeFixture(t, fixtureFiles())
@@ -150,8 +138,6 @@ func TestServedPostRequestsCarryConfigEnvAndEffective(t *testing.T) {
 	}
 }
 
-// requireCarried checks one captured post request: its dry-run flag and the
-// environment and render configuration the server started with.
 func requireCarried(t *testing.T, i int, req *postcore.Request, env map[string]string, effective *core.Effective, dryRun bool) {
 	t.Helper()
 	if req.Flags.DryRun != dryRun {
@@ -165,9 +151,6 @@ func requireCarried(t *testing.T, i int, req *postcore.Request, env map[string]s
 	}
 }
 
-// TestServedPostDefaultEffectiveIsTheCLIDefault pins the default: a server
-// configured with no render knobs posts with the same configuration the CLI
-// resolves when nothing overrides it.
 func TestServedPostDefaultEffectiveIsTheCLIDefault(t *testing.T) {
 	t.Parallel()
 	root := writeFixture(t, fixtureFiles())
@@ -187,8 +170,6 @@ func TestServedPostDefaultEffectiveIsTheCLIDefault(t *testing.T) {
 	}
 }
 
-// forgejoGateRunners wires a preview that refuses through the gate
-// internal/core/post actually calls for Forgejo, plus a succeeding submit.
 func forgejoGateRunners() (PostPreviewRunner, PostSubmitRunner) {
 	preview := PostPreviewRunner(func(_ context.Context, req *postcore.Request) (*postcore.Response, *core.RefusalError) {
 		if ref := forgejo.Auth(req.Env); ref != nil {
@@ -202,9 +183,6 @@ func forgejoGateRunners() (PostPreviewRunner, PostSubmitRunner) {
 	return preview, submit
 }
 
-// TestForgejoAuthGateReadsConfigEnv pins the consequence of the carried
-// environment: the configured Forgejo credentials pass the gate, so the
-// preview succeeds with a digest to confirm.
 func TestForgejoAuthGateReadsConfigEnv(t *testing.T) {
 	t.Parallel()
 	preview, submit := forgejoGateRunners()
@@ -222,9 +200,6 @@ func TestForgejoAuthGateReadsConfigEnv(t *testing.T) {
 	}
 }
 
-// TestForgejoAuthGateRefusesAnEmptyEnv pins the other half: with no carried
-// environment the same gate refuses auth-missing before any host call, and
-// the preview publishes nothing confirmable.
 func TestForgejoAuthGateRefusesAnEmptyEnv(t *testing.T) {
 	t.Parallel()
 	preview, submit := forgejoGateRunners()
@@ -244,8 +219,6 @@ func TestForgejoAuthGateRefusesAnEmptyEnv(t *testing.T) {
 	}
 }
 
-// TestPreviewStoreConcurrentConsume pins single use under contention: two
-// consumers of one nonce race, and exactly one wins.
 func TestPreviewStoreConcurrentConsume(t *testing.T) {
 	t.Parallel()
 	store := &previewStore{entries: map[string]*previewEntry{}, now: fixedNow, ttl: previewTTL}
@@ -271,10 +244,6 @@ func TestPreviewStoreConcurrentConsume(t *testing.T) {
 	}
 }
 
-// TestConcurrentPreviewJobsMintOnDifferentBundles pins the store's clock as
-// construction state: two preview jobs run at once on different bundles, both
-// reach mint together, and neither assigns the clock lazily. Under -race the
-// lazy assignment this replaced reports a data race here.
 func TestConcurrentPreviewJobsMintOnDifferentBundles(t *testing.T) { //nolint:revive // the rendezvous and its two asserts read as one block
 	t.Parallel()
 	root := writeFixture(t, fixtureFiles())
@@ -315,8 +284,6 @@ func TestConcurrentPreviewJobsMintOnDifferentBundles(t *testing.T) { //nolint:re
 	}
 }
 
-// TestPreviewDigestFramesFields pins the length framing: fields that move a
-// byte across their boundary must not keep the digest.
 func TestPreviewDigestFramesFields(t *testing.T) {
 	t.Parallel()
 	wire := []byte("wire")
@@ -328,9 +295,6 @@ func TestPreviewDigestFramesFields(t *testing.T) {
 	}
 }
 
-// TestBundleFingerprintFramesFields pins the same framing on the bundle
-// fingerprint: without it, one file's trailing bytes can impersonate the next
-// file's name and bytes.
 func TestBundleFingerprintFramesFields(t *testing.T) {
 	t.Parallel()
 	first := writeFixture(t, map[string]string{
@@ -356,9 +320,6 @@ func TestBundleFingerprintFramesFields(t *testing.T) {
 	}
 }
 
-// TestBundleFingerprintRefusesUnreadableDiff pins the read as a refusal: a
-// full.diff that exists but cannot be read fails the fingerprint instead of
-// vanishing from the hash input, and the preview job refuses with it.
 func TestBundleFingerprintRefusesUnreadableDiff(t *testing.T) {
 	t.Parallel()
 	root := writeFixture(t, fixtureFiles())
@@ -394,9 +355,6 @@ func TestBundleFingerprintRefusesUnreadableDiff(t *testing.T) {
 	}
 }
 
-// TestPreviewRefusedWhenCSPRNFails pins the nonce source: a failing CSPRNG
-// refuses the preview, because a weak fallback nonce cannot be a confirmation
-// gate.
 func TestPreviewRefusedWhenCSPRNFails(t *testing.T) {
 	t.Parallel()
 	root := writeFixture(t, fixtureFiles())
@@ -407,8 +365,6 @@ func TestPreviewRefusedWhenCSPRNFails(t *testing.T) {
 		PostSubmitRunner(func(_ context.Context, req *postcore.Request) (*postcore.Response, *core.RefusalError) {
 			return submittedResponse(req), nil
 		}))
-	// The server's store is the one the job mints through; pointing its CSPRNG
-	// at a failing reader exercises the shipped path without a global.
 	server.previews.random = func([]byte) (int, error) { return 0, errors.New("entropy unavailable") }
 	rootID := rootIDOf(t, ts, bearer())
 	id := createPostPreviewJobOn(t, ts, server, rootID, "1234")
@@ -421,9 +377,6 @@ func TestPreviewRefusedWhenCSPRNFails(t *testing.T) {
 	}
 }
 
-// TestPostSubmitSurvivesACanceledRequest pins the confirmed post's context as
-// detached: a closed tab cancels the HTTP request, but the host write already
-// under way is not abandoned.
 func TestPostSubmitSurvivesACanceledRequest(t *testing.T) {
 	t.Parallel()
 	root := writeFixture(t, fixtureFiles())
@@ -449,13 +402,11 @@ func TestPostSubmitSurvivesACanceledRequest(t *testing.T) {
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("submit = %d %s, want 200 with the tab closed", recorder.Code, recorder.Body)
 	}
-	// A refusal envelope is 200 too: only a null error proves the post ran.
 	if !strings.Contains(recorder.Body.String(), `"error": null`) {
 		t.Errorf("submit = %s, want a success envelope: the closed tab aborted the post", recorder.Body)
 	}
 }
 
-// okPostRunners are the minimal succeeding preview and submit runners.
 func okPostRunners() (PostPreviewRunner, PostSubmitRunner) {
 	return func(_ context.Context, req *postcore.Request) (*postcore.Response, *core.RefusalError) {
 			return dryRunResponse(req), nil
@@ -464,10 +415,6 @@ func okPostRunners() (PostPreviewRunner, PostSubmitRunner) {
 		}
 }
 
-// TestPostSubmitStoreBusyIs503 pins the lock collision: a submit that finds the
-// bundle's findings.json lock held (a verify job holds the same lock for its
-// whole run) answers the documented 503 store-busy, never 500 internal. The
-// busy sentinel must survive the lock-acquire boundary for [errors.Is].
 func TestPostSubmitStoreBusyIs503(t *testing.T) {
 	t.Parallel()
 	root := writeFixture(t, fixtureFiles())
@@ -488,21 +435,12 @@ func TestPostSubmitStoreBusyIs503(t *testing.T) {
 	}
 }
 
-// mintPreviewSnapshotPair mints one preview and returns its digest and nonce.
 func mintPreviewSnapshotPair(t *testing.T, ts *httptest.Server, server *Server, rootID string) (digest, nonce string) {
 	t.Helper()
 	digest, nonce, _ = mintPreviewSnapshot(t, ts, server, rootID, "1234")
 	return digest, nonce
 }
 
-// TestPostSubmitDefinitiveRefusalSurvivesTheDeadline pins the post-timeout
-// rewrite as narrow: a definitive refusal (already-posted) the runner returns
-// right at the boundary keeps its code, while the transport failure and the
-// cancellation a killed host call surface as still read post-timeout. It drives
-// the host-call phase directly with a deadline the test fires after the runner
-// is entered, so no wall-clock bound races the lock, the fingerprint, or the
-// re-render that precede it over HTTP; the HTTP lock-wait deadline is its own
-// test.
 func TestPostSubmitDefinitiveRefusalSurvivesTheDeadline(t *testing.T) { //nolint:revive // one matrix of boundary refusals
 	t.Parallel()
 	cases := []struct {
@@ -552,12 +490,6 @@ func TestPostSubmitDefinitiveRefusalSurvivesTheDeadline(t *testing.T) { //nolint
 	}
 }
 
-// TestPostSubmitStoppedCallKeepsPostsReason pins what the rewrite of a stopped
-// call's post-failed carries: it does not claim the review did not land, and it
-// keeps what post reported, including the time to retry.
-//
-// Break killed: building the rewritten refusal without post's message drops
-// the host's own reason.
 func TestPostSubmitStoppedCallKeepsPostsReason(t *testing.T) { //nolint:revive // both ends of the context share the assertions
 	t.Parallel()
 	const reported = "post failed: HTTP 422: Validation Failed"
@@ -598,8 +530,6 @@ func TestPostSubmitStoppedCallKeepsPostsReason(t *testing.T) { //nolint:revive /
 	}
 }
 
-// TestBundleFingerprintCoversEveryPostInput pins the fingerprint to each bundle
-// file core/post decides from: changing any one after the preview must move it.
 func TestBundleFingerprintCoversEveryPostInput(t *testing.T) { //nolint:revive // one loop asserts each input moves the fingerprint
 	t.Parallel()
 	want := []string{
@@ -632,9 +562,6 @@ func TestBundleFingerprintCoversEveryPostInput(t *testing.T) { //nolint:revive /
 	}
 }
 
-// TestPostSubmitPostJSONAfterPreviewIsStale pins the duplicate-post receipt: a
-// post.json written between preview and submit (another poster beat this one)
-// refuses 409 stale-preview before core/post runs.
 func TestPostSubmitPostJSONAfterPreviewIsStale(t *testing.T) {
 	t.Parallel()
 	root := writeFixture(t, fixtureFiles())
@@ -654,8 +581,6 @@ func TestPostSubmitPostJSONAfterPreviewIsStale(t *testing.T) {
 	}
 }
 
-// TestPreviewStoreEvictsTheOldestWhenFull pins the bound: a full store of live
-// nonces drops the entry nearest expiry, never an arbitrary one.
 func TestPreviewStoreEvictsTheOldestWhenFull(t *testing.T) { //nolint:revive // mint loop and the eviction asserts read as one flow
 	t.Parallel()
 	tick := time.Date(2026, 11, 12, 9, 0, 0, 0, time.UTC)
@@ -684,9 +609,6 @@ func TestPreviewStoreEvictsTheOldestWhenFull(t *testing.T) { //nolint:revive // 
 	}
 }
 
-// heldBundleLock holds the findings-store lock of one fixture bundle until the
-// returned release runs (or the test ends), standing in for a verify job or a
-// triage that has the bundle.
 func heldBundleLock(t *testing.T, root, bundle string) (release func()) {
 	t.Helper()
 	store := filepath.Join(mustAbs(t, root), ".verdict", "state", bundle, "findings.json")
@@ -700,10 +622,6 @@ func heldBundleLock(t *testing.T, root, bundle string) (release func()) {
 	return release
 }
 
-// TestPostSubmitBusyLockKeepsTheNonce pins the retry the 503 store-busy message
-// invites: a submit refused for a held bundle lock has not spent its nonce, so
-// the same preview submits successfully once the lock is released and posts
-// once.
 func TestPostSubmitBusyLockKeepsTheNonce(t *testing.T) {
 	t.Parallel()
 	root := writeFixture(t, fixtureFiles())
@@ -734,8 +652,6 @@ func TestPostSubmitBusyLockKeepsTheNonce(t *testing.T) {
 	}
 }
 
-// requireNoValidityPromise fails when a lock-wait refusal promises the preview
-// is still valid: it may have expired or been spent during the wait.
 func requireNoValidityPromise(t *testing.T, message string) {
 	t.Helper()
 	if strings.Contains(message, "still valid") {
@@ -743,10 +659,6 @@ func requireNoValidityPromise(t *testing.T, message string) {
 	}
 }
 
-// TestPostSubmitLockWaitEndedByTheContext pins a submit whose deadline or
-// shutdown ends the wait for the bundle lock: it answers the same typed
-// refusal the host-call phase uses, not 500 internal, posts nothing, and
-// leaves the nonce usable.
 func TestPostSubmitLockWaitEndedByTheContext(t *testing.T) { //nolint:revive // one matrix of lock-wait endings
 	t.Parallel()
 	cases := []struct {
@@ -788,9 +700,6 @@ func TestPostSubmitLockWaitEndedByTheContext(t *testing.T) { //nolint:revive // 
 	}
 }
 
-// TestPostSubmitConcurrentSameNonceOnePost pins single use across two submits
-// racing on one nonce behind a held lock: exactly one posts, the other is
-// stale.
 func TestPostSubmitConcurrentSameNonceOnePost(t *testing.T) {
 	t.Parallel()
 	root := writeFixture(t, fixtureFiles())
@@ -820,8 +729,6 @@ func TestPostSubmitConcurrentSameNonceOnePost(t *testing.T) {
 	}
 }
 
-// awaitResult waits for one async submit answer within the polling bound, so a
-// request that never answers fails the test instead of hanging the suite.
 func awaitResult(t *testing.T, answered <-chan result) result {
 	t.Helper()
 	var got result
@@ -836,8 +743,6 @@ func awaitResult(t *testing.T, answered <-chan result) result {
 	return got
 }
 
-// TestPostSubmitStaleBundleSpendsTheNonce pins that a stale fingerprint burns
-// the nonce: that preview is invalid, so no retry with it may succeed.
 func TestPostSubmitStaleBundleSpendsTheNonce(t *testing.T) {
 	t.Parallel()
 	root := writeFixture(t, fixtureFiles())
@@ -856,8 +761,6 @@ func TestPostSubmitStaleBundleSpendsTheNonce(t *testing.T) {
 	if got := post(t, ts, postSubmitPath, body, writeHeaders(server)); got.status != http.StatusConflict {
 		t.Fatalf("stale submit = %d %s, want 409", got.status, got.body)
 	}
-	// Restore the previewed bytes: the fingerprint matches again, so only a
-	// spent nonce can make the replay refuse.
 	if err := os.WriteFile(receipt, original, 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -869,9 +772,6 @@ func TestPostSubmitStaleBundleSpendsTheNonce(t *testing.T) {
 	}
 }
 
-// TestPostSubmitWriteDuringPreviewIsStale pins the fingerprint's moment: it is
-// taken before the dry-run reads the bundle, so a write that lands while the
-// preview runs is not baked into a "fresh" fingerprint and the submit refuses.
 func TestPostSubmitWriteDuringPreviewIsStale(t *testing.T) {
 	t.Parallel()
 	root := writeFixture(t, fixtureFiles())
@@ -899,9 +799,6 @@ func TestPostSubmitWriteDuringPreviewIsStale(t *testing.T) {
 	}
 }
 
-// renderingPreview is a dry-run runner whose rendered review text and hash come
-// from render, called once per dry-run (the preview, then the submit's
-// re-render): n is the 1-based call number.
 func renderingPreview(render func(n int) (body, hash string)) PostPreviewRunner {
 	var calls atomic.Int32
 	return func(_ context.Context, req *postcore.Request) (*postcore.Response, *core.RefusalError) {
@@ -913,11 +810,6 @@ func renderingPreview(render func(n int) (body, hash string)) PostPreviewRunner 
 	}
 }
 
-// TestPostSubmitRefusesAReviewThatRendersDifferently pins the binding to the
-// rendered review: the bundle fingerprint is a content hash of the current
-// bytes, so a review.json swapped while the dry-run read it and restored before
-// the submit passes the fingerprint; the submit's own re-render does not match
-// the one the operator saw, so it refuses, posts nothing, and spends the nonce.
 func TestPostSubmitRefusesAReviewThatRendersDifferently(t *testing.T) {
 	t.Parallel()
 	root := writeFixture(t, fixtureFiles())
@@ -948,7 +840,6 @@ func TestPostSubmitRefusesAReviewThatRendersDifferently(t *testing.T) {
 	}
 }
 
-// overwrite replaces path's bytes, failing the test on a write error.
 func overwrite(t *testing.T, path, content string) {
 	t.Helper()
 	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
@@ -956,7 +847,6 @@ func overwrite(t *testing.T, path, content string) {
 	}
 }
 
-// readText returns path's content, failing the test on a read error.
 func readText(t *testing.T, path string) string {
 	t.Helper()
 	raw, err := os.ReadFile(path)
@@ -966,9 +856,6 @@ func readText(t *testing.T, path string) string {
 	return string(raw)
 }
 
-// swapAfterReRender is a dry-run runner whose rendered hash is review's text
-// and which, on its second call (the submit's verified re-render), changes the
-// review after reading it: a writer that ignores the advisory lock.
 func swapAfterReRender(t *testing.T, review string) PostPreviewRunner {
 	t.Helper()
 	var calls atomic.Int32
@@ -982,8 +869,6 @@ func swapAfterReRender(t *testing.T, review string) PostPreviewRunner {
 	}
 }
 
-// pinCheckingSubmit models core/post's contract: it digests the review it is
-// about to send and refuses a pin it does not match before counting a post.
 func pinCheckingSubmit(t *testing.T, review string, posts *atomic.Int32) PostSubmitRunner {
 	t.Helper()
 	return func(_ context.Context, req *postcore.Request) (*postcore.Response, *core.RefusalError) {
@@ -995,13 +880,6 @@ func pinCheckingSubmit(t *testing.T, review string, posts *atomic.Int32) PostSub
 	}
 }
 
-// TestPostSubmitPinsThePostToTheVerifiedContent pins the closing of the last
-// window: the re-render matched the preview, then review.json changed (a writer
-// that ignores the advisory lock) before the post's own read. The submit runner
-// models core/post's contract (digest the review it is about to send, refuse a
-// pin it does not match before any host write), so this proves the server pins
-// the previewed digest on the real request and answers the refusal as the
-// 409 post-content-changed it is, not as a post and not as a stale preview.
 func TestPostSubmitPinsThePostToTheVerifiedContent(t *testing.T) {
 	t.Parallel()
 	root := writeFixture(t, fixtureFiles())
@@ -1027,9 +905,6 @@ func TestPostSubmitPinsThePostToTheVerifiedContent(t *testing.T) {
 	}
 }
 
-// TestPostSubmitPostsTheReviewTheDialogShowed pins the matching path of the
-// binding: when the re-render equals the preview's, the submit posts once, and
-// the preview wire carries the exact text the confirm dialog renders.
 func TestPostSubmitPostsTheReviewTheDialogShowed(t *testing.T) {
 	t.Parallel()
 	root := writeFixture(t, fixtureFiles())
@@ -1062,14 +937,9 @@ func TestPostSubmitPostsTheReviewTheDialogShowed(t *testing.T) {
 	}
 }
 
-// TestPreviewTextIsBoundedAtARuneBoundary pins the cap on the published text:
-// a comment over [maxReviewPreviewBytes] (256 KiB) is cut at a rune boundary
-// (never mid character, so the wire stays valid UTF-8), and its entry still
-// carries the full size so the dialog can say it was cut.
 func TestPreviewTextIsBoundedAtARuneBoundary(t *testing.T) {
 	t.Parallel()
 	root := writeFixture(t, fixtureFiles())
-	// "é" is two bytes: an odd prefix puts the cap in the middle of one.
 	long := "x" + strings.Repeat("é", 262144)
 	preview := renderingPreview(func(int) (string, string) { return long, "hash" })
 	ts, server := postServer(t, &Config{Layer: testLayer(root, nil)}, preview,
@@ -1077,8 +947,6 @@ func TestPreviewTextIsBoundedAtARuneBoundary(t *testing.T) {
 			return submittedResponse(req), nil
 		}))
 	rootID := rootIDOf(t, ts, bearer())
-	// The comment is cut, so the preview is refused a pin by design; the job
-	// still succeeds and carries the cut text.
 	snap := awaitJobTerminal(t, ts, createPostPreviewJobOn(t, ts, server, rootID, "1234"))
 	result := asMap(t, snap["result"])
 	entry := asMap(t, asList(t, result["review_comments"])[0])
@@ -1094,8 +962,6 @@ func TestPreviewTextIsBoundedAtARuneBoundary(t *testing.T) {
 	}
 }
 
-// TestNewClonesTheCallerEnv pins the snapshot: a credential the caller changes
-// after New must not reach the next submit through the shared map.
 func TestNewClonesTheCallerEnv(t *testing.T) {
 	t.Parallel()
 	env := map[string]string{"GH_TOKEN": "before"}

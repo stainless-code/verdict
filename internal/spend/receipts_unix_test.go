@@ -26,7 +26,6 @@ func link(t *testing.T, target, name string) {
 func TestALinkedReceiptIsNeverNoSpend(t *testing.T) {
 	t.Parallel()
 	for _, name := range []string{"budget.json", "cost.json", "chunks/chunk-01.cost.json"} {
-		// The first target is the real ledger beside the link.
 		up := strings.Repeat("../", strings.Count(name, "/"))
 		for kind, target := range map[string]string{"inside": up + "real.json", "dangling": "gone", "outside": "/dev/null"} {
 			t.Run(name+" "+kind, func(t *testing.T) {
@@ -48,7 +47,6 @@ func linkedReceipt(t *testing.T, name, target string) {
 func TestAnUnreadableReceiptIsNeverNoSpend(t *testing.T) {
 	t.Parallel()
 	skipAsRoot(t)
-	// Each closed path, by the receipt written below it.
 	for closed, file := range map[string]string{
 		"budget.json": "budget.json",
 		"cost.json":   "cost.json",
@@ -70,7 +68,6 @@ func skipAsRoot(t *testing.T) {
 	}
 }
 
-// closeOff takes every permission from path until the test ends.
 func closeOff(t *testing.T, path string) {
 	t.Helper()
 	if err := os.Chmod(path, 0); err != nil {
@@ -126,9 +123,6 @@ func TestALinkToNothingIsNoEmptyStateDirectory(t *testing.T) {
 	}
 }
 
-// TestALinkedStoreDirectoryIsNeverNoSpend links each level of the store out of
-// the repository, to what was there and to nothing, and every reader that
-// enforces a ceiling must refuse rather than total zero.
 func TestALinkedStoreDirectoryIsNeverNoSpend(t *testing.T) {
 	t.Parallel()
 	for _, level := range []string{".verdict", ".verdict/state", ".verdict/state/42"} {
@@ -145,8 +139,6 @@ func TestALinkedStoreDirectoryIsNeverNoSpend(t *testing.T) {
 	}
 }
 
-// linkAway replaces path with a link out of the tree: to what it held when
-// live, otherwise to nothing.
 func linkAway(t *testing.T, path string, live bool) {
 	t.Helper()
 	away := filepath.Join(t.TempDir(), "away")
@@ -160,7 +152,6 @@ func linkAway(t *testing.T, path string, live bool) {
 	link(t, away, path)
 }
 
-// wantNoTotal fails unless the bundle's own readers refuse it.
 func wantNoTotal(t *testing.T, dir string) {
 	t.Helper()
 	if rows, err := spend.ReadLedger(dir); err == nil || rows != nil {

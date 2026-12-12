@@ -49,8 +49,6 @@ func TestParseSpecFlagMissingOperandRefusesUsage(t *testing.T) {
 	}
 }
 
-// TestParseFetchIssueSpellings pins both spellings and the empty operand: the
-// inline form is the one a caller writes without a shell argument.
 func TestParseFetchIssueSpellings(t *testing.T) {
 	t.Parallel()
 	r := &cli.Runner{Out: &bytes.Buffer{}, Diag: &bytes.Buffer{}}
@@ -64,8 +62,6 @@ func TestParseFetchIssueSpellings(t *testing.T) {
 	}
 }
 
-// TestParseFetchIssueEmptyOperandRefusesUsage holds the empty inline value to
-// the missing-operand refusal, not to a host read.
 func TestParseFetchIssueEmptyOperandRefusesUsage(t *testing.T) {
 	t.Parallel()
 	var diag bytes.Buffer
@@ -79,10 +75,6 @@ func TestParseFetchIssueEmptyOperandRefusesUsage(t *testing.T) {
 	}
 }
 
-// TestParseLocalPathFiltersNeedTheSeparator pins that a bare word is a usage
-// error, not a path filter: a glob or variable the shell expanded into an
-// unexpected word must never narrow the review. The documented `--` form keeps
-// selecting.
 func TestParseLocalPathFiltersNeedTheSeparator(t *testing.T) {
 	t.Parallel()
 	diag := &bytes.Buffer{}

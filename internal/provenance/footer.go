@@ -26,7 +26,6 @@ type FooterOpts struct {
 
 const placeholderBase = "Reviewed with [**Verdict {version}**](" + core.DefaultProductURL + ")"
 
-// baseAttribution renders the P1b default sentence before substitution.
 func baseAttribution(root string) string {
 	withVersion := strings.ReplaceAll(placeholderBase, "{version}", ToolVersion(root))
 	return strings.ReplaceAll(withVersion, "{product_url}", core.DefaultProductURL)
@@ -73,17 +72,12 @@ func footerValues(o *FooterOpts) overrides.Values {
 	}
 }
 
-// footerAttribution resolves the attribution sentence: per-run flag wins,
-// then the fragment, then settings/env/default.
 func footerAttribution(o *FooterOpts, vals *overrides.Values) string {
 	attr := o.PublishAttributionText
 	if attr == "" {
 		attr = placeholderBase
 	}
 	if frag, ref := o.Overrides.AttributionText(); ref == nil && frag != "" && !o.AttributionTextSet {
-		// A present fragment wins over settings/env/default — but a per-run
-		// flag still wins over the fragment. (Refusals surface in
-		// validate_overrides, not here.)
 		attr = frag
 	}
 	return overrides.Substitute(attr, vals)
@@ -138,9 +132,6 @@ func attributionLine(o *FooterOpts, attr, receipt string) string {
 	return "> " + logo + attr + maker + " · " + receipt
 }
 
-// passRefusal returns a sibling package's typed refusal unchanged: refusal
-// context lives in Code/Message (rendered at the edge via [errors.As]), so the
-// wrapcheck add-context rule is waived here by design.
 func passRefusal(err error) error { return err }
 
 // StripFooter removes a previously rendered machine

@@ -69,7 +69,6 @@ func postFromPlan(ctx context.Context, r *cli.Runner, req Request, fl *flags,
 	if _, _, _, ref := draincore.ValidatePostDrafts(plan, drafts, plan.Provider); ref != nil {
 		return r.Refuse(ref)
 	}
-	// Drafting can outlast changes on the host, so refresh under the post lock before writing.
 	if fl.dryRun {
 		return runDryRunPost(ctx, r, req, fl, in.dir, plan, drafts)
 	}
@@ -256,8 +255,6 @@ func (q quietProgress) Warn(msg string) { q.r.Warn(msg) }
 
 func (q quietProgress) Diag(string) {}
 
-// dryRunRefresh performs the live thread read into a scratch bundle, so the
-// real threads.json keeps its bytes while the preview sees the current feed.
 func dryRunRefresh(ctx context.Context, r *cli.Runner, req Request, fl *flags, dir string,
 ) (*fetchcore.ThreadsResponse, *threadscore.File, *core.RefusalError) {
 	scratchRoot, scratchDir, ref := prepareDryRunBundle(dir, req.Pr)
@@ -356,7 +353,6 @@ func postDryRunFinish(r *cli.Runner, req Request, dir string, plan *draincore.Fi
 	return cli.ExitOK
 }
 
-// printByHand names each withdrawn thread the operator still has to close.
 func printByHand(r *cli.Runner, posted []draincore.Posted) {
 	for _, p := range posted {
 		if p.ResolveByHand {

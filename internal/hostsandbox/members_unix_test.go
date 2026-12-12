@@ -17,16 +17,12 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// A stock Linux nsswitch.conf, and the entries of a host where user 501 has a
-// private group.
 const (
 	localSources = "# sources\npasswd:  files systemd\ngroup:   files [SUCCESS=merge] systemd\nhosts:   files dns\n"
 	yourGroup    = "you:x:1000:\n"
 	yourAccount  = "you:x:501:1000::/home/you:/bin/sh\n"
 )
 
-// answers is a host with this nsswitch.conf whose getent prints listing for
-// each command line, and fails for one it does not hold.
 func answers(goos, nsswitch string, listing map[string]string) resolver {
 	return resolver{
 		goos:     goos,
@@ -46,8 +42,6 @@ func onlyYou() map[string]string {
 	return map[string]string{"group": yourGroup, "group 1000": yourGroup, "passwd": yourAccount}
 }
 
-// groupCase is one host asked about the group 1000; what it leaves out is a
-// stock Linux host where only you are in it.
 type groupCase struct {
 	listing        map[string]string
 	goos, nsswitch string
@@ -67,22 +61,18 @@ func (c groupCase) host() resolver {
 	return r
 }
 
-// with is [onlyYou] where command prints out instead.
 func with(command, out string) map[string]string {
 	listing := onlyYou()
 	listing[command] = out
 	return listing
 }
 
-// without is [onlyYou] where command fails.
 func without(command string) map[string]string {
 	listing := onlyYou()
 	delete(listing, command)
 	return listing
 }
 
-// TestAGroupTheHostCannotListInFullIsShared holds a group to private only when
-// the resolver can list everyone in it and finds nobody but you.
 func TestAGroupTheHostCannotListInFullIsShared(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]groupCase{
@@ -124,7 +114,6 @@ func TestAGroupTheHostCannotListInFullIsShared(t *testing.T) {
 	}
 }
 
-// TestSourcesThatCannotBeReadAreNotTrusted pins that the rule fails closed.
 func TestSourcesThatCannotBeReadAreNotTrusted(t *testing.T) {
 	t.Parallel()
 	unread := groupCase{}.host()
@@ -134,9 +123,6 @@ func TestSourcesThatCannotBeReadAreNotTrusted(t *testing.T) {
 	}
 }
 
-// TestWritableByOthersAsksTheHostsResolver pins that the resolver, not the
-// account files, says who is in a group that can write. It swaps the package's
-// resolver, so it does not run in parallel.
 func TestWritableByOthersAsksTheHostsResolver(t *testing.T) {
 	name := t.TempDir()
 	info := chmodded(t, name, 0o775)
@@ -158,7 +144,6 @@ func TestWritableByOthersAsksTheHostsResolver(t *testing.T) {
 	}
 }
 
-// TestGetentAnswersOnLinux runs the real getent, which every other case fakes.
 func TestGetentAnswersOnLinux(t *testing.T) {
 	t.Parallel()
 	if runtime.GOOS != "linux" {
@@ -170,8 +155,6 @@ func TestGetentAnswersOnLinux(t *testing.T) {
 	}
 }
 
-// TestYourPrivateGroupPassesOnLinux asks the host itself about a directory your
-// own group can write, where the host has such a group and lists its accounts.
 func TestYourPrivateGroupPassesOnLinux(t *testing.T) {
 	t.Parallel()
 	if runtime.GOOS != "linux" {
@@ -187,8 +170,6 @@ func TestYourPrivateGroupPassesOnLinux(t *testing.T) {
 	}
 }
 
-// ownGroup is the id of your user-private group on a host that lists every
-// account, and skips the test on one without.
 func ownGroup(t *testing.T) int {
 	t.Helper()
 	me, err := user.Current()
@@ -210,9 +191,6 @@ func ownGroup(t *testing.T) int {
 	return gid
 }
 
-// TestAStoreThatCannotBeReadIsNotTrusted pins that a source's records count
-// only when this process can read every one of them: NSS skips the rest and
-// getent still succeeds.
 func TestAStoreThatCannotBeReadIsNotTrusted(t *testing.T) {
 	t.Parallel()
 	if os.Geteuid() == 0 {
@@ -229,9 +207,6 @@ func TestAStoreThatCannotBeReadIsNotTrusted(t *testing.T) {
 	expectReads(t, root, map[string]bool{"files": true, "files altfiles": false, "files systemd": false})
 }
 
-// TestMissingLocalFilesAreNotTrusted pins that a host naming files without
-// /etc/passwd and /etc/group is shared, even where getent lists only you. It
-// needs no permissions, so it runs as root too.
 func TestMissingLocalFilesAreNotTrusted(t *testing.T) {
 	t.Parallel()
 	empty := t.TempDir()
@@ -243,7 +218,6 @@ func TestMissingLocalFilesAreNotTrusted(t *testing.T) {
 	}
 }
 
-// store writes a record at path with mode.
 func store(t *testing.T, path string, mode os.FileMode) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -257,7 +231,6 @@ func store(t *testing.T, path string, mode os.FileMode) {
 	}
 }
 
-// expectReads checks [readsEverything] under root for each list of sources.
 func expectReads(t *testing.T, root string, want map[string]bool) {
 	t.Helper()
 	for sources, ok := range want {

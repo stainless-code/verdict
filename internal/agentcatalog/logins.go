@@ -9,18 +9,11 @@ import "slices"
 // originals stay hidden from it too. Exactly one of Files, None, and
 // Unverified is set.
 type Logins struct {
-	// None says why no login of this row is a file.
-	None string
-	// Unverified says why no file could be established either way: nothing
-	// of this row's is hidden, and the manual says so.
+	None       string
 	Unverified string
-	// Citation is the source, shipped build, or doc that names Files.
-	Citation string
-	// Files are home-relative paths in slash form; a directory is hidden
-	// whole.
-	Files []string
-	// Moved are the variables that relocate Files.
-	Moved []LoginVar
+	Citation   string
+	Files      []string
+	Moved      []LoginVar
 }
 
 // LoginVar is a variable that relocates logins: with an absolute value, a
@@ -28,9 +21,7 @@ type Logins struct {
 // Root is HOME.
 type LoginVar struct {
 	Name, Root, To string
-	// Database marks a value that names a database file: its directory is
-	// hidden, since the journal and log sit beside it.
-	Database bool
+	Database       bool
 }
 
 func cloneLogins(logins *Logins) *Logins {

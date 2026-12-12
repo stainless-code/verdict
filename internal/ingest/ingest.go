@@ -25,7 +25,6 @@ func Run(ctx context.Context, r *cli.Runner, args []string, req readcommon.Reque
 	return run(ctx, r, args, &req, os.Stdin)
 }
 
-// run is Run with the stdin seam exposed: a `-` source reads from stdin.
 func run(ctx context.Context, r *cli.Runner, args []string, req *readcommon.Request, stdin io.Reader) int {
 	r.Repo, r.Pr = req.Repo, req.Pr
 	r.Rentry = ""
@@ -75,25 +74,17 @@ func ingestRequest(r *cli.Runner, req *readcommon.Request, stdin io.Reader, sour
 	return out, nil
 }
 
-// input is the resolved SARIF source: the format named by --from and the file
-// path, or "-" for stdin.
 type input struct {
 	Format string
 	Path   string
 }
 
-// rawFlags is argv as written: the --from format and the one bare source.
-// Resolution happens once, after the whole line is read, so a repeated flag
-// can never win by position.
 type rawFlags struct {
 	fromFormat string
 	positional string
 	fromSet    bool
 }
 
-// parseFlags reads `--from <format> <file|->` and its `--from=<format>` form,
-// then resolves one source. A bare path, a repeated flag, and an unknown flag
-// are all usage errors: the verb takes exactly one source and names it once.
 func parseFlags(r *cli.Runner, args []string) (in input, code int, done bool) {
 	var raw rawFlags
 	for i := 0; i < len(args); i++ {
@@ -110,8 +101,6 @@ func parseFlags(r *cli.Runner, args []string) (in input, code int, done bool) {
 	return in, 0, false
 }
 
-// take consumes one argument, plus the value a spaced flag carries, and reports
-// the usage error a malformed spelling earns.
 func (f *rawFlags) take(args []string, i int) (int, *cli.UsageError) {
 	a := args[i]
 	switch {
@@ -129,7 +118,6 @@ func (f *rawFlags) take(args []string, i int) (int, *cli.UsageError) {
 	}
 }
 
-// takeFrom records the --from format, refusing a second --from outright.
 func (f *rawFlags) takeFrom(value string, consumed int, u *cli.UsageError) (int, *cli.UsageError) {
 	if u != nil {
 		return 0, u
@@ -142,8 +130,6 @@ func (f *rawFlags) takeFrom(value string, consumed int, u *cli.UsageError) (int,
 	return consumed, nil
 }
 
-// takePath records the one bare argument. It is only a source beside
-// `--from sarif`, which resolve enforces.
 func (f *rawFlags) takePath(a string) *cli.UsageError {
 	if f.positional != "" {
 		return &cli.UsageError{
@@ -154,7 +140,6 @@ func (f *rawFlags) takePath(a string) *cli.UsageError {
 	return nil
 }
 
-// resolve turns the recorded spellings into one source, or names the conflict.
 func (f *rawFlags) resolve() (input, *cli.UsageError) {
 	switch {
 	case f.fromSet:
@@ -164,13 +149,10 @@ func (f *rawFlags) resolve() (input, *cli.UsageError) {
 			Message: core.Msgf("name the source as --from sarif %s", f.positional),
 		}
 	default:
-		// No source at all: the core service refuses missing-sarif with its hint.
 		return input{}, nil
 	}
 }
 
-// resolveFrom reads the format and the path beside it, refusing an empty or
-// whitespace format and a source that is missing or doubled.
 func (f *rawFlags) resolveFrom() (input, *cli.UsageError) {
 	if strings.TrimSpace(f.fromFormat) == "" {
 		return input{}, &cli.UsageError{Message: "--from needs a format (want sarif)"}
@@ -183,8 +165,6 @@ func (f *rawFlags) resolveFrom() (input, *cli.UsageError) {
 	return input{Format: f.fromFormat, Path: f.positional}, nil
 }
 
-// isFlag reports whether an argument is a flag rather than the stdin source:
-// "-" is the only dash-prefixed argument that names a source.
 func isFlag(a string) bool {
 	return a != "-" && strings.HasPrefix(a, "-")
 }

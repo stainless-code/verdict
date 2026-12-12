@@ -25,13 +25,12 @@ import (
 type drainHostStub struct {
 	postedCount  map[string]int
 	forbidWrites func([]string)
-	// onPost runs before each reply post is answered.
-	onPost     func()
-	pageJSON   string
-	self       string
-	failRootID string
-	calls      []string
-	mu         sync.Mutex
+	onPost       func()
+	pageJSON     string
+	self         string
+	failRootID   string
+	calls        []string
+	mu           sync.Mutex
 }
 
 func (s *drainHostStub) Run(_ context.Context, cmd *core.Command) (core.Result, error) {
@@ -134,8 +133,6 @@ func runDrainTest(t *testing.T, root string, cmdr core.Commander, args []string)
 		Cmd: "drain", JSONMode: true, Effective: cli.Defaults(),
 	}
 	req := Request{
-		// The fixture checkout sits in the host temp directory; a temp
-		// directory beside it keeps a draft's review snapshot apart from it.
 		Runtime:  &core.Runtime{Env: siblingTmp(t, root), Commander: cmdr},
 		Repo:     "acme/app",
 		Pr:       "7",
@@ -386,11 +383,6 @@ func assertSingleIncompleteEnvelope(t *testing.T, out string) {
 	}
 }
 
-// TestPostConcurrentRunsSerialize proves one post at a time owns a bundle: a
-// run that arrives while another is mid-post is refused with zero host calls,
-// and a run after it posts nothing twice. The first run is held inside its
-// first reply until the second has returned, so the two overlap on every
-// machine and the second's lock wait can only expire.
 func TestPostConcurrentRunsSerialize(t *testing.T) {
 	t.Parallel()
 	root, dir := setupDrainBundle(t)
@@ -419,12 +411,6 @@ func TestPostConcurrentRunsSerialize(t *testing.T) {
 	assertConcurrentLedgerAndPlan(t, dir)
 }
 
-// TestPostConcurrentRunWaitsForTheLockThenPosts proves a run that arrives
-// while another is mid-post waits for the lock, then reads what that run left:
-// it posts the one reply the host refused the first run, and nothing twice. The
-// bubble puts the lock wait on a fake clock, and [freezeClock] holds that clock
-// still while the first run does its real file work, so no machine speed can
-// spend the waiter's lock budget before the lock is free.
 func TestPostConcurrentRunWaitsForTheLockThenPosts(t *testing.T) {
 	t.Parallel()
 	root, dir := setupDrainBundle(t)
@@ -448,12 +434,6 @@ func TestPostConcurrentRunWaitsForTheLockThenPosts(t *testing.T) {
 	})
 }
 
-// freezeClock stops the bubble's fake clock until thaw. The clock moves only
-// when every goroutine of the bubble is durably blocked, and a goroutine parked
-// in a read on a pipe is not: this one stays parked until thaw closes the pipe,
-// so the waiting run's lock budget cannot pass while the run holding the lock
-// does real file work. Call it inside the bubble; a failed test thaws too, as a
-// bubble does not end while a goroutine in it is parked.
 func freezeClock(t *testing.T) (thaw func()) {
 	t.Helper()
 	r, w, err := os.Pipe()
@@ -477,9 +457,6 @@ func freezeClock(t *testing.T) (thaw func()) {
 	return thaw
 }
 
-// startWaitingPost starts a post run inside a synctest bubble, against a bundle
-// another run holds, and returns once it is asleep between lock tries, with no
-// host call made. finish waits for it and fails the test unless it succeeded.
 func startWaitingPost(t *testing.T, root string, cmdr *drainHostStub) (finish func()) {
 	t.Helper()
 	var out, diag string
@@ -489,10 +466,7 @@ func startWaitingPost(t *testing.T, root string, cmdr *drainHostStub) (finish fu
 		defer close(done)
 		out, diag, code = runDrainTest(t, root, cmdr, []string{"--post"})
 	}()
-	// The clock stops when the bubble's test function exits, so a failed
-	// assertion must not leave this run asleep.
 	t.Cleanup(func() { <-done })
-	// Returns once every other run is blocked or has returned.
 	synctest.Wait()
 	select {
 	case <-done:
@@ -518,9 +492,6 @@ func assertPostCounts(t *testing.T, run string, cmdr *drainHostStub, first, seco
 	}
 }
 
-// holdFirstPost starts a post run and returns once it is blocked inside its
-// first reply, holding the bundle's lock. release lets it finish and fails the
-// test unless it exits wantCode.
 func holdFirstPost(t *testing.T, root string, cmdr *drainHostStub, wantCode int) (release func()) {
 	t.Helper()
 	posting, resume := make(chan struct{}), make(chan struct{})
@@ -539,7 +510,6 @@ func holdFirstPost(t *testing.T, root string, cmdr *drainHostStub, wantCode int)
 		defer close(done)
 		out, diag, code = runDrainTest(t, root, cmdr, []string{"--post"})
 	}()
-	// A failed assertion must not leave the held run blocked past the test.
 	t.Cleanup(func() {
 		let()
 		<-done
@@ -650,8 +620,6 @@ func assertFailedReceiptMergesAcrossRuns(t *testing.T) {
 	}
 }
 
-// siblingTmp makes a temp directory beside root and returns the injected
-// environment naming it: TMPDIR, and TMP and TEMP as Windows reads them.
 func siblingTmp(t *testing.T, root string) map[string]string {
 	t.Helper()
 	dir := filepath.Join(filepath.Dir(root), "tmp")
@@ -661,6 +629,4 @@ func siblingTmp(t *testing.T, root string) map[string]string {
 	return map[string]string{"TMPDIR": dir, "TMP": dir, "TEMP": dir}
 }
 
-// SimulatesProcesses marks a test double: it starts no host process,
-// so no review launch through it is OS-sandboxed.
 func (*drainHostStub) SimulatesProcesses() bool { return true }

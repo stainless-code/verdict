@@ -50,9 +50,6 @@ func reconstructWithHeuristic(edits []Edit) []string {
 }
 
 func TestIndentationHeuristicSlides(t *testing.T) {
-	// A blank-line insertion is ambiguous: it may sit before or after the
-	// existing blank. The indent heuristic slides it before the existing
-	// blank so the hunk aligns to the blank boundary (git's behavior).
 	a := []string{"}", "", "func b() {}"}
 	b := []string{"}", "", "", "func b() {}"}
 	withHeuristic := LinesWithHeuristic(a, b, true)
@@ -60,18 +57,12 @@ func TestIndentationHeuristicSlides(t *testing.T) {
 	if reflect.DeepEqual(withHeuristic, without) {
 		t.Fatalf("heuristic did not change the script with=%v without=%v", withHeuristic, without)
 	}
-	// The heuristic position (insert before the existing blank) differs
-	// from the raw position (insert after it).
 	if insertIndex(withHeuristic) == insertIndex(without) {
 		t.Fatalf("heuristic did not move the insert with=%v without=%v", withHeuristic, without)
 	}
-	// The heuristic result must still reconstruct.
 	if !reflect.DeepEqual(reconstructWithHeuristic(withHeuristic), b) {
 		t.Fatalf("heuristic reconstruction want %q", b)
 	}
-	// The production call site must use the heuristic: DiffLines must equal
-	// the heuristic script. Flipping linesDiff to false inside DiffLines
-	// would make this fail (mutation proof).
 	prod := DiffLines(a, b)
 	if !reflect.DeepEqual(prod, withHeuristic) {
 		t.Fatalf("DiffLines = %v want heuristic %v (was heuristic disabled?)", prod, withHeuristic)
@@ -117,8 +108,6 @@ func TestClassifyLanes(t *testing.T) {
 }
 
 func TestClassifyWhitespaceOnly(t *testing.T) {
-	// Indentation-only edits are whitespace; see TestClassifyWhitespaceIndentation
-	// for the collapsed-run rule. This case pins the baseline.
 	f := FileDiff{NewPath: "a.go", Hunks: []Hunk{{Lines: []Line{
 		{Kind: KindDel, Text: "x := 1"},
 		{Kind: KindAdd, Text: "    x := 1"},
@@ -158,7 +147,6 @@ func TestPairWordSpansBounded(t *testing.T) {
 	if len(oldM) != 1 || len(newM) != 1 {
 		t.Fatalf("paired spans = %d/%d", len(oldM), len(newM))
 	}
-	// The word pass must have tokenized: "hello" unchanged, world/there changed.
 	if !unchangedSpan(oldM[0], "hello") || !changedSpan(oldM[0], "world") {
 		t.Fatalf("word pass not tokenizing old=%v", oldM[0])
 	}
@@ -189,9 +177,6 @@ func TestPairWordSpansNotAcrossContext(t *testing.T) {
 		{Kind: KindAdd, Text: "beta two"},
 	}
 	oldM, newM := PairWordSpans(lines)
-	// Neither line may be paired: a del in one block and an add in the next
-	// block are separate. The implementation star-unpairs each side, which
-	// yields a single whole-line span (not a token comparison).
 	if _, ok := oldM[0]; !ok {
 		t.Fatal("del line expected at least an unpaired span")
 	}
@@ -200,15 +185,12 @@ func TestPairWordSpansNotAcrossContext(t *testing.T) {
 	}
 	delSpans := oldM[0]
 	addSpans := newM[2]
-	// Token pairing would split "alpha one" into "alpha"+" "+"one" spans;
-	// star-unpaired is a single whole-line span.
 	if len(delSpans) != 1 || delSpans[0].Text != "alpha one" {
 		t.Fatalf("del spans = %v, want single unpaired span", delSpans)
 	}
 	if len(addSpans) != 1 || addSpans[0].Text != "beta two" {
 		t.Fatalf("add spans = %v, want single unpaired span", addSpans)
 	}
-	// No pairing means "alpha" is not retained as an unchanged token.
 	if unchangedSpan(delSpans, "alpha") {
 		t.Fatalf("cross-boundary pairing kept alpha: %v", delSpans)
 	}
@@ -237,9 +219,6 @@ func TestClassifyConfigBasesCaseInsensitive(t *testing.T) {
 }
 
 func TestClassifyWhitespaceTokenMergeStaysSource(t *testing.T) {
-	// The old stripSpace deleted all whitespace, so `msg := "a b"` ->
-	// `msg := "ab"` landed in whitespace. The collapsed-run fix keeps it
-	// in source.
 	f := FileDiff{NewPath: "a.go", Hunks: []Hunk{{Lines: []Line{
 		{Kind: KindDel, Text: `msg := "a b"`},
 		{Kind: KindAdd, Text: `msg := "ab"`},
@@ -250,7 +229,6 @@ func TestClassifyWhitespaceTokenMergeStaysSource(t *testing.T) {
 }
 
 func TestClassifyWhitespaceIndentation(t *testing.T) {
-	// Indentation-only changes stay whitespace.
 	f := FileDiff{NewPath: "a.go", Hunks: []Hunk{{Lines: []Line{
 		{Kind: KindDel, Text: "x := 1"},
 		{Kind: KindAdd, Text: "    x := 1"},
@@ -272,7 +250,6 @@ func TestClassifyWhitespaceIndentation(t *testing.T) {
 	if got := Classify(&f3); got != LaneWhitespace {
 		t.Fatalf("trailing-space got %s want whitespace", got)
 	}
-	// But a real token change is source.
 	f4 := FileDiff{NewPath: "a.go", Hunks: []Hunk{{Lines: []Line{
 		{Kind: KindDel, Text: "x := 1"},
 		{Kind: KindAdd, Text: "x := 2"},

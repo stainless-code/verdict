@@ -13,24 +13,17 @@ import (
 	"github.com/stainless-code/verdict/internal/gitcmd"
 )
 
-// fakeGit answers the two offline probes inference may run and records every
-// argv, so a test proves nothing else (no network verb) was asked.
 type fakeGit struct {
-	// onHost runs when a host CLI is invoked (a test cancels its context there).
-	onHost  func()
-	origin  string
-	branch  string
-	hostOut string
-	calls   [][]string
-	// pinned records the host each host CLI call ran pinned to.
-	pinned []string
-	// hostExit scripts the host CLI's exit status.
-	hostExit int
-	// hostTruncated scripts an answer that hit the output cap.
+	onHost        func()
+	origin        string
+	branch        string
+	hostOut       string
+	calls         [][]string
+	pinned        []string
+	hostExit      int
 	hostTruncated bool
-	// noRepo and noOrigin script the two ways git cannot answer.
-	noOrigin bool
-	noRepo   bool
+	noOrigin      bool
+	noRepo        bool
 }
 
 func (f *fakeGit) Run(ctx context.Context, c *core.Command) (core.Result, error) {
@@ -58,7 +51,6 @@ func (f *fakeGit) Run(ctx context.Context, c *core.Command) (core.Result, error)
 	return core.Result{ExitCode: 129}, errors.New("unexpected git call: " + strings.Join(c.Argv, " "))
 }
 
-// host answers a gh or glab call from the scripted fields.
 func (f *fakeGit) host() core.Result {
 	if f.onHost != nil {
 		f.onHost()
@@ -66,7 +58,6 @@ func (f *fakeGit) host() core.Result {
 	return core.Result{Stdout: f.hostOut, ExitCode: f.hostExit, StdoutTruncated: f.hostTruncated}
 }
 
-// checkout seeds .verdict/state bundles: pr number -> PR.json body.
 func checkout(t *testing.T, bundles map[string]string) Deps {
 	t.Helper()
 	root := t.TempDir()
@@ -220,8 +211,6 @@ func TestResolveInfersFromOriginAndRecordedBundle(t *testing.T) {
 	assertOnlyLocalGit(t, g)
 }
 
-// assertOnlyLocalGit fails when inference asked git for anything but the two
-// offline reads.
 func assertOnlyLocalGit(t *testing.T, g *fakeGit) {
 	t.Helper()
 	for _, c := range g.calls {

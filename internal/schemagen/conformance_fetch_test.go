@@ -10,10 +10,6 @@ import (
 	"github.com/stainless-code/verdict/internal/schemacheck"
 )
 
-// TestRuntimeFetchOutputValidates proves the fetch service response (a)
-// validates against the generated envelope schema, (b) its data block
-// validates against the pinned fetchData profile, and (c) it round-trips
-// through the modeled envelope field for field.
 func TestRuntimeFetchOutputValidates(t *testing.T) {
 	doc := loadSchemaDocument(t, "envelope.schema.json")
 	now := time.Date(2026, 11, 2, 12, 0, 0, 0, time.UTC)
@@ -52,8 +48,6 @@ func TestRuntimeFetchOutputValidates(t *testing.T) {
 	}
 }
 
-// TestRuntimeFetchLocalOutputValidates proves the fetch-local data shape
-// carries kind instead of incremental_base and still validates.
 func TestRuntimeFetchLocalOutputValidates(t *testing.T) {
 	doc := loadSchemaDocument(t, "envelope.schema.json")
 	kind := "worktree"
@@ -90,8 +84,6 @@ func TestRuntimeFetchLocalOutputValidates(t *testing.T) {
 	}
 }
 
-// TestRuntimeAuthorValidates proves the author fingerprint writer's shape —
-// a named model, then a null one — validates against its own published schema.
 func TestRuntimeAuthorValidates(t *testing.T) {
 	doc := loadSchemaDocument(t, "author.schema.json")
 	model := "Opus 4.5"
@@ -108,10 +100,6 @@ func TestRuntimeAuthorValidates(t *testing.T) {
 	validateWire(t, doc, "author.json without a model", doc, decodeWire(t, core.Wire(unnamed)))
 }
 
-// TestGroupedFetchEstimateValidatesWithoutBudget proves the grouped estimate a
-// run publishes with no ordinary budget validates against the generated
-// envelope and fetchData profiles, with the unset guard and ceiling absent
-// rather than zero, and decodes into the modeled field.
 func TestGroupedFetchEstimateValidatesWithoutBudget(t *testing.T) {
 	doc := loadSchemaDocument(t, "envelope.schema.json")
 	estimate := jq.NewObj("groups", []any{
@@ -153,13 +141,6 @@ func TestGroupedFetchEstimateValidatesWithoutBudget(t *testing.T) {
 	}
 }
 
-// TestRuntimeFetchPreviewOutputValidates proves the --preview payload the
-// service renders (a) rides a valid envelope, (b) validates against the pinned
-// previewData profile AND against both fetch data profiles — a preview data
-// object carries no bundle key, so those profiles must accept the payload alone
-// — and (c) round-trips through the modeled shape. The second withheld row
-// carries no rename source, so the wire's omitted old_path is pinned against
-// the profile too.
 func TestRuntimeFetchPreviewOutputValidates(t *testing.T) {
 	doc := loadSchemaDocument(t, "envelope.schema.json")
 	now := time.Date(2026, 11, 2, 12, 0, 0, 0, time.UTC)
@@ -190,11 +171,6 @@ func TestRuntimeFetchPreviewOutputValidates(t *testing.T) {
 	assertModeledPreview(t, &modeled.Preview)
 }
 
-// assertDataProfileRejectsIncomplete proves the fetch data profiles still
-// refuse a payload that satisfies neither shape. Moving the required list into
-// an anyOf must not turn the profiles into accept-anything: an object with no
-// bundle key and no preview names no run this binary can produce, and a partial
-// one would let a consumer read an absent field as a bundle's.
 func assertDataProfileRejectsIncomplete(t *testing.T, doc map[string]any) {
 	t.Helper()
 	for _, def := range []string{"fetchData", "fetchLocalData"} {
@@ -208,8 +184,6 @@ func assertDataProfileRejectsIncomplete(t *testing.T, doc map[string]any) {
 	}
 }
 
-// assertModeledPreview proves the payload round-trips field for field, dropped
-// rename source included.
 func assertModeledPreview(t *testing.T, p *PreviewData) {
 	t.Helper()
 	want := PreviewData{

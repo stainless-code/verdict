@@ -18,8 +18,6 @@ type File struct {
 	Data []byte
 }
 
-// genError is the package's sealed error type. Returning it keeps generator
-// failures local instead of leaking fmt/errors values across the boundary.
 type genError struct { //nolint:govet // cause-first reads better than padding for size
 	msg   string
 	cause error
@@ -31,7 +29,6 @@ func (e *genError) Error() string { return e.msg }
 // Unwrap exposes the cause to [errors.Is]/[errors.As].
 func (e *genError) Unwrap() error { return e.cause }
 
-// errorf builds a prefixed generator error.
 func errorf(format string, args ...any) error {
 	if len(args) == 0 {
 		return &genError{msg: format}
@@ -39,7 +36,6 @@ func errorf(format string, args ...any) error {
 	return &genError{msg: fmt.Sprintf(format, args...)}
 }
 
-// wrapError annotates a cause with a generator prefix and keeps the chain.
 func wrapError(prefix string, cause error) error {
 	return &genError{msg: prefix + ": " + cause.Error(), cause: cause}
 }
@@ -100,14 +96,11 @@ func DiffFiles(name string, want, got []byte) string {
 	return out.String()
 }
 
-// diffOp is one edit-script line: space (equal), minus (committed only) or
-// plus (generated only).
 type diffOp struct {
 	line string
 	kind byte
 }
 
-// splitLines splits text into lines without trailing newlines.
 func splitLines(data []byte) []string {
 	text := strings.TrimSuffix(string(data), "\n")
 	if text == "" {
@@ -116,12 +109,10 @@ func splitLines(data []byte) []string {
 	return strings.Split(text, "\n")
 }
 
-// diffOps computes a shortest edit script with a suffix-LCS table.
 func diffOps(a, b []string) []diffOp {
 	return editScript(a, b, lcsTable(a, b))
 }
 
-// lcsTable builds the suffix longest-common-subsequence table.
 func lcsTable(a, b []string) [][]int {
 	n, m := len(a), len(b)
 	dp := make([][]int, n+1)
@@ -136,7 +127,6 @@ func lcsTable(a, b []string) [][]int {
 	return dp
 }
 
-// lcsCell fills one suffix-LCS table cell.
 func lcsCell(a, b []string, dp [][]int, i, j int) int {
 	if a[i] == b[j] {
 		return dp[i+1][j+1] + 1
@@ -144,7 +134,6 @@ func lcsCell(a, b []string, dp [][]int, i, j int) int {
 	return max(dp[i+1][j], dp[i][j+1])
 }
 
-// editScript walks the LCS table into ordered diff operations.
 func editScript(a, b []string, dp [][]int) []diffOp {
 	n, m := len(a), len(b)
 	ops := make([]diffOp, 0, n+m)
@@ -166,13 +155,11 @@ func editScript(a, b []string, dp [][]int) []diffOp {
 	return ops
 }
 
-// hunk is a half-open range of edit-script operations with context.
 type hunk struct {
 	start int
 	end   int
 }
 
-// diffHunks groups changed operations with three lines of context.
 func diffHunks(ops []diffOp) []hunk {
 	const context = 3
 	var hunks []hunk
@@ -193,7 +180,6 @@ func diffHunks(ops []diffOp) []hunk {
 	return hunks
 }
 
-// hunkEnd finds the first operation after the last change plus context.
 func hunkEnd(ops []diffOp, from, context int) int {
 	last := from
 	for j := from + 1; j < len(ops); j++ {
@@ -207,7 +193,6 @@ func hunkEnd(ops []diffOp, from, context int) int {
 	return min(len(ops), last+1+context)
 }
 
-// writeHunk prints one unified-diff hunk.
 func writeHunk(out *strings.Builder, ops []diffOp, h hunk) {
 	oldStart, newStart := hunkStart(ops, h.start)
 	oldCount, newCount := hunkCounts(ops, h)
@@ -219,7 +204,6 @@ func writeHunk(out *strings.Builder, ops []diffOp, h hunk) {
 	}
 }
 
-// hunkStart counts the old/new lines consumed before a hunk.
 func hunkStart(ops []diffOp, start int) (oldLines, newLines int) {
 	for i := range start {
 		switch ops[i].kind {
@@ -235,7 +219,6 @@ func hunkStart(ops []diffOp, start int) (oldLines, newLines int) {
 	return oldLines, newLines
 }
 
-// hunkCounts counts the old/new lines a hunk covers.
 func hunkCounts(ops []diffOp, h hunk) (oldLines, newLines int) {
 	for i := h.start; i < h.end; i++ {
 		switch ops[i].kind {

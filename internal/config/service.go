@@ -48,7 +48,6 @@ func Run(ctx context.Context, req *core.ConfigRequest) (*core.ConfigResponse, *c
 	}, nil
 }
 
-// reqEnvMap returns the request environment for the preview layers.
 func reqEnvMap(req *core.ConfigRequest) map[string]string {
 	if req.Runtime == nil || req.Runtime.Env == nil {
 		return map[string]string{}
@@ -56,8 +55,6 @@ func reqEnvMap(req *core.ConfigRequest) map[string]string {
 	return req.Runtime.Env
 }
 
-// nextStep names the envelope follow-up: preview points at explain once
-// a bundle exists, and explain points at the verbs that consume it.
 func nextStep(flags core.ConfigFlags) string {
 	if flags.Explain {
 		return "post, report, and verify enforce this policy; re-fetch to move it"
@@ -83,9 +80,6 @@ func ResolveBundleName(root, pr string) (string, *core.RefusalError) {
 	return "", refuse(CodeNoBundle, "no run bundle %s (fetch the run first, then explain it)", RunBundlePath(dir))
 }
 
-// lookupBundleName resolves the positional without refusing: the exact name
-// wins, else the fetch-local local- form, else the raw positional (the
-// preview paths read inventory beside it when one exists).
 func lookupBundleName(root, pr string) (string, bool, *core.RefusalError) {
 	exact, ref := BundleDir(root, pr)
 	if ref != nil {
@@ -104,7 +98,6 @@ func lookupBundleName(root, pr string) (string, bool, *core.RefusalError) {
 	return pr, false, nil
 }
 
-// clockNow reads the request clock, defaulting to the wall clock.
 func clockNow(req *core.ConfigRequest) (t time.Time) {
 	if req.Runtime != nil && req.Now != nil {
 		return req.Now()
@@ -137,9 +130,6 @@ func Explain(root, name string) (*core.ConfigData, []string, *core.RefusalError)
 	return data, nil, nil
 }
 
-// Labels and warnings for a preview whose repository layer is not proven:
-// without a run bundle nothing read the base configuration, so the preview
-// never claims the base holds no policy.
 const (
 	noBaseLabel   = "trusted base unavailable (no run bundle)"
 	noBaseWarning = "trusted base configuration not read: no run bundle for this run, so this preview " +
@@ -195,9 +185,6 @@ func Preview(root, name, proposedPath, settingsPath string, env map[string]strin
 	return data, finishPreview(data, warns, src), nil
 }
 
-// finishPreview stamps the proposed file on every repository-layer value the
-// preview carries and returns the warnings it collects: the proposed file's
-// own caveat arrives last, after the layers it rewrote.
 func finishPreview(data *core.ConfigData, warns []string, src previewProvenance) []string {
 	if src.proposed != "" {
 		labelProposed(data, src.proposed)
@@ -208,11 +195,6 @@ func finishPreview(data *core.ConfigData, warns []string, src previewProvenance)
 	return warns
 }
 
-// previewProvenance is where a preview's repository layer came from and how
-// much of it is proven: the trusted-base inventory recorded beside a run
-// bundle, the operator's proposed file, or nothing read at all. Only a
-// verified snapshot sets trusted; a proposed file never does, and an absent
-// bundle proves nothing about the base.
 type previewProvenance struct {
 	label    string
 	proposed string
@@ -221,23 +203,14 @@ type previewProvenance struct {
 	trusted  bool
 }
 
-// previewBaseState is what the recorded inventory proves about the base
-// configuration: present, verifiably absent, or never read.
 type previewBaseState int
 
 const (
-	// baseNeverRead: no run bundle exists, so no read covered the base
-	// configuration. The repository layer is unknown, never empty.
 	baseNeverRead previewBaseState = iota
-	// baseNoPolicy: the verified snapshot records no base configuration.
 	baseNoPolicy
-	// baseHasPolicy: the verified snapshot carries the base configuration.
 	baseHasPolicy
 )
 
-// previewInputs reads the proposed file or the recorded trusted-base
-// inventory: the file wins outright (proposed, never trusted), else the
-// inventory beside the run bundle, else the state the checkout proves.
 func previewInputs(root, name, proposedPath string) (previewProvenance, *core.Config, *core.RefusalError) {
 	if proposedPath != "" {
 		return proposedInputs(proposedPath)
@@ -262,9 +235,6 @@ func previewInputs(root, name, proposedPath string) (previewProvenance, *core.Co
 	return previewProvenance{label: "trusted base inventory", trusted: true, baseSHA: snapshotBaseSHA(snap)}, cfg, nil
 }
 
-// snapshotBaseSHA names the base commit the recorded policy was read at. A
-// head-policy snapshot recorded the worktree instead, so it names no base
-// rather than claiming one.
 func snapshotBaseSHA(snap *controls.Snapshot) string {
 	if snap == nil || snap.File.Policy != controls.PolicyBase {
 		return ""
@@ -272,8 +242,6 @@ func snapshotBaseSHA(snap *controls.Snapshot) string {
 	return snap.File.BaseSHA
 }
 
-// proposedInputs parses the operator's proposed file: it reports the proposed
-// origin and is never trusted, whatever the base says.
 func proposedInputs(path string) (previewProvenance, *core.Config, *core.RefusalError) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
@@ -287,13 +255,6 @@ func proposedInputs(path string) (previewProvenance, *core.Config, *core.Refusal
 	return previewProvenance{label: label, proposed: label}, cfg, nil
 }
 
-// labelProposed moves the provenance of every value and requirement the
-// proposed file supplied from the tracked path to that file: the resolver
-// records .verdict/config.json for the repository layer, but a proposed
-// preview never read it. Layers, values, and keys do not move, so the
-// untrusted bit and the proposed source are the only claims made here; a
-// proposed input is never certified as trusted policy. Scope-sourced values
-// keep their scope label, which names the scope and claims no trust.
 func labelProposed(data *core.ConfigData, source string) {
 	relabelRepoSource(data.Values, source)
 	relabelRepoSource(data.Shadowed, source)
@@ -304,8 +265,6 @@ func labelProposed(data *core.ConfigData, source string) {
 	relabelRequirementSources(data.Requirements, repoSource(""), source)
 }
 
-// relabelRepoSource names the proposed file on every value the repository
-// layer supplied, leaving every other layer's own label alone.
 func relabelRepoSource(values []core.ConfigValue, source string) {
 	for i := range values {
 		if values[i].Layer == LayerRepo && values[i].Source == configSourceName {
@@ -314,9 +273,6 @@ func relabelRepoSource(values []core.ConfigValue, source string) {
 	}
 }
 
-// relabelRequirementSources renames one requirement provenance: a root clause
-// the resolver attributes to the tracked configuration came from the proposed
-// file instead, and a scope clause keeps its scope label.
 func relabelRequirementSources(reqs []core.ConfigRequirement, from, to string) {
 	for i := range reqs {
 		for j := range reqs[i].Sources {
@@ -327,11 +283,6 @@ func relabelRequirementSources(reqs []core.ConfigRequirement, from, to string) {
 	}
 }
 
-// previewInventory reads the configuration the fetch captured at the trusted
-// base, re-verifying the snapshot hashes first: a tampered or truncated
-// snapshot refuses controls-stale instead of being previewed as trusted
-// policy. Absence is reported only when it is proven, and an absent bundle is
-// distinguished from an absent configuration.
 func previewInventory(root, name string) (*controls.Snapshot, []byte, previewBaseState, *core.RefusalError) {
 	dir, ref := BundleDir(root, name)
 	if ref != nil {
@@ -351,19 +302,11 @@ func previewInventory(root, name string) (*controls.Snapshot, []byte, previewBas
 	return snap, raw, baseHasPolicy, nil
 }
 
-// missingBundle reports whether no run bundle exists at dir at all. Only a
-// verifiable absence licenses the no-policy preview: a bundle path that
-// exists but cannot be read (including a file where the bundle directory
-// belongs) keeps the gate refusal instead of previewing as absent.
 func missingBundle(dir string) bool {
 	_, err := os.Stat(dir)
 	return errors.Is(err, fs.ErrNotExist)
 }
 
-// previewFiles preserves the captured review identities, including rename
-// endpoints. No bundle directory previews no per-file groups; a directory
-// without run.json refuses bundle-outdated rather than guessing its file
-// list from the flat .difffiles an older verdict read here.
 func previewFiles(dir string) ([]FileInput, *core.RefusalError) {
 	_, found, err := ReadRunState(dir)
 	if err != nil {
@@ -385,8 +328,6 @@ func previewFiles(dir string) ([]FileInput, *core.RefusalError) {
 	return capturedFileInputs(rs), nil
 }
 
-// noRunStateFiles previews no per-file groups when no bundle directory exists,
-// and refuses one that exists without run.json.
 func noRunStateFiles(dir string) *core.RefusalError {
 	if missingBundle(dir) {
 		return nil
@@ -413,8 +354,6 @@ func RunBundlePath(dir string) string {
 	return filepath.Join(dir, runStateFileName)
 }
 
-// dataFromEvidence replays the stored capture: later verbs observe
-// this policy, never re-resolve it.
 func dataFromEvidence(rs *RunState) *core.ConfigData {
 	data := &core.ConfigData{
 		Trusted:    rs.Trusted,
@@ -456,9 +395,6 @@ func evidenceSource(rs *RunState) string {
 	return "run bundle " + rs.Name
 }
 
-// dataFromResolved resolves the current inputs with no outcomes yet: every
-// prospective requirement reads pending, and the plan carries the checks the
-// requirements add, so a preview names the work the run would enforce.
 func dataFromResolved(in *Inputs, resolved *Resolved) *core.ConfigData {
 	data := &core.ConfigData{
 		Source:     "preview",
@@ -474,11 +410,6 @@ func dataFromResolved(in *Inputs, resolved *Resolved) *core.ConfigData {
 	return data
 }
 
-// prospectiveRequirements renders the requirement set the fetch capture would
-// store for these inputs: the root clauses, the per-file scope clauses, the
-// required checks, and the bind, each with pending status and its sources. A
-// preview therefore shows the missing prospective requirements instead of an
-// empty list, and still certifies no compliance because none has evidence.
 func prospectiveRequirements(in *Inputs, resolved *Resolved) []core.ConfigRequirement {
 	merged := evidenceRequirements(in, resolved)
 	out := make([]core.ConfigRequirement, 0, len(merged))
@@ -493,8 +424,6 @@ func prospectiveRequirements(in *Inputs, resolved *Resolved) []core.ConfigRequir
 	return out
 }
 
-// resolvedValues flattens the global effective defaults with origins in
-// the evidence key order: a fixed slice, so the wire order is stable.
 func resolvedValues(resolved *Resolved) []core.ConfigValue {
 	values := resolved.Defaults.Values
 	origins := resolved.Defaults.Origins
@@ -521,8 +450,6 @@ func resolvedValues(resolved *Resolved) []core.ConfigValue {
 			Layer: get(keySpecCoverageMin).Layer, Source: get(keySpecCoverageMin).Source,
 		},
 	}
-	// The review-depth defaults appear only when a layer set them, so a
-	// configuration that names neither renders the values it always did.
 	if values.Budget != "" {
 		out = append(out, core.ConfigValue{
 			Key: keyBudget, Value: values.Budget,

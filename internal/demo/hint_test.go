@@ -9,9 +9,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testkit"
 )
 
-// TestDemoRendersEveryHintInItsOwnFlags holds each refusal demo can render
-// against demo's surface: --agent, --keep, and --timeout are its flags, it
-// takes no agent arguments, and a bundle file is gone once it refuses.
 func TestDemoRendersEveryHintInItsOwnFlags(t *testing.T) {
 	t.Parallel()
 	rerun := []string{"--agent", "--keep"}

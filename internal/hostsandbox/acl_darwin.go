@@ -19,10 +19,8 @@ func libSystemCall(fn, a1, a2, a3, a4, a5, a6 uintptr) (r1, r2 uintptr, err sysc
 //go:cgo_import_dynamic libc_getattrlist getattrlist "/usr/lib/libSystem.B.dylib"
 //go:cgo_import_dynamic libc_mbr_uid_to_uuid mbr_uid_to_uuid "/usr/lib/libSystem.B.dylib"
 
-// The trampolines in acl_darwin_$GOARCH.s.
 var getattrlistAddr, uidToUUIDAddr uintptr
 
-// attrList asks getattrlist(2) for one common attribute, the access list.
 type attrList struct {
 	count, reserved                       uint16
 	common, volume, directory, file, fork uint32
@@ -57,12 +55,8 @@ const (
 	writeRights = 1<<2 | 1<<4 | 1<<5 | 1<<6 | 1<<12 | 1<<13 | 1<<21 | 1<<23
 )
 
-// userID is how an access list names a user.
 type userID [16]byte
 
-// aclLetsOthersWrite reports an access list on path that lets someone besides
-// you and root write it, or add to it an entry they can write. One that cannot
-// be read counts.
 func aclLetsOthersWrite(path string, _ uint32, _ func(gid uint32) bool) bool {
 	data, err := securityOf(path)
 	if err != nil {
@@ -80,7 +74,6 @@ func aclLetsOthersWrite(path string, _ uint32, _ func(gid uint32) bool) bool {
 	return securityGrants(data, trusted)
 }
 
-// securityOf is path's security record, empty when it has none.
 func securityOf(path string) ([]byte, error) {
 	name, err := syscall.BytePtrFromString(path)
 	if err != nil {
@@ -119,8 +112,6 @@ func userIDOf(uid int) (userID, bool) {
 	return id, uint32(result) == 0 //nolint:gosec // G115: a C int
 }
 
-// securityGrants reports an entry that lets a user outside trusted write. An
-// entry that is only inherited counts too: what is made there gets it.
 func securityGrants(data []byte, trusted []userID) bool {
 	if len(data) == 0 {
 		return false
@@ -148,8 +139,6 @@ func anyLetsOutsiderWrite(entries []byte, count int, trusted []userID) bool {
 	return false
 }
 
-// letsOutsiderWrite reports an entry that permits a user outside trusted to
-// write.
 func letsOutsiderWrite(entry []byte, trusted []userID) bool {
 	permits := binary.LittleEndian.Uint32(entry[entryFlags:])&kindMask == kindPermit
 	writes := binary.LittleEndian.Uint32(entry[entryRights:])&writeRights != 0

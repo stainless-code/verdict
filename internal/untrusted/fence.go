@@ -39,12 +39,6 @@ func Block(source, body string) string {
 	return sb.String()
 }
 
-// neutralize renders one body so its bytes cannot act outside the fence: a
-// fence marker is broken, a markdown code fence cannot open at any run length,
-// an HTML comment cannot start (verdict's own footer marker is one, and a
-// renderer hides everything up to its close), and a line separator or control
-// rune becomes a plain space, so a U+2028 or an ESC cannot repaint the line
-// that carries the closer. A newline stays a newline.
 func neutralize(body string) string {
 	return breakComments(fence.BreakRuns(fence.Safe(Flatten(body)), '`'))
 }
@@ -99,21 +93,16 @@ func Passthrough(tag, text string) string {
 	return sb.String()
 }
 
-// The line-ending runes beyond LF and CR, by code point.
 const (
 	nextLine           = 0x85
 	lineSeparator      = 0x2028
 	paragraphSeparator = 0x2029
 )
 
-// isPassthroughBreak names the runes that end a line of a program's output:
-// LF, CR, NEL, and the Unicode line and paragraph separators.
 func isPassthroughBreak(r rune) bool {
 	return r == '\n' || r == '\r' || r == nextLine || r == lineSeparator || r == paragraphSeparator
 }
 
-// breakComments puts a zero-width space inside an HTML comment opener, so a
-// quoted comment cannot open a real one and hide the text that follows it.
 func breakComments(body string) string {
 	const opener = "<!--"
 	if !strings.Contains(body, opener) {

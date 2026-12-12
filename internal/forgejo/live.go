@@ -28,14 +28,12 @@ const (
 // state, draft flag, or head is no read at all, so Decode refuses it instead of
 // defaulting a field to a value that reads as healthy.
 type PullDoc struct {
-	// Mergeable is nil when the host did not say.
 	Mergeable *bool
 	State     string
 	Body      string
 	Head      string
-	// Author is the login that opened the pull request, or empty.
-	Author string
-	Draft  bool
+	Author    string
+	Draft     bool
 }
 
 // DecodePullDoc reads one pull request answer.
@@ -68,8 +66,6 @@ func DecodePullDoc(raw string) (PullDoc, bool) {
 	return pull, true
 }
 
-// canonicalState folds Forgejo's open/closed and merged flag onto the words the
-// verbs share. A merged pull is closed on the host, so the flag wins.
 func canonicalState(state string, merged bool) (string, bool) {
 	switch {
 	case merged:
@@ -82,7 +78,6 @@ func canonicalState(state string, merged bool) (string, bool) {
 	return "", false
 }
 
-// The hex lengths of a full commit id in the two object formats.
 const (
 	sha1Hex   = 40
 	sha256Hex = 64
@@ -155,8 +150,6 @@ func WalkStatuses(read func(page int) (string, error)) ([]Status, error) {
 	return out, nil
 }
 
-// parseStatusPage reads one answer: its total and its rows. An answer with no
-// statuses and no total is the host's empty one.
 func parseStatusPage(raw string) (total, rows int, body string, err error) {
 	head, body := curlauth.FinalResponse(raw)
 	fields := strings.Fields(head)
@@ -177,9 +170,6 @@ func parseStatusPage(raw string) (total, rows int, body string, err error) {
 	return total, len(list), body, nil
 }
 
-// noTotalIsEmpty reports whether an answer with no total header is the host's
-// empty one: no row, and no count in the body that says there should have
-// been one. Anything else with no total cannot be trusted to be whole.
 func noTotalIsEmpty(rows, claimed int) error {
 	if rows > 0 || claimed != 0 {
 		return errReviewCount
@@ -187,10 +177,6 @@ func noTotalIsEmpty(rows, claimed int) error {
 	return nil
 }
 
-// decodeStatuses reads the statuses of one answer and the row count the body
-// claims for itself. An object with no statuses is the empty answer; anything
-// that is not an object (`null`, a list) and a status with no context or state
-// are unreadable.
 func decodeStatuses(body string) (rows []Status, claimed int, ok bool) {
 	var doc *struct {
 		Statuses   []Status `json:"statuses"`

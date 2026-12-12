@@ -7,10 +7,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testenv"
 )
 
-// TestWatchChangeRepublishes pins the live path: with the watcher on, an
-// out-of-band rewrite of the bundle's findings store (a terminal `verdict
-// triage` or `record`) republishes the open document without any client
-// message, clearing the finding that is no longer open.
 func TestWatchChangeRepublishes(t *testing.T) {
 	t.Parallel()
 	root := fixtureRoot(t)
@@ -41,9 +37,6 @@ func TestWatchChangeRepublishes(t *testing.T) {
 	}
 }
 
-// TestNoWatchNeverSubscribes pins --no-watch structurally at the seam: the
-// session never asks the read model for changes, while the default posture
-// subscribes once at initialized.
 func TestNoWatchNeverSubscribes(t *testing.T) {
 	t.Parallel()
 	for _, noWatch := range []bool{true, false} {

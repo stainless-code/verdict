@@ -58,13 +58,7 @@ const (
 var (
 	requiredRepoPr  = []string{argRepo, argPr}
 	omitPositionals = map[string]bool{fieldRepo: true, fieldPr: true}
-	// omitWorkflow is omitPositionals plus the CI scaffolding flags: generating
-	// a workflow file is a once-per-repo setup step the operator runs from the
-	// CLI, so the published init tool keeps writing controls only. The opt-in
-	// comment trigger is one of those workflow flags, so it is named here too —
-	// a published argument the tool would ignore is worse than one it never
-	// offers.
-	omitWorkflow = map[string]bool{
+	omitWorkflow    = map[string]bool{
 		fieldRepo: true, fieldPr: true, "CI": true, "Agent": true, "KeySecret": true, "Print": true,
 		"CommentTrigger": true,
 	}
@@ -446,11 +440,6 @@ func (t *tool) narrowReadOnly() {
 	t.omit = omit
 }
 
-// exposed is the shared write-posture rule applied to the registry: a tool
-// that writes local state (post and the threads resolve mode included, since
-// this surface's host-post consent is the tool being exposed at all) is
-// served only when the rule allows local writes, plus the constrained forms
-// servedWhenReadOnly names.
 func exposed(t *tool, rule posture.Rule) bool {
 	return rule.LocalWrites() || t.mutates == noLocalWrites || t.servedWhenReadOnly
 }
@@ -516,8 +505,6 @@ func newTool[Req any](
 	return t
 }
 
-// wireThreadsData renders either half of the threads tool: the refreshed feed
-// tally or the resolve receipt profile.
 func wireThreadsData(resp *fetchcore.ThreadsResponse) *jq.Obj {
 	if resp.Resolve != nil {
 		return resp.Resolve.Wire()
@@ -570,8 +557,6 @@ func invokeIndex(ctx context.Context, req *indexcore.Request) (*jq.Obj, *core.Re
 }
 
 func invokeNext(ctx context.Context, req *core.NextRequest) (*jq.Obj, *core.RefusalError) {
-	// coverage is a read mode, not a decoration: dispatching it to RunNext
-	// would return the findings item and silently ignore the request.
 	var resp *core.NextResponse
 	var ref *core.RefusalError
 	if req.Coverage {

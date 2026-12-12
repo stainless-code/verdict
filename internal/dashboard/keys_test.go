@@ -5,9 +5,6 @@ import (
 	"testing"
 )
 
-// TestDecoder pins the byte-to-key table, including the two cases a naive
-// decoder gets wrong: an ESC split from its sequence across reads, and a
-// sequence whose parameter bytes are digits.
 func TestDecoder(t *testing.T) {
 	t.Parallel()
 	ev := func(k key) keyEvent { return keyEvent{k: k} }
@@ -43,8 +40,6 @@ func TestDecoder(t *testing.T) {
 	}
 }
 
-// FuzzDecoder holds the decoder's safety property: any bytes, split across
-// any two reads, decode without a panic into known keys only.
 func FuzzDecoder(f *testing.F) {
 	for _, seed := range []string{"jk", "\x1b[A", "\x1b", "\x1b[1;5~", "\xff\xfe", "\x1bO"} {
 		f.Add(seed, 1)

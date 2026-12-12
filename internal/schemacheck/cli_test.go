@@ -9,15 +9,12 @@ import (
 	"github.com/stainless-code/verdict/internal/schemacheck"
 )
 
-// runCLI runs the hidden verb and returns its exit code and stderr.
 func runCLI(args ...string) (int, string) {
 	var stderr bytes.Buffer
 	code := schemacheck.Run(args, &stderr)
 	return code, stderr.String()
 }
 
-// assertRun requires one exit code, and want in stderr (or an empty stream
-// when want is empty).
 func assertRun(t *testing.T, code int, want string, args ...string) {
 	t.Helper()
 	gotCode, stderr := runCLI(args...)
@@ -35,8 +32,6 @@ func assertRun(t *testing.T, code int, want string, args ...string) {
 	}
 }
 
-// TestRunExitCodes pins the checker contract: 0 valid, 1 rejected or
-// unreadable input, 2 bad usage. The shim passes these through unchanged.
 func TestRunExitCodes(t *testing.T) {
 	dir := t.TempDir()
 	writeSchema(t, dir, "point.json", `{"type":"object","required":["a"]}`)
@@ -77,8 +72,6 @@ func TestRunExitCodes(t *testing.T) {
 	})
 }
 
-// TestShimContract proves the shipped script keeps the exit codes and the one
-// FAIL line per rejection the evals grade.
 func TestShimContract(t *testing.T) {
 	dir := t.TempDir()
 	writeSchema(t, dir, "point.json", `{"type":"object","required":["a"]}`)

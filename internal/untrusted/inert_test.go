@@ -7,9 +7,6 @@ import (
 	"testing"
 )
 
-// TestInertFoldsControlsKeepsLayout pins the stream fold: every C0, DEL, C1,
-// and line-separator rune becomes one space, while newline, tab, and
-// printable UTF-8 (accents, CJK, emoji) pass through byte for byte.
 func TestInertFoldsControlsKeepsLayout(t *testing.T) {
 	t.Parallel()
 	cases := []struct{ in, want string }{
@@ -27,9 +24,6 @@ func TestInertFoldsControlsKeepsLayout(t *testing.T) {
 	}
 }
 
-// TestInertWriterFoldsEveryWrite proves the writer folds what any caller
-// writes, reports the caller's byte count, does not wrap itself twice, and
-// hands the raw writer back for verdict's own escapes.
 func TestInertWriterFoldsEveryWrite(t *testing.T) {
 	t.Parallel()
 	var buf bytes.Buffer
@@ -46,8 +40,6 @@ func TestInertWriterFoldsEveryWrite(t *testing.T) {
 	}
 }
 
-// TestInertWriterKeepsASplitRune proves the fold never decodes: a rune split
-// across two writes reaches the destination intact.
 func TestInertWriterKeepsASplitRune(t *testing.T) {
 	t.Parallel()
 	var buf bytes.Buffer
@@ -63,9 +55,6 @@ func TestInertWriterKeepsASplitRune(t *testing.T) {
 	}
 }
 
-// TestLineFoldsTheNewlineToo pins the value fold: Inert's rule plus the
-// newline, so an interpolated value stays on its own line; tab and printable
-// text pass through.
 func TestLineFoldsTheNewlineToo(t *testing.T) {
 	t.Parallel()
 	cases := []struct{ in, want string }{
@@ -82,9 +71,6 @@ func TestLineFoldsTheNewlineToo(t *testing.T) {
 	}
 }
 
-// TestInertWriterUnlessPassesMachineOutput proves the gated writer folds
-// while the predicate is false, passes bytes through while it is true, and
-// that Raw still reaches the destination.
 func TestInertWriterUnlessPassesMachineOutput(t *testing.T) {
 	t.Parallel()
 	var buf bytes.Buffer
@@ -106,17 +92,12 @@ func TestInertWriterUnlessPassesMachineOutput(t *testing.T) {
 	}
 }
 
-// bidiControls is every directional control the fold names, by code point.
 var bidiControls = []rune{
 	'\u061c', '\u200e', '\u200f',
 	'\u202a', '\u202b', '\u202c', '\u202d', '\u202e',
 	'\u2066', '\u2067', '\u2068', '\u2069',
 }
 
-// TestBidiControlsFoldEverywhere proves Flatten, Inert, Line, and the writer
-// each turn every bidi control into one space (Trojan Source: U+202E reorders
-// what follows it), while a zero-width joiner and the other format
-// characters an emoji or an accent needs pass through.
 func TestBidiControlsFoldEverywhere(t *testing.T) {
 	t.Parallel()
 	for _, r := range bidiControls {
@@ -144,10 +125,6 @@ func assertBidiFolded(t *testing.T, r rune) {
 	}
 }
 
-// TestInertWriterFoldsARuneSplitAcrossWrites proves a control cut in two by
-// the caller's write boundaries is still folded: U+202E as `E2 80` + `AE`,
-// the C1 CSI as `C2` + `9B`, and a rune split three ways. A printable rune cut
-// the same way arrives whole.
 func TestInertWriterFoldsARuneSplitAcrossWrites(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -170,8 +147,6 @@ func TestInertWriterFoldsARuneSplitAcrossWrites(t *testing.T) {
 	}
 }
 
-// writeParts writes each part through one InertWriter and returns what
-// reached the destination, failing the test on a short or failed write.
 func writeParts(t *testing.T, name string, parts []string) string {
 	t.Helper()
 	var buf bytes.Buffer
@@ -184,9 +159,6 @@ func writeParts(t *testing.T, name string, parts []string) string {
 	return buf.String()
 }
 
-// TestInertWriterFlushWritesAnIncompleteTail proves bytes of a rune that never
-// finished are not lost: Flush writes them, and a later write does not repeat
-// them.
 func TestInertWriterFlushWritesAnIncompleteTail(t *testing.T) {
 	t.Parallel()
 	var buf bytes.Buffer
@@ -208,9 +180,6 @@ func TestInertWriterFlushWritesAnIncompleteTail(t *testing.T) {
 	}
 }
 
-// TestInertWriterReleasesATailWhenOutputGoesMachine proves a held rune head
-// is written ahead of the next bytes when the gate opens, so a mode flip
-// cannot drop or reorder it.
 func TestInertWriterReleasesATailWhenOutputGoesMachine(t *testing.T) {
 	t.Parallel()
 	var buf bytes.Buffer
@@ -228,10 +197,6 @@ func TestInertWriterReleasesATailWhenOutputGoesMachine(t *testing.T) {
 	}
 }
 
-// FuzzFlatten holds the sanitizer's one promise for any input: no control,
-// line-separator, or bidi rune survives except the newline, and Inert keeps
-// only the newline and tab. A stranger's text can then never start a terminal
-// sequence.
 func FuzzFlatten(f *testing.F) {
 	for _, seed := range []string{"plain", "a\x1b]52;c;eA==\x07b", "\u009b2J \r\n\t", "\xc2", "\xe2\x80"} {
 		f.Add(seed)

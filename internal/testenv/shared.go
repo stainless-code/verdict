@@ -20,8 +20,6 @@ func PastSystemTemp(writable func(string, fs.FileInfo) bool) func(string, fs.Fil
 	}
 }
 
-// ancestry is dir and every directory above it, by the name given and as it
-// resolves.
 func ancestry(dir string) []fs.FileInfo {
 	names := upward(filepath.Clean(dir))
 	if resolved, err := filepath.EvalSymlinks(dir); err == nil {
@@ -36,7 +34,6 @@ func ancestry(dir string) []fs.FileInfo {
 	return out
 }
 
-// upward is the clean path name and the names above it.
 func upward(name string) []string {
 	if parent := filepath.Dir(name); parent != name {
 		return append([]string{name}, upward(parent)...)

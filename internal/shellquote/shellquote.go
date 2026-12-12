@@ -4,8 +4,6 @@ package shellquote
 
 import "strings"
 
-// safeRunes is the set a POSIX shell reads back verbatim; every other rune
-// gets single quotes.
 const safeRunes = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_./:@%+=,-"
 
 // Arg renders s as one shell word: bare when every rune is safe, else POSIX

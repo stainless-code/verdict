@@ -7,9 +7,6 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 )
 
-// TestGroupIdentityIsUnambiguous pins the identity encoding: sorted path
-// membership and normalized work hash into the full SHA-256, and no
-// delimiter in a path, category, or label can alias two different groups.
 func TestGroupIdentityIsUnambiguous(t *testing.T) {
 	grouped := groupIdentity("work", []string{"a,b", "c"})
 	split := groupIdentity("work", []string{"a", "b,c"})
@@ -30,9 +27,6 @@ func TestGroupIdentityIsUnambiguous(t *testing.T) {
 	}
 }
 
-// TestGroupKeyKeepsMasksDistinct pins the work encoding: lists are counted
-// and every item is length-prefixed, path and category masks stay separate
-// fields, and a comma inside one mask never reads as two masks.
 func TestGroupKeyKeepsMasksDistinct(t *testing.T) {
 	key := func(clause core.BlockClause) string {
 		file := &FileResolution{Requirements: RequirementSet{
@@ -59,9 +53,6 @@ func TestGroupKeyKeepsMasksDistinct(t *testing.T) {
 	}
 }
 
-// TestCheckScopesCoverRootRequirements pins the whole-run scope: a root
-// check no group selects is its own scope, so an empty plan never leaves it
-// vacuously satisfied, while a group-covered check adds no second scope.
 func TestCheckScopesCoverRootRequirements(t *testing.T) {
 	plan := Plan{Groups: []PlanGroup{{ID: "g1", Label: "one", Checks: []string{CheckNoOpenAboveBlock}}}}
 	root := RequirementSet{Checks: []string{CheckNoOpenAboveBlock, CheckNoLiveThreads}}
@@ -84,10 +75,6 @@ func TestCheckScopesCoverRootRequirements(t *testing.T) {
 	}
 }
 
-// TestObserveScopesRequiresExactGroupAndHead pins the matching rule: only an
-// observation naming the exact scope id, check, and fetched head counts, so
-// an empty group, an unknown group, and a record from another head never
-// satisfy a requirement.
 func TestObserveScopesRequiresExactGroupAndHead(t *testing.T) {
 	scopes := []CheckScope{
 		{ID: "g1", Label: "one", Checks: []string{CheckHeadCurrent, CheckNoOpenAboveBlock}},
@@ -120,9 +107,6 @@ func TestObserveScopesRequiresExactGroupAndHead(t *testing.T) {
 	}
 }
 
-// TestCheckComplianceRenameResolvesNewPathGroup pins the rename mapping: a
-// finding on the pre-rename path resolves to the clauses and the group of
-// the file's new path, never to a blank group.
 func TestCheckComplianceRenameResolvesNewPathGroup(t *testing.T) {
 	clause := ClauseProvenance{
 		Clause:  core.BlockClause{Name: "renamed-block", Threshold: "important", Paths: []string{"src/**"}},
@@ -149,9 +133,6 @@ func TestCheckComplianceRenameResolvesNewPathGroup(t *testing.T) {
 	}
 }
 
-// TestClauseGlobNeverTreatsFindingPathAsPattern pins the matching direction:
-// only the configured glob is a pattern, so a real file whose name carries
-// glob bytes never matches a clause it would not otherwise match.
 func TestClauseGlobNeverTreatsFindingPathAsPattern(t *testing.T) {
 	clause := []ClauseProvenance{{
 		Clause:  core.BlockClause{Name: "exact", Threshold: "critical", Paths: []string{"pay/core.go"}},

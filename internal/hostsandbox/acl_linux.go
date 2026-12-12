@@ -42,8 +42,6 @@ const (
 	nfsWrites = 0x2 | 0x4 | 0x40 | 0x10000 | 0x40000 | 0x80000
 )
 
-// aclLetsOthersWrite reports an access list on path that lets someone besides
-// you, root and its owner write it. One that cannot be read counts.
 func aclLetsOthersWrite(path string, gid uint32, private func(gid uint32) bool) bool {
 	data, err := attribute(path, posixACL)
 	switch {
@@ -74,9 +72,6 @@ func attribute(path, name string) ([]byte, error) {
 	return data[:n], nil
 }
 
-// posixGrants reports a named user or group, or the owning group, that may
-// write: an entry's permissions are what its mask leaves of them. The owner and
-// everybody else are in the mode, which is read already.
 func posixGrants(data []byte, you, gid uint32, private func(gid uint32) bool) bool {
 	if len(data) < posixHeader || (len(data)-posixHeader)%posixEntry != 0 ||
 		binary.LittleEndian.Uint32(data) != posixVersion {
@@ -95,8 +90,6 @@ func posixGrants(data []byte, you, gid uint32, private func(gid uint32) bool) bo
 	return false
 }
 
-// posixMaskOf is what a list's mask leaves of an entry's permissions: all of
-// them when it has none.
 func posixMaskOf(data []byte) uint16 {
 	for at := posixHeader; at < len(data); at += posixEntry {
 		if binary.LittleEndian.Uint16(data[at:]) == posixMask {
@@ -106,7 +99,6 @@ func posixMaskOf(data []byte) uint16 {
 	return posixFullPerms
 }
 
-// posixOutsider reports an entry for someone besides you and root.
 func posixOutsider(tag uint16, id, you, gid uint32, private func(gid uint32) bool) bool {
 	switch tag {
 	case posixUser:
@@ -119,9 +111,6 @@ func posixOutsider(tag uint16, id, you, gid uint32, private func(gid uint32) boo
 	return false
 }
 
-// nfsGrants reports an entry that lets a principal write who is not the owner
-// or your private group. A named principal cannot be told apart from another
-// user, so it counts.
 func nfsGrants(data []byte, gid uint32, private func(gid uint32) bool) bool {
 	count, rest, ok := nfsNumber(data)
 	for ; ok && count > 0; count-- {
@@ -133,7 +122,6 @@ func nfsGrants(data []byte, gid uint32, private func(gid uint32) bool) bool {
 	return !ok
 }
 
-// nfsACE is one entry of an NFSv4 access list.
 type nfsACE struct {
 	who          string
 	kind, access uint32
@@ -154,7 +142,7 @@ func nfsNumber(data []byte) (n uint32, rest []byte, ok bool) {
 }
 
 func nfsEntry(data []byte) (entry nfsACE, rest []byte, ok bool) {
-	var words [nfsWords]uint32 // type, flags, access mask, the name's length
+	var words [nfsWords]uint32
 	rest = data
 	for i := range words {
 		if words[i], rest, ok = nfsNumber(rest); !ok {

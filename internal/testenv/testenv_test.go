@@ -13,7 +13,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testenv"
 )
 
-// secretNames are planted in the parent and must never reach a child.
 var secretNames = []string{
 	"GH_TOKEN",
 	"GITHUB_TOKEN",
@@ -25,9 +24,6 @@ var secretNames = []string{
 	"SSH_AUTH_SOCK",
 }
 
-// TestBaseKeepsSecretsOutOfChildren proves the deny predicate end to end: the
-// parent plants a fake GH_TOKEN (and friends), and a real child process
-// reports which of them it can still read. None may survive.
 func TestBaseKeepsSecretsOutOfChildren(t *testing.T) {
 	for _, name := range secretNames {
 		t.Setenv(name, "fake-credential-value")
@@ -47,8 +43,6 @@ func TestBaseKeepsSecretsOutOfChildren(t *testing.T) {
 	}
 }
 
-// TestBaseChildProcess is the child half of TestBaseKeepsSecretsOutOfChildren.
-// It is inert in a normal suite run (no TESTENV_REPORT).
 func TestBaseChildProcess(t *testing.T) {
 	report := os.Getenv("TESTENV_REPORT")
 	if report == "" {
@@ -65,16 +59,12 @@ func TestBaseChildProcess(t *testing.T) {
 	}
 }
 
-// agentNames are the variables a caller's agent setup exports; each one
-// would change what a fake agent's launch does.
 var agentNames = []string{
 	"CLAUDE_CONFIG_DIR", "CODEX_HOME", "PI_CODING_AGENT_DIR",
 	"XDG_CACHE_HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME",
 	"OPENCODE_DB", "ANTHROPIC_API_KEY", "GEMINI_API_KEY",
 }
 
-// TestClearAgentEnvUnsetsAndRestores proves each variable is absent, not
-// merely empty, for the test that cleared it, and is the caller's again after.
 func TestClearAgentEnvUnsetsAndRestores(t *testing.T) {
 	for _, name := range agentNames {
 		t.Setenv(name, "/caller/"+name)
@@ -86,7 +76,6 @@ func TestClearAgentEnvUnsetsAndRestores(t *testing.T) {
 	requireCallerValues(t)
 }
 
-// requireAgentNamesAbsent fails for each agent variable that is still set.
 func requireAgentNamesAbsent(t *testing.T) {
 	t.Helper()
 	for _, name := range agentNames {
@@ -96,7 +85,6 @@ func requireAgentNamesAbsent(t *testing.T) {
 	}
 }
 
-// requireCallerValues fails for each agent variable the test did not give back.
 func requireCallerValues(t *testing.T) {
 	t.Helper()
 	for _, name := range agentNames {
@@ -106,9 +94,6 @@ func requireCallerValues(t *testing.T) {
 	}
 }
 
-// TestIsolateHomeMovesTheProcessHome proves the process home and every
-// directory resolved through it move under one new empty directory, the agent
-// variables go, and remove takes the directory with what was written there.
 func TestIsolateHomeMovesTheProcessHome(t *testing.T) {
 	for _, name := range append([]string{"HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA"}, agentNames...) {
 		t.Setenv(name, "/caller/"+name)
@@ -130,7 +115,6 @@ func TestIsolateHomeMovesTheProcessHome(t *testing.T) {
 	}
 }
 
-// requireEmptyHome returns HOME, failing unless it names an empty directory.
 func requireEmptyHome(t *testing.T) string {
 	t.Helper()
 	home := os.Getenv("HOME")
@@ -141,8 +125,6 @@ func requireEmptyHome(t *testing.T) string {
 	return home
 }
 
-// requireProfileDirs fails for each Windows profile variable that does not
-// resolve under home.
 func requireProfileDirs(t *testing.T, home string) {
 	t.Helper()
 	sep := string(os.PathSeparator)
@@ -157,8 +139,6 @@ func requireProfileDirs(t *testing.T, home string) {
 	}
 }
 
-// TestAgentVariablesNeverReachAChild proves both environments a fixture can
-// hand a launch drop the caller's agent variables and keep the rest.
 func TestAgentVariablesNeverReachAChild(t *testing.T) {
 	caller := []string{"PATH=/bin"}
 	for _, name := range agentNames {
@@ -175,8 +155,6 @@ func TestAgentVariablesNeverReachAChild(t *testing.T) {
 	}
 }
 
-// TestGitConfigPinsRepositories proves the emitted GIT_CONFIG_* entries
-// actually govern git, and that a hostile host global config is ignored.
 func TestGitConfigPinsRepositories(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git not installed")
@@ -213,9 +191,6 @@ func TestGitConfigPinsRepositories(t *testing.T) {
 	}
 }
 
-// TestGitConfigPinsTheSystemScope proves the system scope names an empty file
-// rather than the host's /etc/gitconfig: GIT_CONFIG_NOSYSTEM is one line a
-// child can lose, and the pinned path still reads nothing.
 func TestGitConfigPinsTheSystemScope(t *testing.T) {
 	var system string
 	for _, kv := range testenv.GitConfig() {
@@ -236,9 +211,6 @@ func TestGitConfigPinsTheSystemScope(t *testing.T) {
 	}
 }
 
-// TestEvalsHelperMatchesGo proves the shell twin (evals/lib/testenv.sh) drops
-// the same names and exports the same git config as testenv.Base, so the Go
-// harnesses and the evals cannot drift into two policies.
 func TestEvalsHelperMatchesGo(t *testing.T) {
 	got := evalsHelperEnv(t)
 	checkEvalsDropped(t, got)
@@ -250,7 +222,6 @@ func TestEvalsHelperMatchesGo(t *testing.T) {
 	checkEvalsGitConfig(t, got)
 }
 
-// checkEvalsDropped asserts the shell helper removed every planted name.
 func checkEvalsDropped(t *testing.T, got map[string]string) {
 	t.Helper()
 	for _, name := range []string{"GH_TOKEN", "GITHUB_TOKEN", "NPM_TOKEN", "AWS_SECRET_ACCESS_KEY", "AWS_REGION", "SOME_KEY"} {
@@ -260,8 +231,6 @@ func checkEvalsDropped(t *testing.T, got map[string]string) {
 	}
 }
 
-// checkEvalsGitConfig asserts the shell helper exported the same pinned keys
-// and values as GitConfig.
 func checkEvalsGitConfig(t *testing.T, got map[string]string) {
 	t.Helper()
 	for _, kv := range testenv.GitConfig() {
@@ -274,8 +243,6 @@ func checkEvalsGitConfig(t *testing.T, got map[string]string) {
 	}
 }
 
-// checkEmptyConfigPath accepts any path: both sides point at an empty file,
-// but the eval harness owns its sandbox copy.
 func checkEmptyConfigPath(t *testing.T, got map[string]string, name string) {
 	t.Helper()
 	if got[name] == "" {
@@ -283,7 +250,6 @@ func checkEmptyConfigPath(t *testing.T, got map[string]string, name string) {
 	}
 }
 
-// checkEnvValue asserts one exported value matches the Go helper's.
 func checkEnvValue(t *testing.T, got map[string]string, name, value string) {
 	t.Helper()
 	if got[name] != value {
@@ -291,8 +257,6 @@ func checkEnvValue(t *testing.T, got map[string]string, name, value string) {
 	}
 }
 
-// evalsHelperEnv runs the shell twin with planted credentials and returns
-// the environment it exports.
 func evalsHelperEnv(t *testing.T) map[string]string {
 	t.Helper()
 	if runtime.GOOS == "windows" {
@@ -321,8 +285,6 @@ func evalsHelperEnv(t *testing.T) map[string]string {
 	return parseEnv(t, string(out))
 }
 
-// TestSecretPredicateMatchesShell pins the shared suffix rule on the shapes
-// this predicate names, including rotation suffixes.
 func TestSecretPredicateMatchesShell(t *testing.T) {
 	names := []string{
 		"GH_TOKEN", "GITHUB_TOKEN", "NPM_TOKEN", "NPM_TOKEN_2", "SOME_KEY",
@@ -338,7 +300,6 @@ func TestSecretPredicateMatchesShell(t *testing.T) {
 	}
 }
 
-// shellSaysSecret runs testenv_is_secret from the shell helper for one name.
 func shellSaysSecret(t *testing.T, name string) bool {
 	t.Helper()
 	bash, err := exec.LookPath("bash")
@@ -358,7 +319,6 @@ func shellSaysSecret(t *testing.T, name string) bool {
 	return strings.TrimSpace(string(out)) == "yes"
 }
 
-// parseEnv turns env(1) output into a map.
 func parseEnv(t *testing.T, out string) map[string]string {
 	t.Helper()
 	env := map[string]string{}
@@ -372,7 +332,6 @@ func parseEnv(t *testing.T, out string) map[string]string {
 	return env
 }
 
-// TestUntilWaitsForTheCondition proves Until polls instead of sampling once.
 func TestUntilWaitsForTheCondition(t *testing.T) {
 	t.Parallel()
 	calls := 0

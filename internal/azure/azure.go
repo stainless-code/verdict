@@ -126,20 +126,11 @@ func DecodeIdentity(raw string) (Identity, bool) {
 	return id, id.Name != ""
 }
 
-// The two hosts an organization URL may name. `az rest` buys one token for
-// the Azure DevOps Entra application and sends it to the host in `--url`, so
-// an organization that resolved anywhere else would hand that token to it:
-// the allowlist below is what keeps `AZURE_DEVOPS_ORG` from redirecting the
-// credential.
 const (
 	azureDevOpsHost   = "dev.azure.com"
 	azureLegacySuffix = ".visualstudio.com"
 )
 
-// allowedOrgHost reports one organization hostname the allowlist accepts: the
-// service host itself, or exactly one non-empty label in front of the legacy
-// `visualstudio.com` domain. A deeper name (`evil.dev.azure.com`), a lookalike
-// (`notvisualstudio.com`), and a bare suffix (`.visualstudio.com`) all fail.
 func allowedOrgHost(host string) bool {
 	if host == azureDevOpsHost {
 		return true
@@ -187,14 +178,9 @@ func Org(env map[string]string) (string, *core.RefusalError) {
 	return strings.TrimRight(raw, slash), nil
 }
 
-// msgOrgHost is the allowlist refusal: it names the two hosts the `az login`
-// token reaches and never the value it rejected.
 const msgOrgHost = "AZURE_DEVOPS_ORG must name dev.azure.com or {org}.visualstudio.com — " +
 	"the az login token reaches those hosts and verdict will not send it to another"
 
-// orgHostRefusal refuses a parsed organization whose host the token may not be
-// sent to: an explicit port has no endpoint to buy a token for, and a host
-// outside the allowlist is where the token would leak.
 func orgHostRefusal(u *url.URL) *core.RefusalError {
 	if u.Port() == "" && allowedOrgHost(strings.ToLower(u.Hostname())) {
 		return nil
@@ -236,8 +222,6 @@ func Resolve(env map[string]string, repo, pr string) (Target, *core.RefusalError
 	return Target{Org: org, Project: project, Repo: name, PR: n}, nil
 }
 
-// splitRepo splits one `project/repository` repo into its two non-empty
-// segments, refusing `.`, `..`, a separator, and any control character.
 func splitRepo(repo string) (string, string, bool) {
 	project, name, ok := strings.Cut(repo, slash)
 	if !ok || !validSegment(project) || !validSegment(name) {
@@ -246,8 +230,6 @@ func splitRepo(repo string) (string, string, bool) {
 	return project, name, true
 }
 
-// validSegment reports one repo segment the URL builder can splice in
-// safely: non-empty, not a traversal, no separator, no control byte.
 func validSegment(s string) bool {
 	if s == "" || s == "." || s == ".." {
 		return false
@@ -255,14 +237,11 @@ func validSegment(s string) bool {
 	return !strings.ContainsAny(s, "/\\") && !hasControl(s)
 }
 
-// Control bytes: nothing below the first printable byte, and not DEL, ever
-// belongs in a URL verdict builds from a request field.
 const (
 	printableFrom = 0x20
 	deleteByte    = 0x7f
 )
 
-// hasControl reports a C0 control byte or DEL.
 func hasControl(s string) bool {
 	for i := range len(s) {
 		if s[i] < printableFrom || s[i] == deleteByte {
@@ -303,7 +282,6 @@ func DecodeThreads(raw string) ([]map[string]any, bool) {
 	if err := json.Unmarshal([]byte(raw), &page); err != nil {
 		return nil, false
 	}
-	// A count the host gave that is not the rows it sent is a list cut short.
 	if page.Value == nil || countMismatch(page.Count, len(page.Value)) {
 		return nil, false
 	}
@@ -362,8 +340,6 @@ const (
 	StatusFixed   = "fixed"
 )
 
-// statusByNumber maps the numeric spelling a request uses onto the string
-// spelling a response carries, in the enumeration's own order.
 var statusByNumber = map[int]string{
 	0: "unknown", 1: StatusActive, 2: StatusFixed, 3: "wontFix", 4: StatusClosed,
 	5: "byDesign", 6: StatusPending,
@@ -381,8 +357,6 @@ func Status(m map[string]any) string {
 	return "unknown"
 }
 
-// statusNumber reads the numeric spelling, decoded as float64 or, by
-// jq.Decode for the feed, as [json.Number].
 func statusNumber(v any) (int, bool) {
 	switch v := v.(type) {
 	case float64:
@@ -454,15 +428,12 @@ const (
 	TypeSystem     = "system"
 )
 
-// commentTypeByNumber maps the numeric spelling a request uses onto the name
-// a response carries.
 var commentTypeByNumber = map[int]string{
 	1: TypeText,
 	2: TypeCodeChange,
 	3: TypeSystem,
 }
 
-// commentType reads a comment's type in either spelling.
 func commentType(m map[string]any) string {
 	switch v := m["commentType"].(type) {
 	case string:
@@ -488,7 +459,6 @@ func Root(m map[string]any) (map[string]any, bool) {
 	return comments[0], true
 }
 
-// liveComments returns a thread's undeleted comments in payload order.
 func liveComments(m map[string]any) []map[string]any {
 	raw, ok := m["comments"].([]any)
 	if !ok {
@@ -578,8 +548,6 @@ func AnchorOf(m map[string]any) (Anchor, bool) {
 	return Anchor{Path: strings.TrimPrefix(path, slash), Side: side, Start: start, End: end}, true
 }
 
-// anchorSide reads the first side the thread context carries: the new side
-// first, then the old one.
 func anchorSide(ctx map[string]any) (side string, start, end int, ok bool) {
 	for _, candidate := range []struct{ side, start, end string }{
 		{"RIGHT", "rightFileStart", "rightFileEnd"}, {"LEFT", "leftFileStart", "leftFileEnd"},
@@ -597,7 +565,6 @@ func anchorSide(ctx map[string]any) (side string, start, end int, ok bool) {
 	return "", 0, 0, false
 }
 
-// position reads one `{line, offset}` pair.
 func position(v any) (int, bool) {
 	m, ok := v.(map[string]any)
 	if !ok || m == nil {
@@ -610,7 +577,6 @@ func position(v any) (int, bool) {
 	return int(line), true
 }
 
-// str reads one string field, reporting "" when absent.
 func str(v any) string {
 	if s, ok := v.(string); ok {
 		return s
@@ -618,7 +584,6 @@ func str(v any) string {
 	return ""
 }
 
-// idStr reads one numeric id as a string.
 func idStr(v any) string {
 	switch n := v.(type) {
 	case float64:

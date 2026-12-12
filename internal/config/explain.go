@@ -4,8 +4,6 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 )
 
-// defaultsValues renders one scope's effective values with their origins, so
-// the root defaults and every file speak one key/value/layer/source vocabulary.
 func defaultsValues(d *ResolvedDefaults) []core.ConfigValue {
 	get := func(key string) FieldOrigin { return d.Origins[key] }
 	values := d.Values
@@ -27,8 +25,6 @@ func defaultsValues(d *ResolvedDefaults) []core.ConfigValue {
 			Layer: get(keyKBMaxChars).Layer, Source: get(keyKBMaxChars).Source,
 		})
 	}
-	// The review-depth defaults appear only when a layer set them, keeping the
-	// explain surface of a configuration that names neither unchanged.
 	if values.Budget != "" {
 		out = append(out, core.ConfigValue{
 			Key: keyBudget, Value: values.Budget,
@@ -44,8 +40,6 @@ func defaultsValues(d *ResolvedDefaults) []core.ConfigValue {
 	return out
 }
 
-// shadowValues renders captured losing values as reported values, keeping the
-// layer and source of the value that did not win.
 func shadowValues(shadowed []ShadowedValue) []core.ConfigValue {
 	out := make([]core.ConfigValue, 0, len(shadowed))
 	for _, s := range shadowed {
@@ -54,9 +48,6 @@ func shadowValues(shadowed []ShadowedValue) []core.ConfigValue {
 	return out
 }
 
-// resolvedFiles renders the per-file configuration from the capture: the
-// contributing scopes in match order plus that path's own effective and
-// shadowed values. Nothing here re-reads configuration or the environment.
 func resolvedFiles(resolved *Resolved) []core.ConfigFile {
 	out := make([]core.ConfigFile, 0, len(resolved.Files))
 	for i := range resolved.Files {

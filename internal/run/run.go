@@ -45,25 +45,19 @@ const DefaultTimeoutS = runcore.DefaultTimeoutS
 // round the evidence contract is built around. An explicit "1" opts out.
 const DefaultRounds = "2"
 
-// roundsFlag, recipeFlag, and stageFlag are named once for the parser and the
-// usage line.
 const (
-	roundsFlag     = "--rounds"
-	recipeFlag     = "--recipe"
-	stageFlag      = "--stage"
-	findersFlag    = "--finders"
-	budgetFlag     = "--budget"
-	allowShellFlag = "--allow-shell"
-	// toolingFlag accepts an agent whose own tooling cannot be turned off.
-	toolingFlag = "--allow-agent-tooling"
-	// agentShellFlag accepts an agent whose model keeps a shell.
-	agentShellFlag = "--allow-agent-shell"
-	// unsandboxedFlag runs every review launch without verdict's OS sandbox.
+	roundsFlag      = "--rounds"
+	recipeFlag      = "--recipe"
+	stageFlag       = "--stage"
+	findersFlag     = "--finders"
+	budgetFlag      = "--budget"
+	allowShellFlag  = "--allow-shell"
+	toolingFlag     = "--allow-agent-tooling"
+	agentShellFlag  = "--allow-agent-shell"
 	unsandboxedFlag = "--allow-unsandboxed-review"
 	coverageFlag    = "--require-coverage"
 )
 
-// verbsWanted is the flag list the unknown-flag usage error names.
 const verbsWanted = "--agent <name>, --recipe <slug>, --stage <n>, --timeout <secs>, --rounds <n>, " +
 	"--finders <1|2>, --budget <" + budget.RequestAuto + "|" + budget.TierLight + "|" + budget.TierStandard + "|" +
 	budget.TierDeep + ">, --consent-over-budget, --resume, --allow-shell, --allow-agent-tooling, --allow-agent-shell, " +
@@ -109,22 +103,14 @@ func Run(ctx context.Context, r *cli.Runner, args []string, req readcommon.Reque
 	return cli.ExitOK
 }
 
-// personalAgents reads operator-defined agents from the prefs file only. A
-// repository config can never define one: the typed repo parser refuses the
-// key, and this read addresses only the XDG/HOME settings path.
 func personalAgents(env map[string]string) ([]config.PersonalAgent, *spend.Policy, *core.RefusalError) {
 	return runcore.Personal(env)
 }
 
-// codeAgentFailed is the only refusal that carries the agent's exit code out
-// as the process exit; every other refusal exits with verdict's own code.
 const codeAgentFailed = "agent-failed"
 
-// verbRun is the verb's name in its envelope and its re-run lines.
 const verbRun = "run"
 
-// refuseRun renders the service's refusal with the re-entry line that answers
-// it ([refusalReentry]).
 func refuseRun(r *cli.Runner, req *readcommon.Request, f *flags, request *core.RunRequest,
 	resp *core.RunResponse, ref *core.RefusalError,
 ) int {
@@ -133,13 +119,8 @@ func refuseRun(r *cli.Runner, req *readcommon.Request, f *flags, request *core.R
 	return refuse(r, resp, ref)
 }
 
-// codesRefusingResume are the refusals that say --resume cannot continue the
-// execution, so the line that answers them starts a fresh one.
 var codesRefusingResume = []string{"resume-drift", "cannot-resume"}
 
-// refusalReentry is the re-entry line a refusal prints: with --resume among
-// verdict's own flags for an execution the refusal says to continue, without
-// it for a --resume the refusal says cannot continue, and as typed otherwise.
 func refusalReentry(req *readcommon.Request, f *flags, jsonMode bool, environ []string,
 	resp *core.RunResponse, ref *core.RefusalError,
 ) string {
@@ -153,9 +134,6 @@ func refusalReentry(req *readcommon.Request, f *flags, jsonMode bool, environ []
 	return reentry(req, f, jsonMode, resume, environ)
 }
 
-// refuse renders a run refusal, preserving the agent's own exit code when the
-// service reports one (only the agent-failed refusal carries it).
-
 func refuse(r *cli.Runner, resp *core.RunResponse, ref *core.RefusalError) int {
 	code := cli.ExitRefused
 	if resp != nil && resp.Exit != 0 && ref.Code == codeAgentFailed {
@@ -164,9 +142,6 @@ func refuse(r *cli.Runner, resp *core.RunResponse, ref *core.RefusalError) int {
 	return r.RefuseExit(ref, code)
 }
 
-// runRequest injects the production commander (the verify watchdog), the PATH
-// probe, the ordered process environment, and the runner's clock and progress
-// observer into the typed service request.
 func runRequest(r *cli.Runner, req *readcommon.Request, flags *flags) *core.RunRequest {
 	return &core.RunRequest{
 		Runtime: r.Read(*req, coreexec.Watchdog{}).Runtime,
@@ -195,10 +170,6 @@ func runRequest(r *cli.Runner, req *readcommon.Request, flags *flags) *core.RunR
 	}
 }
 
-// requestedRounds is the round count the service should act on: the operator's
-// value when they named one, and empty otherwise, which leaves the service's
-// own default in charge. The parsed count is never empty — it carries the
-// default for the re-run line — so this is the only place the two differ.
 func requestedRounds(f *flags) string {
 	if !f.roundsSet {
 		return ""
@@ -206,36 +177,26 @@ func requestedRounds(f *flags) string {
 	return f.rounds
 }
 
-// flags is the parsed run surface. pass is everything after `--`, verbatim.
-// roundsSet records whether the operator named a count: the parsed value keeps
-// the default so the re-run line can omit it, while the service has to know a
-// render was not asked for a loop it cannot run.
 type flags struct {
-	finders    string
-	budget     string
-	agent      string
-	recipe     string
-	stage      string
-	timeout    string
-	rounds     string
-	pass       []string
-	consent    bool
-	print      bool
-	resume     bool
-	allowShell bool
-	roundsSet  bool
-	// agentTooling is --allow-agent-tooling.
-	agentTooling bool
-	// agentShell is --allow-agent-shell.
-	agentShell bool
-	// unsandboxed is --allow-unsandboxed-review.
-	unsandboxed bool
-	// requireCoverage is record --require-coverage carried into the launch.
+	finders         string
+	budget          string
+	agent           string
+	recipe          string
+	stage           string
+	timeout         string
+	rounds          string
+	pass            []string
+	consent         bool
+	print           bool
+	resume          bool
+	allowShell      bool
+	roundsSet       bool
+	agentTooling    bool
+	agentShell      bool
+	unsandboxed     bool
 	requireCoverage bool
 }
 
-// parseFlags strips run's flags, reporting unknown ones. Every argument after a
-// bare `--` is the operator's business and is passed through unchanged.
 func parseFlags(r *cli.Runner, args []string) (flags, int, bool) {
 	f := flags{timeout: DefaultTimeoutS, rounds: DefaultRounds}
 	for i := 0; i < len(args); i++ {
@@ -253,7 +214,6 @@ func parseFlags(r *cli.Runner, args []string) (flags, int, bool) {
 	return f, 0, false
 }
 
-// switchFor is the field one boolean run flag sets.
 func (f *flags) switchFor(flag string) *bool {
 	switch flag {
 	case "--consent-over-budget":
@@ -274,8 +234,6 @@ func (f *flags) switchFor(flag string) *bool {
 	return &f.print
 }
 
-// parseToken consumes one run argument, returning the next index plus a usage
-// refusal when the token is unknown or a value flag lost its operand.
 func parseToken(r *cli.Runner, f *flags, args []string, i int) (int, int, bool) {
 	a := args[i]
 	switch a {
@@ -299,8 +257,6 @@ func parseToken(r *cli.Runner, f *flags, args []string, i int) (int, int, bool) 
 	}
 }
 
-// parseNameFlag consumes one --agent or --recipe value flag, which name the
-// agent process and the pipeline it follows.
 func parseNameFlag(r *cli.Runner, f *flags, args []string, i int) (int, int, bool) {
 	a := args[i]
 	operand, dst := "<name>", &f.agent
@@ -315,11 +271,6 @@ func parseNameFlag(r *cli.Runner, f *flags, args []string, i int) (int, int, boo
 	return next, 0, false
 }
 
-// parseStageFlag consumes the --stage operand, left raw here so the service can
-// refuse a bad index typed, beside the plan it resolves against. An empty
-// operand is the missing-value usage error, not an absent flag: the service
-// reads "" as "render the whole pipeline", which is the one command --stage
-// exists to avoid.
 func parseStageFlag(r *cli.Runner, f *flags, args []string, i int) (int, int, bool) {
 	v, next, u := cli.FlagValue(args, i, stageFlag, "<n>")
 	if u != nil {
@@ -332,8 +283,6 @@ func parseStageFlag(r *cli.Runner, f *flags, args []string, i int) (int, int, bo
 	return next, 0, false
 }
 
-// parseCountedFlag consumes one --timeout or --rounds value flag, leaving the
-// other count at its default when the operand is empty.
 func parseCountedFlag(r *cli.Runner, f *flags, args []string, i int) (int, int, bool) {
 	a := args[i]
 	operand := "<secs>"
@@ -355,25 +304,12 @@ func parseCountedFlag(r *cli.Runner, f *flags, args []string, i int) (int, int, 
 	return next, 0, false
 }
 
-// rentry rebuilds the exact re-run command after flag parsing.
 func rentry(req *readcommon.Request, f *flags, jsonMode bool) string {
 	return reentry(req, f, jsonMode, f.resume, os.Environ())
 }
 
-// redactedNote tells the operator what a redacted agent argument needs: the
-// line stays pasteable, since a shell reads the note as a comment.
 const redactedNote = "  # replace each '" + argvshape.RedactedValue + "' with the agent argument you passed"
 
-// reentry renders the re-run command as argv through [RenderCommand], so no
-// operand the operator typed reaches the line unquoted. resume puts --resume
-// before the `--` separator for an execution the refusal says to continue. The
-// agent arguments after `--` keep their shape — flag names stay, since
-// --resume refuses a different list — but every value is redacted, model and
-// budget values included: the line is a recovery hint that lands in terminal
-// and CI logs, and any value can be a credential. It is also scrubbed of the
-// environment's credentials and token shapes argument by argument, before
-// quoting, and a line that redacts anything carries the note asking for the
-// values back.
 func reentry(req *readcommon.Request, f *flags, jsonMode, resume bool, environ []string) string {
 	argv := append([]string{"verdict", verbRun, req.Repo, req.Pr}, flagArgv(f, resume)...)
 	if f.consent {
@@ -393,9 +329,6 @@ func reentry(req *readcommon.Request, f *flags, jsonMode, resume bool, environ [
 	return line
 }
 
-// scrubArgs scrubs each argument of the environment's credentials and token
-// shapes before it is rendered: shell quoting rewrites a value that holds a
-// quote or a space, so a scrub of the rendered line would miss it.
 func scrubArgs(args, secrets []string) []string {
 	out := make([]string, len(args))
 	for i, arg := range args {
@@ -404,10 +337,6 @@ func scrubArgs(args, secrets []string) []string {
 	return out
 }
 
-// passShape keeps each agent argument's flag name and redacts every value: a
-// bare long flag (`--name`) or short flag (`-x`) stays, `--name=value` keeps
-// its name, and anything else — a flag's operand, a positional, a short flag
-// with its value attached — is redacted whole.
 func passShape(pass []string) []string {
 	shape := make([]string, len(pass))
 	for i, arg := range pass {
@@ -425,8 +354,6 @@ func passShape(pass []string) []string {
 	return shape
 }
 
-// flagArgv rebuilds the flags the operator typed, each one only when the
-// invocation actually asked for it, in the order the line has always used.
 func flagArgv(f *flags, resume bool) []string {
 	var argv []string
 	add := func(on bool, args ...string) {
@@ -451,11 +378,8 @@ func flagArgv(f *flags, resume bool) []string {
 	return argv
 }
 
-// shellSafeChars are the argument bytes a POSIX shell passes through unquoted:
-// the characters no shell metacharacter uses.
 const shellSafeChars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_./:=@%+,"
 
-// argSep is the single space every rendered command joins its parts with.
 const argSep = " "
 
 // RenderCommand renders one argv as a POSIX shell command line, quoting every
@@ -470,8 +394,6 @@ func RenderCommand(argv []string) string {
 	return strings.Join(parts, argSep)
 }
 
-// quoteArg single-quotes one argument when it carries anything a shell would
-// interpret, closing the quote around an embedded single quote.
 func quoteArg(arg string) string {
 	if arg != "" && strings.Trim(arg, shellSafeChars) == "" {
 		return arg
@@ -479,12 +401,6 @@ func quoteArg(arg string) string {
 	return "'" + strings.ReplaceAll(arg, "'", `'\''`) + "'"
 }
 
-// addPermissionHint names the row's documented permission flag when the agent
-// wrote no review. A row that carries a scoped review-write grant already
-// had it on this launch, so its broader flag would grant edits the review
-// never needed: no hint. (A checkout path the rule syntax cannot spell
-// launches without it and says so in a warning; the operator's own
-// `-- --allowedTools=...` covers that case.)
 func addPermissionHint(ref *core.RefusalError, req *readcommon.Request, f *flags) {
 	if ref.Code != "no-review-artifact" || len(f.pass) != 0 {
 		return
@@ -499,15 +415,10 @@ func addPermissionHint(ref *core.RefusalError, req *readcommon.Request, f *flags
 	ref.Message += core.Msgf("\nre-run with: %s -- %s", command, row.Launch.PermissionHint)
 }
 
-// boxedOnThisHost reports a launch verdict's sandbox confined in place of the
-// agent's own, which could already write its review: the agent's permission
-// flag would nest the one in the other.
 func boxedOnThisHost(launch *agentcatalog.Launch, f *flags) bool {
 	return len(launch.BoxedArgs) > 0 && runtime.GOOS == "linux" && !f.unsandboxed
 }
 
-// optInTail carries the opt-ins the operator typed into a suggested re-run, so
-// the command it names does not refuse on a gate this run already passed.
 func optInTail(f *flags) string {
 	var tail strings.Builder
 	for _, on := range []struct {
@@ -545,9 +456,6 @@ func findersTail(raw string) string {
 	return " --finders " + quoteArg(raw)
 }
 
-// parseBudgetFlag consumes --budget, refusing an unknown depth here rather than
-// in the service: the vocabulary is fixed, so the refusal is a usage error that
-// lands before any bundle is read and before any process could start.
 func parseBudgetFlag(r *cli.Runner, f *flags, args []string, i int) (int, int, bool) {
 	value, next, usage := cli.FlagValue(args, i, budgetFlag, "<"+budget.Vocabulary()+">")
 	if usage != nil {

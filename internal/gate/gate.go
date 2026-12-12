@@ -42,18 +42,12 @@ const (
 	flagCategory    = "--category"
 	coverageWarn    = "warn"
 	idCoverage      = "coverage"
-	idWidth         = 12 // longest dimension id: live_threads
+	idWidth         = 12
 	actionFindings  = "address or triage the open findings"
-	// actionResume continues the incomplete execution the gate waits on; run
-	// never records, so the record step follows it.
-	actionResume  = "finish the incomplete execution with the same verdict run command plus --resume, then re-run record"
-	actionMissing = "review + post the fetched HEAD"
-	// actionCoverage names both attestation keys: a chunked bundle ignores
-	// coverage[], so a recovery naming only that key would loop the operator.
-	actionCoverage = "attest the unattested ranges in review.json (coverage[], or every " +
+	actionResume    = "finish the incomplete execution with the same verdict run command plus --resume, then re-run record"
+	actionMissing   = "review + post the fetched HEAD"
+	actionCoverage  = "attest the unattested ranges in review.json (coverage[], or every " +
 		"chunk in chunks[] when the bundle is chunked), then re-record or re-post"
-	// actionSpec names the document the spec checks came from, because the gate
-	// reads them from the record and cannot fix the review it graded.
 	actionRisk        = "resolve the open findings that raise the reported risk, or re-record a lower risk claim"
 	actionRiskUnknown = "record a risk claim in review.json (risk: low|medium|high|critical), then re-record"
 	actionSpec        = "satisfy or correct the violated spec check in review.json, then re-record"
@@ -62,7 +56,6 @@ const (
 // DefaultLive is the --live posture a gate run starts from.
 const DefaultLive = "auto"
 
-// categoryWant names the --category operand for usage errors.
 const categoryWant = "logic|edge-case|security|performance|accidental-commit|style|docs|other"
 
 // DefaultCoverage is the --coverage posture a gate run starts from.
@@ -90,9 +83,6 @@ func Run(ctx context.Context, r *cli.Runner, args []string, req Request) int {
 	return cli.ExitOK
 }
 
-// gateRequest composes the report request whose dimensions the gate reads. It
-// copies the runtime instead of filling the caller's in, so an injected
-// commander survives and concurrent callers never share one.
 func gateRequest(r *cli.Runner, req Request, flags *reportcore.Flags) *reportcore.Request {
 	var cmdr core.Commander = coreexec.Runner{}
 	if req.Runtime != nil && req.Commander != nil {
@@ -107,7 +97,6 @@ func gateRequest(r *cli.Runner, req Request, flags *reportcore.Flags) *reportcor
 	}
 }
 
-// emit writes the per-dimension lines, then the envelope or the verdict.
 func emit(r *cli.Runner, req Request, resp *reportcore.Response) {
 	gate := resp.Gate
 	r.HumanLines(gateLines(gate))
@@ -121,7 +110,6 @@ func emit(r *cli.Runner, req Request, resp *reportcore.Response) {
 	}
 }
 
-// gateLines renders one line per dimension plus the verdict tally.
 func gateLines(gate *core.ReportGate) []string {
 	lines := make([]string, 0, len(gate.Dimensions)+2)
 	for _, dim := range gate.Dimensions {
@@ -138,8 +126,6 @@ func gateLines(gate *core.ReportGate) []string {
 	return lines
 }
 
-// gateTally counts statuses in a fixed order so the same result always reads
-// the same words.
 func gateTally(gate *core.ReportGate) string {
 	counts := map[string]int{}
 	for _, dim := range gate.Dimensions {
@@ -154,8 +140,6 @@ func gateTally(gate *core.ReportGate) string {
 	return strings.Join(parts, ", ")
 }
 
-// gateSkipped names the dimensions the gate could not read, so a neutral
-// result is never mistaken for coverage.
 func gateSkipped(gate *core.ReportGate) string {
 	var ids []string
 	for _, dim := range gate.Dimensions {
@@ -166,7 +150,6 @@ func gateSkipped(gate *core.ReportGate) string {
 	return strings.Join(ids, ", ")
 }
 
-// gateHint names the recovery for every dimension that did not pass.
 func gateHint(gate *core.ReportGate) string {
 	actions := gateActions(gate)
 	if len(actions) == 0 {
@@ -175,8 +158,6 @@ func gateHint(gate *core.ReportGate) string {
 	return strings.Join(actions, ", then ") + ", then re-run gate"
 }
 
-// gateNext is the envelope's next action: the same recoveries without the
-// re-run clause.
 func gateNext(gate *core.ReportGate) string {
 	actions := gateActions(gate)
 	if len(actions) == 0 {
@@ -185,11 +166,6 @@ func gateNext(gate *core.ReportGate) string {
 	return strings.Join(actions, ", then ")
 }
 
-// gateActions collects each failing dimension's recovery. A gate over an
-// execution that stopped before it finished leads with its recovery — resume
-// it, or start it fresh when it cannot be resumed: the findings and evidence
-// dimensions fail on the same unsettled cross checks, so neither adds a
-// recovery of its own.
 func gateActions(gate *core.ReportGate) []string {
 	actions := make([]string, 0, len(gate.Dimensions)+1)
 	if action := stoppedAction(gate); action != "" {
@@ -206,8 +182,6 @@ func gateActions(gate *core.ReportGate) []string {
 	return actions
 }
 
-// stoppedAction is the recovery for a gate over a stopped execution, empty
-// when the execution finished.
 func stoppedAction(gate *core.ReportGate) string {
 	switch {
 	case gate.Resume:
@@ -221,8 +195,6 @@ func stoppedAction(gate *core.ReportGate) string {
 	return ""
 }
 
-// resumeCovers reports a dimension whose failure the stopped execution's
-// recovery already answers: findings and evidence wait on the same execution.
 func resumeCovers(gate *core.ReportGate, dim core.GateDimension) bool {
 	return stoppedAction(gate) != "" && (dim.ID == idFindings || dim.ID == idEvidence)
 }
@@ -235,8 +207,6 @@ func gateAction(dim core.GateDimension) string {
 	return action(dim.Status)
 }
 
-// gateActionsByID maps a dimension to the recovery line its verdict calls
-// for; a passing dimension contributes nothing.
 var gateActionsByID = map[string]func(status string) string{
 	idFindings: func(status string) string {
 		if status == statusPass {
@@ -306,10 +276,6 @@ var gateActionsByID = map[string]func(status string) string{
 	},
 }
 
-// parseFlags parses the gate flags left to right; a missing operand, a bad
-// enum, or no requested dimension is a usage error (exit 2, no envelope).
-// --coverage defaults to require: the stored attestation is part of the gate
-// unless the operator opts out, the same way --live carries its posture.
 func parseFlags(r *cli.Runner, args []string) (reportcore.Flags, int, bool) {
 	flags := reportcore.Flags{Live: DefaultLive, Coverage: DefaultCoverage}
 	gated := false
@@ -389,10 +355,6 @@ func applyTier(r *cli.Runner, flags *reportcore.Flags, gated *bool, v string, co
 	return consumed, 0, false
 }
 
-// applyCategory narrows the findings dimension to one finding kind, the class
-// filter the removed `report --check <tier> --category <cat>` carried. It is a
-// narrowing, not a dimension: without --max-severity it would gate nothing, so
-// parseFlags refuses it there.
 func applyCategory(r *cli.Runner, flags *reportcore.Flags, v string, consumed int) (int, int, bool) {
 	if !core.ValidCategory(v) {
 		return 0, r.ReportUsage(&cli.UsageError{Message: core.Msgf(
@@ -402,8 +364,6 @@ func applyCategory(r *cli.Runner, flags *reportcore.Flags, v string, consumed in
 	return consumed, 0, false
 }
 
-// applyMaxRisk gates on the reported risk band, the dimension `report
-// --max-risk` used to carry alone.
 func applyMaxRisk(r *cli.Runner, flags *reportcore.Flags, gated *bool, v string, consumed int) (int, int, bool) {
 	if !risk.ValidLevel(v) {
 		return 0, r.ReportUsage(&cli.UsageError{Message: core.Msgf(
@@ -423,9 +383,6 @@ func applyLive(r *cli.Runner, flags *reportcore.Flags, v string, consumed int) (
 	return consumed, 0, false
 }
 
-// applyCoverage sets the coverage posture. It is a posture, not a dimension:
-// like --live it never satisfies "gate needs at least one dimension", so a
-// bare gate stays a usage error instead of silently gating on coverage alone.
 func applyCoverage(r *cli.Runner, flags *reportcore.Flags, v string, consumed int) (int, int, bool) {
 	if !validCoverage(v) {
 		return 0, r.ReportUsage(&cli.UsageError{Message: core.Msgf(

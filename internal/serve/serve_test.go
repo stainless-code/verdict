@@ -42,10 +42,8 @@ const (
 	sigOpen = "e555555555555555555555555555555555555555"
 )
 
-// fixedNow pins every composed timestamp.
 func fixedNow() time.Time { return time.Date(2026, 11, 12, 9, 0, 0, 0, time.UTC) }
 
-// finding renders one store entry.
 func finding(sig, status, severity, rigor string) string {
 	return fmt.Sprintf(`{"kind":"inline","path":"notes.txt","side":"RIGHT","line":2,`+
 		`"anchored":true,"body":"Usable body here with enough substance.","suggestion":null,`+
@@ -54,28 +52,23 @@ func finding(sig, status, severity, rigor string) string {
 		rigor, severity, sig, status)
 }
 
-// prDoc renders a GitHub-shaped PR.json.
 func prDoc() string {
 	return fmt.Sprintf(`{"state":"OPEN","headRefOid":%q,"baseRefOid":%q,`+
 		`"author":{"login":"teammate"},"url":"https://github.com/acme/app/pull/1234"}`,
 		headA, headB)
 }
 
-// postDoc renders a completed post receipt.
 func postDoc(head string, id int) string {
 	return fmt.Sprintf(`{"schema_version":"1","review":{"id":%d},"head":%q,"model":"m1",`+
 		`"posted_at":"2026-01-01T00:00:00Z","confidence":null,"security_summary":null}`, id, head)
 }
 
-// guardRefusedBundleNames are the directories the shared guard refuses: the
-// 18 names the old route regex admitted while the CLI refused them.
 var guardRefusedBundleNames = []string{
 	"NUL", "nul", "NuL", "nul.txt", "CON", "con.json", "PRN", "AUX",
 	"COM1", "com9", "LPT1", "lpt9", "123.", "1234.", "a.", "1234..",
 	"com1.txt", "1.",
 }
 
-// fixtureFiles is the two-bundle root every view test reads.
 func fixtureFiles() map[string]string {
 	return map[string]string{
 		".verdict/state/1234/PR.json":   prDoc(),
@@ -94,7 +87,6 @@ func fixtureFiles() map[string]string {
 	}
 }
 
-// writeFixture writes one root's bundle files and returns the root.
 func writeFixture(t *testing.T, files map[string]string) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -102,7 +94,6 @@ func writeFixture(t *testing.T, files map[string]string) string {
 	return dir
 }
 
-// writeFixtureAt writes bundle files under dir.
 func writeFixtureAt(t *testing.T, dir string, files map[string]string) {
 	t.Helper()
 	for rel, content := range files {
@@ -116,8 +107,6 @@ func writeFixtureAt(t *testing.T, dir string, files map[string]string) {
 	}
 }
 
-// testLayer builds the real query layer over dir with a fixed clock and the
-// injected commander.
 func testLayer(dir string, commander core.Commander) *query.Layer {
 	return query.New(query.Snapshot{
 		Version: "1.2.3",
@@ -126,7 +115,6 @@ func testLayer(dir string, commander core.Commander) *query.Layer {
 	}, query.Options{Check: "critical", MaxBundles: 10})
 }
 
-// mustAbs makes dir absolute the way the layer's constructor does.
 func mustAbs(t *testing.T, dir string) string {
 	t.Helper()
 	abs, err := filepath.Abs(dir)
@@ -136,7 +124,6 @@ func mustAbs(t *testing.T, dir string) string {
 	return abs
 }
 
-// testServer builds the handler over a layer.
 func testServer(t *testing.T, layer Layer) *httptest.Server {
 	t.Helper()
 	server, err := New(&Config{Port: testPort, Token: testToken, Now: fixedNow, Layer: layer, ReadOnly: true})
@@ -146,7 +133,6 @@ func testServer(t *testing.T, layer Layer) *httptest.Server {
 	return serveHandler(t, server)
 }
 
-// serveHandler runs a built server's handler, leaving redirects to the test.
 func serveHandler(t *testing.T, server *Server) *httptest.Server {
 	t.Helper()
 	ts := httptest.NewServer(server.Handler())
@@ -157,7 +143,6 @@ func serveHandler(t *testing.T, server *Server) *httptest.Server {
 	return ts
 }
 
-// TestAggregateRoutes checks aggregate responses and query refusals.
 func TestAggregateRoutes(t *testing.T) {
 	t.Parallel()
 	root := writeFixture(t, fixtureFiles())
@@ -189,15 +174,12 @@ func assertAggregateRoutesRefuseUnknownDimensions(t *testing.T, ts *httptest.Ser
 	}
 }
 
-// result is one closed response: status, headers, and body.
 type result struct { //nolint:govet // test result grouping
 	status int
 	header http.Header
 	body   []byte
 }
 
-// call performs one request with the test Host and headers, closing the body
-// before returning.
 func call(
 	t *testing.T, ts *httptest.Server, method, path, host string, headers map[string]string,
 ) result {
@@ -225,7 +207,6 @@ func call(
 	return result{status: resp.StatusCode, header: resp.Header, body: body}
 }
 
-// asMap asserts one decoded object.
 func asMap(t *testing.T, value any) map[string]any {
 	t.Helper()
 	out, ok := value.(map[string]any)
@@ -235,7 +216,6 @@ func asMap(t *testing.T, value any) map[string]any {
 	return out
 }
 
-// asList asserts one decoded array.
 func asList(t *testing.T, value any) []any {
 	t.Helper()
 	out, ok := value.([]any)
@@ -245,7 +225,6 @@ func asList(t *testing.T, value any) []any {
 	return out
 }
 
-// asString asserts one decoded string.
 func asString(t *testing.T, value any) string {
 	t.Helper()
 	out, ok := value.(string)
@@ -255,12 +234,10 @@ func asString(t *testing.T, value any) string {
 	return out
 }
 
-// bearer is the header one authorized API call carries.
 func bearer() map[string]string {
 	return map[string]string{"Authorization": "Bearer " + testToken}
 }
 
-// decode decodes one JSON body with number fidelity.
 func decode(t *testing.T, raw []byte) map[string]any {
 	t.Helper()
 	var out map[string]any
@@ -272,7 +249,6 @@ func decode(t *testing.T, raw []byte) map[string]any {
 	return out
 }
 
-// wire decodes one ordered object with number fidelity.
 func wire(t *testing.T, obj *jq.Obj) map[string]any {
 	t.Helper()
 	var out map[string]any
@@ -284,8 +260,6 @@ func wire(t *testing.T, obj *jq.Obj) map[string]any {
 	return out
 }
 
-// TestListenBindsLoopbackOnAKernelPort proves the default bind, the resolved
-// port, the tokenised URL, and the per-port cookie name.
 func TestListenBindsLoopbackOnAKernelPort(t *testing.T) {
 	t.Parallel()
 	root := writeFixture(t, fixtureFiles())
@@ -300,7 +274,6 @@ func TestListenBindsLoopbackOnAKernelPort(t *testing.T) {
 	assertListen(t, server)
 }
 
-// assertListen pins the resolved address, token, URL, and cookie name.
 func assertListen(t *testing.T, server *Server) {
 	t.Helper()
 	host, port, err := net.SplitHostPort(server.Addr())
@@ -325,8 +298,6 @@ func assertListen(t *testing.T, server *Server) {
 	}
 }
 
-// TestStartURLEscapesAndExchangesTheToken proves a token with query
-// metacharacters survives the printed URL and the session cookie.
 func TestStartURLEscapesAndExchangesTheToken(t *testing.T) {
 	t.Parallel()
 	root := writeFixture(t, fixtureFiles())
@@ -355,8 +326,6 @@ func TestStartURLEscapesAndExchangesTheToken(t *testing.T) {
 	}
 }
 
-// TestTokenValueMustSurviveTheCookie proves a configured token net/http would
-// rewrite is refused before the listener starts.
 func TestTokenValueMustSurviveTheCookie(t *testing.T) {
 	t.Parallel()
 	for _, token := range []string{`a;b`, `a"b`, `a\b`} {
@@ -375,7 +344,6 @@ func TestTokenValueMustSurviveTheCookie(t *testing.T) {
 	}
 }
 
-// TestHTTPServerTimeoutsAreBounded pins finite read and idle deadlines.
 func TestHTTPServerTimeoutsAreBounded(t *testing.T) {
 	t.Parallel()
 	server := newHTTPServer(http.NotFoundHandler())
@@ -390,8 +358,6 @@ func TestHTTPServerTimeoutsAreBounded(t *testing.T) {
 	}
 }
 
-// TestCanceledProbeExitsBroke proves a cancel during the repository probe
-// keeps the documented exit 3 instead of turning into not-a-repo.
 func TestCanceledProbeExitsBroke(t *testing.T) {
 	t.Chdir(t.TempDir())
 	out := &syncBuffer{}
@@ -409,9 +375,6 @@ func TestCanceledProbeExitsBroke(t *testing.T) {
 	}
 }
 
-// TestNonLoopbackWarningNamesPlainHTTP pins the exposure warning, including
-// the unencrypted token and cookie, and that a read-only bind never claims a
-// write surface.
 func TestNonLoopbackWarningNamesPlainHTTP(t *testing.T) {
 	t.Parallel()
 	out := &syncBuffer{}
@@ -424,9 +387,6 @@ func TestNonLoopbackWarningNamesPlainHTTP(t *testing.T) {
 	}
 }
 
-// TestNonLoopbackWarningNamesReadOnlyReason pins the two start warnings a bind
-// beyond loopback earns: the plain-HTTP exposure of the read-only surface it
-// serves, and why its writes are off (unless --read-only already said so).
 func TestNonLoopbackWarningNamesReadOnlyReason(t *testing.T) {
 	t.Parallel()
 	const exposure = "serve: binding 0.0.0.0 exposes the read-only surface beyond loopback " +
@@ -457,8 +417,6 @@ func TestNonLoopbackWarningNamesReadOnlyReason(t *testing.T) {
 	}
 }
 
-// startEnvelopeCase is one start-envelope posture: the flags, and the two
-// advertised values they must produce.
 type startEnvelopeCase struct {
 	name      string
 	allowPost bool
@@ -466,9 +424,6 @@ type startEnvelopeCase struct {
 	allow     bool
 }
 
-// TestAnnounceStartEnvelopeCarriesAllowPost pins the machine-readable start
-// surface: a script learns host posting is on from the one envelope, never by
-// probing a write route.
 func TestAnnounceStartEnvelopeCarriesAllowPost(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []startEnvelopeCase{
@@ -483,7 +438,6 @@ func TestAnnounceStartEnvelopeCarriesAllowPost(t *testing.T) {
 	}
 }
 
-// assertStartEnvelope reads the one JSON start envelope for tc's flags.
 func assertStartEnvelope(t *testing.T, tc startEnvelopeCase) {
 	t.Helper()
 	server, err := New(&Config{
@@ -508,9 +462,6 @@ func assertStartEnvelope(t *testing.T, tc startEnvelopeCase) {
 	}
 }
 
-// TestRouteTableIsGetOnlyByDefault walks the one registration point: the
-// --read-only table is GET only, and only a writable server adds the two
-// POST rows (and drops the GET placeholders).
 func TestRouteTableIsGetOnly(t *testing.T) {
 	t.Parallel()
 	root := writeFixture(t, fixtureFiles())
@@ -530,8 +481,6 @@ func TestRouteTableIsGetOnly(t *testing.T) {
 	}
 }
 
-// assertNoGetPlaceholder proves one write path carries no GET row on an
-// interactive server.
 func assertNoGetPlaceholder(t *testing.T, server *Server, pattern string) {
 	t.Helper()
 	for _, item := range server.routes() {
@@ -541,7 +490,6 @@ func assertNoGetPlaceholder(t *testing.T, server *Server, pattern string) {
 	}
 }
 
-// interactivePostPatterns lists the POST patterns of one table.
 func interactivePostPatterns(server *Server) map[string]bool {
 	post := map[string]bool{}
 	for _, item := range server.routes() {
@@ -552,9 +500,6 @@ func interactivePostPatterns(server *Server) map[string]bool {
 	return post
 }
 
-// TestRouteTableInteractiveAddsPosts pins the interactive table: the
-// Tier A write posts and the Tier B job posts join the GET rows, no
-// other POST row exists, and the write paths carry no GET placeholder.
 func TestRouteTableInteractiveAddsPosts(t *testing.T) {
 	t.Parallel()
 	root := writeFixture(t, fixtureFiles())
@@ -588,7 +533,6 @@ func TestRouteTableInteractiveAddsPosts(t *testing.T) {
 	assertNoGetPlaceholder(t, server, "/v1/jobs/post-preview")
 }
 
-// TestConfigRejectsSubminimumWatchDurations covers the resolved Config bounds.
 func TestConfigRejectsSubminimumWatchDurations(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -614,7 +558,6 @@ func TestConfigRejectsSubminimumWatchDurations(t *testing.T) {
 	}
 }
 
-// TestInjectedLayerMustProvideChangesWhenWatching covers missing Sources.
 func TestInjectedLayerMustProvideChangesWhenWatching(t *testing.T) {
 	t.Parallel()
 	if _, err := New(&Config{Layer: newBlockingLayer(), Now: fixedNow}); !errors.Is(err, errNoChanges) {
@@ -625,20 +568,17 @@ func TestInjectedLayerMustProvideChangesWhenWatching(t *testing.T) {
 	}
 }
 
-// syncBuffer is a goroutine-safe writer for the in-process Run test.
 type syncBuffer struct { //nolint:govet // mutex guards the builder beside it
 	mu sync.Mutex
 	sb strings.Builder
 }
 
-// Write appends one chunk.
 func (b *syncBuffer) Write(p []byte) (int, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return b.sb.Write(p)
 }
 
-// String reads the accumulated text.
 func (b *syncBuffer) String() string {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -647,8 +587,6 @@ func (b *syncBuffer) String() string {
 
 var urlPattern = regexp.MustCompile(`http://[^\s]+`)
 
-// TestRunAnnouncesTokenAndExitsBroke proves the CLI adapter binds a kernel
-// port, prints the tokenised URL, serves the API, and exits 3 on cancel.
 func TestRunAnnouncesTokenAndExitsBroke(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	root := writeFixture(t, fixtureFiles())
@@ -660,12 +598,10 @@ func TestRunAnnouncesTokenAndExitsBroke(t *testing.T) {
 	assertCanceled(t, done)
 }
 
-// TestServeRootDiscoversEveryRepository serves repositories found below --root.
 func TestServeRootDiscoversEveryRepository(t *testing.T) {
 	assertServeRootInbox(t, serveRootInbox(t))
 }
 
-// TestDiscoveryLayerWatchOptionsReachEveryRoot covers event propagation.
 func TestDiscoveryLayerWatchOptionsReachEveryRoot(t *testing.T) {
 	t.Parallel()
 	rootA, rootB, layer := newDiscoveredWatchLayer(t)
@@ -822,7 +758,6 @@ func assertServeRootInbox(t *testing.T, data map[string]any) {
 	}
 }
 
-// startRun launches the adapter in the background.
 func startRun(t *testing.T, root string, out *syncBuffer) (context.CancelFunc, <-chan int) {
 	t.Helper()
 	runner := &cli.Runner{
@@ -837,7 +772,6 @@ func startRun(t *testing.T, root string, out *syncBuffer) (context.CancelFunc, <
 	return cancel, done
 }
 
-// waitForURL reads the printed start URL once the listener announces it.
 func waitForURL(t *testing.T, out *syncBuffer) string {
 	t.Helper()
 	testenv.Until(t, func() bool { return strings.Contains(out.String(), "?token=tok") })
@@ -848,7 +782,6 @@ func waitForURL(t *testing.T, out *syncBuffer) string {
 	return match
 }
 
-// assertLoopbackHealth calls the printed URL with the fixed bearer token.
 func assertLoopbackHealth(t *testing.T, match string) {
 	t.Helper()
 	parsed, err := url.Parse(match)
@@ -872,7 +805,6 @@ func assertLoopbackHealth(t *testing.T, match string) {
 	}
 }
 
-// assertCanceled pins the exit-3 contract after cancel.
 func assertCanceled(t *testing.T, done <-chan int) {
 	t.Helper()
 	select {
@@ -885,7 +817,6 @@ func assertCanceled(t *testing.T, done <-chan int) {
 	}
 }
 
-// snapshotState captures one tree's path -> size/mtime/mode map.
 func snapshotState(t *testing.T, root string) map[string]string {
 	t.Helper()
 	out := map[string]string{}
@@ -906,9 +837,6 @@ func snapshotState(t *testing.T, root string) map[string]string {
 	return out
 }
 
-// TestReadsWriteNothing snapshots the fixture tree before and after a full
-// route sweep. Removing the offline posture would stage .recheck.err and move
-// a directory stamp.
 func TestReadsWriteNothing(t *testing.T) {
 	t.Parallel()
 	files := fixtureFiles()
@@ -934,7 +862,6 @@ func TestReadsWriteNothing(t *testing.T) {
 	}
 }
 
-// rootIDOf reads the one served root id from /v1/roots.
 func rootIDOf(t *testing.T, ts *httptest.Server, headers map[string]string) string {
 	t.Helper()
 	resp := call(t, ts, http.MethodGet, "/v1/roots", "", headers)
@@ -949,17 +876,13 @@ func rootIDOf(t *testing.T, ts *httptest.Server, headers map[string]string) stri
 	return asString(t, asMap(t, roots[0])["id"])
 }
 
-// failingCommander fails the test the moment a host read is attempted.
 type failingCommander struct{ t *testing.T }
 
-// Run records the forbidden call and returns a synthetic failure.
 func (c failingCommander) Run(_ context.Context, cmd *core.Command) (core.Result, error) {
 	c.t.Errorf("commander called with %v; serve must never shell a host", cmd.Argv)
 	return core.Result{ExitCode: 1}, errors.New("no host calls") //nolint:err113 // test-only commander
 }
 
-// TestNoCommanderCalls sweeps every view with a commander that fails the test
-// on any invocation.
 func TestNoCommanderCalls(t *testing.T) {
 	t.Parallel()
 	root := writeFixture(t, fixtureFiles())
@@ -980,9 +903,6 @@ func TestNoCommanderCalls(t *testing.T) {
 	}
 }
 
-// TestCorruptStoreIsNullNotZero proves INV-1 on the wire: the listing row
-// keeps null counts, the portfolio is null and partial, and the detail is a
-// 200 refusal envelope.
 func TestCorruptStoreIsNullNotZero(t *testing.T) {
 	t.Parallel()
 	files := fixtureFiles()
@@ -999,7 +919,6 @@ func TestCorruptStoreIsNullNotZero(t *testing.T) {
 	assertCorruptDetail(t, ts, rootID, headers)
 }
 
-// assertCorruptListing pins null counts and the one error row.
 func assertCorruptListing(t *testing.T, data map[string]any) {
 	t.Helper()
 	if data["counts"] != nil {
@@ -1012,7 +931,6 @@ func assertCorruptListing(t *testing.T, data map[string]any) {
 	assertCorruptError(t, asList(t, data["errors"]))
 }
 
-// assertNullCounts proves every numeric count is null, never zero.
 func assertNullCounts(t *testing.T, row map[string]any) {
 	t.Helper()
 	for _, key := range []string{"open", "deferred", "addressed", "terminal"} {
@@ -1022,7 +940,6 @@ func assertNullCounts(t *testing.T, row map[string]any) {
 	}
 }
 
-// assertCorruptError pins the one tolerated failure row.
 func assertCorruptError(t *testing.T, errs []any) {
 	t.Helper()
 	if len(errs) != 1 {
@@ -1034,7 +951,6 @@ func assertCorruptError(t *testing.T, errs []any) {
 	}
 }
 
-// assertCorruptDetail pins the 200 refusal envelope.
 func assertCorruptDetail(t *testing.T, ts *httptest.Server, rootID string, headers map[string]string) {
 	t.Helper()
 	got := call(t, ts, http.MethodGet, "/v1/roots/"+rootID+"/bundles/local-1", "", headers)
@@ -1050,8 +966,6 @@ func assertCorruptDetail(t *testing.T, ts *httptest.Server, rootID string, heade
 	}
 }
 
-// TestBundleAmbiguousIsA200Refusal proves a bare name that resolves to a
-// local sibling refuses instead of reading the sibling.
 func TestBundleAmbiguousIsA200Refusal(t *testing.T) {
 	t.Parallel()
 	root := writeFixture(t, map[string]string{
@@ -1076,9 +990,6 @@ func TestBundleAmbiguousIsA200Refusal(t *testing.T) {
 	}
 }
 
-// TestGuardRefusedBundlesAreRefusals proves the route and the CLI answer the
-// shared bundle-name guard: a directory it refuses never appears in the inbox,
-// and addressing it returns the same bad-flags refusal the CLI renders.
 func TestGuardRefusedBundlesAreRefusals(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("Windows cannot create a DOS-device or trailing-dot directory; the shared guard is tested on every OS by internal/config")
@@ -1102,7 +1013,6 @@ func TestGuardRefusedBundlesAreRefusals(t *testing.T) {
 	}
 }
 
-// assertGuardRefusedListing proves the refused directories never become rows.
 func assertGuardRefusedListing(t *testing.T, ts *httptest.Server, headers map[string]string) {
 	t.Helper()
 	inbox := call(t, ts, http.MethodGet, "/v1/bundles", "", headers)
@@ -1118,7 +1028,6 @@ func assertGuardRefusedListing(t *testing.T, ts *httptest.Server, headers map[st
 	}
 }
 
-// assertGuardRefusedDetail proves the route returns the CLI's own refusal.
 func assertGuardRefusedDetail(t *testing.T, ts *httptest.Server, rootID string, headers map[string]string, name string) {
 	t.Helper()
 	got := call(t, ts, http.MethodGet, "/v1/roots/"+rootID+"/bundles/"+url.PathEscape(name), "", headers)
@@ -1134,8 +1043,6 @@ func assertGuardRefusedDetail(t *testing.T, ts *httptest.Server, rootID string, 
 	}
 }
 
-// TestLongBundleNameIsAddressable proves the route's old 128-byte bound did
-// not hide a directory the CLI can address.
 func TestLongBundleNameIsAddressable(t *testing.T) {
 	t.Parallel()
 	longName := strings.Repeat("a", 140)
@@ -1156,8 +1063,6 @@ func TestLongBundleNameIsAddressable(t *testing.T) {
 	}
 }
 
-// TestDetailCarriesTheLedgerAndThreads proves the composed detail carries the
-// documented keys and a missing thread feed is absence, not an error.
 func TestDetailCarriesTheLedgerAndThreads(t *testing.T) {
 	t.Parallel()
 	root := writeFixture(t, fixtureFiles())
@@ -1176,7 +1081,6 @@ func TestDetailCarriesTheLedgerAndThreads(t *testing.T) {
 	assertDetailReport(t, data)
 }
 
-// TestDiscoveryMetadataIsServedForRootsAndInbox pins metadata on both views.
 func TestDiscoveryMetadataIsServedForRootsAndInbox(t *testing.T) {
 	root := writeFixture(t, fixtureFiles())
 	discovery := query.Discovery{Cached: true, ScannedAt: fixedNow()}
@@ -1199,7 +1103,6 @@ func TestDiscoveryMetadataIsServedForRootsAndInbox(t *testing.T) {
 	}
 }
 
-// TestDiscoveryFlagsParseAndValidate pins the discovery flag bounds.
 func TestDiscoveryFlagsParseAndValidate(t *testing.T) {
 	out := &syncBuffer{}
 	runner := &cli.Runner{Cmd: "serve", Out: out, Human: out, Diag: out, Effective: cli.Defaults()}
@@ -1216,7 +1119,6 @@ func TestDiscoveryFlagsParseAndValidate(t *testing.T) {
 	}
 }
 
-// assertDetailKeys pins the documented data object's key set.
 func assertDetailKeys(t *testing.T, data map[string]any) {
 	t.Helper()
 	for _, key := range []string{"report", "gate", "threads", "artifacts", "sources", "errors", "partial"} {
@@ -1235,7 +1137,6 @@ func assertDetailKeys(t *testing.T, data map[string]any) {
 	}
 }
 
-// assertDetailReport pins the report's portable path and the inventory.
 func assertDetailReport(t *testing.T, data map[string]any) {
 	t.Helper()
 	report := asMap(t, data["report"])
@@ -1247,7 +1148,6 @@ func assertDetailReport(t *testing.T, data map[string]any) {
 	}
 }
 
-// TestShowDataIsTheShowShape proves the show route publishes item and fix.
 func TestShowDataIsTheShowShape(t *testing.T) {
 	t.Parallel()
 	root := writeFixture(t, fixtureFiles())
@@ -1273,9 +1173,6 @@ func TestShowDataIsTheShowShape(t *testing.T) {
 	}
 }
 
-// TestRootSkipsTheRepoProbe proves --root is resolved before the repository
-// probe: a failing git in a checkout-shaped cwd would refuse not-a-repo, but
-// the explicit root reaches the listener instead.
 func TestRootSkipsTheRepoProbe(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	stub := t.TempDir()
@@ -1311,8 +1208,6 @@ func TestRootSkipsTheRepoProbe(t *testing.T) {
 	}
 }
 
-// TestBadRootIsRefused proves a missing --root is the pre-flight bad-root
-// refusal, never a listener over a directory that is not there.
 func TestBadRootIsRefused(t *testing.T) {
 	missing := filepath.Join(t.TempDir(), "missing")
 	out := &syncBuffer{}
@@ -1331,7 +1226,6 @@ func TestBadRootIsRefused(t *testing.T) {
 	}
 }
 
-// TestListenFailureIsRefused proves an unusable port is serve-listen-failed.
 func TestListenFailureIsRefused(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	var listen net.ListenConfig
@@ -1359,8 +1253,6 @@ func TestListenFailureIsRefused(t *testing.T) {
 	}
 }
 
-// TestServeExitKeepsTheCancelCode proves the exit mapping: a canceled root
-// context leaves 3 even when the drain itself failed.
 func TestServeExitKeepsTheCancelCode(t *testing.T) {
 	t.Parallel()
 	shutdownErr := errors.New("serve: shutdown: context deadline exceeded") //nolint:err113 // test-only error value
@@ -1384,7 +1276,6 @@ func TestServeExitKeepsTheCancelCode(t *testing.T) {
 	}
 }
 
-// contextOf is a live context, or one already canceled.
 func contextOf(canceled bool) context.Context {
 	if !canceled {
 		return context.Background()
@@ -1394,18 +1285,15 @@ func contextOf(canceled bool) context.Context {
 	return ctx
 }
 
-// blockingLayer holds one health request open until its context ends.
 type blockingLayer struct {
 	entered chan struct{}
 	ended   chan struct{}
 }
 
-// newBlockingLayer builds the layer with both of its signals.
 func newBlockingLayer() *blockingLayer {
 	return &blockingLayer{entered: make(chan struct{}, 1), ended: make(chan struct{})}
 }
 
-// Health blocks until the request's own context ends.
 func (l *blockingLayer) Health(ctx context.Context) *query.View {
 	l.entered <- struct{}{}
 	<-ctx.Done()
@@ -1413,32 +1301,26 @@ func (l *blockingLayer) Health(ctx context.Context) *query.View {
 	return &query.View{Data: jq.NewObj("ok", true)}
 }
 
-// Roots renders an empty view.
 func (l *blockingLayer) Roots(context.Context) *query.View {
 	return &query.View{Data: jq.NewObj()}
 }
 
-// Bundles renders an empty view.
 func (l *blockingLayer) Bundles(context.Context, string) (*query.View, error) {
 	return &query.View{Data: jq.NewObj()}, nil
 }
 
-// Detail reports the bundle missing.
 func (l *blockingLayer) Detail(context.Context, string, string) (*query.View, error) {
 	return nil, query.ErrNotFound
 }
 
-// Compare reports the bundle missing.
 func (l *blockingLayer) Compare(context.Context, string, string, string) (*query.View, error) {
 	return nil, query.ErrNotFound
 }
 
-// Copy reports the finding missing.
 func (l *blockingLayer) Copy(context.Context, string, string, string) (*query.View, error) {
 	return nil, query.ErrNotFound
 }
 
-// Show reports the finding missing.
 func (l *blockingLayer) Show(context.Context, string, string, string) (*query.View, error) {
 	return nil, query.ErrNotFound
 }
@@ -1451,20 +1333,14 @@ func (l *blockingLayer) Precision(context.Context, string) (*query.View, error) 
 	return nil, query.ErrNotFound
 }
 
-// RootByID refuses every id.
 func (l *blockingLayer) RootByID(string) (string, bool) { return "", false }
 
-// ResolveBundle reports the bundle missing.
 func (l *blockingLayer) ResolveBundle(string, string) (string, string, error) {
 	return "", "", query.ErrNotFound
 }
 
-// Invalidate is a no-op: the stub holds no cache.
 func (l *blockingLayer) Invalidate() {}
 
-// TestShutdownExpiryClosesActiveConnections proves a drain that outlasts its
-// bound terminates the in-flight request, so Serve returns instead of leaving
-// the handler running behind a closed listener.
 func TestShutdownExpiryClosesActiveConnections(t *testing.T) {
 	t.Parallel()
 	layer := newBlockingLayer()
@@ -1493,8 +1369,6 @@ func TestShutdownExpiryClosesActiveConnections(t *testing.T) {
 	}
 }
 
-// getHealth fires one authenticated health request and drops the outcome: the
-// server closes it when the drain expires.
 func getHealth(t *testing.T, addr, token string) {
 	t.Helper()
 	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, "http://"+addr+"/v1/health", nil)
@@ -1515,7 +1389,6 @@ func (l *blockingLayer) Reproduction(context.Context, string, string, string) ([
 	return nil, query.ErrNotFound
 }
 
-// Diff reports the bundle missing.
 func (l *blockingLayer) Diff(context.Context, string, string) (*query.View, error) {
 	return nil, query.ErrNotFound
 }

@@ -13,10 +13,6 @@ import (
 
 var updateToolsList = flag.Bool("update-tools-list", false, "regenerate the tools/list wire snapshots")
 
-// TestToolsListWireSnapshot pins the exact bytes of the tools/list result on
-// every surface. The frame is the agent-facing contract: names, descriptions,
-// generated schemas, required keys, enums, and annotations all ride in it.
-//
 //nolint:revive,gocognit // the surface matrix reads as one setup/compare block
 func TestToolsListWireSnapshot(t *testing.T) {
 	t.Parallel()

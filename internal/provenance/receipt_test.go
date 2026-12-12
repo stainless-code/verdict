@@ -310,9 +310,6 @@ func TestFooterInputsLineStaysSingleLine(t *testing.T) {
 	}
 }
 
-// TestFooterInputsLineDropsUnicodeSeparators proves the Unicode line and
-// paragraph separators cannot reach the footer: a renderer breaks on them but
-// a control-rune test misses them, so each renders as a space.
 func TestFooterInputsLineDropsUnicodeSeparators(t *testing.T) {
 	t.Parallel()
 	root, dir := seedReceiptFixture(t, `{}`)
@@ -380,9 +377,6 @@ func TestReadReceiptMalformedAndOversizeDegrade(t *testing.T) {
 	}
 }
 
-// assertNewerReceiptReads pins the unknown-field choice: our own schema
-// version decodes strictly, while a newer writer's receipt reads leniently so
-// a plain report never warns forever about fields this binary lacks.
 func assertNewerReceiptReads(t *testing.T, dir string) {
 	t.Helper()
 	raw := `{"schema_version":"2","inputs":[],"truncated":[],"future_field":1}`
@@ -435,9 +429,6 @@ func embeddedReviewForReceipt(t *testing.T) []byte {
 	return want
 }
 
-// TestBuildReceiptRecordsBundleProcedure pins the receipt's bundle entry for
-// the Procedure the agent was handed: the sha256 of the embedded assembly,
-// under the bundle namespace, with no disk fallback.
 func TestBuildReceiptRecordsBundleProcedure(t *testing.T) {
 	dir := t.TempDir()
 	want := embeddedReviewForReceipt(t)

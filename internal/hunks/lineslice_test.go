@@ -10,9 +10,6 @@ import (
 
 const sliceHeader = "diff --git a/f b/f\n--- a/f\n+++ b/f\n"
 
-// Each case sets the cap to the exact byte count that forces the cut it
-// proves, and spells the expected slices as literals: the line numbers in a
-// rewritten header are what a finding anchors to.
 func TestSliceSection(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -133,8 +130,6 @@ func TestSliceSectionRefuses(t *testing.T) {
 	}
 }
 
-// TestJoinTouching proves a hunk cut across two slices reads as one range
-// again, for the sliced file only.
 func TestJoinTouching(t *testing.T) {
 	t.Parallel()
 	rows := []hunks.Hunk{

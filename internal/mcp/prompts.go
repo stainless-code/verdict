@@ -15,7 +15,6 @@ const (
 	methodPromptsGet  = "prompts/get"
 )
 
-// promptDescriptions is the host-facing copy for the tasks in skillfs.Tasks.
 var promptDescriptions = map[string]string{
 	"address-reviews":    "Address review threads with verified fixes and one reply per thread.",
 	"build":              "Implement a change, self-review the diff before commit, and open the PR.",
@@ -80,9 +79,6 @@ func (s *Server) writeInvalidPrompt(id json.RawMessage, name string) {
 	s.writeError(id, codeInvalidParams, message)
 }
 
-// servedRefPaths rewrites only the lean handoff's pull paths. An MCP client
-// has no bundle refs/ directory, so review and address-reviews name the
-// resources this server publishes instead of a path that cannot resolve.
 func servedRefPaths(body []byte, name string) []byte {
 	if name != "review" && name != "address-reviews" {
 		return body

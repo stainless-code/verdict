@@ -13,9 +13,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testenv"
 )
 
-// TestMTDFIFOCostReturnsPromptly proves a FIFO named cost.json inside a
-// bundle cannot hang the month-to-date scan: it is refused as non-regular
-// and named, and the ledger still counts.
 func TestMTDFIFOCostReturnsPromptly(t *testing.T) {
 	root := t.TempDir()
 	dir := filepath.Join(root, ".verdict", "state", "42")

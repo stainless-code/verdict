@@ -10,13 +10,9 @@ import (
 )
 
 const (
-	// nextScanCap bounds the JSON prefix buffered for envelope scanning so huge
-	// outputs (such as --show-prompts) never cause unbounded buffering.
 	nextScanCap = 256 << 10
-	// nextLineCap bounds one partial human line while scanning for `next: `.
 	nextLineCap = 8 << 10
-	// nextPrefix is the frozen human-mode next-step line prefix.
-	nextPrefix = "next: "
+	nextPrefix  = "next: "
 )
 
 // NextScanner wraps an [io.Writer], forwarding every byte unchanged while
@@ -128,8 +124,6 @@ func (s *NextScanner) checkHumanLine(line string) {
 	}
 }
 
-// parseEnvelopeNext extracts the top-level `"next"` string from a JSON envelope
-// even when the buffered prefix was truncated after nextScanCap bytes.
 func parseEnvelopeNext(raw []byte) string {
 	trimmed := bytes.TrimSpace(raw)
 	if len(trimmed) == 0 || trimmed[0] != '{' {
@@ -144,8 +138,6 @@ func parseEnvelopeNext(raw []byte) string {
 	return scanTopLevelNext(trimmed)
 }
 
-// scanTopLevelNext walks top-level tokens of a truncated JSON object prefix
-// until it reads `"next": "<value>"`.
 func scanTopLevelNext(raw []byte) string {
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	tok, err := dec.Token()
@@ -186,8 +178,6 @@ func readStringToken(dec *json.Decoder) (string, bool) {
 	return s, ok
 }
 
-// stripANSI removes CSI SGR escape sequences (`\x1b[...m`) so forced-color
-// human output still matches the `next: ` line prefix.
 func stripANSI(s string) string {
 	if !strings.Contains(s, "\x1b[") {
 		return s

@@ -6,11 +6,6 @@ import (
 	"testing"
 )
 
-// TestModelConfigKeysAreTheSeededModelSettings pins the one row whose config
-// overrides may pass without deciding its permissions, and the exact keys:
-// the model, provider, and connection settings its review's config.toml copy
-// keeps. A key added here reaches the agent beside its own sandbox, so no row
-// gains one, and codex gains no key, without this list changing.
 func TestModelConfigKeysAreTheSeededModelSettings(t *testing.T) {
 	t.Parallel()
 	want := []string{
@@ -39,7 +34,6 @@ func TestModelConfigKeysAreTheSeededModelSettings(t *testing.T) {
 	}
 }
 
-// rowsWithModelConfig names every row that lets any override pass.
 func rowsWithModelConfig() []string {
 	var names []string
 	for _, agent := range All() {
@@ -50,12 +44,6 @@ func rowsWithModelConfig() []string {
 	return names
 }
 
-// sandboxWord is the part of a codex setting's name that marks it as holding
-// or widening a launch, "" for none: its sandbox, approvals and permissions,
-// tools and shell, MCP servers, hooks and notifications, feature switches,
-// and the profiles and project trust that can set any of them. A word
-// anywhere in the name counts, so a table, a dotted path, and a dotless key
-// are all caught.
 func sandboxWord(key string) string {
 	words := []string{
 		"sandbox", "writable", "approval", "permission", "tool", "shell", "mcp", "hook", "notify",
@@ -67,8 +55,6 @@ func sandboxWord(key string) string {
 	return ""
 }
 
-// TestModelConfigKeysReachNoSandboxSetting proves no allowed key names, or
-// is a table or prefix of, a setting that holds or widens a codex launch.
 func TestModelConfigKeysReachNoSandboxSetting(t *testing.T) {
 	t.Parallel()
 	codex, _ := Lookup("codex")
@@ -79,9 +65,6 @@ func TestModelConfigKeysReachNoSandboxSetting(t *testing.T) {
 	}
 }
 
-// TestSandboxWordMarksEverySettingItGuards proves the guard above catches
-// each family of setting it exists to keep out, and every setting verdict
-// itself passes to hold codex in its snapshot.
 func TestSandboxWordMarksEverySettingItGuards(t *testing.T) {
 	t.Parallel()
 	settings := []string{
@@ -105,8 +88,6 @@ func TestSandboxWordMarksEverySettingItGuards(t *testing.T) {
 	}
 }
 
-// TestModelConfigKeysAreCopiedPerLookup proves a caller changing a looked-up
-// row's keys or flags cannot widen the next lookup's.
 func TestModelConfigKeysAreCopiedPerLookup(t *testing.T) {
 	t.Parallel()
 	first, _ := Lookup("codex")

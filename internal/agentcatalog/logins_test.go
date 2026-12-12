@@ -9,8 +9,6 @@ import (
 	"testing"
 )
 
-// TestEveryRowDeclaresItsLogins fails a row that says nothing about where it
-// keeps credentials: the sandbox hides only what a row declares.
 func TestEveryRowDeclaresItsLogins(t *testing.T) {
 	t.Parallel()
 	var none, unverified []string
@@ -29,7 +27,6 @@ func TestEveryRowDeclaresItsLogins(t *testing.T) {
 			checkLoginPaths(t, name, logins)
 		}
 	}
-	// Pinned, so a new row cannot take the way out unnoticed.
 	slices.Sort(unverified)
 	if want := []string{"rovodev", "windsurf"}; !slices.Equal(unverified, want) {
 		t.Errorf("rows with unverified logins = %v, want %v", unverified, want)
@@ -39,7 +36,6 @@ func TestEveryRowDeclaresItsLogins(t *testing.T) {
 	}
 }
 
-// declaration is the row's, empty for a row with none.
 func declaration(row *Agent) *Logins {
 	if row.Logins == nil {
 		return new(Logins)
@@ -47,7 +43,6 @@ func declaration(row *Agent) *Logins {
 	return row.Logins
 }
 
-// ways counts what a declaration says.
 func ways(logins *Logins) int {
 	said := 0
 	for _, set := range []bool{len(logins.Files) > 0, logins.None != "", logins.Unverified != ""} {
@@ -75,8 +70,6 @@ func checkLoginPaths(t *testing.T, name string, logins *Logins) {
 	}
 }
 
-// movesSomething reports a named variable with a login at or below its root,
-// or one naming a database.
 func movesSomething(moved LoginVar, files []string) bool {
 	below := func(file string) bool {
 		return moved.Root == "" || file == moved.Root || strings.HasPrefix(file, moved.Root+"/")
@@ -84,8 +77,6 @@ func movesSomething(moved LoginVar, files []string) bool {
 	return moved.Name != "" && (moved.Database || slices.ContainsFunc(files, below))
 }
 
-// TestManualListsEveryLoginFile keeps the manual's table of hidden agent
-// logins equal to what the rows declare.
 func TestManualListsEveryLoginFile(t *testing.T) {
 	t.Parallel()
 	listed, want := manualLogins(t), declaredLoginCells()
@@ -99,7 +90,6 @@ func TestManualListsEveryLoginFile(t *testing.T) {
 	}
 }
 
-// manualLogins is each row of the manual's table, by agent.
 func manualLogins(t *testing.T) map[string]string {
 	t.Helper()
 	raw, err := os.ReadFile(filepath.Join("..", "..", "docs", "manual.md"))
@@ -119,7 +109,6 @@ func manualLogins(t *testing.T) map[string]string {
 	return listed
 }
 
-// declaredLoginCells is the table the catalog declares, by agent.
 func declaredLoginCells() map[string]string {
 	want := map[string]string{}
 	rows := All()
@@ -132,7 +121,6 @@ func declaredLoginCells() map[string]string {
 		for _, moved := range logins.Moved {
 			vars = append(vars, moved.Name)
 		}
-		// A row lists a variable once for each root it moves, side by side.
 		want[rows[i].Name] = loginCells(logins.Files, slices.Compact(vars))
 	}
 	return want
@@ -142,7 +130,6 @@ func loginCells(files, vars []string) string {
 	return strings.Join(files, ", ") + " / " + strings.Join(vars, ", ")
 }
 
-// quoted is the code spans of one table cell.
 func quoted(cell string) []string {
 	var out []string
 	for _, m := range regexp.MustCompile("`([^`]+)`").FindAllStringSubmatch(cell, -1) {

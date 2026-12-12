@@ -11,13 +11,8 @@ import (
 	"github.com/stainless-code/verdict/internal/testkit"
 )
 
-// promotedTestPath is the artifact seedReproBundle retains for sigBatch: the
-// literal name every promotion golden pins.
 const promotedTestPath = ".verdict/tests/" + sigBatch + "-161139e764cc.py"
 
-// gitIn runs one git command in dir with the fixture identity and returns its
-// stdout. The subprocess carries a WaitDelay (GO-CONC-06) so a stray child
-// holding the pipes cannot hang the test.
 func gitIn(t *testing.T, dir string, args ...string) string {
 	t.Helper()
 	cmd := exec.CommandContext(t.Context(), "git", args...)
@@ -36,7 +31,6 @@ func gitIn(t *testing.T, dir string, args ...string) string {
 	return string(out)
 }
 
-// writeIn writes one fixture file under dir.
 func writeIn(t *testing.T, dir, name, body string) {
 	t.Helper()
 	if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
@@ -44,7 +38,6 @@ func writeIn(t *testing.T, dir, name, body string) {
 	}
 }
 
-// testHome returns an existing isolated HOME for a harness run.
 func testHome(t *testing.T) string {
 	t.Helper()
 	home := filepath.Join(t.TempDir(), "home")
@@ -54,9 +47,6 @@ func testHome(t *testing.T) string {
 	return home
 }
 
-// TestPromoteCommitLeavesStagedWorkAlone proves --commit is a pathspec commit:
-// a file already staged in the index is absent from the new commit and still
-// staged afterwards, and an unrelated unstaged edit stays out of both.
 func TestPromoteCommitLeavesStagedWorkAlone(t *testing.T) {
 	dir := t.TempDir()
 	setupTestPromote(t, dir, "")
@@ -88,10 +78,6 @@ func TestPromoteCommitLeavesStagedWorkAlone(t *testing.T) {
 	}
 }
 
-// TestPromoteCommitFromSubdirectory proves --commit resolves its repo-relative
-// destination from the repository root, so an invocation from a checkout
-// subdirectory commits the promoted test instead of refusing on a pathspec the
-// subdirectory cannot match.
 func TestPromoteCommitFromSubdirectory(t *testing.T) {
 	dir := t.TempDir()
 	setupTestPromote(t, dir, "")
@@ -111,13 +97,6 @@ func TestPromoteCommitFromSubdirectory(t *testing.T) {
 	}
 }
 
-// TestPromoteCommitRunsNoRepoCode pins that `fix --test --commit` runs no
-// program the checkout chose: with core.hooksPath on an in-tree .husky
-// holding every commit and index hook, an fsmonitor, a smudge filter, a
-// textconv driver, and an external diff armed, the commit lands and none of
-// them leaves a marker. A clean or process filter is the one program that
-// runs by design: add stores the file as git itself would. The armed driver
-// defines clean, so its marker is the one allowed.
 func TestPromoteCommitRunsNoRepoCode(t *testing.T) {
 	dir := t.TempDir()
 	setupTestPromote(t, dir, "")
@@ -137,10 +116,6 @@ func TestPromoteCommitRunsNoRepoCode(t *testing.T) {
 	}
 }
 
-// TestPromoteCommitIgnoresInheritedGitEnv pins that variables a parent git
-// exports cannot steer `fix --test --commit`: GIT_CONFIG_PARAMETERS turning
-// an in-tree hooks path on runs no hook, and GIT_INDEX_FILE naming another
-// index leaves it unwritten, so the checkout's own index records the commit.
 func TestPromoteCommitIgnoresInheritedGitEnv(t *testing.T) {
 	dir := t.TempDir()
 	setupTestPromote(t, dir, "")

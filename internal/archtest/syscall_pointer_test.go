@@ -21,8 +21,6 @@ import (
 	"testing"
 )
 
-// TestWindowsPointerArguments fails on every [unsafe.Pointer] conversion in a
-// file Windows builds that is not a uintptr argument of a system call.
 func TestWindowsPointerArguments(t *testing.T) {
 	t.Parallel()
 	root := moduleRoot(t)
@@ -46,8 +44,6 @@ func TestWindowsPointerArguments(t *testing.T) {
 	}
 }
 
-// TestWindowsPointerRule pins the checker itself on the shapes it must tell
-// apart.
 func TestWindowsPointerRule(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -71,7 +67,6 @@ func TestWindowsPointerRule(t *testing.T) {
 	}
 }
 
-// checkPointerRule grades the checker on one function body.
 func checkPointerRule(t *testing.T, body string, wantPinned, wantLoose int) {
 	t.Helper()
 	src := "package p\nfunc f() { " + body + " }\n"
@@ -86,13 +81,8 @@ func checkPointerRule(t *testing.T, body string, wantPinned, wantLoose int) {
 	}
 }
 
-// pointerConversions counts the [unsafe.Pointer] conversions of file that are
-// uintptr arguments of a system call and returns the position of every other
-// one. The check is syntactic: any method named Call passes for a proc's.
 func pointerConversions(file *ast.File) (pinned int, loose []token.Pos) {
 	inCall := map[ast.Expr]bool{}
-	// A call is listed before the calls in its arguments, so inCall is filled
-	// by the time a conversion is ruled on.
 	for _, call := range callsOf(file) {
 		for _, operand := range systemCallOperands(call) {
 			inCall[operand] = true
@@ -108,7 +98,6 @@ func pointerConversions(file *ast.File) (pinned int, loose []token.Pos) {
 	return pinned, loose
 }
 
-// callsOf lists the calls of file in source preorder.
 func callsOf(file *ast.File) []*ast.CallExpr {
 	var calls []*ast.CallExpr
 	ast.Inspect(file, func(n ast.Node) bool {
@@ -120,7 +109,6 @@ func callsOf(file *ast.File) []*ast.CallExpr {
 	return calls
 }
 
-// systemCallOperands returns what a system call's arguments convert to uintptr.
 func systemCallOperands(call *ast.CallExpr) []ast.Expr {
 	if !isSystemCall(call) {
 		return nil
@@ -134,7 +122,6 @@ func systemCallOperands(call *ast.CallExpr) []ast.Expr {
 	return operands
 }
 
-// isSystemCall reports a call whose argument list satisfies rule (4).
 func isSystemCall(call *ast.CallExpr) bool {
 	sel, ok := call.Fun.(*ast.SelectorExpr)
 	if !ok {
@@ -144,7 +131,6 @@ func isSystemCall(call *ast.CallExpr) bool {
 	return sel.Sel.Name == "Call" || ok && pkg.Name == "syscall" && strings.HasPrefix(sel.Sel.Name, "Syscall")
 }
 
-// uintptrOperand returns x when expr is exactly uintptr(x).
 func uintptrOperand(expr ast.Expr) (ast.Expr, bool) {
 	call, ok := expr.(*ast.CallExpr)
 	if !ok || len(call.Args) != 1 {
@@ -166,8 +152,6 @@ func isUnsafePointer(call *ast.CallExpr) bool {
 	return ok && pkg.Name == "unsafe"
 }
 
-// windowsBuiltFiles lists every Go file of the repository, tests included, that
-// a Windows build compiles.
 func windowsBuiltFiles(t *testing.T, root string) []string {
 	t.Helper()
 	var files []string
@@ -177,8 +161,6 @@ func windowsBuiltFiles(t *testing.T, root string) []string {
 	return files
 }
 
-// collectWindowsBuilt appends the Windows-built Go files below root to files,
-// leaving dot directories and the trees skipSourceDir names unread.
 func collectWindowsBuilt(root string, files *[]string) fs.WalkDirFunc {
 	return func(path string, entry fs.DirEntry, err error) error {
 		switch {
@@ -195,8 +177,6 @@ func collectWindowsBuilt(root string, files *[]string) fs.WalkDirFunc {
 	}
 }
 
-// matchesWindows asks the build system whether dir/name compiles for either
-// shipped Windows architecture.
 func matchesWindows(dir, name string) bool {
 	for _, goarch := range []string{"amd64", "arm64"} {
 		ctxt := build.Default

@@ -10,7 +10,6 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 )
 
-// writeFragment writes one overrides fragment into dir.
 func writeFragment(t *testing.T, dir, name, content string) {
 	t.Helper()
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -21,7 +20,6 @@ func writeFragment(t *testing.T, dir, name, content string) {
 	}
 }
 
-// refusalCode returns the typed refusal code, or "" when err is not one.
 func refusalCode(err error) string {
 	var ref *core.RefusalError
 	if !errors.As(err, &ref) {
@@ -30,10 +28,6 @@ func refusalCode(err error) string {
 	return ref.Code
 }
 
-// TestValidateOverridesAtReadsTheGivenDirectory proves the snapshot-rooted
-// validator: a bad fragment in the given overrides dir refuses, the same
-// fragment shape in the worktree default is never consulted, and a clean
-// snapshot passes.
 func TestValidateOverridesAtReadsTheGivenDirectory(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -57,7 +51,6 @@ func TestValidateOverridesAtReadsTheGivenDirectory(t *testing.T) {
 	}
 }
 
-// overrideShapeCase is one fragment-posture fixture.
 type overrideShapeCase struct {
 	name    string
 	seed    func(t *testing.T, dir string)
@@ -65,7 +58,6 @@ type overrideShapeCase struct {
 	wantMsg string
 }
 
-// checkOverrideShape seeds one case and checks its refusal posture.
 func checkOverrideShape(t *testing.T, tc overrideShapeCase) {
 	t.Helper()
 	dir := t.TempDir()
@@ -79,10 +71,6 @@ func checkOverrideShape(t *testing.T, tc overrideShapeCase) {
 	}
 }
 
-// TestValidateOverridesAtFragmentShapes proves the two fragment-posture
-// rules every copy shares: a directory in a fragment's
-// place reads as no fragment at all, and a present fragment still runs the
-// locked-block and placeholder inventories.
 func TestValidateOverridesAtFragmentShapes(t *testing.T) {
 	t.Parallel()
 	tests := []overrideShapeCase{
@@ -115,8 +103,6 @@ func TestValidateOverridesAtFragmentShapes(t *testing.T) {
 			wantMsg: "unknown placeholder",
 		},
 		{
-			// The placeholder inventory is not the attribution file's own
-			// rule: the preamble carries the v1 placeholders too.
 			name: "preamble-placeholder",
 			seed: func(t *testing.T, dir string) {
 				t.Helper()

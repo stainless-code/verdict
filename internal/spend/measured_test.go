@@ -8,8 +8,6 @@ import (
 	"github.com/stainless-code/verdict/internal/spend"
 )
 
-// TestDisplayUSDRoundsFloatNoise pins the one precision every money line
-// prints: four decimals, half away from zero, trailing zeros trimmed.
 func TestDisplayUSDRoundsFloatNoise(t *testing.T) {
 	t.Parallel()
 	cases := map[string]string{
@@ -28,8 +26,6 @@ func TestDisplayUSDRoundsFloatNoise(t *testing.T) {
 	}
 }
 
-// TestMeasuredSpendSumsAgentPricedRows proves only rows the agent CLI's own
-// output priced count, once per invocation, summed exactly.
 func TestMeasuredSpendSumsAgentPricedRows(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -59,9 +55,6 @@ func TestMeasuredSpendSumsAgentPricedRows(t *testing.T) {
 	}
 }
 
-// TestMeasuredRowsSkipsAnUnreadableCopyWithoutSpendingItsKey proves an
-// unreadable amount does not consume its invocation's dedupe key, so the
-// readable copy of the same invocation still counts.
 func TestMeasuredRowsSkipsAnUnreadableCopyWithoutSpendingItsKey(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -79,10 +72,6 @@ func TestMeasuredRowsSkipsAnUnreadableCopyWithoutSpendingItsKey(t *testing.T) {
 	}
 }
 
-// TestInvocationRunsKeepsAReadableCopyAfterAnUnreadableOne proves an
-// unreadable copy of an invocation neither spends its dedupe key nor leaves
-// the run incomplete when a later copy of the same invocation settled, while
-// an invocation no copy settled still leaves its run incomplete.
 func TestInvocationRunsKeepsAReadableCopyAfterAnUnreadableOne(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()

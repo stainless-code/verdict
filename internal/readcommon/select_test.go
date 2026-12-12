@@ -14,9 +14,6 @@ func selectEntry(sig, status, severity, path, kind string) string {
 		`"rationale":"","history":[]}`
 }
 
-// selectLensEntry renders one finding carrying optional lens provenance: an
-// empty lens spells no `lens` key at all, like a store written before lens
-// provenance existed.
 func selectLensEntry(sig, status, severity, path, lens string) string {
 	key := ""
 	if lens != "" {
@@ -210,9 +207,6 @@ func TestSelectLenses(t *testing.T) {
 	}
 }
 
-// TestSelectLensesExcludesMissingLens spells the fail-closed contract: a
-// finding with no `lens` key never matches a lens filter, however the filter
-// spells its set.
 func TestSelectLensesExcludesMissingLens(t *testing.T) {
 	t.Parallel()
 	entries := mustEntries(t, selectLensFixture)

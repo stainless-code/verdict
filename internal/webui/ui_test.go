@@ -8,7 +8,6 @@ import (
 	"testing"
 )
 
-// TestUIBudget caps the full embedded asset set.
 func TestUIBudget(t *testing.T) {
 	var total int64
 	if err := fs.WalkDir(FS(), "static", func(_ string, entry fs.DirEntry, err error) error {
@@ -32,7 +31,6 @@ func TestUIBudget(t *testing.T) {
 	}
 }
 
-// TestAssetsAreWhitelisted rejects paths outside the public asset set.
 func TestAssetsAreWhitelisted(t *testing.T) {
 	for _, name := range Names() {
 		if _, err := Asset(name); err != nil {
@@ -57,7 +55,6 @@ func TestAssetsAreWhitelisted(t *testing.T) {
 	}
 }
 
-// TestCSPAssetsContainNoInlineCode checks the embedded assets.
 func TestCSPAssetsContainNoInlineCode(t *testing.T) {
 	markup := strings.ToLower(assetText(t, "index.html"))
 	js := strings.ToLower(assetText(t, "app.js"))

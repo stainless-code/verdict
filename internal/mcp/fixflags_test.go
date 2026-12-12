@@ -7,9 +7,6 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 )
 
-// TestToolFixCombos proves the fix tool refuses the same flag combinations the
-// CLI refuses: the check lives in fixcore.Run, so one MCP call cannot drop a
-// field the CLI would reject.
 func TestToolFixCombos(t *testing.T) {
 	cases := []struct {
 		name string
@@ -74,8 +71,6 @@ func TestToolFixCombos(t *testing.T) {
 	}
 }
 
-// TestToolFixRecipeAccepted proves a named recipe passes the flag gate the
-// CLI enforces: the call fails later at the bundle gate, never as bad-flags.
 func TestToolFixRecipeAccepted(t *testing.T) {
 	fixture(t)
 	cfg := testConfig()

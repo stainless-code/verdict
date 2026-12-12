@@ -7,11 +7,6 @@ import (
 	"github.com/stainless-code/verdict/internal/readcommon"
 )
 
-// TestSlugify pins the rule-id slug contract every learn record keys on:
-// ASCII lowercasing, one dash per run of non-slug bytes, dashes trimmed off
-// both ends, and a 65-byte cap. A run of dashes that collapses the wrong way
-// either duplicates a separator or eats one, and two different rules can then
-// share a rule id.
 func TestSlugify(t *testing.T) {
 	t.Parallel()
 	long := strings.Repeat("x", 70)
@@ -23,8 +18,6 @@ func TestSlugify(t *testing.T) {
 		{"dash after a slug byte", "a-b c", "a-b-c"},
 		{"surrounding dashes trimmed", "--Foo--Bar--", "foo-bar"},
 		{"underscore is not a slug byte", "a_b", "a-b"},
-		// The edges of both character ranges: dropping 'z', '0' or '9' from
-		// the allowlist deletes a real byte from every slug that carries it.
 		{"range edges", "a0z9", "a0z9"},
 		{"only separators", "--", ""},
 		{"empty", "", ""},
@@ -41,9 +34,6 @@ func TestSlugify(t *testing.T) {
 	}
 }
 
-// TestShortSHA pins the abbreviated-SHA width used in every warning and
-// receipt line: seven characters when the input is longer, the whole input
-// when it is shorter (a short or empty commit id must render, not panic).
 func TestShortSHA(t *testing.T) {
 	t.Parallel()
 	tests := []struct{ name, in, want string }{

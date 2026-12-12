@@ -7,7 +7,6 @@ import (
 	"testing"
 )
 
-// TestRefusalScanIgnoresRunEvidence preserves live emission checks.
 func TestRefusalScanIgnoresRunEvidence(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()

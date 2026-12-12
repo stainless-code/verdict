@@ -9,9 +9,6 @@ import (
 	"github.com/stainless-code/verdict/internal/readcommon"
 )
 
-// TestMatchContractUsageTiebreaks pins the two tiebreaks behind "the run that
-// produced this cost record": the session that ends nearest at wins even when
-// it started earlier, and an equal end hands it to the later start.
 func TestMatchContractUsageTiebreaks(t *testing.T) {
 	t.Parallel()
 	at := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
@@ -45,8 +42,6 @@ func TestMatchContractUsageTiebreaks(t *testing.T) {
 	}
 }
 
-// assertMatchSource checks the source a match resolves to, refusing a nil
-// match outright.
 func assertMatchSource(t *testing.T, usage []readcommon.ContractUsage, at time.Time, want string) {
 	t.Helper()
 	match := readcommon.MatchContractUsage(usage, at)
@@ -58,9 +53,6 @@ func assertMatchSource(t *testing.T, usage []readcommon.ContractUsage, at time.T
 	}
 }
 
-// TestReadContractUsageAcceptsZeroValues pins the non-negative guards as
-// inclusive: a measured zero price and zero token counts are measurements,
-// not malformed handoffs, and refusing them drops a real run from the rollup.
 func TestReadContractUsageAcceptsZeroValues(t *testing.T) {
 	t.Parallel()
 	file := filepath.Join(t.TempDir(), "zero.json")
@@ -83,10 +75,6 @@ func TestReadContractUsageAcceptsZeroValues(t *testing.T) {
 	}
 }
 
-// TestReadContractUsageSizeCap pins the handoff size gate as inclusive at the
-// MiB: a file of exactly the cap reads, one byte more refuses typed. An
-// off-by-one makes a legitimate harness dump unusable (or admits an
-// unbounded read).
 func TestReadContractUsageSizeCap(t *testing.T) {
 	t.Parallel()
 	const capBytes = 1 << 20
@@ -100,8 +88,6 @@ func TestReadContractUsageSizeCap(t *testing.T) {
 	})
 }
 
-// paddedUsage renders one contract record padded with spaces to exactly size
-// bytes; the padding rides inside the JSON, which tolerates trailing blanks.
 func paddedUsage(t *testing.T, size int) string {
 	t.Helper()
 	record := `{"schema_version":"1","source":"padded",` +
@@ -112,8 +98,6 @@ func paddedUsage(t *testing.T, size int) string {
 	return record + strings.Repeat(" ", size-len(record))
 }
 
-// assertUsageReads checks that content reads back as exactly one record whose
-// source is wantSource.
 func assertUsageReads(t *testing.T, content, wantSource string) {
 	t.Helper()
 	file := filepath.Join(t.TempDir(), "usage.json")
@@ -127,7 +111,6 @@ func assertUsageReads(t *testing.T, content, wantSource string) {
 	}
 }
 
-// assertUsageRefused checks that content refuses with the typed code.
 func assertUsageRefused(t *testing.T, content string) {
 	t.Helper()
 	file := filepath.Join(t.TempDir(), "usage.json")
@@ -136,10 +119,6 @@ func assertUsageRefused(t *testing.T, content string) {
 	usageRefusalCode(t, err)
 }
 
-// TestUsageRefusalNamesTheRecordIndex pins the refusal's where-clause: a
-// per-record failure names the 1-based record (a harness reads that number to
-// find the bad tuple), and a whole-file failure names the file alone — never
-// "record 0", which reads as a record that exists.
 func TestUsageRefusalNamesTheRecordIndex(t *testing.T) {
 	t.Parallel()
 	good := `{"schema_version":"1","source":"ok",` +
@@ -163,8 +142,6 @@ func TestUsageRefusalNamesTheRecordIndex(t *testing.T) {
 	}
 }
 
-// assertUsageRefusalSays checks a refusal's where-clause: it names want and
-// never carry.
 func assertUsageRefusalSays(t *testing.T, content, want, avoid string) {
 	t.Helper()
 	file := filepath.Join(t.TempDir(), "usage.json")

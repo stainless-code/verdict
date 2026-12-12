@@ -2,8 +2,6 @@ package untrusted
 
 import "strings"
 
-// zeroWidthSpace breaks @mentions and HTML comment/link sequences without
-// changing visible rendering or stripping bytes.
 const zeroWidthSpace = "\u200b"
 
 const (
@@ -19,19 +17,6 @@ const (
 // NeutralizeMentions escapes every `@handle` mention in one review body,
 // leaving code and machine markers byte-identical. It is pure, and applying
 // it twice returns the bytes it returned once.
-//
-// Skipped, because a `@handle` there is not a mention and rewriting it would
-// silently corrupt the text:
-//
-//   - fenced code blocks (``` and ~~~, up to three leading spaces, closed by
-//     a run of the same fence character at least as long);
-//   - inline code spans (a backtick run closes on an equal run; the state
-//     ends at a blank line, so one stray backtick cannot swallow the body);
-//   - HTML comments, including the `<!-- verdict-finding … -->` markers.
-//
-// A mention opens at line start or after anything that is not a local-part
-// byte, so `(@alice)`, `**@alice**`, `_@alice_`, and `~~@alice~~` are mentions
-// while `user@example.com` and `~@example.com` stay addresses.
 func NeutralizeMentions(body string) string {
 	if !strings.Contains(body, "@") {
 		return body
@@ -92,8 +77,6 @@ func (s *mentionScan) line(line string) string {
 		return line
 	}
 	if strings.TrimSpace(line) == "" {
-		// A blank line ends the paragraph so one stray backtick cannot hide
-		// mentions in later paragraphs.
 		s.code = 0
 		return line
 	}
@@ -236,8 +219,6 @@ func opensMention(line string, i int) bool {
 		j--
 	}
 	if i-j == 1 && line[i-1] == '~' {
-		// A lone `~` is a local-part byte only when followed by a domain, so
-		// `~@example.com` stays intact while `~@alice` escapes.
 		return !domainShaped(line[i+1:])
 	}
 	if j < i {

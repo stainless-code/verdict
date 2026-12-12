@@ -11,9 +11,6 @@ import (
 	"github.com/stainless-code/verdict/internal/readcommon"
 )
 
-// TestReadDirLimitNeverBlocksOnAFIFO proves the directory open is non-blocking:
-// a FIFO in the directory's place is refused at once instead of waiting for a
-// writer that never comes.
 func TestReadDirLimitNeverBlocksOnAFIFO(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "chunks")
@@ -29,8 +26,6 @@ func TestReadDirLimitNeverBlocksOnAFIFO(t *testing.T) {
 	}
 }
 
-// TestReadDirLimitRefusesANonDirectory proves a regular file in a directory's
-// place is refused by the descriptor check, not by a failed read.
 func TestReadDirLimitRefusesANonDirectory(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "not-a-dir")

@@ -24,8 +24,6 @@ func IsSecret(name string) bool {
 	return false
 }
 
-// stripRotationSuffix removes trailing rotation digits and underscores
-// (VERDICT_TOKEN_2 → VERDICT_TOKEN) before the suffix match.
 func stripRotationSuffix(name string) string {
 	norm := name
 	for len(norm) > 0 {
@@ -38,9 +36,6 @@ func stripRotationSuffix(name string) string {
 	return norm
 }
 
-// suffixes are the credential-shaped endings; the bare forms catch
-// ANTHROPIC_API_KEY, NPM_TOKEN and friends, the _-prefixed forms catch
-// GH_TOKEN style names without swallowing unrelated words.
 var suffixes = []string{
 	"_token", "_secret", "_key", "_password", "_passphrase", "_pat",
 	"_auth", "_credential", "_credentials", "_pass", "_pwd",

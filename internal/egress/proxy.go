@@ -31,26 +31,18 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// proxyUser is the user half of the launch's proxy credentials.
 const proxyUser = "verdict"
 
 const (
 	dialTimeout   = 30 * time.Second
 	headerTimeout = 30 * time.Second
-	// readTimeout bounds one whole request, and idleTimeout the wait for
-	// another; a tunnel outlives both.
-	readTimeout = time.Minute
-	idleTimeout = time.Minute
-	// tunnelIdle ends a tunnel that carried nothing either way. It is longer
-	// than a model thinks before it answers.
-	tunnelIdle = 15 * time.Minute
-	// maxConns is far above what one agent opens at once.
-	maxConns  = 128
-	maxHeader = 16 << 10
-	// maxRefused bounds what a hostile agent can make the warning remember.
-	maxRefused = 32
-	// maxHost is the longest DNS name with a port.
-	maxHost = 259
+	readTimeout   = time.Minute
+	idleTimeout   = time.Minute
+	tunnelIdle    = 15 * time.Minute
+	maxConns      = 128
+	maxHeader     = 16 << 10
+	maxRefused    = 32
+	maxHost       = 259
 )
 
 const (
@@ -67,19 +59,13 @@ const (
 
 // Config is what one launch may reach.
 type Config struct {
-	// Allow lists the hosts a CONNECT may name, each as host:port.
-	Allow []string
-	// LoopbackPorts are the host's own services the launch may reach.
+	Allow         []string
 	LoopbackPorts []int
-	// Env is the operator's environment: their own egress proxy, which the
-	// agent can no longer reach itself, is chained through here.
-	Env []string
+	Env           []string
 }
 
-// opener makes one connection.
 type opener func(context.Context) (net.Conn, error)
 
-// tuning is what a test shortens or stands in for.
 type tuning struct {
 	Resolver *net.Resolver
 	Idle     time.Duration
@@ -131,8 +117,7 @@ func start(ctx context.Context, cfg Config, tune tuning) (*Proxy, error) {
 	p.ctx, p.cancel = context.WithCancel(ctx)
 	p.server = &http.Server{
 		Handler: p, ReadHeaderTimeout: headerTimeout, ReadTimeout: readTimeout, IdleTimeout: idleTimeout,
-		MaxHeaderBytes: maxHeader,
-		// net/http would answer OPTIONS * itself, before the token is read.
+		MaxHeaderBytes:               maxHeader,
 		DisableGeneralOptionsHandler: true,
 	}
 	listener := &capped{Listener: ln, slots: make(chan struct{}, tune.MaxConns), over: p.overflow}
@@ -212,8 +197,6 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		p.refuse(w, r.Host, http.StatusForbidden, "verdict: this host is not on the review's egress allowlist")
 		return
 	}
-	// Not the request's context: net/http cancels it when a client that has
-	// finished sending is seen to, while it still waits for the tunnel.
 	remote, err := dial(p.ctx) //nolint:contextcheck // the proxy's lifetime on purpose, per above
 	switch {
 	case errors.Is(err, errHostLocal):
@@ -235,8 +218,6 @@ func (p *Proxy) enter() bool {
 	return true
 }
 
-// refuse answers status and remembers the destination for the launch's
-// warning.
 func (p *Proxy) refuse(w http.ResponseWriter, target string, status int, why string) {
 	p.mu.Lock()
 	if shown := printableHost(target); len(p.refused) < maxRefused && !slices.Contains(p.refused, shown) {
@@ -246,16 +227,12 @@ func (p *Proxy) refuse(w http.ResponseWriter, target string, status int, why str
 	deny(w, status, why)
 }
 
-// deny answers and ends the connection. net/http would first read what is left
-// of the request, however slowly it came, so no more of it is accepted.
 func deny(w http.ResponseWriter, status int, why string) {
 	w.Header().Set("Connection", "close")
 	_ = http.NewResponseController(w).SetReadDeadline(time.Now()) //nolint:errcheck // readTimeout still bounds it
 	http.Error(w, why, status)
 }
 
-// printableHost keeps an agent-chosen destination from putting its own text
-// into a warning the operator reads.
 func printableHost(target string) string {
 	odd := func(r rune) bool {
 		return (r < 'a' || r > 'z') && (r < 'A' || r > 'Z') && (r < '0' || r > '9') && !strings.ContainsRune(".-_:[]", r)
@@ -266,8 +243,6 @@ func printableHost(target string) string {
 	return target
 }
 
-// route names how to connect to a CONNECT target, false when the launch may
-// not.
 func (p *Proxy) route(target string) (opener, bool) {
 	host, port, err := net.SplitHostPort(target)
 	if err != nil {
@@ -284,19 +259,16 @@ func (p *Proxy) route(target string) (opener, bool) {
 	return func(ctx context.Context) (net.Conn, error) { return p.upstream.dial(ctx, address) }, true
 }
 
-// namesLoopback is the one way a client asks for the host's own service.
 func namesLoopback(host string) bool {
 	addr, err := netip.ParseAddr(host)
 	return host == localhost || err == nil && addr.IsLoopback()
 }
 
-// neverReached refuses what the list may not hold, whatever it holds.
 func neverReached(host string) bool {
 	addr, err := netip.ParseAddr(host)
 	return agentcatalog.LoopbackName(host) || err == nil && agentcatalog.HostLocal(addr)
 }
 
-// loopbackRoute opens the host's own loopback for a listed port alone.
 func (p *Proxy) loopbackRoute(port string) (opener, bool) {
 	n, err := strconv.Atoi(port)
 	if err != nil || !slices.Contains(p.ports, n) {
@@ -305,8 +277,6 @@ func (p *Proxy) loopbackRoute(port string) (opener, bool) {
 	return func(ctx context.Context) (net.Conn, error) { return dialLoopback(ctx, port) }, true
 }
 
-// dialLoopback reaches a listed service on whichever loopback address it
-// listens on.
 func dialLoopback(ctx context.Context, port string) (net.Conn, error) {
 	var failures []error
 	for _, host := range []string{loopback4, loopback6} {
@@ -319,8 +289,6 @@ func dialLoopback(ctx context.Context, port string) (net.Conn, error) {
 	return nil, errors.Join(failures...) //nolint:wrapcheck // only the failure itself is read
 }
 
-// tunnel carries the two connections until both sides finish, the proxy
-// closes, or neither says anything for p.idle.
 func (p *Proxy) tunnel(w http.ResponseWriter, remote net.Conn) {
 	defer func() { _ = remote.Close() }()
 	client, buffered, err := http.NewResponseController(w).Hijack()
@@ -333,7 +301,6 @@ func (p *Proxy) tunnel(w http.ResponseWriter, remote net.Conn) {
 		_ = remote.Close()
 	}
 	defer context.AfterFunc(p.ctx, shut)()
-	// The server's read deadline for the request is still armed.
 	if err := client.SetDeadline(time.Time{}); err != nil {
 		return
 	}
@@ -346,7 +313,6 @@ func (p *Proxy) tunnel(w http.ResponseWriter, remote net.Conn) {
 	splice(client, touching{from: buffered, touch: touch}, remote, touching{from: remote, touch: touch})
 }
 
-// touching reports every read that carried something.
 type touching struct {
 	from  io.Reader
 	touch func()
@@ -361,8 +327,6 @@ func (t touching) Read(b []byte) (int, error) {
 	return n, err //nolint:wrapcheck // io.Copy reads io.EOF itself
 }
 
-// splice copies both ways until each side has finished sending. The readers
-// are the connections' own, or what is already buffered ahead of them.
 func splice(client net.Conn, fromClient io.Reader, remote net.Conn, fromRemote io.Reader) {
 	var up sync.WaitGroup
 	up.Go(func() {
@@ -374,8 +338,6 @@ func splice(client net.Conn, fromClient io.Reader, remote net.Conn, fromRemote i
 	up.Wait()
 }
 
-// closeWrite passes one side's end of stream on, or ends the connection that
-// cannot say it.
 func closeWrite(conn net.Conn) {
 	if half, ok := conn.(interface{ CloseWrite() error }); ok {
 		_ = half.CloseWrite() //nolint:errcheck // the peer may already be gone

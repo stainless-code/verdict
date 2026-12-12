@@ -102,8 +102,6 @@ func Build(ctx context.Context, cmdr core.Commander, filtered, raw []byte, head,
 	return id
 }
 
-// gitPatchID runs `git patch-id --stable` with the diff on stdin, returning
-// the first output field when it parses as a patch id.
 func gitPatchID(ctx context.Context, cmdr core.Commander, diff []byte) (string, bool) {
 	if cmdr == nil || ctx.Err() != nil {
 		return "", false
@@ -152,8 +150,6 @@ func ValidPatchID(kind, patch string) bool {
 	}
 }
 
-// checkHexID reports whether patch is exactly want lowercase hex chars: the
-// decode round-trip rejects uppercase and non-hex input.
 func checkHexID(patch string, want int) bool {
 	if len(patch) != want {
 		return false
@@ -194,10 +190,6 @@ func Load(dir string) (*Identity, bool) {
 	return id, true
 }
 
-// loadMap validates the decoded identity document: the required
-// schema_version, a supported kind, a present patch id that is
-// algorithm-valid (null exactly for the none kind), and present string sha
-// fields. Anything else is malformed.
 func loadMap(m map[string]any) (*Identity, bool) {
 	kind, ok := kindOf(m)
 	if !ok {
@@ -231,9 +223,6 @@ func loadMap(m map[string]any) (*Identity, bool) {
 	}, true
 }
 
-// validSHAFields reports whether the four sha fields are present strings.
-// Empty values pass here (a worktree head can be empty); the byte binding
-// in Verify rejects hashes that do not match the bundle.
 func validSHAFields(m map[string]any) bool {
 	for _, field := range []string{"diff_sha256", "raw_diff_sha256", "head_sha", "base_sha"} {
 		if _, ok := m[field].(string); !ok {
@@ -243,7 +232,6 @@ func validSHAFields(m map[string]any) bool {
 	return true
 }
 
-// kindOf reads the labeled kind, accepting only the published values.
 func kindOf(m map[string]any) (string, bool) {
 	kind, ok := m["patch_id_kind"].(string)
 	if !ok {
@@ -257,8 +245,6 @@ func kindOf(m map[string]any) (string, bool) {
 	}
 }
 
-// patchOf reads the nullable patch id: null reads nil, a string reads
-// through, anything else is malformed.
 func patchOf(raw any) (*string, bool) {
 	if raw == nil {
 		return nil, true
@@ -343,13 +329,6 @@ func ReadRawDiff(dir string, filtered []byte) ([]byte, error) {
 	return raw, nil
 }
 
-// verifyClaim recomputes the labeled algorithm over the raw input and
-// requires the stored claim to reproduce it: a well-formed id over
-// unrelated bytes proves nothing. The empty diff carries no id. The local
-// fallback recomputes without a spawn. A git claim that cannot be
-// recomputed — no commander, a canceled context, a failed spawn, an
-// unparseable result — is not certified: the caller falls back to the
-// documented legacy warning instead of trusting an arbitrary string.
 func verifyClaim(ctx context.Context, cmdr core.Commander, id *Identity, raw []byte) bool {
 	if id.PatchID == nil {
 		return true
@@ -387,9 +366,6 @@ func CompletedPatch(post map[string]any) (patch, kind string, ok bool) {
 	return patch, kind, true
 }
 
-// completeReceipt reports whether a post record proves a completed
-// publication: schema version 1 with a present review object, and review
-// content proving a landed publication.
 func completeReceipt(post map[string]any) bool {
 	if post == nil {
 		return false
@@ -404,10 +380,6 @@ func completeReceipt(post map[string]any) bool {
 	return completeReview(post, review)
 }
 
-// completeReview reports whether a present review object proves a landed
-// publication: an identified review in a completed state, no dry-run
-// marker, and head and posted_at stamps that parse as real publication
-// metadata consistent with what the producer writes.
 func completeReview(post, review map[string]any) bool {
 	if !validReviewID(review["id"]) {
 		return false
@@ -428,8 +400,6 @@ func completeReview(post, review map[string]any) bool {
 	return true
 }
 
-// validReviewID accepts finite positive integral numbers or nonblank
-// backend strings. Raw JSON numbers retain exact fractional information.
 func validReviewID(id any) bool {
 	switch v := id.(type) {
 	case float64:
@@ -454,11 +424,6 @@ func validReviewNumber(text string) bool {
 	return ok && exact.Sign() > 0 && exact.IsInt()
 }
 
-// completedReviewState reports whether a review state names a landed
-// review: the completed states the producer records, matched
-// case-insensitively so the recorded casing never matters. PENDING never
-// completed, FAILED never landed, and a missing or unknown state proves
-// nothing.
 func completedReviewState(state string) bool {
 	switch {
 	case strings.EqualFold(state, "approved"),
@@ -481,21 +446,16 @@ func Match(a, b *Identity) bool {
 	return a.PatchIDKind == b.PatchIDKind && *a.PatchID == *b.PatchID
 }
 
-// matchable reports whether one identity can participate in a match: a
-// present, non-empty, algorithm-valid patch id of a non-none kind.
 func matchable(id *Identity) bool {
 	return id != nil && id.PatchID != nil && *id.PatchID != "" &&
 		id.PatchIDKind != KindNone && ValidPatchID(id.PatchIDKind, *id.PatchID)
 }
 
-// hashHex renders the lowercase hex SHA-256 of data.
 func hashHex(data []byte) string {
 	sum := sha256.Sum256(data)
 	return hex.EncodeToString(sum[:])
 }
 
-// fallbackHex hashes the diff with every `index ` line removed, so base
-// moves that only rewrite the index line keep the fallback id.
 func fallbackHex(diff []byte) string {
 	var sb strings.Builder
 	for line := range strings.Lines(string(diff)) {

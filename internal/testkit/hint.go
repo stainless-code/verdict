@@ -6,8 +6,6 @@ import (
 	"strings"
 )
 
-// hintName matches what a hint asks an operator to type or open: a long flag,
-// the bare pass-through separator, or a JSON artifact.
 var hintName = regexp.MustCompile(`'--'|--[a-z][a-z-]*|[a-z]+(?:\.[a-z]+)*\.json`)
 
 // HintNames returns the flags and files the `try:` lines of rendered refusal
