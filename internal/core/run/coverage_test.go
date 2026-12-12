@@ -80,7 +80,7 @@ func TestWithCoverageAddsGateTruncatedAndOmitted(t *testing.T) {
 	}
 	got := withCoverage(dir, review, check)
 	if got.Errors != 63 || got.Truncated != 18 || len(got.Problems) != 50 {
-		t.Errorf("errors %d, truncated %d, listed %d; want 63, 18 (7 kept + 10 gate-omitted + 1 list-omitted) and 50",
+		t.Errorf("errors %d, truncated %d, listed %d; want 63, 18 (7 already truncated + 10 gate-omitted + 1 list-omitted) and 50",
 			got.Errors, got.Truncated, len(got.Problems))
 	}
 }

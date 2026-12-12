@@ -1000,11 +1000,11 @@ func TestValidateAggregateNeverApprovesARefusal(t *testing.T) {
 	for _, tc := range []validateAggregateCase{
 		{
 			name:   "happy aggregate reaches the gate aggregated",
-			mutate: func(*jq.Obj) {},
+			mutate: func(*testing.T, *jq.Obj) {},
 		},
 		{
 			name: "bundle check refusal propagates",
-			mutate: func(review *jq.Obj) {
+			mutate: func(_ *testing.T, review *jq.Obj) {
 				review.Set("suppressed", "not-an-array")
 			},
 			wantCode: "bad-suppression", wantMessage: "suppressed must be an array",
@@ -1012,7 +1012,7 @@ func TestValidateAggregateNeverApprovesARefusal(t *testing.T) {
 		{
 			name:            "coverage refusal propagates",
 			requireCoverage: true,
-			mutate: func(review *jq.Obj) {
+			mutate: func(_ *testing.T, review *jq.Obj) {
 				review.Delete("coverage")
 			},
 			wantCode: "coverage-incomplete", wantMessage: msgNoCoverage,
@@ -1023,7 +1023,7 @@ func TestValidateAggregateNeverApprovesARefusal(t *testing.T) {
 		},
 		{
 			name: "insufficient evidence refusal propagates",
-			mutate: func(review *jq.Obj) {
+			mutate: func(_ *testing.T, review *jq.Obj) {
 				review.Delete("receipts")
 			},
 			wantCode: "review-insufficient", wantMessage: "evidence error(s)",
@@ -1036,18 +1036,22 @@ func TestValidateAggregateNeverApprovesARefusal(t *testing.T) {
 }
 
 type validateAggregateCase struct {
-	mutate          func(*jq.Obj)
+	mutate          func(*testing.T, *jq.Obj)
 	name            string
 	wantCode        string
 	wantMessage     string
 	requireCoverage bool
 }
 
-func bogusSeverityFinding(review *jq.Obj) {
+func bogusSeverityFinding(t *testing.T, review *jq.Obj) {
+	t.Helper()
 	findings := jq.Elements(readcommon.FieldOf(review, "findings"))
+	if len(findings) == 0 {
+		t.Fatalf("aggregate review carries %d findings, want at least one to corrupt", len(findings))
+	}
 	finding, ok := findings[0].(*jq.Obj)
 	if !ok {
-		return
+		t.Fatalf("aggregate finding 0 = %T, want an object", findings[0])
 	}
 	cloned := finding.Clone()
 	cloned.Set("severity", "bogus")
@@ -1059,7 +1063,7 @@ func bogusSeverityFinding(review *jq.Obj) {
 func checkValidateAggregate(t *testing.T, req *core.RunRequest, dir string, base *jq.Obj, tc validateAggregateCase) {
 	t.Helper()
 	review := base.Clone()
-	tc.mutate(review)
+	tc.mutate(t, review)
 	local := *req
 	local.RequireCoverage = tc.requireCoverage
 	c := &coordinator{
@@ -1153,12 +1157,25 @@ func TestCheckpointReturnsTheCheckRefusalBeforePhaseLinks(t *testing.T) {
 	t.Run("clean snapshot still rejects unsafe phase links", func(t *testing.T) {
 		t.Parallel()
 		c := &coordinator{dir: t.TempDir(), snapshot: executionSnapshot{}}
-		ref := c.checkpoint(filepath.Join(t.TempDir(), "missing-phase"))()
+		ref := c.checkpoint(phaseDirWithLink(t))()
 		if ref == nil || ref.Code != "agent-record-failed" ||
 			ref.Message != "phase contains an unsafe artifact" {
 			t.Fatalf("checkpoint refusal = %v, want the unsafe phase links refusal", ref)
 		}
 	})
+}
+
+func phaseDirWithLink(t *testing.T) string {
+	t.Helper()
+	output := t.TempDir()
+	target := filepath.Join(t.TempDir(), "target.txt")
+	if err := os.WriteFile(target, []byte("target\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, filepath.Join(output, "link")); err != nil {
+		t.Skipf("symlink creation unavailable: %v", err)
+	}
+	return output
 }
 
 func TestMergeCrossReturnsFatalOtherwiseChecksDrift(t *testing.T) {

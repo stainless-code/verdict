@@ -74,6 +74,9 @@ func boundSnapshot(t *testing.T, dir, leaf string) executionSnapshot {
 
 func TestCheckInputInventoryPropagatesBindRefusal(t *testing.T) {
 	t.Parallel()
+	if os.Geteuid() == 0 {
+		t.Skip("root reads a file whatever its mode")
+	}
 	dir := t.TempDir()
 	unreadable := filepath.Join(dir, "SPEC.md")
 	if err := os.WriteFile(unreadable, []byte("spec bytes"), 0o000); err != nil {
