@@ -1,4 +1,5 @@
-// Command tsgen writes (or checks) the TypeScript client's Go-derived sources.
+// Command tsgen writes (or checks) the TypeScript client's Go-derived
+// sources.
 package main
 
 import (

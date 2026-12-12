@@ -122,7 +122,8 @@ type Stat struct {
 	N      int      `json:"n"`
 }
 
-// CostRollup is the spend the run reports: every scheduled sample, scored or refused.
+// CostRollup is the spend the run reports: every scheduled sample, scored or
+// refused.
 type CostRollup struct {
 	Bundles          int     `json:"bundles"`
 	WithEstimate     int     `json:"bundles_with_estimate"`
