@@ -1,9 +1,5 @@
 // Package learncore is the learn verb's domain service: the structured local
-// knowledge base. Exactly one mode per invocation: append a scoped rule, list
-// rules with precision, or retire/restore by human veto with a 30+ char
-// reason. The store is .verdict/kb.jsonl (one JSON object per line); every
-// rewrite goes through the shared atomic path. internal/learn owns argv
-// parsing, rentry, envelope rendering, and exit mapping.
+// knowledge base, one mode per invocation.
 package learncore
 
 import (
@@ -24,8 +20,7 @@ import (
 	"github.com/stainless-code/verdict/internal/storelock"
 )
 
-// Request carries the resolved learn invocation. Learn takes no repo/pr
-// positionals; the runtime carries env, clock, and progress.
+// Request carries the resolved learn invocation.
 type Request struct { //nolint:govet // field grouping documents the learned surface
 	core.ReadRequest
 	Rule       string
@@ -52,8 +47,7 @@ type Request struct { //nolint:govet // field grouping documents the learned sur
 	JSONMode   bool
 }
 
-// Response carries the completed mode: the envelope inputs and the typed data
-// profile (a rule list or one rule row).
+// Response carries the completed mode's envelope inputs and data profile.
 type Response struct {
 	At       string
 	Next     string
@@ -61,9 +55,7 @@ type Response struct {
 	Warnings []string
 }
 
-// Data is the learn envelope's data profile: status carries rules, an
-// incident attach carries one incident row, every other mode carries one rule
-// row.
+// Data is the learn envelope's data profile.
 type Data struct { //nolint:govet // the wire shape keeps its field order
 	Rules    []any
 	Rule     *jq.Obj
@@ -90,13 +82,8 @@ type state struct {
 	warnings []string
 }
 
-// storeDir is the tracked shared configuration directory at the Git root.
-
-// kbFile is the tracked shared knowledge corpus the verb reads and writes.
 func (st *state) kbFile() string { return filepath.Join(st.root, kb.File) }
 
-// kbDisplay names the store in operator-facing output: the slash form every
-// golden carries, independent of the OS separator.
 func (st *state) kbDisplay() string { return filepath.ToSlash(st.kbFile()) }
 
 type appendInput struct {
@@ -185,7 +172,6 @@ func (st *state) checkModes() *core.RefusalError {
 	return nil
 }
 
-// checkOneMode refuses a run with no mode or with two.
 func (st *state) checkOneMode() *core.RefusalError {
 	if st.countModes() != 1 {
 		return st.refuse(codeBadFlags, msgNeedOneMode)
@@ -193,7 +179,6 @@ func (st *state) checkOneMode() *core.RefusalError {
 	return nil
 }
 
-// checkScopeNeedsRule refuses a scope with no rule text to scope.
 func (st *state) checkScopeNeedsRule() *core.RefusalError {
 	if st.req.Rule == "" && st.req.Scope != "" {
 		return st.refuse(codeBadFlags, msgScopeNeedsRule)
@@ -201,7 +186,6 @@ func (st *state) checkScopeNeedsRule() *core.RefusalError {
 	return nil
 }
 
-// checkReasonNeedsVeto refuses a reason with nothing to withdraw.
 func (st *state) checkReasonNeedsVeto() *core.RefusalError {
 	if st.req.Retire == "" && st.req.Restore == "" && st.req.Reject == "" && st.req.Reason != "" {
 		return st.refuse(codeBadFlags, msgReasonNeedsVeto)
@@ -209,7 +193,6 @@ func (st *state) checkReasonNeedsVeto() *core.RefusalError {
 	return nil
 }
 
-// checkIncidentNeedsMode refuses an attach flag without its bundle.
 func (st *state) checkIncidentNeedsMode() *core.RefusalError {
 	if st.req.Incident == "" && st.wantsIncident() {
 		return st.refuse(codeBadFlags, msgIncidentNeedsMode)
@@ -217,7 +200,6 @@ func (st *state) checkIncidentNeedsMode() *core.RefusalError {
 	return nil
 }
 
-// wantsIncident reports whether an attach-only flag arrived without --incident.
 func (st *state) wantsIncident() bool {
 	return st.req.Sha != "" || len(st.req.Paths) > 0 || st.req.Note != "" ||
 		st.req.URL != "" || st.req.At != ""
@@ -378,8 +360,6 @@ func (st *state) runAppend() *core.RefusalError {
 	return nil
 }
 
-// lockStore takes the knowledge base's lock for one read-modify-write: a veto
-// must wait rather than rewrite rows another writer is appending to.
 func (st *state) lockStore() (func(), *core.RefusalError) {
 	unlock, err := kb.Lock(st.root)
 	if err != nil {
@@ -388,9 +368,6 @@ func (st *state) lockStore() (func(), *core.RefusalError) {
 	return unlock, nil
 }
 
-// writeKB appends one row to the knowledge base: the append is a
-// read-modify-write, so a second writer must wait rather than drop the first
-// row.
 func (st *state) writeKB(line string) *core.RefusalError {
 	if err := kb.AppendRow(st.root, line); err != nil {
 		return st.storeRefusal(err)
@@ -398,10 +375,6 @@ func (st *state) writeKB(line string) *core.RefusalError {
 	return nil
 }
 
-// storeRefusal maps a knowledge-base write failure to its refusal. A layout
-// failure the operator must fix keeps the layout's own bad-config sentence,
-// path and fix included, rather than a second prefix naming the path again; a
-// held lock is retryable; anything else is a failed write.
 func (st *state) storeRefusal(err error) *core.RefusalError {
 	if ref := config.RefusalOf(err); ref != nil {
 		return ref
@@ -536,8 +509,6 @@ func (st *state) runRestore() *core.RefusalError {
 	})
 }
 
-// veto is one human veto: the row state it turns off (with the refusal that
-// names that state), its short-reason message, and the change to apply.
 type veto struct {
 	apply    func(*state, *jq.Obj)
 	wrong    func() *core.RefusalError
@@ -548,10 +519,6 @@ type veto struct {
 	human    string
 }
 
-// veto applies one human veto. The refused cases are decided before the store
-// lock is asked for, so a refused veto writes nothing — not the lock file, not
-// the ignore contract it implies — and the mutation re-reads its row under the
-// lock, so it stays one read-modify-write beside a concurrent append.
 func (st *state) veto(v *veto) *core.RefusalError {
 	if !kb.ValidID(v.id) {
 		return st.refuse(codeBadID, fmt.Sprintf(msgBadID, v.id))
@@ -581,8 +548,6 @@ func (st *state) veto(v *veto) *core.RefusalError {
 	return nil
 }
 
-// checkVetoRow reads the veto's target and refuses when it is missing or
-// already in the state the veto turns off.
 func (st *state) checkVetoRow(v *veto) ([]*jq.Obj, *jq.Obj, *core.RefusalError) {
 	rows, cur, ref := st.loadVetoRow(v.id)
 	if ref != nil {
@@ -594,7 +559,6 @@ func (st *state) checkVetoRow(v *veto) ([]*jq.Obj, *jq.Obj, *core.RefusalError) 
 	return rows, cur, nil
 }
 
-// activateRow restores a retired row, keeping the tombstone in its history.
 func (st *state) activateRow(cur *jq.Obj) {
 	cur.Set(fieldStatus, statusActive)
 	st.appendHistory(cur, eventRestored)
@@ -673,16 +637,11 @@ func (st *state) corruptStore() *core.RefusalError {
 }
 
 const (
-	// reasonMin is the veto-reason floor (characters, like ${#}).
-	reasonMin = 30
-	// defaultProvenance is the --provenance default.
+	reasonMin         = 30
 	defaultProvenance = "manual"
-	// precisionNA renders when judged is the number 0.
-	precisionNA = "n/a"
-	// skipWarn prefixes warnings emitted when scanning bundles for status metrics.
-	skipWarn = "learn skips "
-	// valUnmeasured renders recall columns when no bundle has kb-recall.json.
-	valUnmeasured = "unmeasured"
+	precisionNA       = "n/a"
+	skipWarn          = "learn skips "
+	valUnmeasured     = "unmeasured"
 )
 
 const (

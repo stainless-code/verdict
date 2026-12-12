@@ -32,9 +32,7 @@ const (
 	isText          = " is "
 )
 
-// Catalog is the fixtures.json manifest: the two reviewed ranges, their
-// known and bonus defects, the hand scores, and the praise/defect-verb
-// patterns the calibration table prints.
+// Catalog is the fixtures.json manifest.
 type Catalog struct {
 	ReviewSignals ReviewSignals    `json:"review_signals"`
 	SchemaVersion string           `json:"schema_version"`
@@ -56,8 +54,7 @@ type Fixture struct {
 }
 
 // ContextFile is one file the corpus ships beside a fixture, with the sha256
-// of its bytes pinned in the catalog: a spec or research document the reviewer
-// was handed, or the fixture's reviewed full.diff.
+// of its bytes pinned in the catalog.
 type ContextFile struct {
 	Path   string `json:"path"`
 	SHA256 string `json:"sha256"`
@@ -101,9 +98,7 @@ type RecordingMeta struct {
 	Note          string `json:"note"`
 }
 
-// Finding is the canonical input to a matcher. Claim comes from the fixture
-// recording's text field; Line, StartLine, Side and Quote feed the quote
-// verifier.
+// Finding is the canonical input to a matcher.
 type Finding struct {
 	Anchored  *bool
 	Path      string
@@ -200,8 +195,6 @@ func validateFixture(f *Fixture, seen map[string]bool, path string) *core.Refusa
 	return validateDefects(f.Bonus, f.ID, path, defectIDs)
 }
 
-// validatePins checks the shape of every sha256 pin a fixture carries: the
-// context documents it was handed and the reviewed full.diff beside them.
 func validatePins(f *Fixture, path string) *core.RefusalError {
 	for _, pin := range f.Context {
 		if !validPin(pin) {
@@ -236,9 +229,6 @@ func windowsDrive(name string) bool {
 	return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
 }
 
-// loadFixtureHeads verifies every fixture's pinned context files and loads
-// its pinned full.diff bytes for the quote verifier. A changed or unreadable
-// pin is a catalog error: the verifier must never inspect unpinned bytes.
 func loadFixtureHeads(root string, catalog *Catalog) (map[string][]byte, *core.RefusalError) {
 	heads := make(map[string][]byte, len(catalog.Fixtures))
 	for i := range catalog.Fixtures {

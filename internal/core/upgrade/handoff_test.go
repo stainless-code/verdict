@@ -36,8 +36,6 @@ func handoffFixture(t *testing.T) Handoff {
 	}
 }
 
-// TestHandoffSuccess proves the Windows replacement sequence: old aside,
-// new in, smoke, receipt, cleanup.
 func TestHandoffSuccess(t *testing.T) {
 	h := handoffFixture(t)
 	if err := h.Run(context.Background()); err != nil {
@@ -63,8 +61,6 @@ func TestHandoffSuccess(t *testing.T) {
 	assertResult(t, h.ResultPath, true)
 }
 
-// TestHandoffSmokeFailureRestores proves a bad new binary restores the old
-// one and parks the new image as .failed.
 func TestHandoffSmokeFailureRestores(t *testing.T) {
 	h := handoffFixture(t)
 	h.Smoke = func(context.Context, string, string) error { return errors.New("bad version") }
@@ -91,8 +87,6 @@ func TestHandoffSmokeFailureRestores(t *testing.T) {
 	assertResult(t, h.ResultPath, false)
 }
 
-// TestHandoffWaitFailureTouchesNothing proves a parent that never exits
-// leaves every file unchanged.
 func TestHandoffWaitFailureTouchesNothing(t *testing.T) {
 	h := handoffFixture(t)
 	h.Wait = func(ctx context.Context, _ int) error {
@@ -116,7 +110,6 @@ func TestHandoffWaitFailureTouchesNothing(t *testing.T) {
 	}
 }
 
-// TestHandoffArgvRoundTrip pins the helper args the parent builds.
 func TestHandoffArgvRoundTrip(t *testing.T) {
 	h := handoffFixture(t)
 	parsed, err := parseHandoff(h.argv())
@@ -130,7 +123,6 @@ func TestHandoffArgvRoundTrip(t *testing.T) {
 	}
 }
 
-// TestParseHandoffRejectsMissingFlags proves the helper usage gate.
 func TestParseHandoffRejectsMissingFlags(t *testing.T) {
 	if _, err := parseHandoff([]string{"--parent", "1"}); err == nil {
 		t.Fatal("parseHandoff accepted missing flags")

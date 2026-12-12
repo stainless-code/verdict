@@ -1,12 +1,5 @@
 package core
 
-// This file holds the findings/record wire shapes the published JSON Schemas
-// are generated from (aliased in internal/schemagen/model.go) plus their
-// ordered wire renderers. Struct field order is wire order for freshly
-// constructed values; the merge preserves prior store order through the
-// ordered clone-and-overlay path, so merged entries are never reordered
-// through these structs.
-
 import (
 	"encoding/json"
 
@@ -14,8 +7,6 @@ import (
 	"github.com/stainless-code/verdict/internal/repro"
 )
 
-// keyAnchored, keyStatus, keyCategory, and keyBody are the FindingEntry and
-// payload wire keys touched in multiple render and decode paths.
 const reproductionKey = "reproduction"
 
 const (
@@ -26,7 +17,7 @@ const (
 )
 
 // Review is schemas/review.schema.json: the agent-written findings-only
-// review input. Verdict renders the body and derives approval.
+// review input.
 type Review struct { //nolint:govet // field order is the published property order
 	Execution       *ExecutionReference `anyOf:"null"                      json:"execution,omitempty"`
 	SchemaVersion   string              `enum:"1|2"                        json:"schema_version"`
@@ -44,20 +35,7 @@ type Review struct { //nolint:govet // field order is the published property ord
 	Diagram         *ReviewDiagram      `anyOf:"null"                      json:"diagram,omitempty"   optional:"true"`
 }
 
-// ReviewDiagram is the optional behavioral diagram a review supplies: nodes
-// and edges that each cite the NEW-side diff line (added or context) they
-// stand for. There is no raw mermaid input — verdict checks every quote
-// against the pinned diff and renders the block itself, dropping what does
-// not anchor. The check proves each cited line exists; the relation an edge
-// draws remains the agent's claim. `type` is the only supported vocabulary:
-// a sequence of steps, a state lifecycle, or a flow of control.
-//
-// The published schema fixes the shape — field types, required keys, closed
-// objects, and the spec_checks evidence — but not the values the runtime
-// tolerates: an out-of-scope type, an empty node list, or an over-long title,
-// label, or id is a diagram-invalid warning with a documented outcome (the
-// block omitted, the value truncated, the element dropped), never a refusal,
-// so a schema-validating client accepts every review the CLI accepts.
+// ReviewDiagram is the optional behavioral diagram a review supplies.
 type ReviewDiagram struct {
 	Type  string        `json:"type"`
 	Title string        `json:"title,omitempty"`
@@ -65,9 +43,7 @@ type ReviewDiagram struct {
 	Edges []DiagramEdge `json:"edges,omitempty"`
 }
 
-// DiagramNode is one actor, state, or step, anchored to the diff line it
-// stands for. Evidence is the spec_checks evidence shape, byte for byte, so
-// one quote vocabulary covers every element of review.json an agent anchors.
+// DiagramNode is one actor, state, or step.
 type DiagramNode struct {
 	ID       string       `json:"id"`
 	Label    string       `json:"label"`
@@ -88,9 +64,7 @@ type Reproduction struct {
 	Command string `json:"command" maxLength:"4096" minLength:"1"`
 }
 
-// Finding is one agent claim with the code evidence verdict can check. The
-// optional fields sit before the core ones and Line closes the struct so no
-// pointer sits behind a bare int: field alignment is what fixes this order.
+// Finding is one agent claim with the code evidence verdict can check.
 type Finding struct {
 	Reproduction *Reproduction `anyOf:"null" json:"reproduction,omitempty"`
 
@@ -112,10 +86,6 @@ type Finding struct {
 }
 
 // SpecCheck is one quoted specification item and its code evidence.
-// `evidence` is required for `met` and `violated`, and refused for a status
-// that has no diff line to quote. `note` carries the one-line reason such a
-// status needs: what is missing for `unmet`, why the item does not apply for
-// `n/a`.
 type SpecCheck struct {
 	FindingSig string       `json:"finding_sig,omitempty"`
 	Item       string       `json:"item"                   minLength:"1"`
@@ -137,9 +107,7 @@ type Receipt struct {
 	Quote string `json:"quote" minLength:"1"`
 }
 
-// RiskClaim is the agent-assessed risk summary carried by review.json,
-// record.json, and post.json. Stale is true when assessed_head does not match
-// the bundle head SHA recorded beside it.
+// RiskClaim is the agent-assessed risk summary.
 type RiskClaim struct {
 	Level        string `enum:"low|medium|high|critical" json:"level"`
 	Rationale    string `json:"rationale"`
@@ -155,9 +123,7 @@ const (
 	quoteUnverified   = "unverified"
 )
 
-// CoverageClaim is one diff-coverage attestation entry: the file and the
-// changed-line ranges the agent says it read. Absent or "all" ranges attest the
-// whole file.
+// CoverageClaim is one diff-coverage attestation entry.
 type CoverageClaim struct {
 	File   string `json:"file"`
 	Ranges string `json:"ranges,omitempty"`
@@ -170,10 +136,7 @@ type TriageClaim struct {
 	Rationale string `json:"rationale"`
 }
 
-// FindingEntry is one merged finding in findings.json. The ordered Extra
-// carries unknown store keys past the typed decode so a re-emit keeps their
-// bytes and positions; the merge itself preserves prior order through the
-// ordered clone-and-overlay path.
+// FindingEntry is one merged finding in findings.json.
 type FindingEntry struct { //nolint:govet // field order is the published property order
 	Reproduction    *repro.Receipt `anyOf:"null" json:"reproduction,omitempty"`
 	reproductionRaw *jq.Obj        `json:"-"`
@@ -217,17 +180,14 @@ type FindingEntry struct { //nolint:govet // field order is the published proper
 	Extra            *jq.Obj        `json:"-"`
 }
 
-// Verify is the evidence standing of one finding. Quote is filled by the
-// evidence pass; a stored verification without one reads unverified, never a
-// silent pass. Panel keeps model verification.
+// Verify is the evidence standing of one finding.
 type Verify struct {
 	Cross *CrossVerification `anyOf:"null"                         json:"cross,omitempty"`
 	Quote string             `enum:"unchecked|verified|unverified" json:"quote"`
 	Panel []Verification     `json:"panel,omitempty"`
 }
 
-// ApprovalReceipt is the verdict-computed approval decision recorded by
-// record and consumed by post and report.
+// ApprovalReceipt is the verdict-computed approval decision.
 type ApprovalReceipt struct {
 	Reason       string   `json:"reason"`
 	Tier         string   `enum:"critical|important|informational" json:"tier"`
@@ -237,9 +197,7 @@ type ApprovalReceipt struct {
 	Insufficient bool     `json:"insufficient,omitempty"`
 }
 
-// Brief is the per-finding repair brief: the affected sites plus the outcome,
-// approach, and open questions a fix agent reads without parsing the body.
-// It enriches a finding and is not part of its sig.
+// Brief is the per-finding repair brief.
 type Brief struct {
 	Sites     []BriefSite `json:"sites,omitempty"`
 	Outcome   string      `json:"outcome"`
@@ -247,8 +205,7 @@ type Brief struct {
 	Questions []string    `json:"questions,omitempty"`
 }
 
-// BriefSite is one affected site: a changed path, plus the reviewed line when
-// the brief names one (absent means the whole file).
+// BriefSite is one affected site.
 type BriefSite struct { //nolint:govet // field order is the published property order
 	Path string `json:"path"`
 	Line *int   `json:"line,omitempty"`
@@ -270,18 +227,13 @@ type KBCredit struct {
 	To   string `json:"to"`
 }
 
-// Repair is one safe review.json rewrite NormalizeReview applied before the
-// checker ran: the published code and the JSONPath it touched. Field order is
-// the published property order.
+// Repair is one safe review.json rewrite NormalizeReview applied.
 type Repair struct {
 	Code string `enum:"enum-synonym|key-alias|normalized-extracted|normalized-fence|normalized-trivia|scalar-to-array" json:"code"`
 	Path string `json:"path"`
 }
 
-// RecordData is the record verb's --json data profile. ConfidenceRaw wins
-// over the typed confidence so an exotic agent value (a numeric string the
-// shell passes through raw) re-emits byte-identically; ItemsRaw wins over
-// the typed items so the envelope re-emits the ordered summaries verbatim.
+// RecordData is the record verb's --json data profile.
 type RecordData struct { //nolint:govet // field order is the published property order
 	Dir             string           `json:"dir"`
 	Anchors         AnchorsSummary   `json:"anchors"`
@@ -312,9 +264,8 @@ type RecordFindings struct { //nolint:govet // field order is the published prop
 	File      string `json:"file"`
 }
 
-// CoverageSummary is D29's stored read receipt: the measured share of changed
-// lines the agent attested. Percent is null when nothing was measured, never 0
-// — a zero denominator is unmeasured.
+// CoverageSummary is the stored read receipt for the share of changed lines
+// the agent attested.
 type CoverageSummary struct {
 	Percent  *int `json:"percent"`
 	Attested int  `json:"attested" min:"0"`
@@ -324,17 +275,13 @@ type CoverageSummary struct {
 	Gaps     int  `json:"gaps"     min:"0"`
 }
 
-// ChunkCoverage is a chunked bundle's stored attestation: how many of the
-// manifest's chunks the review's chunks[] claimed. A chunked receipt carries
-// this instead of a CoverageSummary, because chunks[] is the bundle's only
-// attestation and it counts chunks, not lines.
+// ChunkCoverage is a chunked bundle's stored attestation.
 type ChunkCoverage struct {
 	Attested int `json:"attested" min:"0"`
 	Total    int `json:"total"    min:"0"`
 }
 
 // Record is schemas/record.schema.json: the completed-record artifact.
-// ConfidenceRaw wins over the typed confidence like RecordData does.
 type Record struct { //nolint:govet // field order is the published property order
 	SchemaVersion    string           `const:"1"                         json:"schema_version"`
 	Status           string           `json:"status"`
@@ -369,9 +316,7 @@ type Record struct { //nolint:govet // field order is the published property ord
 	ConfidenceRaw    any              `json:"-"`
 }
 
-// Wire renders one finding entry in wire order: the fixed construction order
-// for fresh entries (section entries carry kb after rationale, inline
-// entries carry it after suggestion), then any unknown keys in file order.
+// Wire renders one finding entry in wire order.
 func (e *FindingEntry) Wire() *jq.Obj {
 	var o *jq.Obj
 	if e.Kind == "section" {
@@ -397,19 +342,12 @@ func (e *FindingEntry) Wire() *jq.Obj {
 	return o
 }
 
-// wireLens writes the optional lens provenance: absent reads as no key at
-// all, never a null, so a store written before lens provenance existed keeps
-// its bytes.
 func wireLens(e *FindingEntry, o *jq.Obj) {
 	if e.Lens != "" {
 		o.Set("lens", e.Lens)
 	}
 }
 
-// verificationWire renders the panel verification block as jq values, the shape
-// every stored entry and every panel merge already use: approval reads the
-// quote standing off this object, and a panel merge keeps the standing it
-// finds, so the struct must not be the in-memory representation.
 func verificationWire(v *Verify) *jq.Obj {
 	o := jq.NewObj("quote", v.Quote)
 	if len(v.Panel) == 0 {
@@ -423,7 +361,6 @@ func verificationWire(v *Verify) *jq.Obj {
 	return o
 }
 
-// panelEntryWire renders one panel verdict in its published key order.
 func panelEntryWire(v *Verification) *jq.Obj {
 	o := jq.NewObj("model", v.Model)
 	if v.Provider != "" {
@@ -437,9 +374,6 @@ func panelEntryWire(v *Verification) *jq.Obj {
 	return o
 }
 
-// wireTail appends the lifecycle stamps, history, and unknown keys: the
-// section kb rides here (after rationale), then triage attribution,
-// history, then Extra in file order.
 func wireTail(e *FindingEntry, o *jq.Obj) {
 	wireVerificationAndTriage(e, o)
 	wireProvenance(e, o)
@@ -484,8 +418,6 @@ func wireProvenance(e *FindingEntry, o *jq.Obj) {
 	}
 }
 
-// wireExtra appends unknown store keys in file order so a re-emit keeps
-// their bytes and positions.
 func wireExtra(e *FindingEntry, o *jq.Obj) {
 	if e.Extra == nil {
 		return
@@ -498,8 +430,6 @@ func wireExtra(e *FindingEntry, o *jq.Obj) {
 	}
 }
 
-// wireSection builds the head of a section entry: heading, anchor marker,
-// body, severity.
 func (e *FindingEntry) wireSection() *jq.Obj {
 	o := jq.NewObj(
 		"kind", e.Kind,
@@ -515,8 +445,6 @@ func (e *FindingEntry) wireSection() *jq.Obj {
 	return o
 }
 
-// wireInline builds the head of an inline entry: locator fields, anchor
-// marker, body, and the optional enrichment tail.
 func (e *FindingEntry) wireInline() *jq.Obj {
 	o := jq.NewObj(
 		"kind", e.Kind,
@@ -541,18 +469,13 @@ func (e *FindingEntry) wireInline() *jq.Obj {
 	return o
 }
 
-// briefWire appends the optional machine brief after severity: a finding
-// without one keeps its legacy bytes, never a null key. An unmodeled brief
-// already carried by Extra keeps its own slot instead of being written twice.
 func briefWire(b *Brief, o *jq.Obj) {
 	if b != nil && !o.Has("brief") {
 		o.Set("brief", b.Wire())
 	}
 }
 
-// Wire renders the brief in the published key order: sites, outcome, then the
-// optional approach and questions. A present-but-empty sites list stays [],
-// so a brief whose sites all dropped still reads as a brief.
+// Wire renders the brief in the published key order.
 func (b *Brief) Wire() *jq.Obj {
 	o := jq.NewObj("sites", briefSitesWire(b.Sites), "outcome", b.Outcome)
 	if b.Approach != "" {
@@ -564,7 +487,6 @@ func (b *Brief) Wire() *jq.Obj {
 	return o
 }
 
-// briefSitesWire renders the site list ([] when none survived validation).
 func briefSitesWire(sites []BriefSite) []any {
 	out := make([]any, 0, len(sites))
 	for _, site := range sites {
@@ -577,10 +499,7 @@ func briefSitesWire(sites []BriefSite) []any {
 	return out
 }
 
-// Wire renders one history event in wire order: the fixed construction order
-// for fresh events. Actor, note, and sha travel together (every coded
-// event sets all three; the reported event sets none), so any one present
-// emits all three, preserving an explicitly empty note.
+// Wire renders one history event in wire order.
 func (e *HistoryEvent) Wire() *jq.Obj {
 	o := jq.NewObj("at", e.At, "event", e.Event)
 	if e.Actor != "" || e.Note != "" || e.SHA != "" {
@@ -599,10 +518,7 @@ func (c *KBCredit) Wire() *jq.Obj {
 	return jq.NewObj("rule", c.Rule, "to", c.To)
 }
 
-// Wire renders the record data object in wire order. ConfidenceRaw wins
-// over the typed confidence so an exotic agent value re-emits verbatim;
-// ItemsRaw wins over the typed items so the envelope re-emits the ordered
-// summaries verbatim. Explicit nulls stay in position (never omitted).
+// Wire renders the record data object in wire order.
 func (d *RecordData) Wire() *jq.Obj {
 	items := d.ItemsRaw
 	if items == nil {
@@ -662,7 +578,6 @@ func setRecordTailWire(o *jq.Obj, d *RecordData, items any) {
 	}
 }
 
-// findingItemsWire renders typed envelope summaries.
 func findingItemsWire(items []FindingItem) []any {
 	out := make([]any, 0, len(items))
 	for _, item := range items {
@@ -676,9 +591,7 @@ func findingItemsWire(items []FindingItem) []any {
 	return out
 }
 
-// Wire renders the record artifact in wire order. ConfidenceRaw wins over
-// the typed confidence like RecordData does. Explicit nulls stay in
-// position (never omitted).
+// Wire renders the record artifact in wire order.
 func (r *Record) Wire() *jq.Obj {
 	o := jq.NewObj(
 		"schema_version", r.SchemaVersion,
@@ -703,8 +616,6 @@ func (r *Record) Wire() *jq.Obj {
 	return o
 }
 
-// wireRecordEdits appends the claim and repair block, each key only when the
-// record carries it.
 func wireRecordEdits(r *Record, o *jq.Obj) {
 	if r.Risk != nil {
 		o.Set("risk", r.Risk)
@@ -720,8 +631,6 @@ func wireRecordEdits(r *Record, o *jq.Obj) {
 	}
 }
 
-// wireRecordEvidence appends the observed evidence block: panel verification
-// and the coverage attestations.
 func wireRecordEvidence(r *Record, o *jq.Obj) {
 	if r.Verification != nil {
 		o.Set("verification", r.Verification)
@@ -734,9 +643,6 @@ func wireRecordEvidence(r *Record, o *jq.Obj) {
 	}
 }
 
-// wireRecordDecision appends the validation receipt and the decision verdict
-// derived from the stored findings and spec checks: post reads it instead of
-// deciding again.
 func wireRecordDecision(r *Record, o *jq.Obj) {
 	o.Set("validation_hash", r.ValidationHash)
 	o.Set("validation_counts", r.ValidationCounts)
@@ -763,7 +669,6 @@ func authorWire(a *AuthorRef) any {
 	return a
 }
 
-// strOrNull renders an optional string (nil reads null).
 func strOrNull(s *string) any {
 	if s == nil {
 		return nil
@@ -771,8 +676,6 @@ func strOrNull(s *string) any {
 	return *s
 }
 
-// kbWire renders an optional kb id list (nil reads null; the backfill turns
-// it into [] for fresh stores).
 func kbWire(kb *[]string) any {
 	if kb == nil {
 		return nil
@@ -784,7 +687,6 @@ func kbWire(kb *[]string) any {
 	return out
 }
 
-// historyWire renders one entry history.
 func historyWire(events []HistoryEvent) []any {
 	out := make([]any, 0, len(events))
 	for _, e := range events {
@@ -793,7 +695,6 @@ func historyWire(events []HistoryEvent) []any {
 	return out
 }
 
-// kbCreditWire renders one history credit list.
 func kbCreditWire(credits []KBCredit) []any {
 	out := make([]any, 0, len(credits))
 	for _, c := range credits {
@@ -802,8 +703,6 @@ func kbCreditWire(credits []KBCredit) []any {
 	return out
 }
 
-// findingKeys are the known findings-entry keys; everything else decodes
-// into Extra in file order.
 var findingKeys = map[string]bool{
 	"sig": true, "sig_version": true, "kind": true, "path": true,
 	"heading": true, "line": true, "side": true, keyAnchored: true,
@@ -815,9 +714,7 @@ var findingKeys = map[string]bool{
 	"history": true, reproductionKey: true,
 }
 
-// FindingEntryOf decodes one ordered store entry into the typed shape,
-// keeping unknown keys in Extra in file order. Nil-valued known keys read
-// as untyped nils so the re-emit renders null exactly.
+// FindingEntryOf decodes one ordered store entry into the typed shape.
 func FindingEntryOf(obj *jq.Obj) *FindingEntry {
 	e := &FindingEntry{}
 	if obj == nil {
@@ -830,8 +727,6 @@ func FindingEntryOf(obj *jq.Obj) *FindingEntry {
 	return e
 }
 
-// entryLocator decodes the locator head: kind, path/heading/line/side,
-// the anchor marker, and the body.
 func entryLocator(e *FindingEntry, obj *jq.Obj) {
 	e.Kind, _ = fieldString(obj, "kind")
 	e.Path, _ = obj.Get("path")
@@ -844,8 +739,6 @@ func entryLocator(e *FindingEntry, obj *jq.Obj) {
 	}
 }
 
-// entryOptions decodes the optional enrichment tail: suggestion, kb,
-// in-bounds, rigor, severity, and category with its key presence.
 func entryOptions(e *FindingEntry, obj *jq.Obj) {
 	e.Suggestion = fieldOptString(obj, "suggestion")
 	e.KB = fieldOptStrings(obj, "kb")
@@ -872,8 +765,6 @@ func entryOptions(e *FindingEntry, obj *jq.Obj) {
 	e.Fingerprint, _ = fieldString(obj, "fingerprint")
 }
 
-// entryStamps decodes identity, lifecycle, and history: sig, version,
-// status, stamps, triage attribution, and the append-only history.
 func entryStamps(e *FindingEntry, obj *jq.Obj) {
 	e.Sig, _ = fieldString(obj, "sig")
 	e.SigVersion, _ = fieldString(obj, "sig_version")
@@ -892,8 +783,6 @@ func entryStamps(e *FindingEntry, obj *jq.Obj) {
 	e.History = historyOf(obj)
 }
 
-// entryExtra keeps unknown store keys in Extra in file order so a re-emit
-// preserves them byte-identically.
 func entryExtra(e *FindingEntry, obj *jq.Obj) {
 	for _, k := range obj.Keys {
 		if !findingKeys[k] {
@@ -906,8 +795,6 @@ func entryExtra(e *FindingEntry, obj *jq.Obj) {
 	}
 }
 
-// verifyOf decodes the quote standing and retains model
-// verifications under their panel key.
 func verifyOf(obj *jq.Obj) *Verify {
 	v, ok := obj.Get(fieldVerification)
 	if !ok || v == nil {
@@ -927,7 +814,6 @@ func verifyOf(obj *jq.Obj) *Verify {
 	return out
 }
 
-// decodePanel decodes the stored model panel, skipping undecodable entries.
 func decodePanel(panel any) []Verification {
 	var out []Verification
 	for _, item := range jq.Elements(panel) {
@@ -943,14 +829,12 @@ func decodePanel(panel any) []Verification {
 	return out
 }
 
-// fieldString reads one required string field.
 func fieldString(obj *jq.Obj, key string) (string, bool) {
 	v, _ := obj.Get(key)
 	s, ok := v.(string)
 	return s, ok
 }
 
-// fieldOptString reads one optional string field (nil reads nil).
 func fieldOptString(obj *jq.Obj, key string) *string {
 	v, _ := obj.Get(key)
 	if v == nil {
@@ -962,7 +846,6 @@ func fieldOptString(obj *jq.Obj, key string) *string {
 	return nil
 }
 
-// fieldOptStrings reads one optional string-list field (nil reads nil).
 func fieldOptStrings(obj *jq.Obj, key string) *[]string {
 	v, _ := obj.Get(key)
 	arr, ok := v.([]any)
@@ -980,7 +863,6 @@ func fieldOptStrings(obj *jq.Obj, key string) *[]string {
 	return &out
 }
 
-// historyOf decodes one entry history.
 func historyOf(obj *jq.Obj) []HistoryEvent {
 	v, _ := obj.Get("history")
 	arr, ok := v.([]any)
@@ -998,7 +880,6 @@ func historyOf(obj *jq.Obj) []HistoryEvent {
 	return out
 }
 
-// historyEventOf decodes one history event.
 func historyEventOf(m *jq.Obj) HistoryEvent {
 	e := HistoryEvent{}
 	e.At, _ = fieldString(m, "at")
@@ -1018,7 +899,6 @@ func historyEventOf(m *jq.Obj) HistoryEvent {
 	return e
 }
 
-// kbCreditOf decodes one history credit list.
 func kbCreditOf(v any) []KBCredit {
 	arr, ok := v.([]any)
 	if !ok {

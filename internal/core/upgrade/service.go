@@ -3,9 +3,7 @@
 // it to one install channel, and acts without prompting: a verified
 // self-replace for installer installs, the owning package manager's global
 // update for npm/pnpm/bun/yarn/brew, and a typed refusal (with the exact
-// remediation command) everywhere else. Every dependency on the outside
-// world is injected, so the channel matrix and every refusal are hermetic
-// tests; the cmd layer owns argv, streams, envelopes, and exit codes.
+// remediation command) everywhere else.
 package upgrade
 
 import (
@@ -25,7 +23,7 @@ import (
 	"github.com/stainless-code/verdict/internal/shellquote"
 )
 
-// Install channels, in the operator's §6 table order.
+// Install channels.
 const (
 	ChannelInstaller = "installer-managed"
 	ChannelNPM       = "npm"
@@ -88,9 +86,7 @@ var managerPackages = map[string][]string{
 	ChannelBrew: {"brew", "upgrade", brewTarget},
 }
 
-// Request is one upgrade or uninstall invocation. The core.Runtime carries
-// the injected environment and clock; the remaining fields are adapters
-// for tests and the command layer.
+// Request is one upgrade or uninstall invocation.
 type Request struct { //nolint:govet // injected request surface; order documents the knobs
 	*core.Runtime
 	Client     *http.Client
@@ -225,8 +221,7 @@ func detect(req *Request) (*detection, *core.RefusalError) {
 		}
 	}
 	det := &detection{Channel: ChannelUnknown, exe: exe, InstallDir: req.installDir()}
-	// With no install directory there is no receipt to trust: a bare name would
-	// read the working directory's.
+
 	if det.InstallDir != "" {
 		det.Receipt = filepath.Join(det.InstallDir, receiptName)
 	}

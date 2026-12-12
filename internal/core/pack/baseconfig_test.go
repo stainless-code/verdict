@@ -14,8 +14,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testenv"
 )
 
-// baseGit runs one git command in the test's repository, with the launcher's
-// git environment scrubbed.
 func baseGit(t *testing.T, args ...string) string {
 	t.Helper()
 	if _, err := exec.LookPath("git"); err != nil {
@@ -35,8 +33,6 @@ func baseGit(t *testing.T, args ...string) string {
 	return strings.TrimSpace(string(out))
 }
 
-// commitConfig writes the repository configuration, commits everything, and
-// returns the new commit.
 func commitConfig(t *testing.T, body, message string) string {
 	t.Helper()
 	if err := os.MkdirAll(".verdict", 0o755); err != nil {
@@ -50,10 +46,6 @@ func commitConfig(t *testing.T, body, message string) string {
 	return baseGit(t, "rev-parse", "HEAD")
 }
 
-// TestBaseTogglesReadsTheMergeBaseNotTheBranch proves the security property:
-// a branch commit that tries to disable a builtin pack or the whole builtin
-// layer never reaches the pack layer, because the read is anchored at the
-// merge base with the default branch.
 func TestBaseTogglesReadsTheMergeBaseNotTheBranch(t *testing.T) {
 	t.Chdir(t.TempDir())
 	baseGit(t, "init", "-q", "-b", "main")
@@ -80,11 +72,6 @@ func TestBaseTogglesReadsTheMergeBaseNotTheBranch(t *testing.T) {
 	}
 }
 
-// TestBaseTogglesIgnoresTheBranchesOwnUpstream proves the pushed-PR bypass is
-// closed: on a branch whose upstream is `origin/feature`, `@{upstream}` names
-// the PR head, so a base read anchored there would honor the head's tampering.
-// The read must stay on the default branch even though the tracking ref exists
-// and points at a commit that disables the whole builtin layer.
 func TestBaseTogglesIgnoresTheBranchesOwnUpstream(t *testing.T) {
 	sha := seedTrackingBranch(t)
 	toggles, source, ref := BaseToggles(t.Context(), coreexec.Runner{}, ".")
@@ -106,9 +93,6 @@ func TestBaseTogglesIgnoresTheBranchesOwnUpstream(t *testing.T) {
 	requireCheckFromBase(t, &toggles, source)
 }
 
-// requireCheckFromBase proves pack check applies the same base resolution: the
-// pushed head disabled the security pack, so its lens still being offered is
-// the proof the check ignored the head.
 func requireCheckFromBase(t *testing.T, toggles *Toggles, source string) {
 	t.Helper()
 	req := checkRequest(t, ".", "cmd/app/main.go")
@@ -128,8 +112,6 @@ func requireCheckFromBase(t *testing.T, toggles *Toggles, source string) {
 	}
 }
 
-// TestBaseTogglesRefusesACanceledContext proves an interrupted base read
-// refuses instead of reporting a checkout with nothing disabled.
 func TestBaseTogglesRefusesACanceledContext(t *testing.T) {
 	t.Chdir(t.TempDir())
 	baseGit(t, "init", "-q", "-b", "main")
@@ -142,9 +124,6 @@ func TestBaseTogglesRefusesACanceledContext(t *testing.T) {
 	}
 }
 
-// seedTrackingBranch builds a clone whose `feature` branch tracks
-// `origin/feature`: `main` disables one rule at the base and the pushed feature
-// head tries to disable the layer and a whole pack. It returns main's commit.
 func seedTrackingBranch(t *testing.T) string {
 	t.Helper()
 	root := t.TempDir()
@@ -167,9 +146,6 @@ func seedTrackingBranch(t *testing.T) string {
 	return baseSHA
 }
 
-// TestBaseTogglesFollowsTheDefaultBranchName proves a repository whose default
-// branch is `master` resolves the same way, rather than degrading to no
-// configuration.
 func TestBaseTogglesFollowsTheDefaultBranchName(t *testing.T) {
 	t.Chdir(t.TempDir())
 	baseGit(t, "init", "-q", "-b", "master")
@@ -189,8 +165,6 @@ func TestBaseTogglesFollowsTheDefaultBranchName(t *testing.T) {
 	}
 }
 
-// TestBaseTogglesWithoutAConfiguration proves an absent base configuration
-// turns nothing off while the row still names the commit that was read.
 func TestBaseTogglesWithoutAConfiguration(t *testing.T) {
 	t.Chdir(t.TempDir())
 	baseGit(t, "init", "-q", "-b", "main")
@@ -213,8 +187,6 @@ func TestBaseTogglesWithoutAConfiguration(t *testing.T) {
 	}
 }
 
-// TestBaseTogglesRefusesAMalformedBaseConfig proves a base document that does
-// not parse refuses instead of silently turning the toggles off.
 func TestBaseTogglesRefusesAMalformedBaseConfig(t *testing.T) {
 	t.Chdir(t.TempDir())
 	baseGit(t, "init", "-q", "-b", "main")
@@ -229,9 +201,6 @@ func TestBaseTogglesRefusesAMalformedBaseConfig(t *testing.T) {
 	}
 }
 
-// TestBaseTogglesWithoutACommanderOrBase proves the read degrades: no
-// commander, and a checkout with no default branch, both read as no base
-// configuration rather than a refusal.
 func TestBaseTogglesWithoutACommanderOrBase(t *testing.T) {
 	toggles, source, ref := BaseToggles(t.Context(), nil, t.TempDir())
 	if ref != nil {
@@ -245,20 +214,12 @@ func TestBaseTogglesWithoutACommanderOrBase(t *testing.T) {
 	}
 }
 
-// failingCommander is a runner that cannot execute anything: every call
-// reports an error, as a missing git binary would.
 type failingCommander struct{}
 
-// Run always fails.
 func (failingCommander) Run(context.Context, *core.Command) (core.Result, error) {
 	return core.Result{}, errors.New("git is not on PATH")
 }
 
-// TestBaseRefusesWhenGitCannotRun proves the read fails closed: a runner that
-// cannot execute at all refuses pack-git-failed instead of degrading to no
-// base configuration, which would drop every base-owned pin. A runnable
-// checkout with no default branch still degrades (see
-// TestBaseTogglesWithoutACommanderOrBase).
 func TestBaseRefusesWhenGitCannotRun(t *testing.T) {
 	pin, source, ref := BaseOrgPin(t.Context(), failingCommander{}, t.TempDir())
 	if ref == nil || ref.Code != CodePackGitFailed {
@@ -272,7 +233,6 @@ func TestBaseRefusesWhenGitCannotRun(t *testing.T) {
 	}
 }
 
-// equalStrings compares two id lists.
 func equalStrings(a, b []string) bool {
 	if len(a) != len(b) {
 		return false
@@ -285,10 +245,6 @@ func equalStrings(a, b []string) bool {
 	return true
 }
 
-// TestBaseTogglesRefusesAMissingMergeBase proves the read fails closed: a
-// default branch that resolves but shares no merge base with HEAD (an orphan
-// branch, an unrelated history) refuses instead of reading as "no base
-// configuration", which would drop every base-owned pack toggle and pin.
 func TestBaseTogglesRefusesAMissingMergeBase(t *testing.T) {
 	t.Chdir(t.TempDir())
 	baseGit(t, "init", "-q", "-b", "main")

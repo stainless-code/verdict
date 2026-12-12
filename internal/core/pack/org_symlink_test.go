@@ -8,9 +8,6 @@ import (
 	"testing"
 )
 
-// TestSyncRejectsIntermediateSymlink proves a pin whose path walks through a
-// symlink refuses pack-unsafe-path before anything is vendored: the central
-// repository's own tree cannot redirect the sync outside itself.
 func TestSyncRejectsIntermediateSymlink(t *testing.T) {
 	repo := t.TempDir()
 	t.Chdir(repo)
@@ -40,8 +37,6 @@ func TestSyncRejectsIntermediateSymlink(t *testing.T) {
 	}
 }
 
-// symlinkOrSkip creates one fixture symlink, skipping only on the platform
-// that refuses the call without a privilege.
 func symlinkOrSkip(t *testing.T, target, link string) {
 	t.Helper()
 	if err := os.Symlink(target, link); err != nil {

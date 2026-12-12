@@ -5,12 +5,10 @@ import (
 	"strings"
 )
 
-// CodeReviewInsufficient names the refusal emitted when deterministic
-// evidence checks leave open gaps in quotes, receipts, or spec coverage.
+// CodeReviewInsufficient names the refusal emitted when evidence checks leave
+// open gaps.
 const CodeReviewInsufficient = "review-insufficient"
 
-// Quote-mismatch failure reasons mapped to ProblemCodeQuoteMismatch; every
-// other non-empty quote failure reason maps to ProblemCodeQuoteNotCheckable.
 const (
 	quoteReasonTextDiffers       = "text-differs"
 	quoteReasonRangeInvalid      = "range-invalid"
@@ -19,8 +17,7 @@ const (
 )
 
 // EvidenceReceipt is the deterministic evidence verification summary stored
-// on record.json and record --json data. Head and DiffSHA256 pin the bundle
-// bytes the check read so gate can detect stale receipts.
+// on record.json.
 type EvidenceReceipt struct { //nolint:govet // field order is the published property order
 	Head         string           `json:"head"`
 	DiffSHA256   string           `json:"diff_sha256"`
@@ -33,15 +30,11 @@ type EvidenceReceipt struct { //nolint:govet // field order is the published pro
 	Insufficient bool             `json:"insufficient"`
 }
 
-// GapCount is every gap the check found: the listed ones and the ones the
-// list's cap left out. A tally reads it, never the list's length.
+// GapCount is every gap the check found, including those the list omitted.
 func (r *EvidenceReceipt) GapCount() int { return len(r.Gaps) + r.GapsOmitted }
 
 // EvidenceDiagram is the settled disposition of the review's behavioral
-// diagram: how many of the supplied nodes and edges the diff anchored, how many
-// therefore stayed out of the block, and why the whole diagram was left out
-// when it was. A diagram never withholds approval — the counts are published so
-// a reader can tell a complete picture from a partial or absent one.
+// diagram.
 type EvidenceDiagram struct { //nolint:govet // field order is the published property order
 	Type     string `enum:"sequence|state|flow" json:"type,omitempty"`
 	Title    string `json:"title,omitempty"`
@@ -52,7 +45,6 @@ type EvidenceDiagram struct { //nolint:govet // field order is the published pro
 }
 
 // EvidenceQuote records one finding's deterministic quote-check outcome.
-// Translation preserves the operator note alongside the resolved source line.
 type EvidenceQuote struct {
 	Path        string `json:"path"`
 	Side        string `enum:"RIGHT|LEFT"            json:"side"`
@@ -78,10 +70,7 @@ type EvidenceSpec struct {
 	Met     bool `json:"met"`
 }
 
-// SpecFailure is one spec check that withholds approval: the status that
-// failed (`violated` or `unmet`) and the item it graded. The pair travels
-// together because the decision names which kind failed, and the list's width
-// is the tally.
+// SpecFailure is one spec check that withholds approval.
 type SpecFailure struct {
 	Status string
 	Item   string
@@ -102,8 +91,7 @@ func InsufficientRefusal(reason string, problems []Problem) *RefusalError {
 }
 
 // QuoteProblemCode maps a quote-verification failure reason to its published
-// problem code: text mismatches map to quote-mismatch and bundle
-// non-checkable reasons map to quote-not-checkable.
+// problem code.
 func QuoteProblemCode(reason string) string {
 	switch reason {
 	case "":
@@ -140,9 +128,7 @@ func SpecCheckMissingProblem(index int, item string) Problem {
 }
 
 // SpecCheckUnmetProblem builds the published problem for a spec check that
-// reports a requirement nothing implements. It is an error because the review
-// is withholding on it, and it names the item rather than the row's note: the
-// note is agent prose, and a problem message is rendered into a log.
+// reports a requirement nothing implements.
 func SpecCheckUnmetProblem(index int, item string) Problem {
 	return Problem{
 		Path:    fmt.Sprintf("$.spec_checks[%d].status", index),
@@ -154,7 +140,7 @@ func SpecCheckUnmetProblem(index int, item string) Problem {
 }
 
 // SpecNoteMissingProblem builds the published problem for an `unmet` row that
-// carries no note: a requirement declared missing has to say what is missing.
+// carries no note.
 func SpecNoteMissingProblem(index int) Problem {
 	return Problem{
 		Path:    fmt.Sprintf("$.spec_checks[%d].note", index),
@@ -166,9 +152,7 @@ func SpecNoteMissingProblem(index int) Problem {
 }
 
 // SpecNAUnjustifiedProblem builds the published problem for an `n/a` row that
-// carries no note. It is a warning, promoted to an error by --strict and
-// strict_input: rows already in the wild carry this shape, and a warning is the
-// honest level for text the review can still be read without.
+// carries no note.
 func SpecNAUnjustifiedProblem(index int) Problem {
 	return Problem{
 		Path:    fmt.Sprintf("$.spec_checks[%d].note", index),

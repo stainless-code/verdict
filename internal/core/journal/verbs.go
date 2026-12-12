@@ -12,10 +12,7 @@ const reasonDistribution = "distribution surface; writes no bundle"
 
 // VerbTable classifies every verb in the CLI synopsis. Bundle-writing verbs
 // journal (J2); read-only, multi-bundle, and non-bundle verbs do not.
-// [internal/archtest/journal_test.go] pins totality, MCP registry parity, and
-// the literal journaling set.
 var VerbTable = map[string]VerbPolicy{
-	// Bundle-writing verbs (14).
 	"adopt":       {Journals: true, Reason: "writes target PR bundle findings store (localWrites)"},
 	"calibrate":   {Journals: true, Reason: "resolves a bundle and writes .verdict/kb-grades.jsonl locally (localWrites)"},
 	"drain":       {Journals: true, Reason: "CLI-only localWrites-equivalent: writes drain.json and drain.replies.json"},
@@ -31,7 +28,6 @@ var VerbTable = map[string]VerbPolicy{
 	"triage":      {Journals: true, Reason: "writes triage state into bundle findings store (localWrites)"},
 	"verify":      {Journals: true, Reason: "writes verification proofs into bundle store (localWrites)"},
 
-	// Read-only bundle or repo verbs (noLocalWrites: must never write).
 	"check-tree": {Journals: false, Reason: "noLocalWrites: read-only git worktree gate"},
 	"demo": {Journals: false, Reason: "no local writes in the caller's tree: every artifact lands " +
 		"in a disposable temp directory removed on exit"},
@@ -50,14 +46,12 @@ var VerbTable = map[string]VerbPolicy{
 	"risk":    {Journals: false, Reason: "noLocalWrites: read-only risk queue"},
 	"show":    {Journals: false, Reason: "noLocalWrites: read-only single-finding display"},
 
-	// Multi-bundle verbs (no single bundle home, Q4).
 	"backtest": {Journals: false, Reason: "multi-bundle replay under .verdict/backtest/ (Q4)"},
 	"loop": {Journals: false, Reason: "multi-bundle self-review rounds: one fresh local bundle per round " +
 		"plus receipts outside the store, with no single bundle home (Q4)"},
 	"panel": {Journals: false, Reason: "multi-bundle orchestration with no single bundle home (Q4)"},
 	"trend": {Journals: false, Reason: "noLocalWrites and multi-bundle portfolio rollup (Q4)"},
 
-	// Non-bundle verbs (config, learnings, distribution, transport, listener).
 	"init":      {Journals: false, Reason: "scaffolds repo-level .verdict/ controls; owns no bundle"},
 	"learn":     {Journals: false, Reason: "writes repo-level .verdict/learnings.md; owns no bundle"},
 	"mcp":       {Journals: false, Reason: "stdio transport entry point; each tool call journals individually"},

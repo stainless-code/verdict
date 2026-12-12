@@ -3,8 +3,7 @@ package core
 import "github.com/stainless-code/verdict/internal/jq"
 
 // ProvenanceReceipt is the persisted provenance.json receipt and the
-// `data.receipt` object exposed by `report --provenance --json` and
-// `post --provenance --json`.
+// `data.receipt` object.
 type ProvenanceReceipt struct {
 	SchemaVersion string                   `const:"1"              json:"schema_version"`
 	RunID         string                   `json:"run_id"`
@@ -14,8 +13,7 @@ type ProvenanceReceipt struct {
 	Truncated     []ProvenanceTruncatedRow `json:"truncated"`
 }
 
-// ProvenanceInput records one resolved input, artifact, rule candidate,
-// control, config layer, or exclusion summary without copying rule text or
+// ProvenanceInput records one resolved input without copying rule text or
 // secret values.
 type ProvenanceInput struct { //nolint:govet // field order is the published property order
 	Kind          string   `json:"kind"`
@@ -39,8 +37,7 @@ type ProvenanceInput struct { //nolint:govet // field order is the published pro
 	Detail        string   `json:"detail,omitempty"`
 }
 
-// ProvenanceTruncatedRow records one bounded or omitted input row, reusing
-// core.Truncation's fields alongside the provenance-specific counts and cap.
+// ProvenanceTruncatedRow records one bounded or omitted input row.
 type ProvenanceTruncatedRow struct { //nolint:govet // field order is the published property order
 	Input            string `json:"input"`
 	ID               string `json:"id,omitempty"`
@@ -58,8 +55,7 @@ type ProvenanceTruncatedRow struct { //nolint:govet // field order is the publis
 	Cap              *int   `json:"cap,omitempty"                                           min:"1"`
 }
 
-// NewProvenanceTruncatedRow constructs a truncation row carrying the canonical
-// core.Truncation fields from ResultCut/ScanCut.
+// NewProvenanceTruncatedRow constructs a truncation row from a Truncation.
 func NewProvenanceTruncatedRow(input, id, status, reason string, cut *Truncation) ProvenanceTruncatedRow {
 	row := ProvenanceTruncatedRow{
 		Input:  input,
@@ -77,8 +73,6 @@ func NewProvenanceTruncatedRow(input, id, status, reason string, cut *Truncation
 	return row
 }
 
-// applyProvenanceWire sets data.receipt and data.truncated on wire objects when
-// --provenance is requested, and leaves them absent otherwise.
 func applyProvenanceWire(o *jq.Obj, enabled bool, receipt *ProvenanceReceipt, truncated []ProvenanceTruncatedRow) {
 	if !enabled {
 		return

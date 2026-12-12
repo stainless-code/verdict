@@ -11,7 +11,6 @@ import (
 	"github.com/stainless-code/verdict/internal/core/skill"
 )
 
-// TestShowFilePathIsInventoryBytes pins the byte-identical path read.
 func TestShowFilePathIsInventoryBytes(t *testing.T) {
 	t.Parallel()
 	req := newRequest(t)
@@ -30,9 +29,6 @@ func TestShowFilePathIsInventoryBytes(t *testing.T) {
 	}
 }
 
-// TestShowFilePathRefusesOutsideInventory pins the single typed refusal: a
-// traversal, absolute, cleaned-away, or unknown path never reaches the
-// embedded reader.
 func TestShowFilePathRefusesOutsideInventory(t *testing.T) {
 	t.Parallel()
 	req := newRequest(t)
@@ -44,8 +40,6 @@ func TestShowFilePathRefusesOutsideInventory(t *testing.T) {
 	}
 }
 
-// treeSnapshot captures every file under root for a read-only comparison.
-//
 //nolint:revive // fixture snapshotting walks the tree
 func treeSnapshot(t *testing.T, root string) map[string]string {
 	t.Helper()

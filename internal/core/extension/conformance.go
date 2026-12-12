@@ -43,14 +43,9 @@ const (
 	futureField           = "verdict_conformance_future"
 )
 
-// conformanceCase is one case: the content the program sees, what it is sent,
-// and what its answer must be.
 type conformanceCase struct {
-	files map[string]string
-	// input builds verdict's messages; nil sends the ordinary two.
-	input func(l *launch, changed []Changed) ([]byte, error)
-	// judge reads the program's output and how its run ended, and returns why
-	// the case failed, "" when it passed.
+	files   map[string]string
+	input   func(l *launch, changed []Changed) ([]byte, error)
 	judge   func(h *Host, l *launch, changed []Changed, output []byte, ran error) string
 	id      string
 	about   string
@@ -60,8 +55,7 @@ type conformanceCase struct {
 const goSource = "package sample\n\nfunc Sample() int {\n\treturn 1\n}\n"
 
 const (
-	sampleMode = 0o600
-	// sampleFirst and sampleLast are the lines of goSource's function.
+	sampleMode              = 0o600
 	sampleFirst, sampleLast = 3, 5
 )
 
@@ -152,8 +146,6 @@ func (h *Host) conformOne(ctx context.Context, ext *config.PersonalExtension, c 
 	return h.grade(c, l, output, ran)
 }
 
-// grade is why a case failed, "" when it passed. A run that never happened is
-// the kit's own failure.
 func (h *Host) grade(c *conformanceCase, l *launch, output []byte, ran error) (string, error) {
 	if ran != nil {
 		ref, ok := errors.AsType[*core.RefusalError](ran)
@@ -164,7 +156,6 @@ func (h *Host) grade(c *conformanceCase, l *launch, output []byte, ran error) (s
 			return ref.Message, nil
 		}
 	}
-	// A reason may quote what the program printed.
 	return h.redact(c.judge(h, l, c.changed, output, ran)), nil
 }
 
@@ -212,8 +203,6 @@ func saysIncomplete(h *Host, l *launch, changed []Changed, output []byte, ran er
 
 func chomp(line []byte) []byte { return bytes.TrimSuffix(line, []byte{'\n'}) }
 
-// replyTypes are the types of the output's lines, "" for one that is not a
-// JSON object.
 func replyTypes(output []byte) []string {
 	var out []string
 	for line := range bytes.Lines(output) {
@@ -227,8 +216,6 @@ func replyTypes(output []byte) []string {
 	return out
 }
 
-// errorFrame holds a line to the whole shape of an error, by the reading a
-// scan gives it.
 func errorFrame(line []byte) (map[string]any, *outputError) {
 	obj, bad := object(line, 1)
 	if bad != nil {
@@ -270,8 +257,6 @@ func refusesMethod(_ *Host, l *launch, _ []Changed, output []byte, _ error) stri
 	return ""
 }
 
-// noResult accepts a program that ends cleanly having reported nothing, or
-// fails and says why in an error. One that fails without a word crashed.
 func noResult(_ *Host, _ *launch, _ []Changed, output []byte, ran error) string {
 	if slices.Contains(replyTypes(output), typeResult) {
 		return "the program reported a result for a request it never got"
@@ -303,8 +288,6 @@ func helloOnly(l *launch, changed []Changed) ([]byte, error) {
 	return jsonLines(hello)
 }
 
-// laterFields adds a field to each message, as a later revision of this
-// protocol version may.
 func laterFields(l *launch, changed []Changed) ([]byte, error) {
 	hello, request := l.messages(changed)
 	var messages []any

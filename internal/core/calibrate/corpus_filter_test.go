@@ -9,9 +9,6 @@ import (
 	"github.com/stainless-code/verdict/internal/readcommon"
 )
 
-// TestCalibrateFiltersDiffSpelledPhrase proves calibrate grades through the
-// bundle's own diff: a finding that names only the phrase the diff carries is
-// unmatched, while the same finding names the defect against a diff without it.
 func TestCalibrateFiltersDiffSpelledPhrase(t *testing.T) {
 	tests := []struct {
 		name string

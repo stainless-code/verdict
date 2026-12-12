@@ -15,14 +15,12 @@ import (
 	extensioncore "github.com/stainless-code/verdict/internal/core/extension"
 )
 
-// unstartable starts nothing.
 type unstartable struct{}
 
 func (unstartable) Run(context.Context, *core.Command) (core.Result, error) {
 	return core.Result{}, errors.New("nothing starts here")
 }
 
-// programless runs everything but the extension itself, which cannot start.
 type programless struct{}
 
 func (programless) Run(ctx context.Context, cmd *core.Command) (core.Result, error) {
@@ -32,8 +30,6 @@ func (programless) Run(ctx context.Context, cmd *core.Command) (core.Result, err
 	return coreexec.Watchdog{}.Run(ctx, cmd)
 }
 
-// TestKitNeedsARun pins that a program that never ran passes no case, not even
-// the one that asks it to report nothing.
 func TestKitNeedsARun(t *testing.T) {
 	requireSandbox(t)
 	ext := fixture(t, "exit 0")
@@ -46,7 +42,6 @@ func TestKitNeedsARun(t *testing.T) {
 	wantRefusal(t, err, "extension-sandbox-unavailable", "could not be run")
 }
 
-// refusing answers the two probes that must be refused with these lines.
 func refusing(version, method []string) string {
 	say := func(lines []string) string { return "printf '%s\\n' '" + strings.Join(lines, "' '") + "'" }
 	return `request=$(cat)
@@ -56,8 +51,6 @@ case $request in
 esac`
 }
 
-// judgedAs requires the named cases to have passed or not, and no case to
-// repeat the secret.
 func judgedAs(t *testing.T, cases []extensioncore.CaseResult, want map[string]bool) {
 	t.Helper()
 	for _, c := range cases {
@@ -68,8 +61,6 @@ func judgedAs(t *testing.T, cases []extensioncore.CaseResult, want map[string]bo
 	}
 }
 
-// TestKitHoldsAnErrorToItsShape pins the kit's reading of a refusal: the whole
-// frame a scan would accept, and a reason that repeats no secret.
 func TestKitHoldsAnErrorToItsShape(t *testing.T) {
 	requireSandbox(t)
 	const version = `{"type":"error","code":"unsupported-protocol","message":"no"}`
@@ -96,8 +87,6 @@ func TestKitHoldsAnErrorToItsShape(t *testing.T) {
 	}
 }
 
-// TestKitTellsSilenceFromACrash pins that a program given no request may end
-// quietly or say why it failed, and that dying without a word is a failure.
 func TestKitTellsSilenceFromACrash(t *testing.T) {
 	requireSandbox(t)
 	const sorry = `{"type":"error","code":"no-request","message":"no request came"}`
@@ -129,8 +118,6 @@ esac`
 	}
 }
 
-// TestCandidatePathsAreRedacted pins that a file named like a secret does not
-// carry it into the report.
 func TestCandidatePathsAreRedacted(t *testing.T) {
 	requireSandbox(t)
 	const name = "hunter2hunter2.go"
@@ -151,8 +138,6 @@ func TestCandidatePathsAreRedacted(t *testing.T) {
 	lacks(t, "the candidate's path", got.Candidates[0].Path, "hunter2hunter2")
 }
 
-// TestAnUninspectableCheckoutIsRefused pins that a checkout git cannot describe
-// is not treated as no checkout: the program would be able to read it.
 func TestAnUninspectableCheckoutIsRefused(t *testing.T) {
 	requireSandbox(t)
 	ext := fixture(t, "exit 0")

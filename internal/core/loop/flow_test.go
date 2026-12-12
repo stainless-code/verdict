@@ -26,59 +26,39 @@ import (
 	"github.com/stainless-code/verdict/internal/testkit"
 )
 
-// agentBinary is the catalog row the integration loop launches. No binary by
-// that name runs: agentCommander answers its spawns in-process.
 const agentBinary = "claude"
 
-// agentCommander is the AgentCommander of an integration loop: it plays the
-// agent for the review and fix spawns and hands every other process (the
-// verify command, git) to the production watchdog.
 type agentCommander struct {
-	t      *testing.T
-	costAt string
-	// severity is the finding's severity; "" is important.
-	severity string
-	// stands is where a host process that names no directory starts; "" is
-	// the test process's own.
-	stands string
-	spawns []string
-	argvs  [][]string
-	// dirs is each agent spawn's working directory, beside spawns.
-	dirs           []string
-	fixExit        int
-	reviews        int
-	datedCost      bool
-	fixNeverStarts bool
-	repairFirst    bool
-	repairNoCost   bool
-	measured       bool
-	selfReportToo  bool
-	brokenOutput   bool
-	reportFixCost  bool
-	// fixCapped makes the fix run, then fail with the capture-cap error.
-	fixCapped bool
-	// rejectUsage makes the agent refuse the structured-output flag.
-	rejectUsage bool
-	// coverageLate omits coverage[] from the first review attempt, as the
-	// live opencode probe did.
-	coverageLate bool
-	// followsProcedure attests coverage only when the bundle's procedure.md
-	// asks for it, the way an agent following its handoff does.
+	t                *testing.T
+	costAt           string
+	severity         string
+	stands           string
+	spawns           []string
+	argvs            [][]string
+	dirs             []string
+	fixExit          int
+	reviews          int
+	datedCost        bool
+	fixNeverStarts   bool
+	repairFirst      bool
+	repairNoCost     bool
+	measured         bool
+	selfReportToo    bool
+	brokenOutput     bool
+	reportFixCost    bool
+	fixCapped        bool
+	rejectUsage      bool
+	coverageLate     bool
 	followsProcedure bool
 }
 
-// measuredResult is the json result a measured spawn prints.
 func measuredResult(usd string) string {
 	return `{"type":"result","subtype":"success","is_error":false,"num_turns":4,"result":"done",` +
 		`"session_id":"s","total_cost_usd":` + usd + `}`
 }
 
-// flowNow is the integration clock: one fixed instant inside one month, so
-// the receipts and the month-to-date scans can never straddle a boundary.
 func flowNow() time.Time { return time.Date(2026, 5, 15, 12, 0, 0, 0, time.UTC) }
 
-// errNeverStarted is the commander's start failure: the fix process never
-// existed. errCapped is a failure after a fix process ran.
 var (
 	errNeverStarted = &core.StartError{Err: errors.New("exec: no such file")}
 	errCapped       = &core.OutputCappedError{}
@@ -116,7 +96,6 @@ func (a *agentCommander) Run(ctx context.Context, cmd *core.Command) (core.Resul
 	return core.Result{ExitCode: a.fixExit, Stdout: a.stdout("0.3")}, nil
 }
 
-// startedIn is cmd, started in dir when it names no directory of its own.
 func startedIn(dir string, cmd *core.Command) *core.Command {
 	if cmd.Dir != "" {
 		return cmd
@@ -126,7 +105,6 @@ func startedIn(dir string, cmd *core.Command) *core.Command {
 	return &pinned
 }
 
-// stationed is the fetch commander of a loop standing in dir.
 type stationed struct {
 	inner fetchcore.Commander
 	dir   string
@@ -138,7 +116,6 @@ func (s stationed) Run(ctx context.Context, cmd *core.Command) (core.Result, err
 
 func (s stationed) LookPath(tool string) error { return s.inner.LookPath(tool) }
 
-// stdout is a spawn's captured output: the measured json result, or nothing.
 func (a *agentCommander) stdout(usd string) string {
 	switch {
 	case a.brokenOutput:
@@ -151,10 +128,6 @@ func (a *agentCommander) stdout(usd string) string {
 
 func (a *agentCommander) LookPath(string) error { return nil }
 
-// review writes the review of the fetched diff: the changed line is a finding
-// until it is fixed, then a clean review with one receipt per hunk. It prices
-// itself in cost.json in the prompt's own schema-2 shape — undated, the total
-// at the root — unless the leg asks for the legacy dated record.
 func (a *agentCommander) review(checkout, artifact string) {
 	if !filepath.IsAbs(artifact) {
 		artifact = filepath.Join(checkout, artifact)
@@ -162,8 +135,6 @@ func (a *agentCommander) review(checkout, artifact string) {
 	dir := filepath.Dir(artifact)
 	a.reviews++
 	findings, receipts := a.findings(checkout), hunkReceipts(a.t, dir)
-	// A review whose findings are all below the approval tier still owes its
-	// reading receipts.
 	if findings != "[]" && a.severity != "informational" {
 		receipts = "[]"
 	}
@@ -175,8 +146,6 @@ func (a *agentCommander) review(checkout, artifact string) {
 	write(a.t, filepath.Join(dir, "cost.json"), a.costRecord())
 }
 
-// coverage is the review's attestation field, absent from a first attempt
-// the leg makes late.
 func (a *agentCommander) coverage(dir string) string {
 	if a.followsProcedure {
 		return a.askedCoverage(dir)
@@ -187,9 +156,6 @@ func (a *agentCommander) coverage(dir string) string {
 	return `,"coverage":[{"file":"notes.txt","ranges":"1-3"}]`
 }
 
-// askedCoverage is the attestation the bundle's procedure.md asks for —
-// every changed file whole, [] when nothing changed — or none when it asks
-// for none.
 func (a *agentCommander) askedCoverage(dir string) string {
 	procedure, err := os.ReadFile(filepath.Join(dir, "procedure.md"))
 	if err != nil {
@@ -204,8 +170,6 @@ func (a *agentCommander) askedCoverage(dir string) string {
 	return `,"coverage":[{"file":"notes.txt","ranges":"all"}]`
 }
 
-// findings is the review's finding list: the changed line until it is
-// fixed, quoting a line the diff lacks on a first attempt the leg repairs.
 func (a *agentCommander) findings(checkout string) string {
 	notes, err := os.ReadFile(filepath.Join(checkout, "notes.txt"))
 	if err != nil {
@@ -226,8 +190,6 @@ func (a *agentCommander) findings(checkout string) string {
 		`"confidence":"high","severity":"` + severity + `","rigor":"walked"}]`
 }
 
-// costRecord is the review's cost.json: the prompt's undated schema-2
-// record, or the dated record the leg asks for.
 func (a *agentCommander) costRecord() string {
 	if !a.datedCost {
 		return `{"schema_version":"2","effort":"standard","run":"loop","models":[{"name":"m","input_tokens":1,` +
@@ -240,8 +202,6 @@ func (a *agentCommander) costRecord() string {
 	return `{"at":"` + at + `","est_usd":0.1}`
 }
 
-// fix rewrites the line, declares the verify command, and optionally reports
-// its spend at the paths the directive names.
 func (a *agentCommander) fix(checkout, directive string) {
 	write(a.t, filepath.Join(checkout, "notes.txt"), "top\nfixed line\nbottom\n")
 	write(a.t, directiveLine(a.t, directive, "patch.json: "), `{"verifyCmd":"grep -q fixed notes.txt"}`)
@@ -250,7 +210,6 @@ func (a *agentCommander) fix(checkout, directive string) {
 	}
 }
 
-// directiveLine reads the path the directive's context block names.
 func directiveLine(t *testing.T, directive, prefix string) string {
 	t.Helper()
 	for line := range strings.SplitSeq(directive, "\n") {
@@ -262,9 +221,6 @@ func directiveLine(t *testing.T, directive, prefix string) string {
 	return filepath.Join(t.TempDir(), "missing")
 }
 
-// hunkReceipts is one reading receipt per changed hunk the bundle lists,
-// quoting the first line the hunk carries on its new side — what an agent
-// reading the fetched diff attests.
 func hunkReceipts(t *testing.T, dir string) string {
 	t.Helper()
 	want := map[string]bool{}
@@ -282,14 +238,11 @@ func hunkReceipts(t *testing.T, dir string) string {
 	return string(body)
 }
 
-// receipt is one reading receipt: the hunk key and its quoted line.
 type receipt struct {
 	Hunk  string `json:"hunk"`
 	Quote string `json:"quote"`
 }
 
-// diffReceipts walks the diff and quotes the first new-side line of every
-// wanted hunk.
 func diffReceipts(t *testing.T, path string, want map[string]bool) []receipt {
 	t.Helper()
 	diff, err := os.Open(path)
@@ -305,7 +258,6 @@ func diffReceipts(t *testing.T, path string, want map[string]bool) []receipt {
 	return w.out
 }
 
-// diffWalk is the per-line state of one diff walk.
 type diffWalk struct {
 	t    *testing.T
 	want map[string]bool
@@ -314,7 +266,6 @@ type diffWalk struct {
 	out  []receipt
 }
 
-// step reads one diff line: a file header, a hunk header, or a hunk line.
 func (w *diffWalk) step(line string) {
 	if p, ok := strings.CutPrefix(line, "+++ b/"); ok {
 		w.file = p
@@ -330,7 +281,6 @@ func (w *diffWalk) step(line string) {
 	}
 }
 
-// hunkKey is hunks.tsv's key for one hunk header's new side.
 func hunkKey(t *testing.T, file, startRaw, spanRaw string) string {
 	t.Helper()
 	start, err := strconv.Atoi(startRaw)
@@ -353,11 +303,9 @@ func write(t *testing.T, path, body string) {
 	}
 }
 
-// git runs one hermetic git command in dir.
 func git(t *testing.T, dir string, args ...string) {
 	t.Helper()
 	cmd := exec.CommandContext(t.Context(), "git", args...)
-	// A descendant holding the captured pipe open must not hold the helper.
 	cmd.WaitDelay = 10 * time.Second
 	cmd.Dir = dir
 	cmd.Env = testenv.Base(nil)
@@ -366,7 +314,6 @@ func git(t *testing.T, dir string, args ...string) {
 	}
 }
 
-// flowRepo is a checkout with one committed file and one tracked change.
 func flowRepo(t *testing.T) string {
 	t.Helper()
 	repo, err := filepath.EvalSymlinks(t.TempDir())
@@ -382,8 +329,6 @@ func flowRepo(t *testing.T) string {
 	return repo
 }
 
-// flowRequest wires a loop through the shipped services: real fetch-local,
-// run, record, gate, and verify, with only the agent played in-process.
 func flowRequest(t *testing.T, repo string, agent *agentCommander) *Request {
 	t.Helper()
 	root := t.TempDir()
@@ -405,23 +350,17 @@ func flowRequest(t *testing.T, repo string, agent *agentCommander) *Request {
 			},
 			Environ: testenv.Base(nil),
 		},
-		RepoRoot:    repo,
-		Repo:        "acme/app",
-		Agent:       agentBinary,
-		MaxRounds:   3,
-		MaxSeverity: "informational",
-		// The integration agent's verify command is the test's own; a CI
-		// host without the platform sandbox would otherwise refuse it.
+		RepoRoot:        repo,
+		Repo:            "acme/app",
+		Agent:           agentBinary,
+		MaxRounds:       3,
+		MaxSeverity:     "informational",
 		VerifyNoSandbox: true,
 		Timeout:         5 * time.Minute,
 		Output:          filepath.Join(t.TempDir(), "receipts"),
 	}
 }
 
-// sideBySide is flowRequest for a leg that runs beside others, so it cannot
-// move the test process into repo, where the shipped loop's own process stands:
-// both commanders start there instead. Serial, these legs sum past go test's
-// package timeout on a busy machine.
 func sideBySide(t *testing.T, repo string, agent *agentCommander) *Request {
 	t.Helper()
 	req := flowRequest(t, repo, agent)
@@ -430,19 +369,6 @@ func sideBySide(t *testing.T, repo string, agent *agentCommander) *Request {
 	return req
 }
 
-// TestLoopThroughTheShippedServices proves the production wiring end to end:
-// round 1 reviews, records, fails the gate, fixes, and verifies; round 2
-// re-fetches the fixed tree and passes. Both spawns of round 1 reach the
-// month-to-date scan priced: the review from its prompt-shaped (undated,
-// schema-2) cost.json, the fix from its fix-cost.json report — so a loop
-// with --max-cost-usd proceeds past round 1 with the review counted.
-// The agent attests coverage only because the bundle's procedure.md asks for
-// it, so the pass also proves the handoff asks for what the default gate
-// requires.
-//
-// fetch-local reads the process working directory, so this leg chdirs, proving
-// the shipped posture, and cannot run in parallel; the other legs stand their
-// commanders in the repository instead ([sideBySide]).
 func TestLoopThroughTheShippedServices(t *testing.T) {
 	repo := flowRepo(t)
 	t.Chdir(repo)
@@ -468,9 +394,6 @@ func TestLoopThroughTheShippedServices(t *testing.T) {
 	}
 }
 
-// assertOnlyTheFixInTheCheckout proves the confinement split: each review
-// spawn starts in a disposable review snapshot, never the checkout, while the
-// fix spawn — whose job is editing the working tree — starts in it.
 func assertOnlyTheFixInTheCheckout(t *testing.T, repo string, agent *agentCommander) {
 	t.Helper()
 	for i, spawn := range agent.spawns {
@@ -484,8 +407,6 @@ func assertOnlyTheFixInTheCheckout(t *testing.T, repo string, agent *agentComman
 	}
 }
 
-// assertFixedRound proves round 1 failed its gate on the one finding, ran a
-// verified fix, and priced both spawns.
 func assertFixedRound(t *testing.T, rd *Round) {
 	t.Helper()
 	if rd.Open == nil || *rd.Open != 1 || rd.Gate == nil || *rd.Gate {
@@ -497,10 +418,6 @@ func assertFixedRound(t *testing.T, rd *Round) {
 	}
 }
 
-// TestLoopUnreportedFixSpendStopsACostCeiling proves the fail-closed rule
-// through the shipped scan: the fix agent reports nothing, so its ledger row
-// counts as unknown spend, and a loop with --max-cost-usd stops before round
-// 2's review instead of spending blind.
 func TestLoopUnreportedFixSpendStopsACostCeiling(t *testing.T) {
 	t.Parallel()
 	repo := flowRepo(t)
@@ -523,7 +440,6 @@ func TestLoopUnreportedFixSpendStopsACostCeiling(t *testing.T) {
 	}
 }
 
-// flowLoop runs one integration loop to completion.
 func flowLoop(t *testing.T, agent *agentCommander, maxCost string) (*Response, string) {
 	t.Helper()
 	repo := flowRepo(t)
@@ -536,12 +452,6 @@ func flowLoop(t *testing.T, agent *agentCommander, maxCost string) (*Response, s
 	return resp, repo
 }
 
-// TestLoopRepairsAReviewThatOmitsCoverage proves the loop's review repairs
-// what its own record step would refuse: the first attempt carries no
-// coverage[], run sends it back with the coverage gap, and the round reaches
-// record and gate instead of stopping refused coverage-incomplete. Every
-// review spawn carries claude's scoped bundle grant and no edit grant, the fix
-// spawn carries the edit grant, and the operator's `--` tail reaches all.
 func TestLoopRepairsAReviewThatOmitsCoverage(t *testing.T) {
 	t.Parallel()
 	agent := &agentCommander{t: t, coverageLate: true, reportFixCost: true}
@@ -561,13 +471,10 @@ func TestLoopRepairsAReviewThatOmitsCoverage(t *testing.T) {
 	if got := strings.Join(agent.spawns, ","); got != "review,review,fix,review" {
 		t.Errorf("spawns = %s, want the repaired review, the fix, and the re-review", got)
 	}
-	// The operator's `--` tail reaches every spawn, and the edit grant the
-	// fix alone: the review of untrusted content is never armed to edit.
 	assertSpawnGrants(t, agent)
 	assertEverySpawnCarries(t, agent, "opus")
 }
 
-// assertEverySpawnCarries proves an operator argument reached every spawn.
 func assertEverySpawnCarries(t *testing.T, agent *agentCommander, arg string) {
 	t.Helper()
 	for i, argv := range agent.argvs {
@@ -577,13 +484,9 @@ func assertEverySpawnCarries(t *testing.T, agent *agentCommander, arg string) {
 	}
 }
 
-// assertSpawnGrants proves the edit grant rides the fix spawn alone, the
-// scoped bundle grant every review spawn alone, every spawn keeps the shell
-// denial, and a review's denial covers the language-server tool too.
 func assertSpawnGrants(t *testing.T, agent *agentCommander) {
 	t.Helper()
 	for i, argv := range agent.argvs {
-		// The edit grant is acceptEdits; a review pins the default mode.
 		edits := slices.Contains(argv, "acceptEdits")
 		grant := slices.ContainsFunc(argv, func(a string) bool { return strings.HasPrefix(a, "--allowedTools=Edit(") })
 		fix := agent.spawns[i] == "fix"
@@ -598,15 +501,11 @@ func assertSpawnGrants(t *testing.T, agent *agentCommander) {
 	}
 }
 
-// claude's restrictions on the loop's two spawns.
 const (
 	reviewDenial = "--disallowedTools=Bash,PowerShell,LSP"
 	fixDenial    = "--disallowedTools=Bash,PowerShell"
 )
 
-// TestLoopPassesAtImportantWithAnInformationalFinding proves --max-severity
-// reaches the gate: an informational finding stays open and shown, and the
-// default tier passes the round instead of spending a fix on it.
 func TestLoopPassesAtImportantWithAnInformationalFinding(t *testing.T) {
 	t.Parallel()
 	repo := flowRepo(t)
@@ -626,9 +525,6 @@ func TestLoopPassesAtImportantWithAnInformationalFinding(t *testing.T) {
 	}
 }
 
-// TestLoopPassesACleanTree proves a tree with nothing to fix passes in round
-// 1 without a fix spawn: the agent attests the empty change as the procedure
-// asks, so the default gate grades coverage as nothing to measure.
 func TestLoopPassesACleanTree(t *testing.T) {
 	t.Parallel()
 	repo := flowRepo(t)
@@ -647,9 +543,6 @@ func TestLoopPassesACleanTree(t *testing.T) {
 	}
 }
 
-// TestLoopDatedCostIsNotCountedTwice proves the legacy dated cost record,
-// which the month-to-date scan counts itself, prices the review's receipt at
-// zero beside it instead of adding the amount twice.
 func TestLoopDatedCostIsNotCountedTwice(t *testing.T) {
 	t.Parallel()
 	resp, repo := flowLoop(t, &agentCommander{t: t, reportFixCost: true, datedCost: true}, "5")
@@ -662,8 +555,6 @@ func TestLoopDatedCostIsNotCountedTwice(t *testing.T) {
 	}
 }
 
-// TestLoopFixThatNeverStartedIsFree proves a fix whose process never started
-// is priced at zero rather than left as unknown spend forever.
 func TestLoopFixThatNeverStartedIsFree(t *testing.T) {
 	t.Parallel()
 	resp, repo := flowLoop(t, &agentCommander{t: t, fixNeverStarts: true}, "")
@@ -676,8 +567,6 @@ func TestLoopFixThatNeverStartedIsFree(t *testing.T) {
 	}
 }
 
-// TestLoopFailedFixKeepsItsReportedSpend proves a fix that exits non-zero
-// after reporting its spend is still priced: it ran, so it spent.
 func TestLoopFailedFixKeepsItsReportedSpend(t *testing.T) {
 	t.Parallel()
 	resp, repo := flowLoop(t, &agentCommander{t: t, reportFixCost: true, fixExit: 3}, "")
@@ -690,11 +579,6 @@ func TestLoopFailedFixKeepsItsReportedSpend(t *testing.T) {
 	}
 }
 
-// TestLoopPricesEachReviewAttemptFromItsOwnRecord proves a repaired review
-// counts both attempts: each is a fresh process that rewrites cost.json for
-// its own run, so the first attempt's record is captured before the repair
-// overwrites it. Two $0.1 attempts, the $0.3 fix, and round 2's $0.1 review
-// make $0.6.
 func TestLoopPricesEachReviewAttemptFromItsOwnRecord(t *testing.T) {
 	t.Parallel()
 	agent := &agentCommander{t: t, reportFixCost: true, repairFirst: true}
@@ -711,9 +595,6 @@ func TestLoopPricesEachReviewAttemptFromItsOwnRecord(t *testing.T) {
 	}
 }
 
-// TestLoopAttemptWithoutItsOwnRecordStaysUnknown proves a repair attempt that
-// wrote no cost record is unknown, never priced from the earlier attempt's
-// file and never free, so a cost-ceilinged loop stops on it.
 func TestLoopAttemptWithoutItsOwnRecordStaysUnknown(t *testing.T) {
 	t.Parallel()
 	agent := &agentCommander{t: t, reportFixCost: true, repairFirst: true, repairNoCost: true}
@@ -727,9 +608,6 @@ func TestLoopAttemptWithoutItsOwnRecordStaysUnknown(t *testing.T) {
 	}
 }
 
-// TestLoopUncountedDatedCostIsPriced proves a record whose `at` the monthly
-// scan cannot count (here malformed) prices the review from its est_usd
-// instead of vanishing from every total.
 func TestLoopUncountedDatedCostIsPriced(t *testing.T) {
 	t.Parallel()
 	agent := &agentCommander{t: t, reportFixCost: true, datedCost: true, costAt: "yesterday"}
@@ -743,10 +621,6 @@ func TestLoopUncountedDatedCostIsPriced(t *testing.T) {
 	}
 }
 
-// TestLoopMeasuresSpendFromTheCLIsOwnOutput proves the measured source: the
-// agent writes no cost record and no fix-cost.json, yet every spawn is priced
-// from the json result the CLI prints — requested on every loop spawn — so a
-// cost-ceilinged loop proceeds past round 1 and the monthly scan counts it.
 func TestLoopMeasuresSpendFromTheCLIsOwnOutput(t *testing.T) {
 	t.Parallel()
 	agent := &agentCommander{t: t, measured: true}
@@ -766,7 +640,6 @@ func TestLoopMeasuresSpendFromTheCLIsOwnOutput(t *testing.T) {
 	assertPricedBy(t, repo, spend.PricedMeasured)
 }
 
-// assertPricedBy proves every spawn receipt in the repository names source.
 func assertPricedBy(t *testing.T, repo, source string) {
 	t.Helper()
 	ledgers, err := filepath.Glob(filepath.Join(readcommon.StateDir(repo), "*", "budget.json"))
@@ -784,10 +657,6 @@ func assertPricedBy(t *testing.T, repo, source string) {
 	}
 }
 
-// TestLoopProjectsAnUnreportedSpawnFromPastMeasuredRuns proves the projected
-// source: the fix reports nothing and prints no cost, so it is priced at the
-// median of past measured spawns of the same agent — the loop proceeds under
-// its cost ceiling with the receipt labeled projected.
 func TestLoopProjectsAnUnreportedSpawnFromPastMeasuredRuns(t *testing.T) {
 	t.Parallel()
 	repo := flowRepo(t)
@@ -821,9 +690,6 @@ func TestLoopProjectsAnUnreportedSpawnFromPastMeasuredRuns(t *testing.T) {
 	}
 }
 
-// TestLoopMalformedOutputFallsToTheSelfReport proves a capture that does not
-// match the CLI's documented shape measures nothing: the spawns fall to the
-// next source, the agent's own cost record and fix-cost.json.
 func TestLoopMalformedOutputFallsToTheSelfReport(t *testing.T) {
 	t.Parallel()
 	agent := &agentCommander{t: t, brokenOutput: true, reportFixCost: true}
@@ -838,13 +704,6 @@ func TestLoopMalformedOutputFallsToTheSelfReport(t *testing.T) {
 	assertPricedBy(t, repo, spend.PricedAgent)
 }
 
-// TestLoopMeasuredOutranksTheSelfReport proves the priority order: a spawn
-// with both the CLI's own cost and the agent's self-report is priced from the
-// measurement.
-//
-// The self-report is the dated record the month-to-date scan would count on
-// its own: beside the measured receipts it counts nowhere, so the round costs
-// exactly what the CLIs measured.
 func TestLoopMeasuredOutranksTheSelfReport(t *testing.T) {
 	t.Parallel()
 	agent := &agentCommander{t: t, measured: true, selfReportToo: true, reportFixCost: true, datedCost: true}
@@ -859,9 +718,6 @@ func TestLoopMeasuredOutranksTheSelfReport(t *testing.T) {
 	}
 }
 
-// TestLoopCappedFixIsNotFree proves a fix process that ran and then failed —
-// here on the capture cap — spent: its receipt is unknown, never priced zero
-// as a launch that never started.
 func TestLoopCappedFixIsNotFree(t *testing.T) {
 	t.Parallel()
 	resp, repo := flowLoop(t, &agentCommander{t: t, fixCapped: true}, "")
@@ -874,9 +730,6 @@ func TestLoopCappedFixIsNotFree(t *testing.T) {
 	}
 }
 
-// TestLoopRetriesAnAgentThatRejectsTheUsageFlag proves an agent CLI too old
-// for the structured-output flag never fails the loop: the first spawn is
-// retried without it, and the loop stops asking for it.
 func TestLoopRetriesAnAgentThatRejectsTheUsageFlag(t *testing.T) {
 	t.Parallel()
 	agent := &agentCommander{t: t, rejectUsage: true, reportFixCost: true}
@@ -895,10 +748,6 @@ func TestLoopRetriesAnAgentThatRejectsTheUsageFlag(t *testing.T) {
 	}
 }
 
-// TestLoopFixRefusesALinkedPatchFile proves the fix spawn never starts over a
-// symlinked patch.json or fix-cost.json in the round bundle: verdict reads
-// both back, and a link would point that read, and the agent's write, at the
-// file it names.
 func TestLoopFixRefusesALinkedPatchFile(t *testing.T) {
 	t.Parallel()
 	assertFixRefusesPlanted(t, func(dir string) error {
@@ -906,8 +755,6 @@ func TestLoopFixRefusesALinkedPatchFile(t *testing.T) {
 	})
 }
 
-// assertFixRefusesPlanted plants one entry in a fresh round bundle, then
-// proves the fix phase refuses artifact-path-unsafe without spawning.
 func assertFixRefusesPlanted(t *testing.T, plant func(dir string) error) {
 	t.Helper()
 	dir := t.TempDir()
@@ -927,9 +774,6 @@ func assertFixRefusesPlanted(t *testing.T, plant func(dir string) error) {
 	}
 }
 
-// TestLoopVerifyReceivesTheDefaultSandbox records the posture the verify
-// service itself receives under the default — no opt-out set — so a
-// regression in the default cannot hide behind the plan's rendering.
 func TestLoopVerifyReceivesTheDefaultSandbox(t *testing.T) {
 	t.Parallel()
 	repo := t.TempDir()
@@ -946,10 +790,6 @@ func TestLoopVerifyReceivesTheDefaultSandbox(t *testing.T) {
 	}
 }
 
-// TestLoopFixRefusesAHardLinkedPatchFile proves the fix phase applies the
-// review walk's hard-link check to patch.json, on every platform that can
-// make the link: a patch.json hard-linked to a file outside the bundle would
-// carry verdict's read, and the agent's write, to that file.
 func TestLoopFixRefusesAHardLinkedPatchFile(t *testing.T) {
 	t.Parallel()
 	assertFixRefusesPlanted(t, func(dir string) error {
@@ -968,10 +808,6 @@ func TestLoopFixRefusesAHardLinkedPatchFile(t *testing.T) {
 // so no review launch through it is OS-sandboxed.
 func (*agentCommander) SimulatesProcesses() bool { return true }
 
-// flowEnv is the injected environment of an integration loop: its HOME, and
-// a temp directory of its own — TMPDIR, and TMP and TEMP as Windows reads
-// them — so the review snapshots of the fixture checkout, itself in the
-// host temp directory, are kept apart from it.
 func flowEnv(t *testing.T, home string) map[string]string {
 	t.Helper()
 	tmp := t.TempDir()

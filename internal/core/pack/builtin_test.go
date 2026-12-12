@@ -8,9 +8,6 @@ import (
 	skillfs "github.com/stainless-code/verdict"
 )
 
-// shippedLanguagePacks is the curated builtin set the binary ships, in
-// directory order. It is the acceptance list for the feature: the stacks a
-// review carries rules and a lens for without any repository configuration.
 var shippedLanguagePacks = []string{
 	"verdict/builtin", "verdict/dockerfile", "verdict/github-workflows",
 	"verdict/go", "verdict/java", "verdict/python", "verdict/react",
@@ -18,8 +15,6 @@ var shippedLanguagePacks = []string{
 	"verdict/terraform", "verdict/ts-js",
 }
 
-// TestBuiltinOriginsShipsCoreAndLanguagePacks proves the embedded builtin
-// layer is the core pack plus every curated pack, in one deterministic order.
 func TestBuiltinOriginsShipsCoreAndLanguagePacks(t *testing.T) {
 	t.Parallel()
 	origins, ref := BuiltinOrigins(skillfs.FS)
@@ -44,10 +39,6 @@ func TestBuiltinOriginsShipsCoreAndLanguagePacks(t *testing.T) {
 	}
 }
 
-// TestShippedPacksDispatchRepresentativeFiles pins the acceptance matrix: one
-// representative path per curated stack, the lens it must offer, and a rule id
-// it must select. The expectations are literals, not a re-derivation from the
-// manifests, so a manifest edit that stops matching its stack fails here.
 func TestShippedPacksDispatchRepresentativeFiles(t *testing.T) {
 	t.Parallel()
 	set := shippedSet(t)
@@ -78,9 +69,6 @@ func TestShippedPacksDispatchRepresentativeFiles(t *testing.T) {
 	}
 }
 
-// TestShippedPacksStayOutOfUnrelatedDiffs proves the curated packs are quiet:
-// a docs-only change is offered the three core lenses and no pack rule, and a
-// Dockerfile change is offered only the Dockerfile and security lenses.
 func TestShippedPacksStayOutOfUnrelatedDiffs(t *testing.T) {
 	t.Parallel()
 	set := shippedSet(t)
@@ -96,9 +84,6 @@ func TestShippedPacksStayOutOfUnrelatedDiffs(t *testing.T) {
 	requireReactScoped(t, set)
 }
 
-// requireReactScoped proves the React lens is scoped to JSX/TSX: a backend
-// TypeScript file is offered the general TypeScript lens and no React lens or
-// React rule, while a component file is offered both.
 func requireReactScoped(t *testing.T, set *Set) {
 	t.Helper()
 	if got, want := offeredIDs(set, "src/api/client.ts"), "api-contract,perf,security,test,ts-js"; got != want {
@@ -114,8 +99,6 @@ func requireReactScoped(t *testing.T, set *Set) {
 	}
 }
 
-// TestSetNoteForCarriesOnlyOfferedLenses proves lenses.txt stays scoped to the
-// changed files: a Go diff carries the Go and security bodies, never Rust's.
 func TestSetNoteForCarriesOnlyOfferedLenses(t *testing.T) {
 	t.Parallel()
 	set := shippedSet(t)
@@ -135,10 +118,6 @@ func TestSetNoteForCarriesOnlyOfferedLenses(t *testing.T) {
 	}
 }
 
-// TestNoteForAnEmptyFileListKeepsOnlyAlwaysOfferedLenses proves the restricted
-// note never falls back to the whole loaded set: an empty diff (or one whose
-// every file was excluded) is offered the globless lenses alone, so no curated
-// language body reaches a bundle that changed nothing it can dispatch to.
 func TestNoteForAnEmptyFileListKeepsOnlyAlwaysOfferedLenses(t *testing.T) {
 	t.Parallel()
 	set := shippedSet(t)
@@ -147,8 +126,6 @@ func TestNoteForAnEmptyFileListKeepsOnlyAlwaysOfferedLenses(t *testing.T) {
 	}
 }
 
-// requireOnlyCoreLenses proves a note carries the three globless core lenses
-// and no curated language body.
 func requireOnlyCoreLenses(t *testing.T, note string) {
 	t.Helper()
 	for _, want := range []string{"# lens api-contract", "# lens perf", "# lens test"} {
@@ -163,7 +140,6 @@ func requireOnlyCoreLenses(t *testing.T, note string) {
 	}
 }
 
-// shippedSet merges the shipped builtin layer.
 func shippedSet(t *testing.T) *Set {
 	t.Helper()
 	origins, ref := BuiltinOrigins(skillfs.FS)
@@ -177,8 +153,6 @@ func shippedSet(t *testing.T) *Set {
 	return set
 }
 
-// requireOffered proves one lens is offered for path and comes from the pack
-// the stack's slug names.
 func requireOffered(t *testing.T, set *Set, path, lens string) {
 	t.Helper()
 	offered := set.Offered([]string{path})
@@ -194,7 +168,6 @@ func requireOffered(t *testing.T, set *Set, path, lens string) {
 	t.Errorf("no %s lens offered for %s (offered %s)", lens, path, offeredIDs(set, path))
 }
 
-// requireRules proves every expected rule is selected for path.
 func requireRules(t *testing.T, set *Set, path string, want []string) {
 	t.Helper()
 	got := ruleIDs(set.RulesFor([]string{path}))
@@ -205,7 +178,6 @@ func requireRules(t *testing.T, set *Set, path string, want []string) {
 	}
 }
 
-// offeredIDs renders the offered lens ids for one path.
 func offeredIDs(set *Set, path string) string {
 	offered := set.Offered([]string{path})
 	ids := make([]string, len(offered))
@@ -215,7 +187,6 @@ func offeredIDs(set *Set, path string) string {
 	return strings.Join(ids, ",")
 }
 
-// ruleIDs renders merged rule ids.
 func ruleIDs(rules []Rule) []string {
 	ids := make([]string, len(rules))
 	for i := range rules {

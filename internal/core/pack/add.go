@@ -32,8 +32,6 @@ const (
 	revParseIndex   = 1
 )
 
-// packCloneTimeout bounds the clone, rev-parse, and checkout group so a slow
-// remote cannot hold pack add open indefinitely.
 const packCloneTimeout = 5 * time.Minute
 
 // CodeBadPackSource is the refusal for a remote-shaped source the git
@@ -41,7 +39,7 @@ const packCloneTimeout = 5 * time.Minute
 const CodeBadPackSource = "bad-pack-source"
 
 // CodePackGitFailed is the refusal for a git call the pack clone could not
-// complete: no network, no such repository or ref, or a refused credential.
+// complete.
 const CodePackGitFailed = "pack-git-failed"
 
 // CodePackStagingStale is the refusal for a crashed re-add's staging or
@@ -73,8 +71,7 @@ func (d *AddData) Wire() *jq.Obj {
 	)
 }
 
-// AddResponse carries the envelope inputs, the human lines, and any warning a
-// successful add collected after the lock became durable.
+// AddResponse carries the envelope inputs and the human lines.
 //
 //nolint:govet // the envelope fields read in render order
 type AddResponse struct {
@@ -86,8 +83,7 @@ type AddResponse struct {
 }
 
 // RunAdd vendors one validated pack under .verdict/packs/<slug>/ and pins it
-// in .verdict/verdict.lock. Re-adding a name replaces the tree and reports the
-// old -> new hash.
+// in .verdict/verdict.lock.
 func RunAdd(ctx context.Context, req *AddRequest) (*AddResponse, *core.RefusalError) {
 	if err := ctx.Err(); err != nil {
 		return nil, &core.RefusalError{Code: canceledCode, Message: "canceled before pack add completed"}
@@ -127,9 +123,6 @@ func RunAdd(ctx context.Context, req *AddRequest) (*AddResponse, *core.RefusalEr
 	return resp, nil
 }
 
-// commitAdd writes the new lock, restoring the previous tree when the write
-// fails, and drops the backup after the lock is durable. A failed drop is a
-// warning, not a refusal: the tree and lock are already committed.
 func commitAdd(root, slug, backup string, lock *Lock) (string, *core.RefusalError) {
 	if ref := writeLock(root, lock); ref != nil {
 		if err := undoVendored(root, slug, backup); err != nil {
@@ -146,8 +139,6 @@ func commitAdd(root, slug, backup string, lock *Lock) (string, *core.RefusalErro
 	return "", nil
 }
 
-// loadAdd validates the source and returns the current lock, the loaded pack,
-// and the row a re-add replaces (nil on a first add).
 func loadAdd(root string, src *packSource) (*Lock, *Pack, *LockEntry, *core.RefusalError) {
 	if sameTree(filepath.Join(root, filepath.FromSlash(RepoPacksDir)), src.dir) {
 		return nil, nil, nil, badPack(fmt.Sprintf(
@@ -179,8 +170,6 @@ func loadAdd(root string, src *packSource) (*Lock, *Pack, *LockEntry, *core.Refu
 	return lock, p, old, nil
 }
 
-// checkSlugOwner refuses a first add that would overwrite another pack's
-// vendored slug, or a directory no lock row owns.
 func checkSlugOwner(root string, lock *Lock, name, slug string) *core.RefusalError {
 	if ref := lockSlugConflict(lock, name, slug); ref != nil {
 		return ref
@@ -203,7 +192,6 @@ func checkSlugOwner(root string, lock *Lock, name, slug string) *core.RefusalErr
 		RepoPacksDir, slug, LockFile))
 }
 
-// lockSlugConflict refuses a lock row whose name maps to the same directory.
 func lockSlugConflict(lock *Lock, name, slug string) *core.RefusalError {
 	if lock == nil {
 		return nil
@@ -219,7 +207,6 @@ func lockSlugConflict(lock *Lock, name, slug string) *core.RefusalError {
 	return nil
 }
 
-// addResponse renders the added row and its human line.
 func addResponse(p *Pack, entry *LockEntry, old *LockEntry, slug string) *AddResponse {
 	data := &AddData{
 		Pack: Entry{
@@ -244,7 +231,6 @@ func addResponse(p *Pack, entry *LockEntry, old *LockEntry, slug string) *AddRes
 	}
 }
 
-// lensIDsOf returns one pack's declared lens ids in manifest order.
 func lensIDsOf(p *Pack) []string {
 	ids := make([]string, len(p.Lenses))
 	for i := range p.Lenses {
@@ -253,7 +239,6 @@ func lensIDsOf(p *Pack) []string {
 	return ids
 }
 
-// ruleIDsOf returns one pack's declared rule ids in manifest order.
 func ruleIDsOf(p *Pack) []string {
 	ids := make([]string, len(p.Rules))
 	for i := range p.Rules {
@@ -262,16 +247,12 @@ func ruleIDsOf(p *Pack) []string {
 	return ids
 }
 
-// packSource is one resolved add source and its cleanup.
 type packSource struct {
 	cleanup func()
 	dir     string
 	label   string
 }
 
-// addSource resolves an allowlisted git remote into a hermetic clone, or a
-// local directory into a pack source. A remote-shaped source the allowlist
-// rejects refuses before any git call.
 func addSource(ctx context.Context, req *AddRequest) (*packSource, *core.RefusalError) {
 	source := strings.TrimSpace(req.Source)
 	if src, ok := parseGitSource(source); ok {
@@ -295,27 +276,19 @@ func addSource(ctx context.Context, req *AddRequest) (*packSource, *core.Refusal
 	return &packSource{dir: dir, label: label, cleanup: func() {}}, nil
 }
 
-// badPackGitFailed builds the failed-git-call refusal.
 func badPackGitFailed(reason string) *core.RefusalError {
 	return &core.RefusalError{Code: CodePackGitFailed, Message: core.Msgf("%s", reason)}
 }
 
-// badPackSource builds the git-source refusal.
 func badPackSource(reason string) *core.RefusalError {
 	return &core.RefusalError{Code: CodeBadPackSource, Message: core.Msgf("%s", reason)}
 }
 
-// gitSource is one allowlisted git remote and its optional @ref, in the shape
-// the pack layer reads: the canonical URL a lock row records plus the @ref the
-// source carried.
 type gitSource struct {
 	url string
 	ref string
 }
 
-// parseGitSource parses one source through the shared git-remote allowlist.
-// The grammar itself lives in internal/gitsource, so pack add, pack sync, and
-// the base-owned org pin cannot drift from the config parser.
 func parseGitSource(s string) (gitSource, bool) {
 	src, ok := gitsource.Parse(s)
 	if !ok {
@@ -324,18 +297,10 @@ func parseGitSource(s string) (gitSource, bool) {
 	return gitSource{url: src.URL, ref: src.Ref}, true
 }
 
-// looksLikeGitSource reports whether a source asks to be a git remote, so a
-// rejected remote shape refuses instead of falling through to a directory
-// label.
 func looksLikeGitSource(s string) bool { return gitsource.LooksLike(s) }
 
-// secretShaped reports whether a label carries a URL or userinfo shape that
-// must never be echoed, including inside a dir: label.
 func secretShaped(s string) bool { return gitsource.SecretShaped(s) }
 
-// displaySource renders one source for output. It prints only a source the
-// grammar accepts, canonicalising a git URL; anything else becomes a fixed
-// placeholder so no refusal can echo a credential.
 func displaySource(raw string) string {
 	switch {
 	case raw == "builtin" || strings.HasPrefix(raw, "builtin:") || strings.HasPrefix(raw, RepoPacksDir+"/"):
@@ -354,8 +319,6 @@ func displaySource(raw string) string {
 	return invalidSource
 }
 
-// displayDirSource renders one dir: label, masking a payload that looks like a
-// URL.
 func displayDirSource(raw string) string {
 	dir, _ := strings.CutPrefix(raw, sourceDirPrefix)
 	if validDirSource(dir) && !secretShaped(dir) {
@@ -364,8 +327,6 @@ func displayDirSource(raw string) string {
 	return invalidSource
 }
 
-// displayGitSource renders one git: lock label, masking anything that is not
-// the canonical URL plus its pinned sha.
 func displayGitSource(raw string) string {
 	rest, _ := strings.CutPrefix(raw, sourceGitPrefix)
 	at := strings.LastIndex(rest, refSep)
@@ -381,13 +342,8 @@ func displayGitSource(raw string) string {
 
 const checkoutSub = "checkout"
 
-// gitFatalExit is git's generic fatal exit status: a clone that reaches the
-// remote and fails there (not found, auth, network) exits with it.
 const gitFatalExit = 128
 
-// gitFailure renders a failed git call without git's own text: that text can
-// carry the source URL, its query, or the ref, each operator-supplied and
-// possibly a credential. The wording is fixed per phase and exit code.
 func gitFailure(sub string, exit int) string {
 	switch {
 	case sub == "clone" && exit == gitFatalExit:
@@ -403,24 +359,13 @@ func gitFailure(sub string, exit int) string {
 	return fmt.Sprintf("exit %d", exit)
 }
 
-// refMode says how a clone resolves the requested ref. An ordinary `pack add`
-// source keeps `git clone --branch`, which resolves a branch before a tag of
-// the same name and is what an operator expects from a mutable source ref. An
-// org pin is immutable, so it is fetched by its full Git ref instead.
 type refMode int
 
 const (
-	// refByName clones with `git clone --branch <ref>`.
 	refByName refMode = iota
-	// refByGitRef fetches the exact Git ref a pin names: refs/tags/<tag> for a
-	// semver tag, the object id for a 40-hex commit.
 	refByGitRef
 )
 
-// cloneSource fetches one git URL hermetically into a temp directory and
-// checks out the resolved HEAD commit before loading the pack. bound is the
-// pin path the caller vendors out of that clone: "." caps the whole tree,
-// a subdirectory caps only the pack it will actually load.
 func cloneSource(
 	ctx context.Context, req *AddRequest, url, refName string, mode refMode, bound string,
 ) (*packSource, *core.RefusalError) {
@@ -432,8 +377,6 @@ func cloneSource(
 	if err != nil {
 		return nil, badPack(fmt.Sprintf("could not create a pack work dir: %v", err))
 	}
-	// A relative TMPDIR would make the throwaway home below relative, and the
-	// runner replaces such a home with the operator's own.
 	if tmp, err = filepath.Abs(tmp); err != nil {
 		return nil, badPack(fmt.Sprintf("could not create a pack work dir: %v", err))
 	}
@@ -460,8 +403,6 @@ func cloneSource(
 	}, nil
 }
 
-// resolveClone pins the clone to its resolved HEAD and checks the working tree
-// before the loader walks it.
 func resolveClone(
 	ctx context.Context, cmdr core.Commander, env []string, clone, url, bound string,
 ) (string, *core.RefusalError) {
@@ -482,8 +423,6 @@ func resolveClone(
 	return sha, checkCloneBounds(clone, bound)
 }
 
-// prepareGitEnv creates the scrubbed HOME/XDG tree and the hooks directory a
-// Windows clone uses in place of /dev/null.
 func prepareGitEnv(tmp string) *core.RefusalError {
 	for _, dir := range []string{"home", "cache", "config", "data", "state"} {
 		if err := storepath.MkdirAll(filepath.Join(tmp, dir), packDirPerm); err != nil {
@@ -493,9 +432,6 @@ func prepareGitEnv(tmp string) *core.RefusalError {
 	return nil
 }
 
-// gitClone runs the hermetic, hook-free clone. A pinned
-// source — an org pin's semver tag or SHA — and a 40-hex commit, which is not a
-// branch or tag name `--branch` could take, go through the fetch path.
 func gitClone(
 	ctx context.Context, cmdr core.Commander, env []string, tmp, url, refName, bound string, mode refMode,
 ) *core.RefusalError {
@@ -512,14 +448,8 @@ func gitClone(
 	return ref
 }
 
-// gitClonePinned fetches one immutable ref by its exact Git ref: a hermetic
-// init, remote registration, a shallow fetch of that one ref, an optional
-// sparse checkout of the pin's own subtree, and a detached checkout of
-// FETCH_HEAD.
-//
-// The full ref matters: `git clone --branch v1.2.3` resolves refs/heads/v1.2.3
-// before refs/tags/v1.2.3, so a branch named after the pin hijacks it. A tag
-// pin is fetched as refs/tags/<tag> and cannot.
+// `git clone --branch v1.2.3` resolves refs/heads/v1.2.3 before
+// refs/tags/v1.2.3, so a branch named after the pin hijacks it.
 func gitClonePinned(
 	ctx context.Context, cmdr core.Commander, env []string, url, ref, bound, clone string,
 ) *core.RefusalError {
@@ -539,15 +469,10 @@ func gitClonePinned(
 	return runGitPackOK(ctx, cmdr, env, clone, checkoutSub, "--detach", "FETCH_HEAD")
 }
 
-// cloneDir is the one clone directory under the pack work dir.
 func cloneDir(tmp string) string { return filepath.Join(tmp, "repo") }
 
-// tagsPrefix is the Git ref namespace a tag pin resolves under.
 const tagsPrefix = "refs/tags/"
 
-// pinRefspec renders the exact Git ref a pinned fetch asks for: a 40-hex commit
-// by its object id, and the pin's semver tag under refs/tags/ so a branch of
-// the same name can never answer for it.
 func pinRefspec(ref string) string {
 	if hex40(ref) {
 		return ref
@@ -555,10 +480,7 @@ func pinRefspec(ref string) string {
 	return tagsPrefix + ref
 }
 
-// sparseCheckoutBound narrows the working tree to the pin's own subtree before
-// the checkout materializes it, so a large central repository's unrelated packs
-// never land on disk. A root pin, and an ordinary `pack add`, check out the
-// whole tree. Cone mode needs git 2.26; every other step here needs less.
+// Cone mode needs git 2.26.
 func sparseCheckoutBound(
 	ctx context.Context, cmdr core.Commander, env []string, clone, bound string,
 ) *core.RefusalError {
@@ -571,14 +493,8 @@ func sparseCheckoutBound(
 	return runGitPackOK(ctx, cmdr, env, clone, "sparse-checkout", "set", bound)
 }
 
-// gitOptions are the options every pack-add git call carries ahead of the
-// shared hook-free settings ([gitcmd.Argv]): no transport over the file
-// protocol. The scrubbed environment ([gitEnv]) reads no user or system
-// config, so the fresh clone names no filter driver for a checkout to run.
 var gitOptions = []string{"-c", "protocol.file.allow=never"}
 
-// runtimeEnv renders the injected environment as the KEY=value pairs a clone
-// inherits before scrubbing; PATH must survive so git can reach ssh.
 func runtimeEnv(req *AddRequest) []string {
 	if req.Runtime == nil {
 		return nil
@@ -590,8 +506,6 @@ func runtimeEnv(req *AddRequest) []string {
 	return out
 }
 
-// gitEnv builds the scrubbed clone environment: the caller's entries minus
-// every HOME/XDG/GIT override, then the hermetic values a clone needs.
 func gitEnv(base []string, tmp string) []string {
 	out := make([]string, 0, len(base))
 	for _, pair := range base {
@@ -614,11 +528,6 @@ func gitEnv(base []string, tmp string) []string {
 	return out
 }
 
-// scrubGitEnv reports whether one environment key could redirect a clone away
-// from the temporary tree: the variables every git call drops
-// ([gitcmd.Inherited]), the operator's transport helpers
-// ([gitcmd.TransportHelper]), the home and config locations, and the
-// template directory.
 func scrubGitEnv(key string) bool {
 	switch key {
 	case "HOME", "XDG_CACHE_HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME",
@@ -628,8 +537,6 @@ func scrubGitEnv(key string) bool {
 	return gitcmd.Inherited(key) || gitcmd.TransportHelper(key) || strings.HasPrefix(key, "GIT_CONFIG_")
 }
 
-// runGitPack runs one git command with the shared hermetic prefix and returns
-// its trimmed stdout.
 func runGitPack(
 	ctx context.Context, cmdr core.Commander, env []string, dir, sub string, args ...string,
 ) (string, *core.RefusalError) {
@@ -655,7 +562,6 @@ func runGitPack(
 	return strings.TrimSpace(res.Stdout), nil
 }
 
-// runGitPackOK is runGitPack for a call whose stdout carries nothing.
 func runGitPackOK(
 	ctx context.Context, cmdr core.Commander, env []string, dir, sub string, args ...string,
 ) *core.RefusalError {
@@ -663,11 +569,6 @@ func runGitPackOK(
 	return ref
 }
 
-// checkCloneBounds refuses a clone that already exceeds the pack caps before
-// the loader walks it: the clone is on disk by then, but a hostile tree should
-// not reach the parse path at all. A subdirectory pin caps only the subtree it
-// vendors, so a large central repository's unrelated sibling packs do not
-// refuse the sync; the loader caps that pack again on the way in.
 func checkCloneBounds(dir, bound string) *core.RefusalError {
 	if ref := checkBoundComponents(dir, bound); ref != nil {
 		return ref
@@ -677,7 +578,6 @@ func checkCloneBounds(dir, bound string) *core.RefusalError {
 		return ref
 	}
 	if !ok {
-		// A missing bound is the loader's missing-pack refusal, not a cap one.
 		return nil
 	}
 	count := 0
@@ -694,9 +594,6 @@ func checkCloneBounds(dir, bound string) *core.RefusalError {
 	return badPack(fmt.Sprintf("inspect the git clone: %v", err))
 }
 
-// cloneBoundRoot resolves the subtree the clone caps apply to: the whole
-// clone for a root pin, or the pin's own directory. A bound that is absent
-// answers ok=false: the loader reports the missing pack, not the cap.
 func cloneBoundRoot(dir, bound string) (string, bool, *core.RefusalError) {
 	root := dir
 	if bound != "" && bound != rootSelf {
@@ -711,12 +608,6 @@ func cloneBoundRoot(dir, bound string) (string, bool, *core.RefusalError) {
 	return root, true, nil
 }
 
-// checkBoundComponents proves every component of the bound is a real directory
-// inside the clone before the cap walk resolves it: the walk descends whatever
-// directory it is handed, so a symlinked intermediate component would let a
-// hostile clone point its pack root outside the clone and read a size refusal
-// for a tree the caps were never meant to describe. An absent component stays
-// the loader's missing-pack refusal, not a cap one.
 func checkBoundComponents(dir, bound string) *core.RefusalError {
 	if bound == "" || bound == rootSelf {
 		return nil
@@ -731,9 +622,6 @@ func checkBoundComponents(dir, bound string) *core.RefusalError {
 	return nil
 }
 
-// checkBoundComponent proves one bound component is a real directory. stop
-// reports that the walk ends here: with a refusal, or with none because the
-// component is absent and the loader names the missing pack.
 func checkBoundComponent(component, bound string) (*core.RefusalError, bool) {
 	info, err := os.Lstat(component)
 	switch {
@@ -749,7 +637,6 @@ func checkBoundComponent(component, bound string) (*core.RefusalError, bool) {
 	return nil, false
 }
 
-// chargeCloneEntry spends one walked clone entry against the pack caps.
 func chargeCloneEntry(entry fs.DirEntry, walkErr error, count *int, total *int64) error {
 	if walkErr != nil {
 		return walkErr
@@ -775,9 +662,6 @@ func chargeCloneEntry(entry fs.DirEntry, walkErr error, count *int, total *int64
 	return nil
 }
 
-// vendorPack stages the loaded pack beside its destination, proves the staged
-// tree hashes like the source, then swaps it in. A failed re-add leaves the
-// previous tree and lock row untouched.
 func vendorPack(root, srcDir, slug string, p *Pack) (string, *core.RefusalError) {
 	src, err := os.OpenRoot(srcDir)
 	if err != nil {
@@ -806,8 +690,6 @@ func vendorPack(root, srcDir, slug string, p *Pack) (string, *core.RefusalError)
 	return backup, swapRef
 }
 
-// sweepStaleVendored removes a crashed re-add's staging and backup siblings
-// for slug before a new stage is created.
 func sweepStaleVendored(packsDir, slug string) *core.RefusalError {
 	entries, err := os.ReadDir(packsDir)
 	if err != nil {
@@ -829,8 +711,6 @@ func sweepStaleVendored(packsDir, slug string) *core.RefusalError {
 	return nil
 }
 
-// stageVendored writes and verifies the new tree in a temp sibling inside the
-// pack root. Every failure closes the staging root before removing the tree:
 // Windows refuses to delete a directory with an open handle.
 func stageVendored(src *os.Root, packsDir, slug string, p *Pack) (string, *core.RefusalError) {
 	stage, err := storepath.MkdirTemp(packsDir, stagingDot+slug+".tmp-")
@@ -855,8 +735,6 @@ func stageVendored(src *os.Root, packsDir, slug string, p *Pack) (string, *core.
 	return stage, nil
 }
 
-// closeStage closes a staging root and removes its tree, joining both errors
-// so a caller can report either failure.
 func closeStage(root *os.Root, stage string) error {
 	return errors.Join( //nolint:wrapcheck // wrapOp names each cause; Join only combines them
 		wrapOp("close the staging root", root.Close()),
@@ -864,7 +742,6 @@ func closeStage(root *os.Root, stage string) error {
 	)
 }
 
-// wrapOp names an operation and wraps its error; a nil error stays nil.
 func wrapOp(op string, err error) error {
 	if err == nil {
 		return nil
@@ -872,8 +749,6 @@ func wrapOp(op string, err error) error {
 	return fmt.Errorf("%s: %w", op, err) //nolint:wrapcheck // %w preserves the cause; wrapcheck reads the constructor
 }
 
-// cleanupStageFailure keeps the original refusal and names a cleanup failure
-// that would otherwise be swallowed.
 func cleanupStageFailure(ref *core.RefusalError, err error) *core.RefusalError {
 	if err == nil {
 		return ref
@@ -884,8 +759,6 @@ func cleanupStageFailure(ref *core.RefusalError, err error) *core.RefusalError {
 	}
 }
 
-// swapVendored moves the verified stage into slug, keeping a backup of any
-// previous tree until RunAdd commits the new lock.
 func swapVendored(dest *os.Root, packsDir, slug, stage string) (string, *core.RefusalError) {
 	backup, ref := backupVendored(dest, packsDir, slug)
 	if ref != nil {
@@ -900,8 +773,6 @@ func swapVendored(dest *os.Root, packsDir, slug, stage string) (string, *core.Re
 	return backup, nil
 }
 
-// undoVendored restores the tree a failed lock write replaced, or removes the
-// tree a first add installed.
 func undoVendored(root, slug, backup string) error {
 	dest, err := storepath.OpenRoot(filepath.Join(root, filepath.FromSlash(RepoPacksDir)))
 	if err != nil {
@@ -917,7 +788,6 @@ func undoVendored(root, slug, backup string) error {
 	return wrapOp("restore the previous pack tree", dest.Rename(backup, slug))
 }
 
-// dropVendoredBackup removes the previous tree after the lock is durable.
 func dropVendoredBackup(root, backup string) error {
 	if backup == "" {
 		return nil
@@ -930,8 +800,6 @@ func dropVendoredBackup(root, backup string) error {
 	return wrapOp("remove the previous pack tree", dest.RemoveAll(backup))
 }
 
-// backupVendored renames any previous tree aside and returns its name, or ""
-// when the slug is new.
 func backupVendored(dest *os.Root, packsDir, slug string) (string, *core.RefusalError) {
 	if _, err := dest.Lstat(slug); err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
@@ -953,7 +821,6 @@ func backupVendored(dest *os.Root, packsDir, slug string) (string, *core.Refusal
 	return backup, nil
 }
 
-// verifyVendored reloads the copied tree and proves it hashes like the source.
 func verifyVendored(packsDir, slug string, p *Pack) *core.RefusalError {
 	check, ref := LoadAt(packsDir, slug)
 	if ref != nil {
@@ -965,8 +832,6 @@ func verifyVendored(packsDir, slug string, p *Pack) *core.RefusalError {
 	return nil
 }
 
-// openPacksRoot creates the repo pack root when absent and opens it as an
-// [os.Root]; a symlink or non-directory refuses.
 func openPacksRoot(root string) (*os.Root, string, *core.RefusalError) {
 	dir := filepath.Join(root, filepath.FromSlash(RepoPacksDir))
 	if err := storepath.MkdirAll(dir, packDirPerm); err != nil {
@@ -986,7 +851,6 @@ func openPacksRoot(root string) (*os.Root, string, *core.RefusalError) {
 	return handle, dir, nil
 }
 
-// writeVendored writes the manifest and every loaded body under slug.
 func writeVendored(dest, src *os.Root, slug string, p *Pack) *core.RefusalError {
 	manifest, err := src.ReadFile(ManifestFile)
 	if err != nil {
@@ -1007,7 +871,6 @@ func writeVendored(dest, src *os.Root, slug string, p *Pack) *core.RefusalError 
 	return writeVendoredExtras(dest, slug, p.files)
 }
 
-// writeVendoredLenses creates lenses/ and writes every loaded lens body.
 func writeVendoredLenses(dest *os.Root, slug string, lenses []Lens) *core.RefusalError {
 	if ref := writeVendoredDir(dest, slug, LensesDir); ref != nil {
 		return ref
@@ -1021,7 +884,6 @@ func writeVendoredLenses(dest *os.Root, slug string, lenses []Lens) *core.Refusa
 	return nil
 }
 
-// writeVendoredRules creates rules/ and writes every loaded rule body.
 func writeVendoredRules(dest *os.Root, slug string, rules []Rule) *core.RefusalError {
 	if ref := writeVendoredDir(dest, slug, RulesDir); ref != nil {
 		return ref
@@ -1035,7 +897,6 @@ func writeVendoredRules(dest *os.Root, slug string, rules []Rule) *core.RefusalE
 	return nil
 }
 
-// writeVendoredExtras copies the reserved examples/ and evals/ trees.
 func writeVendoredExtras(dest *os.Root, slug string, files []packFile) *core.RefusalError {
 	for i := range files {
 		if ref := writeVendoredFile(dest, slug, files[i].path, files[i].body); ref != nil {
@@ -1045,7 +906,6 @@ func writeVendoredExtras(dest *os.Root, slug string, files []packFile) *core.Ref
 	return nil
 }
 
-// writeVendoredDir creates one fixed layout directory under slug.
 func writeVendoredDir(dest *os.Root, slug, dir string) *core.RefusalError {
 	if err := dest.MkdirAll(filepath.Join(slug, dir), packDirPerm); err != nil {
 		return badPack(fmt.Sprintf("create %s/%s/%s: %v", RepoPacksDir, slug, dir, err))
@@ -1053,8 +913,6 @@ func writeVendoredDir(dest *os.Root, slug, dir string) *core.RefusalError {
 	return nil
 }
 
-// writeVendoredFile writes one slash-relative pack file atomically inside the
-// destination root.
 func writeVendoredFile(dest *os.Root, slug, rel string, body []byte) *core.RefusalError {
 	name := filepath.Join(slug, filepath.FromSlash(rel))
 	if err := dest.MkdirAll(filepath.Dir(name), packDirPerm); err != nil {
@@ -1066,8 +924,6 @@ func writeVendoredFile(dest *os.Root, slug, rel string, body []byte) *core.Refus
 	return nil
 }
 
-// sameTree reports whether two paths name the same directory, following
-// symlinks on both sides when they exist.
 func sameTree(dir, target string) bool {
 	absDir, err := filepath.Abs(dir)
 	if err != nil {

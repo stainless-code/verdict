@@ -9,8 +9,6 @@ func forgejoRow(id int, position, original int, created, login string) map[strin
 	}
 }
 
-// TestFromForgejoGroupsAConversation: replies join their first comment, whose
-// resolver is the conversation's state.
 func TestFromForgejoGroupsAConversation(t *testing.T) {
 	t.Parallel()
 	root := forgejoRow(1, 4, 0, "2026-11-01T10:00:00Z", "ana")
@@ -31,8 +29,6 @@ func TestFromForgejoGroupsAConversation(t *testing.T) {
 	}
 }
 
-// TestFromForgejoLeftSideIsNotOutdated: original_position is the old-side line,
-// and the host reports no stale flag.
 func TestFromForgejoLeftSideIsNotOutdated(t *testing.T) {
 	t.Parallel()
 	threads := FromForgejo(nil, []any{forgejoRow(1, 0, 3, "2026-11-01T10:00:00Z", "bo")}, "")

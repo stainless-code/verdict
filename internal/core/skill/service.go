@@ -1,9 +1,6 @@
 // Package skill is the transport-neutral `verdict skill` service: serve the
-// embedded SKILL.md, list the payload, and install it with a receipt. The
-// payload is embedded in the binary itself (package skillfs at the repo root),
-// so a served skill can never skew from the binary that served it. This
-// package never writes stdout/stderr or exits; cmd/verdict owns argv, streams,
-// envelopes, and exit codes.
+// embedded SKILL.md, list the payload, and install it with a receipt. This
+// package never writes stdout/stderr or exits.
 package skill
 
 import (
@@ -59,7 +56,6 @@ const (
 	payloadScriptsDir    = "scripts"
 )
 
-// targetRoot is the target directory itself, the root of every payload path.
 const targetRoot = "."
 
 const agentShared = "agents"
@@ -150,12 +146,10 @@ func inventoryPath(path string) bool {
 	return clean == path && clean != "." && clean != ".." && !strings.HasPrefix(clean, "../")
 }
 
-// stubFiles is the whole install inventory: the Bootstrap skill, never the
-// Procedure payload. The literal is the install contract an uninstall owns.
 var stubFiles = []string{"NOTICE.md", skillfs.SkillMD, "scripts/verdict"}
 
 // InstallInventory returns the installable three-file inventory with the
-// served name and version. List is wider: it also serves the Procedure.
+// served name and version.
 func InstallInventory(req *Request) Inventory {
 	return Inventory{Name: Name, Version: req.version(), Files: slices.Clone(stubFiles)}
 }
@@ -170,10 +164,8 @@ func List(_ context.Context, req *Request) (Inventory, *core.RefusalError) {
 }
 
 // Install plans one install and, unless DryRun, applies it. A foreign target
-// refuses typed unless Force; a target that is a symlink or not a directory,
-// a payload path that escapes through one, and a directory that cannot take the
-// write all refuse before anything is written (nothing foreign is ever
-// replaced). Keep refreshes only a skewed receipt.
+// refuses typed unless Force; nothing foreign is ever replaced. Keep refreshes
+// only a skewed receipt.
 func Install(ctx context.Context, req *Request) (Plan, *core.RefusalError) {
 	if err := ctx.Err(); err != nil {
 		return Plan{}, refuse(codeCanceled, "canceled before skill install completed")
@@ -194,14 +186,6 @@ func Install(ctx context.Context, req *Request) (Plan, *core.RefusalError) {
 	return plan, nil
 }
 
-// prepare checks one planned target without writing anything: the plan-level
-// refusals, the path-shape preflight inside an existing target, and that every
-// directory apply writes into is writable. Multi-target installs prepare every
-// target before the first apply, so a target that cannot be installed refuses
-// before any target is written. A target that changes between prepare and apply
-// (made read-only, replaced by a symlink) still fails at write time with
-// skill-install-failed: closing that window would need a lock this command does
-// not take.
 func prepare(req *Request, plan *Plan) *core.RefusalError {
 	if plan.TargetFile {
 		return refuse(codeTargetFile, plan.Target+" exists and is not a directory; refusing to replace it")
@@ -228,9 +212,6 @@ func prepare(req *Request, plan *Plan) *core.RefusalError {
 	return checkWritable(root, plan, req.version())
 }
 
-// checkCreatable refuses before a write when the directory that must hold a new
-// target cannot take it: mkdir creates the target under the nearest existing
-// ancestor, so that ancestor decides whether the create can happen.
 func checkCreatable(target string) *core.RefusalError {
 	parent, found := nearestExistingDir(target)
 	if !found || writableDir(parent) {
@@ -239,8 +220,6 @@ func checkCreatable(target string) *core.RefusalError {
 	return refuse(codeInstall, "cannot install into "+target+": "+parent+" is not writable")
 }
 
-// nearestExistingDir is the deepest ancestor of target that exists as a
-// directory.
 func nearestExistingDir(target string) (string, bool) {
 	for dir := filepath.Dir(target); ; {
 		if info, err := os.Stat(dir); err == nil && info.IsDir() {
@@ -254,8 +233,6 @@ func nearestExistingDir(target string) (string, bool) {
 	}
 }
 
-// checkWritable refuses before a write when a directory the apply would write
-// into cannot take it.
 func checkWritable(root *os.Root, plan *Plan, version string) *core.RefusalError {
 	for _, dir := range writeDirs(root, plan, version) {
 		path := filepath.Join(plan.Target, dir)
@@ -266,11 +243,6 @@ func checkWritable(root *os.Root, plan *Plan, version string) *core.RefusalError
 	return nil
 }
 
-// writeDirs is every directory an apply writes into for this plan, deduped,
-// the target root first: a create or update writes the receipt there and each
-// payload file, whose first mkdir or rename lands in the deepest directory that
-// already exists on its path; an out-of-date keep rewrites only the receipt,
-// and an in-sync keep writes nothing at all.
 func writeDirs(root *os.Root, plan *Plan, version string) []string {
 	if plan.Status == StatusKeep && plan.ReceiptVersion == version {
 		return nil
@@ -291,9 +263,6 @@ func writeDirs(root *os.Root, plan *Plan, version string) []string {
 	return dirs
 }
 
-// existingAncestor is the deepest directory that already exists on name's path,
-// the target root for a path at the top, and therefore the directory the first
-// mkdir or rename touches.
 func existingAncestor(root *os.Root, name string) string {
 	dir := filepath.Dir(name)
 	for dir != targetRoot {
@@ -366,8 +335,6 @@ const (
 	targetBlocked
 )
 
-// inspectTarget classifies target; a symlink refuses skill-target-file before
-// any caller can open it.
 func inspectTarget(target string) (targetKind, *core.RefusalError) {
 	info, err := os.Lstat(target)
 	if errors.Is(err, os.ErrNotExist) {
@@ -413,7 +380,6 @@ func ensureTargetRoot(target string) (*os.Root, *core.RefusalError) {
 	return openTargetDir(target)
 }
 
-// forceRerun names the command that forces past a foreign skill dir.
 func (req *Request) forceRerun() string {
 	if req.Rerun == "" {
 		return "re-run with --force"
@@ -444,8 +410,6 @@ func (req *Request) target() (string, *core.RefusalError) {
 	return filepath.Join(dir, Name), nil
 }
 
-// resolvedTarget is the install target for agent as a cleaned absolute path:
-// the key that dedupes agent names sharing one directory.
 func (req *Request) resolvedTarget(agent string) (string, *core.RefusalError) {
 	at := *req
 	at.Agent = agent
@@ -553,8 +517,6 @@ func writePayload(root *os.Root, target, rel string) *core.RefusalError {
 	return nil
 }
 
-// preflight refuses before a write when the receipt or a payload path would
-// replace a directory or cannot be inspected inside the target root.
 func preflight(root *os.Root, target string, files []string) *core.RefusalError {
 	if ref := preflightDirs(root, target); ref != nil {
 		return ref
@@ -589,8 +551,6 @@ func preflightFiles(root *os.Root, target string, files []string) *core.RefusalE
 	return nil
 }
 
-// payloadStat stats name inside root; a missing path is nil, and a path that
-// escapes the root or cannot be inspected is a conflict before any write.
 func payloadStat(root *os.Root, target, name string) (os.FileInfo, *core.RefusalError) {
 	path := filepath.Join(target, name)
 	info, err := root.Stat(name)

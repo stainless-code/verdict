@@ -6,14 +6,11 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// The filesystems whose files are memory, as statfs(2) names them.
 const (
 	tmpfsMagic = 0x01021994
 	ramfsMagic = 0x858458f6
 )
 
-// onDisk refuses a writable directory whose files are held in memory: what a
-// program wrote there would pass its memory limit uncounted.
 func onDisk(dir string) error {
 	var fs syscall.Statfs_t
 	if err := syscall.Statfs(dir, &fs); err != nil {

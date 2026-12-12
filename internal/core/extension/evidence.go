@@ -44,11 +44,8 @@ type Candidate struct {
 	ChangedHunk bool `json:"changed_hunk"`
 }
 
-// maxReadForLines bounds the read of a view file whose lines are counted.
 const maxReadForLines = 64 << 20
 
-// read parses a completed run's output and holds every candidate to the view:
-// a file that is not there, or a line past its end, refuses the whole run.
 func (h *Host) read(l *launch, output []byte, changed []Changed) (*Evidence, error) {
 	ext := l.ext
 	parsed, bad := parseReply(output, ext.Kind, ext.Name)
@@ -74,7 +71,6 @@ func (h *Host) read(l *launch, output []byte, changed []Changed) (*Evidence, err
 			return nil, ref
 		}
 		out.Candidates = append(out.Candidates, Candidate{
-			// The view and the hunks were checked against the path itself.
 			RuleID: h.redact(c.ruleID), Path: h.redact(c.path), Severity: c.severity, Message: h.redact(c.message),
 			StartLine: c.startLine, Line: c.line, ChangedHunk: touches(changed, c),
 		})
@@ -83,8 +79,6 @@ func (h *Host) read(l *launch, output []byte, changed []Changed) (*Evidence, err
 	return out, nil
 }
 
-// inView refuses a candidate naming a file the view does not hold or a line
-// past the file's end. lines caches each file's count.
 func (h *Host) inView(l *launch, c *rawCandidate, index int, present map[string]bool, lines map[string]int) error {
 	if !present[c.path] {
 		return refuseExtensionf(codeBadOutput, l.ext.Name, "candidate %d names %q, which is not a file in the view",
@@ -102,8 +96,6 @@ func (h *Host) inView(l *launch, c *rawCandidate, index int, present map[string]
 	return nil
 }
 
-// markUnseen makes a run incomplete when a changed file was not in the view,
-// whatever the program claims: it cannot have looked.
 func (h *Host) markUnseen(out *Evidence, present map[string]bool, changed []Changed) {
 	var unseen []string
 	for _, file := range changed {
@@ -121,7 +113,6 @@ func (h *Host) markUnseen(out *Evidence, present map[string]bool, changed []Chan
 	out.Status, out.Reason = StatusIncomplete, note
 }
 
-// lineCount is the number of lines of a view file, 0 when it cannot be read.
 func lineCount(path string) int {
 	info, err := os.Lstat(path)
 	if err != nil || !info.Mode().IsRegular() || info.Size() > maxReadForLines {
@@ -138,7 +129,6 @@ func lineCount(path string) int {
 	return n
 }
 
-// touches reports whether a candidate's lines overlap a changed range.
 func touches(changed []Changed, c *rawCandidate) bool {
 	return slices.ContainsFunc(changed, func(file Changed) bool {
 		return file.Path == c.path && slices.ContainsFunc(file.Ranges, func(r [2]int) bool {
@@ -176,7 +166,6 @@ func (e *Evidence) Markdown() string {
 	return b.String()
 }
 
-// render is one candidate as one line.
 func (c *Candidate) render() string {
 	where := strconv.Itoa(c.Line)
 	if c.StartLine != c.Line {

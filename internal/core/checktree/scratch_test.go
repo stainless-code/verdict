@@ -2,10 +2,6 @@ package checktreecore
 
 import "testing"
 
-// TestSplitScratchKeepsSharedControls proves review state, backtest
-// artifacts, and the local index are the run scratch: a control file that is
-// untracked, modified, or renamed out of those directories stays in the dirt
-// set, so the gate cannot report clean for an uncommitted policy.
 func TestSplitScratchKeepsSharedControls(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -37,7 +33,6 @@ func TestSplitScratchKeepsSharedControls(t *testing.T) {
 	}
 }
 
-// assertScratchClass checks the line lands in exactly one of the two sets.
 func assertScratchClass(t *testing.T, line string, scratch bool) {
 	t.Helper()
 	own, kept := splitScratch(line)

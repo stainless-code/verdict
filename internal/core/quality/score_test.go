@@ -29,8 +29,6 @@ func writeTestFile(t *testing.T, path, body string) {
 	}
 }
 
-// The hand column is copied from calibration.md, which transcribed the hand
-// scores in RUN.md. It is never computed from the scorer under test.
 func TestCalibrationReproduced(t *testing.T) {
 	catalog, ref := LoadCatalog(repoPath("bench", "quality", catalogName))
 	if ref != nil {
@@ -76,8 +74,6 @@ func assertCalibrationRows(t *testing.T, result *CalibrationResult, want []calib
 	}
 }
 
-// The hand column above is copied from calibration.md, which transcribed the
-// hand scores in RUN.md. It is never computed from the scorer under test.
 func calibrationRuns(t *testing.T, catalog *Catalog) []RunScore {
 	t.Helper()
 	matcher := NewMatcher(catalog)
@@ -124,8 +120,6 @@ func fixtureFor(t *testing.T, catalog *Catalog, id string) *Fixture {
 	return nil
 }
 
-// TestCatalogPinsShippedBytes re-hashes every shipped file the catalog pins:
-// the context documents and each fixture's full.diff.
 func TestCatalogPinsShippedBytes(t *testing.T) {
 	catalog, ref := LoadCatalog(repoPath("bench", "quality", catalogName))
 	if ref != nil {
@@ -301,9 +295,6 @@ func checkMatcherCase(t *testing.T, m *Matcher, a, b *Defect, tc *matcherCase) {
 	}
 }
 
-// The post-K5 audit found six findings that legitimately name two related
-// defects. Each literal below must hit both; the tightened K5 must not hit a
-// probe-receipt finding that only says a match is clashing.
 type crossCase struct {
 	claim string
 	ids   []string
@@ -392,9 +383,6 @@ func defectFor(t *testing.T, catalog *Catalog, fixtureID, defectID string) *Defe
 	return nil
 }
 
-// TestFixtureMatchersTightened pins both genuine positives and observed
-// false-positive findings (from the 2026-11-20 snapshot audit) so loose
-// regexes cannot inflate recall by crediting unrelated defects.
 func TestFixtureMatchersTightened(t *testing.T) {
 	catalog, ref := LoadCatalog(repoPath("bench", "quality", catalogName))
 	if ref != nil {

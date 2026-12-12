@@ -10,9 +10,7 @@ import (
 )
 
 // TestPinHostArgvQualifiesEveryShippedShape pins the host-qualified argv for
-// every gh and glab call shape a host verb spawns. Each input is the literal
-// argv its call site builds (named beside it); the want is the literal argv
-// the production runner sends once the target's host rides on the context.
+// every gh and glab call shape a host verb spawns.
 func TestPinHostArgvQualifiesEveryShippedShape(t *testing.T) {
 	t.Parallel()
 	const gh, gl = "github.com", "gitlab.corp.example"
@@ -20,7 +18,6 @@ func TestPinHostArgvQualifiesEveryShippedShape(t *testing.T) {
 		name, host string
 		in, want   []string
 	}{
-		// fetch: internal/core/fetch/github.go pr view, pr diff.
 		{
 			"fetch pr view", gh,
 			[]string{"gh", "pr", "view", "5", "--repo", "acme/app", "--json", "url"},
@@ -31,13 +28,11 @@ func TestPinHostArgvQualifiesEveryShippedShape(t *testing.T) {
 			[]string{"gh", "pr", "diff", "5", "--repo", "acme/app"},
 			[]string{"gh", "pr", "diff", "5", "--repo", "github.com/acme/app"},
 		},
-		// ready: internal/core/ready/service.go pr checks.
 		{
 			"ready pr checks", gh,
 			[]string{"gh", "pr", "checks", "5", "--repo", "acme/app", "--json", "name"},
 			[]string{"gh", "pr", "checks", "5", "--repo", "github.com/acme/app", "--json", "name"},
 		},
-		// post: internal/core/post/submit.go review submit and head read.
 		{
 			"post review submit", gh,
 			[]string{"gh", "api", "repos/acme/app/pulls/5/reviews", "--method", "POST", "--input", "-"},
@@ -53,14 +48,11 @@ func TestPinHostArgvQualifiesEveryShippedShape(t *testing.T) {
 			[]string{"gh", "api", "user", "--jq", ".login"},
 			[]string{"gh", "api", "--hostname", "github.com", "user", "--jq", ".login"},
 		},
-		// every thread read: readcommon.ReviewThreadsArgv and the
-		// resolve mutation (internal/core/post/host_github.go).
 		{
 			"threads graphql", gh,
 			[]string{"gh", "api", "graphql", "-F", "owner=acme"},
 			[]string{"gh", "api", "--hostname", "github.com", "graphql", "-F", "owner=acme"},
 		},
-		// doctor: auth status.
 		{
 			"gh auth status", gh,
 			[]string{"gh", "auth", "status"},
@@ -77,8 +69,6 @@ func TestPinHostArgvQualifiesEveryShippedShape(t *testing.T) {
 			[]string{"gh", "auth", "status", "--hostname", "github.com", "--active", "--no-refresh"},
 			[]string{"gh", "auth", "status", "--hostname", "github.com", "--active", "--no-refresh"},
 		},
-		// fetch: internal/core/fetch/providers.go mr view, mr diff, api reads;
-		// post: internal/core/post/submit_gitlab.go writes.
 		{
 			"fetch mr view", gl,
 			[]string{"glab", "mr", "view", "7", "-R", "g/sub/app", "-F", "json"},
@@ -112,7 +102,6 @@ func TestPinHostArgvQualifiesEveryShippedShape(t *testing.T) {
 			[]string{"glab", "mr", "list", "-R", "https://gitlab.corp.example/g/app"},
 			[]string{"glab", "mr", "list", "-R", "https://gitlab.corp.example/g/app"},
 		},
-		// Tools that carry their host in a URL, and git, pass untouched.
 		{"curl", gl, []string{"curl", "https://forge.example/api/v1/x"}, []string{"curl", "https://forge.example/api/v1/x"}},
 		{"git", gh, []string{"git", "rev-parse", "HEAD"}, []string{"git", "rev-parse", "HEAD"}},
 		{"no host", "", []string{"gh", "repo", "view"}, []string{"gh", "repo", "view"}},
@@ -124,11 +113,8 @@ func TestPinHostArgvQualifiesEveryShippedShape(t *testing.T) {
 	}
 }
 
-// TestPinHostArgvRefusesWhatItCannotPin pins the fail-closed half: a shape with
-// no host-qualified form, a repository already on another host, a host with a
-// port, a host or repository flag in another spelling or twice, and an
-// absolute-URL endpoint refuse typed, naming the target host, instead of
-// running against a host the pin does not control.
+// TestPinHostArgvRefusesWhatItCannotPin pins the fail-closed half: shapes the
+// pin cannot qualify refuse typed.
 func TestPinHostArgvRefusesWhatItCannotPin(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -180,8 +166,7 @@ func TestWithHostRoundTrips(t *testing.T) {
 }
 
 // TestHostsCompareByAuthority pins that a non-default port is part of the
-// host every equality check compares, the default port is not, and an ssh
-// remote's port (the ssh daemon's) never is.
+// host every equality check compares.
 func TestHostsCompareByAuthority(t *testing.T) {
 	t.Parallel()
 	for raw, want := range map[string]string{
@@ -199,8 +184,8 @@ func TestHostsCompareByAuthority(t *testing.T) {
 	}
 }
 
-// TestURLAndEnvAuthority pins the same authority form for a URL and for a host
-// variable spelled bare or as a URL.
+// TestURLAndEnvAuthority pins the same authority form for a URL and a host
+// variable.
 func TestURLAndEnvAuthority(t *testing.T) {
 	t.Parallel()
 	u, err := url.Parse("https://Forge.example:3000/acme/app/pulls/5")
@@ -221,9 +206,7 @@ func TestURLAndEnvAuthority(t *testing.T) {
 }
 
 // TestGlabEndpointConflict pins which environment redirects a pinned glab
-// call: GITLAB_API_HOST, or CI_SERVER_FQDN once glab's CI auto-login is on
-// (which then replaces GITLAB_API_HOST). An unset variable or one naming the
-// target passes; another server refuses naming both.
+// call.
 func TestGlabEndpointConflict(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -269,11 +252,8 @@ func envOf(env map[string]string) func(string) string {
 	return func(k string) string { return env[k] }
 }
 
-// TestPinHostArgvInRunsAPortedGlabHostUnpinned pins the one host the pin
-// cannot name: glab's --hostname takes no port, so on a host with a port the
-// call carries no host at all and reaches glab's default, which GITLAB_HOST
-// makes that host. The want is the literal argv glab receives: no --hostname,
-// and -R as the bare group/project.
+// TestPinHostArgvInRunsAPortedGlabHostUnpinned pins that a ported glab host
+// runs with no host pin.
 func TestPinHostArgvInRunsAPortedGlabHostUnpinned(t *testing.T) {
 	t.Parallel()
 	const host = "gitlab.corp.example:8443"
@@ -311,9 +291,7 @@ func TestPinHostArgvInRunsAPortedGlabHostUnpinned(t *testing.T) {
 }
 
 // TestPinHostArgvInRefusesWhatStaysAmbiguousUnpinned pins the fail-closed half
-// of the unpinned form: with the environment right, a call that names a host of
-// its own, or whose repository glab could read as a host, still refuses; and
-// gh, which has no unpinned form, refuses a ported host whatever the env says.
+// of the unpinned form.
 func TestPinHostArgvInRefusesWhatStaysAmbiguousUnpinned(t *testing.T) {
 	t.Parallel()
 	const host = "gitlab.corp.example:8443"
@@ -346,11 +324,8 @@ func TestPinHostArgvInRefusesWhatStaysAmbiguousUnpinned(t *testing.T) {
 	}
 }
 
-// TestGlabDefaultConflict pins exactly which environment lets a ported glab
-// host run unpinned: GITLAB_HOST names the authority with its port, no other
-// variable moves glab's host or API server, and anything else refuses naming
-// the variable to fix. Each env is literal; a case that must refuse names the
-// text the operator needs to act on.
+// TestGlabDefaultConflict pins which environment lets a ported glab host run
+// unpinned.
 func TestGlabDefaultConflict(t *testing.T) {
 	t.Parallel()
 	const host = "gitlab.corp.example:8443"
@@ -365,7 +340,7 @@ func TestGlabDefaultConflict(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		env  map[string]string
-		want string // "" allows; else a substring of the refusal
+		want string
 	}{
 		{"URL form", map[string]string{"GITLAB_HOST": "https://gitlab.corp.example:8443"}, ""},
 		{"bare form, any case", map[string]string{"GITLAB_HOST": "GitLab.Corp.Example:8443"}, ""},
@@ -399,11 +374,8 @@ func checkGlabDefault(t *testing.T, name string, ref *RefusalError, want string)
 	}
 }
 
-// TestPinHostArgvKeysOnTheToolNotThePath pins that a path-spelled gh or glab is
-// still gh or glab: the pin rewrites it, a ported host with an environment
-// that is not glab's default refuses it, and the same literal argv with a
-// bare name behaves identically. A literal argv[0] compare would let
-// `/usr/local/bin/glab` skip both.
+// TestPinHostArgvKeysOnTheToolNotThePath pins that a path-spelled gh or glab
+// is still gh or glab.
 func TestPinHostArgvKeysOnTheToolNotThePath(t *testing.T) {
 	t.Parallel()
 	got, ref := PinHostArgv([]string{"/opt/homebrew/bin/gh", "api", "user"}, "github.com")
@@ -412,8 +384,8 @@ func TestPinHostArgvKeysOnTheToolNotThePath(t *testing.T) {
 	}
 }
 
-// TestPinHostArgvInGatesAPathSpelledGlab pins the environment-aware half: a
-// ported host with no GITLAB_HOST refuses glab however it is spelled.
+// TestPinHostArgvInGatesAPathSpelledGlab pins that a ported host with no
+// GITLAB_HOST refuses glab however it is spelled.
 func TestPinHostArgvInGatesAPathSpelledGlab(t *testing.T) {
 	t.Parallel()
 	for _, name := range []string{"glab", "/usr/local/bin/glab", "./glab", "/x/GLAB.exe"} {

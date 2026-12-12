@@ -12,9 +12,6 @@ import (
 	"github.com/stainless-code/verdict/internal/controls"
 )
 
-// orgPinFixture syncs one central pack and writes the pin into the worktree's
-// config, so both enforcement paths — the review path's worktree lock and the
-// trusted-base snapshot — see the same pin.
 func orgPinFixture(t *testing.T, ref string) (*OrgPin, string) {
 	t.Helper()
 	repo := t.TempDir()
@@ -28,7 +25,6 @@ func orgPinFixture(t *testing.T, ref string) (*OrgPin, string) {
 	return pin, repo
 }
 
-// writeOrgPinConfig writes the base-owned pin into the fixture's config.
 func writeOrgPinConfig(t *testing.T, repo string, pin *OrgPin) {
 	t.Helper()
 	body := fmt.Sprintf(`{"schema_version":"1","packs":{"org_pack":{"repo":%q,"ref":%q,"path":%q}}}`,
@@ -36,10 +32,6 @@ func writeOrgPinConfig(t *testing.T, repo string, pin *OrgPin) {
 	writeFixture(t, repo, map[string]string{".verdict/config.json": body})
 }
 
-// TestCheckLockAcceptsSyncedOrgPin proves the accepting path: a correctly
-// synced and locked org pin passes the shared gate over the trusted-base
-// snapshot. The snapshot spells the vendored tree packs/<slug>, so a check that
-// reads .verdict/packs/<slug> there refuses every synced pin.
 func TestCheckLockAcceptsSyncedOrgPin(t *testing.T) {
 	pin, repo := orgPinFixture(t, orgSha)
 	if ref := CheckLock(lockSnapshot(t, repo)); ref != nil {
@@ -50,8 +42,6 @@ func TestCheckLockAcceptsSyncedOrgPin(t *testing.T) {
 	}
 }
 
-// TestCheckLockRefusesTamperedSyncedOrgPin proves the accepting path is not a
-// bypass: editing the vendored tree breaks the very same gate.
 func TestCheckLockRefusesTamperedSyncedOrgPin(t *testing.T) {
 	_, repo := orgPinFixture(t, orgSha)
 	writeFixture(t, repo, map[string]string{
@@ -66,10 +56,6 @@ func TestCheckLockRefusesTamperedSyncedOrgPin(t *testing.T) {
 	}
 }
 
-// TestOrgPinTagBumpRefusesUntilResynced proves a tag bump alone never keeps
-// verifying the old tree: the lock records the ref it was synced at, so
-// v1.0.0 -> v1.1.0 refuses on both the worktree and snapshot paths until the
-// operator re-syncs, and then the old pin refuses in its turn.
 func TestOrgPinTagBumpRefusesUntilResynced(t *testing.T) {
 	pinV1, repo := orgPinFixture(t, "v1.0.0")
 	assertOrgPinAccepted(t, repo, pinV1)
@@ -87,8 +73,6 @@ func TestOrgPinTagBumpRefusesUntilResynced(t *testing.T) {
 	assertOrgPinRefused(t, repo, pinV1)
 }
 
-// assertOrgPinAccepted proves both enforcement paths accept one pin: the
-// worktree lock the review reads and the trusted-base snapshot.
 func assertOrgPinAccepted(t *testing.T, repo string, pin *OrgPin) {
 	t.Helper()
 	if ref := VerifyOrgPin(repo, pin); ref != nil {
@@ -99,8 +83,6 @@ func assertOrgPinAccepted(t *testing.T, repo string, pin *OrgPin) {
 	}
 }
 
-// assertOrgPinRefused proves the worktree path refuses one pin as
-// pack-lock-missing, and that the message names every wanted fragment.
 func assertOrgPinRefused(t *testing.T, repo string, pin *OrgPin, wants ...string) {
 	t.Helper()
 	ref := VerifyOrgPin(repo, pin)
@@ -114,8 +96,6 @@ func assertOrgPinRefused(t *testing.T, repo string, pin *OrgPin, wants ...string
 	}
 }
 
-// TestCheckLockRefusesEditedOrgRef proves the integrity digest covers the
-// recorded ref: a hand edit that keeps the tree hash still refuses drift.
 func TestCheckLockRefusesEditedOrgRef(t *testing.T) {
 	_, repo := orgPinFixture(t, "v1.0.0")
 	path := filepath.Join(repo, filepath.FromSlash(LockFile))
@@ -139,8 +119,6 @@ func TestCheckLockRefusesEditedOrgRef(t *testing.T) {
 	}
 }
 
-// TestLockSigCoversOrgFields pins the exact digest for an org row and proves a
-// non-org row keeps the digest it had before org packs existed.
 func TestLockSigCoversOrgFields(t *testing.T) {
 	const orgSig = "962ae21863fb64b333a39fc8db613d7aeaa41a34b2cf53609441551cd5f6f78a"
 	entry := LockEntry{
@@ -172,9 +150,6 @@ func TestLockSigCoversOrgFields(t *testing.T) {
 	}
 }
 
-// TestCheckOrgPinSurfacesCorruptConfig proves a base config the parser refuses
-// fails closed: a corrupt pin never reads as "no pin" and silently drops
-// org-pin enforcement.
 func TestCheckOrgPinSurfacesCorruptConfig(t *testing.T) {
 	_, repo := orgPinFixture(t, orgSha)
 	if ref := CheckLock(lockSnapshot(t, repo)); ref != nil {
@@ -187,11 +162,6 @@ func TestCheckOrgPinSurfacesCorruptConfig(t *testing.T) {
 	}
 }
 
-// TestOrgPinFromSnapshotRefusesAnUnreadableCapturedConfig proves the snapshot
-// gate fails closed: a base config the snapshot recorded as used but cannot
-// read (its captured file is gone, or has grown past the control cap) refuses
-// instead of reading as "no pin", which would drop org-pin enforcement for the
-// whole review. A row recorded missing still reads as no pin.
 func TestOrgPinFromSnapshotRefusesAnUnreadableCapturedConfig(t *testing.T) {
 	_, repo := orgPinFixture(t, orgSha)
 	snap := lockSnapshot(t, repo)
@@ -210,11 +180,6 @@ func TestOrgPinFromSnapshotRefusesAnUnreadableCapturedConfig(t *testing.T) {
 	}
 }
 
-// TestOrgPinFromSnapshotRefusesAMutatedCapturedConfig proves the hash gate
-// fails closed: a captured config.json edited after the gate ran — bytes or
-// hash no longer matching the snapshot row — refuses controls-stale instead
-// of reading as whatever the edit says (here, a pin-less document that would
-// drop org-pin enforcement for the review).
 func TestOrgPinFromSnapshotRefusesAMutatedCapturedConfig(t *testing.T) {
 	_, repo := orgPinFixture(t, orgSha)
 	snap := lockSnapshot(t, repo)
@@ -233,9 +198,6 @@ func TestOrgPinFromSnapshotRefusesAMutatedCapturedConfig(t *testing.T) {
 	}
 }
 
-// TestOrgPinFromSnapshotReadsAnAbsentRowAsNoPin proves the other arm: a base
-// that declares no config.json at all still reads as no pin, so the fail-closed
-// read does not turn every pin-less repository into a refusal.
 func TestOrgPinFromSnapshotReadsAnAbsentRowAsNoPin(t *testing.T) {
 	snap, ref := controls.Resolve(t.Context(), nil, &controls.Request{
 		BundleDir: t.TempDir(), AllowHead: true, Root: t.TempDir(),

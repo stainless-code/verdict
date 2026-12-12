@@ -8,9 +8,6 @@ import (
 	"github.com/stainless-code/verdict/internal/forgedline"
 )
 
-// A fix pass shows the finding's locator and body and the stored brief, all
-// of it the reviewing agent's text: the body keeps its lines, each tagged,
-// and no line of it can stand as verdict's own.
 func TestPassBlockCannotForgeLines(t *testing.T) {
 	t.Parallel()
 	var out bytes.Buffer

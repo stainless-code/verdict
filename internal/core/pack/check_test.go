@@ -11,7 +11,6 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 )
 
-// checkRequest wires one pack check over the shipped builtin layer.
 func checkRequest(t *testing.T, root, path string) *CheckRequest {
 	t.Helper()
 	return &CheckRequest{
@@ -22,9 +21,6 @@ func checkRequest(t *testing.T, root, path string) *CheckRequest {
 	}
 }
 
-// TestRunCheckResolvesGoStack proves one path resolves to the shipped packs,
-// the lenses offered for it, and the rules whose globs match it, all in the
-// merge's own order.
 func TestRunCheckResolvesGoStack(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -56,7 +52,6 @@ func TestRunCheckResolvesGoStack(t *testing.T) {
 	}
 }
 
-// requirePackNames pins the loaded layer order.
 func requirePackNames(t *testing.T, packs []CheckPack) {
 	t.Helper()
 	names := make([]string, 0, len(packs))
@@ -68,7 +63,6 @@ func requirePackNames(t *testing.T, packs []CheckPack) {
 	}
 }
 
-// requireCheckLenses pins the lens ids a Go path offers and the go row.
 func requireCheckLenses(t *testing.T, lenses []CheckLens) {
 	t.Helper()
 	ids := make([]string, 0, len(lenses))
@@ -83,7 +77,6 @@ func requireCheckLenses(t *testing.T, lenses []CheckLens) {
 	}
 }
 
-// requireCheckRules pins the rule ids a Go path matches and the go row.
 func requireCheckRules(t *testing.T, rules []CheckRule) {
 	t.Helper()
 	ids := make([]string, 0, len(rules))
@@ -106,9 +99,6 @@ func requireCheckRules(t *testing.T, rules []CheckRule) {
 	}
 }
 
-// TestRunCheckAppliesBaseToggles proves the trusted-base composition reaches
-// the resolution: the disabled pack is absent, the applied toggle is reported,
-// and the surviving packs are unchanged.
 func TestRunCheckAppliesBaseToggles(t *testing.T) {
 	t.Parallel()
 	req := checkRequest(t, t.TempDir(), "internal/store/store.go")
@@ -124,7 +114,6 @@ func TestRunCheckAppliesBaseToggles(t *testing.T) {
 	}
 }
 
-// requireToggledOff pins the resolution after the base disabled one pack.
 func requireToggledOff(t *testing.T, data *CheckData) {
 	t.Helper()
 	if findPack(data.Packs, "verdict/go") != nil {
@@ -143,8 +132,6 @@ func requireToggledOff(t *testing.T, data *CheckData) {
 	}
 }
 
-// TestRunCheckReportsOverrideWinner proves a repo pack that replaces a builtin
-// pack wins the id and the row names what it shadowed.
 func TestRunCheckReportsOverrideWinner(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -161,8 +148,6 @@ func TestRunCheckReportsOverrideWinner(t *testing.T) {
 	requireRepoWins(t, resp.Data)
 }
 
-// requireRepoWins pins the three rows a declared override changes: the lens,
-// the rule, and the pack row's replace list.
 func requireRepoWins(t *testing.T, data *CheckData) {
 	t.Helper()
 	lens := findLens(data.Lenses, "go")
@@ -180,7 +165,6 @@ func requireRepoWins(t *testing.T, data *CheckData) {
 	}
 }
 
-// findLens returns one lens row by id.
 func findLens(rows []CheckLens, id string) *CheckLens {
 	for i := range rows {
 		if rows[i].ID == id {
@@ -190,7 +174,6 @@ func findLens(rows []CheckLens, id string) *CheckLens {
 	return nil
 }
 
-// findRule returns one rule row by id.
 func findRule(rows []CheckRule, id string) *CheckRule {
 	for i := range rows {
 		if rows[i].ID == id {
@@ -200,7 +183,6 @@ func findRule(rows []CheckRule, id string) *CheckRule {
 	return nil
 }
 
-// findPack returns one pack row by name.
 func findPack(rows []CheckPack, name string) *CheckPack {
 	for i := range rows {
 		if rows[i].Name == name {
@@ -210,9 +192,6 @@ func findPack(rows []CheckPack, name string) *CheckPack {
 	return nil
 }
 
-// TestRunCheckRefusesUnsafePaths proves a path that is not a repository member
-// refuses bad-path before any pack is read, and that a control character (a NUL
-// included) is refused rather than reaching the glob matcher or a log line.
 func TestRunCheckRefusesUnsafePaths(t *testing.T) {
 	t.Parallel()
 	refused := []string{
@@ -225,16 +204,11 @@ func TestRunCheckRefusesUnsafePaths(t *testing.T) {
 			t.Errorf("path %q = %v, want bad-path", path, ref)
 		}
 	}
-	// The same run still accepts the printable spelling: refusing control
-	// characters must not narrow the paths check resolves.
 	if _, ref := RunCheck(t.Context(), checkRequest(t, t.TempDir(), "cmd/main.go")); ref != nil {
 		t.Errorf("printable path refused: %s: %s", ref.Code, ref.Message)
 	}
 }
 
-// TestRunCheckReportsNoMatch proves an unmatched path reports the two empty
-// sections instead of printing nothing: with the builtin layer merged off and
-// no repo pack, the path matches neither a lens nor a rule.
 func TestRunCheckReportsNoMatch(t *testing.T) {
 	t.Parallel()
 	req := checkRequest(t, t.TempDir(), "notes.txt")
@@ -258,8 +232,6 @@ func TestRunCheckReportsNoMatch(t *testing.T) {
 	}
 }
 
-// TestCheckDataWireShape proves the wire profile carries every published key,
-// with empty arrays rather than nulls.
 func TestCheckDataWireShape(t *testing.T) {
 	t.Parallel()
 	empty := (&CheckData{Path: "a.go", Config: ConfigSourceNone}).Wire()
@@ -270,7 +242,6 @@ func TestCheckDataWireShape(t *testing.T) {
 	}
 }
 
-// writePackFile writes one fixture file under root, creating parents.
 func writePackFile(t *testing.T, root, rel, body string) {
 	t.Helper()
 	full := filepath.Join(root, filepath.FromSlash(rel))

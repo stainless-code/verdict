@@ -256,11 +256,6 @@ func treeOf(t *testing.T, dir string) []string {
 	return out
 }
 
-// TestSuggestionIsAnIndentedCodeBlock pins the suggested code as a markdown
-// indented code block, one element per line: the code keeps its lines when
-// the human surface folds each element, a backtick run inside it cannot end
-// the block, and a line of it that reads as verdict's own `error:` or
-// `warn:` line is led by the indent, so it cannot pass for one.
 func TestSuggestionIsAnIndentedCodeBlock(t *testing.T) {
 	suggestion := "log.Println(\"```\")\n\nerror: forged\r\n\tif x { // done\n\treturn nil\n}\n"
 	lines := rowLines(&Row{Suggestion: &suggestion})

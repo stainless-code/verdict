@@ -15,8 +15,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testenv"
 )
 
-// opengrepStub stands in for the engine: it reports every file of the view as
-// scanned and one match in a.go when there is one.
 const opengrepStub = `#!/bin/sh
 if [ "$1" = --version ]; then echo 2.0.0; exit; fi
 printf '{"errors":[],"paths":{"scanned":['
@@ -31,8 +29,6 @@ fi
 printf ']}'
 `
 
-// opengrep is the contrib program, copied under the name the settings require
-// and pinned beside a stub engine.
 func opengrep(t *testing.T) config.PersonalExtension {
 	t.Helper()
 	requireSandbox(t)
@@ -91,8 +87,6 @@ func TestOpengrepScans(t *testing.T) {
 	}
 }
 
-// TestServiceTest pins the verb's path: the settings file names the program,
-// and only a listed name runs.
 func TestServiceTest(t *testing.T) {
 	t.Parallel()
 	ext := opengrep(t)

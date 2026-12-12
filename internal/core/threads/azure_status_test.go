@@ -6,8 +6,6 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// TestFromAzureStatusSpellings reads the numeric spelling like the name, and
-// anything unsettled as open.
 func TestFromAzureStatusSpellings(t *testing.T) {
 	t.Parallel()
 	thread := func(status any) any {
@@ -34,8 +32,6 @@ func TestFromAzureStatusSpellings(t *testing.T) {
 	}
 }
 
-// TestFromAzureDecodedNumericStatus reads a numeric status the way fetch and
-// threads decode the feed (jq.Decode keeps numbers as [json.Number]).
 func TestFromAzureDecodedNumericStatus(t *testing.T) {
 	t.Parallel()
 	for status, resolved := range map[string]bool{"1": false, "2": true, "5": true, "42": false, "2.5": false} {
@@ -61,9 +57,6 @@ func decodedAzureFeed(t *testing.T, status string) []any {
 	return list
 }
 
-// TestLiveAzureUnreadableStatus: an inline thread whose status is none Azure
-// defines is open and unreadable, which a count reports beside the open ones. A
-// general thread carries no resolution, so it is never unreadable.
 func TestLiveAzureUnreadableStatus(t *testing.T) {
 	t.Parallel()
 	inline := func(status any) map[string]any {

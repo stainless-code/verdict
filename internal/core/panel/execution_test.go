@@ -378,9 +378,6 @@ func assertReceiptChangeRefused(t *testing.T, tamper func(t *testing.T, dir stri
 	}
 }
 
-// writeStoredFinders records the finder summary a stored receipt for the
-// fixture's head ("head") states, the capture that outlives the execution it
-// summarized.
 func writeStoredFinders(t *testing.T, dir, name string, completed int) {
 	t.Helper()
 	writeStoredSummary(t, dir, name, "head", completed)
@@ -400,8 +397,6 @@ func writeStoredSummary(t *testing.T, dir, name, head string, completed int) {
 	writeExecutionFile(t, dir, name, raw)
 }
 
-// withStoredCross gives the fixture entry the confirmed stamp a prior
-// execution left in the store.
 func withStoredCross(t *testing.T) *jq.Obj {
 	t.Helper()
 	entry := executionEntry()
@@ -415,8 +410,6 @@ func withStoredCross(t *testing.T) *jq.Obj {
 	return entry
 }
 
-// requirePendingCross requires the capture to be cross-required and to stamp
-// the stored entry pending and ineligible, whatever stamp it carried.
 func requirePendingCross(t *testing.T, dir string) {
 	t.Helper()
 	state := CheckExecution(dir, nil)
@@ -430,8 +423,6 @@ func requirePendingCross(t *testing.T, dir string) {
 	}
 }
 
-// requireManualCapture requires the capture to read manual and to drop the
-// stored automatic stamp.
 func requireManualCapture(t *testing.T, dir string) {
 	t.Helper()
 	state := CheckExecution(dir, nil)
@@ -445,9 +436,6 @@ func requireManualCapture(t *testing.T, dir string) {
 	}
 }
 
-// retireBoundArtifacts leaves the shape a finished execution can reach: the
-// run capture and the bound artifacts are gone, and the stored receipt is the
-// only record that two finders ran.
 func retireBoundArtifacts(t *testing.T, dir string) {
 	t.Helper()
 	for _, name := range []string{"launcher.json", filepath.Join("verification", "verdicts.json"), filepath.Join("verification", "plan.json")} {
@@ -483,10 +471,6 @@ func TestExecutionReceiptKeepsCaptureWithoutArtifacts(t *testing.T) {
 	}
 }
 
-// TestExecutionPartialTwoFinderReceiptKeepsCapture proves a two-finder run
-// one finder failed still requires cross checks: only a two-finder summary
-// writes verification.finders, so its presence states the capture whatever
-// the completed count says.
 func TestExecutionPartialTwoFinderReceiptKeepsCapture(t *testing.T) {
 	for _, name := range []string{"record.json", "post.json"} {
 		t.Run(name, func(t *testing.T) {
@@ -498,9 +482,6 @@ func TestExecutionPartialTwoFinderReceiptKeepsCapture(t *testing.T) {
 	}
 }
 
-// TestExecutionIgnoresReceiptForAnotherHead proves a receipt bound to an
-// earlier head says nothing about this one: a manual review of the current
-// head does not inherit a cross requirement from a two-finder review before it.
 func TestExecutionIgnoresReceiptForAnotherHead(t *testing.T) {
 	dir := executionFixture(t, "confirmed", "finder-2", "return unsafeValue", false)
 	retireBoundArtifacts(t, dir)
@@ -521,10 +502,6 @@ func TestExecutionStaleReviewReferenceKeepsOneFinderPolicyManual(t *testing.T) {
 	}
 }
 
-// TestExecutionFailsClosedOnOutOfRangeFinderCount proves a run.json count above
-// two keeps the cross requirement: it is the one statement whose value, not
-// its presence, decides the mode, and reading it as manual would clear the
-// stamp. No receipt backs it, so nothing else could arm the requirement.
 func TestExecutionFailsClosedOnOutOfRangeFinderCount(t *testing.T) {
 	dir := executionFixture(t, "confirmed", "finder-2", "return unsafeValue", false)
 	retireBoundArtifacts(t, dir)
@@ -546,10 +523,6 @@ func TestExecutionStaleReceiptKeepsOneFinderPolicyManual(t *testing.T) {
 
 const oneFinderDefault = `{"schema_version":"1","finders":0,"resolved":{"defaults":{"values":{"finders":1}}}}`
 
-// TestExecutionCurrentHeadReceiptOutranksConfigDefault proves a configured
-// one-finder default is policy for future runs, not evidence about a past one:
-// a receipt for this head that states a two-finder capture keeps the
-// requirement after the artifacts are gone and run.json was re-fetched.
 func TestExecutionCurrentHeadReceiptOutranksConfigDefault(t *testing.T) {
 	dir := executionFixture(t, "confirmed", "finder-2", "return unsafeValue", false)
 	retireBoundArtifacts(t, dir)
@@ -558,8 +531,6 @@ func TestExecutionCurrentHeadReceiptOutranksConfigDefault(t *testing.T) {
 	requirePendingCross(t, dir)
 }
 
-// TestExecutionHonorsCapturedOneFinderDefault proves the default still
-// decides when no receipt for this head states a capture.
 func TestExecutionHonorsCapturedOneFinderDefault(t *testing.T) {
 	dir := executionFixture(t, "confirmed", "finder-2", "return unsafeValue", false)
 	retireBoundArtifacts(t, dir)
@@ -568,9 +539,6 @@ func TestExecutionHonorsCapturedOneFinderDefault(t *testing.T) {
 	requireManualCapture(t, dir)
 }
 
-// TestExecutionExplicitOneFinderOutranksReceipt proves `run --finders 1`
-// re-reviewing the same head replaces the two-finder review before it: run.json
-// states the count at launch, so it is newer than the receipt it contradicts.
 func TestExecutionExplicitOneFinderOutranksReceipt(t *testing.T) {
 	dir := executionFixture(t, "confirmed", "finder-2", "return unsafeValue", false)
 	retireBoundArtifacts(t, dir)
@@ -579,9 +547,6 @@ func TestExecutionExplicitOneFinderOutranksReceipt(t *testing.T) {
 	requireManualCapture(t, dir)
 }
 
-// TestExecutionExplicitOneFinderDiscardsStaleReferences proves an explicit
-// one-finder count is a decision: the review.json and panel receipt execution
-// references a retired execution left cannot re-arm the capture.
 func TestExecutionExplicitOneFinderDiscardsStaleReferences(t *testing.T) {
 	dir := executionFixture(t, "confirmed", "finder-2", "return unsafeValue", false)
 	retireBoundArtifacts(t, dir)

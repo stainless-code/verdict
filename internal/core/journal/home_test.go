@@ -6,8 +6,6 @@ import (
 	"testing"
 )
 
-// A relative base would keep the journal inside whatever checkout verdict runs
-// in, which could then supply one.
 func TestStateDirNeedsAbsoluteBases(t *testing.T) {
 	t.Parallel()
 	home := t.TempDir()

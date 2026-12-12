@@ -54,9 +54,6 @@ func checkLearnReadsOverCap(t *testing.T, root string) {
 	}
 }
 
-// TestKBStoreReadsRefuseOversizedInput proves every learn read path caps
-// kb.jsonl: at the cap it decodes, one byte over it reads corrupt-store
-// without allocating the store.
 func TestKBStoreReadsRefuseOversizedInput(t *testing.T) {
 	root := t.TempDir()
 	writePaddedKB(t, root, `{"id":"r1","rule":"keep it small"}`, jq.MaxKBBytes)

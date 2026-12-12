@@ -44,9 +44,6 @@ type RemovalSet struct {
 
 // Uninstall removes the payload files the receipt owns, then the receipt.
 // Foreign files survive, and a target without a receipt refuses unless Force.
-// Every path is resolved inside the opened target root, so a symlink cannot
-// point a stat or a removal outside it; a target that is itself a symlink
-// refuses before anything is touched.
 func Uninstall(ctx context.Context, req *Request) (Removal, *core.RefusalError) {
 	if err := ctx.Err(); err != nil {
 		return Removal{}, refuse(codeCanceled, "canceled before skill uninstall completed")
@@ -66,8 +63,7 @@ func Uninstall(ctx context.Context, req *Request) (Removal, *core.RefusalError) 
 }
 
 // UninstallAgents removes one target per named agent, in argv order and
-// deduped by resolved target, with every target planned before the first file
-// is deleted.
+// deduped by resolved target.
 //
 //nolint:revive // the multi-target plan-then-apply pass
 func UninstallAgents(ctx context.Context, req *Request, agents []string) (RemovalSet, *core.RefusalError) {

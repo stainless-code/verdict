@@ -11,10 +11,6 @@ import (
 	extensioncore "github.com/stainless-code/verdict/internal/core/extension"
 )
 
-// TestBwrapMakesAScanAgainThatEndedBeforeTheProgramStarted proves a launch
-// bubblewrap failed on a mount, as it does for an entry the host removed
-// between its look and its mount, is made again with the request the first
-// one never read, and is not the program's own failure.
 func TestBwrapMakesAScanAgainThatEndedBeforeTheProgramStarted(t *testing.T) {
 	requireSandbox(t)
 	bwrapPath, err := osexec.LookPath("bwrap")
@@ -23,7 +19,6 @@ func TestBwrapMakesAScanAgainThatEndedBeforeTheProgramStarted(t *testing.T) {
 	}
 	dir := t.TempDir()
 	launches := filepath.Join(dir, "launches")
-	// Only the program's own launch carries the limits script's name.
 	shim := `#!/bin/sh
 case " $* " in
 *" verdict-limits "*)

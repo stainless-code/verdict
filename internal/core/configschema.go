@@ -1,18 +1,7 @@
 package core
 
 // Config is the typed repository configuration: the versioned
-// `.verdict/config.json` shape the strict parser reads and the pure resolver
-// consumes. These types are the single source of truth for the published
-// `config.schema.json` (aliased from internal/schemagen/model.go); structural
-// validation comes from the generated schema and semantic validation from the
-// hand-written parser in internal/config, which agree on every structural
-// rule. Semantic-only rules (duplicate keys, cross-section references, glob
-// portability, per-group clause coverage) stay runtime-specific.
-//
-// Field order is the published property order. Every optional key carries
-// `omitempty` plus `nonnull:"true"`: absent reads as missing, while a
-// present null refuses exactly like the parser. Closed `closed:true` $defs
-// keep fixed-shape objects exact.
+// `.verdict/config.json` shape.
 type Config struct { //nolint:govet // field order is the published property order
 	SchemaRef       string                   `json:"$schema,omitempty"          nonnull:"true"`
 	SchemaVersion   string                   `const:"1"                         json:"schema_version"`
@@ -30,15 +19,8 @@ type Config struct { //nolint:govet // field order is the published property ord
 	Verify          *ConfigVerify            `json:"verify,omitempty"           nonnull:"true"`
 }
 
-// ConfigPacks is the repository's built-in pack composition: whether the
-// built-in layer merges at all, and which built-in pack, lens, or rule ids are
-// turned off. It is read from the trusted base configuration, never the PR
-// head, so a branch cannot disable the built-in rules that review it. Org and
-// repo packs are the operator's and the repository's own choice and are not
-// reachable from here — except one org pin: an optional central rules pack
-// pinned once here (repo, ref, path), vendored into the repo layer by the
-// explicit `pack sync` command and verified against `verdict.lock` without
-// any network fetch during review.
+// ConfigPacks is the repository's built-in pack composition and optional org
+// pack pin.
 //
 //nolint:govet // field order is the published property order
 type ConfigPacks struct {
@@ -50,32 +32,20 @@ type ConfigPacks struct {
 }
 
 // ConfigOrgPack pins one central rules repository the whole organization
-// shares: every repository inherits it from the base-owned configuration,
-// hash-locked into its vendored pack tree. Repo is the central repository
-// (an allowlisted git remote or a local path for offline mirrors); ref is
-// the immutable version — a 40-hex commit SHA or a semver tag such as
-// `v1.2.3`; a mutable branch name is refused. Path is the pack root inside
-// that repository (default `.`), confined to a relative slash path with no
-// `..` segment or absolute spelling.
+// shares. Ref is an immutable version: a 40-hex commit SHA or a semver tag.
 type ConfigOrgPack struct {
 	Repo string `json:"repo"`
 	Ref  string `json:"ref"`
 	Path string `json:"path,omitempty" nonnull:"true"`
 }
 
-// ConfigTests controls regression-test drafting: whether a reproduced
-// finding's artifact is retained as draft evidence. Empty defaults to
-// on-reproduce (the shipped behavior); off disables drafting.
+// ConfigTests controls regression-test drafting.
 type ConfigTests struct {
 	Draft string `enum:"off|on-reproduce" json:"draft,omitempty"`
 }
 
 // ConfigVerify configures `verify`. Share lists gitignored dependency
-// directories (repository-relative slash paths) the command sees read-only
-// inside its clean snapshot, so a JavaScript or Python suite need not install
-// on every run. Empty or absent keeps the snapshot clean, like CI. It is read
-// at the PR base, never the head, so a branch cannot share a directory of its
-// own choosing; the receipt names every directory a run shared.
+// directories the command sees read-only inside its clean snapshot.
 type ConfigVerify struct {
 	Share []string `json:"share,omitempty" nonnull:"true"`
 }
@@ -100,24 +70,17 @@ type ConfigIndex struct {
 	RefsPerFile *int   `json:"refs_per_file,omitempty" min:"1" nonnull:"true"`
 }
 
-// ConfigDefaults holds the ordinary review defaults: the flag, environment,
-// repository, personal, built-in cascade resolves each field in that order.
-// Nested objects merge per field; arrays replace.
+// ConfigDefaults holds the ordinary review defaults.
 type ConfigDefaults struct { //nolint:govet // field order is the published property order
 	Finders *int `json:"finders,omitempty" max:"2" min:"1" nonnull:"true"`
-	// Budget is the review-depth default: auto classifies the diff, a tier
-	// name pins the depth. It is distinct from the budget_usd spend ceiling.
+
 	Budget *string `enum:"auto|light|standard|deep" json:"budget,omitempty" nonnull:"true"`
-	// SensitivePaths extends the built-in high-risk path globs; it can never
-	// remove one.
+
 	SensitivePaths []string `json:"sensitive_paths,omitempty" minItems:"1" nonnull:"true"`
 
 	Panel     []string `json:"panel,omitempty" minItems:"1"                nonnull:"true"`
 	BudgetUSD *float64 `exclusiveMin:"0"       json:"budget_usd,omitempty" nonnull:"true"`
-	// MonthlyBudgetUSD is the per-repo monthly spend ceiling: month-to-date
-	// recorded spend plus the pending run's projected cost is refused
-	// before launch when it exceeds the cap. The personal spend section
-	// carries a second ceiling; the stricter (smaller) wins.
+
 	MonthlyBudgetUSD   *float64        `exclusiveMin:"0"                        json:"monthly_budget_usd,omitempty"   nonnull:"true"`
 	MaxBytes           *int64          `json:"max_bytes,omitempty"              min:"1"                               nonnull:"true"`
 	Chunk              *bool           `json:"chunk,omitempty"                  nonnull:"true"`
@@ -125,7 +88,7 @@ type ConfigDefaults struct { //nolint:govet // field order is the published prop
 	Effort             *string         `enum:"cheap|standard|deep"              json:"effort,omitempty"               nonnull:"true"`
 	DisplayMinSeverity *string         `enum:"critical|important|informational" json:"display_min_severity,omitempty" nonnull:"true"`
 	PostMinSeverity    *string         `enum:"critical|important|informational" json:"post_min_severity,omitempty"    nonnull:"true"`
-	// SpecCoverageMin is the global minimum spec checklist coverage percent (1-100).
+
 	SpecCoverageMin *int `json:"spec_coverage_min,omitempty" max:"100" min:"1" nonnull:"true"`
 }
 
@@ -136,18 +99,14 @@ type ConfigKBPolicy struct {
 	MaxChars  *int     `json:"max_chars,omitempty"   min:"1" nonnull:"true"`
 }
 
-// ConfigRequirements holds the conjunctive review requirements: every
-// applicable clause must hold for compliance, and named prepublication
-// evaluations accumulate across matching scopes.
+// ConfigRequirements holds the conjunctive review requirements.
 type ConfigRequirements struct { //nolint:govet // field order is the published property order
 	BlockClauses  []BlockClause `json:"block_clauses,omitempty"                                minItems:"1"                    nonnull:"true"`                //nolint:revive // tags encode the published order and cannot wrap
 	RequireChecks []string      `items_enum:"no-open-above-block|head-current|no-live-threads" json:"require_checks,omitempty" minItems:"1"   nonnull:"true"` //nolint:revive // tags encode exact enums and cannot wrap
 	RequireBind   *bool         `json:"require_bind,omitempty"                                 nonnull:"true"`
 }
 
-// ConfigTrigger is the closed set of local trigger predicates. Lists OR
-// within a predicate and AND across predicates; an absent section runs every
-// PR. All values come from the trusted base configuration, never the PR head.
+// ConfigTrigger is the closed set of local trigger predicates.
 type ConfigTrigger struct {
 	Draft        *bool    `json:"draft,omitempty"         nonnull:"true"`
 	TitleMatches string   `json:"title_matches,omitempty" nonnull:"true"`
@@ -158,10 +117,7 @@ type ConfigTrigger struct {
 	BaseBranches []string `json:"base_branches,omitempty" minItems:"1"   nonnull:"true"`
 }
 
-// BlockClause is one per-source, per-path blocking predicate: an open
-// finding on one of its paths, in one of its categories, at or above its
-// threshold rank fails compliance. Absent categories mean every category;
-// absent paths mean every path.
+// BlockClause is one per-source, per-path blocking predicate.
 type BlockClause struct {
 	Name       string   `json:"name"`
 	Threshold  string   `enum:"critical|important|informational"                                              json:"threshold"`                                          //nolint:revive // tags encode exact enums and cannot wrap
@@ -169,10 +125,7 @@ type BlockClause struct {
 	Paths      []string `json:"paths,omitempty"                                                               minItems:"1"                nonnull:"true"`                //nolint:revive // tags encode the published order and cannot wrap
 }
 
-// ConfigScope is one path-scoped entry: the include and exclude globs that
-// select repository-relative paths, plus resolution inputs. A scope carries
-// at most one of a named profile or inline defaults (naming both refuses),
-// while inline requirements combine freely with either.
+// ConfigScope is one path-scoped entry selected by include and exclude globs.
 type ConfigScope struct { //nolint:govet // field order is the published property order
 	Name         string              `json:"name"`
 	Include      []string            `json:"include"                minItems:"1"   nonnull:"true"`
@@ -182,10 +135,7 @@ type ConfigScope struct { //nolint:govet // field order is the published propert
 	Requirements *ConfigRequirements `json:"requirements,omitempty" nonnull:"true"`
 }
 
-// ConfigProfile is one named work-profile description: provider-neutral
-// depth, the checks the group must evaluate, and the lens budget. Advisory
-// `effort` stays a plain defaults key; depth, cost tier, and provider
-// reasoning settings are distinct axes the later consumer slices own.
+// ConfigProfile is one named work-profile description.
 type ConfigProfile struct { //nolint:govet // field order is the published property order
 	Depth     *string  `enum:"standard|deep"                                          json:"depth,omitempty"  nonnull:"true"`
 	Checks    []string `items_enum:"no-open-above-block|head-current|no-live-threads" json:"checks,omitempty" minItems:"1"   nonnull:"true"`

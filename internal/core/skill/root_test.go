@@ -7,10 +7,6 @@ import (
 	"testing"
 )
 
-// TestWritePayloadRefusesEscapingDir pins the write layer itself: a root whose
-// payload directory links outside cannot be written through, whatever the plan
-// already refused.
-//
 //nolint:revive // the test walks the write refusal
 func TestWritePayloadRefusesEscapingDir(t *testing.T) {
 	dir := t.TempDir()

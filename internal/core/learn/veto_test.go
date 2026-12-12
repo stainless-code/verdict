@@ -14,11 +14,8 @@ import (
 	"github.com/stainless-code/verdict/internal/kb"
 )
 
-// vetoReason is a reason the retire and restore guards accept (30+ runes).
 const vetoReason = "the rule stopped matching how this repo writes code"
 
-// vetoSeed holds three active and three retired rules, so three retires and
-// three restores each find their target.
 const vetoSeed = `{"id":"active-one","rule":"Retire the first active rule","scope":"internal","provenance":"manual","rigor":"walked","status":"active"}
 {"id":"active-two","rule":"Retire the second active rule","scope":"internal","provenance":"manual","rigor":"walked","status":"active"}
 {"id":"active-three","rule":"Retire the third active rule","scope":"internal","provenance":"manual","rigor":"walked","status":"active"}
@@ -27,38 +24,21 @@ const vetoSeed = `{"id":"active-one","rule":"Retire the first active rule","scop
 {"id":"retired-three","rule":"Restore the third retired rule","scope":"internal","provenance":"manual","rigor":"walked","status":"retired"}
 `
 
-// vetoSettle is how long the test watches for a write that ignores the lock it
-// holds. A writer waiting on the store lock — flock on Unix, LockFileEx on
-// Windows — cannot land inside this window; the unlocked veto rewrote the store
-// in it.
 const vetoSettle = 200 * time.Millisecond
 
-// vetoLockWait is the wait the veto test gives the store lock. Eighteen writers
-// started together serialize on one fsync'd read-modify-write each, so a loaded
-// machine can starve the last of them past the operator's five seconds while
-// the code is right; the test grades the rows kept, not the shipped budget.
 const vetoLockWait = time.Minute
 
-// mixedOp is one write started by the test, tagged with the row it must leave
-// behind and a label for the failure message.
 type mixedOp struct {
 	req    *Request
 	label  string
 	wantID string
 }
 
-// outcome is one write's return: the refusal it came back with, nil for a write
-// that refused nothing, and its label.
 type outcome struct {
 	ref   *core.RefusalError
 	label string
 }
 
-// TestVetoAndAppendKeepEveryRow proves an append and a veto share one lock:
-// while the test holds the lock, neither kind of write lands, and once it is
-// released twelve appends beside three retires and three restores each keep
-// their row. Before the veto took the lock above its read, a retire or restore
-// rewrote the rows it had read while the appends were still queued.
 func TestVetoAndAppendKeepEveryRow(t *testing.T) {
 	root := t.TempDir()
 	t.Chdir(root)
@@ -82,7 +62,6 @@ func TestVetoAndAppendKeepEveryRow(t *testing.T) {
 	assertStatuses(t, rows)
 }
 
-// seedVetoStore writes the six seeded rows and returns the store path.
 func seedVetoStore(t *testing.T, root string) string {
 	t.Helper()
 	store := filepath.Join(root, kb.File)
@@ -95,21 +74,6 @@ func seedVetoStore(t *testing.T, root string) string {
 	return store
 }
 
-// startMixed runs every op while the caller holds the store lock, fails the
-// test if any op returns before it is released, then returns the refusal
-// messages after all of them finish. Two properties are watched, because a
-// write that ignores the lock can show either one: an op that returns did not
-// wait the window its held lock forces, and the store's bytes must not move
-// while the lock is held, which catches a writer that writes before it waits.
-// A returned op is reported by what it did — a nil refusal means it landed, and
-// any refusal means it never waited, naming the refusal instead of claiming a
-// landing the store never took.
-//
-// The workers are joined by a cleanup, not only by the wait below, because a
-// failed expectation leaves the test through t.Fatalf with writers queued. The
-// caller registers the lock budget's restore before calling this, so LIFO
-// cleanup order runs this join first: no worker still reads lockWait when the
-// budget goes back.
 func startMixed(t *testing.T, ops []mixedOp, store string, held func()) <-chan string {
 	t.Helper()
 	before := storeBytes(t, store)
@@ -142,10 +106,6 @@ func startMixed(t *testing.T, ops []mixedOp, store string, held func()) <-chan s
 	return refusals
 }
 
-// earlyReturn names what a write did before the lock was released: a write that
-// refused nothing landed unlocked, and a write that refused something never
-// waited its window, which is a pre-lock failure and never the store-busy a
-// held lock earns after five seconds.
 func earlyReturn(first outcome) string {
 	if first.ref == nil {
 		return "it landed"
@@ -153,7 +113,6 @@ func earlyReturn(first outcome) string {
 	return first.ref.Code + ": " + first.ref.Message
 }
 
-// readStore reads the store back as rows.
 func readStore(t *testing.T, root string) []*jq.Obj {
 	t.Helper()
 	rows, err := kb.ReadRows(root)
@@ -163,8 +122,6 @@ func readStore(t *testing.T, root string) []*jq.Obj {
 	return rows
 }
 
-// assertStatuses proves the three retires and three restores moved their rows
-// and left the other three alone.
 func assertStatuses(t *testing.T, rows []*jq.Obj) {
 	t.Helper()
 	for id, want := range map[string]string{
@@ -186,8 +143,6 @@ func assertStatuses(t *testing.T, rows []*jq.Obj) {
 	}
 }
 
-// appendPairs pairs each appended rule with the id its slug earns, spelled out
-// so the expectation is not a second copy of the slug rule.
 var appendPairs = []struct{ rule, id string }{
 	{"Appended rule zero holds", "appended-rule-zero-holds"},
 	{"Appended rule one holds", "appended-rule-one-holds"},
@@ -203,8 +158,6 @@ var appendPairs = []struct{ rule, id string }{
 	{"Appended rule eleven holds", "appended-rule-eleven-holds"},
 }
 
-// mixedOps builds the eighteen writes the test starts together: twelve
-// distinct appends, three retires, and three restores.
 func mixedOps() []mixedOp {
 	var ops []mixedOp
 	for _, pair := range appendPairs {
@@ -231,7 +184,6 @@ func mixedOps() []mixedOp {
 	return ops
 }
 
-// writeRequest arms one request with the runtime the service expects.
 func writeRequest(req *Request) *Request {
 	req.Runtime = &core.Runtime{}
 	return req

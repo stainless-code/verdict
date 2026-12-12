@@ -40,8 +40,6 @@ type Response struct {
 	Warnings []string
 }
 
-// fixtureInputs separates the runs being scored from the shipped calibration
-// set. An override changes the former, never the latter.
 type fixtureInputs struct {
 	catalog     *Catalog
 	root        string

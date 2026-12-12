@@ -1,8 +1,6 @@
 // Package trendcore is the trend verb's domain service: the portfolio
 // rollup over every reviewed bundle's findings store, plus the opt-in KB
-// overlap audit. Pure read, writes nothing, no network — rescan semantics,
-// so hand-edited stores stay truthful. internal/trend owns argv parsing,
-// progress routing, envelope rendering, and exit mapping.
+// overlap audit.
 package trendcore
 
 import (
@@ -22,12 +20,9 @@ import (
 	"github.com/stainless-code/verdict/internal/readcommon"
 )
 
-// skipWarn heads every warning a trend scan renders about an entry it passed
-// over: one bundle, one line, so the rollup never silently drops a review.
 const skipWarn = "trend skips "
 
-// Request carries the resolved trend invocation: the shared read runtime
-// plus the opt-in audit flags.
+// Request carries the resolved trend invocation.
 type Request struct { //nolint:govet // field grouping documents the request surface
 	core.ReadRequest
 	Rules      bool
@@ -37,10 +32,7 @@ type Request struct { //nolint:govet // field grouping documents the request sur
 	Warnings   []string
 }
 
-// Response carries the completed rollup: the envelope fields and the
-// typed data profile. Human carries the human-mode summary (one line per
-// element); warnings stream live through the runtime progress observer,
-// so human lines buffer here to preserve their after-warnings position.
+// Response carries the completed rollup.
 type Response struct { //nolint:govet // field grouping documents the response surface
 	Repo     string
 	At       string
@@ -50,10 +42,7 @@ type Response struct { //nolint:govet // field grouping documents the response s
 	Data     *Data
 }
 
-// Data is the trend verb's --json data profile: the generated_at stamp,
-// the portfolio rollup keys, the per-bundle rows, the optional overlap
-// join, and the optional corpus measurement. Field order is the published
-// envelope construction order.
+// Data is the trend verb's --json data profile.
 type Data struct { //nolint:govet // field order is the published property order
 	Receipt             *core.Truncation
 	Rules               *jq.Obj
@@ -155,8 +144,6 @@ func Run(ctx context.Context, req *Request) (*Response, *core.RefusalError) {
 	}, nil
 }
 
-// incidentJoin runs the opt-in incident audit: nil unless --incidents asked
-// for it, and nil with a refusal when the ledger will not read.
 func incidentJoin(st *state) (*incidentRollup, *core.RefusalError) {
 	if !st.req.Incidents {
 		return nil, nil
@@ -192,8 +179,6 @@ type row struct {
 	hasAt           bool
 }
 
-// collectRows reads the bundle home: an absent home is an empty rollup, and a
-// home that will not list is a refusal naming it rather than a silent zero.
 func collectRows(st *state) ([]row, *core.RefusalError) {
 	entries, err := readcommon.StoreEntries(readcommon.StateDir(st.req.RepoRootPath()))
 	if err != nil {
@@ -216,9 +201,6 @@ func collectRows(st *state) ([]row, *core.RefusalError) {
 	return rows, nil
 }
 
-// walkEntry folds one state-directory entry: a corpus is read for its
-// measurement, a replay bundle is reported as skipped, and anything else is a
-// history row when its findings store is readable.
 func (st *state) walkEntry(e os.DirEntry) (row, bool, bool) {
 	if !e.IsDir() {
 		return row{}, false, false
@@ -239,12 +221,6 @@ func (st *state) walkEntry(e os.DirEntry) (row, bool, bool) {
 	return bundleRow, false, ok
 }
 
-// listedBundleDir resolves one state-directory entry's bundle dir. A name the
-// shared guard refuses is skipped with a warning: a listing carries names, not
-// paths, so nothing outside the bundle home is ever read. The listed name keeps
-// its own directory: the bare-name fallback ResolveBundleDir applies to an
-// operator's positional would let a listed `42` read `local-42`, counting that
-// bundle twice and dropping `42` from the totals with no warning.
 func (st *state) listedBundleDir(name string) (string, bool) {
 	dir, ref := config.BundleDir(st.req.RepoRootPath(), name)
 	if ref != nil {
@@ -421,8 +397,6 @@ func bundleProvenance(bundle string) *jq.Obj {
 	return unmarkedProvenance()
 }
 
-// provenanceTriple reads one bundle record under PRE-01's cap, so an
-// oversized record is unmarked instead of allocated and decoded.
 func provenanceTriple(path string) *jq.Obj {
 	raw, err := jq.CappedFile(path, jq.MaxPRBytes)
 	if err != nil {
@@ -469,8 +443,6 @@ func tierCounts(findings []any) map[string]int {
 	return counts
 }
 
-// categoryCounts buckets one bundle's findings by published category,
-// untagged for null entries.
 func categoryCounts(findings []any) map[string]int {
 	counts := map[string]int{}
 	for _, e := range findings {

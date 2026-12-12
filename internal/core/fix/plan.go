@@ -1,7 +1,3 @@
-// An editor applies fix.patch with its own edit, so verdict decides here what
-// that edit may be: every path stays inside the checkout, every file is at the
-// content the patch records, and nothing is ever applied by approximation.
-
 package fixcore
 
 import (
@@ -55,9 +51,7 @@ const (
 	maxPatchBytes  = 8 << 20
 	maxPatchFiles  = 200
 	maxTargetBytes = 4 << 20
-	// maxPlanBytes bounds both sides of every file together, so a plan fits
-	// one editor message.
-	maxPlanBytes = 4 << 20
+	maxPlanBytes   = 4 << 20
 
 	minBlobID     = 7
 	byteOrderMark = "\ufeff"
@@ -77,9 +71,7 @@ const (
 	codeCorruptStore = "corrupt-store"
 )
 
-// Buffer is an editor's open copy of a file, its fields read together: URI and
-// Version name the copy that held Text. Known is false when the editor surface
-// does not hold its text.
+// Buffer is an editor's open copy of a file.
 type Buffer struct {
 	URI     string
 	Text    string
@@ -87,14 +79,10 @@ type Buffer struct {
 	Known   bool
 }
 
-// PlannedFile is one file of a patch against the checkout as it is. Before and
-// After are the file's text on each side of the patch, without a byte order
-// mark, and are nil when the file is stale.
+// PlannedFile is one file of a patch against the checkout as it is.
 type PlannedFile struct {
 	Before *string
 	After  *string
-	// Open is the editor's copy the file was checked against, nil when it is
-	// not open. An edit names its version, never a later one.
 	Open   *Buffer
 	Path   string
 	Op     string
@@ -104,8 +92,6 @@ type PlannedFile struct {
 
 // Plan is a bundle's fix patch against the checkout.
 type Plan struct {
-	// SHA256 identifies the patch, so an apply can refuse one that was
-	// rewritten after it was previewed.
 	SHA256 string
 	Files  []PlannedFile
 }
@@ -130,7 +116,6 @@ func (p *Plan) Applied() bool {
 	return true
 }
 
-// patchedFile is one parsed file section.
 type patchedFile struct {
 	path   string
 	op     string
@@ -152,8 +137,8 @@ func PatchPaths(bundleDir string) ([]string, *core.RefusalError) {
 	return out, nil
 }
 
-// PlanPatch reads a bundle's fix patch and checks it against the checkout at
-// root. open reports the editor's buffers for a path, if any.
+// PlanPatch reads a bundle's fix patch and checks it against the checkout
+// at root. open reports the editor's buffers for a path, if any.
 func PlanPatch(root, bundleDir string, open func(rel string) []Buffer) (*Plan, *core.RefusalError) {
 	files, digest, ref := readFixPatch(bundleDir)
 	if ref != nil {
@@ -200,9 +185,7 @@ func textLen(s *string) int {
 	return len(*s)
 }
 
-// CheckLocalPatch refuses a fix.patch the repository commits. A fix pass on
-// this machine writes the file, so a tracked one arrived with the code under
-// review. A git that cannot answer refuses too.
+// CheckLocalPatch refuses a fix.patch the repository commits.
 func CheckLocalPatch(ctx context.Context, root, bundleDir string) *core.RefusalError {
 	res, err := (coreexec.Runner{OutputCap: coreexec.ReadOutputCap}).Run(ctx, &core.Command{
 		Argv: gitcmd.Argv(root, "--icase-pathspecs", "ls-files", "-z", "--", config.VerdictDir),
@@ -279,7 +262,6 @@ func parsePatch(text string, windows bool) ([]patchedFile, *core.RefusalError) {
 	return out, nil
 }
 
-// filePatchHeader reads the lines between `diff --git` and the first hunk.
 type filePatchHeader struct {
 	oldLabel string
 	newLabel string
@@ -311,7 +293,6 @@ func parseFilePatch(section string, windows bool) (*patchedFile, *core.RefusalEr
 	return &head.file, nil
 }
 
-// sectionPath is the one file a `diff --git` line names.
 func sectionPath(first string, windows bool) (string, *core.RefusalError) {
 	if !strings.HasPrefix(first, "diff --git a/") && !strings.HasPrefix(first, `diff --git "a/`) {
 		return "", refusePatch(CodePatchUnsafe, "fix.patch has a section without git's a/ and b/ prefixes")
@@ -323,7 +304,6 @@ func sectionPath(first string, windows bool) (string, *core.RefusalError) {
 	return newPath, safePatchPath(newPath, windows)
 }
 
-// readAll reads the header lines; body reports that a hunk follows them.
 func (h *filePatchHeader) readAll(rest string) (body bool, ref *core.RefusalError) {
 	for line := range strings.SplitSeq(rest, lf) {
 		if strings.HasPrefix(line, "@@") {
@@ -336,8 +316,6 @@ func (h *filePatchHeader) readAll(rest string) (body bool, ref *core.RefusalErro
 	return false, nil
 }
 
-// read takes one header line, refusing any change an editor's text edit
-// cannot make.
 func (h *filePatchHeader) read(line string) *core.RefusalError {
 	switch {
 	case line == "":
@@ -370,8 +348,6 @@ func (h *filePatchHeader) readIndex(spec string) *core.RefusalError {
 	return nil
 }
 
-// check requires the recorded base and the two file labels to agree with the
-// header's path and operation.
 func (h *filePatchHeader) check(body bool) *core.RefusalError {
 	if h.file.oldID == "" {
 		return h.unsupported("records no base content")
@@ -379,7 +355,6 @@ func (h *filePatchHeader) check(body bool) *core.RefusalError {
 	if body {
 		return h.checkLabels()
 	}
-	// Only an empty file is created or deleted without a hunk.
 	if h.file.op == OpModify || h.oldLabel != "" || h.newLabel != "" {
 		return h.unsupported("changes no text")
 	}
@@ -414,9 +389,6 @@ func blobID(id string) bool {
 	return len(id) >= minBlobID && strings.Trim(id, "0123456789abcdef") == ""
 }
 
-// safePatchPath refuses a path an editor must never write: one that leaves the
-// checkout, reaches git's own directory under any spelling a filesystem folds
-// onto it, or reaches verdict's run state, where a forged receipt would count.
 func safePatchPath(rel string, windows bool) *core.RefusalError {
 	if oddSpelling(rel, windows) || reservedPath(rel) {
 		return refusePatch(CodePatchUnsafe, "fix.patch names %q, which is not a file an editor may write", rel)
@@ -424,7 +396,6 @@ func safePatchPath(rel string, windows bool) *core.RefusalError {
 	return nil
 }
 
-// oddSpelling is a name that is not one plain relative path.
 func oddSpelling(rel string, windows bool) bool {
 	switch {
 	case rel == "" || rel == "." || !utf8.ValidString(rel):
@@ -449,12 +420,8 @@ func reservedPath(rel string) bool {
 	return len(folded) > 1 && folded[0] == config.VerdictDir && folded[1] == "state"
 }
 
-// foldName is a path component with its case and its trailing dots and spaces
-// folded away, as Windows reads it.
 func foldName(part string) string { return strings.ToLower(strings.TrimRight(part, ". ")) }
 
-// aliasKey is equal for two paths that may name one file. Case folds
-// everywhere, since a volume of any platform may fold it.
 func aliasKey(rel string, windows bool) string {
 	if !windows {
 		return strings.ToLower(rel)
@@ -466,13 +433,10 @@ func aliasKey(rel string, windows bool) string {
 	return strings.Join(parts, slash)
 }
 
-// target is one file as the checkout holds it. text is nil when it is absent.
 type target struct {
 	text *string
 }
 
-// readTarget reads a patched file without following a link anywhere on its
-// path: git never writes a patch through one.
 func readTarget(tree *os.Root, rel string) (*target, *core.RefusalError) {
 	parts := strings.Split(rel, slash)
 	for i := range parts {
@@ -568,8 +532,6 @@ func planFile(tree *os.Root, file *patchedFile, buffers []Buffer) (*PlannedFile,
 	return out, nil
 }
 
-// bufferProblem refuses an open buffer that differs from the file: the edit
-// lands in the buffer, so both must be what was checked.
 func bufferProblem(found *target, buffers []Buffer) string {
 	for _, b := range buffers {
 		switch {
@@ -582,9 +544,6 @@ func bufferProblem(found *target, buffers []Buffer) string {
 	return ""
 }
 
-// sides is the file's text before and after the patch and which of the two the
-// checkout holds. The recorded blob ids decide it, and the rebuilt other side
-// must hash to its recorded id.
 func sides(file *patchedFile, found *target) (before, after, state string, ref *core.RefusalError) {
 	if found.text == nil {
 		return absentSides(file)
@@ -621,7 +580,6 @@ func storedForm(file *patchedFile, current string) (string, bool) {
 	return current, false
 }
 
-// absentSides plans a file the checkout does not hold.
 func absentSides(file *patchedFile) (before, after, state string, ref *core.RefusalError) {
 	switch file.op {
 	case OpCreate:
@@ -635,8 +593,6 @@ func absentSides(file *patchedFile) (before, after, state string, ref *core.Refu
 	}
 }
 
-// rebuild applies the hunks to one side, exactly at the lines they name, and
-// requires the result to be the other side's recorded content.
 func rebuild(file *patchedFile, from string, reverse bool) (string, *core.RefusalError) {
 	out, ok := replay(from, file.blocks, reverse)
 	want := file.newID
@@ -655,8 +611,6 @@ func rebuild(file *patchedFile, from string, reverse bool) (string, *core.Refusa
 	return out, nil
 }
 
-// replay swaps each hunk's one side for the other at the stated line. Any
-// line that differs fails it: nothing is searched for or fuzzed.
 func replay(from string, blocks []hunks.Block, reverse bool) (string, bool) {
 	lines := strings.SplitAfter(from, lf)
 	if lines[len(lines)-1] == "" {
@@ -683,8 +637,6 @@ func replay(from string, blocks []hunks.Block, reverse bool) (string, bool) {
 
 func zeroID(id string) bool { return strings.Trim(id, "0") == "" }
 
-// isBlob reports whether content is the git blob id names, in either object
-// format.
 func isBlob(content, id string) bool {
 	if zeroID(id) {
 		return false
@@ -694,7 +646,6 @@ func isBlob(content, id string) bool {
 	return strings.HasPrefix(sig.Sum([]byte(object)), id) || strings.HasPrefix(hex.EncodeToString(sum[:]), id)
 }
 
-// fromCRLF is the LF form of a file whose every newline is a CRLF.
 func fromCRLF(s string) (string, bool) {
 	pairs := strings.Count(s, crlf)
 	if pairs == 0 || pairs != strings.Count(s, lf) {

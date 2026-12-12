@@ -10,9 +10,6 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 )
 
-// TestDiffSpelledBuiltinPhrasesAreFilteredFromGrading pins the filter: a
-// built-in phrase the case's own diff carries must not name the defect, while
-// a non-spelled phrase or the curator's keyword still does.
 func TestDiffSpelledBuiltinPhrasesAreFilteredFromGrading(t *testing.T) {
 	c := raceCase("data race")
 	tests := []struct {
@@ -34,8 +31,6 @@ func TestDiffSpelledBuiltinPhrasesAreFilteredFromGrading(t *testing.T) {
 	}
 }
 
-// TestEvaluateDirFiltersFromBundleDiff proves the bundle path calibrate and
-// trend use reads the diff beside corpus.json, not only the diff-less case.
 func TestEvaluateDirFiltersFromBundleDiff(t *testing.T) {
 	dir := t.TempDir()
 	c := raceCase("data race")
@@ -52,9 +47,6 @@ func TestEvaluateDirFiltersFromBundleDiff(t *testing.T) {
 	}
 }
 
-// TestEvaluateDirRefusesARealCaseWithoutDiff is the fail-closed guard: a real
-// bundle that lost its full.diff, or kept only blank bytes, must not grade with
-// the unfiltered built-ins.
 func TestEvaluateDirRefusesARealCaseWithoutDiff(t *testing.T) {
 	tests := []struct {
 		name  string
@@ -70,8 +62,6 @@ func TestEvaluateDirRefusesARealCaseWithoutDiff(t *testing.T) {
 	}
 }
 
-// checkNoDiffRefusal proves one missing, empty, or blank diff refuses before
-// grading and names the file. A row with write false leaves full.diff absent.
 func checkNoDiffRefusal(t *testing.T, body string, write bool) {
 	t.Helper()
 	dir := t.TempDir()
@@ -90,8 +80,6 @@ func checkNoDiffRefusal(t *testing.T, body string, write bool) {
 	}
 }
 
-// writeDiffIfAny writes the fixture's full.diff unless the row leaves it
-// missing.
 func writeDiffIfAny(t *testing.T, dir, body string, write bool) {
 	t.Helper()
 	if !write {
@@ -119,8 +107,6 @@ func TestEvaluateDirRefusesADiffThatIsNotADiff(t *testing.T) {
 	}
 }
 
-// TestEvaluateDirKeepsSeededWithoutDiff pins the exception: a seeded case has
-// no reviewed diff to filter, so its full vocabulary still grades.
 func TestEvaluateDirKeepsSeededWithoutDiff(t *testing.T) {
 	dir := t.TempDir()
 	c := raceCase("data race")
@@ -163,8 +149,6 @@ func raceCase(keywords ...string) *core.CorpusCase {
 	}
 }
 
-// evaluateAll grades with the unfiltered vocabulary. Tests that predate the
-// diff filter use it; production has no diff-less entry point.
 func evaluateAll(c *core.CorpusCase, entries []any) *Report {
 	return evaluate(c, entries, nil)
 }

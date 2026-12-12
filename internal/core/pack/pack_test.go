@@ -17,7 +17,6 @@ import (
 
 const fixtureManifest = `{"schema_version":"1","name":"acme/lenses","version":"1.2.3","lenses":[{"id":"beta"},{"id":"alpha"}]}`
 
-// fixture is the two-lens MapFS the hash and note tests pin.
 func fixture() fstest.MapFS {
 	return fstest.MapFS{
 		"pack.json":       {Data: []byte(fixtureManifest)},
@@ -26,7 +25,6 @@ func fixture() fstest.MapFS {
 	}
 }
 
-// loadFixture loads the MapFS fixture, failing the test on refusal.
 func loadFixture(t *testing.T, fsys fstest.MapFS) *Pack {
 	t.Helper()
 	p, ref := Load(fsys, ".")
@@ -39,9 +37,6 @@ func loadFixture(t *testing.T, fsys fstest.MapFS) *Pack {
 	return p
 }
 
-// TestPackBuiltinParses pins the shipped pack's name, version, and lens ids;
-// a manifest id that disagrees with its file stem refuses bad-pack.
-//
 //nolint:revive // the test loads both the on-disk and payload layouts
 func TestPackBuiltinParses(t *testing.T) {
 	t.Parallel()
@@ -73,8 +68,6 @@ func TestPackBuiltinParses(t *testing.T) {
 	}
 }
 
-// TestPackHashIsStable pins the canonical-tree hash to a literal and proves a
-// one-byte body edit moves it.
 func TestPackHashIsStable(t *testing.T) {
 	t.Parallel()
 	const want = "02ff9906f7919faac338c09108208460ba503ea0a5a2fa3866686b437f5bb2f3"
@@ -88,9 +81,6 @@ func TestPackHashIsStable(t *testing.T) {
 	}
 }
 
-// TestPackHashCoversReservedTrees proves evals/ and examples/ participate in
-// the canonical tree hash: two packs that differ only in one eval case hash
-// differently, pinned to hand-computed digests.
 func TestPackHashCoversReservedTrees(t *testing.T) {
 	t.Parallel()
 	manifest := `{"schema_version":"1","name":"acme/lenses","version":"1.2.3","lenses":[{"id":"perf"}]}`
@@ -119,8 +109,6 @@ func TestPackHashCoversReservedTrees(t *testing.T) {
 	}
 }
 
-// TestPackTreeHashSeparatesFileBoundaries proves a body holding another
-// file's header cannot hash like a tree with that second file.
 func TestPackTreeHashSeparatesFileBoundaries(t *testing.T) {
 	t.Parallel()
 	manifest := []byte(`{"schema_version":"1","name":"acme/lenses","version":"1.2.3","lenses":[{"id":"perf"}]}`)
@@ -136,8 +124,6 @@ func TestPackTreeHashSeparatesFileBoundaries(t *testing.T) {
 	}
 }
 
-// TestPackRefusesDeepTree proves the walk refuses a tree nested past the
-// depth cap before any body is loaded.
 func TestPackRefusesDeepTree(t *testing.T) {
 	t.Parallel()
 	deep := fstest.MapFS{
@@ -155,9 +141,6 @@ func TestPackRefusesDeepTree(t *testing.T) {
 	}
 }
 
-// TestPackPathsConfined refuses roots that could escape, and a symlinked
-// lenses/ directory under the [os.Root] resolver.
-//
 //nolint:revive // the test walks the root and symlink arms
 func TestPackPathsConfined(t *testing.T) {
 	t.Parallel()
@@ -182,9 +165,6 @@ func TestPackPathsConfined(t *testing.T) {
 	}
 }
 
-// TestPackSymlinkFilesRefuse pins the file-level symlink refusal under the
-// [os.Root] resolver: a symlinked manifest or lens body is pack-unsafe-path,
-// never a silent read through the link.
 func TestPackSymlinkFilesRefuse(t *testing.T) {
 	t.Parallel()
 	manifestBase := t.TempDir()
@@ -214,10 +194,6 @@ func TestPackSymlinkFilesRefuse(t *testing.T) {
 	}
 }
 
-// TestPackCapsRefuseBeforeParse proves the byte and file caps fire before any
-// manifest parse: every manifest here is invalid JSON and still reads
-// pack-too-large.
-//
 //nolint:revive // the test walks all three caps
 func TestPackCapsRefuseBeforeParse(t *testing.T) {
 	t.Parallel()
@@ -244,8 +220,6 @@ func TestPackCapsRefuseBeforeParse(t *testing.T) {
 	}
 }
 
-// TestPackOfferedFiltersGlobs proves a lens whose globs match no group file
-// is not offered for that group, while a lens with no globs always is.
 func TestPackOfferedFiltersGlobs(t *testing.T) {
 	t.Parallel()
 	manifest := `{"schema_version":"1","name":"acme/lenses","version":"1.2.3","lenses":[` +
@@ -264,10 +238,6 @@ func TestPackOfferedFiltersGlobs(t *testing.T) {
 	}
 }
 
-// TestCheckOrgEntryRefusesOnlyRepoPacks proves an org packs[] entry is refused
-// exactly when it resolves inside the repo layer's tree; a sibling name with
-// the same prefix and an outside path stay legal.
-//
 //nolint:revive // the inside and outside arms read as one block
 func TestCheckOrgEntryRefusesOnlyRepoPacks(t *testing.T) {
 	t.Parallel()
@@ -293,8 +263,6 @@ func TestCheckOrgEntryRefusesOnlyRepoPacks(t *testing.T) {
 	}
 }
 
-// TestCheckOrgEntryAllowsAbsoluteOutsidePath proves an absolute org entry
-// outside the repo stays legal: only the repo layer's tree is refused.
 func TestCheckOrgEntryAllowsAbsoluteOutsidePath(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -308,9 +276,6 @@ func TestCheckOrgEntryAllowsAbsoluteOutsidePath(t *testing.T) {
 	}
 }
 
-// TestCheckOrgEntryRefusesSymlinkedEntryInsideRepoPacks proves the check
-// resolves symlinks: an entry spelled outside the tree that links into it
-// would still read the repo layer at head, so it refuses too.
 func TestCheckOrgEntryRefusesSymlinkedEntryInsideRepoPacks(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -326,10 +291,6 @@ func TestCheckOrgEntryRefusesSymlinkedEntryInsideRepoPacks(t *testing.T) {
 	}
 }
 
-// TestInsideRelTreatsVolumeMismatchAsOutside proves a Rel failure reads as
-// outside: [filepath.Rel] fails only across volumes, and a legal absolute org
-// path on another drive must not refuse as unresolvable. The Windows-only
-// end-to-end case lives in orgentry_windows_test.go.
 func TestInsideRelTreatsVolumeMismatchAsOutside(t *testing.T) {
 	t.Parallel()
 	if insideRel("", errors.New(`Rel: can't make D:\packs\team relative to C:\repo\.verdict\packs`)) {
@@ -346,8 +307,6 @@ func TestInsideRelTreatsVolumeMismatchAsOutside(t *testing.T) {
 	}
 }
 
-// TestPackNoteLabelsBodies pins the lenses.txt body: every lens labeled with
-// its id and eight-hex body digest and delimited by its own end marker.
 func TestPackNoteLabelsBodies(t *testing.T) {
 	t.Parallel()
 	want := "# lens pack acme/lenses@1.2.3 — sha256:02ff9906f7919faac338c09108208460ba503ea0a5a2fa3866686b437f5bb2f3 " +
@@ -363,11 +322,6 @@ func TestPackNoteLabelsBodies(t *testing.T) {
 	}
 }
 
-// TestRefusedManifestsFailPublishedSchema proves the published schema rejects
-// the empty shapes the loader refuses — no rule globs, an empty rule severity
-// key, and a severity-map value outside the three levels — and that an empty
-// replace array is accepted by both the schema and the loader.
-//
 //nolint:revive // the refused-shape table and its loader arm read as one block
 func TestRefusedManifestsFailPublishedSchema(t *testing.T) {
 	t.Parallel()
@@ -441,7 +395,6 @@ func TestRefusedManifestsFailPublishedSchema(t *testing.T) {
 	}
 }
 
-// decodeJSON decodes one manifest with number fidelity for the schema checker.
 func decodeJSON(t *testing.T, raw string) any {
 	t.Helper()
 	value, err := schemacheck.Decode([]byte(raw))
@@ -451,9 +404,6 @@ func decodeJSON(t *testing.T, raw string) any {
 	return value
 }
 
-// TestPackMissingIsNotARefusal pins the absent-pack posture the transports
-// rely on: a missing root reads as no pack, while a directory with no
-// manifest refuses bad-pack.
 func TestPackMissingIsNotARefusal(t *testing.T) {
 	t.Parallel()
 	if p, ref := Load(fstest.MapFS{}, "."); p != nil || ref != nil {
@@ -468,11 +418,6 @@ func TestPackMissingIsNotARefusal(t *testing.T) {
 	}
 }
 
-// TestPackRejectsMalformedManifest pins every manifest rule the published
-// schema states: unknown fields refuse through the strict decoder, trailing
-// data refuses, identity fields keep their formats, lens ids stay unique
-// lowercase slugs, and a present cap stays inside 1..24 / 1..20.
-//
 //nolint:revive // the table is the manifest rule matrix
 func TestPackRejectsMalformedManifest(t *testing.T) {
 	t.Parallel()
@@ -560,10 +505,6 @@ func TestPackRejectsMalformedManifest(t *testing.T) {
 	}
 }
 
-// TestPackRejectsMalformedRules pins the rule manifest rules: a KB id, a
-// severity key that exists in the pack map, required globs, unique ids, and a
-// body at rules/<id>.md.
-//
 //nolint:revive // the table is the rule manifest matrix
 func TestPackRejectsMalformedRules(t *testing.T) {
 	t.Parallel()
@@ -630,9 +571,6 @@ func TestPackRejectsMalformedRules(t *testing.T) {
 	}
 }
 
-// TestPackRefusesMissingOrEmptyRuleBody proves a declared rule needs its own
-// non-empty markdown body.
-//
 //nolint:revive // the two-body matrix reads as one block
 func TestPackRefusesMissingOrEmptyRuleBody(t *testing.T) {
 	t.Parallel()
@@ -667,8 +605,6 @@ func TestPackRefusesMissingOrEmptyRuleBody(t *testing.T) {
 	}
 }
 
-// TestPackRefusesEmptyLensBody pins the refusal for a body that carries no
-// content: a manifest row with only whitespace has nothing to dispatch.
 func TestPackRefusesEmptyLensBody(t *testing.T) {
 	t.Parallel()
 	for _, body := range []string{"", " \n\t\n"} {
@@ -687,7 +623,6 @@ func TestPackRefusesEmptyLensBody(t *testing.T) {
 	}
 }
 
-// lensIDs extracts the ids from a lens slice.
 func lensIDs(lenses []Lens) []string {
 	ids := make([]string, len(lenses))
 	for i := range lenses {
@@ -696,7 +631,6 @@ func lensIDs(lenses []Lens) []string {
 	return ids
 }
 
-// writeFile writes one fixture file, creating parents.
 func writeFile(t *testing.T, path, body string) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {

@@ -12,13 +12,10 @@ import (
 	"github.com/stainless-code/verdict/internal/testenv"
 )
 
-// TestMain scrubs the git environment the launcher exported.
 func TestMain(m *testing.M) {
 	os.Exit(testenv.Main(m))
 }
 
-// TestCheckLockReadsBaseNotHead proves the lock comes from the trusted base:
-// a head edit stays unread, and the base lock still passes the check.
 func TestCheckLockReadsBaseNotHead(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git unavailable")
@@ -50,7 +47,6 @@ func TestCheckLockReadsBaseNotHead(t *testing.T) {
 	}
 }
 
-// writeBaseLockFixture commits one locked pack and the given lock body.
 func writeBaseLockFixture(t *testing.T, repo, lock string) {
 	t.Helper()
 	gitIn(t, repo, "init", "-q")
@@ -72,7 +68,6 @@ func writeBaseLockFixture(t *testing.T, repo, lock string) {
 	gitIn(t, repo, "commit", "-qm", "base")
 }
 
-// gitIn runs one fixture git command in dir and returns its trimmed stdout.
 func gitIn(t *testing.T, dir string, args ...string) string {
 	t.Helper()
 	cmd := exec.CommandContext(t.Context(), "git", append([]string{"-C", dir}, args...)...)

@@ -21,8 +21,6 @@ const (
 		`"at":"2026-01-01T00:00:00Z"}}`
 )
 
-// withheldRoot writes one bundle whose single finding is policy-withheld and
-// returns its root and findings path.
 func withheldRoot(t *testing.T) (string, string) {
 	t.Helper()
 	root := t.TempDir()
@@ -37,8 +35,6 @@ func withheldRoot(t *testing.T) (string, string) {
 	return root, path
 }
 
-// withheldRequest builds one triage flip of the withheld finding with the
-// given withholding posture.
 func withheldRequest(root string, refuse bool) *Request {
 	out := &Request{
 		Sig:            testSig,
@@ -56,8 +52,6 @@ func withheldRequest(root string, refuse bool) *Request {
 	return out
 }
 
-// TestRunWithheldRefused pins the opt-in posture: a withheld finding refuses
-// with unknown-sig and the store is untouched.
 func TestRunWithheldRefused(t *testing.T) {
 	t.Parallel()
 	root, path := withheldRoot(t)
@@ -81,9 +75,6 @@ func TestRunWithheldRefused(t *testing.T) {
 	}
 }
 
-// TestRunRefusesOutdatedStore pins the shared store gate: a findings.json an
-// older verdict wrote (a bare verification array) refuses bundle-outdated
-// before triage mutates it, and the store is untouched.
 func TestRunRefusesOutdatedStore(t *testing.T) {
 	t.Parallel()
 	root, path := withheldRoot(t)
@@ -104,8 +95,6 @@ func TestRunRefusesOutdatedStore(t *testing.T) {
 	}
 }
 
-// TestRunWithheldDefaultFlips pins the CLI default: without the opt-in, the
-// same withheld finding flips like any other.
 func TestRunWithheldDefaultFlips(t *testing.T) {
 	t.Parallel()
 	root, path := withheldRoot(t)
@@ -125,10 +114,6 @@ func TestRunWithheldDefaultFlips(t *testing.T) {
 	}
 }
 
-// TestRunCreditSkipsBundledPackRule proves the triage flip end to end: a
-// finding citing a pack rule the bundle's kb-recall.json lists (no store row)
-// credits nothing and warns nothing, while its cite of a live store rule
-// still credits.
 func TestRunCreditSkipsBundledPackRule(t *testing.T) {
 	t.Parallel()
 	root, path := withheldRoot(t)
@@ -172,8 +157,6 @@ func readTestFile(t *testing.T, path string) string {
 	return string(raw)
 }
 
-// lockedCancel reports canceled only once the store's lock file exists: the
-// cancel lands after triage takes the lock and before it writes.
 type lockedCancel struct {
 	context.Context //nolint:containedctx // a test double: it overrides Err on the context it wraps
 	lock            string
@@ -186,11 +169,6 @@ func (c lockedCancel) Err() error {
 	return nil
 }
 
-// TestRunCancelUnderTheLockWritesNothing pins the last cancellation point: a
-// cancel that arrives any time after the bundle lock is taken (during the
-// locked re-read, validation, or credit staging) refuses canceled, and the
-// store is untouched. The check sits right before the write, so removing it
-// fails this test.
 func TestRunCancelUnderTheLockWritesNothing(t *testing.T) {
 	t.Parallel()
 	root, path := withheldRoot(t)

@@ -49,8 +49,6 @@ const (
 
 	methodScan = "scan"
 
-	// unsupportedProtocol is the error code a program answers when it speaks
-	// none of the offered versions.
 	unsupportedProtocol = "unsupported-protocol"
 
 	keyType            = "type"
@@ -71,7 +69,6 @@ const (
 	keySeverity        = "severity"
 )
 
-// severities is the closed vocabulary a candidate may use.
 var severities = []string{"critical", "important", "informational"}
 
 // Changed names one changed file and its changed line ranges on the new side.
@@ -108,13 +105,10 @@ type scanParams struct {
 	Changed []Changed         `json:"changed"`
 }
 
-// requestLines is verdict's whole input to an extension: its hello, then the
-// one request, one JSON object a line.
 func requestLines(hello *hostHello, request *scanRequest) ([]byte, error) {
 	return jsonLines(hello, request)
 }
 
-// jsonLines encodes one JSON object a line.
 func jsonLines(messages ...any) ([]byte, error) {
 	var out bytes.Buffer
 	for _, message := range messages {
@@ -128,20 +122,16 @@ func jsonLines(messages ...any) ([]byte, error) {
 	return out.Bytes(), nil
 }
 
-// rawCandidate is one candidate as the program printed it.
 type rawCandidate struct {
 	ruleID, path, severity, message string
 	startLine, line                 int
 }
 
-// reply is a program's parsed output.
 type reply struct {
 	version, status, reason string
 	candidates              []rawCandidate
 }
 
-// outputError is why a program's output was refused: the refusal code and the
-// reason.
 type outputError struct{ Code, reason string }
 
 func badOutput(format string, args ...any) *outputError {
@@ -156,8 +146,6 @@ func overLimit(format string, args ...any) *outputError {
 	return &outputError{Code: codeLimit, reason: core.Msgf(format, args...)}
 }
 
-// parseReply reads a program's whole output: a hello, then one result or one
-// error, and nothing else.
 func parseReply(output []byte, kind, name string) (reply, *outputError) {
 	if !utf8.Valid(output) {
 		return reply{}, badOutput("the output is not UTF-8")
@@ -192,7 +180,6 @@ func parseReply(output []byte, kind, name string) (reply, *outputError) {
 	return reply{}, badOutput("line 2 is neither a result nor an error")
 }
 
-// object parses one line as a JSON object with no duplicate key.
 func object(line []byte, number int) (map[string]any, *outputError) {
 	doc, err := strictjson.Decode(line)
 	if err != nil {
@@ -214,7 +201,6 @@ func onlyKeys(obj map[string]any, where string, allowed ...string) *outputError 
 	return nil
 }
 
-// programError turns the program's own error message into a refusal.
 func programError(obj map[string]any, last bool) *outputError {
 	if bad := onlyKeys(obj, "the error", keyType, keyCode, keyMessage); bad != nil {
 		return bad
@@ -231,9 +217,6 @@ func programError(obj map[string]any, last bool) *outputError {
 		clip(code, maxRuleBytes), clip(message, maxReasonRunes))}
 }
 
-// parseHello checks the program's handshake. The version is read before
-// anything else, so a program of a later protocol reads as a mismatch rather
-// than as malformed output.
 func parseHello(obj map[string]any, kind, name string) (string, *outputError) {
 	if obj[keyType] != typeHello {
 		return "", badOutput("line 1 is not a hello")
@@ -251,7 +234,6 @@ func parseHello(obj map[string]any, kind, name string) (string, *outputError) {
 	return helloVersion(obj)
 }
 
-// checkIdentity holds the hello to the program the settings name.
 func checkIdentity(obj map[string]any, kind, name string) *outputError {
 	if obj[keyKind] != kind || obj[keyName] != name {
 		return mismatch("the program is the %q extension %q, and the settings name the %q extension %q",
@@ -351,7 +333,6 @@ func parseCandidate(item any, index int) (rawCandidate, *outputError) {
 	return out, lineNumbers(&out, obj, where)
 }
 
-// candidateText reads a candidate's strings, each present and within its cap.
 func candidateText(out *rawCandidate, obj map[string]any, where string) *outputError {
 	for _, field := range []struct {
 		dst      *string
@@ -375,7 +356,6 @@ func candidateText(out *rawCandidate, obj map[string]any, where string) *outputE
 	return candidateWords(out, where)
 }
 
-// candidateWords bounds the message and holds the severity to its vocabulary.
 func candidateWords(out *rawCandidate, where string) *outputError {
 	if utf8.RuneCountInString(out.message) > maxMessageRunes {
 		return overLimit("%s's message is over %d characters", where, maxMessageRunes)
@@ -402,7 +382,6 @@ func lineNumbers(out *rawCandidate, obj map[string]any, where string) *outputErr
 	return nil
 }
 
-// positive reads a JSON integer of 1 or more.
 func positive(v any) (int, bool) {
 	number, ok := v.(json.Number)
 	if !ok {
@@ -412,7 +391,6 @@ func positive(v any) (int, bool) {
 	return n, err == nil && n > 0
 }
 
-// scalar renders a handshake value for a refusal.
 func scalar(v any) string {
 	switch t := v.(type) {
 	case string:
@@ -423,7 +401,6 @@ func scalar(v any) string {
 	return strictjson.Kind(v)
 }
 
-// clip bounds text from a program before a refusal quotes it.
 func clip(s string, maxBytes int) string {
 	if len(s) <= maxBytes {
 		return s

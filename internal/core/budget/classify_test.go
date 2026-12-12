@@ -5,16 +5,11 @@ import (
 	"testing"
 )
 
-// defaultFiles and defaultBytes are the built-in walkthrough thresholds, the
-// numbers an overrides set without a threshold fragment resolves.
 const (
 	defaultFiles = 8
 	defaultBytes = 24576
 )
 
-// classifyCase is one rule invocation with every expectation written as a
-// literal, so a defect cannot reproduce on both sides of the comparison. The
-// field order is the reading order, not the GC's.
 type classifyCase struct { //nolint:govet // a case reads name, input, then expectations
 	name        string
 	input       Inputs
@@ -24,12 +19,9 @@ type classifyCase struct { //nolint:govet // a case reads name, input, then expe
 	wantCross   string
 }
 
-// source and docs rows, named once so each case reads as the tree it grades.
 func src(path string) File  { return File{Path: path, Role: "source"} }
 func docs(path string) File { return File{Path: path, Role: "docs"} }
 
-// defaultInputs is the smallest well-formed input: built-in thresholds, the
-// built-in globs, and no rows.
 func defaultInputs(files []File, count, bytes int) Inputs {
 	return Inputs{
 		Files: files, FileCount: count, DiffBytes: bytes,
@@ -268,9 +260,6 @@ func TestClassifyRules(t *testing.T) {
 	}
 }
 
-// assertClassifyCase grades one case. The cross-check mode is read off the
-// reported finder count, so a dispatch the record would publish is the one
-// graded here.
 func assertClassifyCase(t *testing.T, tc *classifyCase) {
 	t.Helper()
 	in := tc.input
@@ -289,8 +278,6 @@ func assertClassifyCase(t *testing.T, tc *classifyCase) {
 	}
 }
 
-// TestClassifyReasonsAreNeverNil proves the wire shape never renders null for
-// reasons: every branch, including an explicitly requested tier, sets a slice.
 func TestClassifyReasonsAreNeverNil(t *testing.T) {
 	for _, in := range []Inputs{
 		defaultInputs(nil, 0, 0),
@@ -309,9 +296,6 @@ func TestClassifyReasonsAreNeverNil(t *testing.T) {
 	}
 }
 
-// TestDispatchMapsThreeNamesOntoTwoShapes pins the honest table: light is one
-// finder with no cross-check, and both standard and deep are two finders with
-// opposite-finder cross-checks.
 func TestDispatchMapsThreeNamesOntoTwoShapes(t *testing.T) {
 	for _, tc := range []struct {
 		wantCross   string
@@ -326,7 +310,6 @@ func TestDispatchMapsThreeNamesOntoTwoShapes(t *testing.T) {
 	}
 }
 
-// assertDispatch grades one tier's launch shape and the decision built from it.
 func assertDispatch(t *testing.T, tier string, wantFinders int, wantCross string) {
 	t.Helper()
 	finders, cross := Dispatch(tier)
@@ -355,8 +338,6 @@ func TestValidRequest(t *testing.T) {
 	}
 }
 
-// srcRows builds n source rows with sequential names, so a size case reads as
-// a tree instead of a count.
 func srcRows(n int, suffix string) []File {
 	rows := make([]File, 0, n)
 	for i := range n {
@@ -365,7 +346,6 @@ func srcRows(n int, suffix string) []File {
 	return rows
 }
 
-// docsRows builds n documentation rows.
 func docsRows(n int) []File {
 	rows := make([]File, 0, n)
 	for i := range n {

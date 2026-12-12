@@ -1,11 +1,6 @@
 // Package coverage evaluates an agent's diff-coverage attestation against the
-// bundle's own hunk snapshot. It is a read receipt, not surveillance: the agent
-// says which changed-line ranges it read, and the evaluator reports what is
-// still unattested, so a partial review is visible instead of assumed.
-//
-// One evaluator serves post, record, and next. Coverage never changes a
-// finding, a status, or a post — it produces a summary and, when the operator
-// asked for one, a typed refusal.
+// bundle's own hunk snapshot. Coverage never changes a finding, a status, or a
+// post; it produces a summary and, when asked, a typed refusal.
 package coverage
 
 import (
@@ -24,16 +19,11 @@ import (
 	"github.com/stainless-code/verdict/internal/storepath"
 )
 
-// ChunkWarning is the one line a chunked bundle emits. It is not a blanket
-// notice: the caller surfaces it only when the operator asked for the gate or
-// the agent wrote an attestation, so a bundle that never used coverage reads
-// exactly as it did before this feature.
+// ChunkWarning is the one line a chunked bundle emits, surfaced only when the
+// operator asked for the gate or the agent wrote an attestation.
 const ChunkWarning = "coverage: chunked bundle — chunks[] is the attestation; coverage[] is ignored"
 
-// Basis names what the coverage percentage is a percentage of: the evaluator
-// scores every hunk span on both sides, context included. Every surface that
-// prints the number uses this one constant so the wording cannot drift between
-// `next --coverage` and the record warnings.
+// Basis names what the coverage percentage is a percentage of.
 const Basis = "full hunk spans, both sides and context"
 
 // Field is the review.json key the attestation lives under. FieldChunks is the
@@ -47,7 +37,6 @@ const (
 	RangesAll = "all"
 )
 
-// Bundle files the evaluator reads, relative to the bundle directory.
 const (
 	hunksFile       = "/hunks.tsv"
 	fullDiffFile    = "/full.diff"
@@ -99,16 +88,12 @@ type Gap struct {
 }
 
 // Summary is the one coverage shape: the stored receipt in post.json and
-// record.json, the --json payload of next --coverage, and the value the body
-// line is rendered from. Keys are absent from a stored receipt when nothing was
-// evaluated, so a legacy store stays byte-identical.
+// record.json and the --json payload of next --coverage.
 type Summary struct {
 	Percent *int `json:"percent"`
-	// Unattested is the per-file gap list the body line and the --json payload
-	// render; Gaps counts the same ranges, which is what the warning reports.
+	// Unattested is the per-file gap list; Gaps counts the same ranges.
 	Unattested []Gap `json:"unattested,omitempty"`
-	// AttestedRanges is the per-file attested union PersistPrior saves as
-	// the next round's recorded prior credit. It never rides a receipt.
+	// AttestedRanges is the per-file attested union PersistPrior saves.
 	AttestedRanges []Gap `json:"-"`
 	Attested       int   `json:"attested"`
 	Total          int   `json:"total"`
@@ -118,23 +103,17 @@ type Summary struct {
 	Chunks         int   `json:"chunks,omitempty"`
 	Chunked        bool  `json:"chunked,omitempty"`
 	Present        bool  `json:"-"`
-	// Incremental reports a delta bundle (incremental.diff present): its
-	// percent already credits recorded prior ranges. It never rides a
-	// receipt; it only keeps the run's own lines truthful about the credit.
+	// Incremental reports a delta bundle (incremental.diff present).
 	Incremental bool `json:"-"`
-	// ChunksAttested counts the manifest chunks the review claimed. It rides
-	// the store receipt and never the --json payload, which reports chunks
-	// alone; a chunked bundle is not scored in lines.
+	// ChunksAttested counts the manifest chunks the review claimed.
 	ChunksAttested int `json:"-"`
 	// PriorLines counts prior-attested lines the current claims did not
-	// already cover: the lines credited from the recorded prior round.
+	// already cover.
 	PriorLines int `json:"-"`
 }
 
 // ChunkReceipt returns the chunked bundle's stored attestation, or nil for a
-// bundle with no chunk manifest. A chunked post.json or record.json carries
-// this so `gate` can grade the bundle from the store instead of re-reading
-// review.json, the same way it reads the line-coverage receipt beside it.
+// bundle with no chunk manifest.
 func (s *Summary) ChunkReceipt() *core.ChunkCoverage {
 	if s == nil || !s.Chunked {
 		return nil
@@ -143,8 +122,7 @@ func (s *Summary) ChunkReceipt() *core.ChunkCoverage {
 }
 
 // Receipt returns the published receipt shape, or nil when the run has nothing
-// to store: a legacy review with no attestation and a chunked bundle both keep
-// their old artifacts byte-identical.
+// to store.
 func (s *Summary) Receipt() *core.CoverageSummary {
 	if s == nil || s.Chunked || !s.Present {
 		return nil
@@ -159,18 +137,14 @@ func (s *Summary) Receipt() *core.CoverageSummary {
 	}
 }
 
-// percentTotal is the denominator a coverage percentage is taken over.
 const percentTotal = 100
 
-// Measured reports whether the bundle had any non-exempt changed line. A
-// bundle where every file is exempt has nothing to attest and nothing to
-// report: it is neither complete nor partial.
+// Measured reports whether the bundle had any non-exempt changed line.
 func (s *Summary) Measured() bool { return s.Total > 0 }
 
 // Complete reports a fully attested non-chunked run.
 func (s *Summary) Complete() bool { return s.Percent != nil && *s.Percent == percentTotal }
 
-// claim is one parsed coverage[] entry.
 type claim struct {
 	file   string
 	ranges []Range
@@ -180,11 +154,8 @@ type claim struct {
 
 // Evaluate reads the bundle's hunk snapshot and the review's attestation, and
 // returns the summary plus the warnings a caller should surface. A chunked
-// bundle is not evaluated line by line: chunks[] is its attestation, and one
-// gate per bundle is the contract.
-//
-// generated is the shared generated-path predicate; this package never owns a
-// second list.
+// bundle is not evaluated line by line. generated is the shared
+// generated-path predicate.
 func Evaluate(dir string, review *jq.Obj, generated func(string) bool) (Summary, []string, *core.RefusalError) {
 	if attested, total, ok := chunked(dir, review); ok {
 		var warns []string
@@ -220,9 +191,6 @@ func badReviewInput(problems []core.Problem) *core.RefusalError {
 	}
 }
 
-// unknownClaims warns about entries naming a path the bundle has no hunks for:
-// a binary, rename-only, or entirely absent file attests nothing and must not
-// read as coverage.
 func unknownClaims(claims []claim, files map[string][]Range) []string {
 	var out []string
 	for _, c := range claims {
@@ -233,16 +201,6 @@ func unknownClaims(claims []claim, files map[string][]Range) []string {
 	return out
 }
 
-// summarizeIncremental unions the recorded prior round into the current
-// claims when incremental.diff marks a delta bundle, then scores the union
-// against the full hunk snapshot: the agent must attest the delta, ranges
-// the prior round already covered stay credited, and ranges it never
-// covered remain gaps unless the agent attests them now. The recorded prior
-// holds round-1-head line numbers, so it is translated through the delta's
-// hunks into current-head coordinates first; a line the delta re-modifies has
-// no current-head counterpart, so it loses its credit and must be re-attested.
-// A full-diff bundle ignores the recorded prior entirely, so its grading is
-// unchanged.
 func summarizeIncremental(dir string, files map[string][]Range, claims []claim,
 	generated func(string) bool, warns *[]string,
 ) (Summary, []string) {
@@ -276,7 +234,6 @@ func summarizeIncremental(dir string, files map[string][]Range, claims []claim,
 	return sum, *warns
 }
 
-// summarize is the pure part: intervals in, summary out.
 func summarize(files map[string][]Range, attested map[string][]Range, generated func(string) bool) Summary {
 	order := slices.Sorted(maps.Keys(files))
 
@@ -303,8 +260,6 @@ func summarize(files map[string][]Range, attested map[string][]Range, generated 
 	return sum
 }
 
-// attestedGaps renders the per-file attested union as file/ranges gaps —
-// the exact bytes PersistPrior saves as the next round's recorded credit.
 func attestedGaps(files map[string][]Range, attested map[string][]Range, generated func(string) bool) []Gap {
 	order := slices.Sorted(maps.Keys(files))
 	var out []Gap
@@ -319,8 +274,6 @@ func attestedGaps(files map[string][]Range, attested map[string][]Range, generat
 	return out
 }
 
-// priorOnlyLines counts the lines the prior round covered beyond the
-// current claims: the credit the incremental reading actually added.
 func priorOnlyLines(files map[string][]Range, prior, current map[string][]Range,
 	generated func(string) bool,
 ) int {
@@ -335,7 +288,6 @@ func priorOnlyLines(files map[string][]Range, prior, current map[string][]Range,
 	return n
 }
 
-// unionMaps merges two per-file interval sets, one file at a time.
 func unionMaps(a, b map[string][]Range) map[string][]Range {
 	out := maps.Clone(a)
 	for f, rs := range b {
@@ -344,9 +296,6 @@ func unionMaps(a, b map[string][]Range) map[string][]Range {
 	return out
 }
 
-// translatePrior moves the recorded prior into current-head coordinates: a file
-// the delta does not touch keeps its numbers, and a file whose credit does not
-// survive loses it.
 func translatePrior(prior map[string][]Range, shifts map[string]*fileShift,
 	warns *[]string,
 ) map[string][]Range {
@@ -359,10 +308,6 @@ func translatePrior(prior map[string][]Range, shifts map[string]*fileShift,
 	return out
 }
 
-// movedPrior maps one file's prior intervals into the current head. keep is
-// false when the credit does not survive: a section that cannot be mapped, or
-// a delta that re-modified every attested line. The unmappable case warns,
-// because a coordinate guess would credit lines nobody read.
 func movedPrior(ranges []Range, shift *fileShift, file string, warns *[]string) ([]Range, bool) {
 	if shift == nil {
 		return ranges, true
@@ -377,16 +322,11 @@ func movedPrior(ranges []Range, shift *fileShift, file string, warns *[]string) 
 	return moved, len(moved) > 0
 }
 
-// priorClaim is one persisted attested interval set, the prior-coverage.json
-// entry shape: the same file/ranges pair the review attestation uses.
 type priorClaim struct {
 	File   string `json:"file"`
 	Ranges string `json:"ranges"`
 }
 
-// loadPrior reads the recorded prior attestation. Only a durable prior
-// record is trusted: an absent or undecodable file credits nothing (fail
-// closed), and every malformed entry is skipped with a warning.
 func loadPrior(dir string, files map[string][]Range) (map[string][]Range, []string, bool) {
 	raw, err := noblock.ReadFile(dir + priorFile)
 	if err != nil {
@@ -414,13 +354,6 @@ func loadPrior(dir string, files map[string][]Range) (map[string][]Range, []stri
 	return out, warns, true
 }
 
-// priorEntry parses one prior-coverage.json entry into its file's prior
-// intervals. prior-coverage.json is machine-written by PersistPrior with an
-// explicit ranges string per file, so a missing, empty, or "all" ranges
-// field is corrupt — never the review attestation's whole-file shorthand —
-// and fails closed (warn + skip) instead of silently expanding to
-// whole-file credit. An entry naming a file with no hunks in the current
-// snapshot also warns and skips rather than dropping silently.
 func priorEntry(item any, i int, files map[string][]Range, warns *[]string) (string, []Range, bool) {
 	m, ok := jq.AsMap(item)
 	if !ok {
@@ -443,9 +376,6 @@ func priorEntry(item any, i int, files map[string][]Range, warns *[]string) (str
 	return file, parsed, true
 }
 
-// priorRanges reads one prior entry's ranges field into intervals: a
-// missing, empty, or "all" field warns as no-ranges, and a present but
-// unreadable field warns as malformed. Both fail closed.
 func priorRanges(m map[string]any, i int, warns *[]string) ([]Range, bool) {
 	val, present := m[FieldRanges]
 	if !present {
@@ -470,14 +400,10 @@ func priorRanges(m map[string]any, i int, warns *[]string) ([]Range, bool) {
 	return parsed, true
 }
 
-// PersistPrior keeps prior-coverage.json honest for the next round. A
-// non-chunked round writes the attested union it just graded, which already
-// includes the prior credit that survived the delta: unchanged lines keep their
-// credit and re-modified lines lose it. An empty union removes the file, since
-// nothing is validly attested for this head and an older round's numbers would
-// credit lines this round re-modified. A chunked round carries no ranges of its
-// own — chunks[] is its attestation — so an incremental one translates the
-// recorded prior through its delta, and a full one drops the file.
+// PersistPrior keeps prior-coverage.json current for the next round: a
+// non-chunked round writes the attested union it just graded, and an empty
+// union removes the file. A chunked incremental round translates the recorded
+// prior through its delta, and a full one drops the file.
 func PersistPrior(dir string, sum *Summary) error {
 	if sum == nil {
 		return nil
@@ -491,10 +417,6 @@ func PersistPrior(dir string, sum *Summary) error {
 	return writePrior(dir, sum.AttestedRanges)
 }
 
-// persistChunkedPrior rewrites the recorded prior for a chunked round: only the
-// delta can say which recorded lines outlived this head, so a full chunked
-// round drops the file rather than let an earlier head's credit leak into the
-// next grading.
 func persistChunkedPrior(dir string) error {
 	shifts, incremental := loadIncrementalShifts(dir)
 	prior, readable := readPrior(dir)
@@ -508,11 +430,6 @@ func persistChunkedPrior(dir string) error {
 	return writePrior(dir, gaps)
 }
 
-// readPrior reads prior-coverage.json into per-file intervals without the
-// current snapshot filter, because the persistence path rewrites the whole
-// file: a file the delta deleted has to be translated away rather than skipped.
-// An absent, unreadable, or malformed file reports false, so the caller drops
-// it instead of crediting a partial reading.
 func readPrior(dir string) (map[string][]Range, bool) {
 	raw, err := noblock.ReadFile(dir + priorFile)
 	if err != nil {
@@ -537,9 +454,6 @@ func readPrior(dir string) (map[string][]Range, bool) {
 	return out, len(out) > 0
 }
 
-// readPriorEntry reads one stored entry into its file's intervals. A missing
-// path or ranges field fails closed the whole file: a machine-written prior
-// never carries the review attestation's whole-file shorthand.
 func readPriorEntry(item any) (string, []Range, bool) {
 	m, isMap := jq.AsMap(item)
 	if !isMap {
@@ -557,8 +471,6 @@ func readPriorEntry(item any) (string, []Range, bool) {
 	return file, parsed, true
 }
 
-// priorGaps renders per-file intervals as the sorted entries PersistPrior
-// writes.
 func priorGaps(ranges map[string][]Range) []Gap {
 	var out []Gap
 	for _, file := range slices.Sorted(maps.Keys(ranges)) {
@@ -569,7 +481,6 @@ func priorGaps(ranges map[string][]Range) []Gap {
 	return out
 }
 
-// writePrior encodes the gaps as prior-coverage.json.
 func writePrior(dir string, gaps []Gap) error {
 	entries := make([]priorClaim, 0, len(gaps))
 	for _, g := range gaps {
@@ -583,9 +494,8 @@ func writePrior(dir string, gaps []Gap) error {
 	return atomic.WriteFile(dir+priorFile, append(raw, '\n'))
 }
 
-// ClearPrior drops the recorded prior attribution, so the next round grades
-// against the full hunks instead of crediting ranges this head no longer holds.
-// A prior that is already gone is the expected case.
+// ClearPrior drops the recorded prior attribution; a prior that is already
+// gone is not an error.
 func ClearPrior(dir string) error {
 	err := storepath.Remove(dir + priorFile)
 	if err == nil || os.IsNotExist(err) {
@@ -594,9 +504,6 @@ func ClearPrior(dir string) error {
 	return fmt.Errorf("could not remove prior coverage: %w", err) //nolint:wrapcheck // the caller seals it
 }
 
-// attestation unions the valid claims per file. A whole-file claim expands to
-// the file's own intervals so a partial hunk set still counts exactly; a claim
-// with no usable range attests nothing and is skipped.
 func attestation(files map[string][]Range, claims []claim) map[string][]Range {
 	attested := map[string][]Range{}
 	for _, c := range claims {
@@ -613,8 +520,6 @@ func attestation(files map[string][]Range, claims []claim) map[string][]Range {
 	return attested
 }
 
-// parseClaims reads coverage[] and reports whether the key was present. Every
-// malformed entry warns; none of them silently attests a file.
 func parseClaims(review *jq.Obj, warns *[]string) ([]claim, bool, []core.Problem) {
 	if review == nil {
 		return nil, false, nil
@@ -647,9 +552,6 @@ func collectClaims(items []any, warns *[]string) ([]claim, []core.Problem) {
 	return out, problems
 }
 
-// claimAt reads one coverage[] entry, warning and reporting false for an entry
-// that cannot name a file. A malformed range still yields a claim, marked bad,
-// so the merge warns about it and never counts it as attested.
 func claimAt(item any, i int, warns *[]string) (claim, bool, *core.Problem) {
 	obj, isObj := item.(*jq.Obj)
 	if !isObj || obj == nil {
@@ -665,8 +567,6 @@ func claimAt(item any, i int, warns *[]string) (claim, bool, *core.Problem) {
 	return claim{file: file, ranges: ranges, whole: whole, bad: bad}, true, problem
 }
 
-// claimRanges resolves one entry's ranges field: a whole-file claim, a parsed
-// range list, or a claim marked bad when the field is present but unreadable.
 func claimRanges(obj *jq.Obj, file string, i int, warns *[]string) ([]Range, bool, bool, *core.Problem) {
 	ranges, present, wrongType := rangeField(obj)
 	switch {
@@ -697,7 +597,6 @@ func rangesWrongType(i int) *core.Problem {
 	}
 }
 
-// fieldOf reads one key off a decoded object.
 func fieldOf(o *jq.Obj, key string) any {
 	v, _ := o.Get(key)
 	return v
@@ -705,10 +604,6 @@ func fieldOf(o *jq.Obj, key string) any {
 
 func mustField(o *jq.Obj, key string) any { return fieldOf(o, key) }
 
-// rangeField reads ranges as a trimmed string. A key that is present but not a
-// string — `null` included — is a malformed attestation, not a whole-file
-// claim: attesting more than was written is the one error this package must
-// never make, and a claim only widens by saying `all` or omitting the key.
 func rangeField(o *jq.Obj) (value string, present, wrongType bool) {
 	raw, ok := o.Get(FieldRanges)
 	if !ok {
@@ -724,9 +619,6 @@ func rangeField(o *jq.Obj) (value string, present, wrongType bool) {
 	return strings.TrimSpace(s), true, false
 }
 
-// loadRows reads the fetch-time snapshot, rebuilding it in memory from
-// full.diff when a hand-built bundle predates it. The snapshot stays the
-// contract; the rebuild is a fallback, never a written second source.
 func loadRows(dir string) ([]hunks.Hunk, *core.RefusalError) {
 	rows, err := hunks.Load(dir)
 	if err != nil {
@@ -742,12 +634,6 @@ func loadRows(dir string) ([]hunks.Hunk, *core.RefusalError) {
 	return nil, nil
 }
 
-// chunked reports whether the bundle carries a chunk manifest, and how many of
-// its chunks the review attested. The manifest is the authority, the same one
-// `record` reads: counting `*.diff` files in the directory let a stray or
-// missing file move the count while the attestation it describes stayed put.
-// A manifest that will not parse still marks the bundle chunked with no count;
-// `record` refuses such a bundle, and the count never surfaces.
 func chunked(dir string, review *jq.Obj) (attested, total int, ok bool) {
 	raw, err := noblock.ReadFile(dir + chunksDir + manifestFile)
 	if err != nil {
@@ -765,9 +651,6 @@ func chunked(dir string, review *jq.Obj) (attested, total int, ok bool) {
 	return claimedChunks(review, names), len(names), true
 }
 
-// manifestChunkNames reads the named chunks a manifest lists. An entry that is
-// not an object or names nothing is skipped, because `record` cannot require
-// an attestation for a chunk it cannot name.
 func manifestChunkNames(man map[string]any) []string {
 	var names []string
 	for _, item := range jq.Elements(man[FieldChunks]) {
@@ -782,9 +665,6 @@ func manifestChunkNames(man map[string]any) []string {
 	return names
 }
 
-// claimedChunks counts the manifest names the review's chunks[] claimed. A
-// name the manifest does not list never widens the count, so a claim can only
-// attest a chunk that exists.
 func claimedChunks(review *jq.Obj, names []string) int {
 	claimed, n := claimSet(review), 0
 	for _, name := range names {
@@ -795,10 +675,6 @@ func claimedChunks(review *jq.Obj, names []string) int {
 	return n
 }
 
-// claimSet reads chunks[] into the names it claims. A bundle with no
-// review.json, a key that is not an array, and an entry that is not a string
-// claim nothing: attesting more than the review wrote is the one error this
-// package must never make.
 func claimSet(review *jq.Obj) map[string]bool {
 	set := map[string]bool{}
 	if review == nil {
@@ -816,8 +692,6 @@ func claimSet(review *jq.Obj) map[string]bool {
 	return set
 }
 
-// intervalsByFile merges each file's OLD and NEW spans into a minimal set: a
-// changed line counts once however many sides name it.
 func intervalsByFile(rows []hunks.Hunk) map[string][]Range {
 	out := map[string][]Range{}
 	for _, row := range rows {
@@ -829,8 +703,7 @@ func intervalsByFile(rows []hunks.Hunk) map[string][]Range {
 	return out
 }
 
-// Present reports whether the review carries a coverage key at all. A chunked
-// bundle uses it to decide whether the ignored-attestation warning is relevant.
+// Present reports whether the review carries a coverage key at all.
 func Present(review *jq.Obj) bool {
 	if review == nil {
 		return false
@@ -840,8 +713,7 @@ func Present(review *jq.Obj) bool {
 }
 
 // ParseRanges normalizes "1-240,300-320". A zero, a reversed range, a
-// non-numeric token, or an empty token is an error: a malformed attestation
-// must never widen what it claims to have read.
+// non-numeric token, or an empty token is an error.
 func ParseRanges(s string) ([]Range, error) {
 	var out []Range
 	for tok := range strings.SplitSeq(s, ",") {
@@ -854,8 +726,6 @@ func ParseRanges(s string) ([]Range, error) {
 	return merge(out), nil
 }
 
-// parseRange reads one "a" or "a-b" token. A zero, a reversed range, a
-// non-numeric token, and an empty token are all errors.
 func parseRange(tok string) (Range, error) {
 	if tok == "" {
 		return Range{}, jq.NewErr("empty range")
@@ -875,8 +745,6 @@ func parseRange(tok string) (Range, error) {
 	return Range{Start: start, End: end}, nil
 }
 
-// cutRange splits "42" into "42","42" and "42-48" into its bounds. More than
-// one hyphen is malformed rather than parsed left to right.
 func cutRange(tok string) (string, string, bool) {
 	parts := strings.Split(tok, "-")
 	switch len(parts) {
@@ -911,7 +779,6 @@ func Format(ranges []Range) string {
 	return b.String()
 }
 
-// merge sorts and coalesces overlapping or adjacent intervals.
 func merge(rs []Range) []Range {
 	if len(rs) == 0 {
 		return nil
@@ -933,7 +800,6 @@ func merge(rs []Range) []Range {
 	return out
 }
 
-// span counts the lines a minimal interval set covers.
 func span(rs []Range) int {
 	n := 0
 	for _, r := range rs {
@@ -942,7 +808,6 @@ func span(rs []Range) int {
 	return n
 }
 
-// intersect returns the parts of a covered by b.
 func intersect(a, b []Range) []Range {
 	var out []Range
 	for _, x := range a {
@@ -957,7 +822,6 @@ func intersect(a, b []Range) []Range {
 	return merge(out)
 }
 
-// subtract returns the parts of a not covered by b.
 func subtract(a, b []Range) []Range {
 	out := append([]Range(nil), a...)
 	for _, cut := range b {
@@ -970,9 +834,6 @@ func subtract(a, b []Range) []Range {
 	return out
 }
 
-// cutOne returns the parts of r that survive one cut: the whole interval when
-// they do not overlap, one fragment when the cut takes an end, two when it
-// splits the middle, and none when it swallows the interval.
 func cutOne(r, cut Range) []Range {
 	if cut.End < r.Start || cut.Start > r.End {
 		return []Range{r}

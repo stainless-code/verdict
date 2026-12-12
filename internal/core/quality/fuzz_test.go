@@ -5,9 +5,6 @@ import (
 	"testing"
 )
 
-// FuzzMatchFixtureRule keeps the operator-authored regex rules crash-free,
-// including invalid patterns that catalog validation must refuse before they
-// reach the matcher.
 func FuzzMatchFixtureRule(f *testing.F) {
 	f.Add("alpha", "ALPHA here")
 	f.Add(`\bnext\b`, "run the next command")

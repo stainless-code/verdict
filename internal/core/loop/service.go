@@ -1,15 +1,7 @@
 // Package loopcore is the self-review loop's domain service: bounded rounds of
-// fetch-local → run (review only) → record --require-coverage → gate, with an
-// agent fix phase between a failed gate and the next round, which re-fetches
-// and reviews the fixes from scratch.
-//
-// Every round composes the shipped services in-process through the shared
-// review pipeline (internal/core/reviewflow), the report service's gate, and
-// the verify service, so the loop never re-implements a phase and never
-// publishes: it edits nothing itself, commits nothing, pushes nothing. The
-// agent's fixes land in the working tree only.
-//
-// internal/loop owns argv parsing, rendering, and exit mapping.
+// fetch-local, review, record, and gate, with an agent fix phase between a
+// failed gate and the next round. It never publishes; the agent's fixes land
+// in the working tree only.
 package loopcore
 
 import (
@@ -38,67 +30,37 @@ import (
 )
 
 const (
-	// verbName is the CLI verb the plan's commands start from.
-	verbName = "verdict"
-	// codeBadFlags is the shared refusal for an option the loop cannot honor.
-	codeBadFlags = "bad-flags"
-	// codeCanceled is the shared cancel code.
-	codeCanceled = "canceled"
-	msgCanceled  = "canceled before loop completed"
-	// codeAgentFailed and codeAgentTimeout are run's own codes: the first is
-	// the agent-failed stop, the second is the timeout stop (every spawn's
-	// watchdog is the time that remains).
+	verbName         = "verdict"
+	codeBadFlags     = "bad-flags"
+	codeCanceled     = "canceled"
+	msgCanceled      = "canceled before loop completed"
 	codeAgentFailed  = "agent-failed"
 	codeAgentTimeout = "agent-timeout"
 
-	// codeBudgetUnknown is run's own code for spend it cannot measure.
-	codeBudgetUnknown = "budget-unknown"
-	// codeBudgetUnpriceable is run's code for a capped launch it cannot price.
-	codeBudgetUnpriceable = "budget-unpriceable"
-	// codeSpendCapped is run's code for a spawn the monthly ceiling refuses.
-	codeSpendCapped = "spend-capped"
-	// codeSandboxUnavailable is verify's code for a sandbox this host lacks.
+	codeBudgetUnknown      = "budget-unknown"
+	codeBudgetUnpriceable  = "budget-unpriceable"
+	codeSpendCapped        = "spend-capped"
 	codeSandboxUnavailable = "sandbox-unavailable"
-	// maxRounds bounds --max-rounds: every round is a fresh bundle and up to
-	// three agent spawns, and the plan renders each one.
-	maxRounds = 20
-	// reviewAttempts is the review's launch-to-check rounds: run's default,
-	// passed explicitly so the per-attempt watchdog can split the time left.
-	reviewAttempts = 2
-	// findersOne is the review topology: one finder per round, the same fast
-	// pass demo launches.
-	findersOne   = "1"
-	gateCoverage = "require"
-	// gateLive keeps the gate offline: a local bundle has no host threads.
-	gateLive = "skip"
-	// verifyCapS bounds one verify run inside the loop's timeout, matching the
-	// verify verb's own default watchdog.
-	verifyCapS = 300
-	// namePrefix starts every round's fetch-local name; the store adds local-.
-	namePrefix  = "loop-"
-	localPrefix = "local-"
-	// idHashLen keeps the run id short enough to read in a bundle listing.
-	idHashLen = 6
-	// stampLayout is the UTC run stamp the default output and the bundle
-	// names carry.
-	stampLayout = "20060102T150405Z"
-	// patchFile is the verify input the fix agent declares a command in.
-	patchFile    = "patch.json"
-	fixCostFile  = "fix-cost.json"
-	findingsFile = "findings.json"
-	summaryFile  = "summary.json"
-	// dirMode and fileMode are the receipt permissions: the operator's own
-	// review records, readable like the bundle beside them.
-	dirMode  = 0o755
-	fileMode = 0o644
-	// floatBits renders a decimal amount as the receipt's JSON number.
-	floatBits = 64
-	// statusOpen is the findings-store status a fix phase works on.
-	statusOpen = "open"
+	maxRounds              = 20
+	reviewAttempts         = 2
+	findersOne             = "1"
+	gateCoverage           = "require"
+	gateLive               = "skip"
+	verifyCapS             = 300
+	namePrefix             = "loop-"
+	localPrefix            = "local-"
+	idHashLen              = 6
+	stampLayout            = "20060102T150405Z"
+	patchFile              = "patch.json"
+	fixCostFile            = "fix-cost.json"
+	findingsFile           = "findings.json"
+	summaryFile            = "summary.json"
+	dirMode                = 0o755
+	fileMode               = 0o644
+	floatBits              = 64
+	statusOpen             = "open"
 )
 
-// defaultFixPrompt is the fix phase's built-in instructions. The context block
-// that follows it names the round, the findings file, and the bundle.
 const defaultFixPrompt = "Self-review loop — fix phase. A review of this working tree is " +
 	"recorded in the findings file named below: fix every finding whose status is \"open\". " +
 	"Edit the working tree only — do not commit, stage, push, or open a pull request, and " +
@@ -111,13 +73,11 @@ const defaultFixPrompt = "Self-review loop — fix phase. A review of this worki
 
 // Request is one loop invocation, resolved by the adapter.
 type Request struct { //nolint:govet // field grouping documents the request surface
-	// Flow carries the runtime, the commanders, the agent table, and the
-	// render configuration every composed service shares.
+	// Flow carries what every composed service shares.
 	Flow *reviewflow.Flow
-	// RepoRoot is the reviewed checkout: the bundles land in its
-	// .verdict/state and the agent works in it.
+	// RepoRoot is the reviewed checkout the agent works in.
 	RepoRoot string
-	// Repo is the owner/repo positional the bundles are recorded under.
+	// Repo is the owner/repo the bundles are recorded under.
 	Repo  string
 	Agent string
 	// MaxRounds is the round ceiling (>= 1).
@@ -125,39 +85,29 @@ type Request struct { //nolint:govet // field grouping documents the request sur
 	// Timeout is the wall-clock limit every phase and spawn shares.
 	Timeout time.Duration
 	// MaxCostUSD is the exact decimal ceiling on the summed round costs; ""
-	// sets none (the monthly ceiling still binds).
+	// sets none.
 	MaxCostUSD string
-	// Output is the new receipts directory; "" writes under
-	// .verdict/loop/<stamp> in the checkout.
+	// Output is the new receipts directory; "" writes under .verdict/loop.
 	Output string
 	// FixPrompt replaces the built-in fix instructions when non-empty.
 	FixPrompt string
-	// AgentArgs is the operator's `--` tail, passed to every spawn after the
-	// fix's edit grant. It takes only the agent's model flag (validate
-	// refuses anything else): the review it also reaches reads untrusted
-	// content.
+	// AgentArgs is the operator's `--` tail, which takes only the agent's
+	// model flag.
 	AgentArgs []string
-	// MaxSeverity is the gate's --max-severity: an open finding at or above
-	// it fails the round. critical, important, or informational.
+	// MaxSeverity is the gate's --max-severity.
 	MaxSeverity string
 	// Print renders the plan and spawns nothing.
 	Print bool
-	// The fix phase's verify step runs the fix agent's own command from
-	// patch.json, so it runs under `verify --sandbox` unless the operator
-	// opts out: VerifySandboxNetworkOnly passes `verify --sandbox-network-only`
-	// instead, and VerifyNoSandbox runs it unsandboxed (with a warning).
-	// They are mutually exclusive.
+	// VerifySandboxNetworkOnly and VerifyNoSandbox opt the verify step out of
+	// its full sandbox; they are mutually exclusive.
 	VerifySandboxNetworkOnly bool
 	VerifyNoSandbox          bool
-	// AllowUnsandboxedReview is --allow-unsandboxed-review: the review step
-	// runs without verdict's OS sandbox, as run's flag does. It never
-	// touches verify's sandbox or the fix spawn, which edits the checkout by
-	// design.
+	// AllowUnsandboxedReview runs the review step without verdict's OS
+	// sandbox.
 	AllowUnsandboxedReview bool
-	// AllowAgentTooling is --allow-agent-tooling, run's flag, for the review
-	// step.
+	// AllowAgentTooling is run's --allow-agent-tooling for the review step.
 	AllowAgentTooling bool
-	// AllowAgentShell is --allow-agent-shell, run's flag, for the review step.
+	// AllowAgentShell is run's --allow-agent-shell for the review step.
 	AllowAgentShell bool
 }
 
@@ -169,7 +119,6 @@ type Response struct {
 	Warnings []string
 }
 
-// loop is one invocation's state.
 type loop struct { //nolint:govet // request first: the service reads one invocation
 	req      *Request
 	ph       phases
@@ -189,7 +138,6 @@ func Run(ctx context.Context, req *Request) (*Response, *core.RefusalError) {
 	return run(ctx, req, &flowPhases{req: req})
 }
 
-// run is Run over an injected phase seam.
 func run(ctx context.Context, req *Request, ph phases) (*Response, *core.RefusalError) {
 	if ref := validate(req); ref != nil {
 		return nil, ref
@@ -199,14 +147,10 @@ func run(ctx context.Context, req *Request, ph phases) (*Response, *core.Refusal
 	if req.VerifyNoSandbox {
 		lp.warn("--no-sandbox: verify runs the fix agent's own command unsandboxed, as you")
 	}
-	// The plan resolves the agent before anything is written, so an unknown
-	// name refuses here rather than after a receipts directory exists.
 	plan, ref := lp.plan(ctx)
 	if ref != nil {
 		return nil, ref
 	}
-	// Read once: every round is measured with the rows the cap was accepted
-	// under, whatever the settings file says by then.
 	prices := runcore.Prices(req.Flow.Env)
 	req.Flow.Prices = &prices
 	if ref := lp.refuseUnpriceable(); ref != nil {
@@ -229,8 +173,6 @@ func run(ctx context.Context, req *Request, ph phases) (*Response, *core.Refusal
 	return lp.response(), nil
 }
 
-// validate refuses the option values no loop could honor before anything is
-// written or spawned.
 func validate(req *Request) *core.RefusalError {
 	switch {
 	case req.Flow == nil || req.Flow.Runtime == nil:
@@ -253,8 +195,6 @@ func validate(req *Request) *core.RefusalError {
 	return validateGate(req)
 }
 
-// validateGate refuses a gate tier gate would not take and an agent argument
-// that decides the agent's permissions.
 func validateGate(req *Request) *core.RefusalError {
 	if !slices.Contains(maxSeverities, req.MaxSeverity) {
 		return &core.RefusalError{Code: codeBadFlags, Message: core.Msgf(
@@ -272,7 +212,6 @@ func validateGate(req *Request) *core.RefusalError {
 	return nil
 }
 
-// positiveDecimal accepts a finite positive amount the spend guards accept.
 func positiveDecimal(s string) bool {
 	if !spend.ValidLimit(s) {
 		return false
@@ -310,9 +249,6 @@ func newLoop(req *Request) *loop {
 	}
 }
 
-// runID names one invocation's bundles: the start stamp plus a short hash of
-// the output path, so two loops started in the same second with different
-// receipts directories never share a bundle.
 func runID(started time.Time, output string) string {
 	sum := sha256.Sum256([]byte(output))
 	return strings.ToLower(started.UTC().Format(stampLayout)) + "-" + hex.EncodeToString(sum[:])[:idHashLen]
@@ -325,8 +261,6 @@ func (lp *loop) now() time.Time {
 	return lp.req.Flow.Now()
 }
 
-// createOutput creates the receipts directory, which must be new: receipts
-// from two invocations in one directory would read as one run.
 func (lp *loop) createOutput() *core.RefusalError {
 	if err := storepath.MkdirAll(filepath.Dir(lp.output), dirMode); err != nil {
 		return &core.RefusalError{Code: codeBadFlags, Message: core.Msgf(
@@ -343,7 +277,6 @@ func (lp *loop) createOutput() *core.RefusalError {
 	return nil
 }
 
-// rounds runs the loop until a stop condition holds.
 func (lp *loop) rounds(ctx context.Context) {
 	for n := 1; ; n++ {
 		if stop, ref := lp.budgetStop(ctx); stop != "" {
@@ -369,8 +302,6 @@ func (lp *loop) rounds(ctx context.Context) {
 	}
 }
 
-// budgetStop reports what forbids starting another round: a cancel, the
-// timeout, or the cost budget — reached, or unmeasurable.
 func (lp *loop) budgetStop(ctx context.Context) (string, *Refusal) {
 	switch {
 	case ctx.Err() != nil:
@@ -385,8 +316,6 @@ func (lp *loop) budgetStop(ctx context.Context) (string, *Refusal) {
 	return "", nil
 }
 
-// unreadPass withholds a pass whose round left a receipt the cost ceiling
-// cannot read: no later round would be there to stop on it.
 func (lp *loop) unreadPass(stop string, ref *Refusal) (string, *Refusal) {
 	if stop == StopPass && lp.blind != nil && lp.blind.Code == readcommon.CodeSpendUnreadable {
 		return StopCostBudget, lp.blind
@@ -400,9 +329,6 @@ func (lp *loop) stop(reason string, ref *Refusal) {
 	lp.data.Refusal = ref
 }
 
-// round runs one round's phases and reports the stop reason ("" continues).
-// Every phase runs under the loop's deadline, so a fetch, record, or gate that
-// hangs stops the loop on the timeout like a spawn does.
 func (lp *loop) round(ctx context.Context, rd *Round) (string, *Refusal) {
 	dctx, cancel := context.WithTimeout(ctx, lp.deadline.Sub(lp.now()))
 	defer cancel()
@@ -437,8 +363,6 @@ func (lp *loop) round(ctx context.Context, rd *Round) (string, *Refusal) {
 	return lp.fix(ctx, dctx, rd, b, dir)
 }
 
-// passed is a passing gate's stop. A pass the operator canceled into is
-// still a cancel: the run must not exit 0 after a ^C.
 func (lp *loop) passed(ctx context.Context) (string, *Refusal) {
 	if ctx.Err() != nil {
 		return StopRefused, canceledRefusal()
@@ -446,9 +370,6 @@ func (lp *loop) passed(ctx context.Context) (string, *Refusal) {
 	return StopPass, nil
 }
 
-// refused maps a composed verb's refusal onto the loop's stop. A cancel is
-// the operator's ^C when the loop's own context is done, and the timeout when
-// only the round's deadline ran out.
 func (lp *loop) refused(ctx context.Context, ref *core.RefusalError) (string, *Refusal) {
 	switch {
 	case ctx.Err() != nil && ref.Code == codeCanceled:
@@ -461,10 +382,6 @@ func (lp *loop) refused(ctx context.Context, ref *core.RefusalError) (string, *R
 	return refusalStop(ref), asRefusal(ref)
 }
 
-// afterFailedGate checks the stops that forbid a fix phase: no progress since
-// the previous round, the last round (nothing would review the fix), the
-// timeout, and the cost budget — including spend the round could not measure
-// while a cost ceiling is set, which stops the loop rather than spending blind.
 func (lp *loop) afterFailedGate(rd *Round, dir string) (string, *Refusal) {
 	if lp.noProgress(rd) {
 		return StopNoProgress, nil
@@ -485,10 +402,6 @@ func (lp *loop) afterFailedGate(rd *Round, dir string) (string, *Refusal) {
 	return "", nil
 }
 
-// refuseUnpriceable refuses a loop under --max-cost-usd whose agent launch
-// verdict cannot price, before the first spawn and in the plan alike: the
-// ceiling could not be enforced over spend nothing measures, so round 1
-// would be paid for blind.
 func (lp *loop) refuseUnpriceable() *core.RefusalError {
 	if lp.req.MaxCostUSD == "" {
 		return nil
@@ -504,9 +417,6 @@ func (lp *loop) refuseUnpriceable() *core.RefusalError {
 		runcore.UnpriceableFix(req, lp.req.Flow.Agents, "bound the loop with --max-rounds and --timeout"))}
 }
 
-// unmeasurable is the refusal a cost-ceilinged loop stops with when a round's
-// spend has no known amount, or a receipt of it cannot be read; nil without a
-// ceiling or with every amount known.
 func (lp *loop) unmeasurable(n int, spent spend.MTD) *Refusal {
 	switch {
 	case lp.req.MaxCostUSD == "":
@@ -521,8 +431,6 @@ func (lp *loop) unmeasurable(n int, spent spend.MTD) *Refusal {
 		"before spending more", n, lp.req.MaxCostUSD)}
 }
 
-// noProgress reports a plateau: no finding open after the previous round was
-// resolved by this one — the previous open sigs are all still open.
 func (lp *loop) noProgress(rd *Round) bool {
 	if len(lp.data.Rounds) == 0 || rd.Open == nil {
 		return false
@@ -539,12 +447,6 @@ func (lp *loop) noProgress(rd *Round) bool {
 	return true
 }
 
-// review launches the review-only agent run against the round's bundle. Run
-// admits every attempt it spawns through the phase (the first launch and each
-// repair round, receipted separately); its repair loop makes up to
-// reviewAttempts launches, so each one's watchdog gets that share of the
-// remaining time, and the round's deadline bounds the whole review either
-// way.
 func (lp *loop) review(
 	ctx, dctx context.Context, n int, b *reviewflow.Bundle, dir string,
 ) (string, *Refusal) {
@@ -566,10 +468,6 @@ func (lp *loop) review(
 	return "", nil
 }
 
-// admit applies the monthly spend ceiling and writes the fix spawn's ledger
-// receipt. A spend ceiling's refusal is the cost budget, whoever set it; any
-// other admission refusal (a malformed ceiling, an unwritable ledger, a
-// cancel) keeps its own outcome.
 func (lp *loop) admit(
 	ctx, dctx context.Context, b *reviewflow.Bundle, launch reviewflow.Launch, dir, launchID string,
 ) (string, *Refusal) {
@@ -581,10 +479,6 @@ func (lp *loop) admit(
 	return lp.refused(ctx, ref)
 }
 
-// fix runs the fix phase: one agent spawn with the fix directive, then verify
-// on the command the agent declared, if any. The verify outcome is recorded,
-// never a stop — the next round's review grades the fix — except a cancel,
-// which stops the loop at the round where it landed.
 func (lp *loop) fix(ctx, dctx context.Context, rd *Round, b *reviewflow.Bundle, dir string) (string, *Refusal) {
 	timeout, ok := lp.remaining(0)
 	if !ok {
@@ -605,18 +499,12 @@ func (lp *loop) fix(ctx, dctx context.Context, rd *Round, b *reviewflow.Bundle, 
 	return lp.verifyFix(ctx, dctx, rd, b)
 }
 
-// fixArgs is the fix spawn's agent arguments: the row's documented edit
-// grant — the fix edits the working tree, which a default-mode agent CLI
-// refuses non-interactively — then the operator's `--` tail.
 func (r *Request) fixArgs() []string {
 	return slices.Concat(runcore.EditArgs(r.Agent, r.Flow.Agents), r.AgentArgs)
 }
 
-// maxSeverities are the tiers --max-severity takes, as gate spells them.
 var maxSeverities = []string{"critical", "important", "informational"}
 
-// verifyFix runs verify on the command the fix declared and keeps its
-// receipt. A cancel that lands in verify is the round's stop.
 func (lp *loop) verifyFix(ctx, dctx context.Context, rd *Round, b *reviewflow.Bundle) (string, *Refusal) {
 	timeout, ok := lp.remaining(verifyCapS)
 	if !ok {
@@ -627,8 +515,6 @@ func (lp *loop) verifyFix(ctx, dctx context.Context, rd *Round, b *reviewflow.Bu
 	lp.warnAll(warnings)
 	rd.Fix.Verify = verify
 	if verify.Refusal != nil && verify.Refusal.Code == codeSandboxUnavailable {
-		// Every later round would refuse the same way: stop, naming the
-		// opt-outs, rather than spend fixes nothing can verify.
 		return StopRefused, &Refusal{Code: codeSandboxUnavailable, Message: core.Msgf("%s; loop runs verify "+
 			"sandboxed by default — pass --sandbox-network-only or --no-sandbox to opt out",
 			core.Trusted(verify.Refusal.Message))}
@@ -639,7 +525,6 @@ func (lp *loop) verifyFix(ctx, dctx context.Context, rd *Round, b *reviewflow.Bu
 	return "", nil
 }
 
-// verifyCanceled is the cancel message verify raised, or the shared one.
 func verifyCanceled(v *Verify) string {
 	if v.Refusal != nil && v.Refusal.Message != "" {
 		return v.Refusal.Message
@@ -647,13 +532,10 @@ func verifyCanceled(v *Verify) string {
 	return msgCanceled
 }
 
-// canceledRefusal is the shared cancel the loop stops with.
 func canceledRefusal() *Refusal {
 	return &Refusal{Code: codeCanceled, Message: msgCanceled}
 }
 
-// fixDirective is the fix agent's prompt: the instructions (the operator's
-// --fix-prompt file, else the built-in text) and the round's context block.
 func (lp *loop) fixDirective(n int, dir string) string {
 	instructions := strings.TrimSpace(lp.req.FixPrompt)
 	if instructions == "" {
@@ -664,9 +546,6 @@ func (lp *loop) fixDirective(n int, dir string) string {
 		filepath.Join(dir, fixCostFile), filepath.Join(dir, patchFile))
 }
 
-// remaining is the watchdog limit for the next spawn: the whole seconds left
-// before the deadline, capped at limit when one is set. ok is false once the
-// deadline has passed.
 func (lp *loop) remaining(limit int) (string, bool) {
 	left, ok := lp.secondsLeft()
 	if !ok {
@@ -679,13 +558,11 @@ func (lp *loop) remaining(limit int) (string, bool) {
 	return strconv.Itoa(secs), true
 }
 
-// secondsLeft is the time left before the deadline, false once it has passed.
 func (lp *loop) secondsLeft() (float64, bool) {
 	left := lp.deadline.Sub(lp.now())
 	return left.Seconds(), left > 0
 }
 
-// observe copies the record's open findings into the round receipt.
 func (lp *loop) observe(rd *Round, data *core.RecordData) {
 	if data == nil {
 		return
@@ -699,13 +576,9 @@ func (lp *loop) observe(rd *Round, data *core.RecordData) {
 	}
 }
 
-// roundCost reads the round bundle's own cost receipts: the known amount, or
-// null when the agent reported none. An unknown receipt leaves the cost
-// ceiling enforced against known spend only, and says so.
 func (lp *loop) roundCost(rd *Round) *float64 {
 	dir := filepath.Join(readcommon.StateDir(lp.req.RepoRoot), rd.Bundle)
 	mtd := lp.ph.cost(dir)
-	// With a cost ceiling the next round's start stops on this instead.
 	if blind := lp.unmeasurable(rd.Round, mtd); blind != nil {
 		lp.blind = blind
 	}
@@ -726,12 +599,10 @@ func (lp *loop) roundCost(rd *Round) *float64 {
 	return decimalNumber(mtd.KnownUSD)
 }
 
-// overCost reports whether the summed round costs reached --max-cost-usd.
 func (lp *loop) overCost() bool {
 	return lp.overCostWith(spend.MTD{})
 }
 
-// overCostWith adds one in-flight round's known spend to the settled total.
 func (lp *loop) overCostWith(pending spend.MTD) bool {
 	if lp.req.MaxCostUSD == "" {
 		return false
@@ -743,8 +614,6 @@ func (lp *loop) overCostWith(pending spend.MTD) bool {
 	return !spend.Exceeds(lp.req.MaxCostUSD, spend.FormatRat(total))
 }
 
-// costTotal is the summary's summed known spend, null when no round reported
-// a known amount.
 func (lp *loop) costTotal() *float64 {
 	if !lp.known {
 		return nil
@@ -752,17 +621,14 @@ func (lp *loop) costTotal() *float64 {
 	return decimalNumber(spend.FormatRat(lp.spent))
 }
 
-// bundle is one round's target as the shared pipeline names it.
 func (lp *loop) bundle(n int) *reviewflow.Bundle {
 	return &reviewflow.Bundle{Dir: lp.req.RepoRoot, Repo: lp.req.Repo, Pr: localPrefix + lp.name(n)}
 }
 
-// name is one round's fetch-local name.
 func (lp *loop) name(n int) string {
 	return fmt.Sprintf("%s%s-%d", namePrefix, lp.runID, n)
 }
 
-// writeReceipt writes one receipt into the output directory.
 func (lp *loop) writeReceipt(name string, v any) *core.RefusalError {
 	body := jq.PrettyOrdered(core.Wire(v))
 	if err := atomic.WriteFileMode(filepath.Join(lp.output, name), []byte(body), fileMode); err != nil {
@@ -776,8 +642,6 @@ func (lp *loop) warn(msg string) {
 	lp.req.Flow.Warn(msg)
 }
 
-// warnAll keeps a composed service's warnings in the loop's list once each.
-// The services already streamed them, so they are only recorded here.
 func (lp *loop) warnAll(msgs []string) {
 	for _, msg := range msgs {
 		if !slices.Contains(lp.warnings, msg) {
@@ -786,7 +650,6 @@ func (lp *loop) warnAll(msgs []string) {
 	}
 }
 
-// response builds the adapter's answer.
 func (lp *loop) response() *Response {
 	return &Response{
 		At:       core.NowUTC(lp.now()),
@@ -796,7 +659,6 @@ func (lp *loop) response() *Response {
 	}
 }
 
-// next names what the operator does after the loop.
 func next(d *Data) string {
 	switch d.Stop {
 	case StopPlanned:
@@ -811,7 +673,6 @@ func next(d *Data) string {
 	return "resolve the refusal in summary.json, then run the loop again"
 }
 
-// refusalStop maps a composed verb's refusal onto the loop's stop reason.
 func refusalStop(ref *core.RefusalError) string {
 	switch ref.Code {
 	case codeAgentFailed:
@@ -835,8 +696,6 @@ func asRefusal(ref *core.RefusalError) *Refusal {
 	return out
 }
 
-// decimalNumber renders an exact decimal literal as the receipt's number,
-// null for "".
 func decimalNumber(s string) *float64 {
 	if s == "" {
 		return nil

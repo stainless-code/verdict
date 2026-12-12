@@ -12,15 +12,12 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 )
 
-// cleanCommander answers check-tree with a clean worktree: the tests below
-// grade the workflow write and its refusals, never git.
 type cleanCommander struct{}
 
 func (cleanCommander) Run(context.Context, *core.Command) (core.Result, error) {
 	return core.Result{}, nil
 }
 
-// ciRequest is one `init --ci <provider>` invocation rooted at repoRoot.
 func ciRequest(repoRoot string, ci *ciProvider) *Request {
 	req := &Request{Preset: "standard", CI: ci.Name(), Agent: "claude"}
 	req.ReadRequest = core.ReadRequest{
@@ -30,7 +27,6 @@ func ciRequest(repoRoot string, ci *ciProvider) *Request {
 	return req
 }
 
-// mustRender is the workflow bytes the refusal tests plant behind a link.
 func mustRender(t *testing.T, ci *ciProvider) []byte {
 	t.Helper()
 	body, ref := RenderWorkflow(ci.Name(), "claude", "")
@@ -40,7 +36,6 @@ func mustRender(t *testing.T, ci *ciProvider) []byte {
 	return body
 }
 
-// mustRunInit runs one ciRequest and answers the response.
 func mustRunInit(t *testing.T, req *Request) *Response {
 	t.Helper()
 	resp, ref := Run(t.Context(), req)
@@ -50,7 +45,6 @@ func mustRunInit(t *testing.T, req *Request) *Response {
 	return resp
 }
 
-// mustMkdirAll creates a fixture directory.
 func mustMkdirAll(t *testing.T, path string) {
 	t.Helper()
 	if err := os.MkdirAll(path, 0o755); err != nil {
@@ -58,7 +52,6 @@ func mustMkdirAll(t *testing.T, path string) {
 	}
 }
 
-// mustWriteFile writes one fixture file.
 func mustWriteFile(t *testing.T, path string, body []byte) {
 	t.Helper()
 	if err := os.WriteFile(path, body, 0o644); err != nil {
@@ -66,7 +59,6 @@ func mustWriteFile(t *testing.T, path string, body []byte) {
 	}
 }
 
-// mustSymlink points link at target.
 func mustSymlink(t *testing.T, target, link string) {
 	t.Helper()
 	if err := os.Symlink(target, link); err != nil {
@@ -74,8 +66,6 @@ func mustSymlink(t *testing.T, target, link string) {
 	}
 }
 
-// assertRefusedNoWrites proves the refusal happened before .verdict/ existed:
-// zero partial writes, on every platform.
 func assertRefusedNoWrites(t *testing.T, repo string, ci *ciProvider) {
 	t.Helper()
 	_, ref := Run(t.Context(), ciRequest(repo, ci))
@@ -90,10 +80,6 @@ func assertRefusedNoWrites(t *testing.T, repo string, ci *ciProvider) {
 	}
 }
 
-// TestWorkflowStatusRefusesASymlinkedParent proves the keep path cannot be
-// reached through a link: an identical workflow behind a symlinked top-level
-// directory is still refused, so a run never reports keep over a path it did
-// not write.
 func TestWorkflowStatusRefusesASymlinkedParent(t *testing.T) {
 	t.Parallel()
 	for _, ci := range Providers() {
@@ -101,8 +87,6 @@ func TestWorkflowStatusRefusesASymlinkedParent(t *testing.T) {
 	}
 }
 
-// assertSymlinkedParentRefused plants the workflow behind a link at the
-// provider's top-level directory.
 func assertSymlinkedParentRefused(t *testing.T, ci *ciProvider) {
 	t.Helper()
 	base := t.TempDir()
@@ -115,8 +99,6 @@ func assertSymlinkedParentRefused(t *testing.T, ci *ciProvider) {
 	assertRefusedNoWrites(t, repo, ci)
 }
 
-// TestWorkflowStatusRefusesASymlinkedWorkflowsDir covers the deeper component:
-// the top-level directory is real, its workflows child is the link.
 func TestWorkflowStatusRefusesASymlinkedWorkflowsDir(t *testing.T) {
 	t.Parallel()
 	for _, ci := range Providers() {
@@ -124,8 +106,6 @@ func TestWorkflowStatusRefusesASymlinkedWorkflowsDir(t *testing.T) {
 	}
 }
 
-// assertSymlinkedWorkflowsDirRefused plants the workflow behind a link at the
-// workflows component.
 func assertSymlinkedWorkflowsDirRefused(t *testing.T, ci *ciProvider) {
 	t.Helper()
 	base := t.TempDir()
@@ -138,8 +118,6 @@ func assertSymlinkedWorkflowsDirRefused(t *testing.T, ci *ciProvider) {
 	assertRefusedNoWrites(t, repo, ci)
 }
 
-// TestWorkflowStatusRefusesAPlainFileAtTopDir proves a non-directory component
-// refuses on Unix and Windows alike, before .verdict/ exists.
 func TestWorkflowStatusRefusesAPlainFileAtTopDir(t *testing.T) {
 	t.Parallel()
 	for _, ci := range Providers() {
@@ -149,8 +127,6 @@ func TestWorkflowStatusRefusesAPlainFileAtTopDir(t *testing.T) {
 	}
 }
 
-// TestWorkflowStatusRefusesASymlinkedWorkflowFile proves the last component is
-// pinned too: a symlinked verdict-review.yml is refused, never followed.
 func TestWorkflowStatusRefusesASymlinkedWorkflowFile(t *testing.T) {
 	t.Parallel()
 	for _, ci := range Providers() {
@@ -158,7 +134,6 @@ func TestWorkflowStatusRefusesASymlinkedWorkflowFile(t *testing.T) {
 	}
 }
 
-// assertSymlinkedWorkflowRefused plants a symlink at the workflow file itself.
 func assertSymlinkedWorkflowRefused(t *testing.T, ci *ciProvider) {
 	t.Helper()
 	repo := t.TempDir()
@@ -169,9 +144,6 @@ func assertSymlinkedWorkflowRefused(t *testing.T, ci *ciProvider) {
 	assertRefusedNoWrites(t, repo, ci)
 }
 
-// TestWorkflowWritesUnderASymlinkedAncestor proves the traversal stays strictly
-// below the repository root: a repo reached through a symlinked workspace or a
-// /var alias writes normally, because nothing above the root is inspected.
 func TestWorkflowWritesUnderASymlinkedAncestor(t *testing.T) {
 	t.Parallel()
 	for _, ci := range Providers() {
@@ -179,7 +151,6 @@ func TestWorkflowWritesUnderASymlinkedAncestor(t *testing.T) {
 	}
 }
 
-// assertWritesUnderAncestor runs init over a symlinked repository root.
 func assertWritesUnderAncestor(t *testing.T, ci *ciProvider) {
 	t.Helper()
 	base := t.TempDir()
@@ -203,9 +174,6 @@ func assertWritesUnderAncestor(t *testing.T, ci *ciProvider) {
 	}
 }
 
-// TestCIRunDefaultsTheAgent proves the service, not only the CLI, wires claude
-// when --agent names none: the facade and any later adapter get the same bytes
-// from the same request.
 func TestCIRunDefaultsTheAgent(t *testing.T) {
 	t.Parallel()
 	repo := t.TempDir()
@@ -221,8 +189,6 @@ func TestCIRunDefaultsTheAgent(t *testing.T) {
 	}
 }
 
-// gitlabTarget is the one provider that plans a second file at the repository
-// root, so the cases below can name it once.
 func gitlabTarget(t *testing.T) *ciProvider {
 	t.Helper()
 	ci, ok := LookupCI("gitlab")
@@ -232,7 +198,6 @@ func gitlabTarget(t *testing.T) *ciProvider {
 	return ci
 }
 
-// mustRootFile is the rendered root pipeline the tests compare bytes against.
 func mustRootFile(t *testing.T) []byte {
 	t.Helper()
 	_, body, ok := RootFile("gitlab")
@@ -242,9 +207,6 @@ func mustRootFile(t *testing.T) []byte {
 	return body
 }
 
-// TestRootPipelineIsCreatedOnlyWhenAbsent proves the one transition init owns
-// at the repository root: an absent pipeline becomes the rendered include file,
-// and the closing instruction says both files are now the operator's to commit.
 func TestRootPipelineIsCreatedOnlyWhenAbsent(t *testing.T) {
 	t.Parallel()
 	repo := t.TempDir()
@@ -269,9 +231,6 @@ func TestRootPipelineIsCreatedOnlyWhenAbsent(t *testing.T) {
 	}
 }
 
-// TestRootPipelineIsNeverOverwritten proves an existing root belongs to the
-// operator: a divergent file stays byte-identical with and without --force, and
-// the next line tells the operator to add the include themselves.
 func TestRootPipelineIsNeverOverwritten(t *testing.T) {
 	t.Parallel()
 	for _, force := range []bool{false, true} {
@@ -282,14 +241,10 @@ func TestRootPipelineIsNeverOverwritten(t *testing.T) {
 	}
 }
 
-// rootPresentNext is the closing instruction for a root pipeline init left
-// alone: the operator adds the include themselves.
 const rootPresentNext = "commit .gitlab/ci/verdict-review.yml with .verdict/, " +
 	"add the include to .gitlab-ci.yml yourself, set the CI/CD variable " +
 	"VERDICT_VERSION to a release with run --agent, then open a merge request"
 
-// assertRootPipelineKept proves one --force setting leaves a divergent root
-// pipeline byte-identical, reports present, and still writes the owned file.
 func assertRootPipelineKept(t *testing.T, force bool) {
 	t.Helper()
 	seed := []byte("stages: [build, deploy]\n")
@@ -313,8 +268,6 @@ func assertRootPipelineKept(t *testing.T, force bool) {
 	}
 }
 
-// TestRootPipelineIdenticalBytesReadAsKeep proves a second run over its own
-// output reports keep instead of rewriting, so the command is idempotent.
 func TestRootPipelineIdenticalBytesReadAsKeep(t *testing.T) {
 	t.Parallel()
 	repo := t.TempDir()
@@ -325,35 +278,27 @@ func TestRootPipelineIdenticalBytesReadAsKeep(t *testing.T) {
 	}
 }
 
-// TestRootPipelineRefusesASymlink proves a symlinked root pipeline is never
-// followed: it refuses by name before .verdict/ exists.
 func TestRootPipelineRefusesASymlink(t *testing.T) {
 	t.Parallel()
 	assertRootPipelineRefused(t, plantSymlinkedRoot)
 }
 
-// TestRootPipelineRefusesADirectory proves a directory where the root pipeline
-// belongs refuses on Unix and Windows alike, and writes nothing first.
 func TestRootPipelineRefusesADirectory(t *testing.T) {
 	t.Parallel()
 	assertRootPipelineRefused(t, plantDirectoryRoot)
 }
 
-// plantSymlinkedRoot points the root pipeline at a file outside the repository.
 func plantSymlinkedRoot(t *testing.T, repo string) {
 	t.Helper()
 	mustWriteFile(t, filepath.Join(repo, "elsewhere.yml"), mustRootFile(t))
 	mustSymlink(t, filepath.Join(repo, "elsewhere.yml"), filepath.Join(repo, ".gitlab-ci.yml"))
 }
 
-// plantDirectoryRoot creates a directory where the root pipeline belongs.
 func plantDirectoryRoot(t *testing.T, repo string) {
 	t.Helper()
 	mustMkdirAll(t, filepath.Join(repo, ".gitlab-ci.yml"))
 }
 
-// assertRootPipelineRefused plants one non-regular root pipeline and proves the
-// refusal is typed, path-derived, and write-free.
 func assertRootPipelineRefused(t *testing.T, plant func(t *testing.T, repo string)) {
 	t.Helper()
 	repo := t.TempDir()
@@ -371,9 +316,6 @@ func assertRootPipelineRefused(t *testing.T, plant func(t *testing.T, repo strin
 	}
 }
 
-// TestPrintPlansBothFiles proves --print renders both bodies and the include
-// without reading or writing the tree: no .gitlab/, no .gitlab-ci.yml, and no
-// .verdict/.
 func TestPrintPlansBothFiles(t *testing.T) {
 	t.Parallel()
 	repo := t.TempDir()
@@ -387,7 +329,6 @@ func TestPrintPlansBothFiles(t *testing.T) {
 	assertNothingWritten(t, repo)
 }
 
-// assertPrintedData pins the envelope's two-file fields.
 func assertPrintedData(t *testing.T, data *Data) {
 	t.Helper()
 	if data.RootPath != ".gitlab-ci.yml" {
@@ -404,7 +345,6 @@ func assertPrintedData(t *testing.T, data *Data) {
 	}
 }
 
-// assertPrintedSections pins the human --print output's three headed sections.
 func assertPrintedSections(t *testing.T, out string) {
 	t.Helper()
 	for _, want := range []string{
@@ -419,7 +359,6 @@ func assertPrintedSections(t *testing.T, out string) {
 	}
 }
 
-// assertNothingWritten proves a render-only run created no path it previewed.
 func assertNothingWritten(t *testing.T, repo string) {
 	t.Helper()
 	for _, rel := range []string{".gitlab", ".gitlab-ci.yml", reviewDotName} {
@@ -429,9 +368,6 @@ func assertNothingWritten(t *testing.T, repo string) {
 	}
 }
 
-// TestWorkflowStatusReportsKeepWithoutWriting proves the ordinary keep path
-// still answers keep: a clean workflow directory with identical bytes is not
-// rewritten.
 func TestWorkflowStatusReportsKeepWithoutWriting(t *testing.T) {
 	t.Parallel()
 	for _, ci := range Providers() {

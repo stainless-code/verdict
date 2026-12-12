@@ -27,9 +27,6 @@ func TestControlRejectsNullAndNonemptyBugs(t *testing.T) {
 	}
 }
 
-// TestRealControlNeedsNoFixCommit pins the one provenance field a clean
-// control cannot carry: the later commit that fixed a defect it does not
-// have. A real bug case still requires it (TestLoadRejects).
 func TestRealControlNeedsNoFixCommit(t *testing.T) {
 	pr := 2415
 	c := &core.CorpusCase{

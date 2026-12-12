@@ -7,7 +7,6 @@ import (
 	threadscore "github.com/stainless-code/verdict/internal/core/threads"
 )
 
-// botSelf is the signed-in account these feeds are read as.
 var botSelf = threadscore.Identity{Login: "verdict-bot"}
 
 func thread(id, kind, author, authorKind string, resolved, outdated bool, comments ...threadscore.Comment) threadscore.Thread {

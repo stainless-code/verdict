@@ -9,8 +9,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testkit/linksweep"
 )
 
-// TestTriageRefusesALinkedStoreDirectory sweeps one finding's flip, from the
-// bundle's resolution through its lock and write.
 func TestTriageRefusesALinkedStoreDirectory(t *testing.T) {
 	linksweep.Run(t, "internal/core/triage.lockBundle", linksweep.Writer{
 		Seed: func(root string) error {

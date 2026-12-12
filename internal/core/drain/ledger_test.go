@@ -7,8 +7,6 @@ import (
 	"testing"
 )
 
-// TestAppendLedgerKeepsLegacyEntries pins the shared format: one drain entry
-// appended under the lock without rewriting the address-reviews entries.
 func TestAppendLedgerKeepsLegacyEntries(t *testing.T) {
 	path := filepath.Join(t.TempDir(), KeyLedgerJSON)
 	legacy := `[{"thread":"PRRT_old","reply_id":"900","at":"2026-11-04T00:00:00Z"}]` + "\n"

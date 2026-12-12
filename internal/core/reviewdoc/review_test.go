@@ -88,10 +88,6 @@ func TestRenderLabelsUnverifiedAndOmitsWithheldAndNeverDuplicatesMoved(t *testin
 	}
 }
 
-// TestSpecFailuresCarryStatusAndItem proves the failing rows travel with the
-// kind of failure they are, in stored order, and that met and n/a rows are
-// absent: the decision words a violated requirement differently from one
-// nothing implements.
 func TestSpecFailuresCarryStatusAndItem(t *testing.T) {
 	t.Parallel()
 	review := jq.NewObj("spec_checks", []any{
@@ -113,9 +109,6 @@ func TestSpecFailuresCarryStatusAndItem(t *testing.T) {
 	}
 }
 
-// TestSpecFailuresIgnoresAnonymousRows proves a malformed row cannot claim a
-// failure: only an object with a closed status counts, and a met-only review
-// has none.
 func TestSpecFailuresIgnoresAnonymousRows(t *testing.T) {
 	t.Parallel()
 	review := jq.NewObj("spec_checks", []any{

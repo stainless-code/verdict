@@ -1,6 +1,5 @@
 // Package pack loads a lens pack: a strict JSON manifest plus one markdown
-// body per lens and rule, hashed as one canonical tree. The built-in pack
-// ships in procedure/packs/builtin; org and repo packs layer above it.
+// body per lens and rule, hashed as one canonical tree.
 package pack
 
 import (
@@ -35,8 +34,7 @@ const (
 // BuiltinRoot is the built-in pack's directory in the shipped skill payload.
 const BuiltinRoot = "packs/builtin"
 
-// Fixed layout names and caps. The caps are checked while walking, before
-// any manifest or body is parsed.
+// Fixed layout names and caps.
 const (
 	ManifestFile  = "pack.json"
 	LensesDir     = "lenses"
@@ -159,8 +157,6 @@ type Pack struct {
 	files  []packFile
 }
 
-// packFile is one evals/ or examples/ file: reserved payload carried through
-// vendoring and folded into the tree hash but never parsed as a body.
 type packFile struct {
 	path string
 	body []byte
@@ -231,15 +227,10 @@ func Load(fsys fs.FS, root string) (*Pack, *core.RefusalError) {
 
 // LoadAt reads a pack under base, refusing a root that could escape it and
 // confining every read through [os.Root]. A missing base returns (nil, nil).
-// The pack root itself is Lstat'ed: a symlink or non-directory is refused,
-// never followed to a tree outside the operator's choice.
 func LoadAt(base, root string) (*Pack, *core.RefusalError) {
 	return loadAt(base, root, root)
 }
 
-// loadAt is LoadAt with the refusal label: a caller reading a directory by its
-// path names that path instead of the relative root it walks from.
-//
 //nolint:revive // the root checks read as one ordered gate before the walk
 func loadAt(base, root, label string) (*Pack, *core.RefusalError) {
 	if !confinedRoot(root) {
@@ -320,9 +311,7 @@ func CheckOrgEntry(root, listed string) *core.RefusalError {
 	return nil
 }
 
-// insideRel reports whether rel places a path inside its base. ".." and any
-// "..<separator>" prefix are outside, and a Rel error is a Windows volume
-// mismatch, which likewise proves the path is outside.
+// A Rel error is a Windows volume mismatch, which proves the path is outside.
 func insideRel(rel string, err error) bool {
 	if err != nil {
 		return false
@@ -330,9 +319,6 @@ func insideRel(rel string, err error) bool {
 	return rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
-// resolvesInside reports whether target lands inside dir after resolving both
-// sides' symlinks. A side that does not exist proves nothing, so the lexical
-// check stands alone there.
 func resolvesInside(dir, target string) bool {
 	realDir, err := filepath.EvalSymlinks(dir)
 	if err != nil {
@@ -346,14 +332,10 @@ func resolvesInside(dir, target string) bool {
 	return insideRel(rel, err)
 }
 
-// unresolvableOrg refuses an org entry whose path cannot be resolved, rather
-// than silently treating it as outside the repo layer.
 func unresolvableOrg(listed string, err error) *core.RefusalError {
 	return badPack(fmt.Sprintf("org pack path %q cannot be resolved: %v", listed, err))
 }
 
-// walk lists the pack tree, checking the closed layout, every entry's
-// regular-file nature, and every byte cap before any file is parsed.
 func walk(fsys fs.FS, root string) (map[string]int, *core.RefusalError) {
 	counter := &treeCounter{files: map[string]int{}}
 	err := fs.WalkDir(fsys, root, func(name string, entry fs.DirEntry, err error) error {
@@ -371,14 +353,12 @@ func walk(fsys fs.FS, root string) (map[string]int, *core.RefusalError) {
 	return counter.files, nil
 }
 
-// treeCounter accumulates the walk's file map and caps.
 type treeCounter struct {
 	files map[string]int
 	count int
 	total int
 }
 
-// visit classifies one walked entry and applies the caps to a file.
 func (c *treeCounter) visit(root, name string, entry fs.DirEntry, err error) error {
 	if err != nil {
 		return err
@@ -404,8 +384,6 @@ func (c *treeCounter) visit(root, name string, entry fs.DirEntry, err error) err
 	return c.addFile(name, rel, info)
 }
 
-// checkLayoutDir refuses a directory outside the fixed layout. examples/ and
-// evals/ may nest; lenses/ and rules/ stay flat because their stems are ids.
 func checkLayoutDir(name, rel string) error {
 	if rel == rootSelf || layoutDir(rel) || reservedDir(rel) {
 		return nil
@@ -413,13 +391,10 @@ func checkLayoutDir(name, rel string) error {
 	return badPack(name + " is outside the closed pack layout")
 }
 
-// reservedDir reports whether rel sits under the nested examples/ or evals/
-// payload trees.
 func reservedDir(rel string) bool {
 	return strings.HasPrefix(rel, examplesDir+pathSep) || strings.HasPrefix(rel, evalsDir+pathSep)
 }
 
-// addFile checks one file's layout and size, then records it.
 func (c *treeCounter) addFile(name, rel string, info fs.FileInfo) error {
 	if !layoutFile(rel) {
 		return badPack(name + " is outside the closed pack layout")
@@ -440,7 +415,6 @@ func (c *treeCounter) addFile(name, rel string, info fs.FileInfo) error {
 	return nil
 }
 
-// relative renders one walked path relative to root without a leading "./".
 func relative(root, name string) string {
 	if root == rootSelf {
 		return name
@@ -451,9 +425,6 @@ func relative(root, name string) string {
 	return strings.TrimPrefix(name, root+pathSep)
 }
 
-// layoutDir reports whether a top-level directory is part of the fixed
-// layout. examples/ and evals/ are carried through vendoring and the tree
-// hash, but no loader parses their bodies.
 func layoutDir(rel string) bool {
 	switch rel {
 	case LensesDir, RulesDir, examplesDir, evalsDir:
@@ -463,7 +434,6 @@ func layoutDir(rel string) bool {
 	}
 }
 
-// layoutFile reports whether one walked file is part of the fixed layout.
 func layoutFile(rel string) bool {
 	if rel == ManifestFile {
 		return true
@@ -476,9 +446,6 @@ func layoutFile(rel string) bool {
 	return false
 }
 
-// readFile reads one named pack file through a MaxFileBytes+1 bound: a file
-// that grew after the walk is refused instead of read without limit, and a
-// non-regular handle is refused before any body is consumed.
 func readFile(fsys fs.FS, name, label string) ([]byte, *core.RefusalError) {
 	body, err := readCapped(fsys, name)
 	if err == nil {
@@ -493,8 +460,6 @@ func readFile(fsys fs.FS, name, label string) ([]byte, *core.RefusalError) {
 	return nil, badPack(fmt.Sprintf("read %s: %v", label, err))
 }
 
-// readCapped opens name and reads at most MaxFileBytes+1 bytes.
-//
 //nolint:wrapcheck // the caller classifies the sentinel and seals the message
 func readCapped(fsys fs.FS, name string) ([]byte, error) {
 	f, err := fsys.Open(name)
@@ -515,8 +480,6 @@ func readCapped(fsys fs.FS, name string) ([]byte, error) {
 	return body, nil
 }
 
-// parseManifest decodes pack.json strictly and validates the semantic rules
-// the published schema cannot express.
 func parseManifest(raw []byte, name string) (*Manifest, *core.RefusalError) {
 	if ref := checkManifestKeys(raw, name); ref != nil {
 		return nil, ref
@@ -536,9 +499,8 @@ func parseManifest(raw []byte, name string) (*Manifest, *core.RefusalError) {
 	return &manifest, nil
 }
 
-// checkManifestKeys refuses a key spelled in any other case: encoding/json
-// matches field names case-insensitively, so only a raw key scan can enforce
-// the exact lowercase spellings.
+// encoding/json matches field names case-insensitively, so only a raw key scan
+// can enforce the exact lowercase spellings.
 //
 //nolint:revive // the raw key scan is one ordered top/lens/rule pass
 func checkManifestKeys(raw []byte, name string) *core.RefusalError {
@@ -573,8 +535,6 @@ func checkManifestKeys(raw []byte, name string) *core.RefusalError {
 	return nil
 }
 
-// checkExactKeys refuses any key outside want, including a differently-cased
-// spelling of one in it.
 func checkExactKeys(obj map[string]json.RawMessage, want []string, name string) *core.RefusalError {
 	for key := range obj {
 		if !slices.Contains(want, key) {
@@ -585,8 +545,6 @@ func checkExactKeys(obj map[string]json.RawMessage, want []string, name string) 
 	return nil
 }
 
-// lensRows returns the keys each manifest row spelled, so an optional cap set
-// to zero refuses against the published minimum instead of reading as absent.
 func lensRows(raw []byte) []map[string]json.RawMessage {
 	var shape struct {
 		Lenses []map[string]json.RawMessage `json:"lenses"`
@@ -597,8 +555,6 @@ func lensRows(raw []byte) []map[string]json.RawMessage {
 	return shape.Lenses
 }
 
-// validate enforces the manifest rules pack.schema.json documents.
-//
 //nolint:revive // the manifest checks run in one fixed order for stable refusals
 func validate(manifest *Manifest, lensRowSet []map[string]json.RawMessage, name string) *core.RefusalError {
 	if ref := validateHeader(manifest, name); ref != nil {
@@ -629,8 +585,6 @@ func validate(manifest *Manifest, lensRowSet []map[string]json.RawMessage, name 
 	return nil
 }
 
-// lensRow returns the spelled keys for row i, or nil when the shape scan
-// cannot reach it.
 func lensRow(rows []map[string]json.RawMessage, i int) map[string]json.RawMessage {
 	if i < len(rows) {
 		return rows[i]
@@ -638,7 +592,6 @@ func lensRow(rows []map[string]json.RawMessage, i int) map[string]json.RawMessag
 	return nil
 }
 
-// validateHeader checks the manifest version, identity, and semver.
 func validateHeader(manifest *Manifest, name string) *core.RefusalError {
 	if manifest.SchemaVersion != SchemaVersion {
 		return badPack(fmt.Sprintf("%s schema_version is %q, want %q", name, manifest.SchemaVersion, SchemaVersion))
@@ -652,8 +605,6 @@ func validateHeader(manifest *Manifest, name string) *core.RefusalError {
 	return nil
 }
 
-// validateReplace checks every declared replacement is a pack name and names
-// no pack twice.
 func validateReplace(manifest *Manifest, name string) *core.RefusalError {
 	seen := map[string]bool{}
 	for _, replaced := range manifest.Replace {
@@ -668,8 +619,6 @@ func validateReplace(manifest *Manifest, name string) *core.RefusalError {
 	return nil
 }
 
-// validateSeverity checks the pack's severity map: every key must be
-// non-empty and every value one of the three levels.
 func validateSeverity(manifest *Manifest, name string) *core.RefusalError {
 	for key, level := range manifest.Severity {
 		if strings.TrimSpace(key) == "" {
@@ -683,7 +632,6 @@ func validateSeverity(manifest *Manifest, name string) *core.RefusalError {
 	return nil
 }
 
-// validSeverity reports whether level is one of the published values.
 func validSeverity(level string) bool {
 	switch level {
 	case SeverityCritical, SeverityImportant, SeverityInformational:
@@ -693,7 +641,6 @@ func validSeverity(level string) bool {
 	}
 }
 
-// validateLens checks one row's id, uniqueness, caps, and globs.
 func validateLens(lens *LensSpec, row map[string]json.RawMessage, name string, seen map[string]bool) *core.RefusalError {
 	if !lensIDRE.MatchString(lens.ID) {
 		return badPack(fmt.Sprintf("%s lens id %q is not a lowercase slug", name, lens.ID))
@@ -708,8 +655,6 @@ func validateLens(lens *LensSpec, row map[string]json.RawMessage, name string, s
 	return validateLensGlobs(lens, name)
 }
 
-// validateLensCaps checks the optional dispatch caps; a spelled zero is out of
-// bounds even though an absent key decodes to the same zero.
 func validateLensCaps(lens *LensSpec, row map[string]json.RawMessage, name string) *core.RefusalError {
 	if _, ok := row["max_files"]; ok && (lens.MaxFiles < 1 || lens.MaxFiles > maxLensFiles) {
 		return badPack(fmt.Sprintf("%s lens %q max_files must be 1..%d", name, lens.ID, maxLensFiles))
@@ -720,8 +665,6 @@ func validateLensCaps(lens *LensSpec, row map[string]json.RawMessage, name strin
 	return nil
 }
 
-// validateLensGlobs refuses an empty glob rather than silently matching
-// nothing.
 func validateLensGlobs(lens *LensSpec, name string) *core.RefusalError {
 	for _, glob := range lens.Globs {
 		if strings.TrimSpace(glob) == "" {
@@ -731,9 +674,6 @@ func validateLensGlobs(lens *LensSpec, name string) *core.RefusalError {
 	return nil
 }
 
-// validateRules checks every rule row's id, uniqueness, severity reference,
-// required globs, and tools.
-//
 //nolint:revive // one refusal per rule field reads in declaration order
 func validateRules(manifest *Manifest, name string) *core.RefusalError {
 	seen := map[string]bool{}
@@ -762,7 +702,6 @@ func validateRules(manifest *Manifest, name string) *core.RefusalError {
 	return nil
 }
 
-// validateRuleGlobs refuses an empty glob rather than a rule that never fires.
 func validateRuleGlobs(rule *RuleSpec, name string) *core.RefusalError {
 	for _, glob := range rule.Globs {
 		if strings.TrimSpace(glob) == "" {
@@ -772,7 +711,6 @@ func validateRuleGlobs(rule *RuleSpec, name string) *core.RefusalError {
 	return nil
 }
 
-// validateRuleTools refuses an empty tool name.
 func validateRuleTools(rule *RuleSpec, name string) *core.RefusalError {
 	for _, tool := range rule.Tools {
 		if strings.TrimSpace(tool) == "" {
@@ -782,8 +720,6 @@ func validateRuleTools(rule *RuleSpec, name string) *core.RefusalError {
 	return nil
 }
 
-// loadLenses reads each manifest row's body, sorted by id. A lenses/ file no
-// row names is counted but never loaded.
 func loadLenses(fsys fs.FS, root string, files map[string]int, manifest *Manifest) ([]Lens, *core.RefusalError) {
 	lenses := make([]Lens, 0, len(manifest.Lenses))
 	for i := range manifest.Lenses {
@@ -808,8 +744,6 @@ func loadLenses(fsys fs.FS, root string, files map[string]int, manifest *Manifes
 	return lenses, nil
 }
 
-// loadRules reads each declared rule body, sorted by id, resolving its
-// severity map key to the published level.
 func loadRules(fsys fs.FS, root string, files map[string]int, manifest *Manifest) ([]Rule, *core.RefusalError) {
 	rules := make([]Rule, 0, len(manifest.Rules))
 	for i := range manifest.Rules {
@@ -837,8 +771,6 @@ func loadRules(fsys fs.FS, root string, files map[string]int, manifest *Manifest
 	return rules, nil
 }
 
-// missingBody names the missing body, or the differently-stemmed file that
-// sits where it should: a manifest id and its file stem must agree.
 func missingBody(files map[string]int, dir, kind, id string) *core.RefusalError {
 	prefix := dir + pathSep
 	var found []string
@@ -856,8 +788,6 @@ func missingBody(files map[string]int, dir, kind, id string) *core.RefusalError 
 	return badPack(fmt.Sprintf("%s %q has no %s/%s.md", kind, id, dir, id))
 }
 
-// loadExtras reads every examples/ and evals/ file, sorted by path, so the
-// reserved trees ride the tree hash and vendoring without being parsed.
 func loadExtras(fsys fs.FS, root string, files map[string]int) ([]packFile, *core.RefusalError) {
 	paths := make([]string, 0)
 	for rel := range files {
@@ -877,9 +807,6 @@ func loadExtras(fsys fs.FS, root string, files map[string]int) ([]packFile, *cor
 	return out, nil
 }
 
-// treeHash hashes the canonical loaded tree: sorted slash paths, each fed as
-// "== <path-length>:<path> ==\n<body-length>\n" plus its bytes plus "\n", so
-// a body cannot forge the next file's boundary and two trees cannot collide.
 func treeHash(manifest []byte, lenses []Lens, rules []Rule, extras []packFile) string {
 	files := map[string][]byte{ManifestFile: manifest}
 	for i := range lenses {
@@ -918,7 +845,6 @@ func (p *Pack) Note() string {
 	return sb.String()
 }
 
-// writeNoteLens renders one labeled body with its dispatch caps.
 func writeNoteLens(sb *strings.Builder, lens *Lens) {
 	fmt.Fprintf(sb, "# lens %s — sha256:%s", lens.ID, lens.Hash8)
 	writeNoteCaps(sb, lens)
@@ -930,7 +856,6 @@ func writeNoteLens(sb *strings.Builder, lens *Lens) {
 	fmt.Fprintf(sb, "# end lens %s\n", lens.ID)
 }
 
-// writeNoteCaps appends the manifest's set dispatch caps.
 func writeNoteCaps(sb *strings.Builder, lens *Lens) {
 	if lens.MaxFiles > 0 {
 		fmt.Fprintf(sb, " max_files=%d", lens.MaxFiles)
@@ -957,7 +882,6 @@ func (p *Pack) Offered(files []string) []Lens {
 	return out
 }
 
-// globsHit reports whether any glob matches any file.
 func globsHit(globs, files []string) bool {
 	for _, glob := range globs {
 		for _, file := range files {
@@ -969,10 +893,6 @@ func globsHit(globs, files []string) bool {
 	return false
 }
 
-// confinedRoot reports whether root is a confined, repository-relative slash
-// path: the root marker, or a valid slash path with no backslash, colon, or
-// control character. The published lock schema's org_path pattern states the
-// same grammar, so a schema-valid row never refuses here.
 func confinedRoot(root string) bool {
 	if root == rootSelf {
 		return true
@@ -983,26 +903,22 @@ func confinedRoot(root string) bool {
 	return !strings.ContainsFunc(root, isControlRune)
 }
 
-// unsafePath builds the pack-unsafe-path refusal.
 func unsafePath(name string) *core.RefusalError {
 	return &core.RefusalError{Code: CodePackUnsafePath, Message: core.Msgf(
 		"lens pack path %q is not a regular file under a real directory — absolute paths, '..', "+
 			"symlinks, and special files are refused", name)}
 }
 
-// tooLarge builds the pack-too-large refusal.
 func tooLarge(reason string) *core.RefusalError {
 	return &core.RefusalError{Code: CodePackTooLarge, Message: core.Msgf(
 		"%s (caps: %d bytes/file, %d bytes/pack, %d files, %d lenses)",
 		reason, MaxFileBytes, MaxPackBytes, MaxFiles, MaxLenses)}
 }
 
-// badPack builds the bad-pack refusal.
 func badPack(reason string) *core.RefusalError {
 	return &core.RefusalError{Code: CodeBadPack, Message: core.Msgf("%s", reason)}
 }
 
-// conflict builds the pack-conflict refusal.
 func conflict(reason string) *core.RefusalError {
 	return &core.RefusalError{Code: CodePackConflict, Message: core.Msgf("%s", reason)}
 }

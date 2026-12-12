@@ -7,8 +7,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testkit/mdoracle"
 )
 
-// TestProgramTextStaysInertInTheEvidence puts live Markdown into every string
-// of an extension run.
 func TestProgramTextStaysInertInTheEvidence(t *testing.T) {
 	t.Parallel()
 	for _, value := range mdoracle.Poisons() {

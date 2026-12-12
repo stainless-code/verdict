@@ -13,12 +13,10 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 )
 
-// DefaultName is the recipe a run resolves when no name is asked for, so even
-// the implicit pipeline is a file.
+// DefaultName is the recipe a run resolves when no name is asked for.
 const DefaultName = "default"
 
-// Source names: the base snapshot carries a repository entry, and the embedded
-// set answers the rest.
+// Source names of a resolved plan.
 const (
 	SourceRepo    = "repo"
 	SourceBuiltin = "builtin"
@@ -32,18 +30,14 @@ const (
 	StageRank       = "rank"
 )
 
-// Lens source names: the entry listed the lens ids, or it listed none and the
-// bundle's loaded ids stand in, in file order.
+// Lens source names of a resolved plan.
 const (
 	LensSourceDeclared = "declared"
 	LensSourceBundle   = "bundle"
 )
 
-// Plan is the resolved pipeline: the record of what a run declared, and the
-// published `data.recipe` object and `recipe` key of launcher.json. The wire
-// type is the contract root's (core.RecipePlan) because the envelope has to
-// name it; these aliases keep this package's readers on the recipe vocabulary,
-// and an alias means one type rather than a copy that could drift.
+// Plan is the resolved pipeline: the published `data.recipe` object and
+// `recipe` key of launcher.json.
 type (
 	Plan    = core.RecipePlan
 	Stage   = core.RecipeStage
@@ -53,8 +47,6 @@ type (
 // Builtin returns the embedded pipeline set a repository entry falls back to.
 func Builtin() (*Document, *core.RefusalError) { return builtin() }
 
-// builtin parses the embedded set once: the bytes are fixed at build time, so a
-// fault is a build defect every run reports identically.
 var builtin = sync.OnceValues(func() (*Document, *core.RefusalError) {
 	doc, ref := Parse(builtinDefault)
 	if ref != nil {
@@ -63,10 +55,8 @@ var builtin = sync.OnceValues(func() (*Document, *core.RefusalError) {
 	return doc, nil
 })
 
-// Resolve picks the named entry — the repository document first, then the
-// built-in — and compiles it into the four-stage plan. installed carries the
-// bundle's loaded lens ids in file order: it is the lens list a recipe that
-// declares none inherits, and it decides the absent-lens warnings.
+// Resolve picks the named entry, the repository document first and then the
+// built-in, and compiles it into the four-stage plan.
 func Resolve(repo *Document, name string, installed []string) (*Plan, *core.RefusalError) {
 	entry, source, ref := lookup(repo, name)
 	if ref != nil {
@@ -93,8 +83,6 @@ func Resolve(repo *Document, name string, installed []string) (*Plan, *core.Refu
 	}, nil
 }
 
-// lookup finds one name: a repository entry wins, then the built-in, and a miss
-// names every recipe that exists. A name is a map key, never a path.
 func lookup(repo *Document, name string) (Entry, string, *core.RefusalError) {
 	if repo != nil {
 		if entry, ok := repo.Recipes[name]; ok {
@@ -112,8 +100,6 @@ func lookup(repo *Document, name string) (Entry, string, *core.RefusalError) {
 		name, strings.Join(available(repo, fallback), ", "))
 }
 
-// available lists the names a miss could have meant: every repository key plus
-// every built-in, sorted.
 func available(repo, fallback *Document) []string {
 	names := map[string]bool{}
 	if repo != nil {
@@ -127,9 +113,6 @@ func available(repo, fallback *Document) []string {
 	return slices.Sorted(maps.Keys(names))
 }
 
-// canonical hashes the entry's canonical JSON: fixed field order, arrays in
-// declaration order, no map iteration. Any field change moves the digest a run
-// records, and the same document always yields the same one.
 func canonical(entry *Entry, name string) (string, *core.RefusalError) {
 	raw, err := json.Marshal(entry)
 	if err != nil {
@@ -139,7 +122,6 @@ func canonical(entry *Entry, name string) (string, *core.RefusalError) {
 	return hex.EncodeToString(sum[:]), nil
 }
 
-// lensStage resolves the lenses stage and its warnings.
 func lensStage(entry *Entry, name string, installed []string) ([]LensUse, string, []string) {
 	if len(entry.Lenses) == 0 {
 		lenses, source := bundleLensStage(installed)
@@ -148,9 +130,6 @@ func lensStage(entry *Entry, name string, installed []string) ([]LensUse, string
 	return declaredLensStage(entry.Lenses, name, installed)
 }
 
-// bundleLensStage stands the bundle's loaded ids in for a recipe that declares
-// none, in file order. No warning: a bundle that loads no lens is the ordinary
-// default path, so a recipe that asks for nothing gets the empty set silently.
 func bundleLensStage(installed []string) ([]LensUse, string) {
 	lenses := make([]LensUse, 0, len(installed))
 	for _, id := range installed {
@@ -159,9 +138,6 @@ func bundleLensStage(installed []string) ([]LensUse, string) {
 	return lenses, LensSourceBundle
 }
 
-// declaredLensStage keeps the declared rows in declaration order. A lens the
-// bundle does not load warns and never refuses: lens offers are per plan group,
-// so fetch is the authority on them.
 func declaredLensStage(declared []Lens, name string, installed []string) ([]LensUse, string, []string) {
 	loaded := make(map[string]bool, len(installed))
 	for _, id := range installed {

@@ -8,7 +8,6 @@ import (
 	"github.com/stainless-code/verdict/internal/agentcatalog"
 )
 
-// fakeLookPath answers one installed-binary set.
 func fakeLookPath(installed ...string) func(string) (string, error) {
 	set := make(map[string]bool, len(installed))
 	for _, name := range installed {
@@ -22,8 +21,6 @@ func fakeLookPath(installed ...string) func(string) (string, error) {
 	}
 }
 
-// TestDetectAgentPreferenceOrder proves the documented preference list decides
-// which installed agent wins, independent of the catalog's own table order.
 func TestDetectAgentPreferenceOrder(t *testing.T) {
 	t.Parallel()
 	row, ok := detectAgent(fakeLookPath("qwen", "opencode"))
@@ -33,8 +30,6 @@ func TestDetectAgentPreferenceOrder(t *testing.T) {
 	if row.Name != "opencode" {
 		t.Errorf("detected %q, want opencode (preference order)", row.Name)
 	}
-	// codex is preferred to opencode, and reviews only on an opt-in the demo
-	// has none of.
 	if row, ok = detectAgent(fakeLookPath("codex", "opencode")); !ok || row.Name != "opencode" {
 		t.Errorf("detected %q (ok=%v), want opencode: codex would only refuse", row.Name, ok)
 	}
@@ -44,15 +39,9 @@ func TestDetectAgentPreferenceOrder(t *testing.T) {
 	}
 }
 
-// TestDetectAgentSkipsUnattributableRows proves the two skip rules on the rows
-// that carry them: a row that soft-denies writes (a launch warning) and a row
-// whose binary name another tool shares (a probe) are never picked
-// automatically, while ordinary rows still are.
 func TestDetectAgentSkipsUnattributableRows(t *testing.T) {
 	t.Parallel()
 	for name, want := range map[string]bool{
-		// agy carries the headless soft-denial warning; bob and forge probe
-		// their binary's identity because another tool shares the name.
 		"agy": false, "bob": false, "forge": false,
 		"claude": true, "pi": true, "opencode": true,
 	} {
@@ -60,7 +49,6 @@ func TestDetectAgentSkipsUnattributableRows(t *testing.T) {
 	}
 }
 
-// assertAutoRunnable proves one catalog row's detection verdict.
 func assertAutoRunnable(t *testing.T, name string, want bool) {
 	t.Helper()
 	row, ok := agentcatalog.Lookup(name)
@@ -72,9 +60,6 @@ func assertAutoRunnable(t *testing.T, name string, want bool) {
 	}
 }
 
-// TestCatalogSplitsIntoRunnableAndSkipped proves the filter never swallows the
-// whole table: detection needs at least one row it may pick, and the skip rules
-// have to exclude at least one.
 func TestCatalogSplitsIntoRunnableAndSkipped(t *testing.T) {
 	t.Parallel()
 	var skipped, runnable []string
@@ -94,9 +79,6 @@ func TestCatalogSplitsIntoRunnableAndSkipped(t *testing.T) {
 	}
 }
 
-// TestDetectAgentSkipsAnUnrunnableOnlySet proves detection never falls back to
-// a row it excluded: with only agy (the warning row) installed, nothing is
-// detected.
 func TestDetectAgentSkipsAnUnrunnableOnlySet(t *testing.T) {
 	t.Parallel()
 	if _, ok := detectAgent(fakeLookPath("agy")); ok {
@@ -104,8 +86,6 @@ func TestDetectAgentSkipsAnUnrunnableOnlySet(t *testing.T) {
 	}
 }
 
-// TestDetectAgentSkipsRowsNeedingAnOptIn proves the demo, which has no
-// opt-in to give, picks no row whose review would only refuse.
 func TestDetectAgentSkipsRowsNeedingAnOptIn(t *testing.T) {
 	t.Parallel()
 	if row, ok := detectAgent(fakeLookPath("cursor-agent", "copilot", "crush", "amp", "droid")); ok {
@@ -117,9 +97,6 @@ func TestDetectAgentSkipsRowsNeedingAnOptIn(t *testing.T) {
 	}
 }
 
-// TestPreferenceNamesResolveInCatalog proves the preference list names real
-// runnable rows: a catalog rename fails here instead of silently shrinking the
-// detection order.
 func TestPreferenceNamesResolveInCatalog(t *testing.T) {
 	t.Parallel()
 	if len(agentPreference) == 0 {
@@ -133,7 +110,6 @@ func TestPreferenceNamesResolveInCatalog(t *testing.T) {
 	}
 }
 
-// assertLaunchRow proves one name is a launch row in the catalog.
 func assertLaunchRow(t *testing.T, name string) {
 	t.Helper()
 	row, ok := agentcatalog.Lookup(name)
@@ -142,8 +118,6 @@ func assertLaunchRow(t *testing.T, name string) {
 	}
 }
 
-// TestNoAgentRefusalIsTwoLines proves the setup guide: what happened, then the
-// shortlist with the catalog's own install command for the first row.
 func TestNoAgentRefusalIsTwoLines(t *testing.T) {
 	t.Parallel()
 	ref := noAgentRefusal()
@@ -163,7 +137,6 @@ func TestNoAgentRefusalIsTwoLines(t *testing.T) {
 	}
 }
 
-// claudeInstall reads the install command the refusal must quote.
 func claudeInstall(t *testing.T) string {
 	t.Helper()
 	row, ok := agentcatalog.Lookup("claude")

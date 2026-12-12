@@ -25,7 +25,6 @@ const (
 	azSelfRoute    = azRead + azOrg + "/_apis/connectionData?api-version=7.1-preview.1"
 )
 
-// azState is a calibrate state over a scripted Azure host.
 func azState(host *bbHost) *state {
 	req := &Request{}
 	req.ReadRequest = core.ReadRequest{
@@ -47,9 +46,6 @@ func TestAzureChangedFiles(t *testing.T) {
 	}
 }
 
-// TestAzureChangedFilesFailsToNoEvidence: a compare that could not be read in
-// full, or that the host says it cut short, is no evidence, with the warning
-// every host's compare gives.
 func TestAzureChangedFilesFailsToNoEvidence(t *testing.T) {
 	t.Parallel()
 	for name, answer := range map[string]core.Result{
@@ -70,8 +66,6 @@ func TestAzureChangedFilesFailsToNoEvidence(t *testing.T) {
 	}
 }
 
-// TestAzureChangedFilesSplicesOnlyCommitIds: the reviewed head comes from a
-// file in the bundle, and reaches the URL only as a whole commit id.
 func TestAzureChangedFilesSplicesOnlyCommitIds(t *testing.T) {
 	t.Parallel()
 	for _, head0 := range []string{"", "abc", "../../user", azOld + "/..", strings.ToUpper(azOld), azOld + "0", "a?b=c"} {
@@ -142,8 +136,6 @@ func azFinding(author, likes string) string {
 		` -->","author":{"id":"` + author + `"},"usersLiked":` + likes + `}`
 }
 
-// azReactionHost scripts one posted finding (thread 11) written by the
-// signed-in account, a PR written by alice, and the likes on the finding.
 func azReactionHost(likes string) *bbHost {
 	return &bbHost{routes: map[string]core.Result{
 		azPullRoute:    {Stdout: azPullDoc("active")},
@@ -173,8 +165,6 @@ func TestAzureReactionsNormaliseIntoProposals(t *testing.T) {
 	}
 }
 
-// TestAzureReactionsReadOnlyTheSignedInAccountsRoots: a marker another account
-// copied is nobody's finding, so its likes are never read into a proposal.
 func TestAzureReactionsReadOnlyTheSignedInAccountsRoots(t *testing.T) {
 	t.Parallel()
 	host := azReactionHost(`[{"id":"bob"}]`)
@@ -189,8 +179,6 @@ func TestAzureReactionsReadOnlyTheSignedInAccountsRoots(t *testing.T) {
 	}
 }
 
-// TestAzureReactionsFailClosed: a read that did not answer is a refusal, never
-// a smaller set of likes, and identity is the account id, never a name.
 func TestAzureReactionsFailClosed(t *testing.T) {
 	t.Parallel()
 	for name, mutate := range map[string]func(*bbHost){

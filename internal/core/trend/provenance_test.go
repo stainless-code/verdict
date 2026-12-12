@@ -60,8 +60,6 @@ func assertTrendCarriesReceipt(t *testing.T, wire string) {
 	}
 }
 
-// assertTrendCountsUnreadableBundle pins the warning copy to what happens: the
-// bundle is aggregated, so the receipt is forgotten rather than skipped.
 func assertTrendCountsUnreadableBundle(t *testing.T, wire string, warnings []string) {
 	t.Helper()
 	warns := strings.Join(warnings, "\n")

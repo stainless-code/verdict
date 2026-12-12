@@ -22,7 +22,6 @@ type Diff struct {
 	Truncated bool
 }
 
-// diffOp is one unified-diff line: context, removal, or addition.
 type diffOp struct {
 	text string
 	kind byte
@@ -54,7 +53,6 @@ func splitDiffLines(body []byte) []string {
 	return strings.Split(strings.TrimSuffix(string(body), "\n"), "\n")
 }
 
-//
 //nolint:revive // the LCS backtrack is one loop with two fallbacks
 func lineEdits(a, b []string) []diffOp {
 	if len(a)*len(b) > maxDiffCells {
@@ -160,7 +158,6 @@ func linePositions(ops []diffOp) (oldAt, newAt []int) {
 	return oldAt, newAt
 }
 
-//
 //nolint:revive // the header counts and body are one render
 func writeHunk(b *strings.Builder, ops []diffOp, oldStart, newStart int) {
 	oldCount, newCount := 0, 0

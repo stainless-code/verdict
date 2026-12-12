@@ -40,8 +40,6 @@ const lockTreeField = "tree"
 
 const sigLen = 64
 
-// Control-character bounds for a lock source: C0 ends below 0x20 and DEL is
-// 0x7f.
 const (
 	controlEnd = 0x20
 	controlDEL = 0x7f
@@ -49,9 +47,7 @@ const (
 
 // LockEntry pins one vendored pack: the manifest identity, where it came from,
 // the canonical tree hash, and an integrity digest over those fields. A
-// central org pack also records the pin it was synced from — the repository
-// path and the immutable ref — so moving the pack root or bumping the ref
-// without re-syncing is detected.
+// central org pack also records the pin path and ref it was synced from.
 type LockEntry struct {
 	Name    string `json:"name"`
 	Source  string `json:"source"`
@@ -121,7 +117,6 @@ func CheckLock(snap *controls.Snapshot) *core.RefusalError {
 	return CheckOrgPin(snap)
 }
 
-// checkUnlocked refuses a repo layer with no lock file.
 func checkUnlocked(snap *controls.Snapshot, names []string) *core.RefusalError {
 	if len(names) == 0 {
 		return nil
@@ -133,8 +128,6 @@ func checkUnlocked(snap *controls.Snapshot, names []string) *core.RefusalError {
 	return lockMissing(missing)
 }
 
-// checkLockEntries verifies every lock row's directory, tree hash, and
-// signature against the snapshot.
 func checkLockEntries(snap *controls.Snapshot, lock *Lock) *core.RefusalError {
 	for i := range lock.Packs {
 		if ref := checkLockEntry(snap, &lock.Packs[i]); ref != nil {
@@ -144,8 +137,6 @@ func checkLockEntries(snap *controls.Snapshot, lock *Lock) *core.RefusalError {
 	return nil
 }
 
-// checkLockEntry verifies one row: its pack still exists, its tree hash
-// matches, and its sig covers the recorded fields.
 func checkLockEntry(snap *controls.Snapshot, entry *LockEntry) *core.RefusalError {
 	origin, ref := lockedPack(snap, entry.Name)
 	if ref != nil {
@@ -163,7 +154,6 @@ func checkLockEntry(snap *controls.Snapshot, entry *LockEntry) *core.RefusalErro
 	return nil
 }
 
-// checkLockedPacks refuses a vendored pack no lock row names.
 func checkLockedPacks(snap *controls.Snapshot, lock *Lock, names []string) *core.RefusalError {
 	locked := map[string]bool{}
 	for i := range lock.Packs {
@@ -181,8 +171,6 @@ func checkLockedPacks(snap *controls.Snapshot, lock *Lock, names []string) *core
 	return nil
 }
 
-// manifestNames loads every vendored pack and returns its manifest identity,
-// so a refusal names the pack rather than its directory slug.
 func manifestNames(snap *controls.Snapshot, names []string) ([]string, *core.RefusalError) {
 	out := make([]string, 0, len(names))
 	for _, name := range names {
@@ -197,8 +185,6 @@ func manifestNames(snap *controls.Snapshot, names []string) ([]string, *core.Ref
 	return out, nil
 }
 
-// lockedPack loads the vendored pack named by its manifest identity, or nil
-// when the slug directory is absent.
 func lockedPack(snap *controls.Snapshot, name string) (*Pack, *core.RefusalError) {
 	p, ref := LoadAt(snap.Dir, "packs/"+packSlug(name))
 	if ref != nil {
@@ -210,22 +196,18 @@ func lockedPack(snap *controls.Snapshot, name string) (*Pack, *core.RefusalError
 	return p, nil
 }
 
-// lockDrift builds the drift refusal, naming the pack and both hashes.
 func lockDrift(name, field, want, got string) *core.RefusalError {
 	return &core.RefusalError{Code: CodeLockDrift, Message: core.Msgf(
 		"repo pack %s drift: %s records %s %s, found %s — re-add the pack or restore it",
 		name, LockFile, field, want, got)}
 }
 
-// lockMissing builds the missing-entry refusal, naming every unlisted pack.
 func lockMissing(names []string) *core.RefusalError {
 	return &core.RefusalError{Code: CodeLockMissing, Message: core.Msgf(
 		"repo pack %s has no %s entry — run 'verdict pack add <dir>' to vendor and lock it",
 		strings.Join(names, ", "), LockFile)}
 }
 
-// parseLock decodes verdict.lock strictly: exact lowercase keys, no unknown
-// fields, a sorted unique pack list, and the published field formats.
 func parseLock(raw []byte) (*Lock, *core.RefusalError) {
 	if ref := checkLockKeys(raw); ref != nil {
 		return nil, ref
@@ -248,8 +230,6 @@ func parseLock(raw []byte) (*Lock, *core.RefusalError) {
 	return &lock, nil
 }
 
-// checkLockKeys enforces the exact lowercase spellings encoding/json would
-// otherwise match case-insensitively.
 func checkLockKeys(raw []byte) *core.RefusalError {
 	var top map[string]json.RawMessage
 	if json.Unmarshal(raw, &top) != nil {
@@ -274,7 +254,6 @@ func checkLockKeys(raw []byte) *core.RefusalError {
 	return nil
 }
 
-// validateLock checks the document header and every entry, in order.
 func validateLock(lock *Lock) *core.RefusalError {
 	if lock.SchemaVersion != LockSchemaVersion {
 		return badLock(fmt.Sprintf("%s schema_version is %q, want %q",
@@ -292,7 +271,6 @@ func validateLock(lock *Lock) *core.RefusalError {
 	return nil
 }
 
-// validateLockEntry checks one row's name, source, version, hash, and sig.
 func validateLockEntry(entry *LockEntry) *core.RefusalError {
 	if ref := checkLockOrgFields(entry); ref != nil {
 		return ref
@@ -323,8 +301,6 @@ func validateLockEntry(entry *LockEntry) *core.RefusalError {
 	return nil
 }
 
-// checkLockOrgFields validates the optional org pin fields a synced row
-// records: a confined central path and an immutable ref.
 func checkLockOrgFields(entry *LockEntry) *core.RefusalError {
 	if entry.OrgPath != "" && !confinedRoot(entry.OrgPath) {
 		return badLock(fmt.Sprintf("%s pack %q org_path %q escapes the central repository", LockFile, entry.Name, entry.OrgPath))
@@ -336,9 +312,6 @@ func checkLockOrgFields(entry *LockEntry) *core.RefusalError {
 	return nil
 }
 
-// validLockSource accepts the two published provenance spellings. A source
-// never carries a control character, and a git: row is the canonical URL the
-// allowlist parses plus its pinned 40-hex sha.
 func validLockSource(source string) bool {
 	if dir, ok := strings.CutPrefix(source, sourceDirPrefix); ok {
 		return validDirSource(dir)
@@ -355,14 +328,11 @@ func validLockSource(source string) bool {
 	return ok && g.ref == "" && source == sourceGitPrefix+g.url+refSep+rest[at+1:]
 }
 
-// validDirSource constrains one dir: payload: non-empty, not an option, and a
-// slash path with no control characters or backslash.
 func validDirSource(dir string) bool {
 	return dir != "" && !strings.HasPrefix(dir, "-") &&
 		!strings.Contains(dir, `\`) && cleanSource(dir)
 }
 
-// cleanSource reports whether s carries no C0 or DEL control character.
 func cleanSource(s string) bool {
 	for _, r := range s {
 		if r < controlEnd || r == controlDEL {
@@ -372,7 +342,6 @@ func cleanSource(s string) bool {
 	return true
 }
 
-// hex64 reports whether s is a lowercase 64-hex digest.
 func hex64(s string) bool {
 	if len(s) != sigLen {
 		return false
@@ -381,7 +350,6 @@ func hex64(s string) bool {
 	return err == nil && s == strings.ToLower(s)
 }
 
-// hex40 reports whether s is a lowercase 40-hex commit.
 func hex40(s string) bool {
 	if len(s) != shaHexLen {
 		return false
@@ -390,17 +358,14 @@ func hex40(s string) bool {
 	return err == nil && s == strings.ToLower(s)
 }
 
-// badLock builds the malformed-lock refusal.
 func badLock(reason string) *core.RefusalError {
 	return &core.RefusalError{Code: CodeBadPack, Message: core.Msgf("%s", reason)}
 }
 
-// badLockSource builds the lock-row source refusal.
 func badLockSource(reason string) *core.RefusalError {
 	return &core.RefusalError{Code: CodeBadLockSource, Message: core.Msgf("%s", reason)}
 }
 
-// loadLock reads the worktree's verdict.lock. A missing file reads nil.
 func loadLock(root string) (*Lock, *core.RefusalError) {
 	path := filepath.Join(root, filepath.FromSlash(LockFile))
 	info, err := os.Lstat(path)
@@ -423,8 +388,6 @@ func loadLock(root string) (*Lock, *core.RefusalError) {
 	return parseLock(raw)
 }
 
-// writeLock writes the worktree's verdict.lock atomically with entries sorted
-// by name.
 func writeLock(root string, lock *Lock) *core.RefusalError {
 	raw, ref := encodeLock(lock)
 	if ref != nil {
@@ -440,8 +403,6 @@ func writeLock(root string, lock *Lock) *core.RefusalError {
 	return nil
 }
 
-// encodeLock renders the sorted lock document and refuses one loadLock would
-// reject for size.
 func encodeLock(lock *Lock) ([]byte, *core.RefusalError) {
 	slices.SortFunc(lock.Packs, func(a, b LockEntry) int { return strings.Compare(a.Name, b.Name) })
 	raw, err := jq.MarshalIndent(lock, "", "  ")
@@ -456,7 +417,6 @@ func encodeLock(lock *Lock) ([]byte, *core.RefusalError) {
 	return raw, nil
 }
 
-// upsertLock returns the lock with entry added or replacing its same-name row.
 func upsertLock(lock *Lock, entry *LockEntry) *Lock {
 	if lock == nil {
 		lock = &Lock{SchemaVersion: LockSchemaVersion, Packs: []LockEntry{}}
@@ -504,19 +464,12 @@ func CheckOrgPin(snap *controls.Snapshot) *core.RefusalError {
 	return verifyOrgEntryFromSnapshot(snap, entry, pin)
 }
 
-// lockMissingOrg refuses a pin the lock holds no row for, naming the sync that
-// would create one.
 func lockMissingOrg(pin *OrgPin) *core.RefusalError {
 	return &core.RefusalError{Code: CodeLockMissing, Message: core.Msgf(
 		"org pack %s@%s has no %s entry — run 'verdict pack sync' to vendor and lock it",
 		pin.Repo, pin.Ref, LockFile)}
 }
 
-// orgPinFromSnapshot reads the base-owned pin out of the snapshot's captured
-// config.json. A row the snapshot recorded missing reads as no pin; a captured
-// file that cannot be read refuses, and so does a file the parser rejects — a
-// corrupt or unreadable base configuration fails closed rather than dropping
-// org-pin enforcement.
 func orgPinFromSnapshot(snap *controls.Snapshot) (*OrgPin, *core.RefusalError) {
 	raw, ok, ref := snap.ReadUsed(config.ConfigPath)
 	if ref != nil {
@@ -532,11 +485,6 @@ func orgPinFromSnapshot(snap *controls.Snapshot) (*OrgPin, *core.RefusalError) {
 	return OrgPinFromConfig(cfg), nil
 }
 
-// verifyOrgEntryFromSnapshot proves the snapshot's vendored org pack still
-// hashes to the locked content. The pack is read at the snapshot's own
-// packs/<slug> layout — the same spelling CheckLock uses — so a correctly
-// synced pin verifies instead of refusing against a path the snapshot never
-// has.
 func verifyOrgEntryFromSnapshot(snap *controls.Snapshot, entry *LockEntry, pin *OrgPin) *core.RefusalError {
 	p, ref := lockedPack(snap, entry.Name)
 	if ref != nil {
@@ -568,7 +516,6 @@ func verifyOrgEntryFromSnapshot(snap *controls.Snapshot, entry *LockEntry, pin *
 	return nil
 }
 
-// lockEntry returns the lock's row for name, or nil.
 func lockEntry(lock *Lock, name string) *LockEntry {
 	if lock == nil {
 		return nil

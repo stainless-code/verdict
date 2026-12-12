@@ -2,8 +2,6 @@ package threadscore
 
 import "testing"
 
-// TestReplyMarkerRoundTrip pins the hidden marker drain appends and the ids it
-// carries back to the next refresh.
 func TestReplyMarkerRoundTrip(t *testing.T) {
 	thread, waiting := "PRRT_1", "456"
 	marker := ReplyMarker(thread, waiting)
@@ -20,8 +18,6 @@ func TestReplyMarkerRoundTrip(t *testing.T) {
 	}
 }
 
-// TestReplyMarkerSetsAuthorKind proves a posted reply reads as verdict while a
-// marker quoted mid-body leaves the human author label alone.
 func TestReplyMarkerSetsAuthorKind(t *testing.T) {
 	marker := ReplyMarker("PRRT_1", "456")
 	if !IsVerdictBody("answer\n\n" + marker) {

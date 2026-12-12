@@ -9,10 +9,6 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// currentEvidence is a receipt that backs the reviewed head, covered its one
-// changed hunk, and found nothing to withhold: every decision below starts from
-// it, because an absent receipt is itself an insufficient decision, and so is a
-// receipt that leaves a hunk unmatched.
 func currentEvidence() Evidence {
 	return Evidence{Receipt: &core.EvidenceReceipt{
 		Head:     "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -20,10 +16,6 @@ func currentEvidence() Evidence {
 	}}
 }
 
-// TestNoConfigDefaultThreshold pins the operator decision: with no policy,
-// important and critical findings withhold approval and informational ones do
-// not. Each row is a literal severity, never a value derived from the code
-// under test.
 func TestNoConfigDefaultThreshold(t *testing.T) {
 	tests := []struct {
 		name     string
@@ -39,8 +31,6 @@ func TestNoConfigDefaultThreshold(t *testing.T) {
 	}
 }
 
-// checkDefaultThreshold proves one severity's default decision and the named
-// tier that decided it.
 func checkDefaultThreshold(t *testing.T, severity string, approved bool) {
 	t.Helper()
 	got := Evaluate([]any{openFinding("sig-1", severity, "verified")}, "", "", nil, nil, currentEvidence())
@@ -52,16 +42,11 @@ func checkDefaultThreshold(t *testing.T, severity string, approved bool) {
 	}
 }
 
-// openFinding builds one stored open finding with the given sig, severity,
-// and quote standing.
 func openFinding(sig, severity, quote string) *jq.Obj {
 	return jq.NewObj("sig", sig, "status", "open", "severity", severity, "path", "notes.txt",
 		"line", 2, "verification", jq.NewObj("quote", quote))
 }
 
-// TestUnbackedFindingNeverGatesButIsInsufficient proves R8: an open finding
-// at-or-above the tier that carries no verified quote is non-gating, and the
-// decision it leaves is insufficient rather than clean.
 func TestUnbackedFindingNeverGatesButIsInsufficient(t *testing.T) {
 	tests := []struct {
 		name     string
@@ -80,8 +65,6 @@ func TestUnbackedFindingNeverGatesButIsInsufficient(t *testing.T) {
 	}
 }
 
-// requireUnbackedGating proves one unbacked finding at-or-above the tier never
-// gates and leaves an insufficient decision naming its sig.
 func requireUnbackedGating(t *testing.T, severity, quote string) {
 	t.Helper()
 	got := Evaluate([]any{openFinding("sig-unbacked", severity, quote)}, "", "", nil, nil, currentEvidence())
@@ -97,8 +80,6 @@ func requireUnbackedGating(t *testing.T, severity, quote string) {
 	}
 }
 
-// TestFindingWithoutVerificationRecordIsUnbacked proves the same for a store
-// that carries no verification object at all.
 func TestFindingWithoutVerificationRecordIsUnbacked(t *testing.T) {
 	bare := jq.NewObj("sig", "sig-bare", "status", "open", "severity", "critical", "path", "notes.txt")
 	got := Evaluate([]any{bare}, "", "", nil, nil, currentEvidence())
@@ -107,9 +88,6 @@ func TestFindingWithoutVerificationRecordIsUnbacked(t *testing.T) {
 	}
 }
 
-// TestUnbackedInformationalStaysWarning proves the insufficiency is scoped to
-// findings that would have gated: a below-tier finding without a quote is a
-// warning elsewhere and never withholds here.
 func TestUnbackedInformationalStaysWarning(t *testing.T) {
 	got := Evaluate([]any{openFinding("sig-info", "informational", "unverified")}, "", "", nil, nil, currentEvidence())
 	if !got.Approved || got.Insufficient {
@@ -117,8 +95,6 @@ func TestUnbackedInformationalStaysWarning(t *testing.T) {
 	}
 }
 
-// TestMissingReceiptNeverApproves proves R3: a nil receipt is an insufficient
-// decision, not a clean one, and it names what is missing.
 func TestMissingReceiptNeverApproves(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -136,8 +112,6 @@ func TestMissingReceiptNeverApproves(t *testing.T) {
 	}
 }
 
-// requireMissingReceipt proves one absent receipt refuses the review with the
-// named reason.
 func requireMissingReceipt(t *testing.T, missing, want string) {
 	t.Helper()
 	got := Evaluate(nil, "", "", nil, nil, Evidence{Missing: missing})
@@ -149,8 +123,6 @@ func requireMissingReceipt(t *testing.T, missing, want string) {
 	}
 }
 
-// TestStaleReceiptReasonIsCarried proves the report's stale sentence reaches
-// the decision verbatim behind the code.
 func TestStaleReceiptReasonIsCarried(t *testing.T) {
 	got := Evaluate(nil, "", "", nil, nil, Evidence{
 		Missing: "evidence receipt stale for head aaaaaaa (recorded bbbbbbb)",
@@ -183,8 +155,6 @@ func TestEligibleFindingsKeepsOnlyVerified(t *testing.T) {
 	}
 }
 
-// TestUnverifiedBlockClauseNeverGatesAndIsInsufficient proves the clause
-// evaluator sees an unverified blocker in the UNFILTERED set and refuses it.
 func TestUnverifiedBlockClauseNeverGatesAndIsInsufficient(t *testing.T) {
 	entries := []any{openFinding("sig-unv", "informational", "unverified")}
 	comp := &config.ReadCompliance{
@@ -278,9 +248,6 @@ func TestInsufficientEvidenceWithholdsWithReason(t *testing.T) {
 	}
 }
 
-// TestViolatedSpecCheckWithholds pins the sentence a violations-only review has
-// always carried: widening the failure list to a second kind must not move the
-// reason byte for byte.
 func TestViolatedSpecCheckWithholds(t *testing.T) {
 	got := Evaluate(nil, "", "", nil, []core.SpecFailure{
 		{Status: "violated", Item: "Reject expired tokens"},
@@ -296,8 +263,6 @@ func TestViolatedSpecCheckWithholds(t *testing.T) {
 	}
 }
 
-// TestUnmetSpecCheckWithholds proves a requirement nothing implements withholds
-// approval and names itself, without reading as an unverifiable review.
 func TestUnmetSpecCheckWithholds(t *testing.T) {
 	got := Evaluate(nil, "", "", nil, []core.SpecFailure{
 		{Status: "unmet", Item: "A 429 response resets the budget"},
@@ -313,12 +278,6 @@ func TestUnmetSpecCheckWithholds(t *testing.T) {
 	}
 }
 
-// TestMixedSpecCheckFailuresNameBoth proves a review with a violated row and an
-// unmet one states both facts, and still withholds.
-// TestTwoUnmetSpecChecksNameOnlyUnmet proves a review whose failures are all
-// unmet rows never claims a violation: the reason names the first unmet item
-// and nothing else, so the decision cannot tell an author their code is wrong
-// when nothing implements the requirement.
 func TestTwoUnmetSpecChecksNameOnlyUnmet(t *testing.T) {
 	got := Evaluate(nil, "", "", nil, []core.SpecFailure{
 		{Status: "unmet", Item: "A 429 response resets the budget"},
@@ -345,12 +304,6 @@ func TestMixedSpecCheckFailuresNameBoth(t *testing.T) {
 	}
 }
 
-// TestIncompleteReceiptsNeverApprove proves the last rule of the ladder: with
-// nothing gating, approval needs a matched receipt for every non-exempt hunk,
-// so a receipt that leaves hunks unmatched refuses and names how many. This is
-// the decision's own guard, and it holds even when the evidence pass read the
-// review as sufficient — a finding withheld after the merge cannot switch the
-// requirement off.
 func TestIncompleteReceiptsNeverApprove(t *testing.T) {
 	ev := Evidence{Receipt: &core.EvidenceReceipt{
 		Head:     "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -366,9 +319,6 @@ func TestIncompleteReceiptsNeverApprove(t *testing.T) {
 	}
 }
 
-// TestUnkeyableReceiptApprovalNamesTheGap proves the coverage shortfall that is
-// a diff with no keyable hunk at all: there is no count to report, so the
-// reason carries the sentence the pass recorded.
 func TestUnkeyableReceiptApprovalNamesTheGap(t *testing.T) {
 	const gap = "full.diff carries changed hunks but none of their paths can be keyed"
 	ev := Evidence{Receipt: &core.EvidenceReceipt{
@@ -385,10 +335,6 @@ func TestUnkeyableReceiptApprovalNamesTheGap(t *testing.T) {
 	}
 }
 
-// TestGatingFindingOutranksTheEvidenceGap proves the reason precedence: a
-// verified open finding at-or-above the tier is the decisive fact, so it leads
-// the reason, and the decision stays insufficient because the receipt still
-// cannot back the head.
 func TestGatingFindingOutranksTheEvidenceGap(t *testing.T) {
 	const gap = "hunk notes.txt\tNEW\t1\t3 has no matched receipt"
 	ev := Evidence{Receipt: &core.EvidenceReceipt{
@@ -410,10 +356,6 @@ func TestGatingFindingOutranksTheEvidenceGap(t *testing.T) {
 	}
 }
 
-// TestGatingFindingOutranksAnIncompleteReceipt proves the same precedence for
-// the receipt the pass never called insufficient: the finding withholds the
-// approval, so the decision is blocked rather than insufficient, and the gate
-// that reads it still refuses the write.
 func TestGatingFindingOutranksAnIncompleteReceipt(t *testing.T) {
 	ev := Evidence{Receipt: &core.EvidenceReceipt{
 		Head:     "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",

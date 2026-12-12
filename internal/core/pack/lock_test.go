@@ -20,8 +20,6 @@ const (
 	lockSigDir   = "b9e1cce2648ab8ea1bafe1eeaed0e9103bdf91b547f82806748bc6f1471cbe8c"
 )
 
-// lockFixture writes one repo pack under root, plus the given lock body when
-// non-empty.
 func lockFixture(t *testing.T, root, lock string) {
 	t.Helper()
 	writeFixture(t, root, map[string]string{
@@ -33,8 +31,6 @@ func lockFixture(t *testing.T, root, lock string) {
 	}
 }
 
-// lockSnapshot resolves the fixture's trusted-base snapshot through the head
-// opt-out, exactly as fetch does on a local fixture.
 func lockSnapshot(t *testing.T, root string) *controls.Snapshot {
 	t.Helper()
 	snap, ref := controls.Resolve(t.Context(), nil, &controls.Request{
@@ -46,13 +42,11 @@ func lockSnapshot(t *testing.T, root string) *controls.Snapshot {
 	return snap
 }
 
-// lockBody renders one well-formed lock document for a single entry.
 func lockBody(hash, sig string) string {
 	return `{"schema_version":"1","packs":[{"name":"acme/lenses","source":"dir:src-packs/lenses",` +
 		`"version":"1.0.0","hash":"` + hash + `","sig":"` + sig + `"}]}`
 }
 
-// lockSourceBody renders one well-formed row with the given source.
 func lockSourceBody(source string) string {
 	quoted, err := json.Marshal(source)
 	if err != nil {
@@ -62,8 +56,6 @@ func lockSourceBody(source string) string {
 		`"version":"1.0.0","hash":%q,"sig":%q}]}`, quoted, lockHash, lockSigDir)
 }
 
-// TestLockSourceSchemaMatchesLoader proves the published source pattern and
-// the loader agree over the whole allowlist table, plus the dir: grammar.
 func TestLockSourceSchemaMatchesLoader(t *testing.T) {
 	t.Parallel()
 	checker, err := schemacheck.Load(
@@ -115,8 +107,6 @@ func TestLockSourceSchemaMatchesLoader(t *testing.T) {
 	}
 }
 
-// checkLockSource proves the loader and the published schema agree on one
-// source.
 func checkLockSource(t *testing.T, checker *schemacheck.Checker, source string, valid bool) {
 	t.Helper()
 	body := lockSourceBody(source)
@@ -124,7 +114,6 @@ func checkLockSource(t *testing.T, checker *schemacheck.Checker, source string, 
 	checkLockPattern(t, checker, source, body, valid)
 }
 
-// checkLockParse proves the loader's verdict on one source.
 func checkLockParse(t *testing.T, source, body string, valid bool) {
 	t.Helper()
 	_, ref := parseLock([]byte(body))
@@ -136,7 +125,6 @@ func checkLockParse(t *testing.T, source, body string, valid bool) {
 	}
 }
 
-// checkLockPattern proves the published pattern's verdict on one source.
 func checkLockPattern(t *testing.T, checker *schemacheck.Checker, source, body string, valid bool) {
 	t.Helper()
 	failures := checker.Check(decodeJSON(t, body))
@@ -148,8 +136,6 @@ func checkLockPattern(t *testing.T, checker *schemacheck.Checker, source, body s
 	}
 }
 
-// TestLockSigPinsEveryEntryField proves the integrity digest covers name,
-// source, version, and hash: each hand edit changes the digest.
 func TestLockSigPinsEveryEntryField(t *testing.T) {
 	t.Parallel()
 	entry := LockEntry{
@@ -177,9 +163,6 @@ func TestLockSigPinsEveryEntryField(t *testing.T) {
 	}
 }
 
-// TestLockStrictJSONRefuses proves the lock refuses an unknown key, a
-// differently-cased key, an unsorted entry list, and a malformed source.
-//
 //nolint:gocognit,revive // the strict-JSON matrix reads as one block
 func TestLockStrictJSONRefuses(t *testing.T) {
 	t.Parallel()
@@ -343,9 +326,6 @@ func TestLockStrictJSONRefuses(t *testing.T) {
 	}
 }
 
-// TestLockRequiresPacksArray proves a missing or null packs field refuses while
-// an explicitly empty array stays a valid lock.
-//
 //nolint:revive // the missing, null, and empty matrix reads as one block
 func TestLockRequiresPacksArray(t *testing.T) {
 	t.Parallel()
@@ -373,8 +353,6 @@ func TestLockRequiresPacksArray(t *testing.T) {
 	}
 }
 
-// TestWriteLockRefusesOversizedDocument proves an add cannot write a lock
-// loadLock would then refuse for size.
 func TestWriteLockRefusesOversizedDocument(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -394,8 +372,6 @@ func TestWriteLockRefusesOversizedDocument(t *testing.T) {
 	}
 }
 
-// TestLockFileIsAControl proves the lock path stays in the fixed controls
-// inventory, so the snapshot can never stop carrying the file CheckLock reads.
 func TestLockFileIsAControl(t *testing.T) {
 	t.Parallel()
 	if !slices.Contains(controls.Inventory, LockFile) {
@@ -403,8 +379,6 @@ func TestLockFileIsAControl(t *testing.T) {
 	}
 }
 
-// TestCheckLockAcceptsMatchingTree proves a lock whose entry reproduces the
-// vendored tree passes the shared check.
 func TestCheckLockAcceptsMatchingTree(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -414,8 +388,6 @@ func TestCheckLockAcceptsMatchingTree(t *testing.T) {
 	}
 }
 
-// TestCheckLockRefusesMissingEntry proves a repo pack with no lock row
-// refuses pack-lock-missing and names the pack.
 func TestCheckLockRefusesMissingEntry(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -429,8 +401,6 @@ func TestCheckLockRefusesMissingEntry(t *testing.T) {
 	}
 }
 
-// TestCheckLockRefusesUnlistedVendoredPack proves a lock file that exists and
-// names one pack still refuses a second vendored pack it does not list.
 func TestCheckLockRefusesUnlistedVendoredPack(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -449,8 +419,6 @@ func TestCheckLockRefusesUnlistedVendoredPack(t *testing.T) {
 	}
 }
 
-// TestCheckLockRefusesTreeDrift proves a lock hash that differs from the
-// vendored tree refuses pack-lock-drift and names both hashes.
 func TestCheckLockRefusesTreeDrift(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -469,8 +437,6 @@ func TestCheckLockRefusesTreeDrift(t *testing.T) {
 	}
 }
 
-// TestCheckLockRefusesEditedSig proves a hand-edited sig refuses drift even
-// when the tree hash still matches.
 func TestCheckLockRefusesEditedSig(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -485,8 +451,6 @@ func TestCheckLockRefusesEditedSig(t *testing.T) {
 	}
 }
 
-// TestCheckLockRefusesGonePack proves a lock entry whose vendored directory
-// is gone refuses drift, naming the recorded hash.
 func TestCheckLockRefusesGonePack(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -500,7 +464,6 @@ func TestCheckLockRefusesGonePack(t *testing.T) {
 	}
 }
 
-// TestCheckLockNoPacksNoLock proves the empty repository needs no lock.
 func TestCheckLockNoPacksNoLock(t *testing.T) {
 	t.Parallel()
 	if ref := CheckLock(lockSnapshot(t, t.TempDir())); ref != nil {
@@ -508,10 +471,6 @@ func TestCheckLockNoPacksNoLock(t *testing.T) {
 	}
 }
 
-// TestLockOrgFieldSchemaMatchesLoader proves the published org_path and org_ref
-// patterns agree with the loader over the confined-path and immutable-ref
-// grammars, so a schema-valid row never refuses and a schema-invalid one never
-// loads.
 func TestLockOrgFieldSchemaMatchesLoader(t *testing.T) {
 	t.Parallel()
 	checker, err := schemacheck.Load(
@@ -563,7 +522,6 @@ func TestLockOrgFieldSchemaMatchesLoader(t *testing.T) {
 	}
 }
 
-// orgFieldBody renders one lock document carrying the org fields under test.
 func orgFieldBody(t *testing.T, orgPath, orgRef string) string {
 	t.Helper()
 	entry := LockEntry{

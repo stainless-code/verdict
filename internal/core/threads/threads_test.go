@@ -5,8 +5,6 @@ import (
 	"testing"
 )
 
-// TestFindingMarkerRoundTrip proves the hidden marker renders and parses, and
-// only as the body's final line.
 func TestFindingMarkerRoundTrip(t *testing.T) {
 	t.Parallel()
 	sig := strings.Repeat("a", 40)
@@ -30,8 +28,6 @@ func TestFindingMarkerRoundTrip(t *testing.T) {
 	}
 }
 
-// TestAuthorKind proves verdict wins over bot, host bot flags and the [bot]
-// suffix read bot, and everything else reads human.
 func TestAuthorKind(t *testing.T) {
 	t.Parallel()
 	sig := strings.Repeat("a", 40)
@@ -58,8 +54,6 @@ func TestAuthorKind(t *testing.T) {
 	}
 }
 
-// TestCapBody proves the 8 KiB cap, the truncated flag, and that a cut never
-// splits a UTF-8 rune.
 func TestCapBody(t *testing.T) {
 	t.Parallel()
 	short := "short"
@@ -81,10 +75,6 @@ func TestCapBody(t *testing.T) {
 	}
 }
 
-// TestFromGitHubThreads pins the authoritative GraphQL mapping: thread id,
-// numeric comment ids, startLine range, Bot author kind, the finding link on
-// a verdict root, and the capped-comment signal.
-//
 //nolint:revive,cyclop // the fixture matrix reads as one assertion block
 func TestFromGitHubThreads(t *testing.T) {
 	t.Parallel()
@@ -145,9 +135,6 @@ func TestFromGitHubThreads(t *testing.T) {
 	}
 }
 
-// TestFromGitLab pins discussion mapping: system notes drop, resolution comes
-// from the root note, and a position written at another head reads outdated.
-//
 //nolint:cyclop // the fixture matrix reads as one assertion block
 func TestFromGitLab(t *testing.T) {
 	t.Parallel()
@@ -194,8 +181,6 @@ func TestFromGitLab(t *testing.T) {
 	}
 }
 
-// TestFromForgejo pins resolver as resolution and a zero current position as
-// the old side.
 func TestFromForgejo(t *testing.T) {
 	t.Parallel()
 	reviews := []any{map[string]any{"id": 7, "body": "summary", "user": map[string]any{"login": "rev"}}}
@@ -225,8 +210,6 @@ func TestFromForgejo(t *testing.T) {
 	}
 }
 
-// TestFromBitbucket pins root grouping across pages, reply order, and the
-// pending/deleted drops.
 func TestFromBitbucket(t *testing.T) {
 	t.Parallel()
 	comments := []any{
@@ -260,9 +243,6 @@ func TestFromBitbucket(t *testing.T) {
 	}
 }
 
-// TestFromAzure pins the status fold (active/pending open, settled resolved),
-// system/deleted drops, path normalization, and the range split.
-//
 //nolint:cyclop // the fixture matrix reads as one assertion block
 func TestFromAzure(t *testing.T) {
 	t.Parallel()
@@ -309,8 +289,6 @@ func TestFromAzure(t *testing.T) {
 	}
 }
 
-// TestFromGitCafe pins the generic review/comment mapping, resolvedAt, and
-// legacy resolved/outdated flags.
 func TestFromGitCafe(t *testing.T) {
 	t.Parallel()
 	reviews := []any{map[string]any{
@@ -339,14 +317,6 @@ func TestFromGitCafe(t *testing.T) {
 	}
 }
 
-// TestRootlessThreadStillLabelsItsAuthorKind pins that an anchored thread
-// whose comments the host did not return (empty nodes, or a payload with no
-// comments key) still carries a schema-valid author_kind. Found by
-// FuzzProviderMappers: the feed held author_kind "", which
-// schemas/threads.schema.json rejects.
-//
-// Break killed: deleting the AuthorKind assignment in foldRoot's no-comment
-// branch leaves author_kind "" in both rows.
 func TestRootlessThreadStillLabelsItsAuthorKind(t *testing.T) {
 	t.Parallel()
 	for name, node := range map[string]map[string]any{

@@ -429,9 +429,6 @@ func assertPreservedModelAndClampedTool(t *testing.T, dir string) {
 	}
 }
 
-// TestRun_UnnamedFormatRefuses pins the removed `--sarif <file>` shape: a
-// source with no format named (an MCP call without `from`) refuses instead of
-// implying sarif.
 func TestRun_UnnamedFormatRefuses(t *testing.T) {
 	repoRoot, _ := setupBundle(t, "50", "abc1234")
 	unnamed := Request{ReadRequest: newReadReq(repoRoot, "50"), SARIF: filepath.Join(repoRoot, "scan.sarif")}
@@ -521,9 +518,6 @@ func TestRun_BadSARIFInputs(t *testing.T) {
 	}
 }
 
-// TestRun_UnanchorableResultsAreTypedSkips proves one bad result cannot refuse
-// a whole scan and cannot reach the store: every result the pinned diff cannot
-// anchor comes back as a typed skip row, and no finding is stored at line 0.
 func TestRun_UnanchorableResultsAreTypedSkips(t *testing.T) {
 	repoRoot, dir := setupBundle(t, "54", "abc1234")
 	payload := `{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"semgrep"}},"results":[
@@ -559,10 +553,6 @@ func TestRun_UnanchorableResultsAreTypedSkips(t *testing.T) {
 	}
 }
 
-// TestRun_SnippetVerificationGradesPointedAndSkipsStaleLocations proves the
-// reported snippet is checked against the pinned diff: a matching one grades
-// the finding pointed and records the diff line as its quote, and a stale one
-// is skipped instead of being re-pointed at text the scanner never saw.
 func TestRun_SnippetVerificationGradesPointedAndSkipsStaleLocations(t *testing.T) {
 	repoRoot, dir := setupBundle(t, "55", "abc1234")
 	payload := `{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"golangci-lint"}},"results":[
@@ -588,10 +578,6 @@ func TestRun_SnippetVerificationGradesPointedAndSkipsStaleLocations(t *testing.T
 	})
 }
 
-// TestRun_RepoRelativeURIFormsAnchor proves competitor-neutral URI handling:
-// the path-only `file:` form and a Windows-separated path anchor on the same
-// file as the plain POSIX path, while an RFC 8089 authority-bearing `file://`
-// reference escapes the checkout and is skipped instead of read as a directory.
 func TestRun_RepoRelativeURIFormsAnchor(t *testing.T) {
 	repoRoot, _ := setupBundle(t, "56", "abc1234")
 	payload := `{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"scanner"}},"results":[
@@ -608,9 +594,6 @@ func TestRun_RepoRelativeURIFormsAnchor(t *testing.T) {
 	})
 }
 
-// TestRun_DedupesRepeatedResultsWithinOneDocument proves the stable finding
-// signature, not only the tool fingerprint, folds a scanner that reports the
-// same site twice under two fingerprints.
 func TestRun_DedupesRepeatedResultsWithinOneDocument(t *testing.T) {
 	repoRoot, dir := setupBundle(t, "57", "abc1234")
 	payload := `{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"scanner"}},"results":[
@@ -626,8 +609,6 @@ func TestRun_DedupesRepeatedResultsWithinOneDocument(t *testing.T) {
 	}
 }
 
-// TestRun_AmbiguousDiffPathSkips proves a path the diff names twice is not
-// guessed at: the result is skipped with its own reason.
 func TestRun_AmbiguousDiffPathSkips(t *testing.T) {
 	repoRoot, _ := setupBundle(t, "58", "abc1234")
 	dir := filepath.Join(repoRoot, ".verdict", "state", "58")
@@ -636,8 +617,6 @@ func TestRun_AmbiguousDiffPathSkips(t *testing.T) {
 		"diff --git a/dup.go b/dup.go\n--- a/dup.go\n+++ b/dup.go\n@@ -5,0 +5,1 @@\n+second\n"
 	mustWriteTestFile(t, filepath.Join(dir, "full.diff"), ambiguous)
 	mustRemoveTestFileIfPresent(t, filepath.Join(dir, "hunks.tsv"))
-	// The line sits outside both hunks on purpose: the path lookup runs first, so
-	// an ambiguous file reports ambiguous-path, not out-of-diff.
 	payload := `{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"scanner"}},"results":[
 		{"ruleId":"r.dup","message":{"text":"ambiguous path"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"dup.go"},"region":{"startLine":99}}}]}
 	]}]}`
@@ -647,8 +626,6 @@ func TestRun_AmbiguousDiffPathSkips(t *testing.T) {
 	})
 }
 
-// TestRun_UnsupportedSourceRefuses proves the format gate: `--from` names a
-// format, and one this build cannot read refuses typed before any store write.
 func TestRun_UnsupportedSourceRefuses(t *testing.T) {
 	repoRoot, _ := setupBundle(t, "59", "abc1234")
 	req := Request{
@@ -669,10 +646,6 @@ func mustRemoveTestFileIfPresent(t *testing.T, path string) {
 	}
 }
 
-// TestRun_AnchorableDuplicateBeatsSkippedCopy proves a skipped copy never
-// shadows the same scanner identity: batch dedupe only claims (tool,
-// fingerprint) for results the pinned diff can place, so the anchorable copy
-// still lands.
 func TestRun_AnchorableDuplicateBeatsSkippedCopy(t *testing.T) {
 	repoRoot, dir := setupBundle(t, "61", "abc1234")
 	payload := `{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"scanner"}},"results":[
@@ -691,10 +664,6 @@ func TestRun_AnchorableDuplicateBeatsSkippedCopy(t *testing.T) {
 	}
 }
 
-// TestRun_FileLevelResultOnExcludedPathSkips proves the parse-stage line gate
-// runs before the exclusion control: a result with no usable line is skipped as
-// invalid-line even on a path the trusted exclusion names, so the store never
-// holds an unanchored finding at line 0.
 func TestRun_FileLevelResultOnExcludedPathSkips(t *testing.T) {
 	repoRoot, dir := setupBundle(t, "62", "abc1234")
 	mustWriteTestFile(t, filepath.Join(dir, "excluded.json"),
@@ -714,9 +683,6 @@ func TestRun_FileLevelResultOnExcludedPathSkips(t *testing.T) {
 	}
 }
 
-// TestRun_RelabeledEntryReindexesFingerprint proves an update that relabels a
-// finding drops the stale (tool, fingerprint) index entry, so a later result
-// carrying the old identity is added instead of folded into the relabeled one.
 func TestRun_RelabeledEntryReindexesFingerprint(t *testing.T) {
 	repoRoot, dir := setupBundle(t, "63", "abc1234")
 	seed := `[
@@ -776,7 +742,6 @@ func TestRun_ExclusionsUnderSymlinkedAncestor(t *testing.T) {
 		t.Fatalf("withheld = %d, want 1 under symlinked repoRoot ancestor", resp.Data.Withheld)
 	}
 
-	// A symlinked excluded.json inside the bundle must still be ignored by ReadConfined.
 	for _, name := range []string{"excluded.json", "findings.json"} {
 		mustRemoveTestFile(t, filepath.Join(bundleDir, name))
 	}

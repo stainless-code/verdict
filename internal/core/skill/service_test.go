@@ -38,9 +38,6 @@ func listFiles(t *testing.T) skill.Inventory {
 	return inv
 }
 
-// TestShowAndList pins the embedded read surface: SKILL.md bytes and the
-// sorted, complete payload inventory.
-//
 //nolint:revive // the test walks the embedded read surface
 func TestShowAndList(t *testing.T) {
 	t.Parallel()
@@ -69,8 +66,6 @@ func TestShowAndList(t *testing.T) {
 	}
 }
 
-// TestInstallWritesOnlyTheStub pins the split: an install carries the three
-// Bootstrap skill files and the receipt, never the Procedure payload.
 func TestInstallWritesOnlyTheStub(t *testing.T) {
 	t.Parallel()
 	req := newRequest(t)
@@ -89,8 +84,6 @@ func TestInstallWritesOnlyTheStub(t *testing.T) {
 	}
 }
 
-// installedTree lists every regular file under an installed skill, relative to
-// its root, so a test compares against a literal inventory.
 func installedTree(t *testing.T, root string) []string {
 	t.Helper()
 	var files []string
@@ -112,10 +105,6 @@ func installedTree(t *testing.T, root string) []string {
 	return files
 }
 
-// TestInstallCreateDryRunApply covers the happy path: dry-run touches
-// nothing, apply writes every byte with the payload modes, and a re-run is
-// keep.
-//
 //nolint:cyclop,gocognit,revive // the test is the create/apply matrix
 func TestInstallCreateDryRunApply(t *testing.T) {
 	t.Parallel()
@@ -182,8 +171,6 @@ func TestInstallCreateDryRunApply(t *testing.T) {
 	}
 }
 
-// TestInstallUpdateAndReceiptRefresh covers byte drift and a skewed receipt.
-//
 //nolint:cyclop,revive // the test walks update and receipt refresh
 func TestInstallUpdateAndReceiptRefresh(t *testing.T) {
 	t.Parallel()
@@ -230,9 +217,6 @@ func TestInstallUpdateAndReceiptRefresh(t *testing.T) {
 	}
 }
 
-// TestInstallForeign covers the typed refusal, the dry-run preview, and
-// --force preserving foreign files.
-//
 //nolint:cyclop,revive // the test walks the foreign/force matrix
 func TestInstallForeign(t *testing.T) {
 	t.Parallel()
@@ -284,7 +268,6 @@ func TestInstallForeign(t *testing.T) {
 	}
 }
 
-// TestInstallTargetFile pins the never-replace-a-file refusal (even --force).
 func TestInstallTargetFile(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -309,8 +292,6 @@ func TestInstallTargetFile(t *testing.T) {
 	}
 }
 
-// TestInstallAgentResolution covers the --agent matrix and its refusals.
-//
 //nolint:revive // the test is the agent-resolution matrix
 func TestInstallAgentResolution(t *testing.T) {
 	t.Parallel()
@@ -341,7 +322,6 @@ func TestInstallAgentResolution(t *testing.T) {
 	}
 }
 
-// TestInstallRefusesRelativeDir pins the absolute --dir contract.
 func TestInstallRefusesRelativeDir(t *testing.T) {
 	t.Parallel()
 	req := newRequest(t)
@@ -351,9 +331,6 @@ func TestInstallRefusesRelativeDir(t *testing.T) {
 	}
 }
 
-// TestInstallConflictRefusesBeforeWriting pins the preflight: a foreign file
-// where a payload directory belongs refuses with no partial write.
-//
 //nolint:revive // the test walks the preflight conflicts
 func TestInstallConflictRefusesBeforeWriting(t *testing.T) {
 	t.Parallel()
@@ -389,9 +366,6 @@ func TestInstallConflictRefusesBeforeWriting(t *testing.T) {
 	}
 }
 
-// TestInstallKeepsInSyncReadOnlyTarget pins that an in-sync keep writes
-// nothing, so a re-run over a read-only target stays a no-op instead of
-// refusing a write it would never make.
 func TestInstallKeepsInSyncReadOnlyTarget(t *testing.T) {
 	t.Parallel()
 	req := newRequest(t)
@@ -411,9 +385,6 @@ func TestInstallKeepsInSyncReadOnlyTarget(t *testing.T) {
 	}
 }
 
-// TestInstallRefusesUnwritablePayloadDir pins the preflight for an owned
-// target: a read-only payload dir refuses typed, names the target, and stops
-// the update before the writable files ahead of it are rewritten.
 func TestInstallRefusesUnwritablePayloadDir(t *testing.T) {
 	t.Parallel()
 	req := newRequest(t)
@@ -441,11 +412,6 @@ func TestInstallRefusesUnwritablePayloadDir(t *testing.T) {
 	}
 }
 
-// TestInstallRefusesFileWherePacksDirBelongsTo pins the directory-level
-// preflight for the pack payload: a regular file at <target>/packs refuses
-// skill-foreign-conflict before any write, not a raw ENOTDIR from a nested
-// file.
-//
 //nolint:revive // the test walks the seed, refusal, and no-write arms
 func TestInstallRefusesFileWherePacksDirBelongsTo(t *testing.T) {
 	t.Parallel()
@@ -475,11 +441,6 @@ func TestInstallRefusesFileWherePacksDirBelongsTo(t *testing.T) {
 	}
 }
 
-// TestInstallRefusesPayloadDirEscapingTheTarget pins the root boundary: an
-// install through a payload directory that links outside the target refuses
-// skill-foreign-conflict before writing, in fresh, upgrade, dry-run, and
-// --force modes, and leaves the outside directory byte-identical.
-//
 //nolint:cyclop,gocognit,revive // the test walks the escape matrix
 func TestInstallRefusesPayloadDirEscapingTheTarget(t *testing.T) {
 	t.Parallel()
@@ -546,9 +507,6 @@ func TestInstallRefusesPayloadDirEscapingTheTarget(t *testing.T) {
 	}
 }
 
-// TestInstallRefusesSymlinkedTarget pins the symlink wording and that the
-// directory behind the link is untouched.
-//
 //nolint:revive // the test walks the symlink refusal
 func TestInstallRefusesSymlinkedTarget(t *testing.T) {
 	t.Parallel()
@@ -577,7 +535,6 @@ func TestInstallRefusesSymlinkedTarget(t *testing.T) {
 	}
 }
 
-// tempLeftovers lists staged atomic temp files under root.
 func tempLeftovers(t *testing.T, root string) []string {
 	t.Helper()
 	var found []string

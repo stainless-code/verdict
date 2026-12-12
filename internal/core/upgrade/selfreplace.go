@@ -31,7 +31,7 @@ func selfReplace(ctx context.Context, req *Request, det *detection) (Response, *
 				det.InstallDir, err),
 		}
 	}
-	defer func() { _ = storepath.RemoveAll(stage) }() // staging is best-effort after the outcome is decided
+	defer func() { _ = storepath.RemoveAll(stage) }()
 	result, ref := release.FetchVerify(ctx, &release.Request{
 		Client:           req.Client,
 		RunCosign:        req.RunCosign,
@@ -95,7 +95,7 @@ func replaceInstalled(req *Request, det *detection, result *release.Result, vers
 	if err := copyFile(det.exe, backup); err != nil {
 		return jq.NewErrf("cannot back up %s: %s; the installed binary is untouched", det.exe, err.Error())
 	}
-	defer func() { _ = storepath.Remove(backup) }() // rollback already decided the outcome
+	defer func() { _ = storepath.Remove(backup) }()
 	if err := atomic.Replace(result.Binary, det.exe); err != nil {
 		return jq.NewErrf("atomic replace failed: %s; the old binary is untouched", err.Error())
 	}
@@ -172,7 +172,7 @@ func copyFile(src, dst string) error {
 	if err != nil {
 		return jq.Sealed("open "+src, err)
 	}
-	defer func() { _ = in.Close() }() // read-only source; the copy error rules
+	defer func() { _ = in.Close() }()
 	info, err := in.Stat()
 	if err != nil {
 		return jq.Sealed("stat "+src, err)
@@ -182,11 +182,11 @@ func copyFile(src, dst string) error {
 		return jq.Sealed("create "+dst, err)
 	}
 	if _, err := io.Copy(out, in); err != nil {
-		_ = out.Close() // copy error rules
+		_ = out.Close()
 		return jq.Sealed("copy "+dst, err)
 	}
 	if err := out.Sync(); err != nil {
-		_ = out.Close() // sync error rules
+		_ = out.Close()
 		return jq.Sealed("sync "+dst, err)
 	}
 	if err := out.Close(); err != nil {

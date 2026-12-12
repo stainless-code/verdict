@@ -6,9 +6,6 @@ import (
 	"testing"
 )
 
-// TestBuiltinDefault proves the embedded fallback is the same strict format the
-// repository file is, and resolves to the four-stage pipeline with the bundle's
-// lenses standing in for the entry it does not declare.
 func TestBuiltinDefault(t *testing.T) {
 	doc, ref := Builtin()
 	if ref != nil {
@@ -24,8 +21,6 @@ func TestBuiltinDefault(t *testing.T) {
 	}
 }
 
-// TestResolveBuiltinPipeline proves the built-in entry compiles into the four
-// stages with the bundle's lens ids standing in, in file order.
 func TestResolveBuiltinPipeline(t *testing.T) {
 	plan, ref := Resolve(nil, DefaultName, []string{"perf", "test"})
 	if ref != nil {
@@ -45,9 +40,6 @@ func TestResolveBuiltinPipeline(t *testing.T) {
 	}
 }
 
-// TestResolvePrefersRepoThenBuiltin proves the resolution order per name: the
-// repository entry shadows the built-in for the same name, an entry only the
-// repository carries resolves, and a name only the built-in carries falls back.
 func TestResolvePrefersRepoThenBuiltin(t *testing.T) {
 	repo := parsed(t, `{"schema_version":"1","recipes":{"default":{"version":"2.0.0","synthesize":{}},"quick":`+entryValid+`}}`)
 	for _, tc := range []struct {
@@ -70,7 +62,6 @@ func TestResolvePrefersRepoThenBuiltin(t *testing.T) {
 	}
 }
 
-// parsed parses one document or fails the test.
 func parsed(t *testing.T, raw string) *Document {
 	t.Helper()
 	doc, ref := Parse([]byte(raw))
@@ -80,8 +71,6 @@ func parsed(t *testing.T, raw string) *Document {
 	return doc
 }
 
-// planOf parses one document and resolves the named recipe against the
-// installed lens ids, failing the test on any refusal.
 func planOf(t *testing.T, raw, name string, installed []string) *Plan {
 	t.Helper()
 	plan, ref := Resolve(parsed(t, raw), name, installed)
@@ -91,8 +80,6 @@ func planOf(t *testing.T, raw, name string, installed []string) *Plan {
 	return plan
 }
 
-// resolved resolves one name against an installed lens set and returns its
-// recorded source and version.
 func resolved(t *testing.T, repo *Document, name string) (string, string) {
 	t.Helper()
 	plan, ref := Resolve(repo, name, nil)
@@ -102,8 +89,6 @@ func resolved(t *testing.T, repo *Document, name string) (string, string) {
 	return plan.Source, plan.Version
 }
 
-// TestResolveUnknownListsNames proves a miss names every available recipe —
-// the repository keys plus the built-in — and binds nothing.
 func TestResolveUnknownListsNames(t *testing.T) {
 	repo := parsed(t, `{"schema_version":"1","recipes":{"review":{"version":"1.0.0","synthesize":{}},"deep":{"version":"1.0.0","synthesize":{}}}}`)
 	for _, tc := range []struct {
@@ -122,8 +107,6 @@ func TestResolveUnknownListsNames(t *testing.T) {
 	}
 }
 
-// unknownRefusal resolves a name nothing declares, fails if that resolved, and
-// returns the refusal's message.
 func unknownRefusal(t *testing.T, repo *Document) string {
 	t.Helper()
 	plan, ref := Resolve(repo, "nope", nil)
@@ -136,8 +119,6 @@ func unknownRefusal(t *testing.T, repo *Document) string {
 	return ref.Message
 }
 
-// TestNameIsAMapKey proves a name is never a path: a traversal or a nested
-// spelling finds no entry instead of reading one.
 func TestNameIsAMapKey(t *testing.T) {
 	repo := parsed(t, `{"schema_version":"1","recipes":{"quick":`+entryValid+`}}`)
 	for _, name := range []string{"../quick", "quick.json", "recipes/quick", "Quick"} {

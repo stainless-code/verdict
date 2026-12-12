@@ -13,8 +13,6 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 )
 
-// readOnlyCommander answers every spawn empty and records the argv, so a test
-// can pin the exact git calls fix makes on a PR bundle. rev-parse answers head.
 type readOnlyCommander struct {
 	head  string
 	calls [][]string
@@ -48,8 +46,6 @@ const prBundleFindings = `[{"kind":"inline","path":"notes.txt","side":"RIGHT","l
 	`"sig":"1123456789abcdef0123456789abcdef01234567","sig_version":"1",` +
 	`"firstSeen":"aaaaaaa","lastSeen":"aaaaaaa","status":"open","rationale":"","history":[]}]`
 
-// prBundleRequest builds a PR-bundle fix invocation over root with no real git
-// behind it: the commander answers every call empty, like a clean worktree.
 func prBundleRequest(root string, cmd *readOnlyCommander, prog *recordingProgress, human *strings.Builder) *Request {
 	read := core.ReadRequest{
 		Runtime: &core.Runtime{
@@ -65,8 +61,6 @@ func prBundleRequest(root string, cmd *readOnlyCommander, prog *recordingProgres
 	return &Request{ReadRequest: read, Human: human}
 }
 
-// seedPRBundle writes the findings.json a PR-bundle fix pass reads and the
-// PR.json that names the head the bundle reviewed.
 func seedPRBundle(t *testing.T, root string) {
 	t.Helper()
 	bdir := filepath.Join(root, ".verdict", "state", "4291")
@@ -89,8 +83,6 @@ func seedPRRecord(t *testing.T, root string) {
 	}
 }
 
-// prLanding is what one PR-bundle fix run must say lands it, at the
-// instructions, the human next line, and the envelope next.
 type prLanding struct {
 	set              func(*Request)
 	name             string
@@ -98,9 +90,6 @@ type prLanding struct {
 	recorded         bool
 }
 
-// TestFixPRBundlePass pins that a PR bundle runs a default fix pass without
-// --selected, and what each print site says lands it: post, or record and then
-// post when the bundle already carries a record the push will leave stale.
 func TestFixPRBundlePass(t *testing.T) {
 	batch := func(r *Request) { r.All = true; r.VerifyCmd = "go test ./..."; r.MinSeverity = "off" }
 	cases := []prLanding{
@@ -161,8 +150,6 @@ func assertPRLanding(t *testing.T, c *prLanding) {
 	}
 }
 
-// assertNoRecordStep holds a run on an unrecorded bundle to never asking for a
-// record.
 func assertNoRecordStep(t *testing.T, said string) {
 	t.Helper()
 	for _, verb := range []string{"record acme/app", "run record", "with record"} {
@@ -172,9 +159,6 @@ func assertNoRecordStep(t *testing.T, said string) {
 	}
 }
 
-// TestFixPRBundleNoWritesOutsideCheckout proves the side-effect boundary: on a
-// PR bundle fix spawns only read-only git commands and writes only inside its
-// own bundle directory.
 func TestFixPRBundleNoWritesOutsideCheckout(t *testing.T) {
 	root := t.TempDir()
 	seedPRBundle(t, root)
@@ -190,8 +174,6 @@ func TestFixPRBundleNoWritesOutsideCheckout(t *testing.T) {
 	requireFindingsUnchanged(t, root, findingsBefore)
 }
 
-// requireReadOnlyGitCalls pins the exact git argv fix may issue on a PR
-// bundle: reads and a diff only, never push, post, or a host CLI.
 func requireReadOnlyGitCalls(t *testing.T, calls [][]string, root string) {
 	t.Helper()
 	hookFree := func(args ...string) []string {
@@ -214,8 +196,6 @@ func requireReadOnlyGitCalls(t *testing.T, calls [][]string, root string) {
 	}
 }
 
-// requireOnlyBundleFiles walks root and requires the only regular files are
-// the seeded PR record and findings and the fix ledger beside them.
 func requireOnlyBundleFiles(t *testing.T, root string) {
 	t.Helper()
 	var written []string
@@ -261,10 +241,6 @@ func requireFindingsUnchanged(t *testing.T, root string, before []byte) {
 	}
 }
 
-// TestFixPRBundleHeadMismatch pins the checkout binding: on a PR bundle every
-// mode refuses head-mismatch when the checked-out head is not the reviewed
-// head, before it writes a ledger, a patch, or a test, and before any git
-// call that could change the checkout.
 func TestFixPRBundleHeadMismatch(t *testing.T) {
 	modes := []struct {
 		set  func(*Request)
@@ -292,8 +268,6 @@ func TestFixPRBundleHeadMismatch(t *testing.T) {
 	}
 }
 
-// requireHeadMismatch pins the refusal code and that its message names both
-// commits and the fix.
 func requireHeadMismatch(t *testing.T, ref *core.RefusalError) {
 	t.Helper()
 	if ref == nil || ref.Code != "head-mismatch" {
@@ -306,8 +280,6 @@ func requireHeadMismatch(t *testing.T, ref *core.RefusalError) {
 	}
 }
 
-// requireNothingWritten proves the refusal came before any ledger write or
-// any git call that could change the checkout.
 func requireNothingWritten(t *testing.T, root string, calls [][]string) {
 	t.Helper()
 	for _, call := range calls {
@@ -320,8 +292,6 @@ func requireNothingWritten(t *testing.T, root string, calls [][]string) {
 	}
 }
 
-// TestFixPRBundleNoReviewedHead refuses a PR bundle that names no head: the
-// binding cannot be proved, so fix does not guess.
 func TestFixPRBundleNoReviewedHead(t *testing.T) {
 	root := t.TempDir()
 	seedPRBundle(t, root)
@@ -336,9 +306,6 @@ func TestFixPRBundleNoReviewedHead(t *testing.T) {
 	}
 }
 
-// TestFixLocalBundleSkipsHeadBinding records the choice: a local bundle reviews
-// the working tree and the loop may commit between passes, so a moved HEAD
-// does not refuse it.
 func TestFixLocalBundleSkipsHeadBinding(t *testing.T) {
 	root := t.TempDir()
 	bdir := filepath.Join(root, ".verdict", "state", "local-x")

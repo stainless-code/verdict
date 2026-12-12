@@ -19,8 +19,7 @@ type Matcher struct {
 	defectVerb *regexp.Regexp
 }
 
-// NewMatcher compiles every pattern in the catalog once. Catalog validation
-// has already refused invalid patterns.
+// NewMatcher compiles every pattern in the catalog once.
 func NewMatcher(c *Catalog) *Matcher {
 	m := &Matcher{compiled: map[string]*regexp.Regexp{}}
 	for i := range c.Fixtures {
@@ -164,7 +163,7 @@ func anyMatch(m *Matcher, f *Finding, matched map[string][][]string) bool {
 	return false
 }
 
-// RecallHits renders one run's exact hit count, as the harness table does.
+// RecallHits renders one run's exact hit count.
 func RecallHits(run *RunScore, known int) string {
 	if !run.Scored {
 		return "n/a"
@@ -182,8 +181,7 @@ func countTrue(m map[string]bool) int {
 	return n
 }
 
-// CalibrationRowResult is one row of the hand-score table. Hand and harness
-// expectations are compared as hit-id sets, as the harness calibrate did.
+// CalibrationRowResult is one row of the hand-score table.
 type CalibrationRowResult struct {
 	Recording    string
 	Fixture      string
@@ -205,8 +203,7 @@ type CalibrationResult struct {
 }
 
 // Calibrate compares each recorded run with the hand score pinned in the
-// catalog. The hand scores are literals from the archived RUN.md; the scorer
-// never supplies its own expectation.
+// catalog.
 func Calibrate(c *Catalog, runs []RunScore) *CalibrationResult {
 	byName := make(map[string]*RunScore, len(runs))
 	for i := range runs {

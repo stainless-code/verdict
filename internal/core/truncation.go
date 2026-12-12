@@ -6,8 +6,7 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// Truncation is a receipt for a bounded result. Counts use the producer's
-// documented unit; Total is unknown when the producer stopped scanning.
+// Truncation is a receipt for a bounded result.
 type Truncation struct { //nolint:govet // field order is the published receipt order
 	Truncated        bool   `json:"truncated"`
 	TruncationReason string `enum:"work_budget|response_cap|time_budget|scan_cap|chunk_cap" json:"truncation_reason"`
@@ -29,8 +28,7 @@ func (t *Truncation) Apply(data *jq.Obj) *jq.Obj {
 	return data
 }
 
-// ResultCut reports a capped list. A nil total means the scan stopped before
-// counting the full domain; next is nil for producers without offset support.
+// ResultCut reports a capped list.
 func ResultCut(reason string, returned int, total, next *int) *Truncation {
 	return &Truncation{Truncated: true, TruncationReason: reason, Returned: returned, Total: total, NextOffset: next}
 }
@@ -44,8 +42,6 @@ func ScanCut(cut bool, returned int) *Truncation {
 }
 
 // ForResult carries source incompleteness into a different result domain.
-// Its total and continuation are unknown in the new domain. A nil or complete
-// source receipt stays nil.
 func (t *Truncation) ForResult(returned int) *Truncation {
 	if t == nil || !t.Truncated {
 		return nil

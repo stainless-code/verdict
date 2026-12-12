@@ -22,7 +22,6 @@ func seedProposal(t *testing.T) (string, string) {
 	return root, dirs[0].Name()
 }
 
-// TestAcceptLearning pins import provenance, preview, and duplicate prevention.
 func TestAcceptLearning(t *testing.T) {
 	root, id := seedProposal(t)
 	req := &Request{Accept: id, DryRun: true, JSONMode: true}
@@ -52,7 +51,6 @@ func TestAcceptLearning(t *testing.T) {
 	}
 }
 
-// TestRejectLearning pins the human veto and permanent exclusion.
 func TestRejectLearning(t *testing.T) {
 	root, id := seedProposal(t)
 	req := &Request{Reject: id, Reason: "short", JSONMode: true}

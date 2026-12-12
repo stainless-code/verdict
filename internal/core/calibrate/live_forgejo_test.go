@@ -19,7 +19,6 @@ const (
 	fjSig     = "0123456789abcdef0123456789abcdef01234567"
 )
 
-// fjState is a calibrate state over a scripted Forgejo host.
 func fjState(host *bbHost) *state {
 	req := &Request{}
 	req.ReadRequest = core.ReadRequest{
@@ -39,8 +38,6 @@ func TestForgejoChangedFiles(t *testing.T) {
 	}
 }
 
-// TestForgejoChangedFilesFailsToNoEvidence: a compare that could not be read in
-// full is no evidence, with the warning every host's compare gives.
 func TestForgejoChangedFilesFailsToNoEvidence(t *testing.T) {
 	t.Parallel()
 	for name, answer := range map[string]core.Result{
@@ -60,8 +57,6 @@ func TestForgejoChangedFilesFailsToNoEvidence(t *testing.T) {
 	}
 }
 
-// TestForgejoChangedFilesSplicesOnlyCommitIds: the reviewed head comes from a
-// file in the bundle, and reaches the URL only as a whole commit id.
 func TestForgejoChangedFilesSplicesOnlyCommitIds(t *testing.T) {
 	t.Parallel()
 	for _, head0 := range []string{"", "abc", "../../user", fjOld + "/..", strings.ToUpper(fjOld), fjOld + "0", "a?b=c"} {
@@ -106,8 +101,6 @@ func TestForgejoLivePR(t *testing.T) {
 	}
 }
 
-// fjCheckLivePR grades one pull request answer: a good one folds onto the
-// canonical keys, a bad one is the typed refusal and never a partial read.
 func fjCheckLivePR(t *testing.T, name, answer, state string, ok bool) {
 	t.Helper()
 	host := &bbHost{routes: map[string]core.Result{fjRead + fjPull: {Stdout: answer}}}
@@ -123,8 +116,6 @@ func fjCheckLivePR(t *testing.T, name, answer, state string, ok bool) {
 	}
 }
 
-// fjReactionHost scripts one posted review (301) with the finding comment 11,
-// a reply, and the reactions on the finding.
 func fjReactionHost(reactions string) *bbHost {
 	finding := `{"id":11,"pull_request_review_id":301,"path":"x.go","position":3,"user":{"login":"poster"},` +
 		`"body":"finding\n\n<!-- verdict-finding sig=` + fjSig + ` -->","created_at":"2026-01-01T00:00:00Z"}`
@@ -162,8 +153,6 @@ func TestForgejoReactionsNormaliseIntoProposals(t *testing.T) {
 	}
 }
 
-// TestForgejoReactionsFailClosed: a read that did not answer is a refusal,
-// never a smaller set of reactions.
 func TestForgejoReactionsFailClosed(t *testing.T) {
 	t.Parallel()
 	for name, mutate := range map[string]func(*bbHost){

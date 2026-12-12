@@ -47,10 +47,7 @@ const (
 	sideNew            = "NEW"
 )
 
-// Request carries the resolved ingest invocation: target bundle, the source
-// format named by --from (SourceSARIF; required),
-// the SARIF source (either a file path in SARIF or pre-read bytes in SARIFData
-// when SARIFInline), and clock/runtime overrides.
+// Request carries the resolved ingest invocation.
 type Request struct {
 	core.ReadRequest
 	From        string `json:"from"`
@@ -60,8 +57,7 @@ type Request struct {
 }
 
 // Skip is one SARIF result the ingest did not merge, with the reason and the
-// locator it reported. Every result that cannot be anchored is published here
-// instead of being dropped silently or stored at line 0.
+// locator it reported.
 type Skip struct {
 	Reason string `enum:"no-location|invalid-line|path-escapes-repo|out-of-diff|ambiguous-path|snippet-mismatch" json:"reason"`
 	Tool   string `json:"tool"`
@@ -70,9 +66,7 @@ type Skip struct {
 	Line   int    `json:"line"`
 }
 
-// Data is the ingest envelope's data profile. Field order is the published
-// property order Wire renders, so the schema and the generated types read the
-// same sequence the store writes.
+// Data is the ingest envelope's data profile.
 type Data struct { //nolint:govet // field order is the published property order
 	Dir       string   `json:"dir"`
 	Tools     []string `json:"tools"`
@@ -140,8 +134,7 @@ type ingestState struct {
 }
 
 // Run validates and ingests a SARIF 2.1.0 document into the bundle's
-// findings.json store, keeping idempotency across re-runs, preserving model
-// entries, and resolving anchors and path exclusions uniformly with record.
+// findings.json store.
 func Run(ctx context.Context, req *Request) (*Response, *core.RefusalError) {
 	st, parsed, ref := prepareIngest(ctx, req)
 	if ref != nil {
@@ -189,8 +182,6 @@ func prepareIngest(ctx context.Context, req *Request) (*ingestState, *parseOutpu
 	return st, parsed, nil
 }
 
-// validateSource accepts the one source format this build reads. An unnamed
-// format is a missing source: the format is always stated, never implied.
 func validateSource(from string) *core.RefusalError {
 	switch strings.ToLower(strings.TrimSpace(from)) {
 	case SourceSARIF:
@@ -224,7 +215,6 @@ func readSARIFInput(req *Request) ([]byte, *core.RefusalError) {
 	if path == "" {
 		return nil, &core.RefusalError{Code: codeMissingSARIF, Message: msgMissingSource}
 	}
-	// ReadRegularCapped opens via O_NONBLOCK without O_NOFOLLOW, so check Lstat first.
 	if linfo, err := os.Lstat(path); err == nil && linfo.Mode()&os.ModeSymlink != 0 {
 		return nil, &core.RefusalError{
 			Code:    codeBadSARIF,
@@ -359,9 +349,6 @@ func loadHunks(dir string) ([]hunks.Hunk, *core.RefusalError) {
 	return hunks.ParseTSV(string(raw)), nil
 }
 
-// loadDiffIndex indexes the bundle's pinned full.diff so an ingested line can
-// be proven against the bytes the review is anchored to, never against the
-// scanner's own snippet alone.
 func loadDiffIndex(dir string) (*evidence.DiffIndex, *core.RefusalError) {
 	raw, err := readcommon.ReadRegularCapped(filepath.Join(dir, "full.diff"), jq.MaxFindingsBytes)
 	if err != nil {
@@ -478,15 +465,9 @@ func (st *ingestState) mergeResults(parsed *parseOutput) *Data {
 		res := &parsed.Results[i]
 		cand, reason := st.gradeResult(res)
 		if reason != "" {
-			// A skipped result never claims its identity, so a later duplicate
-			// the pinned diff can anchor still lands.
 			addSkip(data, res, reason, seenSkip)
 			continue
 		}
-		// Two anchorable results that resolve to the same stable finding
-		// signature, or that the scanner gives the same identity, are one
-		// finding: the first wins, so an input that repeats itself never
-		// doubles the store.
 		if seenSig[cand.Entry.Sig] || claimsIdentity(seenFP, res) {
 			continue
 		}
@@ -498,9 +479,6 @@ func (st *ingestState) mergeResults(parsed *parseOutput) *Data {
 	return data
 }
 
-// gradeResult turns one parsed result into a candidate, or names the typed
-// reason it cannot become one. Parse-stage skips (no location, an unusable
-// line, a URI outside the repository) pass through unchanged.
 func (st *ingestState) gradeResult(res *parsedResult) (candidate, string) {
 	if res.SkipReason != "" {
 		return candidate{}, res.SkipReason
@@ -508,8 +486,6 @@ func (st *ingestState) gradeResult(res *parsedResult) (candidate, string) {
 	return st.buildCandidate(res)
 }
 
-// addSkip records one unmergeable result, deduplicated so the same scanner
-// repeating itself does not repeat its skip rows.
 func addSkip(data *Data, res *parsedResult, reason string, seen map[string]bool) {
 	skip := Skip{
 		Reason: reason,
@@ -548,8 +524,6 @@ func (st *ingestState) mergeOne(res *parsedResult, cand candidate, data *Data) {
 
 func (st *ingestState) appendCandidate(res *parsedResult, cand candidate) {
 	wire := cand.Entry.Wire()
-	// Wire renders the store's fixed key order and leaves quote to the writer:
-	// the verified diff line rides beside the finding it proves.
 	if cand.Entry.Quote != "" {
 		wire.Set("quote", cand.Entry.Quote)
 	}
@@ -561,10 +535,6 @@ func (st *ingestState) appendCandidate(res *parsedResult, cand candidate) {
 	}
 }
 
-// claimsIdentity records a graded result's (tool, fingerprint) identity,
-// reporting whether an anchorable result already claimed it. Only anchorable
-// results reach this: a skipped duplicate is recorded in skipped[] and leaves
-// the identity free for a later copy the diff can place.
 func claimsIdentity(seen map[string]bool, res *parsedResult) bool {
 	if res.Tool == "" || res.Fingerprint == "" {
 		return false
@@ -583,16 +553,6 @@ type candidate struct {
 	Anchored bool
 }
 
-// buildCandidate grades one parsed result against the bundle's pinned diff. A
-// result that cannot be anchored returns the typed skip reason instead of a
-// candidate: the store never holds a finding at line 0 or at a line the diff
-// does not carry, and the recorded quote is the changed line the diff proves,
-// not the scanner's unchecked text. Parse-stage skips (no location, no usable
-// line, a URI outside the repository) were already returned by gradeResult, so
-// an excluded path only reaches this with a usable line. The one unanchored
-// entry ingest writes is a withheld one: a path the trusted exclusion control
-// suppressed from the diff is recorded, never posted, and never claimed as
-// proven.
 func (st *ingestState) buildCandidate(r *parsedResult) (candidate, string) {
 	withheld, history := st.buildExclusionWithheld(r, st.reportedHistory(r))
 	quote, reason := st.anchorQuote(r)
@@ -604,7 +564,6 @@ func (st *ingestState) buildCandidate(r *parsedResult) (candidate, string) {
 	return candidate{Entry: entry, Withheld: withheld, Anchored: anchored}, ""
 }
 
-// reportedHistory is the one reported event every ingested finding starts from.
 func (st *ingestState) reportedHistory(r *parsedResult) []core.HistoryEvent {
 	return []core.HistoryEvent{{
 		At:    st.now,
@@ -615,12 +574,6 @@ func (st *ingestState) reportedHistory(r *parsedResult) []core.HistoryEvent {
 	}}
 }
 
-// newFinding renders the shared finding shape: an anchored result grades
-// pointed on the verified diff line, while a withheld-but-unanchored one stays
-// said. Both carry the line the scanner reported, because a result without a
-// usable line was skipped as invalid-line before this runs — a file-level
-// result (startLine: 0) on an excluded path is therefore a skip, never a
-// withheld finding.
 func (st *ingestState) newFinding(
 	r *parsedResult, quote string, anchored bool, withheld *core.Withheld, history []core.HistoryEvent,
 ) *core.FindingEntry {
@@ -656,14 +609,7 @@ func (st *ingestState) newFinding(
 	}
 }
 
-// anchorQuote proves a result's line against the bundle's pinned hunks and diff
-// and returns the exact changed-line text as the finding's quote. A line the
-// changed hunks do not carry is out-of-diff; a reported snippet that disagrees
-// with the diff line is a stale location, so it is skipped rather than
-// re-pointed at text the scanner never saw.
 func (st *ingestState) anchorQuote(r *parsedResult) (string, string) {
-	// The path lookup decides first: a file the diff names twice is ambiguous
-	// wherever the reported line sits, and saying so beats reporting out-of-diff.
 	df, why := st.diff.File(r.Path)
 	if why != "" {
 		return "", skipForIndexReason(why)
@@ -681,9 +627,6 @@ func (st *ingestState) anchorQuote(r *parsedResult) (string, string) {
 	return quote, ""
 }
 
-// skipForIndexReason names the skip a refused diff lookup earns: the diff
-// naming one path twice is ambiguous (we will not guess), anything else is
-// simply outside the diff.
 func skipForIndexReason(why string) string {
 	if why == evidence.ReasonAmbiguousPath {
 		return SkipAmbiguousPath
@@ -691,7 +634,6 @@ func skipForIndexReason(why string) string {
 	return SkipOutOfDiff
 }
 
-// rangeIndexed reports whether every line in [from, to] has diff text.
 func rangeIndexed(lines map[int]string, from, to int) bool {
 	for line := from; line <= to; line++ {
 		if _, ok := lines[line]; !ok {
@@ -701,9 +643,6 @@ func rangeIndexed(lines map[int]string, from, to int) bool {
 	return true
 }
 
-// snippetMatches compares a scanner's reported snippet with the diff line: the
-// first line of each, trimmed, because a tool may pad, indent, or report a
-// multi-line region while the anchor itself is one line.
 func snippetMatches(snippet, diffLine string) bool {
 	first, _, _ := strings.Cut(snippet, newlineSep)
 	return strings.TrimSpace(first) == strings.TrimSpace(diffLine)
@@ -750,8 +689,6 @@ func (st *ingestState) updateExisting(idx int, cand candidate) bool {
 	if !ok || pm == nil {
 		return false
 	}
-	// Preserve model-reviewed entries unmodified so round-tripping exported
-	// SARIF or colliding on sig never downgrades model provenance or rigor.
 	if readcommon.SourceOf(pm) != sourceTool {
 		return false
 	}
@@ -792,9 +729,6 @@ func (st *ingestState) updateExisting(idx int, cand candidate) bool {
 	return true
 }
 
-// reindexToolFP keeps the (tool, fingerprint) index pointing at the entry after
-// an update that relabeled it, so a later result carrying the old identity is
-// never folded into the wrong finding.
 func (st *ingestState) reindexToolFP(idx int, oldTool, oldFP, tool, fp string) {
 	if oldTool != "" && oldFP != "" && (oldTool != tool || oldFP != fp) {
 		delete(st.byToolFP, toolFPKey(oldTool, oldFP))

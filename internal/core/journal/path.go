@@ -53,7 +53,6 @@ func unixHomeStateDir(env map[string]string) string {
 	return ""
 }
 
-// absolute is value without surrounding space when it is an absolute path.
 func absolute(value string) string {
 	if v := strings.TrimSpace(value); filepath.IsAbs(v) {
 		return v

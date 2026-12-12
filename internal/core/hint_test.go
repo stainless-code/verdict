@@ -7,9 +7,7 @@ import (
 	"github.com/stainless-code/verdict/internal/golden"
 )
 
-// TestHintForSpendAndBudget proves the two spend refusals keep distinct
-// hints: the personal ceiling names the operator limit and the consent
-// override, while the ordinary estimate guard keeps its budget hint.
+// TestHintForSpendAndBudget proves the two spend refusals keep distinct hints.
 func TestHintForSpendAndBudget(t *testing.T) {
 	cases := []struct {
 		name string
@@ -38,8 +36,7 @@ func TestHintForSpendAndBudget(t *testing.T) {
 }
 
 // TestHintForPackSources proves a refused git source points at the allowlist
-// forms instead of pack.json, that it names the token rule, and that a refused
-// lock row points at pack add.
+// forms.
 func TestHintForPackSources(t *testing.T) {
 	assertHintFragments(t, HintFor("bad-pack-source"), "bad-pack-source",
 		[]string{
@@ -53,8 +50,7 @@ func TestHintForPackSources(t *testing.T) {
 }
 
 // TestRefusalHintForReservedNamespaceSaysRename proves a reserved-namespace
-// bad-pack refusal tells the operator to rename the pack, while a plain
-// bad-pack keeps the schema line.
+// bad-pack refusal tells the operator to rename the pack.
 func TestRefusalHintForReservedNamespaceSaysRename(t *testing.T) {
 	reserved := RefusalHint(&RefusalError{Code: "bad-pack", ReservedNamespace: true})
 	assertHintFragments(t, reserved, "reserved bad-pack",
@@ -66,27 +62,21 @@ func TestRefusalHintForReservedNamespaceSaysRename(t *testing.T) {
 	assertHintFragments(t, plain, "plain bad-pack", []string{"schemas/pack.schema.json"}, []string{"rename"})
 }
 
-// TestHintForDrainIncomplete names the command that retries only the replies
-// that did not land: the ledger makes the already posted ones no-ops.
+// TestHintForDrainIncomplete names the command that retries unposted replies.
 func TestHintForDrainIncomplete(t *testing.T) {
 	assertHintFragments(t, HintFor("drain-incomplete"), "drain-incomplete",
 		[]string{"drain --post", "ledger skips replies already posted"}, nil)
 }
 
-// TestHintForPostSecretShaped proves the refusal's hint offers both ways out —
-// strip the value from either draft, or publish it on purpose — without naming
-// a file that only one verb writes, or anything that could be the value itself.
+// TestHintForPostSecretShaped proves the hint offers both ways out.
 func TestHintForPostSecretShaped(t *testing.T) {
 	assertHintFragments(t, HintFor("post-secret-shaped"), "post-secret-shaped",
 		[]string{"remove the value from the draft", "--allow-secret-values"},
 		[]string{"AKIA", "ghp_", "sk-ant"})
 }
 
-// TestHintForBlockedResumeDropsTheSameCommand proves a canceled run whose
-// bundle cannot resume gets a hint it can follow: the message above it says
-// `--resume` cannot continue the execution, so the hint may not advertise the
-// command as typed. A cancel that can resume keeps the generic line, which
-// its `re-enter:` command completes with `--resume`.
+// TestHintForBlockedResumeDropsTheSameCommand proves a blocked resume gets a
+// hint that does not advertise the same command.
 func TestHintForBlockedResumeDropsTheSameCommand(t *testing.T) {
 	blocked := VerbRefusalHint("run", &RefusalError{Code: "canceled", ResumeBlocked: true})
 	for _, want := range []string{"without --resume", "then re-run"} {
@@ -103,9 +93,7 @@ func TestHintForBlockedResumeDropsTheSameCommand(t *testing.T) {
 	}
 }
 
-// TestBadRootHintNamesTheRunningVerb proves the bad-root try line names the
-// verb the operator ran for dashboard, acp, and lsp, each of which shares
-// serve's root refusal but not its name.
+// TestBadRootHintNamesTheRunningVerb proves the bad-root hint names the verb.
 func TestBadRootHintNamesTheRunningVerb(t *testing.T) {
 	for _, verb := range []string{"dashboard", "acp", "lsp"} {
 		t.Run(verb, func(t *testing.T) {
@@ -117,8 +105,6 @@ func TestBadRootHintNamesTheRunningVerb(t *testing.T) {
 	}
 }
 
-// assertHintFragments proves the hint contains every required fragment and
-// none of the forbidden ones.
 func assertHintFragments(t *testing.T, hint, code string, want, deny []string) {
 	t.Helper()
 	for _, frag := range want {
@@ -133,11 +119,7 @@ func assertHintFragments(t *testing.T, hint, code string, want, deny []string) {
 	}
 }
 
-// TestHintGoldenPinsEveryRefusalCode walks the registry and pins what each
-// code resolves to: an exact row, an open family, or the generic fallback,
-// then each verb's own line where it replaces that row.
-// Deleting a row — `bad-since` included, whose family would otherwise absorb
-// it — moves the golden instead of silently degrading the operator's hint.
+// TestHintGoldenPinsEveryRefusalCode pins what each refusal code resolves to.
 func TestHintGoldenPinsEveryRefusalCode(t *testing.T) {
 	codes := RefusalCodes()
 	if len(codes) == 0 {
@@ -155,8 +137,8 @@ func TestHintGoldenPinsEveryRefusalCode(t *testing.T) {
 	golden.Check(t, "hints", sb.String())
 }
 
-// TestHintForUnknownCodeIsTheFallback proves a code outside the table and
-// outside every prefix family still gets the generic remediation line.
+// TestHintForUnknownCodeIsTheFallback proves an unknown code gets the generic
+// line.
 func TestHintForUnknownCodeIsTheFallback(t *testing.T) {
 	const fallback = "try: address the cause above, then re-run the same command"
 	for _, code := range []string{"not-a-real-code", "zzz-nothing"} {

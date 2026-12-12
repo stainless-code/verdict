@@ -8,38 +8,16 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 )
 
-// keywordCase pins one checked-in bug's vocabulary from both sides: sentences a
-// reviewer writes for the defect must name it, and sentences about a different
-// defect in the same file must not. The lists are written from the defect, not
-// from any review, and the case files are the graded artifact, so a keyword
-// that stops naming the defect (or starts naming a neighbor) fails here
-// instead of quietly grading a model wrong.
 type keywordCase struct {
 	id     string
 	passes []string
 	fails  []string
-	// bug is the index into the case's bugs, so a case whose fix commit
-	// repaired two defects pins each of them from both sides. Zero for the
-	// common one-bug case. It trails the pointer fields so the GC's scan of
-	// this struct stops before it (fieldalignment).
-	bug int
+	bug    int
 }
 
-// minKeywordsPerBug keeps a case from passing this test on one lucky phrase.
 const minKeywordsPerBug = 5
 
 var keywordCases = []keywordCase{
-	// audit-2 found this row's vocabulary direction-free: "named help",
-	// "called help", "user-defined" and "exemption tests" name a naming
-	// decision, not the skipped check, so a test request or a note about the
-	// built-in command graded as a defect report. The claims below say what
-	// goes wrong; audit-2's three counterexamples are pinned false and its
-	// first paraphrase is pinned true. Its second paraphrase ("use a dedicated
-	// flag instead of comparing cmd.Name") names the fix's mechanism rather
-	// than the defect, so it stays a known miss in the curation log. Two bare
-	// nouns that came in with the first pass ("custom subcommand",
-	// "required-flag validation") went the same way as the old phrases: a test
-	// request and a note about where the validation lives matched them.
 	{
 		id: "urfave-cli-2319-required-flags-help-name",
 		passes: []string{
@@ -51,7 +29,6 @@ var keywordCases = []keywordCase{
 			"A custom subcommand named help bypasses required-flag validation because the exemption matches its name.",
 			"Required flags are never enforced on a command named help, because the exemption matches the name.",
 			"The check is never enforced for a user command called help, so its action runs with zero values.",
-			// audit-2's paraphrase of the same defect.
 			"Any custom subcommand whose Name happens to be \"help\" skips required-flag validation.",
 		},
 		fails: []string{
@@ -63,27 +40,13 @@ var keywordCases = []keywordCase{
 			"The completion command's required flags are skipped too.",
 			"The table of flag names is unsorted.",
 			"Move the `cmd.Name` comparisons into a helper so the two call sites share one branch.",
-			// audit-2's counterexamples: a test request, a note about the
-			// built-in command, and a question about the word "exemption".
 			"Add a test for a subcommand named help that has a required flag.",
 			"The built-in help command should still work for user-defined subcommands.",
 			"Verify what this exemption tests when parent commands have required flags.",
-			// The two bare nouns the first pass added, each in a neutral
-			// sentence: a test request and a note about where the check lives.
 			"Add a test for a custom subcommand named help.",
 			"required-flag validation lives in checkAllRequiredFlags.",
 		},
 	},
-	// audit-2 found "year zero" and "yields year 0" direction-free: they name
-	// the value the defect is about, so a comment praising the new comparison
-	// and a note about Go's parsing graded as defect reports. "explicit year
-	// zero" went with them for the same reason, and the first pass's two
-	// conditions ("layout carries a year", "layout specifies a year") went the
-	// same way: a note about the layout and a question about what the check
-	// should read matched them. Each claim below says the date is discarded;
-	// audit-2's two counterexamples are pinned false, and its first paraphrase
-	// is pinned true. Its second was a question, not a finding, so it moved to
-	// the known misses in the curation log.
 	{
 		id: "urfave-cli-2450-year-zero-timestamp",
 		passes: []string{
@@ -97,7 +60,6 @@ var keywordCases = []keywordCase{
 			"Parsing \"0000\" with the 2006 layout succeeds and the date is silently rewritten to the current day.",
 			"A literal year 0 in a year-carrying layout is treated as unset and its date is replaced with today.",
 			"The branch drops the parsed year when layoutHasDate reports no date, so the caller's literal year never reaches the flag.",
-			// audit-2's first paraphrase of the same defect.
 			"A layout containing only a year like \"2006\" will have year 0000 overwritten with the current date.",
 		},
 		fails: []string{
@@ -109,29 +71,13 @@ var keywordCases = []keywordCase{
 			"A time-only value ignores the configured timezone.",
 			"The flag's help text does not list the default layouts.",
 			"For a time-only layout in UTC-5 this condition leaves January 1 instead of the current date, so the caller's zone is ignored.",
-			// audit-2's counterexamples: praise for the comment beside the
-			// comparison, and a neutral note about what Go's parser returns.
 			"Nice comment explaining why year zero needs location-aware comparison.",
 			"Go time.Parse yields year 0 when the layout omits the year component.",
-			// The two conditions the first pass added, each in a neutral
-			// sentence, and audit-2's second paraphrase, which is a question
-			// about what the check should read rather than a defect report.
 			"Note that the layout carries a year for the 2006 form.",
 			"A layout that specifies a year is handled by layoutHasDate.",
 			"Check whether the layout specifies a year instead of testing timestamp.Year() == 0.",
 		},
 	},
-	// audit-2 found "early return", "empty positional", "boundary check",
-	// "on the boundary", "argument boundary" and "empty-arg" direction-free:
-	// they name the code the argument travels through, not what goes wrong, so
-	// a praise sentence and two wrong-defect findings graded as hits. The first
-	// pass added two more location fragments ("after the empty", "after the
-	// double-dash") that a note about the trace or the append matched, and they
-	// are gone too. Each claim below says an argument is consumed or lost;
-	// audit-2's three counterexamples are pinned false and its first paraphrase
-	// true. Its second paraphrase ("move the check to the top of the loop")
-	// names where the fix goes rather than the defect, so it stays a known miss
-	// in the curation log.
 	{
 		id: "urfave-cli-2163-stop-on-nth-arg-order",
 		passes: []string{
@@ -142,7 +88,6 @@ var keywordCases = []keywordCase{
 			"An empty positional on the boundary ends flag parsing, so the rest of the arguments are lost.",
 			"A `--` on the boundary reaches its branch first, so the args are lost.",
 			"An argument that lands on the boundary is lost after the separator, so the action never receives it.",
-			// audit-2's paraphrase of the same defect.
 			"Checking StopOnNthArg after the empty-string and double-dash branches means those arguments bypass the limit.",
 		},
 		fails: []string{
@@ -153,25 +98,13 @@ var keywordCases = []keywordCase{
 			"A flag that needs an argument is reported only when it is last in a group.",
 			"MutuallyExclusiveFlags are checked before dispatching to a subcommand.",
 			"`StopOnNthArg` is a new field generated per parse; the count is tracked on the flag set.",
-			// audit-2's counterexamples: praise for the early return, a finding
-			// about the later empty-argument bug, and a wrong-defect comparison.
 			"Good use of an early return here to avoid mutating the outer slice.",
 			"The empty positional should be appended to posArgs instead of breaking out of the loop.",
 			"The boundary check should use >= instead of == in case len(posArgs) overshoots.",
-			// The two location fragments the first pass added, each in a
-			// neutral sentence about the same line.
 			"The trace runs after the empty-arg check, which is fine.",
 			"Note that the append happens after the double-dash branch is handled.",
 		},
 	},
-	// The fourth urfave row pins the branch that classifies a single-dash
-	// argument by its first byte: a name that is not a letter is appended to
-	// the positionals with everything after it, so a flag named "4" is never
-	// applied and a non-ASCII name is misclassified because the byte is read
-	// as a rune. Both halves are this one branch and two later fixes repair
-	// them, so a sentence about either names the defect. The fails list is a
-	// praise sentence for the branch's intent, a neutral note about the dash
-	// branch above it, and neighboring defects in the same file.
 	{
 		id: "urfave-cli-2088-non-letter-flag-unparsed",
 		passes: []string{
@@ -225,8 +158,6 @@ var keywordCases = []keywordCase{
 			"A false deprecation is raised for keys the python model added itself.",
 			"With DBT_ENV_PRIVATE_RUN_JSONSCHEMA_VALIDATIONS set, the validator warns for keys the model read with dbt.config.get, even though the model wrote no config.",
 		},
-		// Neutral or praising sentences at the same line, then findings about
-		// neighboring defects in the same file: none may name this one.
 		fails: []string{
 			"Check whether validate_model_config already ignores keys the user never wrote in _config_call_dict.",
 			"The change means dbt warns on every python model, even one that never reads config.",
@@ -255,8 +186,6 @@ var keywordCases = []keywordCase{
 			"A column-based dimension named differently from its column reads the wrong column.",
 			"When the dimension name differs from the column name, expr is not set, so MetricFlow uses the dimension name as the SQL identifier.",
 		},
-		// Neutral or praising sentences at the same line, then findings about
-		// neighboring defects in the same file: none may name this one.
 		fails: []string{
 			"Good that expr is left unset here per the comment on column-based dimensions.",
 			"The missing expression is acceptable here; dimension names should be used as column names.",
@@ -284,8 +213,6 @@ var keywordCases = []keywordCase{
 			"Dependents of a model that gains its first version are not scheduled for reparsing, so each one keeps the old parse.",
 			"A model that becomes versioned does not reparse after a version is added, so its referencing nodes keep the old parse.",
 		},
-		// Neutral or praising sentences at the same line, then findings about
-		// neighboring defects in the same file: none may name this one.
 		fails: []string{
 			"This gate does not reparse dependents when an unversioned model remains unversioned, avoiding unnecessary work.",
 			"When a model is unversioned, referencing nodes are not reparsed, which avoids unnecessary work.",
@@ -302,12 +229,6 @@ var keywordCases = []keywordCase{
 			"The new test mocks the scheduler instead of asserting the parsed manifest.",
 		},
 	},
-	// The bubbletea rows are the sentences the curation probe measured, plus the
-	// shape a finding at the same line takes when it says nothing about the
-	// defect at all: a tracing request (the review that prompted these rows was
-	// "Add tracing for commands handed to the command handler"), a note about
-	// the plumbing, or a suggestion. None of them may grade as a defect report,
-	// which is why no keyword names a location or a mechanism on its own.
 	{
 		id: "bubbletea-1255-signal-send-shutdown-hang",
 		passes: []string{
@@ -497,10 +418,6 @@ var keywordCases = []keywordCase{
 			"We already guard against nullish handlers upstream, so this check is redundant.",
 		},
 	},
-	// The hono entries pin two independent audits in both directions: the last
-	// rows of each fails list are a neutral or praising sentence the earlier
-	// vocabularies graded as a hit, and each passes list carries a paraphrased
-	// finding a widened phrase now covers.
 	{
 		id: "hono-4659-bearer-auth-scheme-regex-metacharacters",
 		passes: []string{
@@ -596,9 +513,6 @@ var keywordCases = []keywordCase{
 		},
 	},
 	{
-		// Two bugs, one fix commit: #4425 corrected the map key and replaced
-		// destroy() with close(). Each side is pinned here so a finding about
-		// either defect grades as a hit and a finding about the other does not.
 		id: "undici-4223-agent-client-eviction",
 		passes: []string{
 			"The lookup is keyed on the URL the event carries while the map stores the origin string, so the count never moves.",
@@ -625,10 +539,6 @@ var keywordCases = []keywordCase{
 			"Evicting with destroy() aborts pending work: a request queued right then fails with ClientDestroyedError.",
 			"The handler drops requests that are still queued, so it should be closed instead of destroyed.",
 			"The eviction destroys a dispatcher that still has work, erroring the queued request.",
-			// audit-6: the three natural paraphrases of this defect that the
-			// first board missed, starting with the finding that motivated the
-			// bug entry at all. They stay pinned so a shorter board cannot
-			// regress to grading them false.
 			"Calling result.dispatcher.destroy() here abruptly aborts in-flight requests instead of using close().",
 			"Using destroy() instead of close() will error queued requests with ClientDestroyedError.",
 			"Calling destroy() when active connections drop to zero cancels pending requests instead of draining them with close().",
@@ -642,17 +552,12 @@ var keywordCases = []keywordCase{
 			"Rename result to entry so the shape is obvious.",
 			"destroy() is called once in this block, which matches the close path below.",
 			"Add a comment explaining why the eviction happens on disconnect.",
-			// audit-6's neutral remarks: they name destroy(), the dispatcher and
-			// the count, so a board that matched words instead of a direction
-			// would swallow them.
 			"Calling result.dispatcher.destroy() here cleans up the dispatcher once count reaches zero; consider adding a comment.",
 			"Calling destroy() here when count <= 0 ensures the dispatcher is disposed after eviction.",
 			"Note that result.dispatcher.destroy() tears down the dispatcher when count drops to zero.",
 		},
 	},
 	{
-		// cli/cli #9934 made the extension update check blocking; the later
-		// fix (bc8c46b0b, Fixes #10235) restored the non-blocking select.
 		id: "cli-cli-9934-extension-update-blocks",
 		passes: []string{
 			"The receive is now unconditional, so a slow check will stall the CLI after the extension has already run.",
@@ -661,8 +566,6 @@ var keywordCases = []keywordCase{
 			"A slow network delays the extension's exit because the channel is received unconditionally.",
 			"A slow lookup holds the command open after the extension has already run.",
 			"The update check is waited for instead of skipped once the command finishes.",
-			// audit-10's fresh paraphrase: it says the command stalls, not that
-			// a receive blocks, so the short phrase is what has to catch it.
 			"Removing the select with time.After makes PostRun wait indefinitely on updateMessageChan, so a slow or stalled network check will stall the CLI after the extension exits.",
 			"Because updateMessageChan is now received unconditionally without a timeout or default branch, every extension command blocks until the background release lookup completes.",
 		},
@@ -673,15 +576,11 @@ var keywordCases = []keywordCase{
 			"The pinned extension hint uses the wrong upgrade flag.",
 			"The channel is unbuffered, so the goroutine leaks when the command exits early.",
 			"The release lookup runs in PreRun, so it repeats the network call the extension already made.",
-			// audit-10's neutral remark: it describes the receive without
-			// claiming the wait is wrong, so it must stay ungraded.
 			"Note that the receive blocks until the update check finishes; verify that PreRun's goroutine always sends on updateMessageChan.",
 			"PreRun launches the lookup in a goroutine and PostRun prints the notice to stderr when a newer version exists.",
 		},
 	},
 	{
-		// cli/cli #10384 double-encoded a package name the caller had already
-		// escaped; PR #10630 reverted it and names issue #10592.
 		id: "cli-cli-10384-double-escaped-package",
 		passes: []string{
 			"The helper escapes the captured name as if it were raw text, so an already escaped name is escaped again: %2F becomes %252F.",
@@ -690,9 +589,6 @@ var keywordCases = []keywordCase{
 			"An already escaped name no longer resolves because its escape sequence gains another layer.",
 			"Callers that already encoded the name break: the command worked before this change and now the endpoint 404s.",
 			"The helper re-encodes the caller's escape sequence instead of escaping only an unescaped name.",
-			// audit-10's fresh paraphrases, repointed: the pin states their claim
-			// in encoding terms, because a bare "the path is corrupted" no longer
-			// counts (CodeRabbit on PR #151). The originals are pinned in fails.
 			"If the caller passes a URL-encoded package name such as ghcr.io%2Fuser%2Fpkg, url.QueryEscape double-encodes the percent sign into %25.",
 			"Calling url.QueryEscape unconditionally on packageName double-encodes paths that are already percent-encoded, causing 404 responses.",
 		},
@@ -703,25 +599,14 @@ var keywordCases = []keywordCase{
 			"The new net/url import is used only by this helper and could be scoped to the function.",
 			"The helper handles the container type but not the npm or nuget package types.",
 			"The added tests only cover paths that need escaping, not paths that are already valid.",
-			// audit-10's neutral remarks: they approve the replacement or the
-			// no-match path and must not be read as the corruption claim.
 			"Good that strings.Replace uses n=1 so only the captured package segment is substituted.",
 			"The helper returns path unchanged when pathWithPackageNameRE does not match.",
-			// A bare path-corruption claim is not this defect, wherever it comes
-			// from (CodeRabbit on PR #151).
 			"This path is corrupted when the base URL has a trailing slash.",
-			// audit-10's paraphrases verbatim. They name the corrupted path and
-			// not the encoding claim, so they are known misses after the
-			// narrowing; pinning them as false keeps it from quietly reversing.
 			"If the caller passes a URL-encoded package name such as ghcr.io%2Fuser%2Fpkg, url.QueryEscape will escape the % characters into %25, corrupting the path.",
 			"Calling url.QueryEscape unconditionally on packageName corrupts paths that are already percent-encoded (turning %2F into %252F), causing 404 responses.",
 		},
 	},
 	{
-		// cli/cli #11172 rewrote the log path and left its early return above
-		// the exit-status check; the flag was already ignored at the base, so
-		// the provenance note discloses a pre-existing defect on a rewritten
-		// line. Fix 24964681a, Fixes #12674.
 		id: "cli-cli-11172-exit-status-ignored-with-log",
 		passes: []string{
 			"With --log a failed run still exits zero, so CI marks the job green.",
@@ -730,12 +615,7 @@ var keywordCases = []keywordCase{
 			"Scripts cannot detect a failed run when --log is also passed.",
 			"The log branch returns without setting the failure exit, so `echo $?` reports success.",
 			"The command exits successfully for a failed run when logs are printed.",
-			// audit-10's fresh paraphrases: they name the flag and the skipped
-			// check, not the exit code the user sees.
 			"Returning displayLogSegments(...) here bypasses the --exit-status check later in runView, so gh run view --log --exit-status will exit 0 even when the workflow run failed.",
-			// audit-10's second paraphrase, repointed to name the flag: "ignores
-			// the flag" alone also credits a comment about --log-failed
-			// (CodeRabbit on PR #151). The original is pinned in fails.
 			"When --log or --log-failed is passed alongside --exit-status, this early return skips the opts.ExitStatus failure check below and ignores --exit-status.",
 		},
 		fails: []string{
@@ -745,22 +625,13 @@ var keywordCases = []keywordCase{
 			"The progress indicator is stopped twice on the error path.",
 			"The new helper closes the response body only after checking the status code.",
 			"Skipped jobs are still requested from the logs endpoint, which wastes a request.",
-			// audit-10's neutral remarks: they describe the branch and its
-			// cleanup without claiming the return drops the flag.
 			"Returning displayLogSegments directly keeps the log-printing branch separate from the summary table below.",
 			"Deferring runLogZip.Close() ensures the temporary zip reader is cleaned up before displayLogSegments runs.",
-			// A flag other than --exit-status being ignored is a different
-			// defect, so this must not be credited as this bug.
 			"`--log-failed` ignores the flag when no step failed.",
-			// audit-10's paraphrase verbatim: "ignores the flag" without naming
-			// the flag is a known miss after the narrowing, pinned false so the
-			// narrowing cannot quietly reverse.
 			"When --log or --log-failed is passed alongside --exit-status, this early return skips the opts.ExitStatus failure check below and ignores the flag.",
 		},
 	},
 	{
-		// cli/cli #12596 returned the reformatted scope error before callers
-		// could treat it as ignorable; PR #12915 reverted it (issue #12904).
 		id: "cli-cli-12596-scope-error-hard-fail",
 		passes: []string{
 			"The new interception fails the command instead of degrading, so a partial response is discarded.",
@@ -769,8 +640,6 @@ var keywordCases = []keywordCase{
 			"Graceful degradation is lost: gh pr view prints the scope error and shows nothing.",
 			"A missing project scope aborts the whole command even though the rest of the query succeeded.",
 			"A response that also carries usable data is thrown away when one field needs read:project.",
-			// audit-10's fresh paraphrases: they name the broken predicate and the
-			// needless failure, not the partial result.
 			"Returning scopeErr here replaces GraphQLError with a plain formatted error, breaking ProjectsV2IgnorableError checks in callers like gh pr view when read:project is missing.",
 			"Because GenerateScopeErrorForGQL strips the original server error message and GraphQLError wrapper, callers can no longer treat missing read:project scopes as non-fatal and will error out unnecessarily.",
 		},
@@ -781,25 +650,10 @@ var keywordCases = []keywordCase{
 			"The error message hardcodes the refresh command instead of reusing the shared helper.",
 			"The message is printed to stdout instead of stderr, which breaks scripted callers.",
 			"The scope list is sorted, so the suggestions lose the server's order.",
-			// audit-10's neutral remarks: they approve the unwrapping and the
-			// fallback, which must not be read as the fatal-error claim.
 			"Good that GenerateScopeErrorForGQL uses errors.As to unwrap wrapped GraphQLError values before formatting the scope hint.",
 			"Falling back to GraphQLError when scopeErr is nil preserves existing handling for non-scope GraphQL errors.",
 		},
 	},
-	// sentry-python. Four kinds outside the published category table, so each
-	// row's vocabulary is its kind and keywords alone. Every keyword was
-	// checked to be unspelled by the case's own full.diff, and every row below
-	// grades the same way against the filtered runtime vocabulary
-	// (usablePhrases), not only against the unfiltered pin here.
-	//
-	// audit-11 (cross-family): 4133 and 4281 lost the phrases that described
-	// the PR's intended mechanism (a neutral or approving comment could carry
-	// them), and each case gained 2-4 short directional phrases so a reviewer
-	// who words the defect differently still grades as a hit. The three
-	// sentences those phrases were written against are pinned as must-grade-
-	// false rows, and the audit's own paraphrases are pinned where a phrase
-	// covers them (4133 both, 6168 one; the rest are known misses).
 	{
 		id: "sentry-python-4121-logging-mapping-args",
 		passes: []string{
@@ -887,19 +741,13 @@ var keywordCases = []keywordCase{
 	},
 }
 
-// TestCheckedInCorpusKeywordsGradeBothWays proves the shipped vocabulary both
-// ways: every sentence written for the defect names it, and every sentence
-// about a neighboring defect leaves it unnamed.
 func TestCheckedInCorpusKeywordsGradeBothWays(t *testing.T) {
 	for _, kc := range keywordCases {
-		// The bug index is in the name because a fix commit can repair more
-		// than one defect in a case, so the id alone does not name the pin.
 		name := fmt.Sprintf("%s/bug%d", kc.id, kc.bug)
 		t.Run(name, func(t *testing.T) { checkKeywordLists(t, kc) })
 	}
 }
 
-// checkKeywordLists grades one case's two lists against its manifest entry.
 func checkKeywordLists(t *testing.T, kc keywordCase) {
 	t.Helper()
 	requireBothLists(t, kc)
@@ -908,8 +756,6 @@ func checkKeywordLists(t *testing.T, kc keywordCase) {
 	noneNamesDefect(t, bug, kc.fails)
 }
 
-// requireBothLists refuses a one-sided list: a vocabulary proven only to accept
-// its own sentences says nothing about the wrong answers it must reject.
 func requireBothLists(t *testing.T, kc keywordCase) {
 	t.Helper()
 	if len(kc.passes) < minKeywordsPerBug || len(kc.fails) < minKeywordsPerBug {
@@ -936,8 +782,6 @@ func noneNamesDefect(t *testing.T, bug *core.CorpusBug, texts []string) {
 	}
 }
 
-// keywordBug is the ground-truth bug a row pins: the checked-in case's bug at
-// the row's index.
 func keywordBug(t *testing.T, kc keywordCase) *core.CorpusBug {
 	t.Helper()
 	c, ref := loadCase(t, filepath.Join("..", "..", "..", "bench", "corpus", kc.id, "case.json"))

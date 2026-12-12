@@ -112,11 +112,6 @@ func inSync(plan *Plan) bool {
 	return plan.Status == StatusKeep && plan.ReceiptVersion == plan.Version
 }
 
-// applyStubVersion applies the stub contract to an install plan. A matching
-// stub_version forgives SKILL.md byte differences only, so every other changed
-// file stays in plan.Changed; a missing or different version adds SKILL.md to
-// the changed list. Status derives from what remains: keep when nothing is
-// left, update otherwise.
 func applyStubVersion(plan *Plan) *core.RefusalError {
 	if plan.Status != StatusKeep && plan.Status != StatusUpdate {
 		return nil
@@ -139,23 +134,17 @@ func applyStubVersion(plan *Plan) *core.RefusalError {
 	return nil
 }
 
-// stubVersionMatches reports whether the installed stub is the one served by
-// this binary.
 func stubVersionMatches(root *os.Root) bool {
 	installed, ok := installedStubVersion(root)
 	return ok && installed == skillfs.StubVersion
 }
 
-// forgiveStubFile drops only SKILL.md from the drift list; other files still
-// have to match this binary byte for byte.
 func forgiveStubFile(changed []string) []string {
 	return slices.DeleteFunc(changed, func(path string) bool {
 		return path == skillfs.SkillMD
 	})
 }
 
-// markStubFile adds SKILL.md to the drift list once, without hiding anything
-// else the install plan already found.
 func markStubFile(changed []string) []string {
 	if slices.Contains(changed, skillfs.SkillMD) {
 		return changed
@@ -163,9 +152,6 @@ func markStubFile(changed []string) []string {
 	return append(changed, skillfs.SkillMD)
 }
 
-// installedStubVersion reads stub_version from an installed SKILL.md's YAML
-// frontmatter. A missing, unquoted, or quoted value is still a literal match
-// against the version this binary serves.
 func installedStubVersion(root *os.Root) (string, bool) {
 	raw, err := root.ReadFile(filepath.FromSlash(skillfs.SkillMD))
 	if err != nil {
@@ -200,8 +186,6 @@ func diffPlan(plan *Plan) ([]Diff, *core.RefusalError) {
 	return diffChanged(nil, plan), nil
 }
 
-// diffChanged renders one unified diff per changed file. A nil root is a
-// target that does not exist yet, so every file diffs against empty.
 func diffChanged(root *os.Root, plan *Plan) []Diff {
 	budget := DiffCapBytes
 	diffs := make([]Diff, 0, len(plan.Changed))
@@ -220,8 +204,6 @@ func diffChanged(root *os.Root, plan *Plan) []Diff {
 	return diffs
 }
 
-// diffBytes is the installed copy of rel; a nil root or an unreadable file
-// diffs as empty.
 func diffBytes(root *os.Root, rel string) []byte {
 	if root == nil {
 		return nil

@@ -5,9 +5,6 @@ import (
 	"testing"
 )
 
-// TestARunDirectoryInMemoryIsRefused pins that the one directory a Linux
-// extension writes is on disk: what is written to a memory filesystem is
-// memory no process is counted as holding.
 func TestARunDirectoryInMemoryIsRefused(t *testing.T) {
 	t.Parallel()
 	_, err := (&box{tmp: "/dev/shm"}).bwrap()

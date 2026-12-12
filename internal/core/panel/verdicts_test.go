@@ -32,9 +32,6 @@ func TestVerdictRefusals(t *testing.T) {
 	}
 }
 
-// TestVerdictQuoteSideIsRequired proves the receipt parser reads a checker
-// quote's side exactly as the cross check does: RIGHT or LEFT, never empty
-// and never absent, so neither reader verifies a quote the other refused.
 func TestVerdictQuoteSideIsRequired(t *testing.T) {
 	row := `{"sig":"abc","model":"m","checker":"m","verdict":"confirmed","evidence":"ten letters here","quote":%s}`
 	for quote, want := range map[string]string{
@@ -52,7 +49,6 @@ func TestVerdictQuoteSideIsRequired(t *testing.T) {
 	}
 }
 
-// refusalCode is err's refusal code, or "" for no error at all.
 func refusalCode(err error) string {
 	if err == nil {
 		return ""

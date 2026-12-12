@@ -11,7 +11,6 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 )
 
-// githubTarget is the one provider that carries the opt-in comment trigger.
 func githubTarget(t *testing.T) *ciProvider {
 	t.Helper()
 	ci, ok := LookupCI("github")
@@ -21,8 +20,6 @@ func githubTarget(t *testing.T) *ciProvider {
 	return ci
 }
 
-// mustTriggeredRender is the triggered workflow's bytes, the contract every
-// assertion below grades.
 func mustTriggeredRender(t *testing.T) string {
 	t.Helper()
 	body, ref := RenderWorkflowSpec(WorkflowSpec{
@@ -34,10 +31,6 @@ func mustTriggeredRender(t *testing.T) string {
 	return string(body)
 }
 
-// TestCommentTriggerWorkflowCarriesTheOptInContract pins the triggered render
-// as literals: the extra event, the maintainer predicate the job and the
-// concurrency key share, the run-unique no-op group, the pull request number
-// the comment event supplies, and the header line announcing the command.
 func TestCommentTriggerWorkflowCarriesTheOptInContract(t *testing.T) {
 	t.Parallel()
 	workflow := mustTriggeredRender(t)
@@ -67,10 +60,6 @@ func TestCommentTriggerWorkflowCarriesTheOptInContract(t *testing.T) {
 	assertEveryStepReadsThePRFromEitherEvent(t, workflow)
 }
 
-// assertEveryStepReadsThePRFromEitherEvent grades every step that hands the
-// pipeline a pull request number: an issue_comment run carries it under issue,
-// so a step still reading github.event.pull_request.number alone would pass an
-// empty argument on a `/verdict` comment.
 func assertEveryStepReadsThePRFromEitherEvent(t *testing.T, workflow string) {
 	t.Helper()
 	const eitherEvent = "${{ github.event.pull_request.number || github.event.issue.number }}"
@@ -89,10 +78,6 @@ func assertEveryStepReadsThePRFromEitherEvent(t *testing.T, workflow string) {
 	}
 }
 
-// assertTriggerGroup pins the concurrency key's three routes: the required
-// pull_request check keeps the pull request's own group, a matching comment
-// gets a comment group of its own, and every other comment gets a run-unique
-// one.
 func assertTriggerGroup(t *testing.T, workflow string) {
 	t.Helper()
 	group := concurrencyGroupLine(t, workflow)
@@ -116,9 +101,6 @@ func assertTriggerGroup(t *testing.T, workflow string) {
 	assertNoSharedEventRoute(t, group)
 }
 
-// assertNoSharedEventRoute refuses a key a pull_request run and a comment run
-// would both join: the comment reports against the default branch SHA, so that
-// would cancel the required check pinned to the pull request head.
 func assertNoSharedEventRoute(t *testing.T, group string) {
 	t.Helper()
 	for _, forbidden := range []string{
@@ -131,7 +113,6 @@ func assertNoSharedEventRoute(t *testing.T, group string) {
 	}
 }
 
-// concurrencyGroupLine answers the rendered group line, or fails.
 func concurrencyGroupLine(t *testing.T, workflow string) string {
 	t.Helper()
 	for line := range strings.SplitSeq(workflow, "\n") {
@@ -143,9 +124,6 @@ func concurrencyGroupLine(t *testing.T, workflow string) string {
 	return ""
 }
 
-// TestCommentTriggerWorkflowNeverChecksOutAForkHead proves the security half:
-// the trigger variant still declares no `pull_request_target`, and the comment
-// body is read only inside an expression — so no comment text reaches a shell.
 func TestCommentTriggerWorkflowNeverChecksOutAForkHead(t *testing.T) {
 	t.Parallel()
 	workflow := mustTriggeredRender(t)
@@ -158,8 +136,6 @@ func TestCommentTriggerWorkflowNeverChecksOutAForkHead(t *testing.T) {
 	}
 }
 
-// assertCommentBodyStaysInExpressions grades every line that reads the comment:
-// it must be the concurrency key or the job gate, never a script body.
 func assertCommentBodyStaysInExpressions(t *testing.T, workflow string) {
 	t.Helper()
 	for line := range strings.SplitSeq(workflow, "\n") {
@@ -174,10 +150,6 @@ func assertCommentBodyStaysInExpressions(t *testing.T, workflow string) {
 	}
 }
 
-// TestCommentTriggerKeepsThePipelineUnchanged proves the opt-in moves only the
-// event, the guard, and the concurrency key: every step below `steps:` and both
-// permission blocks are the default render's own bytes, and the default carries
-// none of the opt-in tokens.
 func TestCommentTriggerKeepsThePipelineUnchanged(t *testing.T) {
 	t.Parallel()
 	defaultRender := string(mustRender(t, githubTarget(t)))
@@ -203,9 +175,6 @@ func TestCommentTriggerKeepsThePipelineUnchanged(t *testing.T) {
 	}
 }
 
-// TestCommentTriggerRefusesEveryOtherProvider pins the fail-closed rule at the
-// service level: the trigger is a GitHub event, so any other host refuses with
-// bad-settings instead of rendering a file that host would ignore.
 func TestCommentTriggerRefusesEveryOtherProvider(t *testing.T) {
 	t.Parallel()
 	for _, ci := range []string{"forgejo", "gitlab"} {
@@ -220,8 +189,6 @@ func TestCommentTriggerRefusesEveryOtherProvider(t *testing.T) {
 	}
 }
 
-// TestCommentTriggerRunWritesTheTriggeredWorkflow proves the service writes the
-// triggered bytes and refuses another provider before touching disk.
 func TestCommentTriggerRunWritesTheTriggeredWorkflow(t *testing.T) {
 	t.Parallel()
 	repo := t.TempDir()
@@ -251,10 +218,6 @@ func TestCommentTriggerRunWritesTheTriggeredWorkflow(t *testing.T) {
 	}
 }
 
-// TestScopedFieldsWithoutAProviderRefuse proves the service is the second gate
-// the CLI's --ci-scoped rule needs: a facade or MCP caller hands these fields
-// over without argv, and a silently ignored `CommentTrigger: true` would be a
-// promise the run never kept.
 func TestScopedFieldsWithoutAProviderRefuse(t *testing.T) {
 	t.Parallel()
 	const anyProvider = "github|forgejo|gitlab"
@@ -277,16 +240,12 @@ func TestScopedFieldsWithoutAProviderRefuse(t *testing.T) {
 	}
 }
 
-// scopedFieldCase is one workflow setting the service must refuse when the
-// request names no provider.
 type scopedFieldCase struct {
 	set  func(*Request)
 	name string
 	want string
 }
 
-// assertScopedFieldRefused proves one unscoped field refuses typed and leaves
-// the tree untouched.
 func assertScopedFieldRefused(t *testing.T, tc *scopedFieldCase) {
 	t.Helper()
 	repo := t.TempDir()
@@ -308,8 +267,6 @@ func assertScopedFieldRefused(t *testing.T, tc *scopedFieldCase) {
 	}
 }
 
-// TestPrintCommandReproducesTheCommentTrigger proves the --print next line
-// names the flag: the command it hands back renders the bytes it printed.
 func TestPrintCommandReproducesTheCommentTrigger(t *testing.T) {
 	t.Parallel()
 	repo := t.TempDir()

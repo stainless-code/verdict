@@ -23,7 +23,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testenv"
 )
 
-// usesTool is a program that runs its tool and reports both of their names.
 func usesTool(name string) string {
 	return `request=$(cat)
 tool=$(printf '%s' "$request" | sed -n 's/.*"engine":"\([^"]*\)".*/\1/p')
@@ -32,8 +31,6 @@ printf '%s\n' '` + hello + `'
 printf '{"type":"result","status":"incomplete","reason":"ran ` + name + ` %s","candidates":[]}\n' "$ran"`
 }
 
-// withTool is a program and a tool, both of the first version, and the writes
-// that put a second version of each at the listed path.
 func withTool(t *testing.T) (ext config.PersonalExtension, swapProgram, swapTool func()) {
 	t.Helper()
 	ext = fixture(t, usesTool("old-program"))
@@ -46,7 +43,6 @@ func withTool(t *testing.T) (ext config.PersonalExtension, swapProgram, swapTool
 		func() { writeExecutable(t, engine, "#!/bin/sh\necho new-tool\n") }
 }
 
-// swapping runs swap once the run's copies are made, before its first process.
 type swapping struct{ swap func() }
 
 func (s *swapping) Run(ctx context.Context, cmd *core.Command) (core.Result, error) {
@@ -57,8 +53,6 @@ func (s *swapping) Run(ctx context.Context, cmd *core.Command) (core.Result, err
 	return coreexec.Watchdog{}.Run(ctx, cmd)
 }
 
-// TestSwappedBytesDoNotRun pins that what runs is what was verified, whatever
-// is at the listed paths by then.
 func TestSwappedBytesDoNotRun(t *testing.T) {
 	requireSandbox(t)
 	ext, program, tool := withTool(t)
@@ -73,8 +67,6 @@ func TestSwappedBytesDoNotRun(t *testing.T) {
 	}
 }
 
-// TestBytesSwappedBeforeTheCopyAreRefused pins the same for a file replaced
-// between the first look at it and the run's copy.
 func TestBytesSwappedBeforeTheCopyAreRefused(t *testing.T) {
 	requireSandbox(t)
 	for what, pick := range map[string]int{"the program at": 0, "the tool engine at": 1} {
@@ -92,7 +84,6 @@ func TestBytesSwappedBeforeTheCopyAreRefused(t *testing.T) {
 	}
 }
 
-// refusedUnrun scans, and requires the refusal with nothing started.
 func refusedUnrun(t *testing.T, h *extensioncore.Host, ext *config.PersonalExtension, seen extensioncore.Content,
 	code, text string,
 ) {
@@ -106,7 +97,6 @@ func refusedUnrun(t *testing.T, h *extensioncore.Host, ext *config.PersonalExten
 	}
 }
 
-// TestRunDirectoryMustBeYours pins where a run's copies may be made.
 func TestRunDirectoryMustBeYours(t *testing.T) {
 	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
 		t.Skip("no extension sandbox on " + runtime.GOOS)
@@ -133,7 +123,6 @@ func TestRunDirectoryMustBeYours(t *testing.T) {
 	}
 }
 
-// shared is a new directory every user can write to.
 func shared(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -148,8 +137,6 @@ func chmod(t *testing.T, path string, mode fs.FileMode) {
 	}
 }
 
-// plantLogins puts a file at every login path the catalog declares under home,
-// and returns the files.
 func plantLogins(t *testing.T, home string) []string {
 	t.Helper()
 	var declared []string
@@ -158,7 +145,6 @@ func plantLogins(t *testing.T, home string) []string {
 			declared = append(declared, row.Logins.Files...)
 		}
 	}
-	// A path another one is below is a directory: the longer one goes first.
 	slices.SortFunc(declared, func(a, b string) int { return len(b) - len(a) })
 	var planted []string
 	for _, file := range slices.Compact(declared) {
@@ -172,7 +158,6 @@ func plantLogins(t *testing.T, home string) []string {
 	return planted
 }
 
-// reading is the program that reports the number of every file it could read.
 func reading(paths []string) string {
 	var tries strings.Builder
 	for i, path := range paths {
@@ -182,9 +167,6 @@ func reading(paths []string) string {
 		`printf '{"type":"result","status":"incomplete","reason":"read:%s","candidates":[]}\n' "$got"`
 }
 
-// TestNoLoginIsReadable plants a login at every place the catalog declares,
-// beside one the environment moved and the copies a token refresh leaves, and
-// expects a program to read none of them.
 func TestNoLoginIsReadable(t *testing.T) {
 	requireSandbox(t)
 	home, moved := outsideTemp(t), outsideTemp(t)
@@ -199,7 +181,6 @@ func TestNoLoginIsReadable(t *testing.T) {
 		filepath.Join(moved, "auth.json.tmp-refresh"),
 	}
 	control := filepath.Join(home, "readable")
-	// A copy kept elsewhere, with a link beside its login naming it.
 	kept, beside := filepath.Join(moved, "kept"), filepath.Join(home, ".netrc.backup")
 	plant(t, append(slices.Clone(others), control, kept)...)
 	symlink(t, kept, beside)
@@ -226,8 +207,6 @@ func TestNoLoginIsReadable(t *testing.T) {
 	}
 }
 
-// TestNothingOutlivesARun pins that a process with a session of its own and no
-// parent ends with the run, and that the run which left it is refused.
 func TestNothingOutlivesARun(t *testing.T) {
 	requireSandbox(t)
 	if _, err := osexec.LookPath("perl"); err != nil {
@@ -242,8 +221,6 @@ printf '%s\n' '`+hello+`' '{"type":"result","status":"complete","candidates":[]}
 	testenv.Until(t, func() bool { return !commandRuns(t, "sleep "+seconds) })
 }
 
-// TestADetachedProcessCountsAgainstTheMemoryCap pins that a process which
-// left its session and its parent at once is still measured and killed.
 func TestADetachedProcessCountsAgainstTheMemoryCap(t *testing.T) {
 	requireSandbox(t)
 	if _, err := osexec.LookPath("perl"); err != nil {
@@ -260,12 +237,9 @@ sleep 600`)
 	testenv.Until(t, func() bool { return !commandRuns(t, "sleep "+seconds) })
 }
 
-// TestALoginReplacedDuringARunStaysHidden pins that a login the user keeps as a
-// link is still hidden once something else is put at the link's path.
 func TestALoginReplacedDuringARunStaysHidden(t *testing.T) {
 	requireSandbox(t)
 	home, elsewhere, cache := outsideTemp(t), outsideTemp(t), outsideTemp(t)
-	// Not beside a login: the sandbox shows what appears here later.
 	signals := outsideTemp(t)
 	target, link := filepath.Join(elsewhere, "netrc"), filepath.Join(home, ".netrc")
 	plant(t, target)
@@ -320,7 +294,6 @@ func symlink(t *testing.T, target, link string) {
 	}
 }
 
-// commandRuns reports whether some process of the host runs exactly command.
 func commandRuns(t *testing.T, command string) bool {
 	t.Helper()
 	out, err := osexec.CommandContext(t.Context(), "ps", "-axo", "command=").Output()
@@ -332,7 +305,6 @@ func commandRuns(t *testing.T, command string) bool {
 
 const dial = `import socket,sys; socket.socket(socket.AF_UNIX).connect(sys.argv[1])`
 
-// dialable is a unix socket that answers a connection from outside any sandbox.
 func dialable(t *testing.T) string {
 	t.Helper()
 	socket := filepath.Join(outsideTemp(t), "s")
@@ -360,8 +332,6 @@ func acceptAndClose(listener net.Listener) {
 	}
 }
 
-// TestNoHostSocketIsReachable pins that a daemon's unix socket answers no
-// program, wherever it sits.
 func TestNoHostSocketIsReachable(t *testing.T) {
 	requireSandbox(t)
 	if _, err := os.Stat("/usr/bin/python3"); err != nil {

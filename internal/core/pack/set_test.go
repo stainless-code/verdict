@@ -10,7 +10,6 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 )
 
-// mergePack loads one MapFS fixture at its root.
 func mergePack(t *testing.T, fsys fstest.MapFS) *Pack {
 	t.Helper()
 	p, ref := Load(fsys, ".")
@@ -23,8 +22,6 @@ func mergePack(t *testing.T, fsys fstest.MapFS) *Pack {
 	return p
 }
 
-// packFixture renders one pack with the given lens ids and optional extra
-// manifest fields.
 func packFixture(name, version, extra string, lensIDs ...string) fstest.MapFS {
 	rows := make([]string, len(lensIDs))
 	for i, id := range lensIDs {
@@ -40,8 +37,6 @@ func packFixture(name, version, extra string, lensIDs ...string) fstest.MapFS {
 	return fsys
 }
 
-// TestMergeLayerPrecedence proves a repo pack replaces an org lens it names
-// and the merged lens carries the winning pack's tag.
 func TestMergeLayerPrecedence(t *testing.T) {
 	t.Parallel()
 	org := mergePack(t, packFixture("acme/org", "1.0.0", "", "security"))
@@ -62,8 +57,6 @@ func TestMergeLayerPrecedence(t *testing.T) {
 	}
 }
 
-// TestMergeReplaceNamesOnlyLowerLayers proves a lower pack cannot replace a
-// higher one.
 func TestMergeReplaceNamesOnlyLowerLayers(t *testing.T) {
 	t.Parallel()
 	org := mergePack(t, packFixture("acme/org", "1.0.0", `"replace":["acme/repo"],`, "perf"))
@@ -80,8 +73,6 @@ func TestMergeReplaceNamesOnlyLowerLayers(t *testing.T) {
 	}
 }
 
-// TestMergeUndeclaredOverrideRefuses proves a cross-layer id collision
-// without replace refuses pack-conflict and names the declaration to add.
 func TestMergeUndeclaredOverrideRefuses(t *testing.T) {
 	t.Parallel()
 	builtin := mergePack(t, packFixture("verdict/builtin", "1.0.0", "", "perf"))
@@ -98,8 +89,6 @@ func TestMergeUndeclaredOverrideRefuses(t *testing.T) {
 	}
 }
 
-// TestMergeSameLayerDuplicatesRefuse proves duplicate lens and rule ids inside
-// one layer are ambiguous and refuse bad-pack.
 func TestMergeSameLayerDuplicatesRefuse(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -125,8 +114,6 @@ func TestMergeSameLayerDuplicatesRefuse(t *testing.T) {
 	}
 }
 
-// TestMergeDuplicatePackNameRefuses proves the same manifest name at two
-// layers is ambiguous for replace resolution and refuses bad-pack.
 func TestMergeDuplicatePackNameRefuses(t *testing.T) {
 	t.Parallel()
 	org := mergePack(t, packFixture("acme/lenses", "1.0.0", "", "perf"))
@@ -139,8 +126,6 @@ func TestMergeDuplicatePackNameRefuses(t *testing.T) {
 	}
 }
 
-// TestMergeReservesVerdictNamespaceRefusesOperatorPacks proves org and repo
-// packs cannot claim verdict's namespace.
 func TestMergeReservesVerdictNamespaceRefusesOperatorPacks(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -163,8 +148,6 @@ func TestMergeReservesVerdictNamespaceRefusesOperatorPacks(t *testing.T) {
 	}
 }
 
-// TestMergeAllowsBuiltinAndOperatorNamespaces proves builtins keep the
-// reserved namespace and operators keep every other one.
 func TestMergeAllowsBuiltinAndOperatorNamespaces(t *testing.T) {
 	t.Parallel()
 	_, ref := Merge([]Origin{
@@ -176,8 +159,6 @@ func TestMergeAllowsBuiltinAndOperatorNamespaces(t *testing.T) {
 	}
 }
 
-// TestMergeUnknownReplaceRefuses proves a replace entry naming no loaded pack
-// refuses pack-conflict rather than being ignored.
 func TestMergeUnknownReplaceRefuses(t *testing.T) {
 	t.Parallel()
 	repo := mergePack(t, packFixture("acme/repo", "0.1.0", `"replace":["acme/ghost"],`, "perf"))
@@ -187,8 +168,6 @@ func TestMergeUnknownReplaceRefuses(t *testing.T) {
 	}
 }
 
-// TestMergeRuleOverrideNeedsReplace proves rule ids follow the same downward
-// replacement rule as lenses.
 func TestMergeRuleOverrideNeedsReplace(t *testing.T) {
 	t.Parallel()
 	extra := `"severity":{"s":"critical"},"rules":[{"id":"r1","severity":"s","globs":["**/*.go"]}],`
@@ -213,7 +192,6 @@ func TestMergeRuleOverrideNeedsReplace(t *testing.T) {
 	}
 }
 
-// ruleFixture renders a one-lens pack with one rule row.
 func ruleFixture(name, extra, body string) fstest.MapFS {
 	manifest := fmt.Sprintf(
 		`{"schema_version":"1","name":%q,"version":"1.0.0",%s"lenses":[{"id":"perf"}]}`,
@@ -225,8 +203,6 @@ func ruleFixture(name, extra, body string) fstest.MapFS {
 	}
 }
 
-// TestRulesForFiltersByGlobs proves a pack rule is recalled only when one of
-// its globs matches a changed file.
 func TestRulesForFiltersByGlobs(t *testing.T) {
 	t.Parallel()
 	p := mergePack(t, ruleFixture("acme/rules",
@@ -245,7 +221,6 @@ func TestRulesForFiltersByGlobs(t *testing.T) {
 	}
 }
 
-// requireMessageHas fails the test unless the refusal message holds every part.
 func requireMessageHas(t *testing.T, ref *core.RefusalError, parts ...string) {
 	t.Helper()
 	for _, want := range parts {

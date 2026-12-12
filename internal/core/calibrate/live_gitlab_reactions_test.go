@@ -114,8 +114,6 @@ func TestGitLabFullFinalPageIsCheckedAgainstTheNextPage(t *testing.T) {
 	}
 }
 
-// gitlabFullPageRead reads a single full discussions page whose next page
-// answers probe (nil leaves it unrouted).
 func gitlabFullPageRead(t *testing.T, probe *core.Result) ([]any, *core.RefusalError) {
 	t.Helper()
 	row := `{"notes":[]}`

@@ -37,7 +37,6 @@ const (
 `
 )
 
-// sourcePack writes one pack directory under root.
 func sourcePack(t *testing.T, root, rel, manifest string, files map[string]string) {
 	t.Helper()
 	body := map[string]string{"pack.json": manifest}
@@ -45,14 +44,11 @@ func sourcePack(t *testing.T, root, rel, manifest string, files map[string]strin
 	writeFixture(t, filepath.Join(root, filepath.FromSlash(rel)), body)
 }
 
-// lensesSource writes the shared acme/lenses source pack.
 func lensesSource(t *testing.T, root, rel, body string) {
 	t.Helper()
 	sourcePack(t, root, rel, lockManifest, map[string]string{"lenses/perf.md": body})
 }
 
-// TestAddDirVendorsAndLocks proves a directory add validates the pack, copies
-// its loaded tree under .verdict/packs/<slug>/, and writes the strict lock.
 func TestAddDirVendorsAndLocks(t *testing.T) {
 	repo := t.TempDir()
 	t.Chdir(repo)
@@ -80,8 +76,6 @@ func TestAddDirVendorsAndLocks(t *testing.T) {
 	assertFile(t, LockFile, fmt.Sprintf(addLockFmt, "dir:src-packs/lenses", lockHash, lockSigDir))
 }
 
-// TestAddReservedVerdictNamespaceRefusesBeforeWriting proves pack add rejects
-// a verdict-owned name before creating the repo's pack tree or lock.
 func TestAddReservedVerdictNamespaceRefusesBeforeWriting(t *testing.T) {
 	repo := t.TempDir()
 	t.Chdir(repo)
@@ -98,8 +92,6 @@ func TestAddReservedVerdictNamespaceRefusesBeforeWriting(t *testing.T) {
 	}
 }
 
-// TestAddDirReplacesAndReportsOldToNew proves re-adding the same name replaces
-// the vendored tree and lock entry, reporting the old -> new hash.
 func TestAddDirReplacesAndReportsOldToNew(t *testing.T) {
 	repo := t.TempDir()
 	t.Chdir(repo)
@@ -125,9 +117,6 @@ func TestAddDirReplacesAndReportsOldToNew(t *testing.T) {
 	assertFile(t, LockFile, fmt.Sprintf(addLockFmt, "dir:src-packs/lenses", addHashV2, addSigV2))
 }
 
-// TestAddFailedReAddKeepsOldTree proves a re-add that fails after the source
-// is loaded leaves the previous vendored tree and its lock row intact.
-//
 //nolint:revive // the stage, fail, and assert sequence reads as one scenario
 func TestAddFailedReAddKeepsOldTree(t *testing.T) {
 	repo := t.TempDir()
@@ -163,8 +152,6 @@ func TestAddFailedReAddKeepsOldTree(t *testing.T) {
 	}
 }
 
-// TestAddKeepsOtherEntriesSorted proves a second name joins the lock without
-// dropping the first, sorted by name.
 func TestAddKeepsOtherEntriesSorted(t *testing.T) {
 	repo := t.TempDir()
 	t.Chdir(repo)
@@ -200,8 +187,6 @@ func TestAddKeepsOtherEntriesSorted(t *testing.T) {
 `)
 }
 
-// TestAddVendorsReservedTrees proves pack add copies evals/ and examples/ and
-// folds them into the recorded hash.
 func TestAddVendorsReservedTrees(t *testing.T) {
 	repo := t.TempDir()
 	t.Chdir(repo)
@@ -226,8 +211,6 @@ func TestAddVendorsReservedTrees(t *testing.T) {
 		"e1043904f8319891d6ff9537fd8628c70b455f0a9de1bc59f6897c72c75d0126"))
 }
 
-// TestAddSweepsStaleStagingSiblings proves a crashed re-add's temp and backup
-// trees do not block the next add and are removed.
 func TestAddSweepsStaleStagingSiblings(t *testing.T) {
 	repo := t.TempDir()
 	t.Chdir(repo)
@@ -250,8 +233,6 @@ func TestAddSweepsStaleStagingSiblings(t *testing.T) {
 	}
 }
 
-// TestAddRefusesSlugCollision proves a second pack that maps to the same
-// vendored directory refuses before it overwrites the first row's tree.
 func TestAddRefusesSlugCollision(t *testing.T) {
 	repo := t.TempDir()
 	t.Chdir(repo)
@@ -279,8 +260,6 @@ func TestAddRefusesSlugCollision(t *testing.T) {
 	}
 }
 
-// TestAddRefusesUnlistedVendoredSlug proves a first add will not overwrite a
-// directory that no lock row owns.
 func TestAddRefusesUnlistedVendoredSlug(t *testing.T) {
 	repo := t.TempDir()
 	t.Chdir(repo)
@@ -299,8 +278,6 @@ func TestAddRefusesUnlistedVendoredSlug(t *testing.T) {
 	assertFile(t, ".verdict/packs/lenses/lenses/perf.md", "unlisted body\n")
 }
 
-// TestAddRefusesUnrecordableDirLabel proves a dir path the lock grammar cannot
-// spell refuses before the pack is vendored or any lock is written.
 func TestAddRefusesUnrecordableDirLabel(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("Windows forbids a control character in a directory name")
@@ -321,9 +298,6 @@ func TestAddRefusesUnrecordableDirLabel(t *testing.T) {
 	}
 }
 
-// TestCommitAddRestoresTreeWhenLockFails proves a failed lock write rolls the
-// vendored tree back to the previous one and leaves the old lock intact.
-//
 //nolint:revive // the swap, fail, and rollback sequence reads as one scenario
 func TestCommitAddRestoresTreeWhenLockFails(t *testing.T) {
 	repo := t.TempDir()
@@ -368,8 +342,6 @@ func TestCommitAddRestoresTreeWhenLockFails(t *testing.T) {
 	}
 }
 
-// TestAddRefusesSourceInsideRepoPacks proves a path inside the vendored tree
-// refuses instead of copying a pack onto itself.
 func TestAddRefusesSourceInsideRepoPacks(t *testing.T) {
 	repo := t.TempDir()
 	t.Chdir(repo)
@@ -386,8 +358,6 @@ func TestAddRefusesSourceInsideRepoPacks(t *testing.T) {
 	}
 }
 
-// TestAddRefusesInvalidPack proves the existing loader's refusals run before
-// anything is vendored or locked.
 func TestAddRefusesInvalidPack(t *testing.T) {
 	repo := t.TempDir()
 	t.Chdir(repo)
@@ -401,9 +371,6 @@ func TestAddRefusesInvalidPack(t *testing.T) {
 	}
 }
 
-// gitCommander scripts the three git calls a hermetic add makes and plants the
-// fixture tree in the clone destination.
-//
 //nolint:govet // test helper; field order reads as the scripted call fields
 type gitCommander struct {
 	t           *testing.T
@@ -441,10 +408,6 @@ func (c *gitCommander) Run(ctx context.Context, cmd *core.Command) (core.Result,
 	return core.Result{}, nil
 }
 
-// TestAddGitPinsHermeticArgvEnvAndRecordsSha proves the production clone argv
-// carries every hermetic flag, the environment is scrubbed, and the lock
-// records the resolved HEAD commit.
-//
 //nolint:cyclop,revive // the argv, env, and lock assertions read as one contract block
 func TestAddGitPinsHermeticArgvEnvAndRecordsSha(t *testing.T) {
 	repo := t.TempDir()
@@ -517,9 +480,6 @@ func TestAddGitPinsHermeticArgvEnvAndRecordsSha(t *testing.T) {
 	assertFile(t, LockFile, fmt.Sprintf(addLockFmt, source, lockHash, addGitSig))
 }
 
-// TestAddRefusesOversizedClone proves the clone's file count and total bytes
-// are checked against the pack caps before the loader sees the tree.
-//
 //nolint:revive // the two cap fixtures read as one block
 func TestAddRefusesOversizedClone(t *testing.T) {
 	repo := t.TempDir()
@@ -569,7 +529,6 @@ func TestAddRefusesOversizedClone(t *testing.T) {
 	}
 }
 
-// assertGitEnv proves the clone environment is exactly the scrubbed set.
 func assertGitEnv(t *testing.T, env []string, tmp string) {
 	t.Helper()
 	want := []string{
@@ -590,8 +549,6 @@ func assertGitEnv(t *testing.T, env []string, tmp string) {
 	}
 }
 
-// TestAddRefusesLeadingDashSource proves a source git would parse as an option
-// refuses as bad-pack before any clone argument exists.
 func TestAddRefusesLeadingDashSource(t *testing.T) {
 	repo := t.TempDir()
 	t.Chdir(repo)
@@ -611,7 +568,6 @@ func TestAddRefusesLeadingDashSource(t *testing.T) {
 	}
 }
 
-// assertFile compares one fixture file with its literal bytes.
 func assertFile(t *testing.T, path, want string) {
 	t.Helper()
 	raw, err := os.ReadFile(path)
@@ -623,12 +579,6 @@ func assertFile(t *testing.T, path, want string) {
 	}
 }
 
-// TestCheckCloneBoundsRefusesSymlinkedBound proves an intermediate symlink is
-// refused before the cap walk resolves it: the walk descends whatever
-// directory path it is handed, so a clone whose pack root links outside would
-// otherwise answer for a tree the caps never described — it reports the
-// outside tree's size instead of the unsafe path. The outside tree here is
-// over the file cap, so the old order refused with pack-too-large.
 func TestCheckCloneBoundsRefusesSymlinkedBound(t *testing.T) {
 	t.Parallel()
 	clone := t.TempDir()
@@ -649,8 +599,6 @@ func TestCheckCloneBoundsRefusesSymlinkedBound(t *testing.T) {
 	}
 }
 
-// TestCheckCloneBoundsKeepsTheMissingBoundDiagnostic proves an absent bound
-// still reads as no cap refusal, so the loader reports the missing pack.
 func TestCheckCloneBoundsKeepsTheMissingBoundDiagnostic(t *testing.T) {
 	t.Parallel()
 	clone := t.TempDir()
@@ -659,8 +607,6 @@ func TestCheckCloneBoundsKeepsTheMissingBoundDiagnostic(t *testing.T) {
 	}
 }
 
-// The clone's throwaway home is under TMPDIR. A relative one would not count
-// as a home, and git would be given the operator's own.
 func TestAddGitHomeStaysAbsoluteUnderARelativeTMPDIR(t *testing.T) {
 	t.Chdir(t.TempDir())
 	if err := os.Mkdir("tmp", 0o700); err != nil {

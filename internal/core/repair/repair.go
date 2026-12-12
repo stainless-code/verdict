@@ -1,9 +1,5 @@
-// Package repair renders the run verb's repair-loop prompts: the follow-up
-// directive a round-k agent receives after round k-1 left an invalid review,
-// and the shape check that decides whether another round runs. Round 1 keeps
-// the launcher's one-shot directive byte-identical; later rounds append the
-// prior review bytes and a feedback block carrying the checker's problems,
-// both fenced with a fresh per-round nonce.
+// Package repair renders the run verb's repair-loop prompts and the shape
+// check that decides whether another round runs.
 package repair
 
 import (
@@ -21,16 +17,10 @@ import (
 	"github.com/stainless-code/verdict/internal/fence"
 )
 
-// feedbackCap bounds the problems JSON a follow-up prompt carries.
 const feedbackCap = 8192
 
-// quoteVerified is the standing a quote carries once it matched the bundle
-// diff; every other standing is a gap the re-prompt names.
 const quoteVerified = "verified"
 
-// priorCap bounds the embedded prior review bytes a follow-up prompt carries:
-// the full bytes stay in .run.rounds/NN.review.json and the prompt names that
-// file.
 const priorCap = 16 << 10
 
 // promptBudget bounds the prompt after the escaping Windows applies to an
@@ -40,16 +30,12 @@ const priorCap = 16 << 10
 // platform, so a prompt is identical wherever the loop runs.
 const promptBudget = 24_000
 
-// problemFieldCap bounds one problem's message and path before rendering, so
-// a single pathological field cannot spend the whole feedback budget.
 const problemFieldCap = 512
 
-// Unlisted counts the problems a check's capped lists left out, so a re-prompt
-// reports every problem although it names only the listed ones.
+// Unlisted counts the problems a check's capped lists left out.
 type Unlisted struct{ Errors, Warnings int }
 
-// UnlistedOf counts what res's lists leave out: the errors it counts beyond the
-// ones listed, and the rest of the omitted problems as warnings.
+// UnlistedOf counts what res's lists leave out.
 func UnlistedOf(res recordcore.CheckResult) Unlisted {
 	omitted := Omitted(res)
 	listed, _ := countLevels(Problems(res))
@@ -57,8 +43,7 @@ func UnlistedOf(res recordcore.CheckResult) Unlisted {
 	return Unlisted{Errors: errors, Warnings: omitted - errors}
 }
 
-// Omitted is how many problems the shape and evidence lists left out between
-// them.
+// Omitted is how many problems the shape and evidence lists left out.
 func Omitted(res recordcore.CheckResult) int {
 	if res.Evidence == nil {
 		return res.Truncated
@@ -66,10 +51,7 @@ func Omitted(res recordcore.CheckResult) int {
 	return res.Truncated + res.Evidence.Truncated
 }
 
-// Nonce makes one round's untrusted-fence nonce: 16 lowercase hex chars from
-// 8 crypto-random bytes, the same shape fetch fences its dumps with. Each
-// round-k prompt mints its own nonce after the prior round's review exists,
-// so a review the agent wrote can never carry the nonce that fences it.
+// Nonce makes one round's untrusted-fence nonce: 16 lowercase hex chars.
 func Nonce() string {
 	var b [8]byte
 	_, _ = rand.Read(b[:])
@@ -77,13 +59,8 @@ func Nonce() string {
 }
 
 // RoundPrompt appends round k's repair context to the base directive: the
-// prior round's review bytes and the feedback block, each in its own
-// nonce-fenced section. For k > 1 the base boundary sentence is replaced
-// with a rounds-aware one, a trusted legend names fenced bytes as data, and
-// a trusted instruction after the last fence names the round and the file to
-// rewrite. Prior bytes and problem text are neutralized before fencing, so a
-// forged fence marker stays payload, and both data sections shrink until the
-// escaped prompt fits the argv budget.
+// prior review bytes and the feedback block, each in its own nonce-fenced
+// section.
 func RoundPrompt(base, nonce string, prior []byte, round, total int,
 	problems []core.Problem, unlisted Unlisted, artifact string,
 ) string {
@@ -100,8 +77,6 @@ func RoundPrompt(base, nonce string, prior []byte, round, total int,
 	return p.render(p.prior)
 }
 
-// promptDraft is one round's prompt while its two data sections are sized:
-// the trusted skeleton is fixed, the prior bytes and the fix list are not.
 type promptDraft struct {
 	base     string
 	nonce    string
@@ -116,11 +91,6 @@ type promptDraft struct {
 	priorCut bool
 }
 
-// fit drops the fix list's tail and then the prior's tail until the rendered
-// prompt fits the budget. Problems go first: they are the half with a count to
-// report, so a prompt too small for both still names every error it can and
-// says how many it dropped. A prompt that overflows with both sections empty
-// stays over budget: the trusted skeleton is not this method's to cut.
 func (p *promptDraft) fit() {
 	for len(p.kept) > 0 && windowsEscapedLen(p.render("")) > promptBudget {
 		p.kept = p.kept[:len(p.kept)-1]
@@ -131,18 +101,12 @@ func (p *promptDraft) fit() {
 		if over <= 0 {
 			return
 		}
-		// Escaped bytes outnumber raw ones, so cutting the raw overflow alone
-		// would leave the prompt over budget: scale the cut by the ratio this
-		// prior escapes at, and never by zero, so every pass makes progress.
 		cut := max(over*len(p.prior)/max(windowsEscapedLen(p.prior), 1), 1)
 		p.prior = cutRunes(p.prior, len(p.prior)-cut)
 		p.priorCut = true
 	}
 }
 
-// render writes the prompt around one candidate prior body, so the budget can
-// measure a cut before committing to it. The truncation note reports the
-// bytes this rendering embedded and names the file holding the rest.
 func (p *promptDraft) render(prior string) string {
 	var sb strings.Builder
 	base := roundAwareBase(p.base, p.round, p.total)
@@ -171,11 +135,12 @@ func (p *promptDraft) render(prior string) string {
 	return sb.String()
 }
 
-// windowsEscapedLen returns the byte length s grows to after the escaping Go's
-// Windows exec applies to an argument: a backslash is doubled only before a
-// quote, every quote gains a backslash, and an argument holding a space or a
-// tab is wrapped in quotes. Bytes stand in for UTF-16 units, which over-counts
-// non-ASCII, so the budget only ever cuts earlier than the real limit.
+// windowsEscapedLen returns the byte length s grows to after the escaping
+// Go's Windows exec applies to an argument: a backslash is doubled only
+// before a quote, every quote gains a backslash, and an argument holding a
+// space or a tab is wrapped in quotes. Bytes stand in for UTF-16 units,
+// which over-counts non-ASCII, so the budget only ever cuts earlier than the
+// real limit.
 func windowsEscapedLen(s string) int {
 	if len(s) == 0 {
 		return 2
@@ -191,8 +156,6 @@ func windowsEscapedLen(s string) int {
 	return n + escapeExtra(s, quoted)
 }
 
-// needsEscape reports whether s holds a byte the Windows escaping rewrites and
-// whether it holds a space or a tab, which costs it a quote pair.
 func needsEscape(s string) (escaped, quoted bool) {
 	for i := range len(s) {
 		switch s[i] {
@@ -227,8 +190,6 @@ func escapeExtra(s string, quoted bool) int {
 	return extra
 }
 
-// roundAwareBase replaces the one-shot boundary sentence with a rounds-aware
-// trusted one for k > 1. Round 1 keeps the base byte-identical.
 func roundAwareBase(base string, round, total int) string {
 	old := "verdict launched this one process and validates that file; it does not read your prose, retry you, or post."
 	next := fmt.Sprintf("verdict launched this process for round %d/%d and validates that file; "+
@@ -236,9 +197,6 @@ func roundAwareBase(base string, round, total int) string {
 	return strings.Replace(base, old, next, 1)
 }
 
-// capPrior keeps at most priorCap bytes of the sanitized prior review for the
-// prompt: the sanitizer can more than double a "<"-heavy prior, so the cap
-// applies after it.
 func capPrior(prior string) (string, bool) {
 	if len(prior) <= priorCap {
 		return prior, false
@@ -246,8 +204,6 @@ func capPrior(prior string) (string, bool) {
 	return cutRunes(prior, priorCap), true
 }
 
-// cutRunes truncates s to at most n bytes without splitting a rune: a cut
-// inside a multi-byte sequence would put a broken rune in the prompt.
 func cutRunes(s string, n int) string {
 	if n >= len(s) {
 		return s
@@ -258,14 +214,8 @@ func cutRunes(s string, n int) string {
 	return s[:max(n, 0)]
 }
 
-// sanitizeFences neutralizes fence marker text so a forged closer stays
-// payload. The rule lives in [fence.Safe] because fetch's impact rows cross
-// the same boundary; this wrapper keeps the repair loop's call sites reading
-// as fence work.
 func sanitizeFences(s string) string { return fence.Safe(s) }
 
-// truncateProblems caps one problem's message and path to problemFieldCap
-// bytes before rendering.
 func truncateProblems(problems []core.Problem) []core.Problem {
 	out := make([]core.Problem, 0, len(problems))
 	for _, p := range problems {
@@ -280,10 +230,6 @@ func truncateProblems(problems []core.Problem) []core.Problem {
 	return out
 }
 
-// feedbackText renders the fix list: the round counter over every problem the
-// checker reported, the JSON of the entries that survived the caps, and the
-// omission count. It carries data only; the trusted rewrite instruction lives
-// after the last fence in RoundPrompt.
 func feedbackText(round, total, errors, warnings int, rendered string, omitted int) string {
 	var sb strings.Builder
 	fmt.Fprintf(&sb, "Round %d/%d: the review.json above has %d error(s) and %d warning(s).\n", round, total, errors, warnings)
@@ -296,10 +242,8 @@ func feedbackText(round, total, errors, warnings int, rendered string, omitted i
 	return sb.String()
 }
 
-// Check runs the bundle-level shape check over one round's review bytes: the
-// same normalize-then-check pair record's dry run uses, with chunk names,
-// the chunk manifest, and the optional verification input. A missing
-// full.diff refuses missing-diff instead of checking an empty diff.
+// Check runs the bundle-level shape check over one round's review bytes. A
+// missing full.diff refuses missing-diff instead of checking an empty diff.
 func Check(dir string, review []byte) (recordcore.CheckResult, *core.RefusalError) {
 	return recordcore.CheckBundle(dir, review)
 }
@@ -320,10 +264,8 @@ func Valid(res recordcore.CheckResult) bool {
 	return remaining == 0
 }
 
-// Problems returns the checker's problems with errors first, the order the
-// feedback block and the recorded attempt carry. The evidence half rides with
-// the shape half: one re-prompt names a missing hunk receipt and a wrong quote
-// the same way it names a missing field, so the agent needs no second grammar.
+// Problems returns the checker's problems with errors first, shape and
+// evidence together.
 func Problems(res recordcore.CheckResult) []core.Problem {
 	gaps := evidenceProblems(res)
 	merged := make([]core.Problem, 0, len(res.Problems)+len(gaps))
@@ -332,7 +274,6 @@ func Problems(res recordcore.CheckResult) []core.Problem {
 	return errorsFirst(merged)
 }
 
-// evidenceProblems returns the check's evidence gaps, in the pass's order.
 func evidenceProblems(res recordcore.CheckResult) []core.Problem {
 	if res.Evidence == nil {
 		return nil
@@ -340,7 +281,6 @@ func evidenceProblems(res recordcore.CheckResult) []core.Problem {
 	return res.Evidence.Problems
 }
 
-// receipt returns the check's evidence receipt, or nil when no pass ran.
 func receipt(res recordcore.CheckResult) *core.EvidenceReceipt {
 	if res.Evidence == nil {
 		return nil
@@ -348,10 +288,6 @@ func receipt(res recordcore.CheckResult) *core.EvidenceReceipt {
 	return res.Evidence.Receipt
 }
 
-// quoteProblemIndex reads the finding index out of the JSONPath a quote
-// problem addresses ($.findings[i].quote). The index ties one problem to the
-// receipt entry the same finding produced, which is how a round knows which
-// quote it is being asked about; a path in another shape reports false.
 func quoteProblemIndex(path string) (int, bool) {
 	rest, ok := strings.CutPrefix(path, "$.findings[")
 	if !ok {
@@ -368,8 +304,6 @@ func quoteProblemIndex(path string) (int, bool) {
 	return i, true
 }
 
-// quoteLocator renders one receipt quote as the locator a re-prompt names and
-// the loop remembers: path:side:line, the site the agent has to fix.
 func quoteLocator(q *core.EvidenceQuote) string {
 	side := q.Side
 	if side == "" {
@@ -378,9 +312,8 @@ func quoteLocator(q *core.EvidenceQuote) string {
 	return fmt.Sprintf("%s:%s:%d", q.Path, side, q.Line)
 }
 
-// UnverifiedQuotes returns the locator of every finding whose quote the round's
-// receipt left unverified, in finding order. A receipt with no quotes at all
-// reports none: a review with no findings has nothing to verify.
+// UnverifiedQuotes returns the locator of every finding whose quote the
+// round's receipt left unverified, in finding order.
 func UnverifiedQuotes(res recordcore.CheckResult) []string {
 	ev := receipt(res)
 	if ev == nil {
@@ -389,8 +322,6 @@ func UnverifiedQuotes(res recordcore.CheckResult) []string {
 	return unverifiedLocators(ev.Quotes)
 }
 
-// unverifiedLocators renders the locator of each quote that did not match the
-// bundle diff, in finding order.
 func unverifiedLocators(quotes []core.EvidenceQuote) []string {
 	var out []string
 	for i := range quotes {
@@ -402,12 +333,9 @@ func unverifiedLocators(quotes []core.EvidenceQuote) []string {
 	return out
 }
 
-// Settle applies the one-round quote budget: every locator asked about in the
-// previous round and still unverified now is settled permanently unverified,
-// so its problems drop to warnings and no further round spends tokens on it.
-// The returned result is the loop's working copy — the stored receipt keeps
-// the gap, and a gating finding still withholds approval, which the run turns
-// into the final review-insufficient refusal.
+// Settle applies the one-round quote budget: a locator asked about in the
+// previous round and still unverified is settled permanently unverified and
+// its problems drop to warnings. The stored receipt keeps the gap.
 func Settle(res recordcore.CheckResult, asked map[string]bool) (recordcore.CheckResult, []string) {
 	ev := receipt(res)
 	if len(asked) == 0 || ev == nil {
@@ -425,9 +353,6 @@ func Settle(res recordcore.CheckResult, asked map[string]bool) (recordcore.Check
 	return res, sortedKeys(settled)
 }
 
-// askedAndUnverified is the intersection of the locators the previous round
-// asked about and the ones this round still reports: the quotes whose one
-// repair round was spent.
 func askedAndUnverified(quotes []core.EvidenceQuote, asked map[string]bool) map[string]bool {
 	settled := map[string]bool{}
 	for _, locator := range unverifiedLocators(quotes) {
@@ -438,8 +363,6 @@ func askedAndUnverified(quotes []core.EvidenceQuote, asked map[string]bool) map[
 	return settled
 }
 
-// namesSettledQuote reports whether p is the quote problem of a finding whose
-// locator this round settled.
 func namesSettledQuote(p *core.Problem, quotes []core.EvidenceQuote, settled map[string]bool) bool {
 	if !quoteProblem(p) {
 		return false
@@ -451,8 +374,6 @@ func namesSettledQuote(p *core.Problem, quotes []core.EvidenceQuote, settled map
 	return settled[quoteLocator(&quotes[index])]
 }
 
-// sortedKeys returns a map's keys in order, so the recorded settle list is
-// stable.
 func sortedKeys(set map[string]bool) []string {
 	keys := make([]string, 0, len(set))
 	for key := range set {
@@ -463,8 +384,7 @@ func sortedKeys(set map[string]bool) []string {
 }
 
 // RepairableQuotes returns the locators still worth a re-prompt: unverified
-// now and not already settled. The loop hands this set to the next round, which
-// is what limits a quote to one targeted repair.
+// now and not already settled.
 func RepairableQuotes(res recordcore.CheckResult, settled []string) map[string]bool {
 	done := make(map[string]bool, len(settled))
 	for _, locator := range settled {
@@ -480,10 +400,7 @@ func RepairableQuotes(res recordcore.CheckResult, settled []string) map[string]b
 }
 
 // InsufficientRefusal refuses a review whose evidence the bundle cannot
-// confirm: the evidence gaps as the problem list, led by note when the loop
-// has one, under the review-insufficient code. It reports nil when the receipt
-// is present and sufficient, and nil when there is no receipt at all — a
-// bundle with no diff to check has no evidence verdict to report.
+// confirm. It reports nil when the receipt is sufficient or absent.
 func InsufficientRefusal(res recordcore.CheckResult, note string) *core.RefusalError {
 	ev := receipt(res)
 	if ev == nil || !ev.Insufficient {
@@ -502,8 +419,6 @@ func InsufficientRefusal(res recordcore.CheckResult, note string) *core.RefusalE
 	return ref
 }
 
-// firstError returns the first error-level problem's message, which is the one
-// the operator can act on first.
 func firstError(problems []core.Problem) string {
 	for i := range problems {
 		if problems[i].Level == core.ProblemLevelError {
@@ -513,8 +428,6 @@ func firstError(problems []core.Problem) string {
 	return ""
 }
 
-// quoteProblem reports whether p is a finding-quote gap, the family the
-// one-round budget governs.
 func quoteProblem(p *core.Problem) bool {
 	return p.Code == core.ProblemCodeQuoteMismatch || p.Code == core.ProblemCodeQuoteNotCheckable
 }
@@ -545,10 +458,6 @@ func countLevels(problems []core.Problem) (errors, warnings int) {
 	return errors, warnings
 }
 
-// keepProblems returns the problems with errors first, keeping as many leading
-// entries as fit under the cap and counting the rest as omitted. Every entry
-// must fit, including the first: field caps keep one problem small enough to
-// fit.
 func keepProblems(problems []core.Problem) ([]core.Problem, int) {
 	ordered := errorsFirst(problems)
 	raws := marshalProblems(ordered)
@@ -570,9 +479,6 @@ func keepProblems(problems []core.Problem) ([]core.Problem, int) {
 	return kept, len(ordered) - len(kept)
 }
 
-// marshalProblems renders every problem once, so the fit loop below stays a
-// straight scan. A nil entry is an unmarshable problem, which never happens
-// for the checker's plain shapes.
 func marshalProblems(ordered []core.Problem) [][]byte {
 	raws := make([][]byte, len(ordered))
 	for i, p := range ordered {
@@ -583,7 +489,6 @@ func marshalProblems(ordered []core.Problem) [][]byte {
 	return raws
 }
 
-// keptFits reports whether one more marshaled problem fits under the cap.
 func keptFits(size, raw int) bool {
 	return size+1+raw <= feedbackCap
 }

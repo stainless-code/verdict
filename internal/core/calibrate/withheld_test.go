@@ -28,7 +28,6 @@ func withheldEntry(t *testing.T) any {
 
 func TestWithheldCalibrationStaysUnknown(t *testing.T) {
 	entry := withheldEntry(t)
-	// A thread that would match, so only the withheld check keeps it unknown.
 	root := threadscore.Live{Path: jq.StrOf(readcommon.FieldOf(entry, "path")), Body: postedBody(entry), Own: true, Resolved: true}
 	if sig := jq.StrOf(entrySig(entry)); sig != "" {
 		root.Body = threadscore.FindingMarker(sig)

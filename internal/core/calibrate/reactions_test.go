@@ -8,7 +8,6 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// TestReactionProposals filters and attributes human signals.
 func TestReactionProposals(t *testing.T) {
 	tests := []struct{ name, login, kind, content, reason, want string }{
 		{"self", "Poster", "User", "+1", "", `{"proposals":[],"excluded":{"bot":0,"self":1,"author":0},"unmatched":0}`},
@@ -39,7 +38,6 @@ func reactionFixture(login, kind, content string) ([]any, []any) {
 	return entries, comments
 }
 
-// TestReactionReviewerRole preserves known human reviewer identity.
 func TestReactionReviewerRole(t *testing.T) {
 	entries, comments := reactionFixture("bob", "User", "+1")
 	comments = append(comments, map[string]any{"user": map[string]any{"login": "bob", "type": "User"}})
@@ -59,7 +57,6 @@ func reactionJSON(t *testing.T, v any) string {
 	return out.String()
 }
 
-// TestReactionUnsupportedLocal pins the published reaction or rule contract.
 func TestReactionUnsupportedLocal(t *testing.T) {
 	st := &state{req: &Request{}}
 	_, ref := st.runReactions(t.Context(), ".verdict/state/local-demo")
@@ -68,7 +65,6 @@ func TestReactionUnsupportedLocal(t *testing.T) {
 	}
 }
 
-// TestReactionModeConflicts pins the published reaction or rule contract.
 func TestReactionModeConflicts(t *testing.T) {
 	for _, req := range []*Request{{Reactions: true, Probe: true}, {ReactionReason: "reason"}} {
 		_, ref := Run(t.Context(), req)
@@ -78,7 +74,6 @@ func TestReactionModeConflicts(t *testing.T) {
 	}
 }
 
-// TestReactionOtherReview excludes comments from unposted reviews.
 func TestReactionOtherReview(t *testing.T) {
 	entries, comments := reactionFixture("alice", "User", "+1")
 	got := reactionJSON(t, reactionProposals(entries, comments, "8", "reason", "alice"))
@@ -87,7 +82,6 @@ func TestReactionOtherReview(t *testing.T) {
 	}
 }
 
-// TestReactionJudgmentsRefused prevents silently discarded core judgments.
 func TestReactionJudgmentsRefused(t *testing.T) {
 	for _, req := range []*Request{{Reactions: true, Specs: []string{"sig:false"}}, {Reactions: true, JudgeFile: "judgments.json"}} {
 		_, ref := Run(t.Context(), req)
@@ -100,7 +94,6 @@ func TestReactionJudgmentsRefused(t *testing.T) {
 	}
 }
 
-// TestReactionIdentity rejects absent markers and incorrect finding paths.
 func TestReactionIdentity(t *testing.T) {
 	tests := []struct {
 		name, key, value string

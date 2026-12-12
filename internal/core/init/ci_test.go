@@ -6,10 +6,6 @@ import (
 	"testing"
 )
 
-// wiredCase is one agent-to-key wiring expectation: the literal pair the
-// render must carry (the variable the agent reads, the repository secret
-// holding it), the model flag, the skill agent, and the permission hint, or the
-// refusal code and hint it must answer with.
 type wiredCase struct {
 	agent      string
 	keySecret  string
@@ -22,11 +18,6 @@ type wiredCase struct {
 	wantInHint string
 }
 
-// TestWiredOptions pins the agent-to-key wiring as literal pairs: the catalog
-// row's documented variable, the repository secret name beside it, the model
-// flag, and the permission hint. The two key names stay distinct, so an
-// explicit `--key-secret REVIEW_KEY` renames the secret without renaming the
-// variable the agent reads.
 func TestWiredOptions(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []wiredCase{
@@ -79,8 +70,6 @@ func TestWiredOptions(t *testing.T) {
 	}
 }
 
-// checkWiring pins one agent's rendered key variable, repository secret, model
-// flag, and permission hint.
 func checkWiring(t *testing.T, tc *wiredCase) {
 	t.Helper()
 	got, ref := wiredOptions(tc.agent, tc.keySecret)
@@ -101,8 +90,6 @@ func checkWiring(t *testing.T, tc *wiredCase) {
 	}
 }
 
-// TestWiredOptionsRefuse pins the three refusals: an agent with no documented
-// key and no explicit secret, a malformed secret name, and an unknown agent.
 func TestWiredOptionsRefuse(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []wiredCase{
@@ -117,7 +104,6 @@ func TestWiredOptionsRefuse(t *testing.T) {
 	}
 }
 
-// checkWiringRefusal pins one refusal's code and the hint it carries.
 func checkWiringRefusal(t *testing.T, tc *wiredCase) {
 	t.Helper()
 	_, ref := wiredOptions(tc.agent, tc.keySecret)
@@ -129,8 +115,6 @@ func checkWiringRefusal(t *testing.T, tc *wiredCase) {
 	}
 }
 
-// renderCase is one rendered-workflow expectation: the agent, the explicit
-// secret (empty for a documented default), and the lines the render must carry.
 type renderCase struct {
 	name   string
 	agent  string
@@ -138,10 +122,6 @@ type renderCase struct {
 	lines  []string
 }
 
-// TestRenderWorkflowCarriesTheAgentKeyWiring pins the lines the wiring owns:
-// the agent name, the key as an env-only secret under the variable the agent
-// reads, the model flag, the runner prerequisite the workflow never performs,
-// and the catalog row's permission hint as a comment.
 func TestRenderWorkflowCarriesTheAgentKeyWiring(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []renderCase{
@@ -205,10 +185,6 @@ func TestRenderWorkflowCarriesTheAgentKeyWiring(t *testing.T) {
 	}
 }
 
-// checkRenderedWorkflow pins one agent's rendered lines for the Actions
-// providers: the agent/key seam does not move between them. GitLab renders the
-// same seam in its own vocabulary, graded by
-// TestGitLabWorkflowCarriesTheAgentKeyWiring.
 func checkRenderedWorkflow(t *testing.T, tc renderCase) {
 	t.Helper()
 	for _, ci := range Providers() {
@@ -225,10 +201,6 @@ func checkRenderedWorkflow(t *testing.T, tc renderCase) {
 	}
 }
 
-// TestRenderWorkflowInstallsASkillAgentTheInstallerAccepts pins the step that
-// used to fail on 36 of the 46 launchable rows: an agent whose catalog row
-// declares no skills directory installs the skill into the shared agents
-// directory, because `verdict skill install --agent amp` is `unknown-agent`.
 func TestRenderWorkflowInstallsASkillAgentTheInstallerAccepts(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []skillStepCase{
@@ -243,8 +215,6 @@ func TestRenderWorkflowInstallsASkillAgentTheInstallerAccepts(t *testing.T) {
 	}
 }
 
-// skillStepCase is one skill-step expectation: the agent, the explicit secret,
-// and the env assignment the step must carry.
 type skillStepCase struct {
 	name   string
 	agent  string
@@ -253,8 +223,6 @@ type skillStepCase struct {
 	value  string
 }
 
-// checkSkillStep pins one agent's skill step: the env assignment, the argument
-// that reads it, and the absence of the other variable.
 func checkSkillStep(t *testing.T, tc *skillStepCase) {
 	t.Helper()
 	for _, ci := range Providers() {
@@ -266,9 +234,6 @@ func checkSkillStep(t *testing.T, tc *skillStepCase) {
 	}
 }
 
-// checkSkillStepFor pins one provider's skill step. GitLab has no steps: the
-// whole job is one shell, so the agent name lives in the variables block and
-// the script entry reads that variable.
 func checkSkillStepFor(t *testing.T, ciName, body string, tc *skillStepCase) {
 	t.Helper()
 	if ciName == "gitlab" {
@@ -292,8 +257,6 @@ func checkSkillStepFor(t *testing.T, ciName, body string, tc *skillStepCase) {
 	}
 }
 
-// checkGitLabSkillStep pins the GitLab skill wiring: the variable the installer
-// is called with, and whether the mapped variable name is the only one present.
 func checkGitLabSkillStep(t *testing.T, body string, tc *skillStepCase) {
 	t.Helper()
 	call := "      verdict skill install --agent \"$" + tc.env + "\""
@@ -309,7 +272,6 @@ func checkGitLabSkillStep(t *testing.T, body string, tc *skillStepCase) {
 	}
 }
 
-// workflowStep returns one step's lines, from its name to the next step.
 func workflowStep(body, name string) string {
 	lines := strings.Split(body, "\n")
 	start := slices.Index(lines, "      - name: "+name)
@@ -324,7 +286,6 @@ func workflowStep(body, name string) string {
 	return strings.Join(lines[start:], "\n")
 }
 
-// otherSkillEnv names the skill-step variable the step must not carry.
 func otherSkillEnv(env string) string {
 	if env == "VERDICT_AGENT" {
 		return "VERDICT_SKILL_AGENT"
@@ -332,8 +293,6 @@ func otherSkillEnv(env string) string {
 	return "VERDICT_AGENT"
 }
 
-// TestRenderWorkflowKeepsThePermissionHintOutOfArgv proves the STA-463 rule:
-// the hint is documentation, never an argument verdict bakes.
 func TestRenderWorkflowKeepsThePermissionHintOutOfArgv(t *testing.T) {
 	t.Parallel()
 	for _, ci := range Providers() {
@@ -341,8 +300,6 @@ func TestRenderWorkflowKeepsThePermissionHintOutOfArgv(t *testing.T) {
 	}
 }
 
-// assertPermissionHintNotInArgv proves one provider's agent step keeps the
-// catalog's permission hint documentation, never argv.
 func assertPermissionHintNotInArgv(t *testing.T, ci *ciProvider) {
 	t.Helper()
 	body, ref := RenderWorkflow(ci.Name(), "claude", "")
@@ -354,7 +311,6 @@ func assertPermissionHintNotInArgv(t *testing.T, ci *ciProvider) {
 	}
 }
 
-// checkPermissionArgvLine grades one rendered line.
 func checkPermissionArgvLine(t *testing.T, ci, line string) {
 	t.Helper()
 	trimmed := strings.TrimSpace(line)
@@ -366,7 +322,6 @@ func checkPermissionArgvLine(t *testing.T, ci, line string) {
 	}
 }
 
-// assertWorkflowLine fails unless the body carries want as a whole line.
 func assertWorkflowLine(t *testing.T, body, want string) {
 	t.Helper()
 	for line := range strings.SplitSeq(body, "\n") {
@@ -377,8 +332,6 @@ func assertWorkflowLine(t *testing.T, body, want string) {
 	t.Fatalf("workflow carries no line %q", want)
 }
 
-// providerPathCase is one --ci target's literal coordinates: the two directory
-// components init pins, the file it writes, and the path the envelope names.
 type providerPathCase struct { //nolint:govet // the case mirrors the provider registry it grades
 	name string
 	dirs []string
@@ -386,8 +339,6 @@ type providerPathCase struct { //nolint:govet // the case mirrors the provider r
 	path string
 }
 
-// TestProvidersDeclareTheirPaths pins every provider's coordinates as
-// literals, so a new row cannot land in another host's directory.
 func TestProvidersDeclareTheirPaths(t *testing.T) {
 	t.Parallel()
 	want := []providerPathCase{
@@ -420,7 +371,6 @@ func TestProvidersDeclareTheirPaths(t *testing.T) {
 	assertProviderRoots(t)
 }
 
-// assertProviderPath pins one provider's coordinates against its literal row.
 func assertProviderPath(t *testing.T, ci *ciProvider, want providerPathCase) {
 	t.Helper()
 	if ci.name != want.name || !slices.Equal(ci.dirs, want.dirs) {
@@ -431,8 +381,6 @@ func assertProviderPath(t *testing.T, ci *ciProvider, want providerPathCase) {
 	}
 }
 
-// assertProviderRoots pins the --ci values and the one provider that plans a
-// second file at the repository root.
 func assertProviderRoots(t *testing.T) {
 	t.Helper()
 	if values := CIValues(); values != "github|forgejo|gitlab" {
@@ -449,8 +397,6 @@ func assertProviderRoots(t *testing.T) {
 	}
 }
 
-// TestLookupCIRejectsAnUnknownProvider proves the registry is the only list:
-// a value no row carries is not silently rendered as github.
 func TestLookupCIRejectsAnUnknownProvider(t *testing.T) {
 	t.Parallel()
 	if _, ok := LookupCI("bogus"); ok {
@@ -465,10 +411,6 @@ func TestLookupCIRejectsAnUnknownProvider(t *testing.T) {
 	}
 }
 
-// TestForgejoWorkflowCarriesTheProviderContract pins the Forgejo render's
-// provider-specific lines as literals: the host context, the automatic token,
-// the bundled provider marker, the cleared tokens, the fully-qualified action,
-// and the two absences that keep the workflow runnable on Forgejo.
 func TestForgejoWorkflowCarriesTheProviderContract(t *testing.T) {
 	t.Parallel()
 	body, ref := RenderWorkflow("forgejo", "claude", "")
@@ -498,7 +440,6 @@ func TestForgejoWorkflowCarriesTheProviderContract(t *testing.T) {
 	}
 }
 
-// assertForgejoHeader pins the generated header's provider name.
 func assertForgejoHeader(t *testing.T, workflow string) {
 	t.Helper()
 	first, _, _ := strings.Cut(workflow, "\n")
@@ -507,7 +448,6 @@ func assertForgejoHeader(t *testing.T, workflow string) {
 	}
 }
 
-// assertForgejoLines pins the provider-specific lines as literals.
 func assertForgejoLines(t *testing.T, workflow string) {
 	t.Helper()
 	for _, want := range []string{
@@ -525,7 +465,6 @@ func assertForgejoLines(t *testing.T, workflow string) {
 	}
 }
 
-// assertForgejoAbsences pins what the Forgejo render must not carry.
 func assertForgejoAbsences(t *testing.T, workflow string) {
 	t.Helper()
 	for _, forbidden := range []string{"permissions:", "secrets.GITHUB_TOKEN"} {
@@ -535,11 +474,6 @@ func assertForgejoAbsences(t *testing.T, workflow string) {
 	}
 }
 
-// TestGitLabWorkflowCarriesTheProviderContract pins the GitLab render's
-// provider-specific lines as literals: the merge-request rule with its fork
-// clause, the history the controls are read from, the host, the bundled
-// provider marker, the runtime token boundary, and the absences that keep the
-// file GitLab YAML rather than an Actions workflow.
 func TestGitLabWorkflowCarriesTheProviderContract(t *testing.T) {
 	t.Parallel()
 	body, ref := RenderWorkflow("gitlab", "claude", "")
@@ -555,8 +489,6 @@ func TestGitLabWorkflowCarriesTheProviderContract(t *testing.T) {
 	}
 }
 
-// assertGitLabHeader pins the generated header: one command, and the host's own
-// word for a proposed change.
 func assertGitLabHeader(t *testing.T, workflow string) {
 	t.Helper()
 	lines := strings.Split(workflow, "\n")
@@ -568,7 +500,6 @@ func assertGitLabHeader(t *testing.T, workflow string) {
 	}
 }
 
-// assertGitLabLines pins the provider-specific lines as literals.
 func assertGitLabLines(t *testing.T, workflow string) {
 	t.Helper()
 	for _, want := range []string{
@@ -594,8 +525,6 @@ func assertGitLabLines(t *testing.T, workflow string) {
 	}
 }
 
-// assertGitLabAbsences pins what the GitLab render must not carry: an Actions
-// workflow's keys, a step env, or a named model key.
 func assertGitLabAbsences(t *testing.T, workflow string) {
 	t.Helper()
 	for _, forbidden := range []string{
@@ -608,10 +537,6 @@ func assertGitLabAbsences(t *testing.T, workflow string) {
 	}
 }
 
-// TestGitLabWorkflowCarriesTheAgentKeyWiring pins the agent/key seam in
-// GitLab's own vocabulary: the key names no variable on the default row, one
-// alias line when the CI/CD variable name differs, and the name to create when
-// the catalog row documents no key variable at all.
 func TestGitLabWorkflowCarriesTheAgentKeyWiring(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -668,8 +593,6 @@ func TestGitLabWorkflowCarriesTheAgentKeyWiring(t *testing.T) {
 	}
 }
 
-// checkGitLabWiring pins one GitLab render's wiring lines, its absences, and
-// how many times the key variable is named at all.
 func checkGitLabWiring(t *testing.T, agent, secret string, lines, absent []string, keyCount int, key string) {
 	t.Helper()
 	body, ref := RenderWorkflow("gitlab", agent, secret)
@@ -693,9 +616,6 @@ func checkGitLabWiring(t *testing.T, agent, secret string, lines, absent []strin
 	}
 }
 
-// TestGitLabRootFileShape pins the second planned file as literals: the
-// generated header, the one include, and the snippet an operator adds to a root
-// pipeline init left alone.
 func TestGitLabRootFileShape(t *testing.T) {
 	t.Parallel()
 	path, body, ok := RootFile("gitlab")
@@ -729,7 +649,6 @@ func TestGitLabRootFileShape(t *testing.T) {
 	}
 }
 
-// workflowStepNames answers one render's step names in order.
 func workflowStepNames(workflow string) []string {
 	var steps []string
 	for line := range strings.SplitSeq(workflow, "\n") {

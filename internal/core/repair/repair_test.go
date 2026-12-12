@@ -18,8 +18,6 @@ import (
 const repairDiff = "diff --git a/notes.txt b/notes.txt\nindex 1111111..2222222 100644\n" +
 	"--- a/notes.txt\n+++ b/notes.txt\n@@ -1,3 +1,3 @@\n top\n-old\n+new\n bottom\n"
 
-// TestNonceIsUnpredictableHex pins the fence nonce shape: 16 lowercase hex
-// chars, and no two draws agree.
 func TestNonceIsUnpredictableHex(t *testing.T) {
 	t.Parallel()
 	seen := map[string]bool{}
@@ -28,10 +26,6 @@ func TestNonceIsUnpredictableHex(t *testing.T) {
 	}
 }
 
-// TestWindowsEscapedLen pins the length Go's Windows exec measures an argument
-// at, with values derived by hand from its three escaping rules: a backslash is
-// doubled only when a quote follows it, every quote gains a backslash, and an
-// argument holding a space or a tab gains a quote pair.
 func TestWindowsEscapedLen(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -55,7 +49,6 @@ func TestWindowsEscapedLen(t *testing.T) {
 	}
 }
 
-// assertNonce pins one draw's shape and records it for the uniqueness check.
 func assertNonce(t *testing.T, seen map[string]bool, n string) {
 	t.Helper()
 	if len(n) != 16 {
@@ -72,10 +65,6 @@ func assertNonce(t *testing.T, seen map[string]bool, n string) {
 	seen[n] = true
 }
 
-// TestRoundPromptIsLiteral pins the whole round-2 prompt byte-for-byte:
-// trusted base with the rounds-aware boundary, the trusted legend, the two
-// fenced data sections, then the trusted rewrite instruction. Order matters;
-// a Contains check would miss an instruction moved back inside the fence.
 func TestRoundPromptIsLiteral(t *testing.T) {
 	t.Parallel()
 	base := "Review acme/app PR 42 and write exactly one review file.\n\n" +
@@ -106,10 +95,6 @@ func TestRoundPromptIsLiteral(t *testing.T) {
 	}
 }
 
-// TestRoundPromptNeutralizesForgedFences proves a prior review carrying the
-// previous round's closer and a closer with the current nonce both stay
-// inside the payload region: no raw "<<<" fence marker survives the fenced
-// sections.
 func TestRoundPromptNeutralizesForgedFences(t *testing.T) {
 	t.Parallel()
 	base := "Review acme/app PR 42 and write exactly one review file.\n\n" +
@@ -126,10 +111,8 @@ func TestRoundPromptNeutralizesForgedFences(t *testing.T) {
 	}
 }
 
-// testNonce is the fence nonce the prompt tests hand RoundPrompt and read back.
 const testNonce = "abc123"
 
-// fencedPayload returns the bytes between one nonce-fenced section's markers.
 func fencedPayload(t *testing.T, prompt, source string) string {
 	t.Helper()
 	openTag := "<<<UNTRUSTED nonce=" + testNonce + " source=" + source + ">>>\n"
@@ -146,7 +129,6 @@ func fencedPayload(t *testing.T, prompt, source string) string {
 	return rest[:closeAt]
 }
 
-// assertNoRawFence fails when a fenced payload still carries a fence marker.
 func assertNoRawFence(t *testing.T, payload, what string) {
 	t.Helper()
 	if strings.Contains(payload, "<<<") {
@@ -154,8 +136,6 @@ func assertNoRawFence(t *testing.T, payload, what string) {
 	}
 }
 
-// TestRoundPromptCapsHugePrior proves a huge prior review stays under a
-// 24 KiB total prompt and names the round file holding the full bytes.
 func TestRoundPromptCapsHugePrior(t *testing.T) {
 	t.Parallel()
 	base := "Review acme/app PR 42 and write exactly one review file.\n"
@@ -172,12 +152,6 @@ func TestRoundPromptCapsHugePrior(t *testing.T) {
 	}
 }
 
-// TestRoundPromptFitsTheArgvBudget proves the escaped prompt, the length
-// CreateProcess measures against its 32,767-unit command line, stays under the
-// 24,000 budget however the prior escapes: a quote, a backslash, an
-// angle-bracket, and a JSON prior of 16 KiB each lose their tail next to a full
-// fix list, and every one of them leaves a note naming the round file that
-// holds the bytes the prompt dropped.
 func TestRoundPromptFitsTheArgvBudget(t *testing.T) {
 	t.Parallel()
 	base := "Review acme/app PR 42 and write exactly one review file.\n"
@@ -196,12 +170,8 @@ func TestRoundPromptFitsTheArgvBudget(t *testing.T) {
 	}
 }
 
-// assertPriorCut proves one budgeted prompt embeds a head of the sanitized
-// prior and names the round file that holds the rest.
 func assertPriorCut(t *testing.T, prompt, name, prior string) {
 	t.Helper()
-	// The prompt adds the newline a prior with no trailing one does not end
-	// with, so the embedded bytes are the fenced payload minus that byte.
 	embedded := strings.TrimSuffix(fencedPayload(t, prompt, "review.json:round-1"), "\n")
 	if embedded == "" {
 		t.Errorf("%s prior: the prompt embedded none of the prior", name)
@@ -215,9 +185,6 @@ func assertPriorCut(t *testing.T, prompt, name, prior string) {
 	}
 }
 
-// budgetProblems is the fix list a review that missed many keys leaves: more
-// problems than the 8 KiB raw cap admits, each with the longest message the
-// field cap allows, so the JSON is quote-dense as well as long.
 func budgetProblems() []core.Problem {
 	problems := make([]core.Problem, 0, 40)
 	for range 40 {
@@ -232,10 +199,6 @@ func budgetProblems() []core.Problem {
 	return problems
 }
 
-// TestRoundPromptCapsProblemsFirst proves the order the budget cuts in: when
-// the trusted directive, the whole fix list, and the prior cannot all fit, the
-// fix list loses its tail - warnings first - before one prior byte does, and
-// the feedback says how many problems it dropped.
 func TestRoundPromptCapsProblemsFirst(t *testing.T) {
 	t.Parallel()
 	base := strings.Repeat("Directive line.\n", 1024)
@@ -262,8 +225,6 @@ func TestRoundPromptCapsProblemsFirst(t *testing.T) {
 	}
 }
 
-// mixedProblems is six errors and two warnings that fit the raw problems cap
-// together, so only the argv budget can drop one.
 func mixedProblems() []core.Problem {
 	problems := make([]core.Problem, 0, 8)
 	for i := range 8 {
@@ -282,10 +243,6 @@ func mixedProblems() []core.Problem {
 	return problems
 }
 
-// TestSanitizeFencesBreaksEveryAngleRun proves no run of three or more "<"
-// survives the sanitizer, whatever its length: 3, 4, 5, 6, 8, and 100 "<" in a
-// row and a forged closer all come back without a fence marker, and every
-// byte the run carried is still there.
 func TestSanitizeFencesBreaksEveryAngleRun(t *testing.T) {
 	t.Parallel()
 	for _, n := range []int{3, 4, 5, 6, 8, 100} {
@@ -304,8 +261,6 @@ func TestSanitizeFencesBreaksEveryAngleRun(t *testing.T) {
 	}
 }
 
-// TestSanitizeFencesLeavesShortRuns proves two "<" in a row are ordinary
-// text: only a run long enough to open a fence is rewritten.
 func TestSanitizeFencesLeavesShortRuns(t *testing.T) {
 	t.Parallel()
 	for _, in := range []string{"", "plain", "a << b", "<<", "x < y > z", "a <b> c"} {
@@ -315,9 +270,6 @@ func TestSanitizeFencesLeavesShortRuns(t *testing.T) {
 	}
 }
 
-// TestRoundPromptCapsAngleHeavyPrior proves the cap applies after sanitizing:
-// 16 KiB of "<" grows past 40 KiB once every run is broken, and the prompt
-// still carries only the capped bytes, under 24 KiB in total.
 func TestRoundPromptCapsAngleHeavyPrior(t *testing.T) {
 	t.Parallel()
 	base := "Review acme/app PR 42 and write exactly one review file.\n"
@@ -341,9 +293,6 @@ func TestRoundPromptCapsAngleHeavyPrior(t *testing.T) {
 	}
 }
 
-// TestRoundPromptCapsOnRuneBoundary proves the prior cut never splits a
-// multi-byte rune: one ASCII byte before "é" pairs puts the 16 KiB boundary
-// inside a rune, so the cap backs up one byte and the payload still decodes.
 func TestRoundPromptCapsOnRuneBoundary(t *testing.T) {
 	t.Parallel()
 	base := "Review acme/app PR 42 and write exactly one review file.\n"
@@ -361,8 +310,6 @@ func TestRoundPromptCapsOnRuneBoundary(t *testing.T) {
 	}
 }
 
-// TestRenderProblemsCapsFirstEntry proves the 8 KiB problems cap applies to
-// the first entry too: one huge problem is omitted instead of always kept.
 func TestRenderProblemsCapsFirstEntry(t *testing.T) {
 	t.Parallel()
 	problems := []core.Problem{
@@ -377,8 +324,6 @@ func TestRenderProblemsCapsFirstEntry(t *testing.T) {
 	}
 }
 
-// TestTruncateProblemsCapsFields proves one problem's message and path are
-// capped at 512 bytes before rendering.
 func TestTruncateProblemsCapsFields(t *testing.T) {
 	t.Parallel()
 	problems := []core.Problem{
@@ -393,8 +338,6 @@ func TestTruncateProblemsCapsFields(t *testing.T) {
 	}
 }
 
-// TestKeepProblemsSortsErrorsFirst proves the fix list leads with errors: the
-// agent fixes what refuses before what warns.
 func TestKeepProblemsSortsErrorsFirst(t *testing.T) {
 	t.Parallel()
 	problems := []core.Problem{
@@ -414,8 +357,6 @@ func TestKeepProblemsSortsErrorsFirst(t *testing.T) {
 	}
 }
 
-// TestCheckIsLenient proves the loop's checker matches record's default: an
-// invalid document errors, a warnings-only one reads as valid.
 func TestCheckIsLenient(t *testing.T) {
 	t.Parallel()
 	dir := checkDir(t)
@@ -442,8 +383,6 @@ func assertCheckErrors(t *testing.T, dir string, review []byte) {
 
 func assertWarningsOnlyValid(t *testing.T, dir string) {
 	t.Helper()
-	// A clean review still receipts every changed hunk: without one the loop
-	// has a real error to fix, which is the receipt half of S4, not a warning.
 	warningsOnly := []byte(`{"schema_version":"1","findings":[],"summary":"> ✅ Looks good overall with one note.",` +
 		`"receipts":[{"hunk":"notes.txt\tNEW\t1\t3","quote":"new"}]}`)
 	if res, ref := Check(dir, warningsOnly); ref != nil || !Valid(res) {
@@ -467,8 +406,6 @@ func assertOffAnchorInvalid(t *testing.T, dir string) {
 	}
 }
 
-// TestCheckRefusesMissingDiff proves a missing full.diff stops the loop with
-// missing-diff instead of checking an empty diff.
 func TestCheckRefusesMissingDiff(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -478,9 +415,6 @@ func TestCheckRefusesMissingDiff(t *testing.T) {
 	}
 }
 
-// TestCheckParityChunked proves the loop and record agree on chunked bundles:
-// a review with partial chunks attestation fails the full check, while the
-// bare check without chunk names passes it.
 func TestCheckParityChunked(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -508,8 +442,6 @@ func TestCheckParityChunked(t *testing.T) {
 	}
 }
 
-// quoteReceipt builds a receipt whose one quote carries the given standing, so
-// a settle test never rebuilds the receipt from the code under test.
 func quoteReceipt(status, reason string) *core.EvidenceReceipt {
 	return &core.EvidenceReceipt{
 		Head:       "aaaaaaa",
@@ -523,9 +455,6 @@ func quoteReceipt(status, reason string) *core.EvidenceReceipt {
 	}
 }
 
-// quoteProblems builds the two problems one unverified gating quote produces:
-// its own mismatch and an unrelated receipt gap, so a settle test can see that
-// only the asked quote's problem moves.
 func quoteProblems() []core.Problem {
 	return []core.Problem{
 		{
@@ -539,7 +468,6 @@ func quoteProblems() []core.Problem {
 	}
 }
 
-// checkWith builds one round's result around a receipt and a problem list.
 func checkWith(receipt *core.EvidenceReceipt, problems []core.Problem) recordcore.CheckResult {
 	errors := 0
 	for i := range problems {
@@ -554,8 +482,6 @@ func checkWith(receipt *core.EvidenceReceipt, problems []core.Problem) recordcor
 	}
 }
 
-// TestUnverifiedQuotesNamesEachGap pins the locator a round remembers: the
-// path, the side the quote reads, and the line it starts at.
 func TestUnverifiedQuotesNamesEachGap(t *testing.T) {
 	t.Parallel()
 	receipt := quoteReceipt("unverified", "text-differs")
@@ -568,9 +494,6 @@ func TestUnverifiedQuotesNamesEachGap(t *testing.T) {
 	}
 }
 
-// TestSettleDemotesOnlyTheAskedQuote proves the one-round budget: the quote the
-// previous round asked about drops to a warning, and every other gap keeps the
-// level that decides whether the run publishes.
 func TestSettleDemotesOnlyTheAskedQuote(t *testing.T) {
 	t.Parallel()
 	receipt := quoteReceipt("unverified", "text-differs")
@@ -595,8 +518,6 @@ func TestSettleDemotesOnlyTheAskedQuote(t *testing.T) {
 	}
 }
 
-// TestSettleKeepsUnaskedQuotesOpen proves a quote no earlier round named is
-// still repairable: only the asked locators settle.
 func TestSettleKeepsUnaskedQuotesOpen(t *testing.T) {
 	t.Parallel()
 	receipt := quoteReceipt("unverified", "text-differs")
@@ -612,8 +533,6 @@ func TestSettleKeepsUnaskedQuotesOpen(t *testing.T) {
 	}
 }
 
-// TestInsufficientRefusalNamesTheGap pins the refusal: review-insufficient
-// carries every evidence gap and leads its message with the first error.
 func TestInsufficientRefusalNamesTheGap(t *testing.T) {
 	t.Parallel()
 	ref := InsufficientRefusal(checkWith(quoteReceipt("unverified", "text-differs"), quoteProblems()), "")
@@ -633,8 +552,6 @@ func TestInsufficientRefusalNamesTheGap(t *testing.T) {
 	}
 }
 
-// TestQuoteProblemIndexMatchesTheCheckerPath pins the JSONPath the loop parses
-// against the one the record checker publishes, so the two cannot drift apart.
 func TestQuoteProblemIndexMatchesTheCheckerPath(t *testing.T) {
 	t.Parallel()
 	dir := checkDir(t)
@@ -660,8 +577,6 @@ func TestQuoteProblemIndexMatchesTheCheckerPath(t *testing.T) {
 	}
 }
 
-// TestSettleAndRefusalCountEveryError proves the loop counts past the capped
-// list: the refusal reports all 60 errors, and settling ten quotes leaves 50.
 func TestSettleAndRefusalCountEveryError(t *testing.T) {
 	t.Parallel()
 	res, asked := sixtyWrongQuotes(t)
@@ -669,7 +584,6 @@ func TestSettleAndRefusalCountEveryError(t *testing.T) {
 	if refusal == nil || !strings.HasPrefix(refusal.Message, "60 evidence error(s): ") {
 		t.Fatalf("refusal = %+v, want all 60 errors counted", refusal)
 	}
-	// 60 quote errors and one receipt warning, 50 of them listed.
 	if len(refusal.Problems) != 50 || refusal.ProblemsTruncated != 11 {
 		t.Errorf("listed = %d, truncated = %d, want 50 and 11", len(refusal.Problems), refusal.ProblemsTruncated)
 	}
@@ -682,14 +596,10 @@ func TestSettleAndRefusalCountEveryError(t *testing.T) {
 	}
 }
 
-// TestSettleOnADecodedCheckKeepsOmittedErrors proves a check that came back
-// from JSON, which carries only the listed problems, still settles against its
-// totals: a quote it does not list cannot be taken off the count.
 func TestSettleOnADecodedCheckKeepsOmittedErrors(t *testing.T) {
 	t.Parallel()
 	fresh, _ := sixtyWrongQuotes(t)
 	decoded := roundTrip(t, fresh)
-	// Lines 10..59 are listed and 60..69 are not.
 	for _, tc := range []struct {
 		name              string
 		first, last, want int
@@ -706,7 +616,6 @@ func TestSettleOnADecodedCheckKeepsOmittedErrors(t *testing.T) {
 	}
 }
 
-// roundTrip is res as a reader of its JSON gets it back.
 func roundTrip(t *testing.T, res recordcore.CheckResult) recordcore.CheckResult {
 	t.Helper()
 	raw, err := json.Marshal(res)
@@ -720,8 +629,6 @@ func roundTrip(t *testing.T, res recordcore.CheckResult) recordcore.CheckResult 
 	return decoded
 }
 
-// assertSettledAgainstTotals proves a settled decoded check still counts want
-// errors, stays invalid, and keeps the overflow it arrived with.
 func assertSettledAgainstTotals(t *testing.T, settled recordcore.CheckResult, want int) {
 	t.Helper()
 	if settled.Evidence.Errors != want || settled.Errors != want || Valid(settled) {
@@ -733,7 +640,6 @@ func assertSettledAgainstTotals(t *testing.T, settled recordcore.CheckResult, wa
 	}
 }
 
-// askedLines is the locator set of the notes.txt quotes on lines first..last.
 func askedLines(first, last int) map[string]bool {
 	asked := map[string]bool{}
 	for line := first; line <= last; line++ {
@@ -742,8 +648,6 @@ func askedLines(first, last int) map[string]bool {
 	return asked
 }
 
-// sixtyWrongQuotes checks a review of 60 gating findings on 60 lines whose
-// quotes do not verify, and returns the first ten locators as already asked.
 func sixtyWrongQuotes(t *testing.T) (recordcore.CheckResult, map[string]bool) {
 	t.Helper()
 	findings := make([]string, 60)

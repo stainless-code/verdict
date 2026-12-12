@@ -1,9 +1,5 @@
 // Package calibratecore is the calibrate verb's domain service: the
-// live-ground-truth join (thread states plus files changed since the
-// review head) and the offline self-grading probe. All gh reads go through
-// the injected commander; the probe rewrites kb-grades.jsonl like the
-// shell. internal/calibrate owns argv parsing, progress routing, envelope
-// rendering, and exit mapping.
+// live-ground-truth join and the offline self-grading probe.
 package calibratecore
 
 import (
@@ -18,8 +14,6 @@ import (
 	"github.com/stainless-code/verdict/internal/readcommon"
 )
 
-// Refusal codes, outcome and status vocabularies, and store keys shared by
-// the live join and the probe, frozen as the wire contract.
 const (
 	codeNoThreads             = "no-threads"
 	codeProviderUnimplemented = "provider-unimplemented"
@@ -58,9 +52,7 @@ const (
 	postFileSuffix = "/post.json"
 )
 
-// Request carries the resolved calibrate invocation: the shared read
-// runtime plus the probe flag, the --judge specs, and the --judge-file
-// path.
+// Request carries the resolved calibrate invocation.
 type Request struct { //nolint:govet // field grouping documents the request surface
 	core.ReadRequest
 	Reactions      bool
@@ -71,10 +63,8 @@ type Request struct { //nolint:govet // field grouping documents the request sur
 	Warnings       []string
 }
 
-// Response carries the completed calibration: the envelope fields and the
-// typed data profile (the live join or the probe grades). Human lines
-// stream live through the runtime progress observer, so the response
-// carries no rendered lines.
+// Response carries the completed calibration's envelope fields and data
+// profile.
 type Response struct { //nolint:govet // field grouping documents the response surface
 	Repo     string
 	Pr       string
@@ -84,8 +74,7 @@ type Response struct { //nolint:govet // field grouping documents the response s
 	Data     *Data
 }
 
-// Data is the calibrate verb's --json data profile: exactly one of the
-// live join, the offline corpus join, or the probe grades renders.
+// Data is the calibrate verb's --json data profile.
 type Data struct {
 	reactions *jq.Obj
 	live      *liveResult

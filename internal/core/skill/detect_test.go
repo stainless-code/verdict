@@ -14,8 +14,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testenv"
 )
 
-// seedSkillsDir creates one agent's skills dir and puts a file in it, the
-// shape install-skill.sh's --detect rule treats as a live setup.
 func seedSkillsDir(t *testing.T, base string, parts ...string) string {
 	t.Helper()
 	dir := filepath.Join(append([]string{base}, append(parts, "skills")...)...)
@@ -26,7 +24,6 @@ func seedSkillsDir(t *testing.T, base string, parts ...string) string {
 	return dir
 }
 
-// writeTestFile writes one file, creating parents.
 func writeTestFile(t *testing.T, path, body string) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -37,11 +34,6 @@ func writeTestFile(t *testing.T, path, body string) {
 	}
 }
 
-// TestInstallDetectedPresentAgents pins the detection rule: only an agent whose
-// skills dir already exists AND holds a file is a target, in agent-table order
-// (codex is created first and still lands second), and exactly those targets
-// receive the payload.
-//
 //nolint:cyclop,gocognit,revive // the test walks the detection matrix
 func TestInstallDetectedPresentAgents(t *testing.T) {
 	t.Parallel()
@@ -49,12 +41,11 @@ func TestInstallDetectedPresentAgents(t *testing.T) {
 	home := req.Env["HOME"]
 	codex := seedSkillsDir(t, home, ".codex")
 	claude := seedSkillsDir(t, home, ".claude")
-	// Present but empty: not a live setup, so not a target.
 	cursor := filepath.Join(home, ".cursor", "skills")
 	if err := os.MkdirAll(cursor, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	gemini := filepath.Join(home, ".gemini", "skills") // absent entirely
+	gemini := filepath.Join(home, ".gemini", "skills")
 
 	det, ref := skill.InstallDetected(context.Background(), req)
 	if ref != nil {
@@ -95,10 +86,6 @@ func TestInstallDetectedPresentAgents(t *testing.T) {
 	}
 }
 
-// TestInstallDetectedNoneRefuses pins the two empty-scope refusals: nothing
-// live refuses typed and names --agent, and an environment that resolves no
-// skills dir at all refuses skill-no-home instead of blaming an absent agent.
-//
 //nolint:revive // the test walks both refusal arms
 func TestInstallDetectedNoneRefuses(t *testing.T) {
 	t.Parallel()
@@ -128,8 +115,6 @@ func TestInstallDetectedNoneRefuses(t *testing.T) {
 	}
 }
 
-// TestInstallDetectedDryRunWritesNothing pins the preview: the plans name each
-// create, and no target directory appears on disk.
 func TestInstallDetectedDryRunWritesNothing(t *testing.T) {
 	t.Parallel()
 	req := newRequest(t)
@@ -150,11 +135,6 @@ func TestInstallDetectedDryRunWritesNothing(t *testing.T) {
 	}
 }
 
-// TestInstallDetectedPerTargetSafety pins that every target keeps the
-// single-target rules: a foreign target refuses without --force before ANY
-// target is written, --force writes only verdict's payload, a live target then
-// reads keep, and a target that is not a directory refuses even under --force.
-//
 //nolint:cyclop,gocognit,revive // the test walks the per-target safety matrix
 func TestInstallDetectedPerTargetSafety(t *testing.T) {
 	t.Parallel()
@@ -226,16 +206,12 @@ func TestInstallDetectedPerTargetSafety(t *testing.T) {
 	}
 }
 
-// TestInstallDetectedPathConflictWritesNothing pins that a path-shape conflict
-// in a later target (a verdict-owned copy whose prompts/ is a file) refuses
-// typed before the earlier target is written.
 func TestInstallDetectedPathConflictWritesNothing(t *testing.T) {
 	t.Parallel()
 	req := newRequest(t)
 	home := req.Env["HOME"]
 	claude := seedSkillsDir(t, home, ".claude")
 	codex := seedSkillsDir(t, home, ".codex")
-	// Own codex first, then break its prompts/ into a file.
 	own := newRequest(t)
 	own.Env = map[string]string{"HOME": home, "XDG_CONFIG_HOME": filepath.Join(home, ".config")}
 	own.Agent = "codex"
@@ -257,9 +233,6 @@ func TestInstallDetectedPathConflictWritesNothing(t *testing.T) {
 	}
 }
 
-// readOnly drops the write bit on dir for this process, skipping when the
-// filesystem ignores the mode bits (root, or a platform where a directory has
-// no write bit to drop).
 func readOnly(t *testing.T, dir string) {
 	t.Helper()
 	if err := os.Chmod(dir, 0o555); err != nil {
@@ -284,9 +257,6 @@ func readOnly(t *testing.T, dir string) {
 	t.Skip("this filesystem still lets the process write into a 0555 directory")
 }
 
-// TestInstallDetectedUnwritableTargetWritesNothing pins the preflight across
-// targets: a second target that cannot be written refuses typed, names itself,
-// and leaves the first target absent instead of half-installed.
 func TestInstallDetectedUnwritableTargetWritesNothing(t *testing.T) {
 	t.Parallel()
 	req := newRequest(t)
@@ -311,9 +281,6 @@ func TestInstallDetectedUnwritableTargetWritesNothing(t *testing.T) {
 	}
 }
 
-// TestInstallDetectedKeepsInSyncReadOnlyTarget pins the same no-write rule
-// across targets: a seeded, in-sync, read-only claude target keeps, so the
-// clean codex target beside it still installs instead of the set refusing.
 func TestInstallDetectedKeepsInSyncReadOnlyTarget(t *testing.T) {
 	t.Parallel()
 	req := newRequest(t)
@@ -340,8 +307,6 @@ func TestInstallDetectedKeepsInSyncReadOnlyTarget(t *testing.T) {
 	}
 }
 
-// seedClaudeInstall installs the payload through --agent claude, leaving that
-// target in sync with the request's version, and returns its path.
 func seedClaudeInstall(t *testing.T, req *skill.Request) string {
 	t.Helper()
 	own := *req
@@ -352,10 +317,6 @@ func seedClaudeInstall(t *testing.T, req *skill.Request) string {
 	return filepath.Join(req.Env["HOME"], ".claude", "skills", "verdict")
 }
 
-// TestInstallDetectedRefusesReceiptDirWritesNothing pins the receipt in the
-// preflight: a receipt path that is a directory in a later target refuses
-// skill-foreign-conflict naming it, instead of landing the earlier target and
-// this target's payload before the receipt rename fails.
 func TestInstallDetectedRefusesReceiptDirWritesNothing(t *testing.T) {
 	t.Parallel()
 	req := newRequest(t)
@@ -383,8 +344,6 @@ func TestInstallDetectedRefusesReceiptDirWritesNothing(t *testing.T) {
 	}
 }
 
-// TestInstallDetectedHonorsEnvLayouts pins detection through CLAUDE_CONFIG_DIR
-// and XDG_CONFIG_HOME, the two overrides install-skill.sh also honors.
 func TestInstallDetectedHonorsEnvLayouts(t *testing.T) {
 	t.Parallel()
 	req := newRequest(t)
@@ -413,8 +372,6 @@ func TestInstallDetectedHonorsEnvLayouts(t *testing.T) {
 	}
 }
 
-// TestInstallAgentsDedupesByResolvedTarget pins that two agent names mapped to
-// one skills dir plan one install, under the first name.
 func TestInstallAgentsDedupesByResolvedTarget(t *testing.T) {
 	t.Parallel()
 	req := newRequest(t)
@@ -436,8 +393,6 @@ func TestInstallAgentsDedupesByResolvedTarget(t *testing.T) {
 	}
 }
 
-// TestInstallIgnoresARelativeConfigHome: XDG says to, and verdict's own
-// settings read it the same way.
 func TestInstallIgnoresARelativeConfigHome(t *testing.T) {
 	t.Parallel()
 	req := newRequest(t)

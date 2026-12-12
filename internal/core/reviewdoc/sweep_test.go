@@ -9,8 +9,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testkit/mdoracle"
 )
 
-// TestStoredTextStaysInertInTheReviewBody puts live Markdown into every stored
-// string the review body and the fix prompt read.
 func TestStoredTextStaysInertInTheReviewBody(t *testing.T) {
 	t.Parallel()
 	for _, value := range mdoracle.Poisons() {
@@ -28,8 +26,6 @@ func TestStoredTextStaysInertInTheReviewBody(t *testing.T) {
 	}
 }
 
-// sweepInputs covers the withheld, insufficient, and clean shapes, linked and
-// unlinked.
 func sweepInputs(t *testing.T, value string) []*reviewdoc.RenderInput {
 	t.Helper()
 	var inputs []*reviewdoc.RenderInput
@@ -44,12 +40,10 @@ func sweepInputs(t *testing.T, value string) []*reviewdoc.RenderInput {
 	return inputs
 }
 
-// sweepInput is a withheld review with value in every stored string.
 func sweepInput(t *testing.T, value string) *reviewdoc.RenderInput {
 	t.Helper()
 	in := &reviewdoc.RenderInput{}
 	mdoracle.Fill(in, value)
-	// These are Markdown their own renderers already settled.
 	in.Banners, in.Basis, in.Topology, in.Diagram = nil, "", "", ""
 	in.HeadFull, in.Security = testHeadFull, ""
 	in.Review = jq.NewObj("summary", value, "security_summary", value, "head", value, "base", value,

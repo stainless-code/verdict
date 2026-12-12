@@ -17,10 +17,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testenv"
 )
 
-// TestSeededDiffApplies proves each seeded full.diff applies to its
-// snapshots. A real case's diff is the merged PR's git diff over its base and
-// no snapshot tree is checked in for it, so the proof that it applies is the
-// repository it came from, named in the manifest.
 func TestSeededDiffApplies(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git unavailable: cannot prove full.diff applies")
@@ -32,8 +28,6 @@ func TestSeededDiffApplies(t *testing.T) {
 	}
 }
 
-// checkSeededDiff proves one seeded case's diff applies to its before tree
-// and reproduces its after tree.
 func checkSeededDiff(t *testing.T, dir string) {
 	t.Helper()
 	c, ref := loadCase(t, filepath.Join(dir, "case.json"))
@@ -80,11 +74,6 @@ func checkPatchedTree(t *testing.T, repo string, after map[string]string, touche
 	}
 }
 
-// TestAddedLinesIgnoresNoNewlineMarker pins the new-side counter across the
-// "\ No newline at end of file" marker. The marker sits between a removed and
-// an added line whenever a file's last line changes, and counting it as body
-// text pushed every following added line one too high — an anchor then pointed
-// a reader at the wrong line.
 func TestAddedLinesIgnoresNoNewlineMarker(t *testing.T) {
 	diff := []byte("diff --git a/f.go b/f.go\n" +
 		"--- a/f.go\n" +
@@ -102,7 +91,6 @@ func TestAddedLinesIgnoresNoNewlineMarker(t *testing.T) {
 	}
 }
 
-// TestGroundTruthLinesAreAdded proves each bug line is added by its diff.
 func TestGroundTruthLinesAreAdded(t *testing.T) {
 	for _, dir := range caseDirs(t) {
 		name := filepath.Base(dir)

@@ -17,12 +17,9 @@ const (
 	// errInvalidParameter is ERROR_INVALID_PARAMETER: OpenProcess on a PID
 	// that has already exited.
 	errInvalidParameter syscall.Errno = 87
-	// pathUnchangedExit is the PowerShell script's "PATH already lacks the
-	// install dir" exit code, which is not a failure.
+
 	pathUnchangedExit = 3
-	// waitPollMillis bounds one WaitForSingleObject wait so the loop observes
-	// a canceled context while the parent is still running.
-	waitPollMillis = 100
+	waitPollMillis    = 100
 )
 
 func writableDir(dir string) bool {
@@ -30,9 +27,6 @@ func writableDir(dir string) bool {
 	return err == nil && info.IsDir()
 }
 
-// removePathMarker removes installDir from the user PATH via PowerShell,
-// mirroring install.ps1's uninstall (the user environment has no text
-// profile to edit).
 func removePathMarker(ctx context.Context, _ map[string]string, installDir string) (string, bool, error) {
 	script := "$d=$args[0]; $p=[Environment]::GetEnvironmentVariable('Path','User');" +
 		"if ($null -eq $p) { exit 0 };" +
@@ -54,8 +48,6 @@ func removePathMarker(ctx context.Context, _ map[string]string, installDir strin
 	return "user PATH", true, nil
 }
 
-// pid32 narrows a process id to the DWORD OpenProcess takes. A Windows
-// process id is a DWORD, so the int already holds a value that fits.
 func pid32(pid int) uint32 {
 	return uint32(pid) //nolint:gosec // G115: Windows pids are 32-bit; --parent parses a positive pid
 }
@@ -72,7 +64,6 @@ func waitProcess(ctx context.Context, pid int) error {
 	return waitOnHandle(ctx, handle)
 }
 
-// waitOnHandle blocks until the parent's handle signals or ctx is canceled.
 func waitOnHandle(ctx context.Context, handle syscall.Handle) error {
 	for {
 		event, err := syscall.WaitForSingleObject(handle, waitPollMillis)

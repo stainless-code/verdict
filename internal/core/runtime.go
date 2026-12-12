@@ -5,23 +5,18 @@ import (
 	"time"
 )
 
-// Progress observes human-facing lines emitted by a service. It is not an
-// [io.Writer]: the adapter decides which stream receives which kind, and a
-// nil Progress is a no-op (services stay callable without a transport).
+// Progress observes human-facing lines emitted by a service.
 type Progress interface {
 	// Human receives rendered human output lines.
 	Human(line string)
-	// Warn receives one warning message (the adapter adds the `warn: ` prefix).
+	// Warn receives one warning message.
 	Warn(msg string)
 	// Diag receives a raw diagnostic line that is neither human output nor a
 	// warning.
 	Diag(line string)
 }
 
-// Runtime is the injected per-invocation state every service receives: the
-// environment snapshot, the clock, the progress observer, the command runner,
-// and the shipped skill payload the built-in lens pack is read from. Core
-// never reads the process environment or stdio directly.
+// Runtime is the injected per-invocation state every service receives.
 type Runtime struct {
 	PackFS    fs.FS
 	Env       map[string]string
@@ -35,7 +30,6 @@ func (r Runtime) TimeUTC() string {
 	return NowUTC(r.now())
 }
 
-// now returns the injected clock, defaulting to the wall clock.
 func (r Runtime) now() time.Time {
 	if r.Now == nil {
 		return time.Now()
@@ -43,7 +37,7 @@ func (r Runtime) now() time.Time {
 	return r.Now()
 }
 
-// ReviewModel reads the REVIEW_MODEL knob for attribution substitution.
+// ReviewModel reads the REVIEW_MODEL knob.
 func (r Runtime) ReviewModel() string { return r.Env["REVIEW_MODEL"] }
 
 // Human forwards a human line to the observer when one is installed.
@@ -67,24 +61,17 @@ func (r Runtime) Diag(line string) {
 	}
 }
 
-// ReadRequest is the transport-neutral invocation shared by the read verbs:
-// the injected runtime plus the resolved positionals and global flag forces.
+// ReadRequest is the invocation shared by the read verbs.
 type ReadRequest struct {
 	*Runtime
-	Repo   string
-	Pr     string
-	Forces *GlobalForces
-	Root   *string
-	// RepoRoot is the reviewed repository root every bundle path anchors
-	// to: the git top level, never the tool checkout in Root and never an
-	// implicit working directory. Empty reads cwd-relative, preserving the
-	// historical behavior for in-process callers; the CLI, MCP, and SDK
-	// adapters always set it from the git top level.
+	Repo     string
+	Pr       string
+	Forces   *GlobalForces
+	Root     *string
 	RepoRoot string
 }
 
-// ForcesOrEmpty returns the global forces, defaulting to an empty set so
-// direct callers and tests need no CLI wiring.
+// ForcesOrEmpty returns the global forces, or an empty set when unset.
 func (q ReadRequest) ForcesOrEmpty() *GlobalForces {
 	if q.Forces == nil {
 		return &GlobalForces{}
@@ -92,7 +79,7 @@ func (q ReadRequest) ForcesOrEmpty() *GlobalForces {
 	return q.Forces
 }
 
-// ReviewModel reads the REVIEW_MODEL knob for attribution substitution.
+// ReviewModel reads the REVIEW_MODEL knob.
 func (q ReadRequest) ReviewModel() string {
 	if q.Runtime == nil {
 		return ""
@@ -108,8 +95,7 @@ func (q ReadRequest) RootPath() string {
 	return *q.Root
 }
 
-// RepoRootPath returns the reviewed repository root every bundle path
-// anchors to ("." when unset, preserving cwd-relative behavior).
+// RepoRootPath returns the reviewed repository root ("." when unset).
 func (q ReadRequest) RepoRootPath() string {
 	if q.RepoRoot == "" {
 		return "."
@@ -117,8 +103,7 @@ func (q ReadRequest) RepoRootPath() string {
 	return q.RepoRoot
 }
 
-// BundleTarget returns the invocation's (repo, pr, repoRoot) triple for
-// transport-neutral consumers such as the bundle journal.
+// BundleTarget returns the invocation's (repo, pr, repoRoot) triple.
 func (q ReadRequest) BundleTarget() (repo, pr, repoRoot string) {
 	return q.Repo, q.Pr, q.RepoRoot
 }

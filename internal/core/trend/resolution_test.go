@@ -9,7 +9,6 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// TestTrendReviewCounts pins the published metrics contract.
 func TestTrendReviewCounts(t *testing.T) {
 	rows := []row{categoryRow("a"), categoryRow("b"), categoryRow("c")}
 	for range 9 {
@@ -30,7 +29,6 @@ func TestTrendReviewCounts(t *testing.T) {
 	}
 }
 
-// TestTrendResolutionUnmeasured pins the published metrics contract.
 func TestTrendResolutionUnmeasured(t *testing.T) {
 	root := t.TempDir()
 	request := &Request{}
@@ -83,7 +81,6 @@ const validResolutionReceipt = `{
  "by_severity":{},"by_rule":{},"by_category":{}}
 }`
 
-// TestTrendResolutionMalformedReceipt keeps invalid audits out of every rate.
 func TestTrendResolutionMalformedReceipt(t *testing.T) {
 	for _, receipt := range []string{
 		`{"schema_version":"1","precision":{"fixed":3,"judged":5,"open":"broken","resolution_rate":"broken"}}`,

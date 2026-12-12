@@ -25,8 +25,7 @@ const (
 )
 
 // IsGatingFinding is the one predicate the quote verifier sees: a gating
-// finding is critical or important, anchored, and not marked unverified. No
-// other call site decides which findings a verifier checks.
+// finding is critical or important, anchored, and not marked unverified.
 func IsGatingFinding(f *Finding) bool {
 	switch strings.ToLower(f.Severity) {
 	case "critical", "important":
@@ -39,8 +38,7 @@ func IsGatingFinding(f *Finding) bool {
 	return f.Refusal != "unverified"
 }
 
-// QuoteResult is one verifier answer. The anchored quote check answers through
-// this interface so the published report shape never moves with the verifier.
+// QuoteResult is one verifier answer.
 type QuoteResult struct {
 	Status string
 	Reason string
@@ -54,13 +52,10 @@ type QuoteVerifier interface {
 }
 
 // PinnedQuoteVerifier is the default verifier: it checks each finding's quote
-// against the fixture's pinned full.diff bytes with evidence.MatchQuote. It
-// answers for every fixture the catalog pins, so its status is measured even
-// when a fixture carries no quote to check.
+// against the fixture's pinned full.diff bytes with evidence.MatchQuote.
 type PinnedQuoteVerifier struct{}
 
-// Verify implements QuoteVerifier. The index is built per call because the
-// interface hands the verifier bytes, not a pre-parsed diff.
+// Verify implements QuoteVerifier.
 func (PinnedQuoteVerifier) Verify(_ context.Context, f *Finding, diff []byte) QuoteResult {
 	return verifyQuote(f, evidence.IndexDiff(diff))
 }
@@ -87,11 +82,6 @@ func verifyQuote(f *Finding, idx *evidence.DiffIndex) QuoteResult {
 	}
 }
 
-// resolveVerifier returns the verifier for one run and the status that
-// verifier justifies. Only the pinned verifier measures — by value or by
-// pointer, because both answer from the fixture's pinned bytes — while an
-// injected double is reported stubbed so the report never claims a stand-in
-// checked a quote.
 func resolveVerifier(verifier QuoteVerifier) (QuoteVerifier, string) {
 	switch verifier.(type) {
 	case nil, PinnedQuoteVerifier, *PinnedQuoteVerifier:
@@ -126,9 +116,7 @@ type FalseGreenReport struct {
 }
 
 // HallucinationReport counts explicitly verified quotes only. A finding whose
-// quote cannot be checked is unverifiable, never a clean check. Status is
-// measured when the pinned verifier ran and stubbed when a test double stood
-// in for it; rate is null until a quote is checked either way.
+// quote cannot be checked is unverifiable, never a clean check.
 type HallucinationReport struct {
 	Rate           *float64 `json:"rate"`
 	Status         string   `json:"status"`

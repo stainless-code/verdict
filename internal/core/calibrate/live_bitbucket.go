@@ -11,12 +11,8 @@ import (
 
 const providerBitbucket = "bitbucket"
 
-// msgLivePRUnreadable is the refusal every host's live PR read gives when it
-// cannot answer.
 const msgLivePRUnreadable = "could not read live PR state"
 
-// bitbucketLivePR reads the live pull request onto the join's canonical keys.
-// A head that cannot be named in full is no read: the join compares heads.
 func bitbucketLivePR(ctx context.Context, st *state) (map[string]any, *core.RefusalError) {
 	refusal := st.withWarnings(&core.RefusalError{Code: codePRReadFailed, Message: msgLivePRUnreadable})
 	bb, ref := postcore.OpenBitbucket(st.commander(), st.env(), st.req.Repo, st.req.Pr)
@@ -31,10 +27,6 @@ func bitbucketLivePR(ctx context.Context, st *state) (map[string]any, *core.Refu
 	return map[string]any{liveHeadRefOid: pull.Head, liveState: state}, nil
 }
 
-// bitbucketLiveChanged lists the files changed between the reviewed head and
-// the live head. A failed or unreadable read warns exactly like the other
-// hosts' compare and leaves resolved-unfixed off. Both heads are spliced into
-// the URL, so only commit ids reach it.
 func bitbucketLiveChanged(ctx context.Context, st *state, head0, liveHead string) []any {
 	if head0 == liveHead {
 		return []any{}
@@ -74,8 +66,6 @@ func bitbucketChangedFiles(ctx context.Context, st *state, head0, liveHead strin
 
 const bitbucketPageLen = "100"
 
-// bitbucketDiffPath reads the path one diffstat row changed: the new side, or
-// the old one for a deletion.
 func bitbucketDiffPath(row map[string]any) string {
 	for _, side := range []string{"new", "old"} {
 		if file, ok := row[side].(map[string]any); ok {

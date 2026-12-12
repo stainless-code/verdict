@@ -10,23 +10,16 @@ import (
 	"github.com/stainless-code/verdict/internal/readcommon"
 )
 
-// progressLog records the warnings trend streams to the runtime observer.
 type progressLog struct {
 	warns []string
 }
 
-// Human drops the human lines.
 func (*progressLog) Human(string) {}
 
-// Warn records one warning.
 func (p *progressLog) Warn(msg string) { p.warns = append(p.warns, msg) }
 
-// Diag drops the diagnostic lines.
 func (*progressLog) Diag(string) {}
 
-// TestTrendSkipsBacktestBundles proves a bundle carrying the replay marker is
-// not part of the operator's history, and that the skip is named rather than
-// silent.
 func TestTrendSkipsBacktestBundles(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -51,8 +44,6 @@ func TestTrendSkipsBacktestBundles(t *testing.T) {
 	}
 }
 
-// writeTrendBundle lands one readable findings store, marked as replay input
-// when marked asks for it.
 func writeTrendBundle(t *testing.T, dir string, marked bool) {
 	t.Helper()
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -70,9 +61,6 @@ func writeTrendBundle(t *testing.T, dir string, marked bool) {
 	}
 }
 
-// TestTrendSkipsHostileEntryNames proves a state entry whose name is not one
-// path element is skipped with a named warning rather than resolved: a listing
-// carries names, and no name becomes a path.
 func TestTrendSkipsHostileEntryNames(t *testing.T) {
 	t.Parallel()
 	read := core.ReadRequest{RepoRoot: t.TempDir()}

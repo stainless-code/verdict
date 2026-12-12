@@ -13,7 +13,6 @@ import (
 	extensioncore "github.com/stainless-code/verdict/internal/core/extension"
 )
 
-// warned records the warnings a service raises.
 type warned []string
 
 func (w *warned) Warn(msg string) { *w = append(*w, msg) }

@@ -14,10 +14,6 @@ import (
 
 const seededKBRow = `{"id":"rec-seeded","status":"active"}` + "\n"
 
-// TestRuleAppendRefusesAStoreBusy proves a rule append serializes on the KB's
-// OS lock: while another writer holds it the append waits its bounded window,
-// refuses store-busy, and leaves the store bytes alone; the retry appends once
-// the holder releases.
 func TestRuleAppendRefusesAStoreBusy(t *testing.T) {
 	root := t.TempDir()
 	t.Chdir(root)
@@ -44,7 +40,6 @@ func TestRuleAppendRefusesAStoreBusy(t *testing.T) {
 	}
 }
 
-// seedKBStore writes the one seeded row and returns the store path.
 func seedKBStore(t *testing.T, root string) string {
 	t.Helper()
 	store := filepath.Join(root, kb.File)
@@ -57,7 +52,6 @@ func seedKBStore(t *testing.T, root string) string {
 	return store
 }
 
-// holdStoreLock takes the store's lock and returns its release.
 func holdStoreLock(t *testing.T, store string) func() {
 	t.Helper()
 	unlock, err := storelock.Acquire(store, storelock.DefaultWait)
@@ -67,7 +61,6 @@ func holdStoreLock(t *testing.T, store string) func() {
 	return unlock
 }
 
-// storeBytes reads the store back.
 func storeBytes(t *testing.T, store string) string {
 	t.Helper()
 	raw, err := os.ReadFile(store)

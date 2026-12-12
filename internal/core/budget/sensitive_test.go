@@ -7,23 +7,16 @@ import (
 	"github.com/stainless-code/verdict/internal/config"
 )
 
-// TestSensitiveGlobsMatchTheirTree pins one path per built-in glob plus the
-// near misses that must not match, so the default list cannot rot into globs
-// that only look like they select something.
 func TestSensitiveGlobsMatchTheirTree(t *testing.T) {
 	cases := []struct {
 		glob string
 		hit  string
 		miss []string
 	}{
-		// A leading `**` lets the glob match at any depth, while the trailing
-		// `**` needs a path inside the directory, never the name itself.
 		{"**/auth/**", "internal/auth/session.go", []string{"docs/authentic.md", "src/authentication.go", "auth"}},
 		{"**/security/**", "security/policy.md", []string{"docs/security.md", "internal/securely/thing.go"}},
 		{"**/migrations/**", "db/migrations/0001_init.sql", []string{"db/migrations.md", "migrations"}},
 		{"**/billing/**", "app/billing/invoice.go", []string{"src/billing_test.go", "billing.go"}},
-		// The CI-workflow glob is repository-root anchored, the way git reads
-		// its own .github directory; a sibling directory is not a workflow tree.
 		{".github/workflows/**", ".github/workflows/ci.yml", []string{".github/workflows-x/y.yml", "docs/.github/workflows/ci.yml"}},
 	}
 	for _, tc := range cases {
@@ -31,7 +24,6 @@ func TestSensitiveGlobsMatchTheirTree(t *testing.T) {
 	}
 }
 
-// assertGlobCase grades one glob's own path and every near miss beside it.
 func assertGlobCase(t *testing.T, glob, hit string, misses []string) {
 	t.Helper()
 	if !config.Match(glob, hit) {
@@ -44,9 +36,6 @@ func assertGlobCase(t *testing.T, glob, hit string, misses []string) {
 	}
 }
 
-// TestSensitiveGlobsSelectDeep proves every built-in glob reaches the
-// classifier as a deep reason, so a glob the matcher accepts but the decision
-// ignores fails here.
 func TestSensitiveGlobsSelectDeep(t *testing.T) {
 	cases := []struct {
 		path string
@@ -63,7 +52,6 @@ func TestSensitiveGlobsSelectDeep(t *testing.T) {
 	}
 }
 
-// assertGlobSelectsDeep grades one path through the whole classifier.
 func assertGlobSelectsDeep(t *testing.T, path, glob string) {
 	t.Helper()
 	in := Inputs{
@@ -79,9 +67,6 @@ func assertGlobSelectsDeep(t *testing.T, path, glob string) {
 	}
 }
 
-// TestBuiltinSensitiveIsOwnedByTheCaller proves the returned slice is a copy:
-// extending it with a repository glob must not mutate the built-in list, which
-// is shared by every classification in the process.
 func TestBuiltinSensitiveIsOwnedByTheCaller(t *testing.T) {
 	first := BuiltinSensitive()
 	first[0] = "**/hijacked/**"

@@ -107,9 +107,6 @@ type guardState struct {
 	startWritten bool
 }
 
-// stepSeq numbers invocations inside this process so a step key stays unique
-// even when the clock is frozen: two overlapping calls that read the same tick
-// would otherwise fold into one pair and lose an unfinished start.
 var stepSeq atomic.Uint64
 
 func beginGuard(inv *Invocation, verb string) *guardState {
@@ -189,10 +186,6 @@ func finishGuard(inv *Invocation, st *guardState, code int) {
 	}
 }
 
-// endObservation reports what the two sweeps observed. A failed sweep observed
-// nothing, so the end line carries no digests and no file diff rather than the
-// diff of an empty snapshot, which would claim every bundle file was written or
-// removed.
 func endObservation(pre, post Snapshot, observed bool) (BundleDigests, []FileRecord, []string) {
 	if !observed {
 		return BundleDigests{Unobserved: true}, []FileRecord{}, []string{}
@@ -208,9 +201,6 @@ func resolveNow(fn func() time.Time) func() time.Time {
 	return time.Now
 }
 
-// stepID is the start/end pairing key: the start instant plus the PID and a
-// process-local sequence number, so the key identifies one invocation rather
-// than one clock tick.
 func stepID(startedAt time.Time) string {
 	return startedAt.Format(time.RFC3339Nano) + "-" + strconv.Itoa(os.Getpid()) +
 		"-" + strconv.FormatUint(stepSeq.Add(1), decimalBase)
@@ -239,8 +229,6 @@ func emitWarn(warn func(string), path string, err error) {
 	warn(WarningMessage(path, err))
 }
 
-// sweepBestEffort observes dir, reporting false when the sweep failed: its zero
-// Snapshot is then "unknown", never "empty".
 func sweepBestEffort(dir, warnPath string, warn func(string)) (Snapshot, bool) {
 	snap, err := Sweep(dir)
 	if err != nil {

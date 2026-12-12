@@ -42,10 +42,6 @@ const (
 	nextBatchRecipeNoLenses = "pick a recipe that declares lenses or a different batch scope"
 	nextBatchPasses         = "patch each anchor, " + refreshLocal + ", run the verify command " +
 		"through verdict verify, write one verification.json claim per sig, land with record, then re-run fix --all"
-	// refreshLocal and refreshPR bring the fixes into the content the bundle
-	// grades, which a receipt's tree must equal before record or post applies
-	// a claim. A local bundle captures uncommitted content; a PR bundle grades
-	// the pushed head.
 	refreshLocal      = "re-run fetch-local so the bundle captures the fixes (no commit needed)"
 	refreshPR         = "commit, push, and re-fetch so the bundle head carries the fixes"
 	nextBatchStopped  = "triage the stopped sigs, or re-run fix --all with another floor"
@@ -53,7 +49,6 @@ const (
 	floorOff          = "off"
 )
 
-// commaSpace joins the sigs or lens ids a message names.
 const commaSpace = ", "
 
 const batchInstructionsFmt = "instructions: patch each anchor file (%s), record the " +
@@ -66,11 +61,6 @@ const batchInstructionsFmt = "instructions: patch each anchor file (%s), record 
 	"command on the content the bundle grades); land it with record %s %s; re-run " +
 	"fix %s %s %s for the next pass\n"
 
-// batchInstructionsPRFmt is the same block for a PR bundle, whose landing path
-// is a push and a re-fetch followed by post, with record again in between when
-// the bundle carries one ([state.recordedPR]). The verify run follows the
-// re-fetch, so its receipt covers the content post grades: the pushed head's
-// tree.
 const batchInstructionsPRFmt = "instructions: patch each anchor file (%s), record the " +
 	"verify command (%s) as verifyCmd in %s/patch.json, commit and push the fix, " +
 	"re-fetch with fetch %s %s, then run it through verdict verify %s %s and write " +
@@ -150,9 +140,6 @@ func (st *state) batchFloor() (string, *core.RefusalError) {
 	return st.req.MinSeverity, nil
 }
 
-// defaultBatchFloor is the implicit floor of an unflagged batch. --all keeps
-// the important floor; --selected reads every reacted sig, because a human
-// reacting to a finding is the endorsement a floor would otherwise re-judge.
 func (st *state) defaultBatchFloor() string {
 	if st.req.Selected {
 		return floorOff
@@ -173,12 +160,6 @@ func (st *state) batchEnv(ctx context.Context, dir string) (string, *core.Refusa
 	return verify, nil
 }
 
-// batchNothing explains a batch that selected no sig: --all over an empty store
-// completes, --all over a floor that withheld everything names the scope, and
-// --selected refuses, because a selection that names no open finding is a stale
-// claim rather than an empty store. A --recipe scope is checked first so a
-// composite --selected --recipe empty intersection names both scopes and
-// preserves data.recipe instead of pinning a bare no-selected refusal.
 func (st *state) batchNothing(
 	dir, ledgerPath string,
 	store *ledgerDoc,
@@ -198,10 +179,6 @@ func (st *state) batchNothing(
 	return st.emptyBatch(dir, ledgerPath, store, entries, fixOpen, fixOpenInline, now)
 }
 
-// recipeNothing explains a recipe-scoped batch that selected no sig. A recipe
-// that resolves to no lenses owns nothing, so the run reports the empty scope
-// instead of widening to every open inline finding. Otherwise the message
-// names the recipe and its lens set and says findings need that provenance.
 func (st *state) recipeNothing(
 	dir, ledgerPath string,
 	store *ledgerDoc,
@@ -236,9 +213,6 @@ func (st *state) recipeEmptyNext() string {
 	return nextBatchRecipe
 }
 
-// recipePrefix names the scope the re-run text carries: a composite
-// --selected --recipe run reads "fix --selected --recipe <name>", so the
-// empty-scope message never widens the next pass by dropping either flag.
 func (st *state) recipePrefix() string {
 	if st.req.Selected {
 		return "fix --selected --recipe " + st.req.Recipe
@@ -366,8 +340,6 @@ func (st *state) printBatch(dir, ledgerPath string, rows []batchRow, verify stri
 	return ready
 }
 
-// printSelection names the reacted scope a --selected batch works from, so the
-// output says what narrowed the batch instead of looking like an --all run.
 func (st *state) printSelection() {
 	if st.selection == nil {
 		return
@@ -375,9 +347,6 @@ func (st *state) printSelection() {
 	st.humanf("» selection: %s — %d reacted sig(s)\n", st.selection.path, len(st.selection.sigs))
 }
 
-// batchMode renders the flag that re-runs this batch. A composite
-// scope re-runs with every flag it was run with: --selected --recipe <name>
-// keeps the next pass narrowed to both scopes instead of widening it.
 func (st *state) batchMode() string {
 	var flags []string
 	if st.req.All {
@@ -395,8 +364,6 @@ func (st *state) batchMode() string {
 	return strings.Join(flags, " ")
 }
 
-// landVerb names the command that lands a pass in this bundle: a local bundle
-// records, a PR bundle posts, because that is how the fix reaches the PR.
 func (st *state) landVerb() string {
 	if st.providerBundle() {
 		return "post"
@@ -404,8 +371,6 @@ func (st *state) landVerb() string {
 	return "record"
 }
 
-// recordedPR reports a PR bundle that carries a record: the push moves the head
-// past it, so post refuses record-stale until record runs on the re-fetch.
 func (st *state) recordedPR() bool {
 	if !st.providerBundle() {
 		return false
@@ -414,7 +379,6 @@ func (st *state) recordedPR() bool {
 	return err == nil
 }
 
-// landStep names the verbs that land a fix pass.
 func (st *state) landStep() string {
 	if st.recordedPR() {
 		return "record and then post"
@@ -422,7 +386,6 @@ func (st *state) landStep() string {
 	return st.landVerb()
 }
 
-// landCommands is a PR bundle's landing commands, target included.
 func (st *state) landCommands() string {
 	post := "post " + st.req.Repo + " " + st.req.Pr
 	if st.recordedPR() {
@@ -431,8 +394,6 @@ func (st *state) landCommands() string {
 	return post
 }
 
-// printBatchInstructions prints the batch's land-and-re-run block: a PR bundle
-// lands through a re-fetch and post, a local bundle through record.
 func (st *state) printBatchInstructions(dir, verify, anchors string) {
 	if st.providerBundle() {
 		st.humanf(batchInstructionsPRFmt, anchors, verify, dir, st.req.Repo, st.req.Pr,
@@ -443,8 +404,6 @@ func (st *state) printBatchInstructions(dir, verify, anchors string) {
 		st.req.Repo, st.req.Pr, st.req.Repo, st.req.Pr, st.batchMode())
 }
 
-// providerBundle reports a PR bundle: the only bundle kind that carries no
-// record path, and the one --selected can read reactions for.
 func (st *state) providerBundle() bool {
 	return !readcommon.IsLocalBundleDir(st.dir)
 }
@@ -584,9 +543,6 @@ func (st *state) emptyBatch(
 	return nil
 }
 
-// batchMsg and batchNext rewrite a shared hint for the mode this run used: the
-// --all wording stays byte for byte, while a --selected or PR-bundle run names
-// its own flag and the command that lands a pass there.
 func (st *state) batchMsg(msg string) string {
 	return strings.ReplaceAll(msg, "fix --all", "fix "+st.batchMode())
 }

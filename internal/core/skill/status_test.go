@@ -12,7 +12,6 @@ import (
 	"github.com/stainless-code/verdict/internal/core/skill"
 )
 
-// TestStatusFreshInstallInSync pins the in-sync keep with no diffs.
 func TestStatusFreshInstallInSync(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -39,9 +38,6 @@ type statusLeg struct {
 	wantInSync bool
 }
 
-// TestStatusComparesStubVersion pins the stub contract through StatusAgents:
-// a matching stub_version forgives SKILL.md bytes only, while every other
-// payload file still has to match this binary byte for byte.
 func TestStatusComparesStubVersion(t *testing.T) {
 	t.Parallel()
 	skillMD := filepath.ToSlash(skillfs.SkillMD)
@@ -110,8 +106,6 @@ func diffPaths(diffs []skill.Diff) []string {
 	return out
 }
 
-// statusForInstalledAgent seeds an agent install, applies one mutation, and
-// reads the report through the exported multi-agent status route.
 func statusForInstalledAgent(t *testing.T, mutate func(*testing.T, string)) skill.StatusSet {
 	t.Helper()
 	req := newRequest(t)
@@ -137,7 +131,6 @@ func statusForInstalledAgent(t *testing.T, mutate func(*testing.T, string)) skil
 	return set
 }
 
-// editSkillBody appends prose without touching the installed stub_version.
 func editSkillBody(t *testing.T, target string) {
 	t.Helper()
 	path := filepath.Join(target, skillfs.SkillMD)
@@ -150,7 +143,6 @@ func editSkillBody(t *testing.T, target string) {
 	}
 }
 
-// bumpStubVersion changes the installed stub_version to a different integer.
 func bumpStubVersion(t *testing.T, target string) {
 	t.Helper()
 	path := filepath.Join(target, skillfs.SkillMD)
@@ -167,7 +159,6 @@ func bumpStubVersion(t *testing.T, target string) {
 	}
 }
 
-// deleteShim removes the executable that resolves the judge binary.
 func deleteShim(t *testing.T, target string) {
 	t.Helper()
 	if err := os.Remove(filepath.Join(target, "scripts", "verdict")); err != nil {
@@ -175,7 +166,6 @@ func deleteShim(t *testing.T, target string) {
 	}
 }
 
-// editShim replaces the shim with different executable bytes.
 func editShim(t *testing.T, target string) {
 	t.Helper()
 	if err := os.WriteFile(filepath.Join(target, "scripts", "verdict"), []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
@@ -183,7 +173,6 @@ func editShim(t *testing.T, target string) {
 	}
 }
 
-// deleteNotice removes the other non-SKILL.md payload file.
 func deleteNotice(t *testing.T, target string) {
 	t.Helper()
 	if err := os.Remove(filepath.Join(target, "NOTICE.md")); err != nil {
@@ -191,10 +180,6 @@ func deleteNotice(t *testing.T, target string) {
 	}
 }
 
-// TestStatusReportsDriftWritesNothing pins the read-only contract: a changed
-// stub_version reads update with the edit in its unified diff, and the tree is
-// unchanged.
-//
 //nolint:cyclop,revive // the test walks the drift arm
 func TestStatusReportsDriftWritesNothing(t *testing.T) {
 	t.Parallel()
@@ -249,7 +234,6 @@ func TestStatusReportsDriftWritesNothing(t *testing.T) {
 	}
 }
 
-// TestStatusBlockedWithoutReceipt pins the foreign target as drift.
 func TestStatusBlockedWithoutReceipt(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -271,9 +255,6 @@ func TestStatusBlockedWithoutReceipt(t *testing.T) {
 	}
 }
 
-// TestStatusReportsEscapingPayloadDirWithoutFollowingTheLink pins that status
-// refuses the escape through the root instead of reading the linked bytes.
-//
 //nolint:revive // the test walks the escape path
 func TestStatusReportsEscapingPayloadDirWithoutFollowingTheLink(t *testing.T) {
 	t.Parallel()
@@ -308,8 +289,6 @@ func TestStatusReportsEscapingPayloadDirWithoutFollowingTheLink(t *testing.T) {
 	}
 }
 
-// TestStatusAgentsInArgvOrder pins dedupe and argv order.
-//
 //nolint:revive // the test walks the multi-agent arm
 func TestStatusAgentsInArgvOrder(t *testing.T) {
 	t.Parallel()
@@ -350,9 +329,6 @@ func mapsEqual(a, b map[string]string) bool {
 	return true
 }
 
-// TestStatusMissingTargetDiffsEveryFile pins that a create plan has one diff
-// per changed file, each against empty.
-//
 //nolint:cyclop,gocognit,revive // the create-plan assertions read as one block
 func TestStatusMissingTargetDiffsEveryFile(t *testing.T) {
 	t.Parallel()
@@ -390,8 +366,6 @@ func TestStatusMissingTargetDiffsEveryFile(t *testing.T) {
 	}
 }
 
-// TestStatusSurfacesAnUnopenableTarget pins that a target that exists but
-// cannot be opened refuses typed instead of reporting an empty diff list.
 func TestStatusSurfacesAnUnopenableTarget(t *testing.T) {
 	t.Parallel()
 	req := newRequest(t)

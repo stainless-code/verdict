@@ -127,7 +127,6 @@ func outcomeCorpusDoc(o *corpuscore.Outcome) *jq.Obj {
 	)
 }
 
-// corpusBugDoc renders one missed ground-truth bug.
 func corpusBugDoc(b *core.CorpusBug) *jq.Obj {
 	var note any
 	if b.Note != "" {
@@ -177,9 +176,6 @@ func corpusLocator(o *corpuscore.Outcome) string {
 	return fmt.Sprintf("%s:%d", o.Path, o.Line)
 }
 
-// corpusMissLine names the rule a false positive broke: the anchor was
-// withdrawn, the line window, the bug's defect, or the one-match-per-bug
-// budget.
 func corpusMissLine(o *corpuscore.Outcome, tol int) string {
 	prefix := fmt.Sprintf("%s [false-positive] %s — ", corpusSig(o.Sig), corpusLocator(o))
 	switch o.Reason {

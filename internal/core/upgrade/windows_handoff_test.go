@@ -12,12 +12,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testenv"
 )
 
-// TestWindowsHandoffStagesHelperBesideTarget pins where the helper image
-// lands. The helper renames its own image over the target with a plain
-// MoveFileEx (os.Rename), which cannot cross volumes, so the image must sit in
-// the target's directory — not in [os.TempDir], which may be on another drive.
-// The staged "binary" is a shell script that records the helper argv it was
-// started with, which carries the `--new` image path the helper will move.
 func TestWindowsHandoffStagesHelperBesideTarget(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("the staged helper is a POSIX shell script")
@@ -56,8 +50,6 @@ func TestWindowsHandoffStagesHelperBesideTarget(t *testing.T) {
 	}
 }
 
-// TestWindowsHandoffSpawnFailureRemovesHelper pins that a failed helper spawn
-// leaves no <target>.new file in the install dir.
 func TestWindowsHandoffSpawnFailureRemovesHelper(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("the staged helper is a POSIX artifact that must fail to exec")

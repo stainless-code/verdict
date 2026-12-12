@@ -25,9 +25,6 @@ func writePaddedStore(t *testing.T, path, content string, size int64) {
 	}
 }
 
-// TestFindingsStoreReadRefusesOversizedInput proves trend's per-bundle scan
-// decodes findings.json at the cap and skips (never allocates) it one byte
-// over.
 func TestFindingsStoreReadRefusesOversizedInput(t *testing.T) {
 	t.Chdir(t.TempDir())
 	path := filepath.Join(".verdict", "state", "5101", "findings.json")
@@ -52,8 +49,6 @@ func TestFindingsStoreReadRefusesOversizedInput(t *testing.T) {
 	}
 }
 
-// TestCostRecordsStoreCap proves the per-bundle cost store decodes at the cap
-// and reads absent when oversized.
 func TestCostRecordsStoreCap(t *testing.T) {
 	path := filepath.Join(t.TempDir(), readcommon.CostFile)
 	writePaddedStore(t, path, `[{"est_usd":1}]`, jq.MaxCostBytes)
@@ -68,9 +63,6 @@ func TestCostRecordsStoreCap(t *testing.T) {
 	}
 }
 
-// TestProvenanceReadRefusesOversizedPost proves the bundle's provenance triple
-// comes from a capped read: post.json at the cap reads the recorded triple,
-// and one byte over reads unmarked instead of being allocated and decoded.
 func TestProvenanceReadRefusesOversizedPost(t *testing.T) {
 	bundle := filepath.Join(t.TempDir(), "5101") + "/"
 	post := `{"tool_version":"9.9.9","prompts_hash":"hash","model":"m"} `

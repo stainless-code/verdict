@@ -1,9 +1,5 @@
 // Package triagecore is the triage verb's domain service: the human override
-// that flips one finding's status with a rationale (or --force / --dry-run),
-// stages KB credit for addressed/false-positive flips, and rewrites
-// findings.json. Refusals are typed; every store write goes through the
-// shared atomic path. internal/triage owns argv parsing, progress routing,
-// envelope rendering, and exit mapping.
+// that flips one finding's status with a rationale (or --force / --dry-run).
 package triagecore
 
 import (
@@ -32,14 +28,11 @@ type Request struct {
 	Force     bool
 	DryRun    bool
 	// RefuseWithheld, when true, refuses a policy-withheld finding with the
-	// unknown-sig refusal, so a withheld finding reads as absent — the read
-	// surface's 404. The interactive transport sets it; the CLI leaves it
-	// false and keeps flipping withheld findings as before.
+	// unknown-sig refusal.
 	RefuseWithheld bool
 }
 
-// Response carries the flip summary: the envelope fields, the human line,
-// and the typed data profile.
+// Response carries the flip summary.
 type Response struct {
 	At       string
 	Next     string
@@ -105,9 +98,6 @@ func (st *state) response() *Response {
 	}
 }
 
-// openBundle resolves the request's bundle like every writing verb, refusing a
-// linked store directory, and proves its findings store exists before the
-// pass reads anything.
 func (st *state) openBundle() (string, *core.RefusalError) {
 	dir, ref := readcommon.ResolveWritableBundleDir(st.req.RepoRootPath(), st.req.Pr)
 	if ref != nil {
@@ -146,12 +136,6 @@ func (st *state) runTriage(ctx context.Context) *core.RefusalError {
 	return st.applyLocked(ctx, dir, now)
 }
 
-// preflight runs the lock-free checks: one findings read, sig resolution,
-// the withholding posture, and the rationale floor. A refusal here writes
-// nothing, lock file included, and a dry run answers from it too. The checks
-// are snapshot-independent (sig identity and withheld receipts do not move
-// under a triage); every mutation re-runs resolve and withholding on the
-// locked snapshot, which is the one the flip mutates.
 func (st *state) preflight(dir string) (string, *core.RefusalError) {
 	entries, ref := st.readFindings(dir)
 	if ref != nil {
@@ -167,8 +151,6 @@ func (st *state) preflight(dir string) (string, *core.RefusalError) {
 	return full, nil
 }
 
-// applyLocked re-reads and re-validates a mutation under the bundle lock:
-// the snapshot the flip stages and writes is the one it validated there.
 func (st *state) applyLocked(ctx context.Context, dir, now string) *core.RefusalError {
 	entries, ref := st.readFindings(dir)
 	if ref != nil {
@@ -181,10 +163,6 @@ func (st *state) applyLocked(ctx context.Context, dir, now string) *core.Refusal
 	return st.applyFlip(ctx, dir, entries, full, now)
 }
 
-// checkEntries resolves the request's sig against one snapshot and, when
-// asked, refuses a policy-withheld entry. It runs before the lock (so a
-// refusal writes nothing, lock file included) and again under it (on the
-// exact snapshot the flip mutates).
 func (st *state) checkEntries(entries []any) (string, *core.RefusalError) {
 	full, ref := resolveSig(entries, st.req.Sig)
 	if ref != nil {
@@ -199,14 +177,6 @@ func (st *state) checkEntries(entries []any) (string, *core.RefusalError) {
 	return full, nil
 }
 
-// lockBundle takes the findings store's OS advisory lock, so the whole
-// read-modify-write below — findings read, credit staging, findings write,
-// KB commit — is one writer at a time however the invocations arrive
-// (concurrent HTTP triage, CLI beside server). It is a different lock file
-// from the knowledge-base store's, so holding it across CommitStaged never
-// nests the KB lock inside itself; the ordering is always bundle then KB,
-// and no path takes them the other way. A busy store is retryable; any
-// other lock failure fails the flip rather than writing unlocked.
 func (st *state) lockBundle(ctx context.Context, dir string) (func(), *core.RefusalError) {
 	unlock, err := storelock.AcquireContext(ctx, dir+findingsSuffix, storelock.DefaultWait)
 	if err == nil {
@@ -223,9 +193,6 @@ func (st *state) lockBundle(ctx context.Context, dir string) (func(), *core.Refu
 		fmt.Sprintf("could not lock %s%s: %v", dir, findingsSuffix, err))
 }
 
-// isWithheld reports whether this snapshot's resolved entry is a
-// policy-withheld finding. It reads the same entries the flip mutates, so
-// no sweep between the check and the write can slip a withheld flip past it.
 func isWithheld(entries []any, full string) bool {
 	for _, entry := range entries {
 		if jq.StrOf(readcommon.FieldOf(entry, "sig")) == full {
@@ -267,7 +234,6 @@ func (st *state) readFindings(dir string) ([]any, *core.RefusalError) {
 	if err != nil {
 		return nil, corruptStore(dir)
 	}
-	// A store an older verdict wrote refuses before triage mutates it.
 	if ref := readcommon.OutdatedEntries(dir, entries); ref != nil {
 		return nil, ref
 	}
@@ -308,9 +274,6 @@ func (st *state) rationaleFor() string {
 	return st.req.Rationale
 }
 
-// kbThresholds reads the retirement policy: the bundle's verified typed
-// defaults when it carries them, else the consumed environment names over
-// the built-in floor.
 func (st *state) kbThresholds() (int, string) {
 	if st.run != nil && st.run.Resolved != nil {
 		return st.run.Resolved.Defaults.Values.KBPolicy()
@@ -319,8 +282,6 @@ func (st *state) kbThresholds() (int, string) {
 	return defaults.KBPolicy()
 }
 
-// applyFlip stages the flip and writes it. The last cancellation point is
-// right before the write: a cancel up to there leaves the store untouched.
 func (st *state) applyFlip(ctx context.Context, dir string, entries []any, full, now string) *core.RefusalError {
 	ratOut := st.rationaleFor()
 	k := kb.New(st.warn)
@@ -437,11 +398,8 @@ func historyOf(m *jq.Obj) []any {
 }
 
 const (
-	// rationaleMin is the human-rationale floor (characters, like ${#}).
-	rationaleMin = 30
-	// forcedNote is the rationale stamped on --force flips without one.
-	forcedNote = "forced without rationale"
-	// findingsSuffix is the store filename joined to the bundle dir.
+	rationaleMin   = 30
+	forcedNote     = "forced without rationale"
 	findingsSuffix = "/findings.json"
 )
 

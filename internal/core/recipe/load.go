@@ -10,18 +10,12 @@ import (
 )
 
 const (
-	// lensFile is the bundle artifact fetch writes the layered lens bodies into,
-	// one labeled header per lens in load order.
-	lensFile = "lenses.txt"
-	// maxLensesBytes bounds that artifact's read. A bundle over it loads no
-	// lens: the lens set is context, so its absence warns instead of refusing.
+	lensFile       = "lenses.txt"
 	maxLensesBytes = 8 << 20
 )
 
-// Load resolves one recipe for a run bundle: the recipe control from the base
-// snapshot (never the worktree), the bundle's loaded lens ids, and the built-in
-// fallback. A bundle with no recipe control refuses nothing — an absent control
-// is absent, not an error.
+// Load resolves one recipe for a run bundle. A bundle with no recipe control
+// refuses nothing.
 func Load(bundleDir, name string) (*Plan, *core.RefusalError) {
 	snap, found, ref := controls.GateRecordedPath(bundleDir, controls.RecipesPath)
 	if ref != nil {
@@ -43,7 +37,6 @@ func Load(bundleDir, name string) (*Plan, *core.RefusalError) {
 	return Resolve(repo, name, loadedLenses(bundleDir))
 }
 
-// loadedLenses reads the bundle's lens ids from lenses.txt in file order.
 func loadedLenses(bundleDir string) []string {
 	raw, err := jq.CappedFile(filepath.Join(bundleDir, lensFile), maxLensesBytes)
 	if err != nil {
@@ -58,8 +51,6 @@ func loadedLenses(bundleDir string) []string {
 	return ids
 }
 
-// lensLabel reads one lens body header (`# lens <id> — sha256:<hex>`). The pack
-// header (`# lens pack …`) carries the pack identity, not a lens.
 func lensLabel(line string) (string, bool) {
 	rest, ok := strings.CutPrefix(line, "# lens ")
 	if !ok || strings.HasPrefix(rest, "pack ") {

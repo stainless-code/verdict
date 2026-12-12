@@ -9,9 +9,6 @@ import (
 	"testing"
 )
 
-// TestCheckOrgEntryAllowsAnotherVolume proves a legal absolute org entry on a
-// different drive from the repo is outside it: [filepath.Rel] cannot relate the
-// two volumes, and that failure must not refuse the entry as unresolvable.
 func TestCheckOrgEntryAllowsAnotherVolume(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -22,7 +19,6 @@ func TestCheckOrgEntryAllowsAnotherVolume(t *testing.T) {
 	}
 }
 
-// secondVolume returns a drive other than vol, skipping when the host has one.
 func secondVolume(t *testing.T, vol string) string {
 	t.Helper()
 	for letter := 'D'; letter <= 'Z'; letter++ {

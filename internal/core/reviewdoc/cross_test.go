@@ -79,9 +79,6 @@ func finderClean() *reviewdoc.RenderInput {
 	return in
 }
 
-// TestRefutationKeepsAQuoteInsideItsCodeSpan pins two fields joined on one
-// line: the locator's unmatched backticks must not pair with the quote's, which
-// would leave the quote's image live.
 func TestRefutationKeepsAQuoteInsideItsCodeSpan(t *testing.T) {
 	check := finderCheck("finder-2", "refuted")
 	check.Set("quote", jq.NewObj("path", "a``.go", "line", 1, "side", "RIGHT",
@@ -94,8 +91,6 @@ func TestRefutationKeepsAQuoteInsideItsCodeSpan(t *testing.T) {
 	}
 }
 
-// TestSpecSummaryKeepsNoRawMarkup pins the spec sources, which sit in an HTML
-// block where backticks make no code: nothing inside them stays raw.
 func TestSpecSummaryKeepsNoRawMarkup(t *testing.T) {
 	in := cleanRenderInput()
 	in.SpecChecks = []core.SpecCheck{{Item: "keeps the guard", Status: "met"}}

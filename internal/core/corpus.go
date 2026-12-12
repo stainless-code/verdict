@@ -1,10 +1,7 @@
 package core
 
-// CorpusCase is one benchmark corpus manifest: a real or seeded PR bundle
-// with the ground truth its review output is graded against. The checked-in
-// cases live under bench/corpus/<id>/case.json; a run bundle copies the
-// manifest to .verdict/state/corpus-*/corpus.json so calibrate and trend
-// can join it offline. Published as schemas/corpus.schema.json.
+// CorpusCase is one benchmark corpus manifest: a PR bundle with the ground
+// truth its review output is graded against.
 type CorpusCase struct {
 	SchemaVersion string           `const:"1"                       json:"schema_version"`
 	ID            string           `json:"id"`
@@ -15,9 +12,7 @@ type CorpusCase struct {
 	Bugs          []CorpusBug      `json:"bugs"`
 }
 
-// CorpusProvenance records where a case came from: the injected defect for
-// seeded cases, or the repository, PR, reviewed base and head, and later
-// bug-fix commit for real ones.
+// CorpusProvenance records where a corpus case came from.
 type CorpusProvenance struct {
 	Kind      string `enum:"seeded|real"          json:"kind"`
 	Injected  string `json:"injected,omitempty"`
@@ -30,12 +25,7 @@ type CorpusProvenance struct {
 	Note      string `json:"note,omitempty"`
 }
 
-// CorpusBug is one known defect a review is expected to report. Kind is the
-// defect category a finding must name, and Keywords adds the case's own
-// vocabulary for it; a bug without keywords is named by its category alone.
-// AlsoLines lists alternate anchors for the same defect: each entry matches
-// with the same tolerance and defect-naming rule as the primary line, and
-// matching any anchor counts the bug once.
+// CorpusBug is one known defect a review is expected to report.
 type CorpusBug struct { //nolint:govet // field order is the published property order
 	Path      string   `json:"path"`
 	Line      int      `json:"line"                             min:"1"`

@@ -4,8 +4,7 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// PostSummary records the planned (on dry-run) or executed (on real post)
-// PR-level summary comment action.
+// PostSummary records the planned or executed PR-level summary comment action.
 type PostSummary struct { //nolint:govet // field order is the published property order
 	Action         string `enum:"create|update|none|failed" json:"action"`
 	CommentID      string `json:"comment_id,omitempty"      optional:"true"`
@@ -16,10 +15,6 @@ type PostSummary struct { //nolint:govet // field order is the published propert
 }
 
 // PostData is the post verb's --json data profile (dry-run and real post).
-// Field order is the real-post wire order: the dry-run wire swaps
-// confidence/security before items (a shell quirk preserved in Wire), and
-// the dry-run findings carry the file while the real findings carry the
-// accepted review. Review rides before provenance on the real-post wire.
 type PostData struct { //nolint:govet // field order is the published property order
 	Rearmed      bool   `json:"rearmed,omitempty"`
 	PreviousHead string `json:"previous_head,omitempty"`
@@ -48,28 +43,17 @@ type PostData struct { //nolint:govet // field order is the published property o
 	ProvenanceEnabled   bool                     `json:"-"`
 	ProvenanceReceipt   *ProvenanceReceipt       `json:"-"`
 	ProvenanceTruncated []ProvenanceTruncatedRow `json:"-"`
-
-	// RenderedComments and RenderedHash are the dry-run's settled review text
-	// and the digest over the exact payloads a real post would hand the host:
-	// not wire fields, so the CLI envelope and the schema keep their bytes.
-	// RenderedComments lists every comment a real
-	// post would send, in posting order (the review body, each follow-up part a
-	// split adds, then each inline comment), so the serve confirm dialog shows
-	// all of what the digest covers; the confirmed post is bound to the hash.
-	RenderedComments []RenderedComment `json:"-"`
-	RenderedHash     string            `json:"-"`
+	RenderedComments    []RenderedComment        `json:"-"`
+	RenderedHash        string                   `json:"-"`
 }
 
-// RenderedComment is one comment a real post sends: its place in the post and
-// its text exactly as the host receives it, hidden review marker included.
+// RenderedComment is one comment a real post sends.
 type RenderedComment struct {
 	Label string
 	Text  string
 }
 
-// ValidationData is the applied validator pass a post reports: the exact-file
-// hash (null when the pass was skipped), the per-verdict tally, the mode, and
-// the floors, so a reader proves what shaped the payload.
+// ValidationData is the applied validator pass a post reports.
 type ValidationData struct { //nolint:govet // field order is the published property order
 	Hash   *string          `json:"hash"`
 	Counts ValidationCounts `json:"counts"`
@@ -84,10 +68,7 @@ type PostBody struct { //nolint:govet // field order is the published property o
 	Diagram *PostDiagram `anyOf:"null"            json:"diagram,omitempty" optional:"true"`
 }
 
-// PostDiagram is the dry run's behavioral-diagram disposition: the state the
-// body drew plus exactly the fields evidence.diagram stores, so the dry run
-// and the persisted receipt agree field by field. The dry run reports null
-// when no block is drawn — no diagram supplied, or the knob off.
+// PostDiagram is the dry run's behavioral-diagram disposition.
 type PostDiagram struct { //nolint:govet // field order is the published property order
 	Status   string `enum:"rendered|omitted"    json:"status"`
 	Type     string `enum:"sequence|state|flow" json:"type,omitempty"`
@@ -130,53 +111,32 @@ type Post struct { //nolint:govet // field order is the published property order
 	PatchID         *string        `json:"patch_id,omitempty"`
 	PatchIDKind     string         `json:"patch_id_kind,omitempty"`
 	Forced          []ForcedPost   `json:"forced,omitempty"`
-	// Withheld names each capability the host could not carry for this post,
-	// in the order the run discovered it, so a degraded write is legible after
-	// the envelope is gone: a GitLab post whose requested REQUEST_CHANGES
-	// landed as a comment records the pair here while review.state reads
-	// commented. Absent when every capability the run asked for landed, so an
-	// undegraded receipt keeps its bytes.
-	Withheld []WithheldCapability `json:"withheld,omitempty"`
-	// SecretShapesAllowed names the secret-shaped value shapes
-	// --allow-secret-values published, in first-seen order, so a receipt proves
-	// the operator overrode the pre-submit scan and what it let through. Absent
-	// when the flag allowed nothing, so an unflagged receipt keeps its bytes.
-	SecretShapesAllowed []string `json:"secret_shapes_allowed,omitempty"`
-	// PostMinSeverity is the global posting floor. PostFloorScoped records
-	// different path-specific floors that withheld findings, and
-	// BelowFloorExcluded counts all withheld findings.
-	PostMinSeverity    *string      `enum:"critical|important|informational" json:"post_min_severity,omitempty"`
-	BelowFloorExcluded int          `json:"below_floor_excluded,omitempty"   min:"0"`
-	PostFloorScoped    []FloorScope `json:"post_floor_scoped,omitempty"`
-	// ValidationHash is the SHA-256 of the validation.json this post applied,
-	// null when the pass was skipped; the counts, mode, and floors prove what
-	// the gate read.
+
+	Withheld            []WithheldCapability `json:"withheld,omitempty"`
+	SecretShapesAllowed []string             `json:"secret_shapes_allowed,omitempty"`
+	PostMinSeverity     *string              `enum:"critical|important|informational" json:"post_min_severity,omitempty"`
+	BelowFloorExcluded  int                  `json:"below_floor_excluded,omitempty"   min:"0"`
+	PostFloorScoped     []FloorScope         `json:"post_floor_scoped,omitempty"`
+
 	ValidationHash   *string          `json:"validation_hash"   optional:"true"`
 	ValidationCounts ValidationCounts `json:"validation_counts" optional:"true"`
 	ValidationMode   string           `enum:"warn|gate"         json:"validation_mode"          optional:"true"`
 	RigorFloors      RigorFloors      `json:"rigor_floors"      optional:"true"`
 	Coverage         *CoverageSummary `anyOf:"null"             json:"coverage,omitempty"       optional:"true"`
 	ChunkCoverage    *ChunkCoverage   `anyOf:"null"             json:"chunk_coverage,omitempty" optional:"true"`
-	// Evidence is the deterministic evidence receipt this post's merge
-	// computed, stored beside the head it was made at so gate grades
-	// the same quote, receipt, and spec checks the publication did.
+
 	Evidence  *EvidenceReceipt `anyOf:"null" json:"evidence,omitempty" optional:"true"`
 	Summary   *PostSummary     `anyOf:"null" json:"summary,omitempty"  optional:"true"`
 	ReviewRaw any              `json:"-"`
 }
 
-// FloorScope is one path-scoped severity floor that actually withheld a
-// finding, recorded when it differs from the global baseline. Paths are
-// sorted and unique, so the receipt never describes a single floor as if it
-// governed every path.
+// FloorScope is one path-scoped severity floor that withheld a finding.
 type FloorScope struct {
 	Path  string `json:"path"`
 	Floor string `enum:"critical|important|informational" json:"floor"`
 }
 
-// ForcedPost is one explicit --force bypass recorded in post.json: the fired
-// guard plus the prior bundle and head when a same-patch sibling refused, and
-// the sigs a rigor floor refused.
+// ForcedPost is one explicit --force bypass recorded in post.json.
 type ForcedPost struct {
 	Reason         string   `json:"reason"`
 	PatchID        *string  `json:"patch_id,omitempty"`
@@ -186,24 +146,14 @@ type ForcedPost struct {
 }
 
 // WithheldCapability is one capability the host could not carry for the post
-// that landed. Capability and Reason reuse the published capability vocabulary
-// — the same name and code data.capabilities.unsupported carries — so a reader
-// that already branches on a code learns no second one. RequestedEvent is the
-// binding verdict the run asked for, spelled as the envelope's event, and is
-// absent for a capability with no event of its own (inline_anchors), whose loss
-// the anchors tally already counts.
+// that landed.
 type WithheldCapability struct {
 	Capability     string `json:"capability"`
 	Reason         string `json:"reason"`
 	RequestedEvent string `json:"requested_event,omitempty"`
 }
 
-// Wire renders the post data object in wire order. The dry-run wire swaps
-// confidence/security before items (the published order);
-// the real-post wire carries items before confidence plus the accepted
-// review before provenance. ItemsRaw wins over the typed items so the
-// envelope re-emits the ordered summaries verbatim; ReviewRaw wins over the
-// typed review map so the accepted review keeps its field order.
+// Wire renders the post data object in wire order.
 //
 //nolint:revive // the two shell construction orders branch in one place
 func (d *PostData) Wire() *jq.Obj {
@@ -290,9 +240,7 @@ func (d *PostData) leadPairs(body *jq.Obj) []any {
 	return pairs
 }
 
-// Wire renders the post body: the dry-run wire always carries
-// marker/footer/diagram (nulls when absent); the real-post wire carries the
-// marker alone.
+// Wire renders the post body.
 func (b *PostBody) Wire(dryRun bool) *jq.Obj {
 	if dryRun {
 		return jq.NewObj("marker", b.Marker, "footer", b.Footer, "diagram", b.Diagram)
@@ -300,7 +248,7 @@ func (b *PostBody) Wire(dryRun bool) *jq.Obj {
 	return jq.NewObj("marker", b.Marker)
 }
 
-// Wire renders the post findings tally: the file rides last when present.
+// Wire renders the post findings tally.
 func (f *PostFindings) Wire() *jq.Obj {
 	o := jq.NewObj("open", f.Open, "deferred", f.Deferred, "addressed", f.Addressed)
 	if f.File != "" {
@@ -309,11 +257,7 @@ func (f *PostFindings) Wire() *jq.Obj {
 	return o
 }
 
-// Wire renders the post receipt in wire order: the reviewed head, the
-// timestamps, the normalized confidence, the provenance triple, then the
-// patch identity, the explicit --force audit, and the withheld-capability
-// audit. Review wins from the raw ordered object so GitHub's field order
-// survives.
+// Wire renders the post receipt in wire order.
 func (p *Post) Wire() *jq.Obj {
 	review := p.ReviewRaw
 	if review == nil && p.Review != nil {
@@ -353,9 +297,6 @@ func setPostTailWire(o *jq.Obj, p *Post) {
 	setValidationWire(o, p.ValidationHash, p.ValidationCounts, p.ValidationMode, p.RigorFloors)
 }
 
-// setPostCoverageWire appends the stored attestation last: the measured line
-// summary a non-chunked run carries, or the chunk tally a chunked one carries
-// in its place. Both stay absent when nothing was evaluated.
 func setPostCoverageWire(o *jq.Obj, p *Post) {
 	if p.Coverage != nil {
 		o.Set("coverage", p.Coverage)
@@ -371,27 +312,18 @@ func setPostCoverageWire(o *jq.Obj, p *Post) {
 	}
 }
 
-// setPostWithheldWire appends the withheld-capability audit after the --force
-// audit: only a degraded post carries it, so a receipt that lost nothing keeps
-// its published bytes.
 func setPostWithheldWire(o *jq.Obj, p *Post) {
 	if p.Withheld != nil {
 		o.Set("withheld", p.Withheld)
 	}
 }
 
-// setPostSecretWire appends the secret-shape override after the withheld audit:
-// only a post that published a credential shape carries it, so a receipt that
-// carried none keeps its published bytes.
 func setPostSecretWire(o *jq.Obj, p *Post) {
 	if p.SecretShapesAllowed != nil {
 		o.Set("secret_shapes_allowed", p.SecretShapesAllowed)
 	}
 }
 
-// setPostFloorWire appends the payload-floor accounting last: the global
-// baseline the receipt may claim, the excluded count even when no global floor
-// was set, then the path-scoped floors that did the withholding.
 func setPostFloorWire(o *jq.Obj, p *Post) {
 	if p.PostMinSeverity != nil {
 		o.Set("post_min_severity", *p.PostMinSeverity)
@@ -411,9 +343,6 @@ func setValidationWire(o *jq.Obj, hash *string, counts ValidationCounts, mode st
 	o.Set("rigor_floors", floors)
 }
 
-// setPostPatchWire appends the optional patch identity after the provenance
-// triple: both keys ride only when the bundle had an identity, so legacy
-// receipts keep their bytes.
 func setPostPatchWire(o *jq.Obj, p *Post) {
 	if p.PatchID != nil {
 		o.Set("patch_id", *p.PatchID)
@@ -423,7 +352,6 @@ func setPostPatchWire(o *jq.Obj, p *Post) {
 	}
 }
 
-// findingSummariesWire renders typed post items in wire order.
 func findingSummariesWire(items []FindingItem) []any {
 	out := make([]any, 0, len(items))
 	for _, item := range items {
@@ -437,9 +365,6 @@ func findingSummariesWire(items []FindingItem) []any {
 	return out
 }
 
-// appendCoverageWire inserts the optional coverage receipt after findings and
-// before items: the published property order, and an absent key when nothing
-// was evaluated so a legacy envelope stays byte-identical.
 func appendCoverageWire(pairs []any, c *CoverageSummary) []any {
 	if c == nil {
 		return pairs

@@ -63,8 +63,6 @@ func assertLiveOnlyFixtures(t *testing.T, fixtures []FixtureReport) {
 	assertFx4SyntheticProbe(t, &fixtures[1])
 }
 
-// assertFx4SyntheticProbe pins the one synthetic quote probe: two gating
-// findings, one matched and one fabricated quote, so the rate is exactly 0.5.
 func assertFx4SyntheticProbe(t *testing.T, fx4 *FixtureReport) {
 	t.Helper()
 	if fx4.Runs != 1 || fx4.Scored != 1 {
@@ -240,8 +238,6 @@ func TestZeroDenominatorRendersNull(t *testing.T) {
 	}
 }
 
-// qualityRepoRoot copies the shipped corpus into a temp dir so no test can
-// write report.json into the source checkout.
 func qualityRepoRoot(t *testing.T) string {
 	t.Helper()
 	root := t.TempDir()
@@ -499,10 +495,6 @@ func TestMetaTrailingDataRefused(t *testing.T) {
 	}
 }
 
-// cancelAfterErrCalls is deterministic: RunFixtures consults Err once at
-// entry and once per recording. One override recording plus the eight shipped
-// calibration recordings makes the eleventh check the one just before
-// writeReport.
 type cancelAfterErrCalls struct {
 	remaining int
 	calls     int
@@ -652,8 +644,6 @@ func TestNoQuoteIsUnverifiableAndGetsRealHead(t *testing.T) {
 	assertPinnedDiffHead(t, heads)
 }
 
-// assertFixtureHead pins the bytes the verifier is handed: the fixture's
-// pinned full.diff, not the context documents it was scored from.
 func assertPinnedDiffHead(t *testing.T, heads [][]byte) {
 	t.Helper()
 	if len(heads) == 0 || len(heads[0]) == 0 {
@@ -692,9 +682,6 @@ func TestOnlyExplicitMismatchCountsInRate(t *testing.T) {
 	}
 }
 
-// TestPinnedVerifierPointerMeasures proves R12: the pinned verifier measures by
-// pointer exactly as it does by value, because both answer from the fixture's
-// pinned bytes rather than from a stand-in.
 func TestPinnedVerifierPointerMeasures(t *testing.T) {
 	byValue, ref := RunFixtures(context.Background(), &Request{
 		RepoRoot: qualityRepoRoot(t), FixtureID: "fx4", Verifier: PinnedQuoteVerifier{},
@@ -733,9 +720,6 @@ func TestSyntheticQuoteProbeMeasuresHalf(t *testing.T) {
 	}
 }
 
-// TestSyntheticProbeQuotesAcrossTheVerifier pins which of the probe's two
-// quotes verifies, so a matcher that answers matched for both cannot leave the
-// rate at 0.5 and pass unnoticed.
 func TestSyntheticProbeQuotesAcrossTheVerifier(t *testing.T) {
 	root := qualityRepoRoot(t)
 	catalog, ref := LoadCatalog(filepath.Join(root, "bench", "quality", catalogName))
@@ -783,9 +767,6 @@ func TestContextPinMismatchRefusesBeforeScoring(t *testing.T) {
 	}
 }
 
-// TestDiffPinMismatchRefusesBeforeScoring proves a fixture's pinned full.diff
-// is checked exactly like its context pins: the byte count first, then the
-// digest, so edited or replaced diff bytes never reach the verifier.
 func TestDiffPinMismatchRefusesBeforeScoring(t *testing.T) {
 	cases := []struct {
 		name   string

@@ -22,8 +22,6 @@ func mustReview(t *testing.T, body string) *jq.Obj {
 	return obj
 }
 
-// TestParseRanges pins the range grammar: a list normalizes to minimal,
-// sorted intervals, and every malformed token is refused rather than widened.
 func TestParseRanges(t *testing.T) {
 	good := map[string]string{
 		"42":          "42",
@@ -46,7 +44,6 @@ func TestParseRanges(t *testing.T) {
 	}
 }
 
-// assertRangeFormat pins one accepted token and its minimal rendering.
 func assertRangeFormat(t *testing.T, in, want string) {
 	t.Helper()
 	got, err := ParseRanges(in)
@@ -59,8 +56,6 @@ func assertRangeFormat(t *testing.T, in, want string) {
 	}
 }
 
-// fixtureRows is the spec's worked example plus a generated file and a file the
-// agent never mentions.
 func fixtureRows() []hunks.Hunk {
 	return []hunks.Hunk{
 		{File: "src/db.ts", Side: "NEW", Start: 10, End: 20},
@@ -74,8 +69,6 @@ func notGenerated(string) bool { return false }
 
 var generatedMin = func(p string) bool { return strings.Contains(p, ".min.") }
 
-// TestWholeFile proves 'ranges:"all"' and an absent ranges key both attest the
-// file's whole hunk set, with no warning.
 func TestWholeFile(t *testing.T) {
 	for _, body := range []string{
 		`{"coverage":[{"file":"src/db.ts","ranges":"all"}]}`,
@@ -85,7 +78,6 @@ func TestWholeFile(t *testing.T) {
 	}
 }
 
-// assertWholeFile pins one whole-file claim: no warning, 22 of 33 lines, 66%.
 func assertWholeFile(t *testing.T, body string) {
 	t.Helper()
 	got, warns, ref := Evaluate(writeBundle(t, fixtureRows()), mustReview(t, body), generatedMin)
@@ -95,7 +87,6 @@ func assertWholeFile(t *testing.T, body string) {
 	if len(warns) != 0 {
 		t.Fatalf("warnings = %v, want none", warns)
 	}
-	// db.ts is whole; app.ts is untouched, so 22 of 33 lines.
 	if got.Attested != 22 || got.Total != 33 {
 		t.Fatalf("attested/total = %d/%d, want 22/33", got.Attested, got.Total)
 	}
@@ -104,15 +95,12 @@ func assertWholeFile(t *testing.T, body string) {
 	}
 }
 
-// TestPartialOldAndNew pins the worked example: old-side and new-side hunks
-// both count, the percentage rounds down, and each file reports its own gaps.
 func TestPartialOldAndNew(t *testing.T) {
 	review := mustReview(t, `{"coverage":[{"file":"src/db.ts","ranges":"10-15,40-45"}]}`)
 	got, _, ref := Evaluate(writeBundle(t, fixtureRows()), review, generatedMin)
 	if ref != nil {
 		t.Fatalf("Evaluate refused: %v", ref)
 	}
-	// db.ts is 22 lines, 12 attested; app.ts contributes 11 unattested lines.
 	if got.Attested != 12 || got.Total != 33 {
 		t.Fatalf("attested/total = %d/%d, want 12/33", got.Attested, got.Total)
 	}
@@ -126,14 +114,11 @@ func TestPartialOldAndNew(t *testing.T) {
 	if gaps["src/app.ts"] != "90-100" {
 		t.Fatalf("app gaps = %q, want 90-100", gaps["src/app.ts"])
 	}
-	// db.ts has two gap ranges (16-20, 46-50); app.ts one (90-100).
 	if got.Gaps != 3 {
 		t.Fatalf("gaps = %d, want 3 ranges", got.Gaps)
 	}
 }
 
-// TestGeneratedExempt proves a generated file is exempt rather than
-// unattested: it leaves the denominator and never becomes a gap.
 func TestGeneratedExempt(t *testing.T) {
 	review := mustReview(t, `{"coverage":[{"file":"src/db.ts","ranges":"all"},{"file":"src/app.ts","ranges":"all"},{"file":"dist/app.min.js"}]}`)
 	got, warns, ref := Evaluate(writeBundle(t, fixtureRows()), review, generatedMin)
@@ -151,8 +136,6 @@ func TestGeneratedExempt(t *testing.T) {
 	}
 }
 
-// TestUnknownFileWarns proves a claim naming a file the diff does not touch
-// warns and attests nothing: an unrecognized path can never inflate a count.
 func TestUnknownFileWarns(t *testing.T) {
 	review := mustReview(t, `{"coverage":[{"file":"nope.txt","ranges":"all"}]}`)
 	got, warns, ref := Evaluate(writeBundle(t, fixtureRows()), review, notGenerated)
@@ -167,8 +150,6 @@ func TestUnknownFileWarns(t *testing.T) {
 	}
 }
 
-// TestMalformedRangesCountAsUnattested proves a reversed range warns and
-// attests nothing, so a typo narrows the claim instead of widening it.
 func TestMalformedRangesCountAsUnattested(t *testing.T) {
 	review := mustReview(t, `{"coverage":[{"file":"src/db.ts","ranges":"9-3"}]}`)
 	got, warns, ref := Evaluate(writeBundle(t, fixtureRows()), review, generatedMin)
@@ -183,10 +164,6 @@ func TestMalformedRangesCountAsUnattested(t *testing.T) {
 	}
 }
 
-// TestNullRangesCountAsUnattested proves a present `ranges: null` is malformed,
-// not a whole-file claim: reading a null as "no ranges given" would attest the
-// entire file the agent never described, and the `--require-coverage` gate
-// would pass on a claim that carries no evidence at all.
 func TestNullRangesCountAsUnattested(t *testing.T) {
 	review := mustReview(t, `{"coverage":[{"file":"src/db.ts","ranges":null}]}`)
 	got, warns, ref := Evaluate(writeBundle(t, fixtureRows()), review, generatedMin)
@@ -201,8 +178,6 @@ func TestNullRangesCountAsUnattested(t *testing.T) {
 	}
 }
 
-// TestDuplicateFileUnions proves two claims for one file union instead of
-// double-counting the overlap.
 func TestDuplicateFileUnions(t *testing.T) {
 	review := mustReview(t, `{"coverage":[{"file":"src/db.ts","ranges":"10-15"},{"file":"src/db.ts","ranges":"16-20"}]}`)
 	got, _, ref := Evaluate(writeBundle(t, fixtureRows()), review, notGenerated)
@@ -214,8 +189,6 @@ func TestDuplicateFileUnions(t *testing.T) {
 	}
 }
 
-// TestAbsentVersusEmpty separates a legacy review with no coverage key from an
-// explicit empty list: absent reads unmeasured, empty reads 0% and present.
 func TestAbsentVersusEmpty(t *testing.T) {
 	dir := writeBundle(t, fixtureRows())
 
@@ -245,8 +218,6 @@ func TestAbsentVersusEmpty(t *testing.T) {
 	}
 }
 
-// TestNoHunksMeansUnmeasured proves a bundle with no changed lines reports a
-// null percentage while still counting the attestation as present.
 func TestNoHunksMeansUnmeasured(t *testing.T) {
 	dir := writeBundle(t, nil)
 	got, _, ref := Evaluate(dir, mustReview(t, `{"coverage":[]}`), notGenerated)
@@ -261,8 +232,6 @@ func TestNoHunksMeansUnmeasured(t *testing.T) {
 	}
 }
 
-// TestChunkedSkips proves a chunked bundle is not evaluated line by line: it
-// reports the chunk count and stays quiet, because the notice is the caller's.
 func TestChunkedSkips(t *testing.T) {
 	dir := writeBundle(t, fixtureRows())
 	if err := mkdirAll(dir + "/chunks"); err != nil {
@@ -292,9 +261,6 @@ func TestChunkedArrayRangesRefuse(t *testing.T) {
 	}
 }
 
-// TestChunkedCountsTheManifest proves the count comes from the manifest and not
-// from the files beside it: an extra diff and a missing one leave the count
-// alone, which is the number a receipt reports.
 func TestChunkedCountsTheManifest(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []chunkCountCase{
@@ -314,8 +280,6 @@ type chunkCountCase struct {
 	files []string
 }
 
-// assertManifestChunkCount builds a two-chunk bundle whose directory holds
-// exactly tc.files, then pins the reported count to the manifest's two.
 func assertManifestChunkCount(t *testing.T, tc chunkCountCase) {
 	t.Helper()
 	dir := writeBundle(t, fixtureRows())
@@ -335,12 +299,8 @@ func assertManifestChunkCount(t *testing.T, tc chunkCountCase) {
 	}
 }
 
-// twoChunksManifest names two chunk diffs; the files beside it are not the
-// authority.
 const twoChunksManifest = `{"schema_version":"1","chunk_count":2,"chunks":[{"name":"chunks/01.diff"},{"name":"chunks/02.diff"}]}`
 
-// assertChunkedSkipped pins the chunked reading: the chunk count is reported,
-// nothing is evaluated, and no warning is raised for a legacy bundle.
 func assertChunkedSkipped(t *testing.T, dir string) {
 	t.Helper()
 	got, warns, ref := Evaluate(dir, mustReview(t, `{"coverage":[{"file":"src/db.ts","ranges":"all"}]}`), notGenerated)
@@ -361,9 +321,6 @@ func assertChunkedSkipped(t *testing.T, dir string) {
 	}
 }
 
-// TestChunkAttestationCountsClaims pins the chunk tally `post` and `record`
-// store: a claim counts only when the manifest names it, and a claim the
-// manifest does not list never widens the attestation.
 func TestChunkAttestationCountsClaims(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -404,8 +361,6 @@ func TestChunkAttestationCountsClaims(t *testing.T) {
 	}
 }
 
-// assertChunkAttestation grades one review's claims against the two-chunk
-// manifest and pins the receipt the store would carry.
 func assertChunkAttestation(t *testing.T, review string, attested int) {
 	t.Helper()
 	dir := writeBundle(t, fixtureRows())
@@ -427,10 +382,6 @@ func assertChunkAttestation(t *testing.T, review string, attested int) {
 	}
 }
 
-// TestChunkedWithoutReviewClaimsNothing proves a chunked bundle with no
-// review.json (the state `next --coverage` reads before an agent writes one)
-// attests nothing instead of failing: the bundle is chunked, and nothing is
-// claimed.
 func TestChunkedWithoutReviewClaimsNothing(t *testing.T) {
 	t.Parallel()
 	dir := writeBundle(t, fixtureRows())
@@ -448,9 +399,6 @@ func TestChunkedWithoutReviewClaimsNothing(t *testing.T) {
 	}
 }
 
-// TestNonChunkedReceiptsStayNil proves a line-coverage run never stores the
-// chunk summary and a chunked one never stores the line summary: the receipt
-// key pair is exclusive, so a non-chunked store keeps its exact bytes.
 func TestNonChunkedReceiptsStayNil(t *testing.T) {
 	dir := writeBundle(t, fixtureRows())
 	got, _, ref := Evaluate(dir, mustReview(t, `{"coverage":[]}`), notGenerated)
@@ -474,8 +422,6 @@ func TestNonChunkedReceiptsStayNil(t *testing.T) {
 	}
 }
 
-// TestNonArrayCoverage proves a coverage key that is not an array warns once
-// instead of decoding as an empty attestation.
 func TestNonArrayCoverage(t *testing.T) {
 	_, warns, ref := Evaluate(writeBundle(t, fixtureRows()), mustReview(t, `{"coverage":"all"}`), notGenerated)
 	if ref != nil {
@@ -494,8 +440,6 @@ func gapMap(s *Summary) map[string]string {
 	return out
 }
 
-// pct renders a nullable percent for a failure message: a pointer printed with
-// %v is an address, which hides the value that actually failed.
 func pct(s *Summary) string {
 	if s.Percent == nil {
 		return "null"

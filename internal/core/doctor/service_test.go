@@ -8,7 +8,6 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 )
 
-// commander records every argv a run issues and answers the ones it knows.
 type commander struct {
 	replies map[string]string
 	argvs   [][]string
@@ -30,8 +29,6 @@ func (c *commander) argvLines() []string {
 	return lines
 }
 
-// runDoctor executes one preflight over an explicit environment and returns
-// the checks it reported.
 func runDoctor(t *testing.T, provider string, env map[string]string, cmdr *commander) []Check {
 	t.Helper()
 	req := &Request{Provider: provider}
@@ -62,9 +59,6 @@ func findCheck(t *testing.T, checks []Check, name string) Check {
 	return Check{}
 }
 
-// TestHostRowTables pins each host's row list: the host's own CLI rows, the
-// shared git row, its reachability row, and storage — so routing a host to
-// another host's probes fails here.
 func TestHostRowTables(t *testing.T) {
 	t.Parallel()
 	want := map[string][]string{
@@ -86,8 +80,6 @@ func TestHostRowTables(t *testing.T) {
 	}
 }
 
-// TestDefaultProviderIsGitHub proves an unset provider keeps today's GitHub
-// preflight, so nobody who never passes --provider changes rows.
 func TestDefaultProviderIsGitHub(t *testing.T) {
 	t.Parallel()
 	got := rowNames(runDoctor(t, "", nil, &commander{}))
@@ -97,10 +89,6 @@ func TestDefaultProviderIsGitHub(t *testing.T) {
 	}
 }
 
-// TestHostCLIArgvs pins which CLI each host's preflight shells: gitlab reads
-// through glab and github through gh, so routing both to one probe list fails
-// here. The `--version` read is dropped from both sides first: it only runs
-// when the CLI resolves on PATH, which the test machine does not decide.
 func TestHostCLIArgvs(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -134,8 +122,6 @@ func TestHostCLIArgvs(t *testing.T) {
 	}
 }
 
-// withoutVersion drops the CLI-version reads, whose occurrence depends on the
-// binary resolving on PATH rather than on the host's probe list.
 func withoutVersion(lines []string) []string {
 	kept := make([]string, 0, len(lines))
 	for _, line := range lines {
@@ -147,9 +133,6 @@ func withoutVersion(lines []string) []string {
 	return kept
 }
 
-// TestTokenAuthRows proves the credential rows report presence by name only:
-// each row's detail is the frozen sentence, and a set secret never reaches it.
-//
 //nolint:revive // the credential matrix reads as one block
 func TestTokenAuthRows(t *testing.T) {
 	t.Parallel()
@@ -224,9 +207,6 @@ func TestTokenAuthRows(t *testing.T) {
 	}
 }
 
-// TestUnknownProviderRefuses proves the enum refusal is typed and names the
-// accepted hosts, matching fetch --provider. No row runs first: an unknown
-// host has no probes to run.
 func TestUnknownProviderRefuses(t *testing.T) {
 	t.Parallel()
 	cmdr := &commander{}
@@ -248,10 +228,6 @@ func TestUnknownProviderRefuses(t *testing.T) {
 	}
 }
 
-// TestGitLabRowsFollowTheGLabReads proves a configured glab reports the rows
-// its reads decide: auth from `glab auth status` and reachability from
-// `glab api user`, with no gh row anywhere in the preflight.
-//
 //nolint:revive // the row audit reads as one block
 func TestGitLabRowsFollowTheGLabReads(t *testing.T) {
 	t.Parallel()

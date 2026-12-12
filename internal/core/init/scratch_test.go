@@ -2,7 +2,6 @@ package initcore
 
 import "testing"
 
-// TestScratchRenameKeepsSharedPolicyDirty rejects removal of shared controls.
 func TestScratchRenameKeepsSharedPolicyDirty(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

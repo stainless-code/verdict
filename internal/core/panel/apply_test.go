@@ -82,10 +82,6 @@ func confidenceFile(verdicts []string) *File {
 	return file
 }
 
-// TestPanelMergeKeepsTheQuoteStanding proves a panel merge never rewrites the
-// quote standing record's evidence pass stamped: an unverified entry that gains
-// verifier results stays unverified, so approval still keeps it out of the
-// gating set.
 func TestPanelMergeKeepsTheQuoteStanding(t *testing.T) {
 	entry := jq.NewObj("sig", "abc", "kind", "inline", "status", "open",
 		"verification", jq.NewObj("quote", "unverified"))

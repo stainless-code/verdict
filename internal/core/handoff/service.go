@@ -1,8 +1,5 @@
 // Package handoff is the handoff verb's domain service: one read-only
-// projection of the open inline findings a fix run would take, each carrying
-// the brief text fix prints and the verify command the bundle records, so a
-// human or another agent can pick up exactly where fix stops. It writes
-// nothing: no ledger, no patch, no store entry.
+// projection of the open inline findings a fix run would take.
 package handoff
 
 import (
@@ -20,7 +17,7 @@ import (
 
 const (
 	// DefaultFloor is the severity floor handoff applies when the request names
-	// none: the floor fix --all takes, so a handoff covers the work fix would.
+	// none.
 	DefaultFloor = "important"
 	// FloorOff lifts the floor, projecting every open inline finding.
 	FloorOff = "off"
@@ -40,8 +37,7 @@ const (
 		"verdict fix --sig <sig>, or gate the bundle with report"
 )
 
-// Request carries the resolved handoff invocation: the shared read runtime,
-// the severity floor, and the portable path globs.
+// Request carries the resolved handoff invocation.
 type Request struct {
 	core.ReadRequest
 	MinSeverity string
@@ -49,9 +45,7 @@ type Request struct {
 	Warnings    []string
 }
 
-// Response carries the completed projection: its envelope fields, the
-// markdown the CLI prints, and the typed data profile MCP and the facade
-// return.
+// Response carries the completed projection.
 type Response struct {
 	Data     *Data
 	Repo     string
@@ -61,8 +55,7 @@ type Response struct {
 	Human    []string
 }
 
-// Data is the handoff envelope's data profile. Field order is the published
-// property order.
+// Data is the handoff envelope's data profile.
 type Data struct { //nolint:govet // field order is the published property order
 	GeneratedAt string   `format:"date-time"                          json:"generated_at"`
 	Bundle      string   `json:"bundle"`
@@ -73,9 +66,7 @@ type Data struct { //nolint:govet // field order is the published property order
 	Rows        []Row    `json:"rows"`
 }
 
-// Row is one open finding in the projection: where it is, how strongly it is
-// evidenced, what to fix, and the brief and verify command fix itself would
-// have handed a pass. Field order is the published property order.
+// Row is one open finding in the projection.
 type Row struct { //nolint:govet // field order is the published property order
 	Sig        string   `json:"sig"`
 	Locator    string   `json:"locator"`
@@ -120,9 +111,8 @@ func (d *Data) Wire() *jq.Obj {
 	)
 }
 
-// Run projects one bundle's open findings. It selects through the same
-// readcommon.Selector fix --all uses, so the two verbs cannot pick different
-// work, and it refuses rather than printing an empty handoff.
+// Run projects one bundle's open findings, refusing rather than printing an
+// empty handoff.
 func Run(_ context.Context, req *Request) (*Response, *core.RefusalError) {
 	dir, ref := readcommon.ResolveBundleDir(req.RepoRootPath(), req.Pr)
 	if ref != nil {

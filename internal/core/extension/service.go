@@ -33,8 +33,6 @@ func Test(ctx context.Context, req *TestRequest) (*Conformance, error) {
 		return nil, err
 	}
 	host := Host{Commander: req.Runner, Env: req.Environ}
-	// Inside a checkout the same programs are refused, and the same
-	// directories hidden, as during a fetch there.
 	git := contenttree.Git{Cmdr: req.Commander, Root: req.RepoRootPath(), Env: host.Env}
 	top, private, err := git.Directories(ctx)
 	switch {

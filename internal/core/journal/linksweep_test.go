@@ -10,8 +10,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testkit/linksweep"
 )
 
-// TestJournalRefusesALinkedJournalDirectory sweeps the directories the journal
-// creates under the user's state directory.
 func TestJournalRefusesALinkedJournalDirectory(t *testing.T) {
 	linksweep.Run(t, "internal/core/journal.appendLineWithLimits", linksweep.Writer{
 		Write: func(_ context.Context, root string) string {

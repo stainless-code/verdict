@@ -7,12 +7,10 @@ import (
 )
 
 // TierUntagged is the metrics bucket for absent, null, or unrecognized
-// severities: untagged is honest, never inferred.
+// severities.
 const TierUntagged = "untagged"
 
-// TierValues lists the three published severities strongest first. A
-// severity's rank is its index here, the untagged rank is one past the last
-// tier, and the gate's severity threshold is a rank.
+// TierValues lists the three published severities strongest first.
 var TierValues = []string{"critical", "important", "informational"}
 
 // ValidTier reports whether s names one of the published severities.
@@ -27,9 +25,8 @@ func TierOf(entry any) string {
 	return TierUntagged
 }
 
-// TierRank orders a raw severity value: its index in TierValues, and the
-// untagged rank for absent, non-string, or unpublished values, which sort
-// last.
+// TierRank orders a raw severity value by its index in TierValues; absent,
+// non-string, or unpublished values rank last.
 func TierRank(v any) int {
 	if s, ok := v.(string); ok {
 		if i := slices.Index(TierValues, s); i >= 0 {

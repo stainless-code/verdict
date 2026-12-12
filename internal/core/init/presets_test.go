@@ -11,9 +11,6 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// pinned records which presets are documented to write a roster. A preset
-// missing here fails TestEveryPresetIsClassified, so a new one cannot skip
-// the validator below by being forgotten.
 var pinned = map[string]bool{"chill": false, "standard": true, "strict": true}
 
 func writtenConfig(t *testing.T, name string) (panel []string, budget float64) {
@@ -43,9 +40,6 @@ func TestEveryPresetIsClassified(t *testing.T) {
 	}
 }
 
-// TestPresetRostersPassPanelValidation feeds each written roster to the
-// planner `verdict panel` runs, in the one-slug-per-line form fetch pins into
-// the bundle, so init cannot scaffold a panel the verb then refuses.
 func TestPresetRostersPassPanelValidation(t *testing.T) {
 	t.Parallel()
 	for _, name := range PresetValues() {
@@ -75,8 +69,6 @@ func requirePanelAccepts(t *testing.T, name string, roster []string) {
 	}
 }
 
-// TestPresetBudgetGrowsWithStrictness pins the order: a deeper panel costs
-// more per review, so its guard cannot be the tightest.
 func TestPresetBudgetGrowsWithStrictness(t *testing.T) {
 	t.Parallel()
 	var got []string

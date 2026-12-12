@@ -7,9 +7,6 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// TestGitHubOpenCountFailsClosed pins the shared malformed-node posture: only
-// an exactly-true isResolved reads resolved; every other node counts as
-// unresolved and is reported as unreadable.
 func TestGitHubOpenCountFailsClosed(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -47,8 +44,6 @@ func decodeNodes(t *testing.T, raw string) []any {
 	return nodes
 }
 
-// TestIdentityNeverMatchesAnEmptyKey: an account nobody could name owns
-// nothing, and a host matched by id ignores display names.
 func TestIdentityNeverMatchesAnEmptyKey(t *testing.T) {
 	t.Parallel()
 	byLogin := threadscore.Identity{Login: "ana"}
@@ -73,8 +68,6 @@ func TestIdentityNeverMatchesAnEmptyKey(t *testing.T) {
 	}
 }
 
-// TestBitbucketMalformedResolutionStaysOpen pins that only a resolution object
-// says resolved, on the gates and on the captured feed alike.
 func TestBitbucketMalformedResolutionStaysOpen(t *testing.T) {
 	t.Parallel()
 	for _, value := range []any{false, true, "resolved", []any{}, 1.0} {

@@ -1,8 +1,5 @@
 // Package checktreecore is the check-tree verb's domain service: the
-// machine clean-tree gate for address/fix-ci/build prompts. No network;
-// the skill's own .verdict/ scratch never trips the gate. The git probe
-// goes through the injected commander. internal/checktree owns argv
-// parsing, progress routing, envelope rendering, and exit mapping.
+// machine clean-tree gate for address/fix-ci/build prompts.
 package checktreecore
 
 import (
@@ -18,18 +15,14 @@ import (
 	"github.com/stainless-code/verdict/internal/readcommon"
 )
 
-// Request carries the resolved check-tree invocation: the shared read
-// runtime plus the --expect allowlist.
+// Request carries the resolved check-tree invocation.
 type Request struct {
 	core.ReadRequest
 	Expect   string
 	Warnings []string
 }
 
-// Response carries the completed gate: the envelope fields, the typed
-// data profile, the machine refusal for the not-a-repo path, and the
-// process exit code. Human lines stream live through the runtime progress
-// observer, so the response carries no rendered lines.
+// Response carries the completed gate.
 type Response struct { //nolint:govet // field grouping documents the response surface
 	At       string
 	Next     string
@@ -39,9 +32,7 @@ type Response struct { //nolint:govet // field grouping documents the response s
 	Exit     int
 }
 
-// Data is the check-tree verb's --json data profile. Only the outcome's
-// keys render (Wire branches on Kind), one entry per path.
-// objects.
+// Data is the check-tree verb's --json data profile.
 type Data struct { //nolint:govet // field order is the published property order
 	Kind    string
 	Clean   bool
@@ -150,13 +141,13 @@ func (st *state) response(next string, data *Data, errObj *core.SchemaError, exi
 }
 
 const (
-	porcelainSpaceAt = 2                    // separator between the XY columns and the path
-	porcelainPathAt  = 3                    // path starts after the XY columns and the space
-	porcelainMinLen  = 4                    // XY columns + space + at least one path byte
-	renameSep        = " -> "               // rename lines match on the post-arrow path
-	stateDir         = ".verdict/state/"    // review run scratch
-	backtestDir      = ".verdict/backtest/" // mined backtest artifacts
-	indexDir         = ".verdict/index/"    // local code index
+	porcelainSpaceAt = 2
+	porcelainPathAt  = 3
+	porcelainMinLen  = 4
+	renameSep        = " -> "
+	stateDir         = ".verdict/state/"
+	backtestDir      = ".verdict/backtest/"
+	indexDir         = ".verdict/index/"
 	newline          = "\n"
 )
 
@@ -184,9 +175,6 @@ func (st *state) gitPorcelain(ctx context.Context) (string, bool) {
 	if cmdr == nil {
 		return "", false
 	}
-	// Hook-free and fsmonitor-free; clean and process filters stay on, so a
-	// file reads as git itself sees it and an LFS-tracked file is not reported
-	// dirty.
 	argv := gitcmd.Argv(st.req.RepoRootPath(), "status", "--porcelain", "--untracked-files=all")
 	res, err := cmdr.Run(ctx, &core.Command{Argv: argv, Env: gitcmd.Env(nil)})
 	if err != nil || res.ExitCode != 0 {
@@ -223,9 +211,6 @@ func isScratchLine(line string) bool {
 	return isScratchPath(file) && isScratchPath(renameTarget(file))
 }
 
-// isScratchPath reports a generated artifact directory: review state, mined
-// backtest runs, and the local index stay out of the dirt set, both sides of
-// a rename.
 func isScratchPath(path string) bool {
 	return strings.HasPrefix(path, stateDir) || strings.HasPrefix(path, backtestDir) ||
 		strings.HasPrefix(path, indexDir)

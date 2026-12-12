@@ -8,8 +8,6 @@ import (
 	"testing"
 )
 
-// TestALinkToNothingIsNoAbsentPanelInput proves verifier verdicts, and a
-// digested artifact, linked to nothing are errors, not absent ones.
 func TestALinkToNothingIsNoAbsentPanelInput(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()

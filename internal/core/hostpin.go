@@ -11,18 +11,13 @@ import (
 )
 
 // CodeHostMismatch is the refusal for a call verdict cannot pin to the
-// target's host: the environment names another host for the same tool and
-// the tool offers no per-call override that wins over it, or the bundle on
-// disk was fetched from another host than the one the target names.
+// target's host.
 const CodeHostMismatch = "host-mismatch"
 
 type hostKey struct{}
 
 // WithHost returns ctx carrying the target's code host (an authority from
-// [URLAuthority] or [RemoteHost]). Every gh and glab call the production
-// runner spawns under it names that host explicitly, so GH_HOST, GITLAB_HOST
-// and the CLIs' own default hosts cannot send it elsewhere. An empty host
-// returns ctx unchanged.
+// [URLAuthority] or [RemoteHost]). An empty host returns ctx unchanged.
 func WithHost(ctx context.Context, host string) context.Context {
 	if host == "" {
 		return ctx
@@ -39,8 +34,7 @@ func HostOf(ctx context.Context) string {
 }
 
 // URLAuthority is u's lowercase host[:port] with the scheme's default port
-// dropped, the form every host-equality check compares: two hosts that differ
-// only by a non-default port are different hosts.
+// dropped.
 func URLAuthority(u *url.URL) string {
 	host := strings.ToLower(u.Host)
 	switch {
@@ -50,9 +44,8 @@ func URLAuthority(u *url.URL) string {
 	return host
 }
 
-// EnvHostAuthority reads a host variable (GITLAB_HOST, FORGEJO_HOST) the way
-// the target table maps it, a bare host or a URL, as a [URLAuthority]; "" when
-// unset or unreadable.
+// EnvHostAuthority reads a host variable (a bare host or a URL) as a
+// [URLAuthority]; "" when unset or unreadable.
 func EnvHostAuthority(raw string) string {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
@@ -69,55 +62,38 @@ func EnvHostAuthority(raw string) string {
 }
 
 const (
-	schemeHTTPS = "https"
-	schemeHTTP  = "http"
-	schemeSep   = "://"
-	exeSuffix   = ".exe"
-	pathSep     = "/"
-	// ghHostedParts is gh's HOST/OWNER/REPO; OWNER/REPO has one part fewer.
+	schemeHTTPS   = "https"
+	schemeHTTP    = "http"
+	schemeSep     = "://"
+	exeSuffix     = ".exe"
+	pathSep       = "/"
 	ghHostedParts = 3
 )
 
-// Host CLI argv tokens the pin reads and writes.
 const (
-	pinGH       = "gh"
-	pinGlab     = "glab"
-	pinAPI      = "api"
-	pinHostname = "--hostname"
-	pinRepo     = "--repo"
-	pinRepoR    = "-R"
-	pinVersion  = "--version"
-	pinAuth     = "auth"
-	pinStatus   = "status"
-	// authStatusEnd ends the `<tool> auth status` prefix.
+	pinGH         = "gh"
+	pinGlab       = "glab"
+	pinAPI        = "api"
+	pinHostname   = "--hostname"
+	pinRepo       = "--repo"
+	pinRepoR      = "-R"
+	pinVersion    = "--version"
+	pinAuth       = "auth"
+	pinStatus     = "status"
 	authStatusEnd = 3
 )
 
 // PinHostArgv qualifies one gh or glab argv with host, so the call reaches
-// host whatever the environment's default host is:
-//
-//   - `gh api ...` and `glab api ...` gain `--hostname host`, which both CLIs
-//     read ahead of GH_HOST and GITLAB_HOST;
-//   - `gh pr ... --repo owner/repo` becomes `--repo host/owner/repo`;
-//   - `glab mr ... -R group/project` becomes `-R https://host/group/project`;
-//   - `auth status` gains `--hostname host` (or keeps the one naming host);
-//     `--version` touches no host.
+// host whatever the environment's default host is.
 //
 // Anything the pin cannot make the only host the CLI reads refuses with
-// [CodeHostMismatch] rather than run against the tool's default host: any
-// other gh or glab shape; a host with a port (neither CLI's --hostname takes
-// one); a host flag or repository flag already present in another spelling
-// or more than once (the CLIs' flag parser keeps the last); a repository on
-// another host; and an api endpoint given as an absolute URL, which both CLIs
-// read ahead of --hostname. Other tools and an empty host pass through.
+// [CodeHostMismatch]. Other tools and an empty host pass through.
 func PinHostArgv(argv []string, host string) ([]string, *RefusalError) {
 	return pinArgv(argv, host, false)
 }
 
 // ToolName is the tool an argv[0] runs: the file name without its directory or
-// a Windows `.exe`, so `/usr/local/bin/glab` is glab. The pin and the runner's
-// environment check both key on it; a literal compare would let a path-spelled
-// glab or gh skip both.
+// a Windows `.exe`.
 func ToolName(argv0 string) string {
 	base := filepath.Base(argv0)
 	if len(base) > len(exeSuffix) && strings.EqualFold(base[len(base)-len(exeSuffix):], exeSuffix) {
@@ -127,12 +103,7 @@ func ToolName(argv0 string) string {
 }
 
 // PinHostArgvIn is [PinHostArgv] for a runner that can read the environment the
-// child inherits (getenv). It differs for exactly one target: a glab call on a
-// host with a port. glab's --hostname takes no port, so that call cannot be
-// pinned; when the environment already makes glab's own default host exactly
-// that host ([GlabDefaultConflict]), the call runs with no host pin at all and
-// its -R as the bare `group/project`, so the default is what it reaches. Any
-// other environment refuses with [CodeHostMismatch], as [PinHostArgv] does.
+// child inherits (getenv).
 func PinHostArgvIn(argv []string, host string, getenv func(string) string) ([]string, *RefusalError) {
 	if host == "" || len(argv) < 2 || ToolName(argv[0]) != pinGlab || !strings.Contains(host, ":") {
 		return PinHostArgv(argv, host)
@@ -143,9 +114,6 @@ func PinHostArgvIn(argv []string, host string, getenv func(string) string) ([]st
 	return pinArgv(argv, host, true)
 }
 
-// pinArgv is the shared shape check. defaultHost is set only for a ported glab
-// host whose environment already is the default: the call then carries no host
-// of its own, so every spelling that could name one still refuses.
 func pinArgv(argv []string, host string, defaultHost bool) ([]string, *RefusalError) {
 	if host == "" || len(argv) < 2 || argv[1] == pinVersion {
 		return argv, nil
@@ -172,8 +140,6 @@ func pinArgv(argv []string, host string, defaultHost bool) ([]string, *RefusalEr
 	return nil, unpinnable(argv, host, "verdict has no host-qualified form for it")
 }
 
-// pinAPICall inserts --hostname after `api`. An endpoint that is an absolute
-// URL names its own host, which both CLIs use instead of --hostname.
 func pinAPICall(argv []string, host string, defaultHost bool) ([]string, *RefusalError) {
 	if hostFlags(argv) > 0 || slices.ContainsFunc(argv, isRepoFlag) {
 		return nil, unpinnable(argv, host, "it already names a host or repository flag")
@@ -190,8 +156,6 @@ func pinAPICall(argv []string, host string, defaultHost bool) ([]string, *Refusa
 	return slices.Concat(argv[:2], []string{pinHostname, host}, argv[2:]), nil
 }
 
-// pinAuthStatus appends --hostname, or keeps the argv when it already names
-// exactly this host in the spaced form (demo's login ladder does).
 func pinAuthStatus(argv []string, host string, defaultHost bool) ([]string, *RefusalError) {
 	if slices.ContainsFunc(argv, func(a string) bool { return a == "-h" || strings.HasPrefix(a, "-h=") }) {
 		return nil, unpinnable(argv, host, "it names a host in the short -h form")
@@ -208,8 +172,6 @@ func pinAuthStatus(argv []string, host string, defaultHost bool) ([]string, *Ref
 	return nil, unpinnable(argv, host, "it already names another --hostname")
 }
 
-// keepUnpinnedAuthStatus keeps an `auth status` that names no host: glab asks
-// its default host.
 func keepUnpinnedAuthStatus(argv []string, host string) ([]string, *RefusalError) {
 	if hostFlags(argv) > 0 {
 		return nil, unpinnable(argv, host, "it names a --hostname, which takes no port")
@@ -217,7 +179,6 @@ func keepUnpinnedAuthStatus(argv []string, host string) ([]string, *RefusalError
 	return argv, nil
 }
 
-// pinRepoFlag rewrites the one repository operand of a pr or mr subcommand.
 func pinRepoFlag(argv []string, host string, qualify func(repo, host string) (string, bool)) ([]string, *RefusalError) {
 	if hostFlags(argv) > 0 {
 		return nil, unpinnable(argv, host, "it already names a --hostname")
@@ -238,21 +199,16 @@ func pinRepoFlag(argv []string, host string, qualify func(repo, host string) (st
 	return out, nil
 }
 
-// hostFlags counts --hostname in every spelling the CLIs' flag parser takes.
 func hostFlags(argv []string) int {
 	return len(slices.DeleteFunc(slices.Clone(argv), func(a string) bool {
 		return a != pinHostname && !strings.HasPrefix(a, pinHostname+"=")
 	}))
 }
 
-// isRepoFlag matches --repo and -R in every spelling: spaced, `=`, and the
-// attached short form.
 func isRepoFlag(a string) bool {
 	return a == pinRepo || strings.HasPrefix(a, pinRepo+"=") || strings.HasPrefix(a, pinRepoR)
 }
 
-// qualifyGH is gh's `[HOST/]OWNER/REPO`: a two-part name takes host, a
-// three-part one must already be on it.
 func qualifyGH(repo, host string) (string, bool) {
 	switch parts := strings.Split(repo, "/"); len(parts) {
 	case ghHostedParts - 1:
@@ -263,8 +219,6 @@ func qualifyGH(repo, host string) (string, bool) {
 	return "", false
 }
 
-// qualifyGlab is glab's `-R`: a GitLab path nests groups, so only a URL names
-// its host unambiguously (glab reads the URL's host, port included).
 func qualifyGlab(repo, host string) (string, bool) {
 	if !IsTargetURL(repo) {
 		return schemeHTTPS + "://" + host + "/" + repo, true
@@ -273,7 +227,6 @@ func qualifyGlab(repo, host string) (string, bool) {
 	return repo, err == nil && URLAuthority(u) == host
 }
 
-// glabQualifier is the -R rewrite of a pinned call, or of one with no host.
 func glabQualifier(defaultHost bool) func(repo, host string) (string, bool) {
 	if defaultHost {
 		return unqualifyGlab
@@ -281,12 +234,10 @@ func glabQualifier(defaultHost bool) func(repo, host string) (string, bool) {
 	return qualifyGlab
 }
 
-// unqualifyGlab is [qualifyGlab] for a call that carries no host: glab resolves
-// a bare `group/project` against its default host, so a URL on host becomes its
-// path and a URL on another host refuses. A bare name glab could read as
-// `HOST/OWNER/REPO` (a colon, or a dotted first segment of three or more: glab
-// takes that segment for a host when its own config lists it) refuses too.
-// glab: internal/glrepo/repo.go FromFullName, `case 2`.
+// unqualifyGlab is [qualifyGlab] for a call that carries no host.
+//
+// glab reads a bare name with a colon, or with a dotted first segment of three
+// or more, as HOST/OWNER/REPO (internal/glrepo/repo.go FromFullName, `case 2`).
 func unqualifyGlab(repo, host string) (string, bool) {
 	if !IsTargetURL(repo) {
 		return repo, hostFreeRepo(repo)
@@ -295,16 +246,12 @@ func unqualifyGlab(repo, host string) (string, bool) {
 	if err != nil || u.RawQuery != "" || u.Fragment != "" || URLAuthority(u) != host {
 		return "", false
 	}
-	// The path is what glab reads as the repository once the URL is dropped,
-	// so it takes the same test a bare name does: `-R https://h:8443/a.b/g/p`
-	// would otherwise become `a.b/g/p`, which glab reads as host a.b.
+	// `-R https://h:8443/a.b/g/p` would otherwise become `a.b/g/p`, which
+	// glab reads as host a.b.
 	path := strings.Trim(u.Path, pathSep)
 	return path, hostFreeRepo(path)
 }
 
-// hostFreeRepo reports a bare repository name glab cannot read as
-// `HOST/OWNER/REPO`: no colon or `@`, no empty segment, and no dotted first
-// segment of a three-part-or-longer path.
 func hostFreeRepo(repo string) bool {
 	parts := strings.Split(repo, pathSep)
 	if repo == "" || strings.ContainsAny(repo, ":@") || slices.Contains(parts, "") {
@@ -319,9 +266,8 @@ func unpinnable(argv []string, host, why string) *RefusalError {
 		argv[0], argv[1], host, why)}
 }
 
-// glab reads its API server from these variables ahead of --hostname: with CI
-// auto-login on, CI_SERVER_FQDN; otherwise GITLAB_API_HOST. Either applies to
-// every host, so a pinned call would carry the pinned host's token to it.
+// glab reads its API server from CI_SERVER_FQDN under CI auto-login, otherwise
+// from GITLAB_API_HOST, ahead of --hostname.
 const (
 	envGlabAPIHost   = "GITLAB_API_HOST"
 	envGlabCILogin   = "GLAB_ENABLE_CI_AUTOLOGIN"
@@ -331,11 +277,7 @@ const (
 )
 
 // GlabEndpointConflict refuses a glab call pinned to host when the environment
-// glab inherits (read through getenv) points its API at another server:
-// GITLAB_API_HOST, or CI_SERVER_FQDN when glab's CI auto-login is on. A
-// separate API hostname is a legitimate self-hosted setup, but then the call
-// cannot be pinned, so it refuses naming both instead of stripping either. An
-// unset variable, or one naming host itself, passes.
+// glab inherits (read through getenv) points its API at another server.
 func GlabEndpointConflict(host string, getenv func(string) string) *RefusalError {
 	if host == "" {
 		return nil
@@ -357,9 +299,8 @@ func endpointConflict(host, name string, getenv func(string) string) *RefusalErr
 		host, name, configured, glabEndpointNote, name, host)}
 }
 
-// glabCIAutologin reads glab's CI auto-login switch. glab's own test is the
-// literal "true" on both variables (internal/config/config_mapping.go
-// CIAutologinEnabled); a looser parse here only widens what refuses.
+// glab's own CI auto-login test is the literal "true" on both variables
+// (internal/config/config_mapping.go CIAutologinEnabled).
 func glabCIAutologin(getenv func(string) string) bool {
 	return truthy(getenv(envGlabCILogin)) && truthy(getenv(envGitLabCI))
 }
@@ -371,29 +312,20 @@ const (
 
 // GlabDefaultConflict is nil when the environment glab inherits (read through
 // getenv) makes glab's own default host exactly host, a host with a port: the
-// one case a call to it can go unpinned, because --hostname takes no port
-// (glab: internal/glinstance/host.go HostnameValidator). It holds when
+// one case a call to it can go unpinned.
 //
-//   - GITLAB_HOST names exactly host, port included: glab keeps the port in
-//     its default host (cmdutils/factory.go NewFactory, StripHostProtocol),
-//     resolves a bare `-R group/project` against it (FromFullName, `case 1`),
-//     and an api call with no --hostname or -R builds its client for it
-//     (commands/api/api.go: repoHost "" becomes the factory's default). The
-//     environment variable beats the config file and any git remote, which must
-//     match it or glab errors; GITLAB_HOST is read ahead of GITLAB_URI and
-//     GL_HOST (config.GetFromEnvWithSource), so those cannot override it;
-//   - GITLAB_HOST has no path, which glab would read as a subfolder;
-//   - GITLAB_API_HOST, if set, is exactly host: glab sends the call there
-//     instead (NewClientFromConfig reads api_host) and splices it, unparsed,
-//     into `<protocol>://<api_host>/api/v4/` (glinstance.APIEndpoint), so a
-//     scheme or a path makes it a different server or a subfolder and refuses;
-//   - under CI auto-login, CI_SERVER_FQDN is set and is exactly host too:
-//     glab then reads host and api_host from it and ignores GITLAB_HOST
-//     (config_mapping.go ciAutologinEnvOverrides);
-//   - GITLAB_REPO is unset: an api call with no -R would resolve its host from
-//     that repository instead (cmdutils/repo_override.go).
-//
-// Each failure refuses with [CodeHostMismatch] naming the variable to set.
+// glab behavior this relies on:
+//   - --hostname takes no port (internal/glinstance/host.go
+//     HostnameValidator).
+//   - GITLAB_HOST keeps its port in the default host (cmdutils/factory.go
+//     NewFactory) and is read ahead of GITLAB_URI and GL_HOST
+//     (config.GetFromEnvWithSource).
+//   - GITLAB_API_HOST is spliced unparsed into
+//     `<protocol>://<api_host>/api/v4/` (glinstance.APIEndpoint).
+//   - Under CI auto-login, CI_SERVER_FQDN overrides GITLAB_HOST
+//     (config_mapping.go ciAutologinEnvOverrides).
+//   - GITLAB_REPO makes an api call with no -R take its host from that
+//     repository (cmdutils/repo_override.go).
 func GlabDefaultConflict(host string, getenv func(string) string) *RefusalError {
 	configured := EnvHostAuthority(getenv(envGitLabHost))
 	switch {
@@ -411,8 +343,6 @@ func GlabDefaultConflict(host string, getenv func(string) string) *RefusalError 
 			"the target is on %s, but GITLAB_REPO is set and glab would take its host from that repository on a call "+
 				"with no -R; unset GITLAB_REPO", host)}
 	}
-	// GITLAB_API_HOST is checked even under CI auto-login, which makes glab
-	// ignore it: a refusal there only over-refuses, never reaches another host.
 	if api := strings.TrimSpace(getenv(envGlabAPIHost)); api != "" && !strings.EqualFold(api, host) {
 		return &RefusalError{Code: CodeHostMismatch, Message: Msgf(
 			"the target is on %s, but GITLAB_API_HOST is %q and glab reads it as a bare host:port (a scheme or a "+
@@ -434,8 +364,6 @@ func orUnset(v string) string {
 	return v
 }
 
-// hostEnvHasPath reports a host variable written with a path after the
-// authority (`https://h:8443/gitlab`).
 func hostEnvHasPath(raw string) bool {
 	raw = strings.TrimSpace(raw)
 	if !IsTargetURL(raw) {

@@ -30,11 +30,7 @@ const (
 	// MaxQueueLimit is the largest limit the queue accepts.
 	MaxQueueLimit = 200
 
-	// queueStateOpen is a host-open bundle, and the reading for a state token
-	// the queue does not know: an unrecognized value keeps its bundle in the
-	// queue instead of hiding it.
-	queueStateOpen = "open"
-	// queueStateLocal marks a bundle with no host record, which is live.
+	queueStateOpen   = "open"
 	queueStateLocal  = "local"
 	queueStateMerged = "merged"
 	queueStateClosed = "closed"
@@ -42,29 +38,20 @@ const (
 	prFile = "/PR.json"
 )
 
-// skipWarn heads every warning the queue renders about an entry it passed over.
 const skipWarn = "risk skips "
 
-// noImpactWarn names the bundles whose reach went unmeasured and the two
-// index runs that measure it: a provider PR re-fetches, a local bundle
-// re-captures.
 const noImpactWarn = "risk: %d bundle(s) carry no usable impact.json (reach unmeasured; backfill with " +
 	"verdict fetch %s <pr> --index origin/main, or fetch-local for a local bundle)"
 
-// triageOrder is the band order the queue sorts by, ascending: low, unknown,
-// medium, high, critical. Unknown outranks low so an unassessed bundle reaches
-// a human, and sits below medium, which already carries evidence of trouble.
 var triageOrder = []string{LevelLow, LevelUnknown, LevelMedium, LevelHigh, LevelCritical}
 
 // TriageRank returns a band's position in the queue's order: low=0 through
-// critical=4. Rank and MaxLevel keep the assessed order the reported gate
-// reads.
+// critical=4.
 func TriageRank(band string) int {
 	return max(0, slices.Index(triageOrder, band))
 }
 
-// QueueRequest carries the resolved risk invocation: the shared read runtime,
-// the status filter, and the row bound.
+// QueueRequest carries the resolved risk invocation.
 type QueueRequest struct { //nolint:govet // field grouping documents the request surface
 	core.ReadRequest
 	Status   string `enum:"open|all" optional:"true"`
@@ -72,8 +59,7 @@ type QueueRequest struct { //nolint:govet // field grouping documents the reques
 	Warnings []string
 }
 
-// QueueResponse carries the completed queue: the envelope fields, the human
-// lines, and the typed data profile.
+// QueueResponse carries the completed queue.
 type QueueResponse struct {
 	Data     *QueueData
 	Repo     string
@@ -83,8 +69,8 @@ type QueueResponse struct {
 	Human    []string
 }
 
-// QueueData is the risk verb's --json data profile: the ranked queue over the
-// bundles under .verdict/state. Field order is the published property order.
+// QueueData is the risk verb's --json data profile. Field order is the
+// published property order.
 type QueueData struct { //nolint:govet // field order is the published property order
 	Receipt     *core.Truncation `json:"-"           receipt:"true"`
 	GeneratedAt string           `format:"date-time" json:"generated_at"`
@@ -94,8 +80,7 @@ type QueueData struct { //nolint:govet // field order is the published property 
 	Rows        []QueueRow       `json:"rows"`
 }
 
-// QueueBands is the five-band tally of the queued bundles. Field order is the
-// queue's own order (worst first), so the tally reads like the human summary.
+// QueueBands is the five-band tally of the queued bundles, worst first.
 type QueueBands struct {
 	Critical int `json:"critical" min:"0"`
 	High     int `json:"high"     min:"0"`
@@ -104,8 +89,8 @@ type QueueBands struct {
 	Low      int `json:"low"      min:"0"`
 }
 
-// QueueRow is one ranked bundle: its recomputed band, its advisory score, and
-// the artifacts each rests on. Field order is the published property order.
+// QueueRow is one ranked bundle. Field order is the published property
+// order.
 type QueueRow struct { //nolint:govet // field order is the published property order
 	Rank           int             `json:"rank"                             min:"1"`
 	Bundle         string          `json:"bundle"`
@@ -136,7 +121,6 @@ func (d *QueueData) Wire() *jq.Obj {
 	))
 }
 
-// add counts one bundle into its band.
 func (b *QueueBands) add(band string) {
 	switch band {
 	case LevelCritical:
@@ -152,10 +136,8 @@ func (b *QueueBands) add(band string) {
 	}
 }
 
-// bandCountFormat renders one band tally, e.g. "critical=1".
 const bandCountFormat = "%s=%d"
 
-// summary renders the tally worst-first, e.g. "critical=1 high=0 low=2".
 func (b *QueueBands) summary() []string {
 	return []string{
 		fmt.Sprintf(bandCountFormat, LevelCritical, b.Critical),
@@ -166,8 +148,8 @@ func (b *QueueBands) summary() []string {
 	}
 }
 
-// Run ranks every bundle under .verdict/state into the triage queue. It is a
-// pure read of the store: no host call, no index build, nothing written.
+// Run ranks every bundle under .verdict/state into the triage queue. It
+// writes nothing.
 func Run(ctx context.Context, req *QueueRequest) (*QueueResponse, *core.RefusalError) {
 	if err := ctx.Err(); err != nil {
 		return nil, &core.RefusalError{Code: "canceled", Message: "canceled before risk completed"}
@@ -190,8 +172,6 @@ func Run(ctx context.Context, req *QueueRequest) (*QueueResponse, *core.RefusalE
 	if total > limit {
 		shown = rows[:limit]
 	}
-	// A cut store outranks the row cap: the queue cannot count what it could not
-	// read, so the scan signal stays in the receipt even when --limit also bit.
 	receipt := core.ScanCut(st.cut, len(shown))
 	if receipt == nil && total > limit {
 		receipt = core.ResultCut("response_cap", len(shown), &total, nil)
@@ -216,9 +196,6 @@ func Run(ctx context.Context, req *QueueRequest) (*QueueResponse, *core.RefusalE
 	}, nil
 }
 
-// queueOptions resolves and validates the invocation's filter and bound. A
-// caller bypassing the CLI (the facade, MCP, or a direct Run) gets the same
-// refusal the CLI's usage error reports.
 func queueOptions(req *QueueRequest) (string, int, *core.RefusalError) {
 	status := req.Status
 	if status == "" {
@@ -256,9 +233,6 @@ type scan struct {
 	cut      bool
 }
 
-// readState lists the bundle home: an absent home is an empty queue, and a
-// home that will not list is a refusal naming it, so a file where the store
-// belongs never reads as "no bundles".
 func (st *scan) readState() ([]os.DirEntry, *core.RefusalError) {
 	state := readcommon.StateDir(st.req.RepoRootPath())
 	entries, err := readcommon.StoreEntries(state)
@@ -268,7 +242,6 @@ func (st *scan) readState() ([]os.DirEntry, *core.RefusalError) {
 	return entries, nil
 }
 
-// collect reads the bundle home and returns the kept rows in queue order.
 func (st *scan) collect() ([]QueueRow, *core.RefusalError) {
 	entries, ref := st.readState()
 	if ref != nil {
@@ -292,9 +265,6 @@ func (st *scan) collect() ([]QueueRow, *core.RefusalError) {
 	return rows, nil
 }
 
-// walk folds one state-directory entry: a corpus or replay bundle is counted
-// as skipped, anything else becomes a row when its state and store are
-// readable.
 func (st *scan) walk(entry os.DirEntry) (QueueRow, bool) {
 	name := entry.Name()
 	dir, ok := st.listedBundleDir(name)
@@ -321,8 +291,6 @@ func (st *scan) walk(entry os.DirEntry) (QueueRow, bool) {
 	return st.row(name, dir, state, entries), true
 }
 
-// listedBundleDir resolves one state-directory entry through the shared guard:
-// a name it refuses is skipped with a warning, never read.
 func (st *scan) listedBundleDir(name string) (string, bool) {
 	dir, ref := config.BundleDir(st.req.RepoRootPath(), name)
 	if ref != nil {
@@ -332,10 +300,6 @@ func (st *scan) listedBundleDir(name string) (string, bool) {
 	return filepath.ToSlash(dir), true
 }
 
-// readFindings reads one bundle's findings store. A bundle with no
-// findings.json is included with an empty store — the unreviewed PR the queue
-// exists for — while an unreadable or oversized store is skipped with the
-// scan-cut receipt, so it never reads as a clean bundle.
 func (st *scan) readFindings(name, dir string) ([]any, bool) {
 	raw, err := jq.CappedFile(dir+findingsSuffix, jq.MaxFindingsBytes)
 	if err != nil {
@@ -358,16 +322,11 @@ func (st *scan) readFindings(name, dir string) ([]any, bool) {
 	return entries, true
 }
 
-// drop records one bundle skipped for a cut store: the receipt and the warning
-// both name it, so an unreadable store never reads as a clean bundle.
 func (st *scan) drop(name, reason string) {
 	st.cut = true
 	st.warn(skipWarn + name + " (" + reason + ")")
 }
 
-// row builds one queue row from the bundle's artifacts. Reach moves the
-// missing-impact count: an unmeasured component always warns, never reads as a
-// clean zero.
 func (st *scan) row(name, dir, state string, entries []any) QueueRow {
 	head := readcommon.OpenBundle(dir).Head()
 	receipt := EvaluateBundle(dir, head, CoverageIdentity(dir, head), entries, "")
@@ -402,8 +361,6 @@ func shortHead(head string) *string {
 	return &short
 }
 
-// bundlePR reads the PR number a bundle directory names, nil for a bundle the
-// queue's own spelling does not number (a local review).
 func bundlePR(name string) *int {
 	n, err := strconv.Atoi(name)
 	if err != nil || n < 1 || strconv.Itoa(n) != name {
@@ -412,9 +369,6 @@ func bundlePR(name string) *int {
 	return &n
 }
 
-// bundleState maps a bundle's host state onto the four published values: a
-// bundle with no provider record is local (live), and any state token the
-// queue does not know reads open.
 func bundleState(dir string) string {
 	if !readcommon.IsFile(dir + prFile) {
 		return queueStateLocal
@@ -427,8 +381,6 @@ func bundleState(dir string) string {
 	}
 }
 
-// sortRows orders the queue: triage rank first, then score, then the bundle
-// name byte-ascending, which makes the order total and every run identical.
 func sortRows(rows []QueueRow) {
 	slices.SortStableFunc(rows, func(a, b QueueRow) int {
 		if c := cmp.Compare(TriageRank(b.Reported), TriageRank(a.Reported)); c != 0 {
@@ -441,8 +393,6 @@ func sortRows(rows []QueueRow) {
 	})
 }
 
-// tally counts the bands and the bundles that need a human over the whole
-// queue, hidden rows included, so the header and by_band agree.
 func tally(rows []QueueRow) (QueueBands, int) {
 	var bands QueueBands
 	needsHuman := 0
@@ -469,9 +419,6 @@ func (st *scan) warn(msg string) {
 	st.req.Warn(msg)
 }
 
-// next names the one command that moves the queue forward: the backfill when
-// the top row's reach is unmeasured, the report for the top row otherwise, and
-// the wider filter when nothing open is left.
 func (st *scan) next(repo string, shown []QueueRow, skipped int) string {
 	switch {
 	case len(shown) > 0 && !shown[0].Score.Reach.Measured:
@@ -485,8 +432,6 @@ func (st *scan) next(repo string, shown []QueueRow, skipped int) string {
 	}
 }
 
-// backfill names the index run that measures a bundle's reach: a local bundle
-// re-captures through fetch-local, a provider PR through fetch.
 func backfill(repo, bundle string) string {
 	verb, name := "fetch", bundle
 	if bundlePR(bundle) == nil {
@@ -495,9 +440,6 @@ func backfill(repo, bundle string) string {
 	return fmt.Sprintf("verdict %s %s %s --index origin/main", verb, repo, name)
 }
 
-// emitHuman renders the queue: one header line, one line per row, then the
-// skipped, limit, and next lines. Every line lands in Human so it prints after
-// the warnings the scan streamed.
 func (st *scan) emitHuman(repo string, rows []QueueRow, bands QueueBands, needsHuman, total, hidden int) {
 	if total == 0 && st.seen == 0 {
 		st.lines = append(st.lines, fmt.Sprintf("risk: %s — no bundles under %s (fetch a PR first)",
@@ -520,8 +462,6 @@ func (st *scan) emitHuman(repo string, rows []QueueRow, bands QueueBands, needsH
 	st.lines = append(st.lines, "next: "+st.next(repo, rows, st.skipped))
 }
 
-// rowCells renders one row's table cells: names, numbers, and enum bands only,
-// so nothing a bundle stores can carry text into the terminal.
 func rowCells(r *QueueRow) []string {
 	return []string{
 		strconv.Itoa(r.Rank),
@@ -559,8 +499,6 @@ func labelCell(name string, value *string) string {
 
 const cellMissing = "-"
 
-// renderTable pads every cell to its column's width so the queue reads as one
-// table; the last column carries no trailing spaces.
 func renderTable(rows [][]string) []string {
 	widths := columnWidths(rows)
 	out := make([]string, 0, len(rows))
@@ -570,8 +508,6 @@ func renderTable(rows [][]string) []string {
 	return out
 }
 
-// columnWidths measures each column's widest cell; the last column needs no
-// width because nothing follows it.
 func columnWidths(rows [][]string) []int {
 	widths := make([]int, 0, len(rows))
 	for _, row := range rows {
@@ -585,7 +521,6 @@ func columnWidths(rows [][]string) []int {
 	return widths
 }
 
-// renderRow pads one row's cells to the measured widths.
 func renderRow(row []string, widths []int) string {
 	var line strings.Builder
 	for i, cell := range row {

@@ -60,9 +60,8 @@ type SyncResponse struct {
 }
 
 // RunSync vendors the base-owned org pin under .verdict/packs/<slug>/ and
-// pins it in .verdict/verdict.lock. This is the only path that touches
-// the network (a git clone, with the caller's commander); every review path
-// below merely re-verifies the vendored tree against the lock.
+// pins it in .verdict/verdict.lock. This is the only path that touches the
+// network (a git clone, with the caller's commander).
 func RunSync(ctx context.Context, req *SyncRequest) (*SyncResponse, *core.RefusalError) {
 	if err := ctx.Err(); err != nil {
 		return nil, &core.RefusalError{Code: canceledCode, Message: "canceled before pack sync completed"}
@@ -88,8 +87,6 @@ func RunSync(ctx context.Context, req *SyncRequest) (*SyncResponse, *core.Refusa
 	if pinPath != rootSelf {
 		packDir = filepath.Join(src.dir, filepath.FromSlash(pinPath))
 	}
-	// Load through the confined root so an intermediate symlink cannot
-	// escape src.dir during the walk.
 	p, lock, ref := loadSyncConfined(root, src, pinPath)
 	if ref != nil {
 		return nil, ref
@@ -129,9 +126,6 @@ func vendorAndLock(
 	return syncResponse(pin, p, slug, src), nil
 }
 
-// syncSource resolves the pin's repository: an allowlisted git remote is
-// cloned hermetically, a local directory (absolute or relative to the
-// repository root) is read in place. An unreachable source refuses typed.
 func syncSource(ctx context.Context, req *SyncRequest, pin *OrgPin, root string) (*packSource, *core.RefusalError) {
 	if g, ok := parseGitSource(pin.Repo); ok {
 		return cloneSource(ctx, &AddRequest{ReadRequest: req.ReadRequest}, g.url, pin.Ref, refByGitRef, orgPinPath(pin))
@@ -153,11 +147,7 @@ func syncSource(ctx context.Context, req *SyncRequest, pin *OrgPin, root string)
 	return &packSource{dir: dir, label: label, cleanup: func() {}}, nil
 }
 
-// loadSyncConfined loads the central pack through a confined root at
-// src.dir, so an intermediate symlink in the pin path cannot escape.
 func loadSyncConfined(root string, src *packSource, pinPath string) (*Pack, *Lock, *core.RefusalError) {
-	// Same-tree check from pack add: refuse when the source is already
-	// inside the vendored tree.
 	joined := filepath.Join(root, filepath.FromSlash(RepoPacksDir))
 	if sameTree(joined, src.dir) {
 		return nil, nil, badPack(fmt.Sprintf(
@@ -190,9 +180,6 @@ func splitSlash(p string) []string {
 	return strings.Split(p, "/")
 }
 
-// confinePinPath refuses an intermediate symlink inside src.dir along the
-// pin path and a symlinked source directory itself.
-//
 //nolint:revive // intermediate symlink walk necessarily iterates pin segments
 func confinePinPath(srcDir string, pin *OrgPin) *core.RefusalError {
 	if info, err := os.Lstat(srcDir); err == nil {
@@ -215,8 +202,6 @@ func confinePinPath(srcDir string, pin *OrgPin) *core.RefusalError {
 		info, err := os.Lstat(cur)
 		if err != nil {
 			if errors.Is(err, fs.ErrNotExist) {
-				// Missing intermediate is not a symlink escape; LoadAt will
-				// report the missing pack later.
 				break
 			}
 			return badPack(fmt.Sprintf("inspect %q: %v", cur, err))
@@ -228,12 +213,10 @@ func confinePinPath(srcDir string, pin *OrgPin) *core.RefusalError {
 	return nil
 }
 
-// pinLabel renders the sync source label for refusal messages.
 func pinLabel(src *packSource) string {
 	return displaySource(src.label)
 }
 
-// resolvedSHA extracts the resolved commit from a git lock label.
 func resolvedSHA(label string) *string {
 	rest, ok := strings.CutPrefix(label, sourceGitPrefix)
 	if !ok {
@@ -247,7 +230,6 @@ func resolvedSHA(label string) *string {
 	return &sha
 }
 
-// syncResponse renders the synced row, its human line, and the next step.
 func syncResponse(pin *OrgPin, p *Pack, slug string, src *packSource) *SyncResponse {
 	sha := resolvedSHA(src.label)
 	data := &SyncData{

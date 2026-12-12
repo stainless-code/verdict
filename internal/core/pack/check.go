@@ -126,16 +126,11 @@ func RunCheck(ctx context.Context, req *CheckRequest) (*CheckResponse, *core.Ref
 	}, nil
 }
 
-// Path rejection bounds: a reviewed path is printable, so a control rune (NUL
-// included) is never a Git spelling and is refused rather than handed to the
-// glob matcher or a log line.
 const (
 	printableFloor = 0x20
 	deleteRune     = 0x7f
 )
 
-// normalizeCheckPath refuses a path that cannot be a repository-relative
-// member of the reviewed tree, and returns the cleaned form otherwise.
 func normalizeCheckPath(raw string) (string, *core.RefusalError) {
 	trimmed := strings.TrimSpace(raw)
 	if trimmed == "" {
@@ -157,13 +152,10 @@ func normalizeCheckPath(raw string) (string, *core.RefusalError) {
 	return cleaned, nil
 }
 
-// isControlRune reports an ASCII control rune or DEL: neither can appear in a
-// Git path spelling, and both would corrupt any line a renderer prints.
 func isControlRune(r rune) bool {
 	return r < printableFloor || r == deleteRune
 }
 
-// checkData assembles the ordered resolution for one path.
 func checkData(set *Set, layers *loadedLayers, checked, source string) *CheckData {
 	if source == "" {
 		source = ConfigSourceNone
@@ -181,8 +173,6 @@ func checkData(set *Set, layers *loadedLayers, checked, source string) *CheckDat
 	}
 }
 
-// priorOwners records, per lens and rule id, the pack names that declared it
-// before the merge winner, so a row shows what it shadowed.
 func priorOwners(origins []Origin) map[string][]string {
 	sorted := slices.Clone(origins)
 	slices.SortStableFunc(sorted, func(a, b Origin) int { return a.Layer.Rank() - b.Layer.Rank() })
@@ -197,7 +187,6 @@ func priorOwners(origins []Origin) map[string][]string {
 	return out
 }
 
-// recordPrior appends one pack's declarations for one id namespace.
 func recordPrior[T any](out map[string][]string, prefix string, rows []T, id func(T) string, packName string) {
 	for _, row := range rows {
 		key := prefix + id(row)
@@ -208,7 +197,6 @@ func recordPrior[T any](out map[string][]string, prefix string, rows []T, id fun
 	}
 }
 
-// checkPacks renders one row per loaded pack in precedence order.
 func checkPacks(origins []Origin) []CheckPack {
 	out := make([]CheckPack, 0, len(origins))
 	for _, origin := range origins {
@@ -227,7 +215,6 @@ func checkPacks(origins []Origin) []CheckPack {
 	return out
 }
 
-// checkLenses renders the lenses offered for the path.
 func checkLenses(set *Set, files []string, prior map[string][]string) []CheckLens {
 	offered := set.Offered(files)
 	out := make([]CheckLens, 0, len(offered))
@@ -241,7 +228,6 @@ func checkLenses(set *Set, files []string, prior map[string][]string) []CheckLen
 	return out
 }
 
-// checkRules renders the rules whose globs match the path.
 func checkRules(set *Set, files []string, prior map[string][]string) []CheckRule {
 	matched := set.RulesFor(files)
 	out := make([]CheckRule, 0, len(matched))
@@ -255,8 +241,6 @@ func checkRules(set *Set, files []string, prior map[string][]string) []CheckRule
 	return out
 }
 
-// shadowed renders the packs one winner displaced, empty when it displaced
-// none.
 func shadowed(prior map[string][]string, key, winner string) []string {
 	out := make([]string, 0, len(prior[key]))
 	for _, name := range prior[key] {
@@ -267,7 +251,6 @@ func shadowed(prior map[string][]string, key, winner string) []string {
 	return out
 }
 
-// layerOf names the layer a winning pack was loaded from.
 func layerOf(set *Set, packName string) string {
 	for _, origin := range set.Packs {
 		if origin.Pack != nil && origin.Pack.Name == packName {
@@ -277,8 +260,6 @@ func layerOf(set *Set, packName string) string {
 	return ""
 }
 
-// checkRows renders the human report: the path, the config source, then one
-// row per pack, offered lens, and matching rule.
 func checkRows(data *CheckData) []string {
 	rows := []string{
 		"path     " + data.Path,
@@ -303,7 +284,6 @@ func checkRows(data *CheckData) []string {
 	return append(rows, checkRuleRows(data.Rules)...)
 }
 
-// checkLensRows renders one line per offered lens, or the none row.
 func checkLensRows(lenses []CheckLens) []string {
 	if len(lenses) == 0 {
 		return []string{"  no lens is offered for this path"}
@@ -320,7 +300,6 @@ func checkLensRows(lenses []CheckLens) []string {
 	return rows
 }
 
-// checkRuleRows renders one line per matching rule, or the none row.
 func checkRuleRows(rules []CheckRule) []string {
 	if len(rules) == 0 {
 		return []string{"  no rule's globs match this path"}
@@ -338,7 +317,6 @@ func checkRuleRows(rules []CheckRule) []string {
 	return rows
 }
 
-// badPath builds the bad-path refusal.
 func badPath(reason string) *core.RefusalError {
 	return &core.RefusalError{Code: CodeBadPath, Message: core.Msgf("%s", reason)}
 }

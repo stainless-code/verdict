@@ -15,8 +15,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testenv"
 )
 
-// TestComboFaultRecipe pins the --recipe flag combinations: the empty-name
-// witness, the two refusals, and the batch flags it composes with.
 func TestComboFaultRecipe(t *testing.T) {
 	tests := []struct {
 		name string
@@ -55,7 +53,6 @@ func TestComboFaultRecipe(t *testing.T) {
 	}
 }
 
-// TestPlanLensIDs proves the selector set reads the lenses stage only.
 func TestPlanLensIDs(t *testing.T) {
 	plan := &recipe.Plan{Stages: []recipe.Stage{
 		{Kind: recipe.StageLenses, Lenses: []recipe.LensUse{{ID: "perf"}, {ID: "security"}}},
@@ -71,10 +68,6 @@ func TestPlanLensIDs(t *testing.T) {
 
 var recipeCmdr = coreexec.Runner{OutputCap: coreexec.FetchOutputCap, MissingTool: true}
 
-// recipeRepo builds a git repository whose base commits a recipes.json that
-// declares `quick` over the perf lens, then rewrites the worktree file to a
-// different recipe and commits it. It chdirs into the repository and
-// returns its root and base commit.
 func recipeRepo(t *testing.T, declared, prepared string) (string, string) {
 	t.Helper()
 	if _, err := exec.LookPath("git"); err != nil {
@@ -121,7 +114,6 @@ func writeFixFile(t *testing.T, dir, name, content string) {
 	}
 }
 
-// recipeFinding renders one store entry with optional lens provenance.
 func recipeFinding(sig, path, lens string) string {
 	key := ""
 	if lens != "" {
@@ -134,9 +126,6 @@ func recipeFinding(sig, path, lens string) string {
 		`"rationale":"","history":[]}`
 }
 
-// recipeBundle builds a recipe repo, writes the bundle files, and resolves
-// the control snapshot. lenses and selected are optional: an empty string
-// writes no file.
 func recipeBundle(t *testing.T, declared, prepared, lenses, findings, selected string) string {
 	t.Helper()
 	root, base := recipeRepo(t, declared, prepared)
@@ -155,7 +144,6 @@ func recipeBundle(t *testing.T, declared, prepared, lenses, findings, selected s
 	return root
 }
 
-// snapshotRecipes resolves the bundle's control snapshot from the base.
 func snapshotRecipes(t *testing.T, bundleDir, base string) {
 	t.Helper()
 	if _, ref := controls.Resolve(t.Context(), recipeCmdr, &controls.Request{BundleDir: bundleDir, BaseSHA: base}); ref != nil {
@@ -180,8 +168,6 @@ func recipeRequest(t *testing.T, root, name string, human *strings.Builder) *Req
 	}
 }
 
-// TestBatchModeComposesSelectedRecipe proves the re-run text carries both
-// flags for a composite --selected --recipe run instead of widening it.
 func TestBatchModeComposesSelectedRecipe(t *testing.T) {
 	for _, tc := range []struct {
 		name string
@@ -202,7 +188,6 @@ func TestBatchModeComposesSelectedRecipe(t *testing.T) {
 	}
 }
 
-// ptrValue reads an optional string, empty when absent.
 func ptrValue(p *string) string {
 	if p == nil {
 		return ""
@@ -219,9 +204,6 @@ func batchSigs(t *testing.T, resp *Response) []string {
 	return out
 }
 
-// TestRunRecipeSelectsSnapshotLenses proves the selection reads the base
-// snapshot's recipe, not the worktree's: the head commit rewrote recipes.json
-// to a recipe over an unrelated lens, yet fix still selects by the base lens.
 func TestRunRecipeSelectsSnapshotLenses(t *testing.T) {
 	root, base := recipeRepo(t,
 		`{"schema_version":"1","recipes":{"quick":{"version":"1.0.0","lenses":[{"id":"perf"}],"synthesize":{}}}}`,
@@ -254,9 +236,6 @@ func TestRunRecipeSelectsSnapshotLenses(t *testing.T) {
 	}
 }
 
-// TestRunRecipeZeroLensesReportsEmpty proves the fail-closed guard: a recipe
-// resolving to no lenses selects nothing and names the recipe, instead of
-// widening the batch to every open finding.
 func TestRunRecipeZeroLensesReportsEmpty(t *testing.T) {
 	root, base := recipeRepo(t,
 		`{"schema_version":"1","recipes":{"quick":{"version":"1.0.0","synthesize":{}}}}`,
@@ -288,8 +267,6 @@ func TestRunRecipeZeroLensesReportsEmpty(t *testing.T) {
 	}
 }
 
-// TestRunRecipeUnknownRefuses proves a missing name surfaces the loader's
-// typed refusal rather than an empty batch.
 func TestRunRecipeUnknownRefuses(t *testing.T) {
 	root, base := recipeRepo(t,
 		`{"schema_version":"1","recipes":{"quick":{"version":"1.0.0","lenses":[{"id":"perf"}],"synthesize":{}}}}`,
@@ -309,8 +286,6 @@ func TestRunRecipeUnknownRefuses(t *testing.T) {
 	}
 }
 
-// TestRunRecipeSelectedIntersection proves the composite --selected --recipe
-// run selects the intersection and keeps both flags in the re-run text.
 func TestRunRecipeSelectedIntersection(t *testing.T) {
 	findings := "[" + recipeFinding("perf-a", "perf.go", "perf") + "," +
 		recipeFinding("sec-a", "sec.go", "security") + "]"
@@ -347,8 +322,6 @@ func TestRunRecipeSelectedIntersection(t *testing.T) {
 	}
 }
 
-// TestRunRecipeSelectedEmptyIntersection proves a composite run whose
-// selection matches no lens reports both scopes and preserves data.recipe.
 func TestRunRecipeSelectedEmptyIntersection(t *testing.T) {
 	root := recipeBundle(t,
 		`{"schema_version":"1","recipes":{"quick":{"version":"1.0.0","lenses":[{"id":"perf"}],"synthesize":{}}}}`,
@@ -386,8 +359,6 @@ func TestRunRecipeSelectedEmptyIntersection(t *testing.T) {
 	}
 }
 
-// TestRunRecipeForwardsPlanWarnings proves a lens the bundle does not load
-// surfaces as a warning instead of vanishing.
 func TestRunRecipeForwardsPlanWarnings(t *testing.T) {
 	root, base := recipeRepo(t,
 		`{"schema_version":"1","recipes":{"quick":{"version":"1.0.0","lenses":[{"id":"perf"}],"synthesize":{}}}}`,
@@ -418,8 +389,6 @@ func TestRunRecipeForwardsPlanWarnings(t *testing.T) {
 	}
 }
 
-// TestRunRecipeNoMatchNamesPathsScope proves the empty recipe message names
-// the --paths scope alongside the lens set.
 func TestRunRecipeNoMatchNamesPathsScope(t *testing.T) {
 	root, base := recipeRepo(t,
 		`{"schema_version":"1","recipes":{"quick":{"version":"1.0.0","lenses":[{"id":"perf"}],"synthesize":{}}}}`,
@@ -449,8 +418,6 @@ func TestRunRecipeNoMatchNamesPathsScope(t *testing.T) {
 	}
 }
 
-// TestRunRecipeNoMatchNamesLensSet proves a recipe whose lenses match no
-// finding reports the scope instead of silently finishing.
 func TestRunRecipeNoMatchNamesLensSet(t *testing.T) {
 	root, base := recipeRepo(t,
 		`{"schema_version":"1","recipes":{"quick":{"version":"1.0.0","lenses":[{"id":"perf"}],"synthesize":{}}}}`,

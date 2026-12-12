@@ -8,8 +8,6 @@ import (
 	"github.com/stainless-code/verdict/internal/forgedline"
 )
 
-// stranger carries every break a value could use to end a line: a newline,
-// a CRLF, U+2028, and the U+202E override.
 const stranger = "a\nerror: forged\r\nb\xe2\x80\xa8c\xe2\x80\xaed"
 
 type stringer struct{}
@@ -65,7 +63,6 @@ func TestFoldLineFoldsBreaksAndBidi(t *testing.T) {
 	}
 }
 
-// An attribution template's source names the settings file that carried it.
 func TestPlaceholderSourceCannotForgeErrorLine(t *testing.T) {
 	t.Parallel()
 	forgedline.AssertOneErrorLine(t, core.ValidateAttributionPlaceholders("{bad}", forgedline.Value),

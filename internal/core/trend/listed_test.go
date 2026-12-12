@@ -10,7 +10,6 @@ import (
 	"github.com/stainless-code/verdict/internal/readcommon"
 )
 
-// trendOpenFinding is one readable store entry: an open critical finding.
 const trendOpenFinding = `{"kind":"inline","path":"notes.txt","side":"RIGHT","line":2,` +
 	`"anchored":true,"body":"Usable body.","suggestion":null,` +
 	`"inBounds":true,"rigor":"walked","severity":"critical",` +
@@ -18,10 +17,6 @@ const trendOpenFinding = `{"kind":"inline","path":"notes.txt","side":"RIGHT","li
 	`"firstSeen":"aaaaaaa","lastSeen":"aaaaaaa","status":"open",` +
 	`"rationale":"","history":[]}`
 
-// TestTrendCountsListedBundlesOnce proves a listed bare name reads its own
-// directory: `42` has no PR.json, so the fallback an operator's positional gets
-// would resolve it to `local-42`, counting that bundle twice and dropping the
-// findings of `42`.
 func TestTrendCountsListedBundlesOnce(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -47,7 +42,6 @@ func TestTrendCountsListedBundlesOnce(t *testing.T) {
 	}
 }
 
-// writeListedStore lands one findings store under a state-directory name.
 func writeListedStore(t *testing.T, dir, findings string) {
 	t.Helper()
 	if err := os.MkdirAll(dir, 0o755); err != nil {

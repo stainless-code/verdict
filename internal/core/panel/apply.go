@@ -51,9 +51,6 @@ func applyEntry(item any, file *File, applied, models map[string]bool) {
 	entry.Set("confidence", confidence(results))
 }
 
-// applyVerification writes the merged panel back, keeping the quote standing
-// the entry already carries (the evidence pass stamps it) so a panel run never
-// invents a passing standing of its own.
 func applyVerification(entry *jq.Obj, prior any, results []any) {
 	if len(results) == 0 {
 		return
@@ -63,8 +60,6 @@ func applyVerification(entry *jq.Obj, prior any, results []any) {
 	entry.Set("verification", record)
 }
 
-// quoteStanding reads the standing already recorded on the entry, defaulting
-// to unverified: a finding no quote check stamped is never a silent pass.
 func quoteStanding(prior any) any {
 	if old, ok := prior.(*jq.Obj); ok {
 		if quote, _ := old.Get(quoteKey); quote != nil {
@@ -128,8 +123,6 @@ func confidence(results []any) string {
 
 func live(m map[string]any) bool { return m["status"] == "open" || m["status"] == "deferred" }
 
-// storedPanel reads model results from the verification object. The store
-// readers refuse the bare array an older verdict wrote before it gets here.
 func storedPanel(value any) []any {
 	obj, _ := object(value)
 	return jq.Elements(obj["panel"])

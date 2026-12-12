@@ -241,9 +241,6 @@ func TestGuardCreatingVerbStartsWithNilBefore(t *testing.T) {
 	}
 }
 
-// TestGuardPreSweepFailurePublishesNoFileDiff proves a broken pre-sweep is
-// published as unknown instead of as a diff against an empty snapshot, which
-// would claim every bundle file was written.
 func TestGuardPreSweepFailurePublishesNoFileDiff(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -258,9 +255,6 @@ func TestGuardPreSweepFailurePublishesNoFileDiff(t *testing.T) {
 	assertUnobservedEndLine(t, root, env, "local-pre", code, warns)
 }
 
-// TestGuardPostSweepFailurePublishesNoFileDiff proves a broken post-sweep is
-// published as unknown instead of as a diff against an empty snapshot, which
-// would claim every bundle file was removed.
 func TestGuardPostSweepFailurePublishesNoFileDiff(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -304,8 +298,6 @@ func runGuarded(root string, env map[string]string, name string, warn func(strin
 	}, fn)
 }
 
-// loopBundleDir creates a bundle directory that cannot be swept: a symlink to
-// itself fails every walk with ELOOP.
 func loopBundleDir(t *testing.T, root, name string) string {
 	t.Helper()
 	dir := filepath.Join(root, ".verdict", "state", name)
@@ -367,9 +359,6 @@ func assertUnobservedFold(t *testing.T, jpath, name string) {
 	}
 }
 
-// TestGuardOverlappingStartsShareOneInstantStayDistinct proves the pairing key
-// is invocation-unique: two starts that read the same injected clock do not
-// collapse, so the call that never ended still shows as unfinished.
 func TestGuardOverlappingStartsShareOneInstantStayDistinct(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()

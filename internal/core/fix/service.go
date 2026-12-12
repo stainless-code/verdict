@@ -1,7 +1,6 @@
 // Package fixcore is the fix verb's domain service: the bounded, verify-gated
 // fix loop over a local or PR bundle. It writes the ledger and the patch output
-// and never writes findings.json; internal/fix owns argv parsing, re-entry,
-// envelope rendering, and exit mapping.
+// and never writes findings.json.
 package fixcore
 
 import (
@@ -33,13 +32,9 @@ type Request struct { //nolint:govet // the transport contract keeps its field o
 	Test        string
 	Commit      bool
 	Recipe      string
-	// TestSet records that --test was passed, so an empty value refuses
-	// instead of silently running an ordinary fix pass.
-	TestSet bool
-	// RecipeSet records that --recipe was passed, so an empty value refuses
-	// instead of silently running an ordinary fix pass.
-	RecipeSet bool
-	Human     io.Writer
+	TestSet     bool
+	RecipeSet   bool
+	Human       io.Writer
 }
 
 // Response carries the completed pass, batch, or completion summary.
@@ -135,8 +130,6 @@ func (d *Data) Wire() *jq.Obj {
 	return o
 }
 
-// wirePick renders the pass-level keys: the brief, the anchors, and the pass
-// number a single pass publishes (null on a completion).
 func (d *Data) wirePick(o *jq.Obj) {
 	if d.Brief == nil {
 		o.Set("brief", nil)
@@ -160,7 +153,6 @@ func wireAnchors(a *Anchors) any {
 	)
 }
 
-// wireCounts renders the ceilings, the tallies, and the keys a batch adds.
 func (d *Data) wireCounts(o *jq.Obj) {
 	o.Set("max_passes", d.MaxPasses)
 	o.Set("kb", d.KB)
@@ -183,33 +175,27 @@ func (d *Data) wireCounts(o *jq.Obj) {
 	setString(o, "recipe", d.Recipe)
 }
 
-// setString publishes an optional string key; absence is the contract for a
-// nil pointer, not a null value.
 func setString(o *jq.Obj, key string, val *string) {
 	if val != nil {
 		o.Set(key, *val)
 	}
 }
 
-// wireBatch renders the rows a batch names, absent on a single pass.
 func (d *Data) wireBatch(o *jq.Obj) {
 	if d.Batch != nil {
 		o.Set("batch", batchWire(d.Batch))
 	}
 }
 
-type state struct { // fix service state is allocated once per invocation
-	req       *Request
-	warnings  []string
-	at        string
-	next      string
-	data      *Data
-	patch     *string
-	selection *selection
-	dir       string
-	// recipeLenses is the lens set --recipe resolved from the bundle's base
-	// snapshot; recipeEmpty marks a recipe that owns no lens, so the batch
-	// reports the empty scope instead of widening to every open finding.
+type state struct {
+	req          *Request
+	warnings     []string
+	at           string
+	next         string
+	data         *Data
+	patch        *string
+	selection    *selection
+	dir          string
 	recipeLenses []string
 	recipeEmpty  bool
 }
@@ -251,9 +237,6 @@ func (r *Request) comboFault() string {
 	return ""
 }
 
-// modeFault refuses a pick that names two scopes at once, and an explicitly
-// empty --test or --recipe, which would otherwise fall through to an
-// ordinary fix pass.
 func (r *Request) modeFault() string {
 	if r.TestSet && r.Test == "" {
 		return "fix --test needs a sig (an empty value would run an ordinary pass): " +
@@ -273,7 +256,6 @@ func (r *Request) modeFault() string {
 	return r.testModeFault()
 }
 
-// recipeModeFault refuses a --recipe pick that is empty or names another scope.
 func (r *Request) recipeModeFault() string {
 	if r.RecipeSet && r.Recipe == "" {
 		return "fix --recipe needs a name (an empty value would run an ordinary pass): " +
@@ -288,7 +270,6 @@ func (r *Request) recipeModeFault() string {
 	return ""
 }
 
-// testModeFault refuses a --test pick that names another scope.
 func (r *Request) testModeFault() string {
 	switch {
 	case r.Test != "" && r.All:
@@ -310,28 +291,18 @@ func (st *state) refuse(code, msg string) *core.RefusalError {
 	return &core.RefusalError{Code: code, Message: core.Msgf("%s", msg), Warnings: st.warnings}
 }
 
-// humanf writes human output with each value folded to the line it sits in
-// by core.Msgf: a locator, a reason, or a path cannot start a line of its
-// own. A multi-line block a stranger wrote goes through humanBlock.
 func (st *state) humanf(format string, args ...any) {
 	if st.req.Human != nil {
 		fmt.Fprint(st.req.Human, core.Msgf(format, args...))
 	}
 }
 
-// blockTag leads each line of a block fix shows but did not write: a
-// finding's body, the kb.txt recall, a stored brief.
 const blockTag = "  | "
 
-// humanBlock writes text another author wrote one tagged, folded line per
-// line (untrusted.Passthrough), so its lines stay lines and none can stand
-// as verdict's own `error:` or `warn:` line.
 func (st *state) humanBlock(text string) {
 	st.humanRaw(untrusted.Passthrough(blockTag, text))
 }
 
-// humanRaw writes text that is already safe as it stands: verdict's own
-// constant blocks, a block humanBlock tagged, a brief brief.Render folded.
 func (st *state) humanRaw(text string) {
 	if st.req.Human != nil {
 		fmt.Fprint(st.req.Human, text)
@@ -367,7 +338,6 @@ func (st *state) runFix(ctx context.Context) *core.RefusalError {
 		fixOpen, fixOpenInline, now)
 }
 
-// runDispatch routes a loaded bundle to promotion, batch, or single pass.
 func (st *state) runDispatch(
 	ctx context.Context,
 	dir, ledgerPath string,
@@ -395,10 +365,6 @@ func (st *state) runDispatch(
 		fixOpen, fixOpenInline, now)
 }
 
-// fixBundleDir resolves the bundle dir. Local and PR bundles both run: fix
-// only writes its ledger and patch beside the bundle and issues read-only git
-// commands, and the instructions name the landing verb each bundle owns. Corpus
-// bundles refuse: they are benchmark measurement inputs, not review worktrees.
 func (st *state) fixBundleDir() (string, *core.RefusalError) {
 	dir, ref := readcommon.ResolveBundleDir(st.req.RepoRootPath(), st.req.Pr)
 	if ref != nil {
@@ -420,11 +386,6 @@ func (st *state) bundleGates(ctx context.Context, dir string) *core.RefusalError
 	return st.checkHeadGate(ctx, dir)
 }
 
-// checkHeadGate binds a PR bundle's fix to its reviewed head. The anchors, the
-// patch diff, the ledger baseline, and `--test --commit` all act on the
-// operator's checkout, so a checkout on another commit (main, a stale branch)
-// would diff, record, and commit against the wrong tree. Local bundles review
-// the working tree itself and the loop may commit between passes, so they skip.
 func (st *state) checkHeadGate(ctx context.Context, dir string) *core.RefusalError {
 	if !st.providerBundle() {
 		return nil
@@ -651,12 +612,6 @@ func (st *state) gitLsFilesUnmerged(ctx context.Context) (string, error) {
 	return res.Stdout, nil
 }
 
-// runGit runs one git subcommand against the repository root, hook-free and
-// fsmonitor-free, with no external diff or textconv driver ([gitcmd.Argv]).
-// Clean and process filters stay on: status, the worktree diff, and add must
-// hash a file as git itself does, or an LFS-tracked file would read as
-// changed and be committed as its raw bytes. Either is a driver the operator
-// configured, run locally on the operator's own checkout.
 func (st *state) runGit(ctx context.Context, args ...string) (core.Result, error) {
 	if st.req.Commander == nil {
 		return core.Result{}, errNoCommander
@@ -1236,8 +1191,6 @@ func (st *state) printInstructions(dir, anchor string) {
 		"run record to land it, then re-run fix\n", anchor)
 }
 
-// printBrief writes the stored brief between the anchor line and the kb
-// recall: one block per finding, and nothing at all when none is stored.
 func printBrief(st *state, b *core.Brief) {
 	if text := brief.Render(b); text != "" {
 		st.humanRaw(text)
@@ -1292,90 +1245,52 @@ func (st *state) completeRun(
 }
 
 const (
-	// maxPasses is the hard-coded 3-pass ceiling per sig.
-	maxPasses = 3
-	// sigPrefixMsgLen is the prefix width shown in sig error messages.
-	sigPrefixMsgLen = 12
-	// porcelainPathOff is the byte offset of the path in porcelain -z records.
-	porcelainPathOff = 3
-	// porcelainStatusLen is the status field width in porcelain records.
+	maxPasses          = 3
+	sigPrefixMsgLen    = 12
+	porcelainPathOff   = 3
 	porcelainStatusLen = 2
 )
 
 const (
-	// codeBadSig is the refusal code for unknown or non-inline sigs.
-	codeBadSig = "bad-sig"
-	// codeScopeEscape is the refusal code for anchor scope escapes.
+	codeBadSig      = "bad-sig"
 	codeScopeEscape = "scope-escape"
 	codeNoVerifyCmd = "no-verify-cmd"
-	// kindInline matches inline findings only.
-	kindInline = "inline"
-	// statusOpen matches open findings only.
-	statusOpen = "open"
-	// statusAddressed counts fixed findings.
+	kindInline      = "inline"
+	statusOpen      = "open"
 	statusAddressed = "addressed"
-	// keySigs is the ledger sigs table field.
-	keySigs = "sigs"
-	// keySig is the finding sig field.
-	keySig = "sig"
-	// keyPasses is the ledger pass-count field.
-	keyPasses = "passes"
-	// keyStopped is the ledger tombstone field.
-	keyStopped = "stopped"
-	// keyPath is the anchor path field.
-	keyPath = "path"
-	// keyLine is the anchor line field.
-	keyLine = "line"
-	// keySeverity is the finding severity field.
-	keySeverity = "severity"
-	// keyBody is the finding body field.
-	keyBody = "body"
-	// keyBaseline is the ledger baseline field.
-	keyBaseline = "baseline"
-	// keyLastAt is the ledger timestamp field.
-	keyLastAt = "last_at"
-	// keySide is the anchor side field.
-	keySide = "side"
-	// keyStartLine is the anchor start-line field.
-	keyStartLine = "start_line"
-	// keyAnchored is the anchor anchored-flag field.
-	keyAnchored  = "anchored"
-	keyVerifyCmd = "verifyCmd"
-	// keyHeading is the section heading fallback field.
-	keyHeading = "heading"
-	// keyFile is the kb file field.
-	keyFile = "file"
-	// keyContent is the kb content field.
-	keyContent = "content"
-	// fieldStatus is the entry status field.
-	fieldStatus = "status"
-	// fieldKind is the entry kind field.
-	fieldKind = "kind"
-	// fieldDraft is the PR draft field.
-	fieldDraft = "draft"
+	keySigs         = "sigs"
+	keySig          = "sig"
+	keyPasses       = "passes"
+	keyStopped      = "stopped"
+	keyPath         = "path"
+	keyLine         = "line"
+	keySeverity     = "severity"
+	keyBody         = "body"
+	keyBaseline     = "baseline"
+	keyLastAt       = "last_at"
+	keySide         = "side"
+	keyStartLine    = "start_line"
+	keyAnchored     = "anchored"
+	keyVerifyCmd    = "verifyCmd"
+	keyHeading      = "heading"
+	keyFile         = "file"
+	keyContent      = "content"
+	fieldStatus     = "status"
+	fieldKind       = "kind"
+	fieldDraft      = "draft"
 )
 
 const (
-	// suffixPRJSON is the bundle PR file suffix.
-	suffixPRJSON = "/PR.json"
-	// suffixFindings is the bundle findings file suffix.
-	suffixFindings = "/findings.json"
-	// suffixFixJSON is the ledger file suffix.
-	suffixFixJSON  = "/fix.json"
-	suffixFixPatch = "/fix.patch"
-	// suffixPatchJSON is the bundle patch claim file suffix.
+	suffixPRJSON    = "/PR.json"
+	suffixFindings  = "/findings.json"
+	suffixFixJSON   = "/fix.json"
+	suffixFixPatch  = "/fix.patch"
 	suffixPatchJSON = "/patch.json"
-	// suffixSelected is the fetch-written reaction selection suffix.
-	suffixSelected = "/selected.json"
-	// suffixKB is the kb recall file suffix.
-	suffixKB = "/kb.txt"
-	// suffixReviews is the stored reviews file suffix.
-	suffixReviews = "/reviews.json"
-	// suffixInline is the stored inline file suffix.
-	suffixInline = "/inline.json"
-	// prefixState filters the generated bundle state tree from scope
-	// audits: run data never counts as fix scope.
-	prefixState = ".verdict/state/"
+	suffixSelected  = "/selected.json"
+	suffixKB        = "/kb.txt"
+	suffixReviews   = "/reviews.json"
+	suffixInline    = "/inline.json"
+	prefixState     = ".verdict/state/"
 	// collapsedState is the single entry git prints for an untracked state
 	// tree: porcelain's default untracked mode reports the directory, not
 	// each file under it, so prefixState alone never matches. Exempting it
@@ -1383,58 +1298,36 @@ const (
 	// tracked controls like .verdict/kb.jsonl, which git always lists by
 	// name.
 	collapsedState = ".verdict/"
-	// resolveNone reports no sig match.
-	resolveNone = "NONE"
-	// resolveMany reports an ambiguous sig prefix.
-	resolveMany = "MANY"
-	// prClosed refuses closed bundle PRs.
-	prClosed = "closed"
-	// prMerged refuses merged bundle PRs.
-	prMerged = "merged"
-	// litTrue is the true literal.
-	litTrue = "true"
-	// litUnknown renders missing line numbers.
-	litUnknown = "?"
-	// litUnknownPath renders missing path locators.
+	resolveNone    = "NONE"
+	resolveMany    = "MANY"
+	prClosed       = "closed"
+	prMerged       = "merged"
+	litTrue        = "true"
+	litUnknown     = "?"
 	litUnknownPath = "?"
-	// sepNul splits porcelain -z records.
-	sepNul = "\x00"
-	// statusRename marks renamed porcelain entries.
-	statusRename = "R"
-	// statusCopy marks copied porcelain entries.
-	statusCopy = "C"
-	// sevUntagged renders missing severities.
-	sevUntagged = "untagged"
-	// sideRight defaults missing sides.
-	sideRight = "RIGHT"
-	// stoppedCeiling tombstones ceiling stops.
+	sepNul         = "\x00"
+	statusRename   = "R"
+	statusCopy     = "C"
+	sevUntagged    = "untagged"
+	sideRight      = "RIGHT"
 	stoppedCeiling = "ceiling"
-	// nextPass is the envelope next hint for passes.
-	nextPass = "patch the anchor file, re-run fetch-local, run verdict verify, write verification.json, " +
+	nextPass       = "patch the anchor file, re-run fetch-local, run verdict verify, write verification.json, " +
 		"run record to land it, then re-run fix"
-	// nextPassPR is nextPass for a PR bundle, which lands through post.
 	nextPassPR = "patch the anchor file, commit and push the fix, re-fetch, run verdict verify, " +
 		"write verification.json, and run post to land it, then re-run fix"
-	// nextDone is the human next hint when done.
-	nextDone = "next: done — no open findings"
-	// nextTriage is the envelope next hint when open remains.
-	nextTriage = "triage or record to settle the remaining open findings"
-	// nextDoneShort is the envelope next hint when done.
+	nextDone      = "next: done — no open findings"
+	nextTriage    = "triage or record to settle the remaining open findings"
 	nextDoneShort = "done — no open findings"
 )
 
 const (
-	// msgLedgerUnreadable warns when the ledger reads fresh.
 	msgLedgerUnreadable = "fix ledger %s unreadable — starting fresh " +
 		"(prior pass counts lost)"
-	// fmtFixComplete renders the fix-complete summary line.
-	fmtFixComplete = "fix complete: %s — fixed=%d open=%d stopped=%d (ledger %s)\n"
-	// opDecodeFindings names the findings decode in sealed errors.
+	fmtFixComplete   = "fix complete: %s — fixed=%d open=%d stopped=%d (ledger %s)\n"
 	opDecodeFindings = "decode findings"
 )
 
 const (
-	// instructionsFmt guides the next manual pass.
 	instructionsFmt = "instructions: patch the anchor file (%s) — git add -N " +
 		"any file the fix creates — and re-run fetch-local so the bundle " +
 		"captures the patched content (no commit needed), then run its verify command (verifyCmd in %s/patch.json) " +
@@ -1443,10 +1336,6 @@ const (
 		"(fix itself runs nothing — a claim flips only on the verify-receipt.json " +
 		"verify writes: exit 0 for that command on the content the bundle " +
 		"grades); land it with record %s %s; re-run fix %s %s for the next pass\n"
-	// instructionsPRFmt is instructionsFmt for a PR bundle, whose landing path
-	// is a push and a re-fetch followed by post, with record again in between
-	// when the bundle carries one. verify runs after the re-fetch, so its
-	// receipt covers the head post grades.
 	instructionsPRFmt = "instructions: patch the anchor file (%s), commit and " +
 		"push the fix, re-fetch with fetch %s %s, then run its verify command " +
 		"(verifyCmd in %s/patch.json) through verdict verify %s %s and write " +
@@ -1455,14 +1344,12 @@ const (
 		"on the verify-receipt.json verify writes: exit 0 for that command on the " +
 		"pushed head's content); land it with %s; re-run fix %s %s for the " +
 		"next pass\n"
-	// gateMsg constrains verify commands to safe shapes.
 	gateMsg = "gate: keep the verify command repo-scoped, non-destructive, " +
 		"and offline — the verify verb refuses " +
 		"destructive/networked/credential-reading/repo-escaping shapes " +
 		"before running anything (typed verify-* errors with a try: hint), " +
 		"so run anything stronger in your own shell — it writes no receipt, " +
 		"so settle that finding with verdict triage\n"
-	// budgetMsg caps review spend.
 	budgetMsg = "loops multiply agent spend — cap review spend with " +
 		"REVIEW_BUDGET_USD or the typed budget_usd default (see docs/manual.md)\n"
 )

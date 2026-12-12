@@ -30,8 +30,6 @@ func TestMain(m *testing.M) {
 
 const hello = `{"type":"hello","protocol_version":"1","kind":"evidence","name":"t","version":"9","methods":["scan"]}`
 
-// fixture writes an executable shell extension named t, and the entry that
-// pins it.
 func fixture(t *testing.T, body string) config.PersonalExtension {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "verdict-evidence-t")
@@ -55,12 +53,10 @@ func writeExecutable(t *testing.T, path, body string) {
 	}
 }
 
-// answering prints the hello and then one more line.
 func answering(line string) string {
 	return "cat >/dev/null\nprintf '%s\\n' '" + hello + "' '" + line + "'"
 }
 
-// recorder counts what it was asked to run.
 type recorder struct{ runs int }
 
 func (r *recorder) Run(ctx context.Context, cmd *core.Command) (core.Result, error) {
@@ -68,8 +64,6 @@ func (r *recorder) Run(ctx context.Context, cmd *core.Command) (core.Result, err
 	return coreexec.Watchdog{}.Run(ctx, cmd)
 }
 
-// requireSandbox skips a host with no OS sandbox for extensions, and fails
-// there instead where [testenv.RequireSandboxEnv] is set.
 func requireSandbox(t *testing.T) {
 	t.Helper()
 	switch runtime.GOOS {
@@ -77,8 +71,6 @@ func requireSandbox(t *testing.T) {
 	default:
 		t.Skip("no extension sandbox on " + runtime.GOOS)
 	}
-	// Only a host where bubblewrap itself cannot start skips: verdict's own
-	// sandbox failing to build there is the failure under test.
 	if runtime.GOOS == "linux" {
 		bare := osexec.CommandContext(t.Context(), "bwrap", "--ro-bind", "/", "/", "--unshare-pid", "--unshare-net", "true")
 		if out, err := bare.CombinedOutput(); err != nil {
@@ -108,7 +100,6 @@ func content() extensioncore.Content {
 	}
 }
 
-// outsideTemp is a new directory no sandbox hides just for being temporary.
 func outsideTemp(t *testing.T) string {
 	t.Helper()
 	base, err := os.UserCacheDir()
@@ -296,9 +287,6 @@ printf '{}]}\n'`, code: "extension-limit", wantInText: "201 candidates"},
 	}
 }
 
-// TestOutputOverTheCapStopsTheProgram pins that the cap ends the run when it
-// is passed. The program then outlives this test's context unless it is
-// stopped.
 func TestOutputOverTheCapStopsTheProgram(t *testing.T) {
 	requireSandbox(t)
 	ext := fixture(t, "cat >/dev/null\nhead -c 2000000 /dev/zero\nexec sleep 600")
@@ -318,8 +306,6 @@ func scanRefused(t *testing.T, ext *config.PersonalExtension, code, text string)
 	wantRefusal(t, err, code, text)
 }
 
-// misplaced are entries that each name something other than the recorded
-// program outside the checkout.
 func misplaced(t *testing.T, ext *config.PersonalExtension, checkout string) map[string]unrunnable {
 	t.Helper()
 	at := func(path string) config.PersonalExtension {
@@ -369,8 +355,6 @@ type unrunnable struct {
 	ext        config.PersonalExtension
 }
 
-// TestUnpinnedProgramsNeverRun pins that nothing is spawned for a name the
-// settings do not list or a program that is not the one recorded.
 func TestUnpinnedProgramsNeverRun(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("the executable bit is POSIX")
@@ -394,8 +378,6 @@ func TestUnpinnedProgramsNeverRun(t *testing.T) {
 	}
 }
 
-// reach is the fixture that reports, in its reason, every boundary it got
-// through.
 func reach(secret, relocated, checkoutFile, homeFile, cached, port string) string {
 	q := shellquote.Arg
 	return `cat >/dev/null
@@ -418,8 +400,6 @@ printf '%s\n' '` + hello + `'
 printf '{"type":"result","status":"incomplete","reason":"reached:%s","candidates":[]}\n' "$got"`
 }
 
-// listening is the port of a loopback listener a sandboxed program must not
-// reach.
 func listening(t *testing.T) string {
 	t.Helper()
 	var listen net.ListenConfig
@@ -456,16 +436,12 @@ func plant(t *testing.T, paths ...string) {
 	}
 }
 
-// TestSandboxBounds runs a program that tries every boundary inside the real
-// sandbox. Only the view and its own temporary directory answer.
 func TestSandboxBounds(t *testing.T) {
 	requireSandbox(t)
 	home, checkout := outsideTemp(t), outsideTemp(t)
 	secret := filepath.Join(home, ".aws", "credentials")
-	// A credential file the environment moved out of its usual place.
 	relocated := filepath.Join(outsideTemp(t), "moved-credentials")
 	untracked := filepath.Join(checkout, "untracked.env")
-	// What another run left in verdict's cache directory.
 	cache := outsideTemp(t)
 	cached := filepath.Join(cache, "verdict", "extensions", "other", "view", "a.go")
 	plant(t, secret, relocated, untracked, cached)
@@ -487,8 +463,6 @@ func TestSandboxBounds(t *testing.T) {
 	}
 }
 
-// TestScanOfAnUnseenChange pins that no claim of a complete scan survives a
-// changed file the view did not hold.
 func TestScanOfAnUnseenChange(t *testing.T) {
 	requireSandbox(t)
 	for claim, want := range map[string]string{
@@ -508,8 +482,6 @@ func TestScanOfAnUnseenChange(t *testing.T) {
 	}
 }
 
-// TestConformanceFails pins the kit against a program that answers every
-// message with a clean scan.
 func TestConformanceFails(t *testing.T) {
 	requireSandbox(t)
 	ext := fixture(t, answering(`{"type":"result","status":"complete","candidates":[]}`))

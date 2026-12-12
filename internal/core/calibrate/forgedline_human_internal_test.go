@@ -7,8 +7,6 @@ import (
 	"github.com/stainless-code/verdict/internal/forgedline"
 )
 
-// A calibrate row quotes the review id, the PR state the host reported, and
-// a finding's locator and outcome detail: each reads on its own row.
 func TestLiveRowsCannotForgeLines(t *testing.T) {
 	t.Parallel()
 	rec := &forgedline.Recorder{}

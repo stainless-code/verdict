@@ -10,10 +10,7 @@ import (
 	"github.com/stainless-code/verdict/internal/noblock"
 )
 
-// Prepare rewrites one checked review document into the internal merge shape:
-// claim becomes body and finder confidence gets its store name. The quote
-// verification standing is left untouched: the bundle evidence pass stamps
-// verified or unverified from the diff bytes before anything is stored.
+// Prepare rewrites one checked review document into the internal merge shape.
 func Prepare(review *jq.Obj) {
 	for _, item := range Findings(review) {
 		if m, ok := item.(*jq.Obj); ok {
@@ -22,7 +19,6 @@ func Prepare(review *jq.Obj) {
 	}
 }
 
-// prepareFinding maps one checked finding to its store keys.
 func prepareFinding(m *jq.Obj) {
 	if claim, has := m.Get("claim"); has {
 		m.Set("body", claim)
@@ -32,8 +28,7 @@ func prepareFinding(m *jq.Obj) {
 	}
 }
 
-// Summary returns the optional human summary. It is never agent-controlled
-// body markup: the renderer escapes nothing and renders it as one paragraph.
+// Summary returns the optional human summary.
 func Summary(review *jq.Obj) string {
 	if review == nil {
 		return ""
@@ -60,8 +55,6 @@ func Receipts(review *jq.Obj) []any {
 	return rawArray(review, "receipts")
 }
 
-// rawArray returns one top-level array, or nothing when it is absent or
-// carries another type: the checker owns the refusal for either.
 func rawArray(review *jq.Obj, key string) []any {
 	if review == nil {
 		return nil
@@ -94,7 +87,6 @@ func decodeSlice[T any](items []any) []T {
 	return out
 }
 
-// decodeOne decodes one array entry, reporting whether it took the value.
 func decodeOne[T any](item any) (T, bool) {
 	var value T
 	raw, ok := rawJSON(item)
@@ -104,7 +96,6 @@ func decodeOne[T any](item any) (T, bool) {
 	return value, json.Unmarshal(raw, &value) == nil
 }
 
-// rawJSON encodes one array entry: an ordered object keeps its byte order.
 func rawJSON(item any) ([]byte, bool) {
 	if obj, ok := item.(*jq.Obj); ok {
 		return []byte(obj.MarshalCompact()), true
@@ -114,8 +105,7 @@ func rawJSON(item any) ([]byte, bool) {
 }
 
 // SpecFailuresOfBundle reads the record receipt's stored spec checks and
-// returns every check that withholds approval, in stored order. A missing or
-// unreadable record has no new evidence to judge.
+// returns every check that withholds approval, in stored order.
 func SpecFailuresOfBundle(dir string) []core.SpecFailure {
 	raw, err := noblock.ReadFile(dir + readcommonRecordSuffix)
 	if err != nil {
@@ -141,10 +131,7 @@ func HasSpecFailure(obj *jq.Obj) bool {
 }
 
 // SpecFailures returns the status and item of every spec check that withholds
-// approval — `violated` and `unmet` — in stored order. The status travels with
-// the item because the decision names which failure kind it is: a violated
-// requirement and a missing one are different sentences to the author, and the
-// width of the list is the tally.
+// approval, `violated` and `unmet`, in stored order.
 func SpecFailures(obj *jq.Obj) []core.SpecFailure {
 	var out []core.SpecFailure
 	for _, item := range SpecChecks(obj) {

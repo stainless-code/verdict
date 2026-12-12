@@ -50,7 +50,7 @@ type Drafts struct {
 	Dispositions Dispositions `json:"dispositions"`
 }
 
-// Posted is one successful host write (PR B records these).
+// Posted is one successful host write.
 type Posted struct {
 	ThreadID    string `json:"thread_id"`
 	ReplyID     string `json:"reply_id"`
@@ -60,7 +60,7 @@ type Posted struct {
 	ResolveByHand bool `json:"resolve_by_hand,omitempty"`
 }
 
-// Failed is one host write that did not land (PR B records these).
+// Failed is one host write that did not land.
 type Failed struct {
 	ThreadID string `json:"thread_id"`
 	Reason   string `json:"reason"`

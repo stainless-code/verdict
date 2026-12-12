@@ -51,10 +51,6 @@ func scoreFinding(status, category, rigor string) any {
 	return o
 }
 
-// TestScoreBucketEdges pins both bucket tables at every published edge: each
-// row is the pair that straddles a boundary, so an off-by-one in either table
-// fails here.
-//
 //nolint:revive // the two bucket matrices assert their edges inline
 func TestScoreBucketEdges(t *testing.T) {
 	reach := []struct {
@@ -90,10 +86,6 @@ func TestScoreBucketEdges(t *testing.T) {
 	}
 }
 
-// TestScoreFormula pins the published integer formula and every component's
-// contribution on one bundle built from all three artifacts: the truncating
-// division is the point (6375/100 must read 63, never 64).
-//
 //nolint:cyclop,revive // one assertion block per component
 func TestScoreFormula(t *testing.T) {
 	dir := scoreBundle(t, map[string]string{
@@ -125,9 +117,6 @@ func TestScoreFormula(t *testing.T) {
 	}
 }
 
-// TestScoreUnmeasuredComponents proves an absent artifact reads as unmeasured
-// with 0 points rather than vanishing or scoring 0 silently.
-//
 //nolint:cyclop,revive // the absent, partial, and findings-only trees read as one matrix
 func TestScoreUnmeasuredComponents(t *testing.T) {
 	empty := risk.Score(t.TempDir(), nil)
@@ -165,10 +154,6 @@ func TestScoreUnmeasuredComponents(t *testing.T) {
 	}
 }
 
-// TestScoreCategoryAndRung pins the worst-open-finding picks: only open
-// findings count, the strongest category and the weakest rung win, and a
-// measured zero (style, ran) still names what it measured.
-//
 //nolint:revive // the category and rung picks read as one matrix
 func TestScoreCategoryAndRung(t *testing.T) {
 	dir := scoreBundle(t, map[string]string{"findings.json": `[]`})
@@ -228,10 +213,6 @@ func TestScoreCategoryAndRung(t *testing.T) {
 	}
 }
 
-// TestScoreHostileImpact proves an impact.json that is unparsable, wrongly
-// typed, negative, or out of range reads as an unmeasured reach at 0 points,
-// never as a zero-byte count.
-//
 //nolint:revive // the hostile artifact matrix asserts its rows inline
 func TestScoreHostileImpact(t *testing.T) {
 	cases := []struct {
@@ -278,9 +259,6 @@ func TestScoreHostileImpact(t *testing.T) {
 	}
 }
 
-// TestScoreUnnamedRigorIsNotPublished proves a rigor token no rung names scores
-// conservatively as said while the published weakest stays null: the store
-// never carried that rung, so the row must not claim it did.
 func TestScoreUnnamedRigorIsNotPublished(t *testing.T) {
 	dir := scoreBundle(t, map[string]string{"findings.json": `[]`})
 	cases := []struct {
@@ -304,8 +282,6 @@ func TestScoreUnnamedRigorIsNotPublished(t *testing.T) {
 	}
 }
 
-// TestScoreOversizedImpactIsUnmeasured proves the score reads impact.json
-// through the store cap: one byte over must not become an unbounded read.
 func TestScoreOversizedImpactIsUnmeasured(t *testing.T) {
 	pad := strings.Repeat("a", int(jq.MaxFindingsBytes))
 	dir := scoreBundle(t, map[string]string{

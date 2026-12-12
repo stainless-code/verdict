@@ -7,8 +7,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testkit/linksweep"
 )
 
-// TestPackRootRefusesALinkedStoreDirectory sweeps the handle every vendored
-// pack is written through.
 func TestPackRootRefusesALinkedStoreDirectory(t *testing.T) {
 	linksweep.Run(t, "internal/core/pack.openPacksRoot", linksweep.Writer{
 		Write: func(_ context.Context, root string) string {

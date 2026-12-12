@@ -2,11 +2,8 @@ package core
 
 import "github.com/stainless-code/verdict/internal/jq"
 
-// ReportCompare is `report --compare`'s typed data: the same stable finding
-// signatures across a baseline bundle and the current target, grouped into the
-// four deterministic buckets. The arrays are always present (empty rather than
-// null) and sorted by path, line, then sig, so two runs over the same stores
-// print the same bytes.
+// ReportCompare is `report --compare`'s typed data: finding signatures across
+// a baseline bundle and the current target, grouped into four buckets.
 type ReportCompare struct { //nolint:govet // field order is the published property order
 	Baseline    CompareBaseline  `json:"baseline"`
 	Counts      CompareCounts    `json:"counts"`
@@ -16,16 +13,14 @@ type ReportCompare struct { //nolint:govet // field order is the published prope
 	NotReviewed []CompareFinding `json:"not_reviewed"`
 }
 
-// CompareBaseline names the comparison bundle and the run it recorded, so a
-// reader can tell which prior run the buckets describe.
+// CompareBaseline names the comparison bundle and the run it recorded.
 type CompareBaseline struct { //nolint:govet // field order is the published property order
 	Dir        string  `json:"dir"`
 	Name       string  `json:"name"`
 	HeadSHA    *string `json:"head_sha"`
 	BaseSHA    *string `json:"base_sha"`
 	RecordedAt *string `json:"recorded_at"`
-	// Findings counts the identity-bearing baseline findings: persisting plus
-	// resolved plus not_reviewed equals it for every comparison.
+
 	Findings int `json:"findings" min:"0"`
 }
 
@@ -37,9 +32,7 @@ type CompareCounts struct {
 	NotReviewed int `json:"not_reviewed" min:"0"`
 }
 
-// CompareFinding is one bucket row. Current-side details describe a new or
-// persisting finding; baseline-side details describe a resolved or
-// not-reviewed one. Reason is the typed rule that placed the row.
+// CompareFinding is one bucket row.
 type CompareFinding struct {
 	Sig      string   `json:"sig"`
 	Status   string   `json:"status"`
@@ -51,8 +44,7 @@ type CompareFinding struct {
 	Changes  []string `json:"changes,omitempty" optional:"true"`
 }
 
-// Wire renders the compare object in the published key order with non-nil
-// arrays, so `--json` emits `[]` instead of `null` for an empty bucket.
+// Wire renders the compare object in the published key order.
 func (c *ReportCompare) Wire() *jq.Obj {
 	o := jq.NewObj(
 		"baseline", c.Baseline.wire(),
@@ -76,7 +68,6 @@ func (c *ReportCompare) Wire() *jq.Obj {
 	return o
 }
 
-// wire renders the baseline metadata in the published key order.
 func (b *CompareBaseline) wire() *jq.Obj {
 	var head, base, recorded any
 	if b.HeadSHA != nil {
@@ -98,7 +89,6 @@ func (b *CompareBaseline) wire() *jq.Obj {
 	)
 }
 
-// wire renders the four tallies in the published key order.
 func (c *CompareCounts) wire() *jq.Obj {
 	return jq.NewObj(
 		"new", c.New,
@@ -108,7 +98,6 @@ func (c *CompareCounts) wire() *jq.Obj {
 	)
 }
 
-// wire renders one bucket row in the published key order.
 func (f *CompareFinding) wire() *jq.Obj {
 	var severity, path, line, changes any
 	if f.Severity != nil {

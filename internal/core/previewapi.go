@@ -2,18 +2,14 @@ package core
 
 import "github.com/stainless-code/verdict/internal/jq"
 
-// PreviewFile is one changed file a preview would send for review: the
-// repository-relative path, the role the bundle resolved for it, and the bytes
-// its diff sections carry.
+// PreviewFile is one changed file a preview would send for review.
 type PreviewFile struct {
 	Path  string `json:"path"`
 	Role  string `enum:"source|test|docs|config|generated" json:"role"`
 	Bytes int    `json:"bytes"                             min:"0"`
 }
 
-// PreviewBudget is the advisory review depth the deterministic classifier
-// resolves for the previewed diff: the tier, the reasons that selected it, the
-// finder count the tier buys, and the cross-check mode derived from it.
+// PreviewBudget is the advisory review depth resolved for the previewed diff.
 type PreviewBudget struct { //nolint:govet // published property order
 	Tier       string   `enum:"light|standard|deep" json:"tier"`
 	Reasons    []string `json:"reasons"`
@@ -21,10 +17,7 @@ type PreviewBudget struct { //nolint:govet // published property order
 	CrossCheck string   `json:"cross_check"`
 }
 
-// PreviewData is the fetch/fetch-local `--preview` payload: the exact reviewed
-// file list, every withheld section with its rule, the byte totals, and the
-// resolved review budget. A preview writes no bundle and runs no model, so the
-// payload carries no bundle path.
+// PreviewData is the fetch/fetch-local `--preview` payload.
 type PreviewData struct { //nolint:govet // published property order
 	SchemaVersion string         `const:"1"             json:"schema_version"`
 	Included      []PreviewFile  `json:"included"`
@@ -33,13 +26,11 @@ type PreviewData struct { //nolint:govet // published property order
 	ExcludedBytes int            `json:"excluded_bytes" min:"0"`
 	Files         int            `json:"files"          min:"0"`
 	Budget        PreviewBudget  `json:"budget"`
-	// Estimate is the whole-run cost projection from comparable past runs, in
-	// the shape fetch --json data.estimate carries.
+
 	Estimate any `json:"estimate,omitempty"`
 }
 
-// Wire renders the preview payload in published order. Both lists are non-nil,
-// so the wire shape never renders null.
+// Wire renders the preview payload in published order.
 func (p *PreviewData) Wire() *jq.Obj {
 	included := make([]any, 0, len(p.Included))
 	for _, f := range p.Included {

@@ -7,7 +7,6 @@ import (
 	"github.com/stainless-code/verdict/internal/forgedline"
 )
 
-// learn's human lines quote rule ids and pack names an imported pack chose.
 func TestHumanLinesCannotForgeLines(t *testing.T) {
 	t.Parallel()
 	rec := &forgedline.Recorder{}

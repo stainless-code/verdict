@@ -88,8 +88,6 @@ func embeddedDrainProcedure(t *testing.T) []byte {
 	return want
 }
 
-// TestWriteProcedureUsesEmbeddedPayload pins the drain core against its three
-// embedded files and proves disk copies cannot replace any of them.
 func TestWriteProcedureUsesEmbeddedPayload(t *testing.T) {
 	dir := t.TempDir()
 	writeDrainProcedureDecoys(t, dir)
@@ -108,9 +106,6 @@ func TestWriteProcedureUsesEmbeddedPayload(t *testing.T) {
 	}
 }
 
-// TestWriteProcedureRefsFailureLeavesNoProcedure pins F5: refs are written
-// before the procedure, so a failed ref write cannot strand a procedure that
-// points at files the bundle never received.
 func TestWriteProcedureRefsFailureLeavesNoProcedure(t *testing.T) {
 	dir := t.TempDir()
 	refs := filepath.Join(dir, "refs")
@@ -126,8 +121,6 @@ func TestWriteProcedureRefsFailureLeavesNoProcedure(t *testing.T) {
 	}
 }
 
-// TestWriteProcedureAddsOnlyTheThreadsSection proves a drain bundle with
-// prior feedback appends the shared section in place of a review-only one.
 func TestWriteProcedureAddsOnlyTheThreadsSection(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "threads.json"),

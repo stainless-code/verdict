@@ -57,8 +57,6 @@ func TestBitbucketChangedFiles(t *testing.T) {
 	}
 }
 
-// TestBitbucketChangedFilesFailsToNoEvidence: a diff that could not be read in
-// full is no evidence, with the warning every host's compare gives.
 func TestBitbucketChangedFilesFailsToNoEvidence(t *testing.T) {
 	t.Parallel()
 	for name, answer := range map[string]core.Result{
@@ -79,8 +77,6 @@ func TestBitbucketChangedFilesFailsToNoEvidence(t *testing.T) {
 	}
 }
 
-// TestBitbucketChangedFilesSplicesOnlyCommitIds: the reviewed head comes from a
-// file in the bundle, and reaches the URL only as a commit id.
 func TestBitbucketChangedFilesSplicesOnlyCommitIds(t *testing.T) {
 	t.Parallel()
 	for _, head0 := range []string{"", "abc", "../../user", bbOld + "/..", "ABCDEF1234", bbOld + "0", "a?b=c"} {
@@ -96,7 +92,6 @@ func TestBitbucketChangedFilesSplicesOnlyCommitIds(t *testing.T) {
 	}
 }
 
-// livePRCase is one pull request answer and what the live read makes of it.
 type livePRCase struct {
 	name, answer, state string
 	ok                  bool
@@ -125,7 +120,6 @@ func TestBitbucketLivePR(t *testing.T) {
 	}
 }
 
-// checkLivePR holds one answer to its outcome: a read, or the refusal.
 func checkLivePR(t *testing.T, tc livePRCase, host *bbHost) {
 	t.Helper()
 	live, ref := bitbucketLivePR(t.Context(), bbState(host))

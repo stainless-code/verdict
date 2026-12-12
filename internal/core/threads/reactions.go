@@ -137,8 +137,6 @@ func SelectedSigs(ctx context.Context, read ReactionRead, repo string, comments 
 	return sigs, true
 }
 
-// reactedSig reads one comment's sig when it is a reacted verdict root (""
-// for every other comment). false reports a failed reaction read.
 func reactedSig(ctx context.Context, read ReactionRead, repo string, raw any) (string, bool) {
 	comment, ok := jq.AsMap(raw)
 	if !ok || !RootComment(comment) {

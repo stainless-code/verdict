@@ -12,7 +12,6 @@ import (
 	"github.com/stainless-code/verdict/internal/kb"
 )
 
-// TestPackImport pins metadata, reproducibility, and duplicate refusal.
 func TestPackImport(t *testing.T) {
 	dir := importFixture(t)
 	run := func(root, id string) *core.RefusalError {
@@ -74,7 +73,6 @@ func checkImportedMetadata(t *testing.T, raw []byte) {
 	}
 }
 
-// TestPackImportRequiresMetadata rejects incomplete objects.
 func TestPackImportRequiresMetadata(t *testing.T) {
 	st := &state{req: &Request{}}
 	ref := st.importRule(&pack.Pack{}, &pack.Rule{})
@@ -83,7 +81,6 @@ func TestPackImportRequiresMetadata(t *testing.T) {
 	}
 }
 
-// TestPackImportOwnsProvenance prevents operator-supplied provenance overrides.
 func TestPackImportOwnsProvenance(t *testing.T) {
 	st := &state{req: &Request{Provenance: "forged"}}
 	ref := st.importRule(&pack.Pack{}, &pack.Rule{Category: "safety", Description: "Check errors", Examples: []string{"return err"}})
@@ -92,7 +89,6 @@ func TestPackImportOwnsProvenance(t *testing.T) {
 	}
 }
 
-// TestPackImportUnknownID refuses before any KB write.
 func TestPackImportUnknownID(t *testing.T) {
 	dir := importFixture(t)
 	root := t.TempDir()

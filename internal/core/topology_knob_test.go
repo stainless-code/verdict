@@ -6,9 +6,6 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 )
 
-// TestStructuralTopology pins the two-knob predicate: the body carries the
-// computed topology only when the feature knob and its topology half are both
-// on, so `publish.overview: false` never still posts a diagram.
 func TestStructuralTopology(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -52,8 +49,6 @@ func TestStructuralTopology(t *testing.T) {
 	}
 }
 
-// TestDefaultsPublishFixPrompt pins the shipped default: the copy-me block is
-// on for production, and only a fixture or an operator turns it off.
 func TestDefaultsPublishFixPrompt(t *testing.T) {
 	t.Parallel()
 	if got := core.Defaults().PublishFixPrompt; got != core.FlagOn {

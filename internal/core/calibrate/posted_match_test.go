@@ -13,9 +13,8 @@ import (
 )
 
 const (
-	matchSig    = "c111111111111111111111111111111111111111"
-	matchMarker = "<!-- verdict-finding sig=" + matchSig + " -->"
-	// matchPosted is the comment post writes for matchEntry, byte for byte.
+	matchSig     = "c111111111111111111111111111111111111111"
+	matchMarker  = "<!-- verdict-finding sig=" + matchSig + " -->"
 	matchPosted  = "Claim with enough substance.\n\nSources used: kb/rule.md\n\n" + matchMarker
 	matchHeadOld = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 	matchHeadNew = "cccccccccccccccccccccccccccccccccccccccc"
@@ -33,9 +32,8 @@ type matchThread struct {
 
 type matchHost struct {
 	provider string
-	// compare overrides the GitLab compare answer.
-	compare string
-	threads []matchThread
+	compare  string
+	threads  []matchThread
 }
 
 func (h matchHost) Run(_ context.Context, cmd *core.Command) (core.Result, error) {
@@ -99,8 +97,6 @@ func (h matchHost) gitlabDiscussions() []any {
 	return out
 }
 
-// calibrateOne runs the real verb over a one-finding bundle and reports that
-// finding's outcome and detail.
 func calibrateOne(t *testing.T, host matchHost, sig string) (string, string) {
 	t.Helper()
 	root := writeMatchBundle(t, host.provider, sig)
@@ -117,7 +113,6 @@ func calibrateOne(t *testing.T, host matchHost, sig string) (string, string) {
 	return outcomes[0].result, outcomes[0].detail
 }
 
-// writeMatchBundle writes the one-finding bundle and returns its repo root.
 func writeMatchBundle(t *testing.T, provider, sig string) string {
 	t.Helper()
 	root := t.TempDir()
@@ -204,9 +199,6 @@ func matchCases() []matchCase {
 	}
 }
 
-// TestCalibrateMatchesPostedComments pins which live thread settles a posted
-// finding: verdict's marker on a root comment this account wrote, whatever the
-// rest of the body says.
 func TestCalibrateMatchesPostedComments(t *testing.T) {
 	t.Parallel()
 	for _, provider := range []string{"github", "gitlab"} {
@@ -227,8 +219,6 @@ func assertMatch(t *testing.T, provider string, tt *matchCase) {
 	}
 }
 
-// TestCalibrateWarnsOnACompareWithNoDiffList: an answer that lists no diffs is
-// not a change that touched no file.
 func TestCalibrateWarnsOnACompareWithNoDiffList(t *testing.T) {
 	t.Parallel()
 	root := writeMatchBundle(t, "gitlab", matchSig)

@@ -9,17 +9,13 @@ import (
 	"unicode"
 )
 
-// Refusal codes of the target resolver: a pasted URL verdict will not turn
-// into a target, and an omitted `<owner/repo> <pr>` it cannot infer.
+// Refusal codes of the target resolver.
 const (
 	CodeBadTargetURL     = "bad-target-url"
 	CodeTargetUnresolved = "target-unresolved"
 )
 
-// Target is one review target: the host verdict talks to, the repository
-// path that host names it by, and the pull or merge request number. Host is
-// the URL's authority ([URLAuthority]), the host every call for the target is
-// pinned to.
+// Target is one review target.
 type Target struct {
 	Provider string
 	Host     string
@@ -27,49 +23,34 @@ type Target struct {
 	Pr       string
 }
 
-// IsTargetURL reports whether a positional is a pasted URL instead of an
-// `<owner/repo>` or a number: a repository path never carries "://".
+// IsTargetURL reports whether a positional is a pasted URL.
 func IsTargetURL(s string) bool { return strings.Contains(s, "://") }
 
-// prNumber is a positive decimal with no leading zero. Nine digits keep the
-// number inside every host's integer and out of any bundle-name edge.
 var prNumber = regexp.MustCompile(`^[1-9][0-9]{0,8}$`)
 
-// ValidPrNumber reports whether s is a pull request number the resolver would
-// accept from a URL.
+// ValidPrNumber reports whether s is a pull request number the resolver
+// would accept from a URL.
 func ValidPrNumber(s string) bool { return prNumber.MatchString(s) }
 
-// publicHosts is the one table of code hosts verdict knows by name. Remote
-// inference and URL parsing both read it, so a host added here is understood
-// by both.
 var publicHosts = map[string]string{
 	"github.com": providerGitHub, "gitlab.com": providerGitLab, "gitcafe.com": providerGitCafe,
 	"codeberg.org": providerForgejo, "bitbucket.org": providerBitbucket,
 	"dev.azure.com": providerAzure, "ssh.dev.azure.com": providerAzure,
 }
 
-// configuredHosts are the self-hosted mappings an operator opted into through
-// the environment; a URL on any other host is refused, never guessed.
 var configuredHosts = []struct{ key, provider string }{
 	{"GITLAB_HOST", providerGitLab}, {"FORGEJO_HOST", providerForgejo},
 }
 
 const envAzureOrg = "AZURE_DEVOPS_ORG"
 
-// ParseTargetURL turns a pull or merge request URL into its target. The
-// host picks the provider (a public host, or a self-hosted one the
-// environment already maps); the path must match that host's one route shape,
-// with at most one known view segment after the number (`/files`, `/diffs`).
-// Query and fragment are ignored. Anything else refuses instead of guessing:
-// a different route, an unmapped host, credentials in the URL, a segment that
-// is empty, dot-relative, encoded, or flag-shaped, or a non-numeric number.
+// ParseTargetURL turns a pull or merge request URL into its target.
 func ParseTargetURL(raw string, env map[string]string) (Target, *RefusalError) {
 	return ParseTargetURLForVerb(raw, env, true, false)
 }
 
 // ParseTargetURLForVerb is [ParseTargetURL] with the remedy spelled for one
-// verb, because a remedy naming a flag or argument that verb refuses would
-// trade one refusal for another.
+// verb.
 func ParseTargetURLForVerb(raw string, env map[string]string, acceptsProvider, repoOnly bool) (Target, *RefusalError) {
 	remedy := urlRemedy{provider: acceptsProvider, repoOnly: repoOnly}
 	u, ref := parseURLShape(raw)
@@ -91,7 +72,6 @@ func ParseTargetURLForVerb(raw string, env map[string]string, acceptsProvider, r
 	return Target{Provider: provider, Host: URLAuthority(u), Repo: repo, Pr: pr}, nil
 }
 
-// urlRemedy spells the typed target one verb accepts.
 type urlRemedy struct {
 	provider bool
 	repoOnly bool
@@ -121,7 +101,7 @@ func (r urlRemedy) azurePair() string {
 }
 
 // TargetUnresolved is the refusal for an omitted target verdict could not
-// infer; the message names the exact arguments to pass.
+// infer.
 func TargetUnresolved(format string, a ...any) *RefusalError {
 	return &RefusalError{Code: CodeTargetUnresolved, Message: Msgf(format, a...)}
 }
@@ -130,7 +110,6 @@ func badURL(format string, a ...any) *RefusalError {
 	return &RefusalError{Code: CodeBadTargetURL, Message: Msgf(format, a...)}
 }
 
-// parseURLShape accepts one http(s) URL with a host and no credentials.
 func parseURLShape(raw string) (*url.URL, *RefusalError) {
 	if strings.IndexFunc(raw, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) || r == '\\' }) >= 0 {
 		return nil, badURL("the pull request URL carries whitespace, a control byte, or a backslash")
@@ -148,8 +127,6 @@ func parseURLShape(raw string) (*url.URL, *RefusalError) {
 	return u, nil
 }
 
-// urlProvider maps the URL's host to a provider through the shared host
-// table and the environment's configured hosts.
 func urlProvider(u *url.URL, env map[string]string, remedy urlRemedy) (string, *RefusalError) {
 	host := strings.ToLower(u.Hostname())
 	chosen, ref := hostProvider(u, env, remedy)
@@ -165,8 +142,6 @@ func urlProvider(u *url.URL, env map[string]string, remedy urlRemedy) (string, *
 	return chosen, nil
 }
 
-// hostProvider is the table lookup: a public host on its default port, or a
-// configured host matched on host and port. Two mappings for one host refuse.
 func hostProvider(u *url.URL, env map[string]string, remedy urlRemedy) (string, *RefusalError) {
 	chosen := ""
 	if u.Port() == "" {
@@ -185,8 +160,6 @@ func hostProvider(u *url.URL, env map[string]string, remedy urlRemedy) (string, 
 	return chosen, nil
 }
 
-// configuredAuthority is a configured host's lowercase host[:port], matched
-// whole against the URL's so a configured port is never ignored.
 func configuredAuthority(raw string) string {
 	if raw == "" {
 		return ""
@@ -201,16 +174,14 @@ func configuredAuthority(raw string) string {
 	return strings.ToLower(u.Host)
 }
 
-// Route geometry. A route is the slash-separated path after the host; the
-// offsets below are the positions the shapes in the manual fix.
 const (
 	slash        = "/"
 	gitlabDash   = "-"
-	ownerRepoLen = 2 // <owner>/<repo>
-	markerAt     = 2 // <owner>/<repo>/<marker>
-	numberAt     = 3 // <owner>/<repo>/<marker>/<number>
-	tailAt       = 4 // the optional view segment after the number
-	azureSegs    = 6 // <org>/<project>/_git/<repo>/pullrequest/<number>
+	ownerRepoLen = 2
+	markerAt     = 2
+	numberAt     = 3
+	tailAt       = 4
+	azureSegs    = 6
 	azureOrg     = 0
 	azureProject = 1
 	azureGitAt   = 2
@@ -220,7 +191,6 @@ const (
 	viewCommits  = "commits"
 )
 
-// urlSegments splits the escaped path into decoded segments.
 func urlSegments(escaped, provider string) ([]string, *RefusalError) {
 	trimmed := strings.TrimSuffix(strings.TrimPrefix(escaped, slash), slash)
 	if trimmed == "" {
@@ -237,9 +207,6 @@ func urlSegments(escaped, provider string) ([]string, *RefusalError) {
 	return segs, nil
 }
 
-// decodeSegment checks one path segment. A host that names repositories by
-// plain slugs never percent-encodes one, so an encoded byte there is refused;
-// Azure project names may carry encoded spaces.
 func decodeSegment(seg, provider string) (string, *RefusalError) {
 	dec, err := url.PathUnescape(seg)
 	switch {
@@ -255,7 +222,6 @@ func decodeSegment(seg, provider string) (string, *RefusalError) {
 	return dec, nil
 }
 
-// routeTarget matches the segments against the provider's one route shape.
 func routeTarget(provider string, segs []string, env map[string]string, remedy urlRemedy) (repo, pr string, ref *RefusalError) {
 	switch provider {
 	case providerGitHub:
@@ -271,7 +237,6 @@ func routeTarget(provider string, segs []string, env map[string]string, remedy u
 	}
 }
 
-// fixedRoute is `<owner>/<repo>/<marker>/<number>[/<view>]`.
 func fixedRoute(segs []string, marker string, views []string) (repo, pr string, ref *RefusalError) {
 	if len(segs) <= numberAt || segs[markerAt] != marker {
 		return "", "", badURL("the URL is not a pull request route (want .../<owner>/<repo>/%s/<number>)", marker)
@@ -283,9 +248,6 @@ func fixedRoute(segs []string, marker string, views []string) (repo, pr string, 
 	return strings.Join(segs[:ownerRepoLen], slash), pr, ref
 }
 
-// gitlabRoute is
-// `<group>[/<subgroup>...]/<project>/-/merge_requests/<iid>[/<view>]`, or the
-// same without the dash.
 func gitlabRoute(segs []string) (repo, pr string, ref *RefusalError) {
 	at := slices.Index(segs, "merge_requests")
 	if at < 0 || at+1 >= len(segs) {
@@ -303,9 +265,6 @@ func gitlabRoute(segs []string) (repo, pr string, ref *RefusalError) {
 	return project, pr, ref
 }
 
-// azureRoute is `<org>/<project>/_git/<repo>/pullrequest/<number>`; the org
-// must be the one AZURE_DEVOPS_ORG already names, because the verbs read the
-// organization from the environment alone.
 func azureRoute(segs []string, env map[string]string, remedy urlRemedy) (repo, pr string, ref *RefusalError) {
 	if len(segs) != azureSegs || segs[azureGitAt] != "_git" || segs[azurePRAt] != "pullrequest" {
 		return "", "", badURL("the URL is not an Azure DevOps pull request route " +
@@ -328,7 +287,6 @@ func configuredPath(raw string) string {
 	return u.Path
 }
 
-// tailRoute allows nothing after the number, or exactly one known view.
 func tailRoute(tail, views []string) *RefusalError {
 	if len(tail) == 0 || (len(tail) == 1 && slices.Contains(views, tail[0])) {
 		return nil
@@ -344,10 +302,8 @@ func numberOf(seg string) (string, *RefusalError) {
 	return seg, nil
 }
 
-// RemoteTarget reads the `origin` remote URL into its provider and repository
-// path: the offline half of target inference. It reports provider-unknown for
-// a host verdict cannot map and bad-target-url for a path that is no
-// repository. The message never carries the remote, which may hold a token.
+// RemoteTarget reads the `origin` remote URL into its provider and
+// repository path.
 func RemoteTarget(raw string, env map[string]string) (provider, repo string, ref *RefusalError) {
 	provider = providerFromRemote(raw, env)
 	if provider == "" {
@@ -369,8 +325,6 @@ func RemoteTarget(raw string, env map[string]string) (provider, repo string, ref
 	return provider, repo, nil
 }
 
-// remoteRepo shapes a remote's path segments into the repository spelling the
-// provider's verbs take.
 func remoteRepo(provider string, segs []string) (string, bool) {
 	if slices.ContainsFunc(segs, badRemoteSegment) {
 		return "", false
@@ -389,26 +343,18 @@ func badRemoteSegment(s string) bool {
 	return s == "" || s == "." || s == ".." || strings.ContainsAny(s, `%\`) || strings.HasPrefix(s, "-")
 }
 
-// azureRemoteRepo reads the project/repository pair out of an https remote
-// (<org>/<project>/_git/<repo>) or an ssh one (v3/<org>/<project>/<repo>).
 func azureRemoteRepo(segs []string) (string, bool) {
 	const remoteSegs = 4
 	switch {
 	case len(segs) == remoteSegs && segs[azureGitAt] == "_git":
 		return segs[azureProject] + slash + segs[azureRepo], true
 	case len(segs) == remoteSegs && segs[0] == "v3":
-		// The project sits where the https shape keeps "_git".
 		return segs[azureGitAt] + slash + segs[azureRepo], true
 	}
 	return "", false
 }
 
-// RemoteHost is the web host of an origin remote, the authority a bundle's
-// review URL names and every host call for the target is pinned to. An http
-// or https remote keeps a non-default port ([URLAuthority]); an ssh remote's
-// port is the ssh daemon's, not the web host's, so it reads as the bare
-// hostname, and Azure's ssh host folds into dev.azure.com. It is "" for a
-// remote verdict cannot read.
+// RemoteHost is the web host of an origin remote.
 func RemoteHost(raw string) string {
 	host := remoteHost(raw)
 	if host == "ssh.dev.azure.com" {

@@ -6,8 +6,6 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// TestPostedBodyIsTheSanitizedComment pins the bytes the join looks for, for a
-// finding with no sig, on the literal post writes.
 func TestPostedBodyIsTheSanitizedComment(t *testing.T) {
 	t.Parallel()
 	entry := jq.NewObj("body", "See <b> and `<i>`.", "suggestion", "x := `<y>`")

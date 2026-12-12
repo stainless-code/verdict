@@ -23,7 +23,6 @@ func resolutionFixture() []outcome {
 	}
 }
 
-// TestResolutionRate pins the published metrics contract.
 func TestResolutionRate(t *testing.T) {
 	r := liveResult{outcomes: resolutionFixture()}
 	p, _ := r.Wire().Get("precision")
@@ -38,7 +37,6 @@ func TestResolutionRate(t *testing.T) {
 	}
 }
 
-// TestResolutionRateZeroDenominator pins the published metrics contract.
 func TestResolutionRateZeroDenominator(t *testing.T) {
 	r := liveResult{outcomes: []outcome{{result: "unknown"}}}
 	precision, _ := r.Wire().Get("precision")
@@ -55,7 +53,6 @@ func TestResolutionRateZeroDenominator(t *testing.T) {
 	}
 }
 
-// TestBySeverityFixedKeys pins the published metrics contract.
 func TestBySeverityFixedKeys(t *testing.T) {
 	doc := jq.NewObj()
 	extendPrecision(doc, nil)
@@ -66,7 +63,6 @@ func TestBySeverityFixedKeys(t *testing.T) {
 	}
 }
 
-// TestByRuleMultiCite pins the published metrics contract.
 func TestByRuleMultiCite(t *testing.T) {
 	doc := jq.NewObj()
 	extendPrecision(doc, resolutionFixture())
@@ -77,7 +73,6 @@ func TestByRuleMultiCite(t *testing.T) {
 	}
 }
 
-// TestJudgeMixed pins the published metrics contract.
 func TestJudgeMixed(t *testing.T) {
 	outcomes := []outcome{{result: "fixed"}, {result: "fixed", entry: jq.NewObj("history", []any{jq.NewObj("event", "revalidation")})}, {result: "unknown"}}
 	counts, judge := judgeCounts(outcomes)
@@ -93,7 +88,6 @@ func compactDoc(v any) string {
 	return jq.Compact(v)
 }
 
-// TestCalibrationWrite pins the published metrics contract.
 func TestCalibrationWrite(t *testing.T) {
 	dir := t.TempDir()
 	st := state{live: &liveResult{dir: dir, asOf: "2026-11-03T12:00:00Z", outcomes: resolutionFixture()}}
@@ -111,7 +105,6 @@ func TestCalibrationWrite(t *testing.T) {
 	}
 }
 
-// TestCalibrationNotWrittenOnRefusal pins the refusal write boundary.
 func TestCalibrationNotWrittenOnRefusal(t *testing.T) {
 	root := t.TempDir()
 	dir := filepath.Join(root, ".verdict", "state", "7")
