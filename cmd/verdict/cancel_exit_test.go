@@ -21,12 +21,6 @@ import (
 	"github.com/stainless-code/verdict/internal/trend"
 )
 
-// cancelAfterGuard models the shutdown window GO-CLI-05 covers: the first Err
-// read reports a live context (the adapter's cheap pre-check), every read after
-// it reports canceled (the service's own entry check), which is where a SIGINT
-// arriving between the two lands. Done stays open until that flip, so the
-// double satisfies the context contract at every read. Field order keeps the GC
-// scan short (govet fieldalignment), not reading order.
 type cancelAfterGuard struct {
 	done  chan struct{}
 	reads int
@@ -83,9 +77,6 @@ var cancellationVerbs = []struct {
 	{name: "next", run: report.RunNext},
 }
 
-// TestReadVerbCancelInsideServiceExitsBroke pins GO-CLI-05 for a cancel that
-// lands after an adapter's pre-check, inside the service call: the verb exits
-// 3 with the `canceled` refusal on its envelope, not 1.
 func TestReadVerbCancelInsideServiceExitsBroke(t *testing.T) {
 	t.Parallel()
 	for _, tc := range cancellationVerbs {
@@ -110,9 +101,6 @@ func checkCanceledVerb(t *testing.T, verb string, run readHandler) {
 	}
 }
 
-// TestNextHumanStoreErrorCancelExitsBroke pins the human half of next's
-// store-error path: a cancel exits 3 there too, where no envelope carries the
-// code.
 func TestNextHumanStoreErrorCancelExitsBroke(t *testing.T) {
 	t.Parallel()
 	var out, diag bytes.Buffer
@@ -135,7 +123,6 @@ func TestNextHumanStoreErrorCancelExitsBroke(t *testing.T) {
 	}
 }
 
-// envelopeRefusal is the envelope's error object.
 type envelopeRefusal struct {
 	Code    string `json:"code"`
 	Message string `json:"message"`

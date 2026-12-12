@@ -857,9 +857,6 @@ func usageText() string {
 		"  Glossary: https://stainless-code.com/verdict/docs/glossary\n"
 }
 
-// arityUsage reports whether the invocation lacks the positionals its verb
-// requires, so the front door prints the usage block before any settings,
-// store, or network read.
 func arityUsage(cmd, repo, pr string) bool {
 	if cmd == "" {
 		return true

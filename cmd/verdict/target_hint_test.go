@@ -8,9 +8,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testkit"
 )
 
-// TestTargetHintsNameOnlyTheVerbsArguments holds the front door's target
-// refusals against the verb that was typed: only drain, of the launching verbs
-// that reach them, takes --provider, and loop takes no <pr>.
 func TestTargetHintsNameOnlyTheVerbsArguments(t *testing.T) {
 	const badRoute = "https://github.com/acme/app/issues/7"
 	const unknownHost = "https://git.example.invalid/acme/app/pull/7"
@@ -36,9 +33,6 @@ func TestTargetHintsNameOnlyTheVerbsArguments(t *testing.T) {
 	}
 }
 
-// TestThreadsResolveIsNeverOfferedProvider holds `threads resolve`, which
-// takes no --provider, against the shared `threads` hint: neither the refusal
-// nor its `try:` line may name the flag, in either output mode.
 func TestThreadsResolveIsNeverOfferedProvider(t *testing.T) {
 	outsideACheckout(t)
 	for _, url := range []string{
@@ -57,8 +51,6 @@ func TestThreadsResolveIsNeverOfferedProvider(t *testing.T) {
 	}
 }
 
-// checkTargetHint pins the flags one invocation's `try:` line names, the
-// positionals it offers, and that loop is never offered a <pr>.
 func checkTargetHint(t *testing.T, args []string, takes string, names []string) {
 	t.Helper()
 	_, _, diag := runCapture(t, args)

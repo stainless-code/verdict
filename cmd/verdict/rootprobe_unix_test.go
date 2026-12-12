@@ -12,10 +12,6 @@ import (
 	"github.com/stainless-code/verdict/internal/cli"
 )
 
-// brokenProbeRepo seeds a checkout whose git shim fails the way a broken
-// checkout does, and returns the subdirectory to invoke from. The shim is a
-// POSIX script, so these cases build on the same unix set as the other shell
-// fixtures here rather than failing generically on Windows.
 func brokenProbeRepo(t *testing.T) (sub string) {
 	t.Helper()
 	root := t.TempDir()
@@ -36,8 +32,6 @@ func brokenProbeRepo(t *testing.T) (sub string) {
 	return sub
 }
 
-// refusalEnvelope decodes the one envelope on stdout and proves nothing
-// follows it, so a second value or trailing text fails here.
 func refusalEnvelope(t *testing.T, out string) struct {
 	Verb  string `json:"verb"`
 	Error struct {
@@ -67,11 +61,6 @@ func refusalEnvelope(t *testing.T, out string) struct {
 	return env
 }
 
-// TestBrokenRootProbeRefusesBeforeWriting pins the root-safety contract at the
-// command boundary: inside a checkout whose git probe fails, a mutating verb
-// must refuse instead of resolving the working directory as the review root.
-// Otherwise a subdirectory run scaffolds or anchors .verdict/state outside the
-// repository root, missing the base policy that lives there.
 func TestBrokenRootProbeRefusesBeforeWriting(t *testing.T) {
 	hermeticEnv(t)
 	sub := brokenProbeRepo(t)
@@ -83,9 +72,6 @@ func TestBrokenRootProbeRefusesBeforeWriting(t *testing.T) {
 	assertNoSubdirVerdict(t, sub)
 }
 
-// TestBrokenRootProbeJSONKeepsTheEnvelope pins the machine contract: an
-// unresolved root is a refusal like any other, so --json writes exactly one
-// standard envelope on stdout, exits refused, and writes nothing to disk.
 func TestBrokenRootProbeJSONKeepsTheEnvelope(t *testing.T) {
 	hermeticEnv(t)
 	sub := brokenProbeRepo(t)
@@ -114,16 +100,10 @@ func TestBrokenRootProbeJSONKeepsTheEnvelope(t *testing.T) {
 	assertNoSubdirVerdict(t, sub)
 }
 
-// TestBrokenRootProbeStillRunsRepoFreeVerbs pins the exemption at the front
-// door: doctor exists to report why the probe cannot answer (a missing git is a
-// warning row, never a refusal), and skill only writes the embedded payload, so
-// neither may refuse not-a-repo when the checkout cannot be resolved.
 func TestBrokenRootProbeStillRunsRepoFreeVerbs(t *testing.T) {
 	hermeticEnv(t)
 	brokenProbeRepo(t)
 
-	// Doctor may still exit 1 on FAIL rows (a missing gh is a FAIL row); what
-	// must not happen is the not-a-repo refusal that skips the preflight.
 	doctor := runOne(t, "doctor", "--json")
 	env := refusalEnvelope(t, doctor.out)
 	if env.Verb != "doctor" {

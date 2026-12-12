@@ -143,7 +143,6 @@ const (
 	nl              = "\n"
 )
 
-// loopConfig derives budgets.
 func loopConfig(total time.Duration, maxRounds int) LoopConfig {
 	if maxRounds < 1 {
 		maxRounds = 1
@@ -157,7 +156,6 @@ func loopConfig(total time.Duration, maxRounds int) LoopConfig {
 	return LoopConfig{MaxRounds: maxRounds, PerRound: per, Total: total}
 }
 
-// buildFeedback renders harness feedback.
 func buildFeedback(round, maxRounds int, dry *DryRunResult) string {
 	remaining := max(maxRounds-round, 0)
 	head := fmt.Sprintf("round %d/%d, %d round(s) remaining%s",
@@ -183,7 +181,6 @@ func buildFeedback(round, maxRounds int, dry *DryRunResult) string {
 	return strings.Join(parts, "")
 }
 
-// dryRun invokes record dry-run.
 func (t tool) dryRun(ctx context.Context, slug string) (DryRunResult, error) {
 	full := []string{t.bin, "record", t.repo, slug, "--dry-run", jsonFlag}
 	res, err := coreexec.Runner{}.Run(ctx, &core.Command{Argv: full, Env: toolEnv()})
@@ -250,12 +247,10 @@ type dryEnvelope struct {
 	Warnings []string `json:"warnings"`
 }
 
-// roundDir is one round dir.
 func roundDir(cr *caseRun, round int) string {
 	return filepath.Join(cr.dir, fmt.Sprintf(roundFmt, round))
 }
 
-// runLoop drives rounds.
 func (r *runner) runLoop(
 	ctx context.Context,
 	cr *caseRun,
@@ -478,9 +473,6 @@ func setAddedDropped(out *LoopOutcome) {
 	out.Dropped = dropped
 }
 
-// assembleLoopPrompt keeps round 1 identical. Later rounds carry the exact
-// prior review plus its feedback, each in its own nonce fence, so an adapter
-// that only reads the prompt still repairs the response those paths address.
 func assembleLoopPrompt(prefix, nonce, prior string, source, diff []byte,
 	round, maxRounds int, attempts []RoundAttempt,
 ) string {
@@ -497,7 +489,6 @@ func assembleLoopPrompt(prefix, nonce, prior string, source, diff []byte,
 	return sb.String()
 }
 
-// runLoopAgent invokes agent once.
 func (r *runner) runLoopAgent(ctx context.Context, cr *caseRun, roundPath string,
 	round int, feed, prev string, perRound time.Duration,
 ) ([]byte, bool, float64, error) {
@@ -557,7 +548,6 @@ func loopAgentEnv(r *runner, cr *caseRun, roundPath string, round int,
 	return env
 }
 
-// stageLoopBundle stages bundle for dry-run.
 func (r *runner) stageLoopBundle(ctx context.Context, cr *caseRun,
 	source, review []byte,
 ) error {
@@ -589,7 +579,6 @@ func (r *runner) stageLoopBundle(ctx context.Context, cr *caseRun,
 	return r.writeRunState(bundle, base, snap)
 }
 
-// writeRoundArtifacts preserves round bytes.
 func (r *runner) writeRoundArtifacts(roundPath string, review []byte,
 	dry *DryRunResult, wall float64,
 ) error {
@@ -645,19 +634,10 @@ func (r *runner) writeLoopCost(roundPath string, wall float64) error {
 	return atomic.WriteFile(costPath, fixed)
 }
 
-// loopCostEstimate reads est_usd.
 func loopCostEstimate(path string) (float64, bool, bool) {
 	return costEstimate(path)
 }
 
-// STA-275 raw slots keep every comment index with alias-resolved path, valid
-// line, and body text or a type-marked raw literal, so one wrong-typed entry
-// cannot erase its siblings. Fix credit needs a one-to-one survivor: exact
-// slots consume first, then two-of-three non-empty agreements, so a deletion
-// cannot borrow an unrelated same-anchor owner. An index with no slot is
-// unattributed, never a fix. Truncated cost keeps its salvaged sum as a lower
-// bound and counts incomplete against measured; denominators are shown and
-// attempts.
 type rawSlot struct {
 	path     string
 	lineKey  string
@@ -828,7 +808,6 @@ func loopCommentList(review []byte) []rawSlot {
 	return parseRawSlots(review)
 }
 
-// diffLoopFindings compares sets.
 func diffLoopFindings(first, last *RoundAttempt) ([]string, []string) {
 	before := loopFindingSet(first.ReviewBytes)
 	after := loopFindingSet(last.ReviewBytes)
@@ -852,7 +831,6 @@ func stringSetDiff(before, after map[string]bool) ([]string, []string) {
 	return added, dropped
 }
 
-// summarizeLoop converts outcome.
 func summarizeLoop(cr *caseRun, out *LoopOutcome) LoopSummary {
 	sum := LoopSummary{
 		Slug:           cr.slug,
@@ -901,7 +879,6 @@ func summarizeAttempt(cr *caseRun, a *RoundAttempt) LoopAttemptSummary {
 	return s
 }
 
-// loopCostRollup sums spends.
 func loopCostRollup(outcomes []*LoopOutcome) LoopCost {
 	var roll LoopCost
 	for _, out := range outcomes {
@@ -926,7 +903,6 @@ func addOutcomeCost(roll *LoopCost, out *LoopOutcome) {
 	}
 }
 
-// fixRatesFromOutcomes counts resolutions.
 func fixRatesFromOutcomes(outcomes []*LoopOutcome) []FixRate {
 	byCode := map[string]*fixCounts{}
 	for _, out := range outcomes {
@@ -1076,19 +1052,14 @@ func matchSlots(cur, next []rawSlot) slotMatch {
 	return m
 }
 
-// fixRateKey splits one code's rows by level: an error and a warning with
-// the same code are different contracts.
 func fixRateKey(code, level string) string {
 	return code + "\x00" + level
 }
 
-// fixPathKey ties one problem or repair to the path it names: a code
-// clearing on one comment says nothing about the same code elsewhere.
 func fixPathKey(code, path string) string {
 	return code + "\x00" + path
 }
 
-// problemPathSet codes every open problem with its path.
 func problemPathSet(dry *DryRunResult) map[string]bool {
 	out := map[string]bool{}
 	for i := range dry.Problems {
@@ -1097,7 +1068,6 @@ func problemPathSet(dry *DryRunResult) map[string]bool {
 	return out
 }
 
-// repairPathSet codes every automatic repair with its path.
 func repairPathSet(repairs []core.Repair) map[string]bool {
 	out := map[string]bool{}
 	for i := range repairs {
@@ -1106,7 +1076,6 @@ func repairPathSet(repairs []core.Repair) map[string]bool {
 	return out
 }
 
-// problemCommentIndex reads the comment index a problem path names.
 func problemCommentIndex(path string) (int, bool) {
 	const prefix = "$.findings["
 	rest, ok := strings.CutPrefix(path, prefix)
@@ -1171,7 +1140,6 @@ func problemLevel(p *core.Problem) string {
 	return core.ProblemLevelError
 }
 
-// replayLoop recomputes outcome.
 func replayLoop(reviews [][]byte, dry func(int, []byte) (DryRunResult, error)) LoopOutcome {
 	var out LoopOutcome
 	for i := range reviews {

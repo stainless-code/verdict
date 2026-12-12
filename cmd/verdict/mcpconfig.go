@@ -56,7 +56,6 @@ func runMCPConfig(args []string, stdout, stderr *os.File, getenv func(string) st
 	return cli.ExitOK
 }
 
-//
 //nolint:revive,cyclop // the flag switch is the parser; splitting it hides the grammar
 func parseMCPConfigFlags(args []string, stdout, stderr *os.File) (mcpConfigFlags, int, bool) {
 	var f mcpConfigFlags

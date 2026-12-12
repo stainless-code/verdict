@@ -9,10 +9,6 @@ import (
 	"testing"
 )
 
-// hostResolvingGh is a gh stub that picks the host the real gh would: the
-// --hostname operand, else the host of a three-part --repo, else GH_HOST, else
-// github.com. It logs "<host>\t<argv>" per call and answers just enough for
-// fetch, post --dry-run, ready and threads to run against PR 4701.
 const hostResolvingGh = `#!/usr/bin/env bash
 host="${GH_HOST:-github.com}"
 prev=""
@@ -46,11 +42,6 @@ const pinnedPR = `{"state":"OPEN","headRefOid":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 const pinnedDiff = "diff --git a/a/save.go b/a/save.go\nindex 1111111..2222222 100644\n--- a/a/save.go\n+++ b/a/save.go\n" +
 	"@@ -3 +3 @@\n-func Save() {}\n+func Save() { _ = 1 }\n"
 
-// TestHostCallsNameTheTargetsHostOverGHHost is the end-to-end proof for a
-// github.com checkout on a machine whose GH_HOST names an enterprise host:
-// every gh call fetch, post, ready and threads make, through the real runner,
-// names github.com, so none can reach the other host's pull request with the
-// same owner/repo/number.
 func TestHostCallsNameTheTargetsHostOverGHHost(t *testing.T) {
 	root, logPath := pinnedHostCheckout(t)
 	if code, out, derr := runCapture(t, []string{"fetch", "4701", "--json"}); code != 0 {
@@ -75,9 +66,6 @@ func TestHostCallsNameTheTargetsHostOverGHHost(t *testing.T) {
 	}
 }
 
-// pinnedHostCheckout is a github.com acme/app checkout with the host-resolving
-// gh stub first on PATH and GH_HOST naming another host; it returns the
-// checkout root and the stub's call log.
 func pinnedHostCheckout(t *testing.T) (root, logPath string) {
 	t.Helper()
 	hermeticEnv(t)
@@ -106,8 +94,6 @@ func pinnedHostCheckout(t *testing.T) (root, logPath string) {
 	return root, logPath
 }
 
-// mustCallHost runs one verb and requires that it made at least one gh call,
-// so "no call left the target's host" is never vacuously true for it.
 func mustCallHost(t *testing.T, logPath string, args []string) {
 	t.Helper()
 	before := len(hostCalls(t, logPath))

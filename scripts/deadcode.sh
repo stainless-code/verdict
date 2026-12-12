@@ -1,5 +1,4 @@
 #!/bin/sh
-#
 set -eu
 
 VERSION="${1:?usage: deadcode.sh <vX.Y.Z>}"

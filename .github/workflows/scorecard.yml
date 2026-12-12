@@ -1,7 +1,3 @@
-# OpenSSF Scorecard: supply-chain posture on every push to main,
-# on branch-protection changes, and weekly. Publishes results to the
-# OpenSSF API and uploads SARIF for code-scanning alerts. Tokenless
-# beyond the default GITHUB_TOKEN; least-privilege permissions below.
 name: Scorecard
 
 on:

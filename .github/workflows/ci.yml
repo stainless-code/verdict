@@ -44,9 +44,6 @@ jobs:
             echo "full=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          # The merge commit already holds the PR's tree, so a depth-1 base
-          # fetch is enough to diff; a failed fetch falls back to the full
-          # suite instead of holding the merge gate shut.
           if ! git fetch --no-tags --depth=1 origin "$BASE_SHA"; then
             echo "full=true" >> "$GITHUB_OUTPUT"
             exit 0
@@ -69,10 +66,6 @@ jobs:
       - name: Run format check
         shell: bash
         run: |
-          # skill prompt examples are never reflowed (see CONTRIBUTING ## Formatting):
-          # exempt here and in hooks/pre-commit, enforced by review, not fmt.
-          # Extensions are the set bun fmt parses (it hard-errors on others);
-          # bun.lock etc. are skipped the same way `bun fmt --check .` skips them.
           git ls-files -z '*.md' '*.mdx' '*.json' '*.ts' '*.js' '*.mjs' '*.cjs' '*.css' '*.html' '*.yml' '*.yaml' '*.webmanifest' ':!procedure/prompts/**' | xargs -r -0 bun fmt --check --
 
   lint:
@@ -108,8 +101,6 @@ jobs:
       - name: Doctor-free installer paths against a fake HOME
         shell: bash
         run: |
-          # Hermetic by construction: --help/--list/error paths never touch the
-          # network, never run doctor, and HOME points at a temp dir.
           # Output is captured before grep reads it: under pipefail, a grep -q
           # that exits early can fail the command still writing to it.
           export HOME="$RUNNER_TEMP/fakehome"
@@ -216,8 +207,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      # This lane proves its bubblewrap works, so a test that needs the real
-      # mechanism fails here where it would skip.
       VERDICT_REQUIRE_SANDBOX: "1"
     steps:
       - name: Checkout
@@ -233,9 +222,6 @@ jobs:
       - name: Harness deps (bash/jq/git used by Go tests and stubs)
         shell: bash
         run: |
-          # Go tests shell bash for provider stubs and the verify watchdog,
-          # and the CLI probes jq/git, so assert each tool separately:
-          # `command -v a b c` passes when only one is found.
           command -v bash
           command -v jq
           command -v git
@@ -257,9 +243,6 @@ jobs:
       - name: Require a working bubblewrap (the real review-sandbox tests)
         shell: bash
         run: |
-          # The real-mechanism tests skip where bwrap cannot run, so prove it
-          # runs here with the namespace options they use: a lane that
-          # silently skipped them would pass without testing the sandbox.
           if ! bwrap --ro-bind / / --dev /dev --proc /proc --unshare-pid --unshare-net true; then
             echo "::error::bubblewrap cannot create the review sandbox on this runner"
             exit 1
@@ -275,9 +258,6 @@ jobs:
           version: v2.15.0
           args: --timeout=10m
 
-      # Windows-only files never compile in the pass above, so a finding there
-      # reaches main with the lane green. Type-check them as the go-windows
-      # runner will: same config, GOOS=windows, cgo off.
       - name: golangci-lint (GOOS=windows, CGO_ENABLED=0)
         uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         env:
@@ -290,17 +270,12 @@ jobs:
       - name: Prove the golden tests ran (no silent skip)
         shell: bash
         run: |
-          # Re-run one golden test verbosely: the step passes only on an
-          # observed `--- PASS`, so a suite that never executes (or errors
-          # before running) fails the build instead of looking green.
           go test -count=1 -v -run '^TestGateGolden$' ./internal/core/verify/ > "$RUNNER_TEMP/golden-guard.log" 2>&1
           grep -q '^--- PASS: TestGateGolden' "$RUNNER_TEMP/golden-guard.log"
 
       - name: Prove the review sandbox's network test ran (no silent skip)
         shell: bash
         run: |
-          # The Linux review sandbox's network boundary has one test against
-          # the real mechanism, and only this lane can run it.
           go test -count=1 -v -run '^TestLinuxReviewHasItsOwnNetwork$' ./internal/core/run/ > "$RUNNER_TEMP/netns-guard.log" 2>&1 \
             || { cat "$RUNNER_TEMP/netns-guard.log"; exit 1; }
           grep -q '^--- PASS: TestLinuxReviewHasItsOwnNetwork' "$RUNNER_TEMP/netns-guard.log"
@@ -308,7 +283,6 @@ jobs:
       - name: Prove the extension sandbox's boundary tests ran (no silent skip)
         shell: bash
         run: |
-          # `make ci-go` is not verbose, so show the lines that say they ran.
           go test -count=1 -v -run '^(TestNoHostSocketIsReachable|TestSharedMemoryIsRefusedOnLinux)$' \
             ./internal/core/extension/ > "$RUNNER_TEMP/extension-guard.log" 2>&1 \
             || { cat "$RUNNER_TEMP/extension-guard.log"; exit 1; }
@@ -335,9 +309,6 @@ jobs:
       - name: Harness deps (bash/jq/git used by Go tests and stubs)
         shell: bash
         run: |
-          # Go tests shell bash for provider stubs and the verify watchdog,
-          # and the CLI probes jq/git, so assert each tool separately:
-          # `command -v a b c` passes when only one is found.
           command -v bash
           command -v jq
           command -v git
@@ -353,9 +324,6 @@ jobs:
           version: v2.15.0
           args: --timeout=10m
 
-      # Windows-only files never compile in the pass above, so a finding there
-      # reaches main with the lane green. Type-check them as the go-windows
-      # runner will: same config, GOOS=windows, cgo off.
       - name: golangci-lint (GOOS=windows, CGO_ENABLED=0)
         uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         env:
@@ -368,9 +336,6 @@ jobs:
       - name: Prove the golden tests ran (no silent skip)
         shell: bash
         run: |
-          # Re-run one golden test verbosely: the step passes only on an
-          # observed `--- PASS`, so a suite that never executes (or errors
-          # before running) fails the build instead of looking green.
           go test -count=1 -v -run '^TestGateGolden$' ./internal/core/verify/ > "$RUNNER_TEMP/golden-guard.log" 2>&1
           grep -q '^--- PASS: TestGateGolden' "$RUNNER_TEMP/golden-guard.log"
 
@@ -394,9 +359,6 @@ jobs:
       - name: Harness deps (bash/jq/git used by Go tests and stubs)
         shell: bash
         run: |
-          # Go tests shell bash for provider stubs and the verify watchdog,
-          # and the Go CLI probes git/jq, so assert each tool separately:
-          # `command -v a b c` passes when only one is found.
           command -v bash
           command -v jq
           command -v git
@@ -453,18 +415,10 @@ jobs:
       - name: Ratchet the release binary and the module graph
         shell: bash
         run: make size
-        # Unfiltered outside a pull request, so the nightly schedule runs this
-        # ratchet too: the budget is checked in a week with no PR traffic
-        # instead of waiting for the next pull request (internal/archtest pins
-        # the lane against an event gate that would drop the schedule).
 
   fuzz:
     name: 🎲 Fuzz (nightly)
     needs: changes
-    # Schedule-only: every target at FUZZTIME each is half an hour of runner
-    # time a pull request does not pay for. Advisory in the gate rather than
-    # required, because a schedule-only lane reports `skipped` on the pushes
-    # the gate also grades.
     if: needs.changes.outputs.full == 'true' && github.event_name == 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 30

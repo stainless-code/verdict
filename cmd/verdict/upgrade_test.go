@@ -8,7 +8,6 @@ import (
 	"github.com/stainless-code/verdict/internal/cli"
 )
 
-// TestUpgradeFlagErrors pins the usage errors for both verbs.
 func TestUpgradeFlagErrors(t *testing.T) {
 	hermeticEnv(t)
 	t.Setenv("VERDICT_INSTALL_METHOD", "")
@@ -29,8 +28,6 @@ func TestUpgradeFlagErrors(t *testing.T) {
 	}
 }
 
-// TestUpgradeDryRunPlan pins the adapter's plan/envelope wiring for a
-// refused channel.
 func TestUpgradeDryRunPlan(t *testing.T) {
 	hermeticEnv(t)
 	t.Setenv("VERDICT_INSTALL_METHOD", "project-local")
@@ -57,7 +54,6 @@ func TestUpgradeDryRunPlan(t *testing.T) {
 	}
 }
 
-// TestUninstallRefusalEnvelope pins the typed refusal exit and code.
 func TestUninstallRefusalEnvelope(t *testing.T) {
 	hermeticEnv(t)
 	t.Setenv("VERDICT_INSTALL_METHOD", "npm")
@@ -78,7 +74,6 @@ func TestUninstallRefusalEnvelope(t *testing.T) {
 	}
 }
 
-// TestHelperModeRejectsMissingFlags pins the hidden helper's usage gate.
 func TestHelperModeRejectsMissingFlags(t *testing.T) {
 	hermeticEnv(t)
 	code, out, derr := runCapture(t, []string{"__upgrade-helper"})

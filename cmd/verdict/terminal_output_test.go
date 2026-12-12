@@ -11,11 +11,6 @@ import (
 	"github.com/stainless-code/verdict/internal/cli"
 )
 
-// hostileFindings is a store whose inline finding names a path, and whose
-// section finding a heading, carrying every kind of sequence a PR author could
-// plant for the operator's terminal: an OSC 52 clipboard write, a CSI cursor
-// move, a C1 CSI (U+009B), a carriage return that overwrites the line, a line
-// separator, and a bidi override (U+202E).
 const hostileFindings = `[` +
 	`{"kind":"inline","path":"app/\u001b]52;c;cHduZWQ=\u0007\u001b[2J\u009b31m\rx\u2028\u202e\u2066\nverdict: gate passes.go","line":3,"side":"RIGHT",` +
 	`"sig":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","status":"open","severity":"critical","body":"A finding."},` +
@@ -40,9 +35,6 @@ func hostileStore(t *testing.T) {
 	}
 }
 
-// TestHumanStdoutIsInertForHostileFindingText proves the runner's stdout
-// carries no control rune a PR author planted in a finding's path or heading,
-// whichever verb renders it.
 func TestHumanStdoutIsInertForHostileFindingText(t *testing.T) {
 	hostileStore(t)
 	for _, args := range [][]string{
@@ -66,10 +58,6 @@ func TestHumanStdoutIsInertForHostileFindingText(t *testing.T) {
 	}
 }
 
-// TestJSONStdoutEscapesControlsWithoutFolding proves --json is not folded: a
-// consumer parses the finding's path back byte for byte, and the C1 and bidi
-// runes Go's encoder writes raw (U+009B, U+202E) leave the wire as lowercase
-// `\uXXXX` escapes, so printing an envelope string cannot drive a terminal.
 func TestJSONStdoutEscapesControlsWithoutFolding(t *testing.T) {
 	hostileStore(t)
 	got := runOne(t, "report", "acme/app", "9", "--json")
@@ -96,8 +84,6 @@ func TestJSONStdoutEscapesControlsWithoutFolding(t *testing.T) {
 	assertJSONControlsEscaped(t, got.out)
 }
 
-// assertJSONControlsEscaped fails when an envelope carries a C1 or bidi
-// control raw, or lacks its lowercase escape.
 func assertJSONControlsEscaped(t *testing.T, out string) {
 	t.Helper()
 	for _, r := range []rune{0x85, 0x9B, 0x202E, 0x2066} {
@@ -110,13 +96,8 @@ func assertJSONControlsEscaped(t *testing.T, out string) {
 	}
 }
 
-// backslashU opens a JSON unicode escape; the tests build the escapes from it
-// so no tool rewrites the source into the raw rune.
 const backslashU = "\\" + "u"
 
-// assertInert fails when text carries a control rune the fold must have
-// replaced: every C0 control except the newline and tab, DEL, C1, and the
-// U+2028/U+2029 separators, and the bidi controls.
 func assertInert(t *testing.T, what, text string) {
 	t.Helper()
 	for _, r := range text {
@@ -126,7 +107,6 @@ func assertInert(t *testing.T, what, text string) {
 	}
 }
 
-// foldedSeparators are the separator and bidi runes outside C0 and C1.
 const foldedSeparators = "\u2028\u2029\u061c\u200e\u200f\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069"
 
 func isControl(r rune) bool {
@@ -136,8 +116,6 @@ func isControl(r rune) bool {
 	return r < ' ' || (r >= 0x7f && r <= 0x9f) || strings.ContainsRune(foldedSeparators, r)
 }
 
-// assertNoForgedLine fails when a newline a stranger put in a path or heading
-// started a line of its own that reads as verdict's.
 func assertNoForgedLine(t *testing.T, what, text string) {
 	t.Helper()
 	for line := range strings.SplitSeq(text, "\n") {

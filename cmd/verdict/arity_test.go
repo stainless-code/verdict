@@ -11,9 +11,6 @@ import (
 	"github.com/stainless-code/verdict/internal/cli"
 )
 
-// TestArityMatrix pins the front-door arity table: no
-// verb, a missing trend repo, or a missing repo/pr on any other
-// positional verb is a usage error. Bare verbs never fail the gate.
 func TestArityMatrix(t *testing.T) {
 	t.Parallel()
 	checkPositionalVerbs(t, []string{
@@ -26,9 +23,6 @@ func TestArityMatrix(t *testing.T) {
 	checkUnknownArity(t)
 }
 
-// TestDeletedInstallVerbIsUnknown pins the copy installer's removal: bare
-// `install` is no longer a verb, so the front door stops at the usage gate
-// instead of running a second installer.
 func TestDeletedInstallVerbIsUnknown(t *testing.T) {
 	hermeticEnv(t)
 	code, out, derr := runCapture(t, []string{"install"})
@@ -75,9 +69,6 @@ func checkArity(t *testing.T, verb, repo, pr string, want bool) {
 	}
 }
 
-// TestSplitCommandRest pins the positional/flag split per verb shape:
-// bare verbs take no positionals (every arg is flags), trend takes only
-// a repo, every other verb takes repo plus pr.
 func TestSplitCommandRest(t *testing.T) {
 	t.Parallel()
 	checkSplit(t, []string{"check-tree", "--expect", "x"}, "check-tree", "", "", 2)
@@ -87,10 +78,6 @@ func TestSplitCommandRest(t *testing.T) {
 	checkSplit(t, nil, "", "", "", 0)
 }
 
-// TestSplitCommandOptionalVerb pins the verbs with one optional positional:
-// `demo [<url>]` and `dashboard [<owner/repo>]` carry it as a rest argument,
-// never as the repo/pr pair, so an absent one stays distinguishable from a
-// present one and the verb parses its own flags around it.
 func TestSplitCommandOptionalVerb(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -123,8 +110,6 @@ func checkSplit(t *testing.T, args []string, wantCmd, wantRepo, wantPR string, w
 	}
 }
 
-// TestUnknownCmdMessage pins the refusal for a verb the CLI does not know,
-// reached only when the arity gate passed.
 func TestUnknownCmdMessage(t *testing.T) {
 	t.Parallel()
 	want := "unknown cmd 'bogus' (want " + verbsHint + ")"
@@ -133,9 +118,6 @@ func TestUnknownCmdMessage(t *testing.T) {
 	}
 }
 
-// TestUnknownCmdListsVerbsInTableOrder pins the user-visible hint to a literal:
-// it names every verb once, in the order of verbTable, so a reordered or
-// dropped row moves the text a person reads.
 func TestUnknownCmdListsVerbsInTableOrder(t *testing.T) {
 	t.Parallel()
 	want := "unknown cmd 'bogus' (want demo|fetch|fetch-local|run|loop|panel|record|adopt|ingest|fix|post|triage|" +
@@ -146,9 +128,6 @@ func TestUnknownCmdListsVerbsInTableOrder(t *testing.T) {
 	}
 }
 
-// TestVerbsHintMatchesUsage keeps the unknown-cmd hint and the usage
-// synopsis naming the same verbs, so a new verb cannot reach one and not the
-// other.
 func TestVerbsHintMatchesUsage(t *testing.T) {
 	t.Parallel()
 	synopsis, _, _ := strings.Cut(usageText(), "\n")
@@ -216,10 +195,6 @@ func hermeticEnv(t *testing.T) {
 	}
 }
 
-// TestUsageWinsOverCorruptSettings pins the F11 compound-fault rule: a missing
-// target is refused as a usage-class failure (exit 2, the target refusal plus
-// the verb's usage line) without a corrupt settings file replacing it, while a
-// complete invocation still fails typed bad-settings.
 func TestUsageWinsOverCorruptSettings(t *testing.T) {
 	hermeticEnv(t)
 	t.Chdir(t.TempDir())
@@ -253,9 +228,6 @@ func writeCorruptSettings(t *testing.T) {
 	}
 }
 
-// TestServeDispatchShape pins the two facts the transport needs: serve is a
-// bare verb whose flags pass through, and its table row has no handler (a
-// handler would die on not-a-repo before --root was read).
 func TestServeDispatchShape(t *testing.T) {
 	t.Parallel()
 	if spec := verbIndex["serve"]; spec == nil || spec.Run != nil {
@@ -266,7 +238,6 @@ func TestServeDispatchShape(t *testing.T) {
 	}
 }
 
-// TestNextCoverageMissingPositionals pins the leading missing-argument error.
 func TestNextCoverageMissingPositionals(t *testing.T) {
 	hermeticEnv(t)
 	t.Chdir(t.TempDir())

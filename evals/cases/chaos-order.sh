@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Chaos agent runs verbs out of order; every refusal stays safe and names a way forward.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/common.sh

@@ -35,15 +35,9 @@ echo "evals-stub-gh: network disabled ($*)" >&2
 exit 1
 EOF
 chmod +x "$STUBBIN/gh"
-# The case repo is a subdir so state/, stubbin/ and logs sit beside it, not
-# inside it (evals/run.sh uses the same layout); otherwise they show up as
-# untracked files in cases that assert a clean tree.
 export EVAL_ROOT="$ROOT" EVAL_SANDBOX="$SANDBOX/work"
 export EVAL_STUBBIN="$STUBBIN" EVAL_STUBLOG="$STUBLOG"
 export XDG_STATE_HOME="$SANDBOX/state"
-# The case repo lies in the case's temp directory, so a review keeps its
-# snapshots in the user cache directory, which must lie outside that temp
-# directory: the documented path for a checkout in /tmp.
 export TMPDIR="$SANDBOX"
 export XDG_CACHE_HOME="$SANDBOX.cache"
 mkdir -p "$XDG_CACHE_HOME"

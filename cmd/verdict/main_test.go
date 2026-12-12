@@ -12,7 +12,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testenv"
 )
 
-// TestCheckoutRootFindsCheckout checks the walk-up from a bin dir.
 func TestCheckoutRootFindsCheckout(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -30,7 +29,6 @@ func TestCheckoutRootFindsCheckout(t *testing.T) {
 	}
 }
 
-// TestCheckoutRootFallsBackToBinaryDir checks the no-checkout fallback.
 func TestCheckoutRootFallsBackToBinaryDir(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -64,10 +62,6 @@ func TestEnvMapUsesInjectedGetenvOverHostEnv(t *testing.T) {
 	}
 }
 
-// TestEnvMapCarriesTheReviewSnapshotDirectories pins that the map every verb
-// receives holds the directories run places its review snapshots by: the
-// temp directory and the user cache directory a checkout in the temp
-// directory keeps them under.
 func TestEnvMapCarriesTheReviewSnapshotDirectories(t *testing.T) {
 	want := map[string]string{
 		"XDG_CACHE_HOME": "/home/op/.cache", "TMPDIR": "/var/tmp/op", "TMP": `C:\tmp`, "TEMP": `C:\temp`,
@@ -80,10 +74,6 @@ func TestEnvMapCarriesTheReviewSnapshotDirectories(t *testing.T) {
 	}
 }
 
-// TestEnvMapCarriesTheGlabHostVariables pins that the map every verb receives
-// holds the variables post's host gate reads (GITLAB_HOST and the ones that
-// redirect glab). They were missing from it, so a write saw GITLAB_HOST unset
-// and refused a ported host the read side had accepted.
 func TestEnvMapCarriesTheGlabHostVariables(t *testing.T) {
 	want := map[string]string{
 		"GITLAB_HOST": "https://git.corp.example:8443", "GITLAB_API_HOST": "git.corp.example:8443", "GITLAB_REPO": "g/app",

@@ -9,8 +9,6 @@ import (
 	"testing"
 )
 
-// recordingHostStubs puts a gh and a glab that log every call and fail first
-// on PATH, returning the log path.
 func recordingHostStubs(t *testing.T) string {
 	t.Helper()
 	bin, logPath := t.TempDir(), filepath.Join(t.TempDir(), "calls.log")
@@ -24,10 +22,6 @@ func recordingHostStubs(t *testing.T) string {
 	return logPath
 }
 
-// TestMistypedFlagMakesNoHostCall pins that a host verb's own flag check runs
-// before target resolution: with a recording gh first on PATH, a verb given an
-// unknown flag in a checkout whose branch no bundle records exits without one
-// host call and without a target line.
 func TestMistypedFlagMakesNoHostCall(t *testing.T) {
 	targetCheckout(t, false)
 	logPath := recordingHostStubs(t)

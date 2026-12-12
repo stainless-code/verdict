@@ -5,9 +5,6 @@ import (
 	"testing"
 )
 
-// TestVerbHelpPrintsOnlyThatVerb proves `<verb> --help` answers with the
-// verb's own block on stdout (exit 0), not the global usage, and that the
-// verbs owning their help and an arg after `--` are left alone.
 func TestVerbHelpPrintsOnlyThatVerb(t *testing.T) {
 	hermeticEnv(t)
 	for _, tc := range []struct {
@@ -45,9 +42,6 @@ func TestBacktestHelpNamesTheSnapshotTimeout(t *testing.T) {
 	}
 }
 
-// TestVerifyHelpNamesGroupValidationFlags proves `verify --help` documents
-// the deep group-validation pair the adapter already parses: both flags and
-// the receipt they write, so a caller never has to read verify's source.
 func TestVerifyHelpNamesGroupValidationFlags(t *testing.T) {
 	hermeticEnv(t)
 	code, out, derr := runCapture(t, []string{"verify", "--help"})
@@ -61,7 +55,6 @@ func TestVerifyHelpNamesGroupValidationFlags(t *testing.T) {
 	}
 }
 
-// TestServeUsageListsEventsRoute pins the route in the usage text.
 func TestServeUsageListsEventsRoute(t *testing.T) {
 	const want = "    .../findings/{sig}, /v1/events (--no-watch removes it). GET plus HEAD only, no CORS,\n" +
 		"    local writes on a loopback bind unless --read-only (the one write-posture flag, shared with\n" +
@@ -77,9 +70,6 @@ func TestServeUsageListsEventsRoute(t *testing.T) {
 	}
 }
 
-// TestFetchUsageNamesAllThreeOverCapExits pins the over-cap hint: splitting,
-// narrowing, and excluding are three different escapes, and the paths that
-// narrow are not exclusions.
 func TestFetchUsageNamesAllThreeOverCapExits(t *testing.T) {
 	const want = "    diffs over 512000 bytes refuse with a split, narrow, or exclude hint, then the two exclusions that\n" +
 		"    fit the review (--ignore <glob>, or a .verdict/ignore pattern committed on the base revision; empty\n" +
@@ -90,9 +80,6 @@ func TestFetchUsageNamesAllThreeOverCapExits(t *testing.T) {
 	}
 }
 
-// TestFixUsageNamesPromotion proves `fix --help` documents the promotion pair
-// the adapter parses: a caller reading help never has to learn --test or
-// --commit from the source.
 func TestFixUsageNamesPromotion(t *testing.T) {
 	hermeticEnv(t)
 	code, out, derr := runCapture(t, []string{"fix", "--help"})
@@ -106,9 +93,6 @@ func TestFixUsageNamesPromotion(t *testing.T) {
 	}
 }
 
-// TestVerifyHelpNamesTheNetworkOnlyOptIn proves the weaker Linux boundary is
-// visible in help next to the full sandbox, including what it does not
-// isolate and the mutual-exclusion refusal.
 func TestVerifyHelpNamesTheNetworkOnlyOptIn(t *testing.T) {
 	hermeticEnv(t)
 	code, out, derr := runCapture(t, []string{"verify", "--help"})

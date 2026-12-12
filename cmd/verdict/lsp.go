@@ -34,8 +34,6 @@ const (
 	lspRootPrefix     = "lsp: --root "
 )
 
-// lspUsageText is `verdict lsp --help`: the stdio transport contract, its
-// flags, and the LSP surface an editor counts on.
 func lspUsageText() string {
 	return "usage: verdict lsp [--root <dir>]... [--bundle <name>] [--check <tier>] [--max-bundles <n>]\n" +
 		"                   [--max-roots <n>] [--interval <duration>] [--sweep <duration>] [--no-watch] [--read-only] [--json]\n" +
@@ -75,8 +73,6 @@ func lspUsageText() string {
 		"  after the session already ended keeps its code)."
 }
 
-// runLSP executes `verdict lsp [flags]`: parse the transport flags, resolve
-// the served roots, and speak LSP until exit or EOF.
 func runLSP(ctx context.Context, r *cli.Runner, args []string, version string, env map[string]string) int {
 	opts, code, done := parseLSPFlags(r, args)
 	if done {
@@ -117,10 +113,6 @@ func runLSP(ctx context.Context, r *cli.Runner, args []string, version string, e
 	return lspExitCode(server.Canceled(), err)
 }
 
-// lspExitCode maps how a session ended onto the exit contract: 3 only when a
-// signal canceled a session still running (a signal after a clean shutdown
-// and exit, or after stdin closed, keeps that session's own code), 1 for
-// exit without shutdown or a transport failure, 0 otherwise.
 func lspExitCode(canceled bool, err error) int {
 	switch {
 	case canceled:
@@ -144,8 +136,6 @@ type lspOptions struct {
 	readOnly   bool
 }
 
-// parseLSPFlags reads the transport flags left to right, then checks the
-// cross-flag bounds.
 func parseLSPFlags(r *cli.Runner, args []string) (lspOptions, int, bool) {
 	opts := lspOptions{
 		check: defaultLSPCheck, maxBundles: query.DefaultMaxBundles, maxRoots: lsp.DefaultMaxRoots,
@@ -235,7 +225,6 @@ func applyLSPFlag(r *cli.Runner, opts *lspOptions, name, value string) (int, boo
 	return 0, false
 }
 
-// applyLSPCount reads one positive count, bounded above when ceiling > 0.
 func applyLSPCount(r *cli.Runner, name, value string, ceiling int, target *int) (int, bool) {
 	n, err := strconv.Atoi(value)
 	if err != nil || n < 1 || (ceiling > 0 && n > ceiling) {
@@ -266,8 +255,6 @@ func lspUsage(r *cli.Runner, message string) int {
 	return r.ReportUsage(&cli.UsageError{Message: core.Msgf("%s", message)})
 }
 
-// resolveLSPRoots validates every explicit --root. With none, the session
-// serves the client's workspace folders instead (see lsp.Config).
 func resolveLSPRoots(given []string) ([]string, *cli.RefusalError) {
 	roots := make([]string, 0, len(given))
 	for _, g := range given {
@@ -280,9 +267,6 @@ func resolveLSPRoots(given []string) ([]string, *cli.RefusalError) {
 	return roots, nil
 }
 
-// fallbackLSPRoot is the checkout the process started in, served only when
-// the client names no root at all. Outside a checkout there is none: the
-// server never serves a directory that is not a repository.
 func fallbackLSPRoot(ctx context.Context) string {
 	cwd, err := os.Getwd()
 	if err != nil || lsp.CheckoutProblem(cwd) != "" {
@@ -299,7 +283,6 @@ func fallbackLSPRoot(ctx context.Context) string {
 	return abs
 }
 
-// resolveLSPRoot validates one root: absolute, existing, directory.
 func resolveLSPRoot(given string) (string, *cli.RefusalError) {
 	abs, err := filepath.Abs(given)
 	if err != nil {

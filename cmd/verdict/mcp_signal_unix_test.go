@@ -22,8 +22,6 @@ import (
 
 const mcpSignalExitBound = 15 * time.Second
 
-// mcpChildProbeBudget is the child's root-probe budget: longer than
-// [testenv.Until]'s bound, so the parent's wait decides the outcome.
 const mcpChildProbeBudget = time.Minute
 
 const mcpSignalToolCall = `{"jsonrpc":"2.0","id":2,"method":"tools/call",` +
@@ -32,26 +30,14 @@ const mcpSignalToolCall = `{"jsonrpc":"2.0","id":2,"method":"tools/call",` +
 const mcpSignalInitialize = `{"jsonrpc":"2.0","id":1,"method":"initialize",` +
 	`"params":{"protocolVersion":"2025-06-18"}}`
 
-// TestMCPChild is the child half of TestMCPShutdownSignalKillsTheToolTree: it
-// serves `verdict mcp` on the inherited stdin/stdout and exits with its code.
-// It is inert in a normal suite run.
 func TestMCPChild(t *testing.T) {
 	if os.Getenv(envMCPChild) == "" {
 		t.Skip("child half of TestMCPShutdownSignalKillsTheToolTree")
 	}
-	// The shipped five seconds for the child's git must not decide the test: a
-	// loaded machine that starts it later refuses the in-flight call with
-	// not-a-repo before the verify command runs, while the code is right.
 	readcommon.RepoRootBudgetForTest(mcpChildProbeBudget)
 	os.Exit(run([]string{"mcp"}, os.Stdout, os.Stderr, os.Getenv, os.ReadFile))
 }
 
-// TestMCPShutdownSignalKillsTheToolTree pins GO-CLI-05 for the transport: a
-// SIGINT or SIGTERM to `verdict mcp` cancels the session, so the in-flight
-// tool call sees the cancel (its `canceled` refusal is written), its process
-// group — the verify grandchild — is dead, and the server exits within the
-// bound instead of dying to the default signal action and orphaning the tree
-// for up to the verify budget.
 func TestMCPShutdownSignalKillsTheToolTree(t *testing.T) {
 	t.Run("SIGINT", func(t *testing.T) { t.Parallel(); assertMCPSignalKillsTree(t, syscall.SIGINT) })
 	t.Run("SIGTERM", func(t *testing.T) { t.Parallel(); assertMCPSignalKillsTree(t, syscall.SIGTERM) })
@@ -76,8 +62,6 @@ func assertMCPSignalKillsTree(t *testing.T, sig syscall.Signal) {
 	requireMCPChildGone(t, got.gcPID)
 }
 
-// mcpRun is one signaled `verdict mcp` session's observable outcome.
-//
 //nolint:govet // field order groups the process facts, then the streams
 type mcpRun struct {
 	gcPID   int
@@ -90,9 +74,6 @@ type mcpRun struct {
 func runMCPThenSignal(t *testing.T, sig syscall.Signal) mcpRun {
 	t.Helper()
 	dir := t.TempDir()
-	// verify runs the command in a snapshot of a git checkout, gone once the
-	// run ends, so the checkout is a repository and the pid file sits outside
-	// it, under /tmp (the one absolute scratch path the verify gate allows).
 	gitInit := exec.CommandContext(t.Context(), "git", "init", "-q", dir)
 	gitInit.WaitDelay = 10 * time.Second
 	if out, err := gitInit.CombinedOutput(); err != nil {
@@ -135,7 +116,7 @@ func runMCPThenSignal(t *testing.T, sig syscall.Signal) mcpRun {
 	}
 	waitForExit(t, cmd, mcpSignalExitBound+5*time.Second)
 	elapsed := time.Since(sent)
-	_ = stdin.Close() // the server is gone; the pipe end is cleanup only
+	_ = stdin.Close()
 	if cmd.ProcessState.ExitCode() != cli.ExitBroke {
 		t.Logf("stderr: %s", stderr.String())
 	}
@@ -145,8 +126,6 @@ func runMCPThenSignal(t *testing.T, sig syscall.Signal) mcpRun {
 	}
 }
 
-// syncBuffer is a buffer the child's copy goroutines and the test's failure
-// report can share: the report may read while the child still runs.
 type syncBuffer struct {
 	buf bytes.Buffer
 	mu  sync.Mutex
@@ -164,9 +143,6 @@ func (b *syncBuffer) String() string {
 	return b.buf.String()
 }
 
-// reportChildOnFailure logs what the child said when the test failed. A wait
-// that times out before the process ends reads nothing back, so the child's own
-// words are the only evidence of where it stopped.
 func reportChildOnFailure(t *testing.T, stdout, stderr *syncBuffer) func() {
 	t.Helper()
 	return func() {
@@ -206,14 +182,12 @@ func writeVerifyCmd(t *testing.T, dir, verifyCmd string) {
 	}
 }
 
-//
 //nolint:govet // field order mirrors the decoded wire frame
 type mcpCallFrame struct {
 	ID     json.RawMessage `json:"id"`
 	Result mcpCallResult   `json:"result"`
 }
 
-//
 //nolint:govet // field order mirrors the decoded wire frame
 type mcpCallResult struct {
 	IsError           bool           `json:"isError"`

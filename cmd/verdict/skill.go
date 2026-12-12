@@ -43,7 +43,6 @@ func runSkill(ctx context.Context, r *cli.Runner, args []string, env map[string]
 	}
 }
 
-// runSkillShow routes one show request to the path, inventory, or index arm.
 func runSkillShow(ctx context.Context, r *cli.Runner, args []string, env map[string]string, root string) int {
 	flags, code, done := parseSkillShowFlags(r, args)
 	if done {
@@ -59,7 +58,6 @@ func runSkillShow(ctx context.Context, r *cli.Runner, args []string, env map[str
 	return writeSkillIndex(ctx, r, req)
 }
 
-// writeSkillPath serves one inventory file as bytes or as a JSON envelope.
 func writeSkillPath(ctx context.Context, r *cli.Runner, req *skill.Request, flags skillShowFlags) int {
 	body, ref := skill.ShowFile(ctx, req, flags.path)
 	if ref != nil {
@@ -73,7 +71,6 @@ func writeSkillPath(ctx context.Context, r *cli.Runner, req *skill.Request, flag
 	return cli.ExitOK
 }
 
-// writeSkillInventory serves the full served-path inventory as one envelope.
 func writeSkillInventory(ctx context.Context, r *cli.Runner, req *skill.Request) int {
 	inv, ref := skill.List(ctx, req)
 	if ref != nil {
@@ -83,7 +80,6 @@ func writeSkillInventory(ctx context.Context, r *cli.Runner, req *skill.Request)
 	return cli.ExitOK
 }
 
-// writeSkillIndex serves the Procedure index as the default show body.
 func writeSkillIndex(ctx context.Context, r *cli.Runner, req *skill.Request) int {
 	body, ref := skill.Show(ctx, req)
 	if ref != nil {
@@ -98,7 +94,6 @@ type skillShowFlags struct {
 	path   string
 }
 
-//
 //nolint:cyclop,revive // the flag switch is the parser; splitting it hides the grammar
 func parseSkillShowFlags(r *cli.Runner, args []string) (skillShowFlags, int, bool) {
 	f := skillShowFlags{format: skillFormat(r)}
@@ -188,8 +183,6 @@ func runSkillInstall(ctx context.Context, r *cli.Runner, args []string, env map[
 
 const entryForce = " --force"
 
-// skillCommand re-spells a skill invocation with the targets the operator
-// named, so a command a refusal suggests reaches the same ones.
 func skillCommand(sub, dir string, agents []string, detect bool) string {
 	argv := []string{"verdict", "skill", sub}
 	if detect {
@@ -283,7 +276,6 @@ func runSkillInstallDetect(ctx context.Context, r *cli.Runner, req *skill.Reques
 	return cli.ExitOK
 }
 
-//
 //nolint:cyclop,revive // the flag switch is the parser; splitting it hides the grammar
 func parseSkillInstallFlags(r *cli.Runner, args []string) (skillInstallFlags, int, bool) {
 	var f skillInstallFlags
@@ -387,8 +379,6 @@ func skillFormat(r *cli.Runner) string {
 	return "md"
 }
 
-// skillVersion is the served skill version: the linked binary version, else
-// package.json beside the checkout, matching `verdict --version`.
 func skillVersion(root string) string {
 	if v := strings.TrimPrefix(version, "v"); v != "" {
 		return v

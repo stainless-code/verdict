@@ -7,9 +7,6 @@ import (
 	"github.com/stainless-code/verdict/internal/cli"
 )
 
-// TestVerbMissingValue pins one text for a verb flag given without its value:
-// every parser reports it through cli.MissingValue, so it never reads as an
-// unknown flag and never drifts per verb.
 func TestVerbMissingValue(t *testing.T) {
 	hermeticEnv(t)
 	cases := []struct {

@@ -18,7 +18,6 @@ type skillStatusFlags struct {
 	diff   bool
 }
 
-//
 //nolint:revive // the status route nests the single, argv, and detect arms
 func runSkillStatus(ctx context.Context, r *cli.Runner, args []string, env map[string]string, root string) int {
 	flags, code, done := parseSkillStatusFlags(r, args)
@@ -56,7 +55,6 @@ func runSkillStatus(ctx context.Context, r *cli.Runner, args []string, env map[s
 	}
 }
 
-//
 //nolint:cyclop,revive // the flag switch is the parser; splitting it hides the grammar
 func parseSkillStatusFlags(r *cli.Runner, args []string) (skillStatusFlags, int, bool) {
 	var f skillStatusFlags

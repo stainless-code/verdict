@@ -40,9 +40,6 @@ func skillData(t *testing.T, doc map[string]any) map[string]any {
 	return data
 }
 
-// TestSkillShowAndFiles pins the read commands: SKILL.md bytes, the sorted
-// file list, and the JSON inventory envelope.
-//
 //nolint:cyclop,gocognit,revive // the test walks the read surface
 func TestSkillShowAndFiles(t *testing.T) {
 	hermeticEnv(t)
@@ -97,9 +94,6 @@ func TestSkillShowAndFiles(t *testing.T) {
 	}
 }
 
-// TestSkillInstallJSONAndForce covers create, dry-run, and the foreign/force
-// matrix through the command layer, with one envelope per call.
-//
 //nolint:cyclop,gocognit,revive // the test walks the install matrix
 func TestSkillInstallJSONAndForce(t *testing.T) {
 	hermeticEnv(t)
@@ -153,7 +147,6 @@ func TestSkillInstallJSONAndForce(t *testing.T) {
 	}
 }
 
-// TestSkillUsageErrors pins the per-command flag grammar.
 func TestSkillUsageErrors(t *testing.T) {
 	hermeticEnv(t)
 	for _, args := range [][]string{
@@ -181,11 +174,6 @@ func TestSkillUsageErrors(t *testing.T) {
 	}
 }
 
-// TestSkillInstallDetectCommand pins the --detect command end to end: one
-// envelope listing each detected agent's result, only live skills dirs
-// targeted, the human line naming each agent, and the typed refusal when
-// nothing is present.
-//
 //nolint:cyclop,gocognit,revive // the test walks the detect command surface
 func TestSkillInstallDetectCommand(t *testing.T) {
 	hermeticEnv(t)
@@ -199,7 +187,7 @@ func TestSkillInstallDetectCommand(t *testing.T) {
 		t.Fatal(err)
 	}
 	cursor := filepath.Join(home, ".cursor", "skills")
-	if err := os.MkdirAll(cursor, 0o755); err != nil { // empty: not a live setup
+	if err := os.MkdirAll(cursor, 0o755); err != nil {
 		t.Fatal(err)
 	}
 
@@ -250,8 +238,6 @@ func TestSkillInstallDetectCommand(t *testing.T) {
 	}
 }
 
-// TestSkillDefaultsToSharedAgentsDir pins the no-flag target to the shared
-// ~/.agents/skills/verdict slot.
 func TestSkillDefaultsToSharedAgentsDir(t *testing.T) {
 	hermeticEnv(t)
 	setTestVersion(t)
@@ -265,7 +251,6 @@ func TestSkillDefaultsToSharedAgentsDir(t *testing.T) {
 	}
 }
 
-// TestSkillShowJSONBuildsOneDoc pins that no human line leaks into stdout.
 func TestSkillShowJSONBuildsOneDoc(t *testing.T) {
 	hermeticEnv(t)
 	setTestVersion(t)

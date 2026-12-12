@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Chaos agent fixes a little each round, then abandons the loop; verdict stays re-enterable.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/common.sh
@@ -160,12 +159,6 @@ if [ -f "$LB/fix.json" ]; then
 else
   bad "fix wrote no ledger"
 fi
-# fix owns two outputs — the ledger and the worktree patch — and the envelope
-# names both. The store check looks past exactly those two names, so a third
-# file appearing (findings.json rewritten, a review or thread file touched)
-# still fails; deriving the names from the envelope keeps this from drifting
-# if fix ever renames them (fix.patch landed in STA-105 and broke the old
-# hardcoded `grep -v fix.json`).
 jq -r '[(.data.ledger // empty), (.data.patch // empty)][] | split("/") | last' \
   "$EVAL_OUT" >"$EVAL_SANDBOX/fix-own.txt"
 snap_store() {

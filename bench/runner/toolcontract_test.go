@@ -13,9 +13,6 @@ import (
 	"github.com/stainless-code/verdict/internal/promptkeys"
 )
 
-// TestToolFreePromptPinsShippedReview derives the tool-free prompt from the
-// real prompt files and pins it: any shipped edit forces a reviewed golden
-// diff.
 func TestToolFreePromptPinsShippedReview(t *testing.T) {
 	got, err := toToolFreePrefix(shippedPrefix(t))
 	if err != nil {
@@ -27,8 +24,6 @@ func TestToolFreePromptPinsShippedReview(t *testing.T) {
 	golden.Check(t, "tool-free-prompt", got)
 }
 
-// shippedPrefix reads the trusted prompt files in the order the tool
-// concatenates them.
 func shippedPrefix(t *testing.T) string {
 	t.Helper()
 	root, err := moduleRoot()
@@ -46,10 +41,6 @@ func shippedPrefix(t *testing.T) string {
 	return sb.String()
 }
 
-// TestToolFreePromptKeepsSchemaKeyShapes holds the derived prompt to the key
-// shapes the shipped prompt publishes. #137 added the coverage entry shape to
-// step 7, the transform replaced that whole step, and a pilot model then wrote
-// a bare path array that record refused.
 func TestToolFreePromptKeepsSchemaKeyShapes(t *testing.T) {
 	shipped := shippedPrefix(t)
 	got, err := toToolFreePrefix(shipped)
@@ -67,9 +58,6 @@ func TestToolFreePromptKeepsSchemaKeyShapes(t *testing.T) {
 	}
 }
 
-// checkShapeSurvives proves one shape text comes from the shipped prompt and
-// not from the transform: with every occurrence cut from the shipped bytes,
-// the derived prompt must lose every spelling of it.
 func checkShapeSurvives(t *testing.T, shipped string, row promptkeys.ReviewKey) {
 	t.Helper()
 	stripped, err := toToolFreePrefix(strings.ReplaceAll(shipped, row.Text, ""))
@@ -81,8 +69,6 @@ func checkShapeSurvives(t *testing.T, shipped string, row promptkeys.ReviewKey) 
 	}
 }
 
-// TestToolFreeTransformNeedsItsAnchors removes one anchor at a time: each
-// removal names its heading instead of drifting silently.
 func TestToolFreeTransformNeedsItsAnchors(t *testing.T) {
 	sentence := "read related files, grep callers of changed symbols, check tests on touched paths,\n   fetch related GitHub state."
 	for _, tc := range []struct{ remove, want string }{
@@ -110,8 +96,6 @@ func TestToolFreeTransformNeedsItsAnchors(t *testing.T) {
 	}
 }
 
-// TestToolFreeTransformRewritesTheWorkflow pins the rewritten steps on the
-// fixture prefix.
 func TestToolFreeTransformRewritesTheWorkflow(t *testing.T) {
 	got, err := toToolFreePrefix(fakePrefix)
 	if err != nil {
@@ -136,8 +120,6 @@ func TestToolFreeTransformRewritesTheWorkflow(t *testing.T) {
 	}
 }
 
-// TestPiAdapterRefusesToolCallMarkup drives pi.sh with a stub whose final
-// message is tool-call markup: exit 1, the exact refusal, no review file.
 func TestPiAdapterRefusesToolCallMarkup(t *testing.T) {
 	needPOSIX(t)
 	out, stderr, err := runPiAdapter(t, "#!/bin/sh\nprintf '%s\\n' '{\"type\":\"message_end\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"<tool_call name=\\\"shell\\\">ls\"}]}}'\n")
@@ -153,7 +135,6 @@ func TestPiAdapterRefusesToolCallMarkup(t *testing.T) {
 	}
 }
 
-// TestRunnerLabelsAdapterToolCall fails a tool-call sample with its own kind.
 func TestRunnerLabelsAdapterToolCall(t *testing.T) {
 	needPOSIX(t)
 	restoreWD(t)
@@ -175,8 +156,6 @@ func TestRunnerLabelsAdapterToolCall(t *testing.T) {
 	}
 }
 
-// TestValidReviewWithToolMarkupStaysPass keeps a passing sample a pass when
-// its log mentions tool markup: the kind only ever labels a failure.
 func TestValidReviewWithToolMarkupStaysPass(t *testing.T) {
 	needPOSIX(t)
 	restoreWD(t)
@@ -193,12 +172,8 @@ func TestValidReviewWithToolMarkupStaysPass(t *testing.T) {
 	}
 }
 
-// dsmlSample is the verbatim STA-271 failure: DSML tool markup with fullwidth
-// bars (U+FF5C) between the brackets and the tag names.
 const dsmlSample = "<｜｜DSML｜｜ calls><｜｜DSML｜｜ invoke name=\"bg_run\"><｜｜DSML｜｜ parameter name=\"command\" string=\"true\">ls -la; echo ---; cat go.mod 2>/dev/null; …"
 
-// TestPiAdapterRefusesDSMLMarkup drives pi.sh with a stub whose final message
-// is the STA-271 DSML sample: exit 1, the tool-call refusal, no review file.
 func TestPiAdapterRefusesDSMLMarkup(t *testing.T) {
 	needPOSIX(t)
 	text := strings.ReplaceAll(dsmlSample, `"`, `\"`)
@@ -215,10 +190,6 @@ func TestPiAdapterRefusesDSMLMarkup(t *testing.T) {
 	}
 }
 
-// TestPiAdapterAcceptsFencedReviewWithToolMarkup drives pi.sh with a stub
-// whose final message is fenced valid JSON that mentions tool-call markup:
-// the fence strip accepts it, exit 0, and the out file holds the unfenced
-// bytes.
 func TestPiAdapterAcceptsFencedReviewWithToolMarkup(t *testing.T) {
 	needPOSIX(t)
 	inner := `{"schema_version":"1","findings":[],"summary":"mentions tool_call and <function> in review"}`
@@ -237,9 +208,6 @@ func TestPiAdapterAcceptsFencedReviewWithToolMarkup(t *testing.T) {
 	}
 }
 
-// TestPiAdapterRefusesFencedNonJSONWithToolMark drives pi.sh with a stub
-// whose final message is a fenced non-JSON answer containing a tool mark:
-// exit 1, the tool-call refusal, no review file.
 func TestPiAdapterRefusesFencedNonJSONWithToolMark(t *testing.T) {
 	needPOSIX(t)
 	text := "```\\n" + strings.ReplaceAll(`<tool_call name="shell">ls`, `"`, `\"`) + "\\n```"
@@ -256,7 +224,6 @@ func TestPiAdapterRefusesFencedNonJSONWithToolMark(t *testing.T) {
 	}
 }
 
-// TestRunnerLabelsDSMLToolCall labels the DSML sample adapter_tool_call.
 func TestRunnerLabelsDSMLToolCall(t *testing.T) {
 	needPOSIX(t)
 	restoreWD(t)
@@ -278,17 +245,10 @@ func TestRunnerLabelsDSMLToolCall(t *testing.T) {
 	}
 }
 
-// piAdapterTimeout bounds one pi.sh run: the adapter is a shell script over a
-// stub binary, so anything slower is a hang, not work.
 const piAdapterTimeout = 30 * time.Second
 
-// piAdapterLinger bounds the wait for the adapter's captured stderr once the
-// process exits with its pipes still open.
 const piAdapterLinger = 5 * time.Second
 
-// runPiAdapter drives bench/agents/pi.sh against a stub whose final message is
-// body, and returns the review path it was told to write, its stderr, and its
-// exit error.
 func runPiAdapter(t *testing.T, body string) (out, stderr string, runErr error) {
 	t.Helper()
 	root, err := moduleRoot()
@@ -314,7 +274,6 @@ func runPiAdapter(t *testing.T, body string) (out, stderr string, runErr error) 
 	return out, captured.String(), runErr
 }
 
-// piAdapterMarks reads the tool-call pattern out of pi.sh.
 func piAdapterMarks(t *testing.T) []string {
 	t.Helper()
 	root, err := moduleRoot()
@@ -338,8 +297,6 @@ func piAdapterMarks(t *testing.T) []string {
 	return strings.Split(marks, "|")
 }
 
-// TestToolCallMarksMatchPiAdapter pins the runner marks to the pi.sh grep
-// pattern: the two lists name the same markup and cannot drift apart.
 func TestToolCallMarksMatchPiAdapter(t *testing.T) {
 	got := piAdapterMarks(t)
 	if len(got) != len(toolCallMarks) {

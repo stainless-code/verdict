@@ -14,9 +14,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testenv"
 )
 
-// TestLSPDispatchShape pins the registries the transport needs: lsp is a
-// bare verb whose flags pass through, owns its help, and has no table handler
-// (a handler would die on not-a-repo before --root was read).
 func TestLSPDispatchShape(t *testing.T) {
 	t.Parallel()
 	if spec := verbIndex["lsp"]; spec == nil || spec.Run != nil {
@@ -31,8 +28,6 @@ func TestLSPDispatchShape(t *testing.T) {
 	}
 }
 
-// TestLSPHelpIsExitOK proves `verdict lsp --help` prints the transport
-// contract on stdout with exit 0, before any root probe.
 func TestLSPHelpIsExitOK(t *testing.T) {
 	code, out, derr := runCapture(t, []string{"lsp", "--help"})
 	if code != cli.ExitOK || derr != "" {
@@ -49,8 +44,6 @@ func TestLSPHelpIsExitOK(t *testing.T) {
 	}
 }
 
-// TestLSPArgvRefusals pins every argv-shape refusal as exit 2 with its
-// message: no flag is silently ignored and no bound is soft.
 func TestLSPArgvRefusals(t *testing.T) {
 	dir := t.TempDir()
 	tooMany := []string{"lsp"}
@@ -81,9 +74,6 @@ func TestLSPArgvRefusals(t *testing.T) {
 	}
 }
 
-// TestLSPAcceptsReadOnly proves --read-only, the one write-posture flag every
-// long-running surface takes, turns the lsp session read-only, while the
-// retired spellings stay unknown there.
 func TestLSPAcceptsReadOnly(t *testing.T) {
 	out, errOut := mcpTempFiles(t)
 	r := newRunner("lsp", "", "", out, errOut, os.Getenv)
@@ -105,8 +95,6 @@ func TestLSPAcceptsReadOnly(t *testing.T) {
 	}
 }
 
-// TestLSPStartRefusals pins the typed start refusals: a --root that is not a
-// directory, and a --bundle no served root carries.
 func TestLSPStartRefusals(t *testing.T) {
 	file := writeTempFile(t)
 	code, out, derr := runCapture(t, []string{"lsp", "--root", file, "--json"})
@@ -119,8 +107,6 @@ func TestLSPStartRefusals(t *testing.T) {
 		!strings.Contains(out, "is not inside a git checkout") {
 		t.Fatalf("lsp --root <non-checkout> = exit %d\nstdout: %s\nstderr: %s", code, out, derr)
 	}
-	// A real checkout: the query layer's trust gate asks git about its index,
-	// which a bare .git directory cannot answer.
 	repo := t.TempDir()
 	cmd := exec.CommandContext(t.Context(), "git", "init", "-q")
 	cmd.Dir, cmd.Env, cmd.WaitDelay = repo, testenv.Base(nil), time.Minute
@@ -134,9 +120,6 @@ func TestLSPStartRefusals(t *testing.T) {
 	}
 }
 
-// TestLSPSymlinkedRootIsRefused pins that --root resolves symlinks before the
-// checkout guard: a link inside a checkout pointing outside every checkout
-// refuses not-a-repo instead of serving the outside tree.
 func TestLSPSymlinkedRootIsRefused(t *testing.T) {
 	repo := t.TempDir()
 	if err := os.Mkdir(filepath.Join(repo, ".git"), 0o755); err != nil {
@@ -152,8 +135,6 @@ func TestLSPSymlinkedRootIsRefused(t *testing.T) {
 	}
 }
 
-// TestLSPExitCodeContract pins the session-to-exit mapping: only a real
-// cancel is 3.
 func TestLSPExitCodeContract(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -172,9 +153,6 @@ func TestLSPExitCodeContract(t *testing.T) {
 	}
 }
 
-// TestManualEditorSnippetsStartAWritableSession parses the argv the manual's
-// Neovim and Zed snippets launch: both still say `verdict lsp` and no flag,
-// which starts a session that offers the write actions.
 func TestManualEditorSnippetsStartAWritableSession(t *testing.T) {
 	raw, err := os.ReadFile(filepath.Join("..", "..", "docs", "manual.md"))
 	if err != nil {

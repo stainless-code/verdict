@@ -44,17 +44,12 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-          # The release-tag gate below needs tags even on branch checkouts.
           fetch-tags: true
           # A closed PR checkout defaults to a dead merge ref, so pin the merge commit on main.
           # A workflow_run checkout defaults to default-branch HEAD, so pin the run's head SHA.
           ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.merge_commit_sha || github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
-          # The sitemap's lastmod reads `git log` per file.
           fetch-depth: 0
 
-      # Release runs on every main push; deploy only when its head shipped
-      # a release (any tag present: every tag in these repos is a
-      # changesets release tag). Skips green, no red noise.
       - name: Require release tag on head
         id: gate
         if: github.event_name == 'workflow_run'
@@ -67,7 +62,6 @@ jobs:
           fi
 
       - name: Setup Bun
-        # Same gate as upload: no release, no work (still green).
         if: steps.gate.outputs.release != 'false'
         uses: ./.github/actions/setup
 
@@ -91,11 +85,6 @@ jobs:
         working-directory: apps/docs
         run: bun run audit
 
-      # Public install entry points live on the project domain; the binaries
-      # still come from GitHub Releases. Fetch the latest release's scripts
-      # into the built site instead of copying the working tree, so the
-      # published bytes are the signed release assets. No release yet (404)
-      # is a notice, not a deploy failure.
       - name: Publish release install scripts
         id: installers
         if: steps.gate.outputs.release != 'false'
@@ -105,7 +94,6 @@ jobs:
           DEST="apps/docs/dist"
           TMP="$(mktemp -d)"
           trap 'rm -rf "$TMP"' EXIT
-          # 0 = downloaded, 2 = 404; any other failure exits the step.
           fetch() { # url dest
             local url="$1" dest="$2" code
             if ! code=$(curl -sSL -o "$dest" -w '%{http_code}' "$url"); then
@@ -128,8 +116,6 @@ jobs:
             echo "published=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          # Guard against a 200 HTML page when `latest` has no release to
-          # resolve to: only publish the scripts themselves.
           if ! grep -qx '#!/bin/sh' <<<"$(head -n 1 "$TMP/install.sh")" \
             || ! grep -q '^# verdict binary installer' <<<"$(head -n 1 "$TMP/install.ps1")"; then
             echo "::notice::Latest release did not resolve to install scripts; skipping."
@@ -148,7 +134,6 @@ jobs:
       # directory, so server-dir stays ./ — the account behind FTP_HOST
       # must be rooted at /verdict/, not the domain root.
       - name: Upload to /verdict via FTP
-        # Gate runs on workflow_run only; skipped (empty) elsewhere, so upload proceeds.
         if: steps.gate.outputs.release != 'false'
         uses: SamKirkland/FTP-Deploy-Action@3a9c65ae0fc12ac924ccef8afc26941cc43aad0b # post-v4.4.0 (checkout v6 support), keep
         with:
@@ -165,11 +150,6 @@ jobs:
             **/.git*/**
             **/node_modules/**
 
-      # Fail-closed deploy proof: the live changelog is built from the releases
-      # API at build time, so only a fresh deploy can contain this run's tags.
-      # No tags on HEAD (docs PR, manual dispatch): assert liveness only.
-      # When the install scripts were published, their live sha256 must match
-      # the release assets downloaded before upload.
       - name: Verify live site serves this release
         if: steps.gate.outputs.release != 'false'
         env:

@@ -10,10 +10,6 @@ import (
 	"testing"
 )
 
-// ghHomeStub reports the HOME it was started with, and whether the hosts file
-// gh would read from it is the one planted in the working directory. gh joins
-// an empty HOME to a relative path. -ef compares the files without reading
-// either.
 const ghHomeStub = `#!/bin/sh
 printf 'HOME=%s\n' "${HOME-<unset>}" >>"$STUB_LOG"
 if [ "${HOME:+$HOME/}.config/gh/hosts.yml" -ef .config/gh/hosts.yml ] ||
@@ -43,8 +39,6 @@ func assertEveryLine(t *testing.T, log, want string) {
 	}
 }
 
-// ghSawUnder runs doctor under home, in a directory that plants a gh login,
-// and returns what each gh it started reported.
 func ghSawUnder(t *testing.T, home string) string {
 	t.Helper()
 	hermeticEnv(t)

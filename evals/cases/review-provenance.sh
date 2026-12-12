@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-#
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/common.sh
@@ -15,9 +14,6 @@ unset REVIEW_BUDGET_USD REVIEW_MODEL || true
 
 HEADA="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 EXPECTED_TV="$(jq -r .version "$EVAL_ROOT/package.json")"
-# prompts_hash covers every file that feeds the assembled handoff, not just
-# the six baseline Procedure files: the lean core, its fact sections, and the
-# byte-identical pull ref sources are all recorded in the receipt.
 PROMPT_INPUTS='PROCEDURE.md
 packs/builtin/pack.json
 prompts/diagrams.md

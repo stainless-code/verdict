@@ -37,9 +37,6 @@ func readOutput(t *testing.T, f *os.File) string {
 	return string(raw)
 }
 
-// TestMCPHelp proves `verdict mcp --help` documents the transport and the
-// top-level review usage block lists the protocol surfaces under no label of
-// their own: the pre-1.0 rule covers every verb alike.
 func TestMCPHelp(t *testing.T) { //nolint:revive // one help text, asserted line by line
 	out, errOut := mcpTempFiles(t)
 	code := run([]string{"mcp", "--help"}, out, errOut, os.Getenv, os.ReadFile)
@@ -68,8 +65,6 @@ func TestMCPHelp(t *testing.T) { //nolint:revive // one help text, asserted line
 	}
 }
 
-// TestMCPUsageError proves unknown transport flags are exit 2 with no
-// stdout bytes.
 func TestMCPUsageError(t *testing.T) {
 	out, errOut := mcpTempFiles(t)
 	code := run([]string{"mcp", "--bogus"}, out, errOut, os.Getenv, os.ReadFile)
@@ -84,9 +79,6 @@ func TestMCPUsageError(t *testing.T) {
 	}
 }
 
-// TestMCPRetiredFlagsAreUnknown proves --operator is gone, not aliased: the
-// one write-posture flag is --read-only, and a script still passing the old
-// spelling gets a usage error with nothing served.
 func TestMCPRetiredFlagsAreUnknown(t *testing.T) {
 	for _, argv := range [][]string{{"mcp", "--operator"}, {"mcp", "--operator", "--read-only"}} {
 		out, errOut := mcpTempFiles(t)
@@ -102,9 +94,6 @@ func TestMCPRetiredFlagsAreUnknown(t *testing.T) {
 	}
 }
 
-// TestMCPHelpListsTheRegistry keeps the hand-written tool lists in
-// `verdict mcp --help` equal to what the server registers, so a new tool
-// cannot ship with a stale help count.
 func TestMCPHelpListsTheRegistry(t *testing.T) {
 	help := mcpUsageText()
 	def := mcp.ToolNames(false)
@@ -129,8 +118,6 @@ func TestMCPHelpListsTheRegistry(t *testing.T) {
 	}
 }
 
-// TestUsageAdvertisesTablePRWaitProviders pins the help line to the provider
-// table, so a host cannot be listed before pr-wait can read it.
 func TestUsageAdvertisesTablePRWaitProviders(t *testing.T) {
 	want := "[--provider " + strings.Join(core.PRWaitProviders(), "|") + "]"
 	if !strings.Contains(usageText(), want) || strings.Contains(usageText(), "github|gitlab|forgejo]") {

@@ -1,15 +1,9 @@
 #!/usr/bin/env bash
-#
-# backtest replay: one mined candidate reviewed by a stubbed agent at its own
-# head, priced, recorded, and resumed — no model, no network, no host CLI.
-#
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/common.sh
 . "$HERE/../lib/common.sh"
 
-# The same hermetic git the mine case pins, so the fixture ids are the Go
-# golden fixture's rather than the machine's.
 export GIT_CONFIG_NOSYSTEM=1
 export GIT_CONFIG_GLOBAL=/dev/null
 export GIT_CONFIG_COUNT=1
@@ -47,12 +41,7 @@ dated() {
 
 BASE=84b31730499aa237889660981350fda2b3edc91d
 
-# The agent stub lives inside .verdict, which the store's own .gitignore
-# already excludes, so it never shows up in the bundle's untracked warning.
 mkdir -p "$EVAL_SANDBOX/.verdict/agentbin"
-# A replayed review runs in the OS review sandbox, which lets the agent write
-# only its snapshot, TMPDIR, and its own data: the stub's log lives in
-# claude's debug directory, relocated into the case by CLAUDE_CONFIG_DIR.
 export CLAUDE_CONFIG_DIR="$EVAL_SANDBOX/claude-state"
 mkdir -p "$CLAUDE_CONFIG_DIR/debug"
 export EVAL_AGENT_LOG="$CLAUDE_CONFIG_DIR/debug/agent.log"
@@ -119,15 +108,11 @@ assert_json_field "row bundle" "local-bt-1-rel" '.data.prs[0].bundle'
 assert_json_field "row cost" "0.6" '.data.prs[0].cost_usd'
 
 BUNDLE="$EVAL_SANDBOX/.verdict/state/local-bt-1-rel"
-# The review was recorded against the historical diff, which is the PR's own
-# change: the fix that landed after it is not in the bundle.
 assert_file_grep "findings recorded" "$BUNDLE/findings.json" '"path": "main.go"'
 assert_file_grep "basis line rewritten" "$BUNDLE/review.json" 'Basis: 0 0 1 0 0 0 0'
 assert_file_nogrep "historical diff, not today's fix" "$BUNDLE/full.diff" 'panic(err)'
 assert_file_grep "marker mode" "$BUNDLE/backtest.json" '"mode": "replay"'
 assert_file_grep "resume record" "$EVAL_SANDBOX/.verdict/backtest/rel/prs/001/replay.json" '"status": "ok"'
-# The agent ran in a detached checkout of the historical head, and the
-# checkout is gone again.
 assert_file_grep "agent ran in the checkout" "$EVAL_AGENT_LOG" '.worktree-bt-rel-1$'
 if [ -e "$EVAL_SANDBOX/.verdict/state/.worktree-bt-rel-1" ]; then
   bad "the checkout was removed after the review"
@@ -147,8 +132,6 @@ assert_exit "rerun exits 0" 0
 assert_json_field "rerun spent" "0.6" '.data.budgets.spent_usd'
 assert_eq "resume launched no agent" "$agent_runs" "$(wc -l <"$EVAL_AGENT_LOG" | tr -d ' ')"
 
-# A resume record is not trusted when the bundle it names lost its findings: the
-# PR is replayed and recorded again.
 rm "$BUNDLE/findings.json"
 agent_runs="$(wc -l <"$EVAL_AGENT_LOG" | tr -d ' ')"
 EVAL_AGENT_PRICE=0.6 run_review backtest replay --run rel --agent claude --json
@@ -179,7 +162,6 @@ EVAL_AGENT_PRICE=0.6 run_review backtest replay --run rel --agent claude
 assert_exit "human mode exits 0" 0
 assert_file_eq "human output matches the fixed fixture" "$EVAL_SANDBOX/expected-human.txt" "$EVAL_OUT"
 
-# An agent that reports no price is unknown spend on the wire, never zero.
 run_review backtest mine --since "$BASE" --run rel2 --json
 assert_exit "second mine exits 0" 0
 run_review backtest replay --run rel2 --agent claude --json
@@ -193,8 +175,6 @@ run_review backtest replay --run missing --agent claude --json
 assert_exit "missing run refuses" 1
 assert_refusal "missing run" "missing-bundle"
 
-# A run id longer than the room a bundle name leaves for one is refused by both
-# verbs, so no mined run is ever unreplayable and no two runs share a bundle.
 long_id="$(printf 'a%.0s' {1..43})"
 run_review backtest mine --since "$BASE" --run "$long_id" --json
 assert_exit "overlong mine refuses" 1

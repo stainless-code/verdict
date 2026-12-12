@@ -18,10 +18,6 @@ import (
 	"github.com/stainless-code/verdict/internal/provenance"
 )
 
-// TestRunWithTheShippedBinary drives the real verbs: the bundle the runner
-// writes must satisfy the same `record` the merge path uses, and `calibrate`
-// must grade it to the corpus ground truth. The fake-grader tests pin the
-// loop; this one pins the contract with the tool.
 func TestRunWithTheShippedBinary(t *testing.T) {
 	cfg := shippedFixture(t)
 	rep, err := Run(context.Background(), cfg)
@@ -44,8 +40,6 @@ func TestRunWithTheShippedBinary(t *testing.T) {
 	}
 }
 
-// shippedFixture is one run of the real corpus verb path, or a skip when the
-// contract cannot be exercised offline.
 func shippedFixture(t *testing.T) *Config {
 	t.Helper()
 	root, err := moduleRoot()
@@ -84,7 +78,6 @@ func shippedFixture(t *testing.T) *Config {
 	}
 }
 
-// checkCalibrate pins the ground truth the shipped calibrate verb scored.
 func checkCalibrate(t *testing.T, rep *Report, model string) {
 	t.Helper()
 	cal := readJSON[struct {
@@ -116,7 +109,6 @@ func checkCalibrate(t *testing.T, rep *Report, model string) {
 	}
 }
 
-// checkTrend pins the corpus totals the shipped trend verb reported.
 func checkTrend(t *testing.T, rep *Report) {
 	t.Helper()
 	var corpus trendRates
@@ -128,10 +120,6 @@ func checkTrend(t *testing.T, rep *Report) {
 	}
 }
 
-// TestRunScoresAnOutOfHunkAnchorAsAFalsePositive drives the shipped record and
-// calibrate over a review that cites a line no hunk displays. record keeps the
-// old path and line but marks the finding unanchored, so calibrate must grade
-// the body note, not the withdrawn line claim it still carries.
 func TestRunScoresAnOutOfHunkAnchorAsAFalsePositive(t *testing.T) {
 	cfg := outOfHunkFixture(t)
 	rep, err := Run(context.Background(), cfg)
@@ -152,7 +140,6 @@ func TestRunScoresAnOutOfHunkAnchorAsAFalsePositive(t *testing.T) {
 	checkOutOfHunkScore(t, rep)
 }
 
-// outOfHunkDiff is well formed: NEW 40-41, with the bug on the added line 41.
 const outOfHunkDiff = `diff --git a/limit.go b/limit.go
 --- a/limit.go
 +++ b/limit.go
@@ -167,16 +154,11 @@ const outOfHunkCase = `{"schema_version":"1","id":"out-of-hunk","kind":"seeded",
 	`"bugs":[{"path":"limit.go","line":41,"kind":"off-by-one","severity":"critical",` +
 	`"note":"xs[limit] reads one past the slice"}]}`
 
-// outOfHunkReview cites line 42 first (outside the only hunk, within the
-// one-line window of the bug at 41) and the bug's own line second, so only the
-// inline claim may score.
 const outOfHunkReview = `{"schema_version":"1","summary":"> verdict: request changes",` +
 	`"findings":[` +
 	`{"path":"limit.go","quote":"the changed line","confidence":"high","severity":"important","line":42,"claim":"The loop bound reads one past the slice at this line."},` +
 	`{"path":"limit.go","quote":"the changed line","confidence":"high","severity":"critical","line":41,"claim":"off-by-one: xs[limit] reads one past the slice."}]}`
 
-// outOfHunkFixture is the same shipped-binary run over one synthetic case, or a
-// skip when the contract cannot be exercised offline.
 func outOfHunkFixture(t *testing.T) *Config {
 	t.Helper()
 	root, err := moduleRoot()
@@ -213,7 +195,6 @@ func outOfHunkFixture(t *testing.T) *Config {
 	}
 }
 
-// checkBundleSnapshot pins the bundle's hunk index to the one fetch writes.
 func checkBundleSnapshot(t *testing.T, bundle string) {
 	t.Helper()
 	raw, err := os.ReadFile(filepath.Join(bundle, hunksTSVName))
@@ -225,9 +206,6 @@ func checkBundleSnapshot(t *testing.T, bundle string) {
 	}
 }
 
-// checkRecordedAnchors pins what record wrote: line 42 kept its old anchor
-// fields but lost its inline standing, line 41 stayed inline. The moved
-// section record appends is skipped by the scorer, not asserted here.
 func checkRecordedAnchors(t *testing.T, path string) {
 	t.Helper()
 	entries := readJSON[[]struct {
@@ -265,16 +243,12 @@ func checkAnchoredEntries(t *testing.T, entries []struct {
 	return seen
 }
 
-// gradedOutcome is the calibrate outcome block's grading fields.
 type gradedOutcome struct {
 	Line        *int   `json:"line"`
 	MatchedLine *int   `json:"matched_line"`
 	Result      string `json:"result"`
 }
 
-// checkOutOfHunkScore pins the graded outcome: only the inline claim is the
-// catch, and the body note cannot take its place even though line 42 sits one
-// line from the bug.
 func checkOutOfHunkScore(t *testing.T, rep *Report) {
 	t.Helper()
 	cal := readJSON[struct {
@@ -297,7 +271,6 @@ func checkOutOfHunkScore(t *testing.T, rep *Report) {
 	}
 }
 
-// outcomeOn returns the one outcome anchored at line.
 func outcomeOn(t *testing.T, outcomes []gradedOutcome, line int) gradedOutcome {
 	t.Helper()
 	for _, outcome := range outcomes {
@@ -392,7 +365,6 @@ func checkShippedFixRate(t *testing.T, rep *Report, code string, shown, fixed, d
 	}
 }
 
-// TestShippedLoopSameAnchorDeletionIsDrop keeps a deletion from borrowing.
 func TestShippedLoopSameAnchorDeletionIsDrop(t *testing.T) {
 	needPOSIX(t)
 	keep := `{"path":"pagination.go","quote":"the changed line","confidence":"high","line":11,"side":"RIGHT","claim":"The rename to renderRows reads well.","rigor":"walked","severity":"informational"}`
@@ -405,7 +377,6 @@ func TestShippedLoopSameAnchorDeletionIsDrop(t *testing.T) {
 	}
 }
 
-// TestShippedLoopWrongTypeKeepsSiblings keeps siblings on wrong type.
 func TestShippedLoopWrongTypeKeepsSiblings(t *testing.T) {
 	keep11 := `{"path":"pagination.go","quote":"the changed line","confidence":"high","line":11,"side":"RIGHT","claim":"The rename to renderRows reads well.","rigor":"walked","severity":"informational"}`
 	keep51 := `{"path":"pagination.go","quote":"the changed line","confidence":"high","line":51,"side":"RIGHT","claim":"The fetchPage error is discarded.","rigor":"pointed","severity":"important"}`
@@ -418,7 +389,6 @@ func TestShippedLoopWrongTypeKeepsSiblings(t *testing.T) {
 	}
 }
 
-// TestShippedLoopEmptyEntryKeepsIndex keeps an empty entry indexed.
 func TestShippedLoopEmptyEntryKeepsIndex(t *testing.T) {
 	keep11 := `{"path":"pagination.go","quote":"the changed line","confidence":"high","line":11,"side":"RIGHT","claim":"The rename to renderRows reads well.","rigor":"walked","severity":"informational"}`
 	keep42 := `{"path":"pagination.go","quote":"the changed line","confidence":"high","line":42,"side":"RIGHT","claim":"Loop bound runs one past the slice.","rigor":"walked","severity":"critical"}`
@@ -433,7 +403,6 @@ func TestShippedLoopEmptyEntryKeepsIndex(t *testing.T) {
 	}
 }
 
-// TestShippedLoopAliasDeleteIsDrop treats a deleted alias as a loss.
 func TestShippedLoopAliasDeleteIsDrop(t *testing.T) {
 	keep11 := `{"path":"pagination.go","quote":"the changed line","confidence":"high","line":11,"side":"RIGHT","claim":"The rename to renderRows reads well.","rigor":"walked","severity":"informational"}`
 	keep51 := `{"path":"pagination.go","quote":"the changed line","confidence":"high","line":51,"side":"RIGHT","claim":"The fetchPage error is discarded.","rigor":"pointed","severity":"important"}`
@@ -485,8 +454,6 @@ func checkReplayRates(t *testing.T, first *LoopOutcome, rep *Report) {
 	}
 }
 
-// TestReplayLoopReplaysShippedArtifacts replays saved agent outputs through
-// the shipped record --dry-run, proving deterministic replay.
 func TestReplayLoopReplaysShippedArtifacts(t *testing.T) {
 	needPOSIX(t)
 	keep11 := `{"path":"pagination.go","quote":"the changed line","confidence":"high","line":11,"side":"RIGHT","claim":"The rename to renderRows reads well.","rigor":"walked","severity":"informational"}`
@@ -515,8 +482,6 @@ func TestReplayLoopReplaysShippedArtifacts(t *testing.T) {
 	checkReplayRates(t, &first, rep)
 }
 
-// checkReplayFixedClock pins the fixed runner clock: the report provenance
-// derives from cfg.Now, not wall time.
 func checkReplayFixedClock(t *testing.T, rep *Report) {
 	t.Helper()
 	if got := rep.GeneratedAt; got != "2026-11-05T01:02:03Z" {
@@ -527,8 +492,6 @@ func checkReplayFixedClock(t *testing.T, rep *Report) {
 	}
 }
 
-// checkReplayFixtureCost pins the deterministic fixture spend: the agent
-// writes no cost record, so both rounds stay unmeasured at zero.
 func checkReplayFixtureCost(t *testing.T, cfg *Config, rep *Report) {
 	t.Helper()
 	if rep.LoopCost == nil {
@@ -543,7 +506,6 @@ func checkReplayFixtureCost(t *testing.T, cfg *Config, rep *Report) {
 	}
 }
 
-// checkReplayRoundCost pins one round spend: no estimate, positive wall.
 func checkReplayRoundCost(t *testing.T, cfg *Config, slug string, round int) {
 	t.Helper()
 	raw, err := os.ReadFile(filepath.Join(cfg.WorkDir, "runs", slug, fmt.Sprintf(roundFmt, round), costJSONName))
@@ -560,7 +522,6 @@ func checkReplayRoundCost(t *testing.T, cfg *Config, slug string, round int) {
 	checkReplayRoundWall(t, rec, round)
 }
 
-// checkReplayRoundWall asserts the volatile wall the comparison excludes.
 func checkReplayRoundWall(t *testing.T, rec map[string]any, round int) {
 	t.Helper()
 	wall, ok := rec["wall_seconds"]
@@ -574,8 +535,6 @@ func checkReplayRoundWall(t *testing.T, rec map[string]any, round int) {
 	}
 }
 
-// restoreBundleReview saves the final bundle review and restores it after the
-// test, so replay staging leaves the evidence intact.
 func sameDir(a, b string) bool {
 	resolvedA, errA := filepath.EvalSymlinks(a)
 	resolvedB, errB := filepath.EvalSymlinks(b)
@@ -585,8 +544,6 @@ func sameDir(a, b string) bool {
 	return a == b
 }
 
-// restoreBundleReview saves the final bundle review and restores it after the
-// test, so replay staging leaves the evidence intact.
 func restoreBundleReview(t *testing.T, cfg *Config, slug string) {
 	t.Helper()
 	path := filepath.Join(cfg.WorkDir, reviewRoot, slug, reviewJSONName)
@@ -601,8 +558,6 @@ func restoreBundleReview(t *testing.T, cfg *Config, slug string) {
 	})
 }
 
-// replayDryViaCLI stages one saved agent output into the bundle and scores it
-// with the shipped record --dry-run. It preserves the exact raw bytes.
 func replayDryViaCLI(t *testing.T, cfg *Config, slug string, review []byte) DryRunResult {
 	t.Helper()
 	wd, err := os.Getwd()
@@ -624,8 +579,6 @@ func replayDryViaCLI(t *testing.T, cfg *Config, slug string, review []byte) DryR
 	return dry
 }
 
-// checkReplayDryMatchesSaved compares one replayed dry-run against the saved
-// round artifacts, excluding only the volatile record timestamp.
 func checkReplayDryMatchesSaved(t *testing.T, cfg *Config, slug string, rep *Report, round int, got *DryRunResult) {
 	t.Helper()
 	wantSum := rep.Loops[0].Attempts[round-1]
@@ -635,7 +588,6 @@ func checkReplayDryMatchesSaved(t *testing.T, cfg *Config, slug string, rep *Rep
 	checkReplayDryEnvelope(t, cfg, slug, round, got)
 }
 
-// checkReplayDryFields pins the scoring fields the loop consumes.
 func checkReplayDryFields(t *testing.T, round int, wantSum *LoopAttemptSummary, got *DryRunResult) {
 	t.Helper()
 	if got.Exit != wantSum.Exit {
@@ -655,7 +607,6 @@ func checkReplayDryFields(t *testing.T, round int, wantSum *LoopAttemptSummary, 
 	}
 }
 
-// checkReplayDryHuman pins the stderr stream the CLI returned.
 func checkReplayDryHuman(t *testing.T, cfg *Config, slug string, round int, got *DryRunResult) {
 	t.Helper()
 	want, err := os.ReadFile(filepath.Join(cfg.WorkDir, "runs", slug, fmt.Sprintf(roundFmt, round), dryStderrFile))
@@ -667,8 +618,6 @@ func checkReplayDryHuman(t *testing.T, cfg *Config, slug string, round int, got 
 	}
 }
 
-// checkReplayDryNormalized pins the accepted output: the normalized review
-// the dry-run accepted, compared as JSON so key order cannot hide a change.
 func checkReplayDryNormalized(t *testing.T, cfg *Config, slug string, round int, got *DryRunResult) {
 	t.Helper()
 	wantRaw := readSavedNormalized(t, cfg, slug, round)
@@ -681,7 +630,6 @@ func checkReplayDryNormalized(t *testing.T, cfg *Config, slug string, round int,
 	compareNormalizedJSON(t, round, wantRaw, got.Normalized)
 }
 
-// readSavedNormalized reads one round accepted output.
 func readSavedNormalized(t *testing.T, cfg *Config, slug string, round int) []byte {
 	t.Helper()
 	wantRaw, err := os.ReadFile(filepath.Join(cfg.WorkDir, "runs", slug, fmt.Sprintf(roundFmt, round), normFile))
@@ -691,13 +639,11 @@ func readSavedNormalized(t *testing.T, cfg *Config, slug string, round int) []by
 	return wantRaw
 }
 
-// isEmptyNormalized reports a refused round with no accepted output.
 func isEmptyNormalized(raw []byte) bool {
 	trimmed := bytes.TrimSpace(raw)
 	return len(trimmed) == 0 || string(trimmed) == "{}"
 }
 
-// compareNormalizedJSON compares accepted outputs as JSON.
 func compareNormalizedJSON(t *testing.T, round int, wantRaw, gotRaw []byte) {
 	t.Helper()
 	var want, have any
@@ -712,10 +658,6 @@ func compareNormalizedJSON(t *testing.T, round int, wantRaw, gotRaw []byte) {
 	}
 }
 
-// checkReplayDryEnvelope compares the raw record envelope, excluding only the
-// volatile at timestamp: record stamps real wall time, which the fixed runner
-// clock does not control, so two runs of the same bytes carry different at
-// values while every scoring field stays identical.
 func checkReplayDryEnvelope(t *testing.T, cfg *Config, slug string, round int, got *DryRunResult) {
 	t.Helper()
 	wantRaw, err := os.ReadFile(filepath.Join(cfg.WorkDir, "runs", slug, fmt.Sprintf(roundFmt, round), dryFile))
@@ -743,7 +685,6 @@ func checkReplayDryEnvelope(t *testing.T, cfg *Config, slug string, round int, g
 	}
 }
 
-// envelopeAt reads the volatile at timestamp from one record envelope.
 func envelopeAt(t *testing.T, raw []byte, round int, which string) string {
 	t.Helper()
 	var env struct {
@@ -758,9 +699,6 @@ func envelopeAt(t *testing.T, raw []byte, round int, which string) string {
 	return env.At
 }
 
-// checkReplayDeterministic proves two CLI replays of the same saved bytes
-// agree on every scoring field, excluding only the volatile at timestamp and
-// the agent wall replay skips by design.
 func checkReplayDeterministic(t *testing.T, first, second *LoopOutcome) {
 	t.Helper()
 	if first.FinalValid != second.FinalValid || first.RoundsToValid != second.RoundsToValid {
@@ -778,7 +716,6 @@ func checkReplayDeterministic(t *testing.T, first, second *LoopOutcome) {
 	checkReplayRatesEqual(t, first, second)
 }
 
-// checkReplayAttempt proves one round replays identically, excluding at/wall.
 func checkReplayAttempt(t *testing.T, a, b *RoundAttempt) {
 	t.Helper()
 	if !bytes.Equal(a.ReviewBytes, b.ReviewBytes) {
@@ -795,7 +732,6 @@ func checkReplayAttempt(t *testing.T, a, b *RoundAttempt) {
 	checkReplayAttemptWall(t, a, b)
 }
 
-// checkReplayAttemptNormalized pins the accepted output across replays.
 func checkReplayAttemptNormalized(t *testing.T, a, b *RoundAttempt) {
 	t.Helper()
 	var normA, normB any
@@ -814,12 +750,8 @@ func checkReplayAttemptNormalized(t *testing.T, a, b *RoundAttempt) {
 	}
 }
 
-// checkReplayAttemptEnvelopes requires envelopes identical outside at.
 func checkReplayAttemptEnvelopes(t *testing.T, a, b *RoundAttempt) {
 	t.Helper()
-	// The envelopes carry different at timestamps by design: record stamps
-	// real wall time on every invocation. Assert both stamps exist and are
-	// valid, then require the remainder identical.
 	atA := envelopeAt(t, a.Dry.Envelope, a.Round, "first replay")
 	atB := envelopeAt(t, b.Dry.Envelope, b.Round, "second replay")
 	for _, at := range []string{atA, atB} {
@@ -841,17 +773,13 @@ func checkReplayAttemptEnvelopes(t *testing.T, a, b *RoundAttempt) {
 	}
 }
 
-// checkReplayAttemptWall asserts the wall gap replay leaves by design.
 func checkReplayAttemptWall(t *testing.T, a, b *RoundAttempt) {
 	t.Helper()
-	// Replay skips the agent, so its wall stays zero while the shipped run
-	// measured real agent time. Exclude wall by design and assert the gap.
 	if a.Cost.Wall != 0 || b.Cost.Wall != 0 {
 		t.Errorf("round %d replay wall = %v/%v, want zero: replay reuses saved bytes without re-running the agent", a.Round, a.Cost.Wall, b.Cost.Wall)
 	}
 }
 
-// checkReplayRatesEqual requires identical fix rates across replays.
 func checkReplayRatesEqual(t *testing.T, first, second *LoopOutcome) {
 	t.Helper()
 	firstRates := fixRatesFromOutcomes([]*LoopOutcome{first})

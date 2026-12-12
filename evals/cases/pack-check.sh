@@ -1,9 +1,4 @@
 #!/usr/bin/env bash
-#
-# pack check: one path resolves through the shipped builtin packs, the org and
-# repo layers, and the trusted-base pack configuration. The base commit is the
-# merge base with the default branch, so a branch commit that tries to disable
-# the builtin layer changes nothing here. Reads local files only; no host calls.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/common.sh
@@ -25,14 +20,10 @@ mkdir -p "$HOME/.config/verdict"
   cd "$EVAL_SANDBOX" || exit 99
   git init -q -b main
   mkdir -p .verdict
-  # The base commit turns the shell pack off: the operator's own decision, and
-  # the one this checkout must honor.
   printf '%s' '{"schema_version":"1","packs":{"disable_packs":["verdict/shell"]}}' >.verdict/config.json
   git add -A
   git commit -qm 'base: disable the shell pack'
   git checkout -q -b feature
-  # A branch commit that tries to silence the whole builtin layer must not
-  # reach the resolution.
   printf '%s' '{"schema_version":"1","packs":{"merge_builtin":false,"disable_packs":["verdict/go"],"disable_lenses":["go"]}}' >.verdict/config.json
   git add -A
   git commit -qm 'head: try to disable the builtin packs'
@@ -66,7 +57,6 @@ assert_json_field "the go rules resolve their severity" "critical,important,impo
 assert_json_field "a rust rule stays out of a Go path" "0" \
   '[.data.rules[] | select(.pack == "verdict/rust")] | length'
 
-# A TypeScript path resolves the TypeScript pack and none of the Go rules.
 run_review pack check app/view.ts --json
 assert_exit "pack check resolves a second stack" 0
 assert_json_field "ts-js lens offered" "1" \
@@ -80,7 +70,6 @@ assert_json_field "react stays out of a backend TypeScript path" "0" \
 assert_json_field "no react rule reaches a .ts file" "0" \
   '[.data.rules[] | select(.pack == "verdict/react")] | length'
 
-# A JSX path additionally resolves the React pack, scoped to .tsx/.jsx.
 run_review pack check app/view.tsx --json
 assert_exit "pack check resolves the React pack" 0
 assert_json_field "react lens offered for JSX" "1" \
@@ -88,7 +77,6 @@ assert_json_field "react lens offered for JSX" "1" \
 assert_json_field "react rules apply to JSX" "1" \
   '[.data.rules[] | select(.id == "react-effect-cleanup")] | length'
 
-# The human rows read the same resolution.
 run_review pack check scripts/deploy.sh
 assert_exit "human pack check exits 0" 0
 assert_file_grep "human row names the path" "$EVAL_OUT" '^path     scripts/deploy.sh$'
@@ -97,17 +85,14 @@ assert_file_grep "human row names the applied toggle" "$EVAL_OUT" '^disabled pac
 assert_file_grep "human rows still offer the core lenses" "$EVAL_OUT" '^  api-contract  pack=verdict/builtin  layer=builtin  sha256:'
 assert_file_nogrep "the disabled pack's rules are absent" "$EVAL_OUT" 'sh-unquoted-expansion'
 
-# A path that is not a repository member refuses with the typed code.
 run_review pack check ../outside.go --json
 assert_exit "an escaping path refuses" 1
 assert_refusal "escaping path keeps the envelope contract" "bad-path"
 
-# A missing path is a usage error, not a silent list.
 run_review pack check
 assert_exit "missing path is a usage error" 2
 assert_file_grep "usage names the subcommand" "$EVAL_ERR" 'usage: verdict pack'
 
-# A flag-shaped argument is named back instead of read as a path.
 run_review pack check --bogus --json
 assert_exit "unknown flag is a usage error" 2
 assert_file_grep "usage names the flag" "$EVAL_ERR" '--bogus'

@@ -18,24 +18,17 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// The three verdicts one unmatched finding can carry. real-unlisted and
-// matches-ground-truth raise adjudicated precision; matches-ground-truth also
-// raises adjudicated recall by counting its bug as found.
 const (
 	verdictRealUnlisted       = "real-unlisted"
 	verdictMatchesGroundTruth = "matches-ground-truth"
 	verdictFalsePositive      = "false-positive"
-	// rationaleMin is the floor every verdict's rationale clears, the same 30
-	// characters a triage note needs.
-	rationaleMin = 30
-	// quoteMin is the shortest backticked span that counts as quoting code.
+	rationaleMin              = 30
 	quoteMin                  = 3
 	adjudicationSchemaVersion = "1"
 )
 
 // Adjudication is one record's effect on a run's figures, published beside the
-// strict ones. Every count reclassifies a finding the run already reported, so
-// the denominators are the published strict ones and nothing is recomputed.
+// strict ones.
 type Adjudication struct { //nolint:govet // field order is the published property order
 	KeywordMisses        []KeywordMiss `json:"keyword_misses"`
 	Record               string        `json:"record"`
@@ -50,7 +43,7 @@ type Adjudication struct { //nolint:govet // field order is the published proper
 }
 
 // KeywordMiss is one finding adjudicated as the ground-truth defect the case's
-// keywords missed: the per-case signal to widen that case's vocabulary.
+// keywords missed.
 type KeywordMiss struct {
 	Case    string `json:"case"`
 	Sig     string `json:"sig"`
@@ -62,7 +55,6 @@ type KeywordMiss struct {
 	BugLine int    `json:"bug_line"`
 }
 
-// adjudicationRecord is the versioned per-run file an adjudicator writes.
 type adjudicationRecord struct {
 	SchemaVersion string              `json:"schema_version"`
 	RunID         string              `json:"run_id"`
@@ -70,7 +62,6 @@ type adjudicationRecord struct {
 	Entries       []adjudicationEntry `json:"entries"`
 }
 
-// adjudicationEntry names one unmatched finding and the verdict on it.
 type adjudicationEntry struct {
 	Bug         *int   `json:"bug,omitempty"`
 	Case        string `json:"case"`
@@ -81,8 +72,6 @@ type adjudicationEntry struct {
 	Sample      int    `json:"sample"`
 }
 
-// gradedSample is what adjudication reads from one reported sample: its graded
-// findings, the bugs the run matched, and the ground-truth windows.
 type gradedSample struct {
 	outcomes  map[string]gradedFinding
 	bugs      []GroundTruthBug
@@ -90,23 +79,18 @@ type gradedSample struct {
 	tolerance int
 }
 
-// calibrationView is the part of one sample's calibrate block adjudication
-// reads. Every field is the wire spelling the corpus verbs publish.
 type calibrationView struct {
 	Outcomes  []calibrateOutcome `json:"outcomes"`
 	Hits      []int              `json:"sampling_hits"`
 	Tolerance int                `json:"line_tolerance"`
 }
 
-// gradedFinding is one reported finding's strict grade: where it points and
-// whether the keywords already named its bug.
 type gradedFinding struct {
 	path         string
 	line         int
 	truePositive bool
 }
 
-// calibrateOutcome is the calibrate block's per-finding grade.
 type calibrateOutcome struct {
 	Line   *int   `json:"line"`
 	Sig    string `json:"sig"`
@@ -114,8 +98,6 @@ type calibrateOutcome struct {
 	Result string `json:"result"`
 }
 
-// loadAdjudication reads one versioned record and reclassifies the run's
-// unmatched findings against it. Strict figures are read, never rewritten.
 func loadAdjudication(path string, rep *Report) (*Adjudication, error) {
 	raw, err := jq.CappedOperatorFile(path, maxPublicationBytes)
 	if err != nil {
@@ -145,8 +127,6 @@ func loadAdjudication(path string, rep *Report) (*Adjudication, error) {
 	return adj, nil
 }
 
-// decodeAdjudication parses the record strictly: a mistyped key is a refusal,
-// not a silently ignored verdict.
 func decodeAdjudication(raw []byte, path string) (*adjudicationRecord, error) {
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
@@ -163,9 +143,6 @@ func decodeAdjudication(raw []byte, path string) (*adjudicationRecord, error) {
 	return &rec, nil
 }
 
-// adjudicateEntry applies one entry, refusing an identity, rationale, or
-// window the run does not support. The bookkeeping maps refuse a second
-// verdict on the same finding and a second match on the same bug.
 func adjudicateEntry(adj *Adjudication, index map[string]map[int]gradedSample, e *adjudicationEntry,
 	n int, seen, seenBug map[string]bool,
 ) error {
@@ -193,9 +170,6 @@ func adjudicateEntry(adj *Adjudication, index map[string]map[int]gradedSample, e
 	return applyVerdict(adj, e, at, &sample, seenBug)
 }
 
-// applyVerdict counts one validated entry, turning a keyword-miss claim into
-// the published per-case signal. validateEntry has already refused a verdict
-// outside the three.
 func applyVerdict(adj *Adjudication, e *adjudicationEntry, at string, sample *gradedSample, seenBug map[string]bool) error {
 	switch e.Verdict {
 	case verdictRealUnlisted:
@@ -213,8 +187,6 @@ func applyVerdict(adj *Adjudication, e *adjudicationEntry, at string, sample *gr
 	return nil
 }
 
-// validateEntry checks the entry's own fields: its identity, verdict,
-// adjudicator, and the rationale rule that verdict carries.
 func validateEntry(at string, e *adjudicationEntry) error {
 	switch {
 	case strings.TrimSpace(e.Case) == "":
@@ -229,8 +201,6 @@ func validateEntry(at string, e *adjudicationEntry) error {
 	return validateVerdict(at, e)
 }
 
-// validateVerdict checks the verdict and the rationale it demands: all three
-// clear the floor, and the two that raise a figure must quote the code.
 func validateVerdict(at string, e *adjudicationEntry) error {
 	switch e.Verdict {
 	case verdictFalsePositive, verdictRealUnlisted:
@@ -248,8 +218,6 @@ func validateVerdict(at string, e *adjudicationEntry) error {
 	return validateRationale(at, e)
 }
 
-// validateRationale applies the rationale rule each verdict carries: all of
-// them clear the floor, and the two that raise a figure quote the code.
 func validateRationale(at string, e *adjudicationEntry) error {
 	rationale := strings.TrimSpace(e.Rationale)
 	if utf8.RuneCountInString(rationale) < rationaleMin {
@@ -262,9 +230,6 @@ func validateRationale(at string, e *adjudicationEntry) error {
 	return nil
 }
 
-// matchGroundTruth refuses a keyword-miss claim the run contradicts: a bug the
-// strict run already matched, a finding outside the bug's window, or a
-// rationale that does not quote the ground-truth note.
 func matchGroundTruth(at string, e *adjudicationEntry, sample *gradedSample, seenBug map[string]bool) (*KeywordMiss, error) {
 	bug := *e.Bug
 	if bug < 0 || bug >= len(sample.bugs) {
@@ -296,8 +261,6 @@ func matchGroundTruth(at string, e *adjudicationEntry, sample *gradedSample, see
 	}, nil
 }
 
-// setRates adds the reclassified findings to the strict run's own counts. The
-// denominators are the published strict ones; nothing here re-reads a bundle.
 func (adj *Adjudication) setRates(rep *Report) {
 	var strict trendRates
 	if json.Unmarshal(rep.TrendCorpus, &strict) != nil {
@@ -320,8 +283,6 @@ func (adj *Adjudication) setRates(rep *Report) {
 	})
 }
 
-// indexSamples reads every reported sample's graded outcomes, matched bug
-// indices, tolerance, and ground-truth windows out of the publication.
 func indexSamples(rep *Report) map[string]map[int]gradedSample {
 	index := map[string]map[int]gradedSample{}
 	for i := range rep.Bundles {
@@ -343,7 +304,6 @@ func indexSamples(rep *Report) map[string]map[int]gradedSample {
 	return index
 }
 
-// calibrateOutcomes keys each reported finding by the sig the run published.
 func calibrateOutcomes(list []calibrateOutcome) map[string]gradedFinding {
 	out := make(map[string]gradedFinding, len(list))
 	for _, o := range list {
@@ -356,8 +316,6 @@ func calibrateOutcomes(list []calibrateOutcome) map[string]gradedFinding {
 	return out
 }
 
-// inWindow reports whether a finding sits on the bug's path inside its line
-// window, counting every alternate anchor the case lists.
 func inWindow(finding gradedFinding, bug GroundTruthBug, tolerance int) bool {
 	if finding.line < 1 || finding.path != bug.Path {
 		return false
@@ -370,9 +328,6 @@ func inWindow(finding gradedFinding, bug GroundTruthBug, tolerance int) bool {
 	return false
 }
 
-// quotesCode reports whether text carries a backticked span long enough to be
-// a quoted line rather than decoration. Only visible runes count, so a span of
-// zero-width spaces is no citation at all.
 func quotesCode(text string) bool {
 	spans := strings.Split(text, "`")
 	for i := 1; i < len(spans); i += 2 {
@@ -383,16 +338,10 @@ func quotesCode(text string) bool {
 	return false
 }
 
-// quotesNote reports whether text quotes the ground-truth note, ignoring the
-// invisibles, whitespace, and case a reflowed quotation changes.
 func quotesNote(rationale, note string) bool {
 	return strings.Contains(foldSpace(rationale), foldSpace(note))
 }
 
-// visible drops the runes that render as nothing: a format character (a
-// zero-width space, joiner, or BOM) or anything unicode does not call graphic.
-// Padding a quote with them must not reach a length floor, and splitting one
-// with them must not slip past a containment check.
 func visible(s string) string {
 	var out strings.Builder
 	for _, r := range s {
@@ -420,8 +369,6 @@ func recordSHA256(raw []byte) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// adjudicationRefusal types every record problem as one code the operator can
-// look up: the record is rewritten, not worked around.
 func adjudicationRefusal(format string, args ...any) *core.RefusalError {
 	return &core.RefusalError{Code: "bad-adjudication", Message: core.Msgf("refusing adjudication: %s", fmt.Sprintf(format, args...))}
 }

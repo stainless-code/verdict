@@ -7,10 +7,6 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 )
 
-// TestVersionOfDegrade pins the version-degrade path (F16): with no
-// package.json above the binary, --version degrades to the shared
-// core.VersionUnknown (0.0.0-unknown) instead of failing. The eval suite
-// grades the degrade leg, so this test owns the Go side.
 func TestVersionOfDegrade(t *testing.T) {
 	t.Parallel()
 	missing := func(string) ([]byte, error) {

@@ -10,11 +10,6 @@ import (
 	"github.com/stainless-code/verdict/internal/schemagen"
 )
 
-// TestCheckRefusesAStaleBaseline reproduces what this check exists for: a
-// baseline that lags the generator by additions alone. Main's committed
-// envelope carried one of the four provenanceReceipt bindings, and nothing
-// failed, because the additivity test only reports what a baseline still
-// promises — an added field is allowed by definition.
 func TestCheckRefusesAStaleBaseline(t *testing.T) {
 	root := freshTree(t)
 	t.Chdir(root)
@@ -24,9 +19,6 @@ func TestCheckRefusesAStaleBaseline(t *testing.T) {
 		"run `make schemas-baseline` from the repo root")
 }
 
-// TestCheckNamesTheTargetForTheRequestedDirectory proves -dir gets a hint that
-// rewrites that directory: the baseline target when it is the baseline, and the
-// -write form otherwise. The shipped target would leave either one stale.
 func TestCheckNamesTheTargetForTheRequestedDirectory(t *testing.T) {
 	root := freshTree(t)
 	t.Chdir(root)
@@ -49,14 +41,10 @@ func TestCheckNamesTheTargetForTheRequestedDirectory(t *testing.T) {
 			"run `go run ./cmd/schemagen -write -dir scratch-schemas`")
 }
 
-// TestCheckAcceptsTheCommittedSchemas runs the same check `make schemas-check`
-// runs against the committed tree, so a baseline left behind fails here too.
 func TestCheckAcceptsTheCommittedSchemas(t *testing.T) {
 	assertRun(t, nil, 0, "")
 }
 
-// freshTree writes the generated schemas, unmodified, into both committed
-// locations under a throwaway repository root.
 func freshTree(t *testing.T) string {
 	t.Helper()
 	files, err := schemagen.Generate()
@@ -75,8 +63,6 @@ func freshTree(t *testing.T) string {
 	return root
 }
 
-// dropReceiptBinding removes one additive binding from a baseline document,
-// the shape the report carried: the additivity comparison cannot see the loss.
 func dropReceiptBinding(t *testing.T, path string) {
 	t.Helper()
 	raw, err := os.ReadFile(path)
@@ -92,8 +78,6 @@ func dropReceiptBinding(t *testing.T, path string) {
 	}
 }
 
-// assertRun runs the checker with args and requires one exit code plus one
-// stderr line.
 func assertRun(t *testing.T, args []string, wantCode int, wantStderr string) {
 	t.Helper()
 	var stdout, stderr bytes.Buffer

@@ -1,17 +1,3 @@
-# Release: Changesets opens "Version packages" PRs on main; merging one runs
-# the full release chain (scripts/release.sh) in four idempotent stages:
-# git-tag the bumped version, GoReleaser builds/signs/attests the six static
-# binaries and owns the GitHub Release, then the npm tree publishes (platforms
-# first, wrapper last) and the Homebrew formula renders. Each stage skips when
-# its effect already exists, so re-running this workflow after a mid-chain
-# failure finishes the remaining stages instead of wedging. GoReleaser owns
-# the GitHub Release, so create-github-releases stays false. Trusted
-# publishing is npm OIDC (no NPM_TOKEN); cosign is keyless (GitHub OIDC, no
-# keys). Two jobs with a read-only token run first: one compiles the TS client
-# the npm wrapper carries, one packages the VS Code extension, so the release
-# job installs no compiler and can list the .vsix in the signed checksums. A
-# last job calls publish-extension.yml to publish it to whichever registry is
-# set up.
 # Only the release job may hold id-token: write: the installers accept any
 # certificate that names this file, and npm trusts its name to publish.
 # Version Packages PRs use a narrowly scoped GitHub App token so their CI runs;
@@ -44,7 +30,6 @@ jobs:
         with:
           persist-credentials: false
 
-      # The release publishes what this job makes, so it restores no Actions cache.
       - name: Setup Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
@@ -90,7 +75,6 @@ jobs:
         with:
           persist-credentials: false
 
-      # The release signs what this job makes, so it restores no Actions cache.
       - name: Setup Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
@@ -153,8 +137,6 @@ jobs:
           bun-version: 1.4.4
           no-cache: true
 
-      # The root manifest holds the release tool alone: anything else installed
-      # here would run beside the write and signing rights for nothing.
       - name: Install the publisher
         shell: bash
         run: bun install --frozen-lockfile --ignore-scripts
@@ -189,8 +171,6 @@ jobs:
         with:
           cosign-release: v3.0.6
 
-      # Outside the checkout, so release.sh can refuse anything but the files
-      # the client's sources compile to.
       - name: Download the built client
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -250,15 +230,6 @@ jobs:
 
       # Opens/updates the Version PR when `.changeset/*.md` exist. When there are none, the action
       # can still run `publish` so a just-merged Version PR ships.
-      # `prepack` (package.json) asserts no secrets in the tarball on every publish.
-      # No `make size` gate stands in front of the publish below. `make size`
-      # rebuilds all six shipped targets to measure them, so a step here would
-      # compile every target twice per release, and GoReleaser's one hook point
-      # (`before.hooks`) fires inside scripts/release.sh after stage_tag has
-      # pushed the tag: a budget failure there strands a tag with no release, and
-      # the next run refuses that tag instead of finishing the train. The budget
-      # is still consulted on this exact commit by ci.yml's required cross lane,
-      # which runs `make size` on every main push.
       - name: Create Release Pull Request or Publish to npm
         id: changesets
         uses: changesets/action@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2
@@ -279,28 +250,18 @@ jobs:
           VERDICT_CLIENT_DIR: ${{ runner.temp }}/client
           VERDICT_VSIX_DIR: ${{ runner.temp }}/vsix
 
-      # Provenance attestation over the signed checksums. Runs only when the
-      # publish chain produced a release (no dist/ on Version-PR-only runs).
       - name: Attest build provenance
         if: steps.changesets.outputs.published == 'true'
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: dist/checksums.txt
 
-      # Read the published signature back and grade it, so a bundle that is
-      # missing, mis-signed, or signed by another workflow fails this job
       # instead of shipping. The identity and issuer are literals — the pair
       # release/contract.json publishes and CONTRIBUTING tells an operator to
       # pin — and release.yml is triggered by a push to main, so the SAN ends at
       # refs/heads/main. The trigger and the commit.txt SHA claim are pinned
       # too, the same way install.sh verifies: the identity alone would also
       # accept a workflow_dispatch run at that commit.
-      #
-      # The step reads the release rather than dist/: an idempotent re-run over
-      # an already-complete release builds nothing, so dist/ may hold no bundle
-      # while the published one still needs grading. It skips with the same
-      # output the attestation skips on, which is a Version-PR run that never
-      # signed anything.
       - name: Verify the published checksums signature
         if: steps.changesets.outputs.published == 'true'
         shell: bash

@@ -1,8 +1,4 @@
 #!/usr/bin/env bash
-# The Go bar CI runs, before the push (scripts/prepush-checks.sh). Escape hatches:
-# SKIP_PRE_PUSH=1 skips it. A commit that `make verify-stamp` already verified
-# (stamp for every pushed sha, clean tree) skips it too; VERDICT_PREPUSH_FULL=1
-# forces the full run anyway.
 set -euo pipefail
 
 # git exports GIT_DIR for its hooks; without this the tests' own `git -C <tmp>`
@@ -54,9 +50,6 @@ if [ "$full" != true ]; then
   exit 0
 fi
 
-# Skip the heavy suite only for commits already verified locally: every pushed
-# sha carries a valid stamp and the tree is clean (scripts/verify-stamp.sh).
-# The docs-only classification above is cheap and always runs first.
 shas="$(printf '%s\n' "$refs" | awk '$2 !~ /^0+$/ && NF >= 2 { print $2 }' | sort -u)"
 if [ "${VERDICT_PREPUSH_FULL:-0}" != 1 ] && [ -n "$shas" ]; then
   # shellcheck disable=SC2086 # one word per sha; shas are hex

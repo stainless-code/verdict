@@ -39,40 +39,21 @@ import (
 	"github.com/stainless-code/verdict/internal/verify"
 )
 
-// arity is the positional shape a verb takes, which decides how splitCommand
-// reads its arguments and whether a missing positional is a usage error.
 type arity uint8
 
 const (
-	// arityPair verbs take `<owner/repo> <pr>` (fetch-local's second positional
-	// is a bundle name); a missing half is a usage error.
 	arityPair arity = iota
-	// arityRepo verbs take one `<owner/repo>` and nothing else positional: every
-	// other argument is one of their own flags.
 	arityRepo
-	// arityOptional verbs take at most one optional positional and no repo/pr
-	// pair, so the split must not read the first token as a repository and the
-	// second as a PR.
 	arityOptional
-	// arityBare verbs take no positionals: every argument is one of their flags.
 	arityBare
 )
 
-// verbSpec describes one verb once: its name, its positional shape, and the
-// handler the journal-guarded dispatch runs. A nil Run marks a verb served
-// before the repository root is resolved or before argument parsing (the
-// transports, serve, the dashboard, and the upgrade installer): the table
-// still names it so the usage hint, the arity gate, and the parity test see it.
 type verbSpec struct {
 	Run   readHandler
 	Name  string
 	Arity arity
 }
 
-// verbTable is the one ordered list of verbs. Its order is the order the
-// unknown-command hint names them. Hidden transport verbs (the upgrade
-// helper and the schema checker) and the meta flags are not verbs and stay in
-// run.
 var verbTable = []verbSpec{
 	{Name: "demo", Arity: arityOptional, Run: demo.Run},
 	{Name: "fetch", Arity: arityPair, Run: fetch.Run},
@@ -119,15 +100,10 @@ var verbTable = []verbSpec{
 	{Name: verbLSP, Arity: arityBare, Run: nil},
 }
 
-// verbIndex finds a verb's spec by name.
 var verbIndex = indexVerbs(verbTable)
 
-// verbsHint names every verb in table order, the hint of the unknown-command
-// refusal.
 var verbsHint = strings.Join(verbNames(), "|")
 
-// bareVerbs take no positionals, so splitCommand reads every argument as
-// a flag.
 var bareVerbs = verbsWith(arityBare)
 
 func indexVerbs(table []verbSpec) map[string]*verbSpec {
@@ -156,8 +132,6 @@ func verbsWith(want arity) map[string]bool {
 	return set
 }
 
-// arityOf is a verb's positional shape; an unknown command reads as a pair,
-// so the gate asks for the pair the way it always has.
 func arityOf(cmd string) arity {
 	if spec, ok := verbIndex[cmd]; ok {
 		return spec.Arity
@@ -165,8 +139,6 @@ func arityOf(cmd string) arity {
 	return arityPair
 }
 
-// runSkillVerb adapts the skill distributor, which reads the environment and
-// the tool checkout rather than a target, to the table's handler shape.
 func runSkillVerb(ctx context.Context, r *cli.Runner, rest []string, req readcommon.Request) int {
 	return runSkill(ctx, r, rest, req.Env, req.RootPath())
 }

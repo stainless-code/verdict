@@ -25,7 +25,6 @@ func runOne(t *testing.T, args ...string) invocation {
 	return invocation{code: code, out: out, err: derr}
 }
 
-// TestGlobalFlagPlacementIsFree holds --color steady in every position.
 func TestGlobalFlagPlacementIsFree(t *testing.T) {
 	hermeticEnv(t)
 	t.Chdir(t.TempDir())
@@ -47,16 +46,10 @@ func TestGlobalFlagPlacementIsFree(t *testing.T) {
 	}
 }
 
-// envelopeAtField is the one envelope field that legitimately varies between
-// invocations: `at` is generated per run, so two runs may straddle a second.
 var envelopeAtField = regexp.MustCompile(`("at": ")([^"]*)(")`)
 
 const normalizedAt = "<per-invocation-timestamp>"
 
-// normalizeEnvelopeAt replaces the value of the single required envelope `at`
-// field, leaving every other byte untouched. The field must be present exactly
-// once and hold what the renderer emits (whole-second UTC), so a missing,
-// duplicated, or mangled timestamp fails loudly instead of normalizing away.
 func normalizeEnvelopeAt(out string) (string, error) {
 	matches := envelopeAtField.FindAllStringSubmatchIndex(out, -1)
 	switch len(matches) {
@@ -76,7 +69,6 @@ func normalizeEnvelopeAt(out string) (string, error) {
 	return out[:m[2]] + normalizedAt + out[m[5]:], nil
 }
 
-// TestGlobalJSONFlagPlacement keeps the same envelope anywhere.
 func TestGlobalJSONFlagPlacement(t *testing.T) {
 	hermeticEnv(t)
 	t.Chdir(t.TempDir())
@@ -96,8 +88,6 @@ func TestGlobalJSONFlagPlacement(t *testing.T) {
 	}
 }
 
-// atEnvelope builds the refused-report envelope shape with the given verb,
-// timestamp, and error code.
 func atEnvelope(verb, at, code string) invocation {
 	return invocation{
 		code: cli.ExitRefused,
@@ -117,9 +107,6 @@ func mustNormalize(t *testing.T, inv invocation) invocation {
 	return inv
 }
 
-// TestEnvelopeTimestampIsTheOnlyRelaxedField pins why the placement test
-// normalizes: envelopes differing only by the generated second must compare
-// equal, where the raw whole-invocation comparison failed.
 func TestEnvelopeTimestampIsTheOnlyRelaxedField(t *testing.T) {
 	t.Parallel()
 	early := atEnvelope("report", "2026-11-06T18:44:41Z", "missing-findings")
@@ -132,10 +119,6 @@ func TestEnvelopeTimestampIsTheOnlyRelaxedField(t *testing.T) {
 	}
 }
 
-// TestEnvelopeNormalizationKeepsSubstantiveDifferences pins the other half of
-// the contract: normalization covers the generated timestamp and nothing else,
-// so a regression in any compared field still fails, and a malformed timestamp
-// is refused rather than masked.
 func TestEnvelopeNormalizationKeepsSubstantiveDifferences(t *testing.T) {
 	t.Parallel()
 	base := atEnvelope("report", "2026-11-06T18:44:41Z", "missing-findings")
@@ -159,9 +142,6 @@ func TestEnvelopeNormalizationKeepsSubstantiveDifferences(t *testing.T) {
 	}
 }
 
-// TestEnvelopeNormalizationRefusesMissingOrMalformedTimestamps pins the other
-// guard: a missing, duplicated, offset, or sub-second timestamp is refused
-// rather than replaced, so normalization can never hide a broken renderer.
 func TestEnvelopeNormalizationRefusesMissingOrMalformedTimestamps(t *testing.T) {
 	t.Parallel()
 	present := atEnvelope("report", "2026-11-06T18:44:41Z", "missing-findings").out
@@ -181,8 +161,6 @@ func TestEnvelopeNormalizationRefusesMissingOrMalformedTimestamps(t *testing.T) 
 	}
 }
 
-// TestMisplacedFlagFetchRefusesAtTheFrontDoor pins the usage-class refusal
-// (a global flag is not a target), no bundle.
 func TestMisplacedFlagFetchRefusesAtTheFrontDoor(t *testing.T) {
 	hermeticEnv(t)
 	t.Setenv("PATH", t.TempDir())
@@ -203,7 +181,6 @@ func TestMisplacedFlagFetchRefusesAtTheFrontDoor(t *testing.T) {
 	}
 }
 
-// TestSplitKeepsVerbFlagsBeforeSeparator keeps flags before the separator.
 func TestSplitKeepsVerbFlagsBeforeSeparator(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -229,7 +206,6 @@ func TestSplitKeepsVerbFlagsBeforeSeparator(t *testing.T) {
 	}
 }
 
-// TestSeparatorEndsThePositionals pins the separator ending positional reads.
 func TestSeparatorEndsThePositionals(t *testing.T) {
 	hermeticEnv(t)
 	t.Chdir(t.TempDir())
@@ -239,7 +215,6 @@ func TestSeparatorEndsThePositionals(t *testing.T) {
 	}
 }
 
-// TestMissingGlobalValueIsNamed names the global flag whose value is missing.
 func TestMissingGlobalValueIsNamed(t *testing.T) {
 	hermeticEnv(t)
 	got := runOne(t, "report", "--color")

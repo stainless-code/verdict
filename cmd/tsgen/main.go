@@ -1,8 +1,5 @@
 // Command tsgen writes (or checks) the TypeScript client's Go-derived
-// sources: clients/ts/src/refusal-codes.gen.ts is the refusal-code registry in
-// internal/core rendered as a union, so a code the binary can refuse cannot be
-// missing from the client's types. Run it through `make clients-ts` (check) or
-// `make tsgen` (write); never edit the generated file by hand.
+// sources.
 package main
 
 import (
@@ -30,9 +27,6 @@ type options struct {
 	write bool
 }
 
-// cliError is the command's sealed error type; it never leaks fmt/errors
-// values across the run boundary. The cause is the first field so the GC scans
-// the fewest pointer bytes; keep that order.
 type cliError struct {
 	cause error
 	msg   string

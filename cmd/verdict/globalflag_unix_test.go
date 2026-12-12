@@ -11,7 +11,6 @@ import (
 	"github.com/stainless-code/verdict/internal/cli"
 )
 
-// TestMisplacedGlobalFlagMakesNoProviderCall leaves gh untouched.
 func TestMisplacedGlobalFlagMakesNoProviderCall(t *testing.T) {
 	hermeticEnv(t)
 	dir := t.TempDir()
