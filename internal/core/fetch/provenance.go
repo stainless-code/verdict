@@ -13,9 +13,6 @@ import (
 
 const overridesDirPrefix = ".verdict/overrides/"
 
-// writeProvenanceReceipt builds and persists provenance.json after the bundle's
-// artifacts and truncation receipt are finalized. Write errors warn and never
-// fail fetch.
 func writeProvenanceReceipt(ctx2 *fetchRunCtx, data *core.FetchData) {
 	if ctx2 == nil || ctx2.runner == nil {
 		return

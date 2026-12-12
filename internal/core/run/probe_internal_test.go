@@ -19,16 +19,12 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// probeCdr answers from argv, like the agent it stands in for: the help probe
-// prints its identity, and the real directive writes the review. It records
-// every command, so a test can prove a refusal launched no agent.
 type probeCdr struct {
 	answer  func(argv []string) (core.Result, error)
 	onWrite func()
 	calls   []*core.Command
 }
 
-// Run implements core.Commander.
 func (p *probeCdr) Run(_ context.Context, cmd *core.Command) (core.Result, error) {
 	p.calls = append(p.calls, cmd)
 	if p.answer != nil {
@@ -40,8 +36,6 @@ func (p *probeCdr) Run(_ context.Context, cmd *core.Command) (core.Result, error
 	return core.Result{}, nil
 }
 
-// probeDef is the operator row every probe test launches: the fake's help
-// subcommand identifies it, and its exec subcommand writes the review.
 func probeDef() config.PersonalAgent {
 	return config.PersonalAgent{
 		Name: "local", Binary: "local-agent", Args: []string{"exec"},
@@ -50,8 +44,6 @@ func probeDef() config.PersonalAgent {
 	}
 }
 
-// probeRequest resolves the fake binary to a literal path, so a refusal can
-// name the path the operator would have to replace in settings.json.
 func probeRequest(root string, cdr *probeCdr) *core.RunRequest {
 	req := request(root, cdr)
 	req.Agent = "local"
@@ -60,7 +52,6 @@ func probeRequest(root string, cdr *probeCdr) *core.RunRequest {
 	return req
 }
 
-// probeCalls counts the real agent launches, never the identity probe.
 func (p *probeCdr) launches() int {
 	n := 0
 	for _, cmd := range p.calls {
@@ -71,8 +62,6 @@ func (p *probeCdr) launches() int {
 	return n
 }
 
-// TestProbeMatchingLaunches pins the probe's argv, child environment, no-stdin
-// contract, 64 KiB capture cap, and launcher record before the real launch.
 func TestProbeMatchingLaunches(t *testing.T) {
 	t.Parallel()
 	root, dir, cdr := probeFixture(t)
@@ -87,7 +76,6 @@ func TestProbeMatchingLaunches(t *testing.T) {
 	assertProbeRecord(t, dir)
 }
 
-// probeFixture plants a bundle and an agent that answers its own help probe.
 func probeFixture(t *testing.T) (string, string, *probeCdr) {
 	t.Helper()
 	root := fixtureRoot(t)
@@ -104,8 +92,6 @@ func probeFixture(t *testing.T) (string, string, *probeCdr) {
 	return root, dir, cdr
 }
 
-// assertProbeCommand pins the process contract the child sees: the resolved
-// binary, its own argv, no stdin, the launch's environment, and the byte cap.
 func assertProbeCommand(t *testing.T, root string, cmd *core.Command) {
 	t.Helper()
 	if want := []string{resolvedFixture(t, "/opt/agents/local-agent"), "ask", "--help"}; !slices.Equal(cmd.Argv, want) {
@@ -124,8 +110,6 @@ func assertProbeCommand(t *testing.T, root string, cmd *core.Command) {
 	}
 }
 
-// assertProbeDir pins where the probe ran: an empty directory of its own,
-// never the reviewed checkout, gone once the probe answered.
 func assertProbeDir(t *testing.T, root string, cmd *core.Command) {
 	t.Helper()
 	if cmd.Dir == root || !strings.HasPrefix(filepath.Base(cmd.Dir), "verdict-probe-") {
@@ -143,14 +127,10 @@ func assertProbeDir(t *testing.T, root string, cmd *core.Command) {
 	}
 }
 
-// probeHomeOf is the probe directory a fixture over root holds its probes in.
 func probeHomeOf(root string) string {
 	return filepath.Join(fixtureEnv(root)["XDG_CACHE_HOME"], "verdict", "probe")
 }
 
-// TestProbeRunsInYourOwnDirectory proves a probe starts below your user cache
-// directory, never the temp directory, which other users may share, in a
-// directory closed to them even where an earlier one was left open.
 func TestProbeRunsInYourOwnDirectory(t *testing.T) {
 	t.Parallel()
 	root, _, cdr := probeFixture(t)
@@ -176,9 +156,6 @@ func TestProbeRunsInYourOwnDirectory(t *testing.T) {
 	}
 }
 
-// TestProbeWithoutADirectoryOfYourOwnRunsNothing pins each place a probe
-// refuses to start in: no cache directory to hold it, one inside the reviewed
-// checkout, and one that is not a directory.
 func TestProbeWithoutADirectoryOfYourOwnRunsNothing(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
@@ -206,7 +183,6 @@ func TestProbeWithoutADirectoryOfYourOwnRunsNothing(t *testing.T) {
 	}
 }
 
-// assertUnprobed requires the probe refused, saying want, with nothing run.
 func assertUnprobed(t *testing.T, req *core.RunRequest, cdr *probeCdr, want string) {
 	t.Helper()
 	_, ref := WithAgents(t.Context(), req, []config.PersonalAgent{probeDef()})
@@ -218,8 +194,6 @@ func assertUnprobed(t *testing.T, req *core.RunRequest, cdr *probeCdr, want stri
 	}
 }
 
-// assertProbeRecord pins the launcher's probe receipt: the original args and
-// a passing result, both before the launch is recorded.
 func assertProbeRecord(t *testing.T, dir string) {
 	t.Helper()
 	rec := readLauncher(t, dir)
@@ -232,9 +206,6 @@ func assertProbeRecord(t *testing.T, dir string) {
 	}
 }
 
-// TestProbeRefusalsBeforeLaunch pins every mismatch shape: no agent process
-// starts, the typed code is literal, and the message names the agent, the
-// resolved path, and why the probe failed.
 type probeRefusalCase struct {
 	name   string
 	answer func(argv []string) (core.Result, error)
@@ -278,8 +249,6 @@ func TestProbeRefusalsBeforeLaunch(t *testing.T) {
 	}
 }
 
-// assertProbeRefusal drives one failed probe through the service and checks
-// that it refuses before the real launch.
 func assertProbeRefusal(t *testing.T, tc probeRefusalCase) {
 	t.Helper()
 	root := fixtureRoot(t)
@@ -294,8 +263,6 @@ func assertProbeRefusal(t *testing.T, tc probeRefusalCase) {
 	assertProbeMessage(t, ref.Message, tc.want)
 }
 
-// assertProbeMessage pins the facts a refusal shows the operator: the agent,
-// the binary path, the probe result, and a concrete next step.
 func assertProbeMessage(t *testing.T, message, result string) {
 	t.Helper()
 	for _, frag := range []string{"local", resolvedFixture(t, "/opt/agents/local-agent"), result} {
@@ -309,9 +276,6 @@ func assertProbeMessage(t *testing.T, message, result string) {
 	}
 }
 
-// TestProbeKeepsParentCancellation pins the refusal precedence when the
-// caller cancels while the probe is running: the probe's own deadline still
-// classifies agent-mismatch, but a canceled parent outranks its result.
 func TestProbeKeepsParentCancellation(t *testing.T) {
 	t.Parallel()
 	root := fixtureRoot(t)
@@ -333,8 +297,6 @@ func TestProbeKeepsParentCancellation(t *testing.T) {
 	}
 }
 
-// TestProbeSkippedUnderPrint proves a render spawns nothing at all: no probe
-// process, even when the row declares one.
 func TestProbeSkippedUnderPrint(t *testing.T) {
 	t.Parallel()
 	root := fixtureRoot(t)
@@ -353,11 +315,8 @@ func TestProbeSkippedUnderPrint(t *testing.T) {
 	}
 }
 
-// failingProbe fails every identity probe and counts real launches. The two
-// finders probe at once, so unlike probeCdr it is safe to call concurrently.
 type failingProbe struct{ launched atomic.Int32 }
 
-// Run implements core.Commander.
 func (f *failingProbe) Run(_ context.Context, cmd *core.Command) (core.Result, error) {
 	if slices.Contains(cmd.Argv, "exec") {
 		f.launched.Add(1)
@@ -365,9 +324,6 @@ func (f *failingProbe) Run(_ context.Context, cmd *core.Command) (core.Result, e
 	return core.Result{ExitCode: 3, Stderr: "other tool"}, nil
 }
 
-// TestProbeRefusesBothFindersAsAgentMismatch pins the default two-finder
-// launch against a binary that is not the agent: both finders fail their
-// identity probe before spawning, and the run says so, not an evidence gap.
 func TestProbeRefusesBothFindersAsAgentMismatch(t *testing.T) {
 	root := fixtureRoot(t)
 	dir := bundleDir(root)
@@ -389,10 +345,6 @@ func TestProbeRefusesBothFindersAsAgentMismatch(t *testing.T) {
 	}
 }
 
-// SimulatesProcesses marks a test double: it starts no host process,
-// so no review launch through it is OS-sandboxed.
 func (*probeCdr) SimulatesProcesses() bool { return true }
 
-// SimulatesProcesses marks a test double: it starts no host process,
-// so no review launch through it is OS-sandboxed.
 func (*failingProbe) SimulatesProcesses() bool { return true }

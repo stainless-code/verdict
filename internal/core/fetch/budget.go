@@ -23,25 +23,20 @@ import (
 	"github.com/stainless-code/verdict/internal/storepath"
 )
 
-// floatBitSize is the bit size of the float64 the budget values parse into.
 const floatBitSize = 64
 
-// codeBudgetExceeded is the refusal code for an ordinary spend guard hit.
 const codeBudgetExceeded = "budget-exceeded"
 
-// codeSpendCapped is the refusal code for a personal-ceiling hit.
 const codeSpendCapped = "spend-capped"
 
 type budgetState struct {
-	estimateJSON any
-	budgetJSON   any
-	groupSpend   *groupSpendState
-	budgetUSD    string
-	budgetSrc    string
-	estTier      string
-	estUSD       string
-	// estExact and estLowerBound are what the guards compare: the exact mean
-	// and the exact known lower bound, never a rounded display figure.
+	estimateJSON  any
+	budgetJSON    any
+	groupSpend    *groupSpendState
+	budgetUSD     string
+	budgetSrc     string
+	estTier       string
+	estUSD        string
 	estExact      *big.Rat
 	estLowerBound *big.Rat
 	estBasis      string
@@ -53,12 +48,6 @@ type budgetState struct {
 	receiptNeeded bool
 }
 
-// resolveBudget reads the ordinary spend guard from the effective
-// resolution: flags beat environment, which beats repository scopes and
-// shared defaults, which beat personal review. Unset disables the
-// ordinary plane; the personal ceiling resolves separately and no
-// repository or environment layer can raise it. Malformed values refuse
-// at parse time, never here.
 func resolveBudget(_ *session, res *config.Resolved) budgetState {
 	var st budgetState
 	if res == nil || res.Defaults.Values.BudgetUSD == nil {
@@ -73,17 +62,6 @@ func resolveBudget(_ *session, res *config.Resolved) budgetState {
 	return st
 }
 
-// budgetGate gates a run on the spend policy: the ordinary estimate
-// guard against the resolved budget, then the personal ceiling. Both
-// ceilings are consentable — a spent-limit hit refuses only until the
-// operator consents, and the consenting run records a receipt that names
-// the ceiling and where it came from. An unknown projection under a
-// strict posture refuses with budget-unknown unless the operator consents,
-// and a consented blind run records its receipt like any other.
-//
-// `enforce_cap` is a hard cap model this build does not implement, so a
-// request that sets it refuses with unsupported-cap before any budget,
-// force, or consent can authorize the run.
 func budgetGate(r *session, st *budgetState, res *config.Resolved, consent bool) error {
 	if ref := refuseUnsupportedCap(res); ref != nil {
 		return ref
@@ -94,8 +72,6 @@ func budgetGate(r *session, st *budgetState, res *config.Resolved, consent bool)
 	return gateWholeRunBudget(r, st, res, consent)
 }
 
-// gateWholeRunBudget is the whole-run plane for a resolution without plan
-// groups: the historical projection, its guard, and the personal ceiling.
 func gateWholeRunBudget(r *session, st *budgetState, res *config.Resolved, consent bool) error {
 	if !estimationRequired(st, res) {
 		return nil
@@ -136,8 +112,6 @@ func gateHistoricalLowerBound(st *budgetState, res *config.Resolved, consent boo
 		st.estTier, spend.DisplayBreachRat(st.estLowerBound, limit))}
 }
 
-// lowerBoundBreach compares the exact known lower bound with the personal
-// ceiling, then the ordinary budget, naming the code and the limit it broke.
 func lowerBoundBreach(st *budgetState, res *config.Resolved) (code, limit string) {
 	if res != nil && res.Spend.PersonalLimit != nil {
 		personal := strconv.FormatFloat(*res.Spend.PersonalLimit, 'f', -1, floatBitSize)
@@ -151,14 +125,10 @@ func lowerBoundBreach(st *budgetState, res *config.Resolved) (code, limit string
 	return "", ""
 }
 
-// hasPlanGroups reports whether the resolution carries resolved plan groups,
-// which select the grouped spend plane instead of the whole-run estimate.
 func hasPlanGroups(res *config.Resolved) bool {
 	return res != nil && len(res.Plan.Groups) > 0
 }
 
-// recordEstimate puts the measured projection on the run's budget record: the
-// ordinary guard only when the run has one, and the estimate object always.
 func recordEstimate(st *budgetState, consent bool) {
 	if st.hasBudget {
 		st.budgetJSON = jq.NewObj("usd", jsonNumber(st.budgetUSD), keySource, st.budgetSrc, "consented", consent)
@@ -170,9 +140,6 @@ func recordEstimate(st *budgetState, consent bool) {
 	st.estimateJSON = estimateObject(st, tierVal)
 }
 
-// gateOrdinaryBudget applies the ordinary spend guard to a known projection: a
-// run with no budget has nothing to exceed, and a consented hit arms a receipt
-// instead of refusing.
 func gateOrdinaryBudget(st *budgetState, consent bool) error {
 	if !st.hasBudget || !spend.ExceedsRat(st.estExact, st.budgetUSD) {
 		return nil
@@ -184,11 +151,6 @@ func gateOrdinaryBudget(st *budgetState, consent bool) error {
 	return budgetExceeded(st)
 }
 
-// estimationRequired reports whether this run needs a cost projection: a
-// monetary guard, the require-known posture, or an explicitly resolved effort
-// tier asks the estimator. Absent all three — the builtin-effort default with
-// no budget and no ceiling — nothing is measured, so a plain run keeps its
-// previous behavior.
 func estimationRequired(st *budgetState, res *config.Resolved) bool {
 	if st.hasBudget || (res != nil && res.Spend.PersonalLimit != nil) {
 		return true
@@ -200,8 +162,6 @@ func estimationRequired(st *budgetState, res *config.Resolved) bool {
 	return explicit
 }
 
-// refuseUnsupportedCap refuses a request for a hard-cap model this build does
-// not implement, before any budget, force, or consent can authorize it.
 func refuseUnsupportedCap(res *config.Resolved) *core.RefusalError {
 	if res == nil || !res.Spend.EnforceCap {
 		return nil
@@ -211,18 +171,12 @@ func refuseUnsupportedCap(res *config.Resolved) *core.RefusalError {
 		"and consent cannot authorize a cap that is unsupported"}
 }
 
-// budgetExceeded reports a known projection over the resolved budget, naming
-// the source and the comparable runs the projection rests on.
 func budgetExceeded(st *budgetState) error {
 	return &core.RefusalError{Code: codeBudgetExceeded, Message: core.Msgf(
 		"projected %s run ~$%s%s exceeds budget $%s (%s) from %d comparable run(s) — consent required before this run starts",
 		st.estTier, spend.DisplayBreachRat(st.estExact, st.budgetUSD), st.basisNote(), st.budgetUSD, st.budgetSrc, st.estRuns)}
 }
 
-// gatePersonalCeiling reports the operator's authorization limit: a
-// known projection above it refuses until the operator consents, naming
-// the personal source no repository or environment value can override.
-// The caller turns the hit into a receipt once consent is given.
 func gatePersonalCeiling(st *budgetState, res *config.Resolved) error {
 	if res == nil || res.Spend.PersonalLimit == nil || st.estUSD == "" {
 		return nil
@@ -234,8 +188,6 @@ func gatePersonalCeiling(st *budgetState, res *config.Resolved) error {
 	return nil
 }
 
-// personalCeilingError reports a projection the operator's own ceiling does not
-// authorize, comparing exact decimals rather than display strings.
 func personalCeilingError(st *budgetState, limit string) error {
 	return &core.RefusalError{Code: codeSpendCapped, Message: core.Msgf(
 		"projected %s run ~$%s%s exceeds the personal spend ceiling $%s (spend.budget_usd in the operator settings) from %d "+
@@ -244,11 +196,6 @@ func personalCeilingError(st *budgetState, limit string) error {
 		st.estTier, spend.DisplayBreachRat(st.estExact, limit), st.basisNote(), limit, st.estRuns)}
 }
 
-// gateUnknownEstimate handles a set budget with no usable projection:
-// a strict posture refuses until the operator consents (budget-unknown,
-// strict only), and consent — required or not — records a blind-consent
-// receipt that states the reason even when no USD ceiling is set; a
-// lenient posture proceeds unenforced.
 func gateUnknownEstimate(r *session, st *budgetState, res *config.Resolved, consent bool) error {
 	if res != nil && spend.Authorize(spend.Projection{}, spend.Policy{RequireKnown: res.Spend.RequireKnownEstimate}, consent).Code != "" {
 		return &core.RefusalError{Code: "budget-unknown", Message: core.Msgf("%s", unknownEstimateMessage(st))}
@@ -260,8 +207,6 @@ func gateUnknownEstimate(r *session, st *budgetState, res *config.Resolved, cons
 	return nil
 }
 
-// unknownEstimateMessage names the require-known refusal, quoting the ordinary
-// budget only when the run actually carries one.
 func unknownEstimateMessage(st *budgetState) string {
 	msg := "no usable cost projection, and the operator settings require a known estimate — " +
 		"consent before this blind run starts"
@@ -271,8 +216,6 @@ func unknownEstimateMessage(st *budgetState) string {
 	return msg
 }
 
-// consentedBlindReceipt names what the consented blind run is recorded
-// against, so a run with no USD ceiling says so instead of implying one.
 func consentedBlindReceipt(st *budgetState) string {
 	if st.hasBudget {
 		return "» receipt: consented blind run (no usable cost projection) — recorded alongside the budget ledger"
@@ -294,8 +237,6 @@ func estimateObject(st *budgetState, tierVal any) *jq.Obj {
 	return o
 }
 
-// basisNote renders the measured-basis clause appended to human estimates
-// and refusals; empty when the projection is purely self-reported.
 func (st *budgetState) basisNote() string {
 	switch {
 	case st.measuredRuns == 0:
@@ -307,10 +248,6 @@ func (st *budgetState) basisNote() string {
 	}
 }
 
-// costEstimate averages est_usd over the most-run effort
-// tier across every .verdict/state/*/cost.json record (ties break toward the
-// deeper tier). Unknown history reads unknown, never blocking. Handed usage
-// records price the runs they bracket; a broken handoff refuses typed.
 func costEstimate(r *session, st *budgetState, res *config.Resolved) error {
 	st.estUSD, st.estExact, st.estLowerBound, st.estRuns, st.estTier, st.tierRuns = "", nil, nil, 0, "", 0
 	usage, err := measuredUsage(r)
@@ -342,15 +279,11 @@ func costEstimate(r *session, st *budgetState, res *config.Resolved) error {
 	return nil
 }
 
-// reportNoHistory explains an empty sample: unknown history reads unknown, and
-// a run with no guard is not measured against anything.
 func reportNoHistory(r *session) {
 	fmt.Fprintln(r.Human,
 		"» estimate: no comparable past runs — cost unknown (no usable .verdict/state/*/cost.json records yet)")
 }
 
-// reportUnknownProjection explains a picked tier whose records carry no
-// est_usd, quoting the ordinary budget only when the run actually has one.
 func reportUnknownProjection(r *session, st *budgetState, tier string, tierRuns int) {
 	line := core.Msgf("» estimate: tier %s from %d comparable run(s) — projected cost unknown (none reported est_usd)",
 		tier, tierRuns)
@@ -360,8 +293,6 @@ func reportUnknownProjection(r *session, st *budgetState, tier string, tierRuns 
 	fmt.Fprintln(r.Human, line)
 }
 
-// estimateLine renders a known projection, comparing it against the ordinary
-// guard only when the run carries one.
 func estimateLine(st *budgetState, tier string) string {
 	shown := st.estUSD
 	if st.hasBudget {
@@ -377,9 +308,6 @@ func estimateLine(st *budgetState, tier string) string {
 	return line + core.Msgf(" — within budget $%s (%s)", st.budgetUSD, st.budgetSrc)
 }
 
-// recordBasis carries the measured split of the picked tier into the gate's
-// estimate provenance. A picked tier with no measured sample leaves the
-// legacy output untouched.
 func (st *budgetState) recordBasis(stat *tierStat) {
 	if stat.measured == 0 {
 		return
@@ -402,8 +330,6 @@ type costRec struct {
 	has         bool
 }
 
-// readCostRecs reads one cost file's records and, index for index, the
-// identity each carries.
 func readCostRecs(path string) ([]costRec, []costIdent, bool) {
 	raw, err := noblock.ReadFile(path)
 	if err != nil {
@@ -463,8 +389,6 @@ func priceCostRecord(rec costRec, m map[string]any) costRec {
 	return rec
 }
 
-// estNumber renders est_usd as a jq number literal when it is a number,
-// and null otherwise.
 func estNumber(v any) (string, bool) {
 	switch t := v.(type) {
 	case jq.Number:
@@ -480,8 +404,6 @@ func estNumber(v any) (string, bool) {
 	}
 }
 
-// tierStat accumulates one tier's run count and priced mean plus the
-// measured-sample split behind it.
 type tierStat struct {
 	exact      *big.Rat
 	lowerBound *big.Rat
@@ -494,10 +416,6 @@ type tierStat struct {
 	measured   int
 }
 
-// no-pick, like max_by over an empty array.
-// requestedEstimateTier reports the operator's resolved effort tier when a
-// reviewed layer chose it; the builtin default is not an explicit request and
-// leaves the historical most-used pick in place.
 func requestedEstimateTier(res *config.Resolved) (string, bool) {
 	if res == nil {
 		return "", false
@@ -509,10 +427,6 @@ func requestedEstimateTier(res *config.Resolved) (string, bool) {
 	return res.Defaults.Values.Effort, true
 }
 
-// pickEstimateTier selects the tier to project from: an explicitly resolved
-// effort tier projects from that tier's records alone, and unknown when that
-// tier has none. With no explicit request it keeps the historical pick — the
-// most-run tier, ties breaking toward the deeper one.
 func pickEstimateTier(recs []costRec, want string, explicit bool) (tier string, tierRuns int, stat tierStat, ok bool) {
 	if len(recs) == 0 {
 		return "", 0, tierStat{}, false
@@ -532,9 +446,6 @@ func pickEstimateTier(recs []costRec, want string, explicit bool) (tier string, 
 	return tier, tierRuns, stat, ok
 }
 
-// tierStats handles one tier's accumulation: the run count plus the priced
-// mean (-1 with no priced runs, so unpriced tiers still compete on runs).
-// A handed usage record prices that run and names its source.
 func tierStats(recs []costRec, t string) tierStat {
 	st := tierStat{exact: new(big.Rat), subtotal: new(big.Rat)}
 	var sum float64
@@ -557,11 +468,6 @@ func tierStats(recs []costRec, t string) tierStat {
 	return st
 }
 
-// estimateRecs owns the cost-history sweep: every readable record under
-// the reviewed repository's bundle home accumulates, while unreadable
-// files warn once naming every one. History only prices the coming run, and a
-// run it cannot price reads unknown; what past runs spent is counted by the
-// monthly ceiling, which refuses an unreadable receipt.
 func estimateRecs(r *session, usage []readcommon.ContractUsage) []costRec {
 	var recs []costRec
 	var bad []string
@@ -589,13 +495,6 @@ func estimateRecs(r *session, usage []readcommon.ContractUsage) []costRec {
 	return append(recs, measured...)
 }
 
-// measuredRunRecs reads every bundle's two-finder invocation receipts as
-// comparable runs, one per execution however many invocations a resume took.
-// A fully settled execution is priced by what its spawns measured; one with
-// an unsettled invocation is a run whose measured part is only a known lower
-// bound. A receipt names no effort tier, so it reads standard, as a cost
-// record without one does. Loop spawn receipts are single launches, not runs,
-// and stay out. bad names the ledgers it could not read.
 func measuredRunRecs(repoRoot string) (recs []costRec, bad []string) {
 	for _, dir := range historyBundles(repoRoot) {
 		if _, err := spend.ReadLedger(dir); err != nil {
@@ -606,7 +505,6 @@ func measuredRunRecs(repoRoot string) (recs []costRec, bad []string) {
 	return recs, bad
 }
 
-// historyBundles lists the bundle directories past runs are read from.
 func historyBundles(repoRoot string) []string {
 	dirs, err := filepath.Glob(filepath.Join(repoRoot, ".verdict", "state", "*"))
 	if err != nil {
@@ -618,7 +516,6 @@ func historyBundles(repoRoot string) []string {
 	})
 }
 
-// invocationRecs is one bundle's invocation receipts as comparable runs.
 func invocationRecs(dir string) []costRec {
 	var recs []costRec
 	for _, run := range spend.InvocationRuns(dir) {
@@ -631,16 +528,11 @@ func invocationRecs(dir string) []costRec {
 	return recs
 }
 
-// costIdent is the identity a cost record carries for ownership: the
-// execution it names and when it was written.
 type costIdent struct {
 	at        any
 	execution string
 }
 
-// unownedRecs drops the self-reported records a measured invocation receipt
-// already counts, by the month-to-date scan's ownership rule: no self-report
-// outranks measured spend, and one run is never sampled twice.
 func unownedRecs(recs []costRec, idents []costIdent, dir string) []costRec {
 	owned := spend.InvocationOwner(dir)
 	kept := make([]costRec, 0, len(recs))
@@ -652,17 +544,11 @@ func unownedRecs(recs []costRec, idents []costIdent, dir string) []costRec {
 	return kept
 }
 
-// measuredUsage reads the usage records the operator handed over via
-// VERDICT_USAGE. A broken handoff refuses typed at the gate; no handoff
-// simply leaves the self-reported record in charge.
 func measuredUsage(r *session) ([]readcommon.ContractUsage, error) {
 	//nolint:wrapcheck // typed refusal passes through untouched so the edge renders its code/message
 	return readcommon.ReadContractUsage(r.env)
 }
 
-// joinMeasured attaches the handed usage record whose window brackets the
-// cost file's mtime to the run that wrote it (the last record of a
-// re-review array). No matching record leaves every record untouched.
 func joinMeasured(fileRecs []costRec, usage []readcommon.ContractUsage, path string) {
 	info, err := os.Stat(path)
 	if err != nil || len(fileRecs) == 0 {
@@ -681,7 +567,6 @@ func joinMeasured(fileRecs []costRec, usage []readcommon.ContractUsage, path str
 	fileRecs[last].usageSource = match.Source
 }
 
-// addTierSample folds one same-tier record into the accumulator.
 func addTierSample(r costRec, sum float64, st *tierStat) float64 {
 	st.runs++
 	sum, st.priced = tierPriced(r, sum, st.exact, st.priced)
@@ -698,9 +583,6 @@ func addTierSample(r costRec, sum float64, st *tierStat) float64 {
 	return sum
 }
 
-// tierPriced handles one priced record: the handed usage cost wins,
-// else the self-reported usd parses into the sum. exact accumulates the same
-// samples without float rounding, for the guards to compare.
 func tierPriced(r costRec, sum float64, exact *big.Rat, priced int) (float64, int) {
 	if r.measured != nil {
 		exact.Add(exact, r.measured)
@@ -725,17 +607,10 @@ func jsonNumber(lit string) any {
 	return jq.Number(lit)
 }
 
-// jsonFloat renders a computed mean/est literal ("" reads null). Computed
-// values print in canonical jq form.
 func jsonFloat(lit string) any {
 	return jsonNumber(lit)
 }
 
-// writeBudgetReceipt appends one receipt for a consented run to the bundle's
-// budget.json ledger, under the lock `run` writes it with. The receipt is what
-// the monthly ceiling counts, so a ledger it cannot read, or a receipt it
-// cannot record, refuses the run. The write is atomic: a failed one leaves the
-// ledger as it was. A cancel ends the wait for the lock.
 func writeBudgetReceipt(ctx context.Context, r *session, st *budgetState, dir, now string) *core.RefusalError {
 	if !st.receiptNeeded {
 		return nil
@@ -774,26 +649,19 @@ func receiptFailed(path string, err error) *core.RefusalError {
 	case errors.Is(err, storelock.ErrBusy):
 		fix = " — another run is writing it; re-run once that run finishes"
 	case errors.Is(err, storelock.ErrUnsafe), errors.Is(err, storepath.ErrLinked):
-		fix = "" // the refusal names its own remedy
+		fix = ""
 	}
 	return &core.RefusalError{Code: "record-failed", Message: core.Msgf(
 		"could not record the consented run in %s: %v%s", path, err, fix)}
 }
 
-// receiptRejected refuses a ledger [spend.CheckLedger] would not write.
 func receiptRejected(path string, err error) *core.RefusalError {
 	return &core.RefusalError{Code: "record-failed", Message: core.Msgf(
 		"could not record the consented run in %s: %v", path, err)}
 }
 
-// receiptRoom is the space a consented fetch needs left in the ledger before it
-// writes anything: far more than one receipt.
 const receiptRoom = 64 << 10
 
-// checkConsentedLedger refuses, before a consented fetch writes into the
-// bundle, a ledger its receipt could not be appended to. Only a run given
-// --consent-over-budget records a receipt, and it learns whether it needs one
-// after it has rewritten the bundle, too late to leave the bundle as it was.
 func checkConsentedLedger(consent bool, dir string) *core.RefusalError {
 	if !consent {
 		return nil
@@ -808,8 +676,6 @@ func checkConsentedLedger(consent bool, dir string) *core.RefusalError {
 	return nil
 }
 
-// budgetLedger renders the ledger with rc appended: jq-array-pretty, except a
-// first receipt, which keeps its compact brackets.
 func budgetLedger(rows []any, rc *jq.Obj) string {
 	if rows == nil {
 		return "[" + rc.MarshalPretty() + "]"

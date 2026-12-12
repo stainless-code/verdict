@@ -61,28 +61,14 @@ func mergeReview(candidates map[string]*unionCandidate, idx *evidence.DiffIndex,
 	return nil
 }
 
-// unionAttestations collects what each finder attests it read: the receipts and
-// spec checks the union has always carried, plus the coverage ranges and chunk
-// names the aggregate review owes on its own. record --require-coverage and the
-// chunked gate read the aggregate, so a claim kept only in a finder artifact is
-// a claim the aggregate never made.
 type unionAttestations struct {
-	rows map[string][]any
-	seen map[string]bool
-	// present records the keys some finder wrote, even empty: `"coverage": []`
-	// is the attestation of a diff with nothing to read, which the gate passes
-	// and an absent key does not.
+	rows    map[string][]any
+	seen    map[string]bool
 	present map[string]bool
 }
 
-// attestationKeys are the review fields a finder attests and the aggregate
-// carries. receipts and spec_checks are the ones it has always carried;
-// coverage and chunks are written only when a finder supplied them.
 var attestationKeys = []string{unionReceipts, unionSpecChecks, "coverage", "chunks"}
 
-// merge folds one finder's rows for key into the aggregate, dropping tuples it
-// already carries: two finders attesting one hunk, one claim, or one chunk is
-// one attestation.
 func (a *unionAttestations) merge(review *jq.Obj, key string) {
 	rows, ok := review.Get(key)
 	if ok {
@@ -142,9 +128,6 @@ func renderUnion(execution string, candidates map[string]*unionCandidate, attest
 	return review, jq.NewObj("checks", checks, "sources", sources), nil
 }
 
-// attach writes the read attestations some finder supplied, an empty one
-// included. A bundle no finder attested keeps the fields absent, which is how
-// an unattested aggregate reaches the coverage gate.
 func (a *unionAttestations) attach(review *jq.Obj) {
 	for _, key := range []string{"coverage", "chunks"} {
 		if a.present[key] {
@@ -170,9 +153,6 @@ func quoteSide(row *jq.Obj) string {
 }
 
 func mergeDuplicate(prior *unionCandidate, row, origin *jq.Obj, verified bool) {
-	// One finder contributes one origin per signature, so a report of the same
-	// path and claim at two anchors stays one finding: the plan emits one
-	// directed check per origin, and a repeated origin would repeat the check.
 	if !hasOrigin(prior.origins, jq.StrOf(readcommon.FieldOf(origin, unionFinder))) {
 		prior.origins = append(prior.origins, origin)
 	}

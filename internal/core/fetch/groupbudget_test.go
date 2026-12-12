@@ -19,11 +19,6 @@ import (
 
 const groupFixtureBase = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 
-// TestBudgetGateGroupsRefusePerGuardAndAggregate drives the real gate over
-// verified historical captures: two groups inside their own guards whose exact
-// aggregate exceeds the personal ceiling refuse spend-capped, one group over
-// its own guard refuses budget-exceeded, and an unpriced group under the
-// strict posture refuses budget-unknown without inventing USD.
 func TestBudgetGateGroupsRefusePerGuardAndAggregate(t *testing.T) {
 	root := groupedRepo(t)
 	r := &session{repoRoot: root, Human: io.Discard, Diag: io.Discard, warnings: new([]string)}
@@ -46,8 +41,6 @@ func TestBudgetGateGroupsRefusePerGuardAndAggregate(t *testing.T) {
 	}
 }
 
-// TestBudgetGateGroupsRefuseOneGroupOverItsGuard keeps a single group violation
-// visible even though the aggregate stays under the personal ceiling.
 func TestBudgetGateGroupsRefuseOneGroupOverItsGuard(t *testing.T) {
 	root := groupedRepo(t)
 	r := &session{repoRoot: root, Human: io.Discard, Diag: io.Discard, warnings: new([]string)}
@@ -62,9 +55,6 @@ func TestBudgetGateGroupsRefuseOneGroupOverItsGuard(t *testing.T) {
 	}
 }
 
-// TestBudgetGateGroupsRefuseUnknownUnderStrictPosture proves an unpriced
-// group refuses budget-unknown under require_known_estimate (unless consented)
-// and that no USD is invented for it.
 func TestBudgetGateGroupsRefuseUnknownUnderStrictPosture(t *testing.T) {
 	root := groupedRepo(t)
 	r := &session{repoRoot: root, Human: io.Discard, Diag: io.Discard, warnings: new([]string)}
@@ -90,8 +80,6 @@ func TestBudgetGateGroupsRefuseUnknownUnderStrictPosture(t *testing.T) {
 	}
 }
 
-// TestBudgetGateGroupsKnownSubtotalOverCeiling proves a known lower bound above
-// the personal ceiling refuses even though another group is unknown.
 func TestBudgetGateGroupsKnownSubtotalOverCeiling(t *testing.T) {
 	root := groupedRepo(t)
 	r := &session{repoRoot: root, Human: io.Discard, Diag: io.Discard, warnings: new([]string)}
@@ -106,8 +94,6 @@ func TestBudgetGateGroupsKnownSubtotalOverCeiling(t *testing.T) {
 	}
 }
 
-// TestBudgetGateGroupsIgnoreForeignCaptureHistory proves a cost record bound
-// to another capture never prices this plan's groups.
 func TestBudgetGateGroupsIgnoreForeignCaptureHistory(t *testing.T) {
 	root := groupedRepo(t)
 	r := &session{repoRoot: root, Human: io.Discard, Diag: io.Discard, warnings: new([]string)}
@@ -119,7 +105,6 @@ func TestBudgetGateGroupsIgnoreForeignCaptureHistory(t *testing.T) {
 	}
 }
 
-// gateRefusal requires the gate to refuse and returns the typed refusal.
 func gateRefusal(t *testing.T, err error) *core.RefusalError {
 	t.Helper()
 	if err == nil {
@@ -132,7 +117,6 @@ func gateRefusal(t *testing.T, err error) *core.RefusalError {
 	return ref
 }
 
-// groupedRepo makes the reviewed root and the bundle home the gate scans.
 func groupedRepo(t *testing.T) string {
 	t.Helper()
 	root := t.TempDir()
@@ -140,8 +124,6 @@ func groupedRepo(t *testing.T) string {
 	return root
 }
 
-// groupedPlan is the current plan: two groups over a.txt and c.txt, with their
-// own guards, a personal ceiling, and the strict posture when asked.
 func groupedPlan(guardA, guardC, personal *float64, strict bool) *config.Resolved {
 	return &config.Resolved{
 		Defaults: config.ResolvedDefaults{Values: config.EffectiveDefaults{Effort: "standard"}},
@@ -157,9 +139,6 @@ func groupedPlan(guardA, guardC, personal *float64, strict bool) *config.Resolve
 	}
 }
 
-// writeBoundCapture writes one real verified capture whose cost record is bound
-// to that capture's own run name and inputs hash, with the given per-group
-// est_usd literals.
 func writeBoundCapture(t *testing.T, root, name string, ests ...string) {
 	t.Helper()
 	dir := filepath.Join(root, ".verdict", "state", name)
@@ -193,8 +172,6 @@ func writeBoundCapture(t *testing.T, root, name string, ests ...string) {
 	writeFixtureFile(t, filepath.Join(dir, "cost.json"), body)
 }
 
-// writeBoundCaptureThenRebind writes a verified capture whose cost record
-// names a different run, so the history cannot price the current plan.
 func writeBoundCaptureThenRebind(t *testing.T, root, name string, ests ...string) {
 	t.Helper()
 	writeBoundCapture(t, root, name, ests...)
@@ -207,7 +184,6 @@ func writeBoundCaptureThenRebind(t *testing.T, root, name string, ests ...string
 	writeFixtureFile(t, filepath.Join(dir, "cost.json"), rebound)
 }
 
-// writeFixtureFile plants one fixture file, creating its directory.
 func writeFixtureFile(t *testing.T, path, body string) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -218,8 +194,6 @@ func writeFixtureFile(t *testing.T, path, body string) {
 	}
 }
 
-// stringsReplaceFirst replaces the first occurrence, keeping the fixture
-// literal visible in the test.
 func stringsReplaceFirst(body, old, replacement string) string {
 	if i := indexOf(body, old); i >= 0 {
 		return body[:i] + replacement + body[i+len(old):]
@@ -227,7 +201,6 @@ func stringsReplaceFirst(body, old, replacement string) string {
 	return body
 }
 
-// indexOf reports the first index of sub in s.
 func indexOf(s, sub string) int {
 	for i := 0; i+len(sub) <= len(s); i++ {
 		if s[i:i+len(sub)] == sub {
@@ -237,13 +210,8 @@ func indexOf(s, sub string) int {
 	return -1
 }
 
-// usd takes the address of an amount literal.
 func usd(v float64) *float64 { return new(v) }
 
-// TestGroupedReceiptBodyStatesGroupsAndOverride proves the consented grouped
-// receipt names each group's guard, projection and source, the overridden guard
-// ids, and the personal comparison basis — with no USD invented for an unknown
-// group.
 func TestGroupedReceiptBodyStatesGroupsAndOverride(t *testing.T) {
 	root := groupedRepo(t)
 	r := &session{repoRoot: root, Human: io.Discard, Diag: io.Discard, warnings: new([]string)}
@@ -273,8 +241,6 @@ func TestGroupedReceiptBodyStatesGroupsAndOverride(t *testing.T) {
 	}
 }
 
-// TestGroupedReceiptBodyStatesKnownLowerBound proves an unknown group's receipt
-// states the lower-bound basis and names no projection for it.
 func TestGroupedReceiptBodyStatesKnownLowerBound(t *testing.T) {
 	root := groupedRepo(t)
 	r := &session{repoRoot: root, Human: io.Discard, Diag: io.Discard, warnings: new([]string)}
@@ -299,7 +265,6 @@ func TestGroupedReceiptBodyStatesKnownLowerBound(t *testing.T) {
 	}
 }
 
-// readReceipt reads the written budget receipt body.
 func readReceipt(t *testing.T, root string) string {
 	t.Helper()
 	raw, err := os.ReadFile(filepath.Join(root, "budget.json"))
@@ -309,9 +274,6 @@ func readReceipt(t *testing.T, root string) string {
 	return string(raw)
 }
 
-// TestGroupedEstimateReachesThePublicWire proves a successful grouped run's
-// public data carries the per-group guards, tiers and known projections, the
-// exact total, and no budget or zero for the unknown case.
 func TestGroupedEstimateReachesThePublicWire(t *testing.T) {
 	root := groupedRepo(t)
 	r := &session{repoRoot: root, Human: io.Discard, Diag: io.Discard, warnings: new([]string)}
@@ -338,9 +300,6 @@ func TestGroupedEstimateReachesThePublicWire(t *testing.T) {
 	}
 }
 
-// TestGroupedEstimateWireKeepsUnknownUnknown proves the public wire drops the
-// projection for an unpriced group and states the known lower bound instead of
-// an exact total.
 func TestGroupedEstimateWireKeepsUnknownUnknown(t *testing.T) {
 	root := groupedRepo(t)
 	r := &session{repoRoot: root, Human: io.Discard, Diag: io.Discard, warnings: new([]string)}
@@ -366,11 +325,6 @@ func TestGroupedEstimateWireKeepsUnknownUnknown(t *testing.T) {
 	}
 }
 
-// TestSoleGroupPricesFromWholeProposalHistory proves a plan with exactly one
-// group has no bound group price but still prices from the whole-run history,
-// because that group's work is the whole proposal: the legacy estimate object
-// and its measured basis survive, the group's own guard refuses, and the
-// personal ceiling is compared exactly.
 func TestSoleGroupPricesFromWholeProposalHistory(t *testing.T) {
 	root := groupedRepo(t)
 	writeWholeRunHistory(t, root, "2.5")
@@ -400,8 +354,6 @@ func TestSoleGroupPricesFromWholeProposalHistory(t *testing.T) {
 	}
 }
 
-// TestSoleGroupWithoutHistoryStaysUnknown proves the fallback invents nothing:
-// no history keeps the group unpriced (never zero) under the strict posture.
 func TestSoleGroupWithoutHistoryStaysUnknown(t *testing.T) {
 	root := groupedRepo(t)
 	r := &session{repoRoot: root, Human: io.Discard, Diag: io.Discard, warnings: new([]string)}
@@ -420,9 +372,6 @@ func TestSoleGroupWithoutHistoryStaysUnknown(t *testing.T) {
 	}
 }
 
-// TestMultiGroupStaysUnknownWithoutBoundPrices proves the fallback is
-// sole-group only: a multi-group plan with no bound prices refuses instead of
-// pricing every group from one whole-run figure.
 func TestMultiGroupStaysUnknownWithoutBoundPrices(t *testing.T) {
 	root := groupedRepo(t)
 	writeWholeRunHistory(t, root, "2.5")
@@ -434,8 +383,6 @@ func TestMultiGroupStaysUnknownWithoutBoundPrices(t *testing.T) {
 	}
 }
 
-// soleGroupPlan resolves one group over a.txt with its own guard and an
-// optional personal ceiling.
 func soleGroupPlan(guard, personal *float64, strict bool) *config.Resolved {
 	return &config.Resolved{
 		Defaults: config.ResolvedDefaults{Values: config.EffectiveDefaults{Effort: "standard"}},
@@ -449,7 +396,6 @@ func soleGroupPlan(guard, personal *float64, strict bool) *config.Resolved {
 	}
 }
 
-// displayOf renders the guard the resolution displays.
 func displayOf(guard *float64) string {
 	if guard == nil {
 		return ""
@@ -457,16 +403,12 @@ func displayOf(guard *float64) string {
 	return strconv.FormatFloat(*guard, 'f', -1, 64)
 }
 
-// writeWholeRunHistory plants one unbound legacy cost record with est_usd, the
-// history the whole-run estimator prices.
 func writeWholeRunHistory(t *testing.T, root, est string) {
 	t.Helper()
 	writeFixtureFile(t, filepath.Join(root, ".verdict", "state", "1", "cost.json"),
 		`{"schema_version":"1","effort":"standard","models":[],"est_usd":`+est+`}`)
 }
 
-// writeMeasuredUsage plants a handed usage record priced at usd and returns its
-// path.
 func writeMeasuredUsage(t *testing.T, root, usd string) string {
 	t.Helper()
 	path := filepath.Join(root, "usage.json")
@@ -476,7 +418,6 @@ func writeMeasuredUsage(t *testing.T, root, usd string) string {
 	return path
 }
 
-// recordConsent writes the armed receipt.
 func recordConsent(t *testing.T, r *session, st *budgetState, dir string) {
 	t.Helper()
 	if ref := writeBudgetReceipt(t.Context(), r, st, dir, "2026-11-02T12:00:00Z"); ref != nil {

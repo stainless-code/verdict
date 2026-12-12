@@ -14,14 +14,12 @@ import (
 	"github.com/stainless-code/verdict/internal/testkit/mdoracle"
 )
 
-// refusingTool answers every host call with stderr and a failure.
 type refusingTool struct{ stderr string }
 
 func (f refusingTool) Run(context.Context, *core.Command) (core.Result, error) {
 	return core.Result{Stderr: f.stderr, ExitCode: 1}, errors.New("exit status 1")
 }
 
-// answeringTool answers every host call with stdout.
 type answeringTool struct{ stdout string }
 
 func (a answeringTool) Run(context.Context, *core.Command) (core.Result, error) {
@@ -37,8 +35,6 @@ func bodyOf(t *testing.T, comment any) string {
 	return orderedString(obj, fieldBody)
 }
 
-// TestStoredTextStaysInertInPostedBodies puts live Markdown into every stored
-// string that reaches an inline comment, the summary comment, and the banners.
 func TestStoredTextStaysInertInPostedBodies(t *testing.T) {
 	t.Parallel()
 	for _, value := range mdoracle.Poisons() {
@@ -78,9 +74,6 @@ func TestStoredTextStaysInertInPostedBodies(t *testing.T) {
 	}
 }
 
-// TestNoSplitPartLeavesTextLive posts bodies over the host limit whose cut
-// falls inside stored text, and reads each part on its own: every part is its
-// own comment.
 func TestNoSplitPartLeavesTextLive(t *testing.T) {
 	const live = "<evil-tag> ![evil](https://evil.test/i) [evil](https://evil.test/l) @evilbob "
 	for name, claim := range map[string]string{
@@ -94,7 +87,6 @@ func TestNoSplitPartLeavesTextLive(t *testing.T) {
 	}
 }
 
-// checkParts reads each posted body on its own.
 func checkParts(t *testing.T, bodies []string) {
 	t.Helper()
 	for i, body := range bodies {
@@ -110,9 +102,6 @@ func checkParts(t *testing.T, bodies []string) {
 	}
 }
 
-// postOversized posts a review whose claim makes the body split, and returns
-// the posted bodies. Line 999 is outside the diff, so the claim posts in the
-// body.
 func postOversized(t *testing.T, claim string) []string {
 	t.Helper()
 	t.Chdir(t.TempDir())
@@ -141,8 +130,6 @@ func postOversized(t *testing.T, claim string) []string {
 	return bodies
 }
 
-// driftBanners runs the drift check against a bundle and a host that both name
-// value as their head.
 func driftBanners(t *testing.T, value string) []string {
 	t.Helper()
 	st := &state{
@@ -163,8 +150,6 @@ func driftBanners(t *testing.T, value string) []string {
 	return st.banners
 }
 
-// TestCappedSummaryStaysInert cuts the summary comment inside a code span at
-// every length near the cap.
 func TestCappedSummaryStaysInert(t *testing.T) {
 	t.Parallel()
 	content := "Summary `<evil-tag> ![evil](https://evil.test/i) @evilbob` done."

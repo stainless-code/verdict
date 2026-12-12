@@ -11,7 +11,6 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 )
 
-// TestUnattributedSectionCannotBypassKnownCap checks mixed attribution.
 func TestUnattributedSectionCannotBypassKnownCap(t *testing.T) {
 	limit := int64(10)
 	resolved, ref := config.Resolve(&config.Inputs{

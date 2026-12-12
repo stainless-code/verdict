@@ -18,15 +18,9 @@ import (
 	"github.com/stainless-code/verdict/internal/storepath"
 )
 
-// The impact hand-off's literals: the artifact name, the section cap, and the
-// row/coverage heads the section renders.
 const (
-	suffixImpact = "/impact.json"
-	// impactSectionCap bounds the appended section: toc.txt is model input, and
-	// a blast radius over a wide diff would otherwise spend the review budget
-	// on rows. The cap counts bytes of the whole "## impact" section.
+	suffixImpact     = "/impact.json"
 	impactSectionCap = 8192
-	// impactCapKiB is the same cap in the unit the truncation line names.
 	impactCapKiB     = impactSectionCap / 1024
 	impactHeadSymbol = "symbols:\n"
 	impactHeadCaller = "callers:\n"
@@ -34,17 +28,11 @@ const (
 	impactNoDiffWarn = "» impact: no %s in %s, so %s is unanswered"
 )
 
-// impactInput carries one hand-off's inputs: the index the operator named and
-// the bundle head it should describe.
 type impactInput struct {
 	index string
 	head  string
 }
 
-// writeImpact writes the index hand-off a bundle asked for: impact.json plus a
-// capped "## impact" section on toc.txt. Without --index nothing is computed
-// and an earlier run's artifact is removed, so a bundle never carries an
-// impact section for an index this fetch did not name.
 func writeImpact(ctx context.Context, ctx2 *fetchRunCtx, in impactInput) error {
 	if in.index == "" {
 		return discardImpact(ctx2)
@@ -70,8 +58,6 @@ func writeImpact(ctx context.Context, ctx2 *fetchRunCtx, in impactInput) error {
 	return nil
 }
 
-// discardImpact removes an earlier run's artifact when this fetch names no
-// index, so a section and a file always appear and disappear together.
 func discardImpact(ctx2 *fetchRunCtx) error {
 	if err := storepath.Remove(ctx2.dir + suffixImpact); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return &core.RefusalError{Code: CodeFetchFailed, Message: core.Msgf("could not remove %s: %v", ctx2.dir+suffixImpact, err)}
@@ -79,9 +65,6 @@ func discardImpact(ctx2 *fetchRunCtx) error {
 	return nil
 }
 
-// impactDiff reads the bundle's full diff. A fetch that wrote none leaves the
-// hand-off unanswered with one warning rather than a refusal: the bundle is
-// still reviewable, and the section is what is missing.
 func impactDiff(ctx2 *fetchRunCtx) (raw []byte, found bool, err error) {
 	raw, err = noblock.ReadFile(ctx2.dir + suffixFullDiff)
 	if errors.Is(err, os.ErrNotExist) {
@@ -94,8 +77,6 @@ func impactDiff(ctx2 *fetchRunCtx) (raw []byte, found bool, err error) {
 	return raw, true, nil
 }
 
-// writeImpactFiles writes the artifact and appends the section, in that order:
-// a bundle with a section always carries the file the section came from.
 func writeImpactFiles(ctx2 *fetchRunCtx, impact *indexcore.Impact) error {
 	if werr := atomic.WriteFile(ctx2.dir+suffixImpact, []byte(jq.PrettyOrdered(impactJSON(impact)))); werr != nil {
 		return &core.RefusalError{Code: CodeFetchFailed, Message: core.Msgf("could not write %s/impact.json: %v", ctx2.dir, werr)}
@@ -103,16 +84,12 @@ func writeImpactFiles(ctx2 *fetchRunCtx, impact *indexcore.Impact) error {
 	return appendTOCSection(ctx2.dir, impactSection(impact))
 }
 
-// impactLine names the hand-off on the human surface.
 func impactLine(ctx2 *fetchRunCtx, impact *indexcore.Impact) {
 	fmt.Fprint(ctx2.runner.Human, core.Msgf("» impact: %d symbol(s), %d caller(s), %d test(s) from %s -> %s/impact.json\n",
 		len(impact.Data.Blast.Symbols), len(impact.Data.Blast.Callers), len(impact.Data.Blast.Tests),
 		impact.Index, ctx2.runner.display(ctx2.dir)))
 }
 
-// readRequest builds the index hand-off's read request: the run's command seam
-// and environment, anchored on the reviewed repository root, never the tool
-// checkout.
 func (c *fetchRunCtx) readRequest() core.ReadRequest {
 	root := c.runner.repoRoot
 	if root == "" {
@@ -124,9 +101,6 @@ func (c *fetchRunCtx) readRequest() core.ReadRequest {
 	}
 }
 
-// impactJSON renders impact.json: the provenance row, the tree the rows came
-// from, the hand-off input, and the measured lists with their truncation
-// counts. A list the index could not answer reads null, never 0.
 func impactJSON(impact *indexcore.Impact) *jq.Obj {
 	b := impact.Data.Blast
 	indexed := impact.Data.Wire()
@@ -142,8 +116,6 @@ func impactJSON(impact *indexcore.Impact) *jq.Obj {
 	return o
 }
 
-// impactSection renders the capped "## impact" section: the heads and counts,
-// then the rows, fitted to [impactSectionCap] with the omitted line count.
 func impactSection(impact *indexcore.Impact) string {
 	b := impact.Data.Blast
 	lines := []string{
@@ -165,8 +137,6 @@ func impactSection(impact *indexcore.Impact) string {
 	return strings.Join(lines, "")
 }
 
-// impactRowLines renders every row line, in list order, with each section head
-// carrying its own list so a truncated tail still names what it began.
 func impactRowLines(b *indexcore.Blast) []string {
 	var out []string
 	if len(b.Symbols) > 0 {
@@ -239,7 +209,6 @@ func allocateImpactRows(groups [][]string, kept []int, budget int) {
 	}
 }
 
-// impactCount renders one list's measured count with its hidden rows.
 func impactCount(count, truncated *int) string {
 	if count == nil {
 		return "null"
@@ -251,9 +220,6 @@ func impactCount(count, truncated *int) string {
 	return out
 }
 
-// impactSafe renders one attacker-influenced path or symbol so it cannot forge
-// a fence or a row: control characters become their backslash escapes, then
-// the shared fence rule breaks any run of "<" that could spell a marker.
 func impactSafe(s string) string {
 	if !strings.ContainsAny(s, "\n\r\t") {
 		return fence.Safe(s)
@@ -275,8 +241,6 @@ func impactSafe(s string) string {
 	return fence.Safe(sb.String())
 }
 
-// appendTOCSection appends one section to the bundle's toc.txt. An absent
-// file starts empty; any other read failure refuses before the write.
 func appendTOCSection(dir, section string) error {
 	path := dir + "/toc.txt"
 	raw, err := noblock.ReadFile(path)
@@ -294,20 +258,17 @@ func appendTOCSection(dir, section string) error {
 	return nil
 }
 
-// impactPresent reports whether a bundle carries the hand-off artifact.
 func impactPresent(dir string) bool {
 	_, err := os.Stat(dir + suffixImpact)
 	return err == nil
 }
 
-// impactArtifactRow adds the hand-off to a bundle's artifact map when present.
 func impactArtifactRow(obj *jq.Obj, dir string) {
 	if impactPresent(dir) {
 		obj.Set("impact.json", dir+suffixImpact)
 	}
 }
 
-// impactNullString renders an absent string as null.
 func impactNullString(s string) any {
 	if s == "" {
 		return nil
@@ -315,7 +276,6 @@ func impactNullString(s string) any {
 	return s
 }
 
-// impactStringValues renders one path list as a JSON array (never null).
 func impactStringValues(v []string) []any {
 	out := make([]any, 0, len(v))
 	for _, s := range v {
@@ -324,7 +284,6 @@ func impactStringValues(v []string) []any {
 	return out
 }
 
-// impactNullDash renders an absent value as a dash on the human section.
 func impactNullDash(s string) string {
 	if s == "" {
 		return "-"

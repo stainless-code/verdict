@@ -29,33 +29,10 @@ import (
 	"github.com/stainless-code/verdict/internal/storepath"
 )
 
-// Every review launch also runs in the host's OS sandbox (STA-538). The
-// disposable snapshot stops a relative-path write, but most agents' file
-// tools take absolute paths, so a prompt-injected diff could still steer one
-// into ~/.zshrc, ~/.config, or the operator's checkout, or into reading
-// ~/.ssh and leaking it through review text verdict may post. The sandbox
-// allows writes only to the launch's snapshot wrapper (its copy and private
-// TMPDIR), the agent's own data paths, and the devices a process needs; it
-// denies reads of verify's credential table except a path that is the
-// agent's own login, the unix sockets a process could reach past the
-// filesystem rules (an ssh agent, docker, systemd, tmux), on Linux the kernel
-// keyrings, and on macOS every Mach service but a short allowlist (the
-// keychain's only for an agent whose login it is). The model API the agent has
-// to reach stays reachable: on
-// macOS the network is open but for the loopback addresses, so a local
-// service answers nothing; on Linux the launch has a network namespace of its
-// own, whose only way out is verdict's proxy (package egress).
-// macOS wraps the launch in sandbox-exec with a generated profile, Linux in
-// bwrap; any other host has none.
-
-// codeReviewSandboxUnavailable refuses a review the host cannot sandbox, and
-// a review whose sandbox policy cannot be built.
 const codeReviewSandboxUnavailable = "review-sandbox-unavailable"
 
-// flagAllowUnsandboxed is the opt-out the refusal and the warnings name.
 const flagAllowUnsandboxed = "--allow-unsandboxed-review"
 
-// The review launches' postures, as data.sandbox.posture publishes them.
 const (
 	postureSandboxed     = "sandboxed"
 	postureSelfSandboxed = "self-sandboxed"
@@ -63,37 +40,18 @@ const (
 	postureUnavailable   = "unavailable"
 )
 
-// mechanismNone is data.sandbox.mechanism when nothing wraps the launch.
 const mechanismNone = "none"
 
-// placeholderSnapshot is the per-launch path a --print render's wrapper
-// carries, which exists only once a launch makes it.
 const placeholderSnapshot = "{snapshot}"
 
-// reviewProbeTimeout and reviewProbeCap bound the no-op the mechanism proves
-// itself with before any agent starts, verify's budget.
 const (
 	reviewProbeTimeout = 15 * time.Second
 	reviewProbeCap     = 4 << 10
 )
 
-// reviewProbeScript is the macOS probe body: a profile that compiles can
-// still deny bash its private TMPDIR.
+// A profile that compiles can still deny bash its private TMPDIR.
 const reviewProbeScript = `p=$(mktemp "$TMPDIR/verdict-probe.XXXXXX") && printf ok > "$p" && test -s "$p" && rm -f "$p"`
 
-// seatbeltReviewHeader allows everything — the network included, since
-// agents reach their model API — then closes the service channels verify
-// closes, every write, and the channels that reach outside without a file
-// write: every Mach service but seatbeltMachAllow, preference writes, and
-// every unix socket but the resolver's and syslog's (an ssh agent,
-// gpg-agent, Docker Desktop, tmux, a language server). Default-deny closes
-// the whole service class, including services nobody has listed: cfprefsd (a
-// `defaults write` into another app's plist runs at its next launch), the
-// pasteboard, the keychain brokers, LaunchServices' database (`lsregister`
-// of a planted app), login items, the window server (synthetic input under
-// the terminal's Accessibility grant), Shortcuts. The rules after it
-// re-open only what they name, Seatbelt applying the last matching rule.
-// The loopback denial joins the profile after this header's allows.
 const seatbeltReviewHeader = `(version 1)(allow default)` + hostsandbox.SeatbeltServiceDenials +
 	`(deny file-write* (subpath "/"))` +
 	`(deny user-preference-write)` +
@@ -102,11 +60,6 @@ const seatbeltReviewHeader = `(version 1)(allow default)` + hostsandbox.Seatbelt
 	`(allow network-outbound (remote unix-socket (path-literal "/private/var/run/mDNSResponder")))` +
 	`(allow network-outbound (remote unix-socket (path-literal "/private/var/run/syslog")))`
 
-// seatbeltMachAllow is the whole Mach allowlist, found by running the
-// catalog's sandboxed CLIs (claude, codex, opencode, pi) and git, curl, node
-// and a Go client under a blanket denial against a local stub server and a
-// public HTTPS host, and adding only what one needed:
-//
 //   - opendirectoryd.libinfo answers user and group lookups (verify's
 //     allowlist; lookup-only, record writes use another service);
 //   - trustd.agent evaluates certificate trust for Security.framework TLS
@@ -114,45 +67,21 @@ const seatbeltReviewHeader = `(version 1)(allow default)` + hostsandbox.Seatbelt
 //   - SystemConfiguration's configd and DNSConfiguration hand out the system
 //     proxy and resolver settings HTTP clients and libresolv read, so a
 //     proxied network still reaches the model API.
-//
-// DNS itself goes through mDNSResponder's socket, allowed below.
 const seatbeltMachAllow = `(allow mach-lookup` +
 	` (global-name "com.apple.system.opendirectoryd.libinfo")` +
 	` (global-name "com.apple.trustd.agent")` +
 	` (global-name "com.apple.SystemConfiguration.configd")` +
 	` (global-name "com.apple.SystemConfiguration.DNSConfiguration"))`
 
-// seatbeltKeychainAllow opens the keychain brokers to a launch whose own
-// login is the keychain (claude's), and to no other: with them, a shell
-// could ask for any stored token by name.
 const seatbeltKeychainAllow = `(allow mach-lookup (global-name "com.apple.SecurityServer")` +
 	` (global-name "com.apple.securityd.xpc"))`
 
-// seatbeltLoopbackDenial keeps a review launch off the services listening on
-// the operator's own loopback — a dev server, a database console, an admin
-// panel, Docker's API — which needs no credential file to be worth reaching
-// and, unlike a remote one, answers to a request a prompt-injected diff can
-// spell. Remote egress stays open: the agent reaches its model API.
-//
-// Two bounds on what it covers are worth stating exactly. Seatbelt's
-// `remote ip` accepts only `*` or `localhost` as a host, and `localhost` names
-// the loopback addresses a name resolves to — `127.0.0.1` and `::1` — not all
-// of 127.0.0.0/8: a service on a loopback alias (`127.0.0.2`, a second
-// `ifconfig lo0 alias`) stays reachable, because the profile cannot spell that
-// address. The rule also sits after the header's allows, since Seatbelt applies
-// the last matching rule. A service bound to the machine's own non-loopback
-// address stays reachable.
+// Seatbelt's `remote ip` accepts only `*` or `localhost` as a host, and
+// `localhost` names the loopback addresses a name resolves to (`127.0.0.1`
+// and `::1`), not all of 127.0.0.0/8: a service on a loopback alias
+// (`127.0.0.2`) stays reachable.
 const seatbeltLoopbackDenial = `(deny network-outbound (remote ip "localhost:*"))`
 
-// seatbeltLoopbackRules renders the launch's loopback rules: the denial, then
-// one allow per port the operator listed in settings, because Seatbelt applies
-// the last matching rule, so an allow survives the denial above it and a port
-// nobody listed stays closed. Anything listening on a listed port is therefore
-// reachable by the launch, which is what the setting trusts.
-//
-// A row that runs its own server (opencode's) adds one more allow: the port
-// verdict chose for it, which its server binds alone, over IPv4 only (see
-// serverattach.go).
 func seatbeltLoopbackRules(box *reviewBox) string {
 	allows := make([]string, 0, len(box.loopbackPorts)+1)
 	for _, port := range box.loopbackPorts {
@@ -161,111 +90,63 @@ func seatbeltLoopbackRules(box *reviewBox) string {
 	return seatbeltLoopbackDenial + strings.Join(allows, "") + serverRules(box.serverPort)
 }
 
-// systemCABundle is macOS's PEM bundle of the system roots. A TLS client that
-// loads its roots from the keychain (codex's) fails without the keychain
-// brokers; SSL_CERT_FILE points it at the bundle instead.
+// A TLS client that loads its roots from the keychain (codex's) fails
+// without the keychain brokers.
 const systemCABundle = "/etc/ssl/cert.pem"
 
-// seatbeltTempRoots are the shared host temp roots a macOS launch may not
-// read: their sockets and stray files belong to the operator's other
-// processes. The launch's own TMPDIR lives in its wrapper.
 var seatbeltTempRoots = []string{"/tmp", "/private/tmp", "/var/tmp", "/private/var/tmp"}
 
-// bwrapHiddenRoots are the Linux directories a launch sees as empty,
-// read-only tmpfs mounts: other processes keep their sockets and stray files
-// there. The system call filter closes the sockets everywhere; these stay
-// hidden even where the operator opens sockets.
 var bwrapHiddenRoots = []string{"/tmp", "/var/tmp", "/run", "/var/run"}
 
-// bwrapReviewHead and bwrapReviewSpaces are the Linux shape's fixed parts
-// after the runner: a read-only host, then, past the directories the view
-// rebuilds, a fresh /dev and a /proc under a private PID namespace, so other
-// processes' environments stay hidden, and no capability, which a verdict run
-// as root would hand on to undo these mounts.
+// No capability: a verdict run as root would hand it on to undo these mounts.
 var (
 	bwrapReviewHead   = []string{hostsandbox.ROBind, "/", "/"}
 	bwrapReviewSpaces = []string{"--dev", "/dev", "--proc", "/proc", "--unshare-pid", hostsandbox.CapDrop, "ALL"}
 )
 
-// bwrapOwnNetwork is a network namespace holding nothing but its own loopback,
-// so neither the host's loopback services nor its abstract-namespace sockets
-// exist there.
 const bwrapOwnNetwork = "--unshare-net"
 
-// bwrapOwnSpaces are the directories the sandbox always mounts of its own.
 var bwrapOwnSpaces = []string{"/dev", "/proc"}
 
-// placeholderView stands in a --print render for the rebuilt directories,
-// whose arguments name every entry of your home.
 const placeholderView = "{host-view}"
 
-// bwrapReviewTail starts the agent in its own session, so it cannot push
-// input into the operator's terminal, and kills it with verdict.
 var bwrapReviewTail = []string{"--new-session", "--die-with-parent", "--"}
 
-// socketEnv names the sockets, displays, and terminals a review launch never
-// inherits: each points the agent at a channel out of the sandbox (an ssh
-// agent, the session bus, gpg-agent, tmux and nvim servers, the runtime
-// directory that holds them, the X11 or Wayland display and its cookie).
 var socketEnv = []string{
 	"SSH_AUTH_SOCK", "DBUS_SESSION_BUS_ADDRESS", "GPG_AGENT_INFO", "TMUX", "NVIM", "XDG_RUNTIME_DIR",
 	"DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY",
 }
 
-// keychainState is the macOS login keychain as a state path.
 var keychainState = filepath.Join("Library", "Keychains")
 
-// reviewBox is one execution's review-sandbox posture, decided once before
-// any agent starts: the mechanism that wraps each launch ("" for none) and
-// the runner it spawns, the posture data.sandbox publishes, and what the
-// policy is built from, kept so it is checked again before every launch.
 type reviewBox struct {
-	projects *statePath
-	project  *agentcatalog.ProjectState
-	// table reads the credential table again, as written and resolved.
-	table       func() ([]string, error)
-	mechanism   string
-	runner      string
-	posture     string
-	home        string
-	credentials []string
-	state       []statePath
-	readOnly    []statePath
-	dirs        []statePath
-	// loopbackPorts are the local services the operator listed in settings: the
-	// only loopback addresses of the host a launch may reach.
-	loopbackPorts []int
-	// The Linux launch's way out of its network namespace: what the proxy
-	// allows, what the row needs set beside the proxy variables, the verdict
-	// binary the sandbox runs as the relay, and the descriptor that relay
-	// inherits to reach the launch's proxy.
-	egressHosts []string
-	egressEnv   []string
-	upstreamEnv []string
-	relayBinary string
-	control     *os.File
-	// Login prefixes can include copies left by a token refresh.
+	projects        *statePath
+	project         *agentcatalog.ProjectState
+	table           func() ([]string, error)
+	mechanism       string
+	runner          string
+	posture         string
+	home            string
+	credentials     []string
+	state           []statePath
+	readOnly        []statePath
+	dirs            []statePath
+	loopbackPorts   []int
+	egressHosts     []string
+	egressEnv       []string
+	upstreamEnv     []string
+	relayBinary     string
+	control         *os.File
 	shellFileLogins []statePath
-	// written are the credential locations as written, and homes the homes
-	// they resolve under: what a Linux launch's view is planned from.
-	written []string
-	homes   []string
-	// abridged names the rebuilt directories by one placeholder (a render).
-	abridged bool
-	operator bool
-	// shellKeychain marks a keychain login dropped for a launch's shell.
-	shellKeychain bool
-	// rules are what a Linux launch's system call filter allows.
-	rules hostsandbox.Rules
-	// serverPort is the loopback port one launch's own server binds, chosen
-	// per launch for a row that runs one (serverattach.go): the one port the
-	// profile allows beside the operator's listed ones. Zero everywhere else.
-	serverPort int
+	written         []string
+	homes           []string
+	abridged        bool
+	operator        bool
+	shellKeychain   bool
+	rules           hostsandbox.Rules
+	serverPort      int
 }
 
-// statePath is one resolved state path below its base (HOME or the
-// relocation root, relocated says which). A prefix entry names every file in
-// its directory whose name starts with the path's base name.
 type statePath struct {
 	path      string
 	base      string
@@ -273,20 +154,16 @@ type statePath struct {
 	relocated bool
 }
 
-// sandboxed reports whether launches are wrapped.
 func (b *reviewBox) sandboxed() bool {
 	return b != nil && b.posture == postureSandboxed
 }
 
-// keychain reports whether the agent's own state is the macOS keychain.
 func (b *reviewBox) keychain() bool {
 	return !b.operator && b.home != "" && slices.ContainsFunc(b.state, func(s statePath) bool {
 		return !s.prefix && s.path == filepath.Join(b.home, keychainState)
 	})
 }
 
-// data is the posture data.sandbox carries; a render adds the wrapper with
-// the per-launch path as a placeholder.
 func (b *reviewBox) data(render bool) *core.RunSandbox {
 	if b == nil {
 		return nil
@@ -297,8 +174,6 @@ func (b *reviewBox) data(render bool) *core.RunSandbox {
 	}
 	out.Mechanism = b.mechanism
 	if render {
-		// The profile was built once already when the box was settled; a
-		// failure here would only leave the wrapper out.
 		shown := *b
 		shown.abridged = true
 		if wrapper, err := shown.prefix([]string{placeholderSnapshot}, "", false); err == nil {
@@ -308,20 +183,12 @@ func (b *reviewBox) data(render bool) *core.RunSandbox {
 	return out
 }
 
-// annotate records the posture in a response.
 func (b *reviewBox) annotate(resp *core.RunResponse, render bool) {
 	if resp != nil && resp.Data != nil {
 		resp.Data.Sandbox = b.data(render)
 	}
 }
 
-// settleBox decides the execution's review-sandbox posture before any agent
-// starts, nil only for a simulated commander. A row whose own OS sandbox
-// would nest skips verdict's; the opt-out runs every launch bare; otherwise
-// a policy that cannot be built refuses outright, and so does a host whose
-// mechanism is missing or fails its probe: a review never runs unsandboxed
-// unless the operator opts in. A render probes nothing and never refuses for
-// the host: it reports the posture a launch would take.
 func (st *state) settleBox(ctx context.Context, def *agentcatalog.Launch) *core.RefusalError {
 	if !core.StartsHostProcesses(st.commander()) {
 		return nil
@@ -352,9 +219,6 @@ func (st *state) settleBox(ctx context.Context, def *agentcatalog.Launch) *core.
 	return nil
 }
 
-// noEgress settles a row nobody has seen reach its API through the proxy,
-// where the sandbox has a network of its own: it would lose its model there,
-// and running it in the host's network would reopen what the namespace closes.
 func (st *state) noEgress(def *agentcatalog.Launch) *core.RefusalError {
 	if st.req.Print {
 		st.box = &reviewBox{posture: postureUnavailable}
@@ -370,7 +234,6 @@ func (st *state) noEgress(def *agentcatalog.Launch) *core.RefusalError {
 		def.Name, remedy, st.optOutRemedy()))
 }
 
-// egressVerified names the shipped rows a Linux review can run.
 func egressVerified() string {
 	var names []string
 	for _, agent := range agentcatalog.All() {
@@ -394,10 +257,7 @@ func (st *state) warnSandboxLogin(def *agentcatalog.Launch) {
 	st.warnKeychainLogin(def)
 }
 
-// warnProcessEnvironments warns a macOS review whose operator keeps tokens in
-// the environment: Seatbelt cannot stop one process reading another's, and a
-// review keeps the network. The agent's own sign-in variable is handed to it on
-// purpose, so it is no reason to warn.
+// Seatbelt cannot stop one process reading another's environment.
 func (st *state) warnProcessEnvironments(def *agentcatalog.Launch) {
 	if st.box.mechanism != hostsandbox.SandboxExecTool {
 		return
@@ -412,7 +272,6 @@ func (st *state) warnProcessEnvironments(def *agentcatalog.Launch) {
 		"(docs/manual.md, Other processes' environments on macOS)", def.Name, names))
 }
 
-// warnUnixSockets names the allowance on every review it opens.
 func (st *state) warnUnixSockets(def *agentcatalog.Launch) {
 	if st.box.rules.UnixSockets {
 		st.boxWarn(core.Msgf("sandbox.review_unix_sockets is set: %s can connect to any unix socket in its view, "+
@@ -420,11 +279,6 @@ func (st *state) warnUnixSockets(def *agentcatalog.Launch) {
 	}
 }
 
-// warnKeychainLogin warns a macOS launch of a row whose saved sign-in is the
-// login keychain, which the profile keeps closed to it. Only a row's
-// documented API-key variable (KeyEnv: claude's ANTHROPIC_API_KEY) silences
-// it once set: a variable the CLI reads only when its own settings select
-// API-key sign-in (agy's GEMINI_API_KEY) proves nothing set alone.
 func (st *state) warnKeychainLogin(def *agentcatalog.Launch) {
 	env := def.KeychainLoginEnv
 	if env == "" || st.box.mechanism != hostsandbox.SandboxExecTool || st.box.keychain() ||
@@ -445,12 +299,8 @@ func (st *state) warnKeychainLogin(def *agentcatalog.Launch) {
 		def.Name, shell, core.Trusted(fix), st.optOutRemedy()))
 }
 
-// flagAllowShell is the flag that restores a row's shell in its review.
 const flagAllowShell = "--allow-shell"
 
-// dropKeychain removes the keychain from the box's own state for a launch
-// with a shell, so the profile opens no keychain broker and the credential
-// table hides the keychain files again.
 func (b *reviewBox) dropKeychain() {
 	if !b.keychain() {
 		return
@@ -460,8 +310,6 @@ func (b *reviewBox) dropKeychain() {
 	b.shellKeychain = true
 }
 
-// dropFileLogins lets the credential table mask saved sign-ins even when a
-// catalog row would normally keep them writable for token renewal.
 func (b *reviewBox) dropFileLogins() {
 	if b.operator {
 		return
@@ -475,13 +323,10 @@ func (b *reviewBox) dropFileLogins() {
 	})
 }
 
-// valueFullAccess is codex's sandbox mode that starts no sandbox of its own.
 const valueFullAccess = "danger-full-access"
 
-// warnNested warns when a row's own OS sandbox can start inside verdict's,
-// where it fails and its commands with it: on macOS the operator's `--`
-// decided its permissions, so its own was never turned off; on Linux
-// verdict turned it off and the `--` can turn it back on.
+// A row's own OS sandbox fails nested inside verdict's, and its commands
+// with it.
 func (st *state) warnNested(def *agentcatalog.Launch) {
 	if slices.ContainsFunc(st.req.PassThrough, func(a string) bool { return strings.Contains(a, valueFullAccess) }) {
 		return
@@ -499,7 +344,6 @@ func (st *state) warnNested(def *agentcatalog.Launch) {
 	}
 }
 
-// optOutRemedy names the opt-out, on a verb that has it.
 func (st *state) optOutRemedy() string {
 	if !st.req.UnsandboxedOptOut {
 		return ""
@@ -507,9 +351,6 @@ func (st *state) optOutRemedy() string {
 	return "; pass " + flagAllowUnsandboxed + " to review without the sandbox"
 }
 
-// bareBox settles the two postures that never build verdict's sandbox: a row
-// whose own OS sandbox applies (owned is the operator's `--` deciding its
-// permissions instead), and the opt-out.
 func (st *state) bareBox(def *agentcatalog.Launch, owned bool) bool {
 	switch {
 	case def.Confinement == agentcatalog.OwnSandbox && len(def.SnapshotWriteArgs) > 0 && !owned:
@@ -526,8 +367,6 @@ func (st *state) bareBox(def *agentcatalog.Launch, owned bool) bool {
 	return false
 }
 
-// warnOwnSandbox says what a launch in the row's own sandbox leaves readable:
-// on Linux that is the operator's opt-out, on macOS the only way it runs.
 func (st *state) warnOwnSandbox(def *agentcatalog.Launch) {
 	args := strings.Join(def.SnapshotWriteArgs, " ")
 	if runtime.GOOS == goosLinux {
@@ -542,10 +381,6 @@ func (st *state) warnOwnSandbox(def *agentcatalog.Launch) {
 		"(~/.ssh, ~/.aws, gh tokens) from its reads", def.Name, args))
 }
 
-// noBox settles a host that cannot sandbox the launch, for the reason why: a
-// render reports the unavailable posture, and every launch refuses — a row
-// that confines its own writes included, since its reads and the network are
-// open to a prompt-injected diff. Only the operator's opt-out runs bare.
 func (st *state) noBox(def *agentcatalog.Launch, owned bool, why string) *core.RefusalError {
 	if st.req.Print {
 		st.box = &reviewBox{posture: postureUnavailable}
@@ -563,9 +398,6 @@ func (st *state) noBox(def *agentcatalog.Launch, owned bool, why string) *core.R
 		"review unsandboxed%s; %s", why, def.Name, reason, remedy))
 }
 
-// sandboxRemedy names what fixes a host of goos that cannot sandbox a review:
-// bubblewrap and its namespaces on Linux, the Seatbelt probe's own failure on
-// macOS, and on every other host that no sandbox exists to fix.
 func sandboxRemedy(goos string) string {
 	switch goos {
 	case goosLinux:
@@ -577,9 +409,6 @@ func sandboxRemedy(goos string) string {
 	return "no review sandbox exists on " + goos + "; review on macOS or Linux"
 }
 
-// optOutEffect says what the opt-out does for def: a row with its own sandbox
-// keeps it, unless the operator's `--` (owned) decides it, and every other row
-// has none.
 func optOutEffect(def *agentcatalog.Launch, owned bool) string {
 	if len(def.BoxedArgs) > 0 && !owned && runtime.GOOS == goosLinux {
 		return "to review in its own sandbox instead (its commands can then read your credentials)"
@@ -588,18 +417,12 @@ func optOutEffect(def *agentcatalog.Launch, owned bool) string {
 		"your credentials)"
 }
 
-// boxWarn records one posture warning for a launch; a render stays quiet
-// and reports the posture in data.sandbox instead, as it leaves the row's
-// launch warning to the launch.
 func (st *state) boxWarn(msg string) {
 	if !st.req.Print {
 		st.warn(msg)
 	}
 }
 
-// warnStateless names the one limit a row without state paths runs into in
-// the sandbox: it cannot save its own login or sessions. A row whose state is
-// all read-only (agy's) declared that it needs none writable.
 func (st *state) warnStateless(def *agentcatalog.Launch) {
 	if len(def.StateWritable) > 0 || len(def.StateReadOnly) > 0 || len(def.StateEphemeral) > 0 ||
 		def.ProjectState != nil {
@@ -617,12 +440,6 @@ func (st *state) warnStateless(def *agentcatalog.Launch) {
 		def.Name, remedy))
 }
 
-// buildBox resolves the policy and proves the mechanism with a no-op. It
-// says why the host cannot sandbox the launch (no runner, a failed Seatbelt
-// probe), or returns the policy error that refuses it outright: a credential
-// or state path that cannot be resolved or would re-open more than the
-// agent's own data, a profile that cannot be spelled, or a bubblewrap that
-// did not pass its probe.
 func (st *state) buildBox(ctx context.Context, def *agentcatalog.Launch) (*reviewBox, string, error) {
 	mechanism, runner, why := st.reviewMechanism()
 	if why != "" {
@@ -643,7 +460,6 @@ func (st *state) buildBox(ctx context.Context, def *agentcatalog.Launch) (*revie
 	}
 	root, reviewer := st.workDir(), ownLogins(def)
 	box.table = func() ([]string, error) { return in.ReviewLocations(reviewer, root, true) }
-	// A stand-in for the launch's wrapper, which is made fresh and holds nothing.
 	if _, err := box.prefix([]string{filepath.Join(os.TempDir(), contenttree.SnapshotPrefix+"plan")}, "", false); err != nil {
 		return nil, "", err
 	}
@@ -654,9 +470,6 @@ func (st *state) buildBox(ctx context.Context, def *agentcatalog.Launch) (*revie
 	return box, why, unproven(box.mechanism, why, perr)
 }
 
-// ownLogins names the catalog row whose login files stay readable to its own
-// launch ([hostsandbox.Inputs.ReviewLocations]). An operator's prefs entry
-// owns none, as it owns no state a credential sits in.
 func ownLogins(def *agentcatalog.Launch) string {
 	if def.Source == agentSourcePrefs {
 		return ""
@@ -664,9 +477,6 @@ func ownLogins(def *agentcatalog.Launch) string {
 	return def.Name
 }
 
-// unproven refuses a bubblewrap whose probe did not pass, however it failed.
-// It is installed, so the launch was meant to be sandboxed, and one without it
-// shares your network: only a missing bubblewrap is a host that cannot.
 func unproven(mechanism, why string, err error) error {
 	if err != nil || why == "" || mechanism != hostsandbox.BwrapTool {
 		return err
@@ -674,9 +484,6 @@ func unproven(mechanism, why string, err error) error {
 	return &policyError{err: jq.NewErrf("%s; fix what it names, or let bubblewrap create user and network namespaces", why)}
 }
 
-// decidedBox resolves one launch's policy and stamps it with the decided
-// mechanism, the runner, the posture, and the operator's loopback allowance:
-// what the profile and the wrapper need before the launch starts.
 func (st *state) decidedBox(def *agentcatalog.Launch, env, credentials []string, in hostsandbox.Inputs,
 	mechanism, runner string,
 ) (*reviewBox, error) {
@@ -685,8 +492,6 @@ func (st *state) decidedBox(def *agentcatalog.Launch, env, credentials []string,
 		return nil, err
 	}
 	box.mechanism, box.runner, box.posture = mechanism, runner, postureSandboxed
-	// Verdict's own environment, not env: that one anchors a relative
-	// XDG_CONFIG_HOME where verdict runs, which the settings read ignores.
 	allowance, err := sandboxAllowance(st.req.Environ)
 	if err != nil {
 		return nil, err
@@ -699,10 +504,6 @@ func (st *state) decidedBox(def *agentcatalog.Launch, env, credentials []string,
 	return box, box.ownNetwork(def, allowance.EgressHosts, env, st.req.Environ)
 }
 
-// sandboxAllowance reads the review sandbox allowance from the operator's
-// settings file. A document that cannot be parsed is the policy's refusal,
-// never a launch with a wider allowance, and a HOME that cannot name the file
-// lists nothing.
 func sandboxAllowance(env []string) (config.PersonalSandbox, error) {
 	home, ok := hostsandbox.Home(env)
 	if !ok || !filepath.IsAbs(home) {
@@ -715,7 +516,6 @@ func sandboxAllowance(env []string) (config.PersonalSandbox, error) {
 	return settings.Sandbox, nil
 }
 
-// policyBox resolves the launch's state and credential masks for the host.
 func (st *state) policyBox(def *agentcatalog.Launch, env, credentials []string, in hostsandbox.Inputs,
 	mechanism string,
 ) (*reviewBox, error) {
@@ -736,8 +536,6 @@ func (st *state) policyBox(def *agentcatalog.Launch, env, credentials []string, 
 	return box, nil
 }
 
-// bwrapPolicyBox takes the credential locations as written and resolved: bwrap
-// mounts only resolved destinations, and the view also needs the written ones.
 func bwrapPolicyBox(def *agentcatalog.Launch, env, written []string, in hostsandbox.Inputs,
 ) (*reviewBox, error) {
 	credentials, err := hostsandbox.ResolvePaths(written, false)
@@ -745,8 +543,6 @@ func bwrapPolicyBox(def *agentcatalog.Launch, env, written []string, in hostsand
 		return nil, err //nolint:wrapcheck // the shared resolver names the offending location
 	}
 	if def.Source != agentSourcePrefs {
-		// The catalog's Library paths belong to macOS. A prefs row can name
-		// a different Library directory for its own data on Linux.
 		linux := *def
 		linux.StateWritable = slices.DeleteFunc(slices.Clone(def.StateWritable), func(rel string) bool {
 			return strings.HasPrefix(rel, "Library/")
@@ -764,8 +560,6 @@ func bwrapPolicyBox(def *agentcatalog.Launch, env, written []string, in hostsand
 	return box, nil
 }
 
-// reviewMechanism names the host's sandbox mechanism and the runner it
-// spawns by its resolved path, or why there is none.
 func (st *state) reviewMechanism() (mechanism, runner, why string) {
 	look := st.req.LookPath
 	if look == nil {
@@ -783,7 +577,6 @@ func (st *state) reviewMechanism() (mechanism, runner, why string) {
 	return "", "", runtime.GOOS + " has no OS sandbox verdict can apply"
 }
 
-// bwrapMechanism finds bubblewrap on PATH and names it by its absolute path.
 func bwrapMechanism(look func(string) (string, error)) (mechanism, runner, why string) {
 	path, err := look(hostsandbox.BwrapTool)
 	if err != nil {
@@ -795,7 +588,6 @@ func bwrapMechanism(look func(string) (string, error)) (mechanism, runner, why s
 	return hostsandbox.BwrapTool, path, ""
 }
 
-// probeArgv puts what the probe runs inside the wrapper argv.
 func probeArgv(argv []string, mechanism string) []string {
 	if mechanism == hostsandbox.SandboxExecTool {
 		return append(argv, "bash", "-c", reviewProbeScript)
@@ -803,10 +595,6 @@ func probeArgv(argv []string, mechanism string) []string {
 	return append(argv, "true")
 }
 
-// probeBox runs the wrapper around a no-op in a throwaway private directory
-// before any agent starts, so a host that cannot build the sandbox (user
-// namespaces restricted, a profile Seatbelt rejects) is found here rather
-// than as a failed review.
 func (st *state) probeBox(ctx context.Context, box *reviewBox) (string, error) {
 	private, err := hostsandbox.MakePrivateDir("")
 	if err != nil {
@@ -824,9 +612,6 @@ func (st *state) probeBox(ctx context.Context, box *reviewBox) (string, error) {
 	defer closeNetwork("")
 	argv, err := box.prefix([]string{private}, "", true)
 	if err != nil {
-		// Building the wrapper runs no mechanism: its failure is the
-		// policy's (a credential layout the sandbox cannot hide), which
-		// refuses every launch — never a host without a sandbox.
 		return "", &policyError{err: err}
 	}
 	argv = probeArgv(argv, box.mechanism)
@@ -845,8 +630,6 @@ func (st *state) probeBox(ctx context.Context, box *reviewBox) (string, error) {
 	return st.probeAnswer(ctx, box, &core.Command{Env: env, Dir: private}, &res, err, pctx.Err())
 }
 
-// probeAnswer reads one probe: ran is why it could not start, late the state of
-// its deadline.
 func (st *state) probeAnswer(ctx context.Context, box *reviewBox, probe *core.Command, res *core.Result,
 	ran, late error,
 ) (string, error) {
@@ -855,8 +638,6 @@ func (st *state) probeAnswer(ctx context.Context, box *reviewBox, probe *core.Co
 		return ctx.Err().Error(), nil //nolint:nilerr // the reason is the answer
 	case ran != nil:
 		return fmt.Sprintf("%s could not start (%v)", box.mechanism, ran), nil
-	// A success past the deadline is no proof where only proof lets a launch
-	// start; Seatbelt keeps the answer, since failing it runs claude bare.
 	case res.TimedOut || box.mechanism == hostsandbox.BwrapTool && late != nil:
 		return fmt.Sprintf("%s did not finish its probe within %s", box.mechanism, reviewProbeTimeout), nil //nolint:nilerr // likewise
 	case res.ExitCode != 0:
@@ -865,8 +646,6 @@ func (st *state) probeAnswer(ctx context.Context, box *reviewBox, probe *core.Co
 	return "", nil
 }
 
-// hiddenFiles records what a launch must not show under any name, before its
-// view lists anything; nothing where no gate checks.
 func (b *reviewBox) hiddenFiles() (*hostsandbox.Hidden, error) {
 	if b.mechanism != hostsandbox.BwrapTool {
 		return new(hostsandbox.Hidden), nil
@@ -879,10 +658,6 @@ func (b *reviewBox) hiddenFiles() (*hostsandbox.Hidden, error) {
 	return hidden, nil
 }
 
-// gated hands spawn the launch for argv. A bwrap one runs under the system call
-// filter, held until its mounts are checked ([hostsandbox.Gate]); one that has
-// no filter, fails the check, or is too long to start, ran nothing and is the
-// policy's refusal. spawn keeps its own failure.
 func (b *reviewBox) gated(hidden *hostsandbox.Hidden, argv []string,
 	spawn func(held []string, files []*os.File) error,
 ) error {
@@ -908,7 +683,6 @@ func (b *reviewBox) gated(hidden *hostsandbox.Hidden, argv []string,
 	return nil
 }
 
-// inherited are the extra files a Linux launch starts with.
 func (b *reviewBox) inherited() []*os.File {
 	if b.control == nil {
 		return nil
@@ -916,7 +690,6 @@ func (b *reviewBox) inherited() []*os.File {
 	return []*os.File{b.control} // [egress.ControlFD]
 }
 
-// probeExit reads a probe that ran and failed.
 func (st *state) probeExit(ctx context.Context, box *reviewBox, probe *core.Command, res *core.Result,
 ) (string, error) {
 	detail, _, _ := strings.Cut(strings.TrimSpace(res.Stdout+res.Stderr), "\n")
@@ -929,10 +702,6 @@ func (st *state) probeExit(ctx context.Context, box *reviewBox, probe *core.Comm
 	return fmt.Sprintf("%s could not create the sandbox (exit %d: %s)", box.mechanism, res.ExitCode, detail), nil
 }
 
-// missingPart is what a bubblewrap that can sandbox cannot do, and the remedy:
-// load the system call filter, or make a network. Either refuses every launch,
-// which is never run without it. Both are "" for one that cannot sandbox at
-// all.
 func (st *state) missingPart(ctx context.Context, box *reviewBox, dir string, env []string) (cannot, remedy string) {
 	view, err := box.hostView(hiddenRoots(lstatMode))
 	if err != nil {
@@ -951,8 +720,6 @@ func (st *state) missingPart(ctx context.Context, box *reviewBox, dir string, en
 		})
 		return err == nil && !res.TimedOut && res.ExitCode == 0
 	}
-	// The one run with no filter: `true`, to tell the filter's failure from the
-	// sandbox's.
 	if !runs(argv, nil) {
 		return "", ""
 	}
@@ -969,27 +736,17 @@ func (st *state) missingPart(ctx context.Context, box *reviewBox, dir string, en
 	return "give the review a network of its own", "let it create network namespaces"
 }
 
-// policyError is a review-sandbox policy that cannot be built — a credential
-// layout the sandbox cannot hide safely. It refuses every launch, a
-// self-confining row's included, unlike a host whose mechanism is missing
-// or whose Seatbelt fails its probe run.
 type policyError struct{ err error }
 
 func (e *policyError) Error() string { return e.err.Error() }
 func (e *policyError) Unwrap() error { return e.err }
 
-// removePrivate removes one private TMPDIR, warning when any of it survives
-// so a stranded directory is visible.
 func (st *state) removePrivate(private string) {
 	if err := hostsandbox.RemovePrivateDir(private); err != nil {
 		st.warn(fmt.Sprintf("review sandbox cleanup: %s was not fully removed (%v); remove it by hand", private, err))
 	}
 }
 
-// trustEnv points a macOS launch's TLS clients that load their roots from the
-// keychain at the system bundle, unless the operator chose a bundle or the
-// keychain is the agent's own: the profile closes the keychain brokers they
-// would read the roots through.
 func (b *reviewBox) trustEnv(env []string) []string {
 	if b.mechanism != hostsandbox.SandboxExecTool || b.keychain() || hostsandbox.EnvLookup(env, sslCertFile) != "" {
 		return nil
@@ -1000,18 +757,12 @@ func (b *reviewBox) trustEnv(env []string) []string {
 	return []string{sslCertFile + inlineValue + systemCABundle}
 }
 
-// sslCertFile is the variable OpenSSL-style TLS clients read their root
-// bundle from.
 const sslCertFile = "SSL_CERT_FILE"
 
-// tmpEnv points a child's scratch at its private directory. Only the temp
-// variables move: an agent's caches are its state, not scratch.
 func tmpEnv(private string) []string {
 	return []string{"TMPDIR=" + private, "TMP=" + private, "TEMP=" + private}
 }
 
-// tempEnv points the row's own scratch variables (TempEnv) at the launch's
-// private TMPDIR.
 func tempEnv(def *agentcatalog.Launch, tmp string) []string {
 	out := make([]string, 0, len(def.TempEnv))
 	for _, name := range def.TempEnv {
@@ -1020,8 +771,6 @@ func tempEnv(def *agentcatalog.Launch, tmp string) []string {
 	return out
 }
 
-// stripSocketEnv drops the socket and terminal variables (socketEnv) from a
-// review launch's environment, whatever their case.
 func stripSocketEnv(env []string) []string {
 	return slices.DeleteFunc(slices.Clone(env), func(kv string) bool {
 		name, _, _ := strings.Cut(kv, inlineValue)
@@ -1029,9 +778,6 @@ func stripSocketEnv(env []string) []string {
 	})
 }
 
-// absConfigHomes resolves a relative agent configuration directory
-// (configHomes) where verdict runs, as the launch environment does, so the
-// sandbox names the directory the agent will use.
 func absConfigHomes(env []string) ([]string, error) {
 	cwd, err := os.Getwd()
 	if err != nil {
@@ -1053,18 +799,12 @@ func absConfigHomes(env []string) ([]string, error) {
 	return out, nil
 }
 
-// launchBox is one launch's sandbox: the execution's box with the launch's
-// own project directory added, and the project directory verdict made,
-// removed after the launch.
 type launchBox struct {
 	box      *reviewBox
 	projects string
 	made     string
 }
 
-// launch prepares one sandboxed launch with its working directory cwd: the
-// credential table as it is now, and the launch's own project directory
-// (launchProject).
 func (b *reviewBox) launch(cwd string) (*launchBox, error) {
 	fresh := *b
 	out := &launchBox{box: &fresh}
@@ -1074,8 +814,6 @@ func (b *reviewBox) launch(cwd string) (*launchBox, error) {
 	return out, fresh.launchProject(out, cwd)
 }
 
-// relist adds what the credential table names now to the box: a token refresh
-// or a backup can leave a copy beside a login between two launches.
 func (b *reviewBox) relist() error {
 	if b.table == nil {
 		return nil
@@ -1096,11 +834,6 @@ func (b *reviewBox) relist() error {
 	return nil
 }
 
-// launchProject makes the launch's own project directory — the one the CLI
-// names after the working directory's real path — with its read-only
-// subdirectories, and adds it to a copy of the box as writable state. A
-// name it would shorten, or a directory that already exists, gets none: the
-// launch writes no project state.
 func (b *reviewBox) launchProject(out *launchBox, cwd string) error {
 	if b.projects == nil {
 		return nil
@@ -1131,9 +864,6 @@ func (b *reviewBox) launchProject(out *launchBox, cwd string) error {
 	return nil
 }
 
-// makeProjectDir makes the launch's own project directory: false with no
-// error when one already exists, which is not this launch's to grant; false
-// with the error for any other failure, which refuses the launch.
 func makeProjectDir(dir string) (bool, error) {
 	err := storepath.Mkdir(dir, viewDirMode)
 	switch {
@@ -1145,10 +875,6 @@ func makeProjectDir(dir string) (bool, error) {
 	return true, nil
 }
 
-// projectSlug is the name the CLI gives a working directory's project
-// directory: its real path with every character but an ASCII letter or
-// digit a dash; false when the name is longer than max, which the CLI
-// shortens with a hash of its own.
 func projectSlug(cwd string, limit int) (string, bool) {
 	resolved, err := filepath.EvalSymlinks(cwd)
 	if err != nil {
@@ -1163,9 +889,6 @@ func projectSlug(cwd string, limit int) (string, bool) {
 	return slug, len(slug) <= limit
 }
 
-// dropLaunch removes the project directory a launch made, through a root
-// handle on its parent so no link inside it is followed, and warns when it
-// cannot.
 func (st *state) dropLaunch(l *launchBox) {
 	if l == nil || l.made == "" {
 		return
@@ -1181,10 +904,6 @@ func (st *state) dropLaunch(l *launchBox) {
 	}
 }
 
-// wrap builds one launch's sandbox around argv: writes allowed only in the
-// launch's wrapper directory — its working copy and the private TMPDIR the
-// view puts beside it — and in the row's data paths. The state is checked
-// again first: an earlier launch may have changed what a state path names.
 func (b *reviewBox) wrap(wrapper, bin string, argv []string) ([]string, error) {
 	if err := b.checkState(); err != nil {
 		return nil, err
@@ -1199,12 +918,6 @@ func (b *reviewBox) wrap(wrapper, bin string, argv []string) ([]string, error) {
 	return slices.Concat(prefix, argv), nil
 }
 
-// prefix is the mechanism's argv before the agent's: writable are the
-// launch's own directories, and bin the agent binary, which stays readable
-// where a hidden temp root would cover it. A real launch resolves them
-// through symlinks (Seatbelt matches the resolved path) and creates the
-// writable state directories first; a render's placeholders stay as
-// written.
 func (b *reviewBox) prefix(writable []string, bin string, resolve bool) ([]string, error) {
 	if resolve {
 		if err := b.makeStateDirs(); err != nil {
@@ -1224,8 +937,6 @@ func (b *reviewBox) prefix(writable []string, bin string, resolve bool) ([]strin
 	return []string{hostsandbox.SandboxExecPath, "-p", profile}, nil
 }
 
-// bwrapPrefix is the Linux wrapper; a view it cannot plan is the policy's
-// refusal, never a host without a sandbox.
 func (b *reviewBox) bwrapPrefix(writable []string, bin string) ([]string, error) {
 	argv, err := bwrapReviewArgv(writable, bin, b)
 	if err != nil {
@@ -1234,26 +945,8 @@ func (b *reviewBox) bwrapPrefix(writable []string, bin string) ([]string, error)
 	return slices.Concat([]string{b.runner}, argv), nil
 }
 
-// seatbeltReviewProfile builds the macOS profile in precedence order —
-// Seatbelt applies the last matching rule:
-//
-//  1. the header: everything allowed but the service channels, every
-//     write, preference writes, every Mach service past the allowlist, and
-//     unix sockets, and the loopback addresses denied after those allows;
-//  2. the keychain brokers opened when the keychain is the agent's login;
-//  3. reads denied in the shared temp roots and in every other snapshot
-//     directory beside the launch's own;
-//  4. the launch's own directories re-allowed, reads and writes, the agent
-//     binary (or its directory) readable, their ancestors' metadata
-//     readable, the device writes a process needs, and every terminal
-//     closed;
-//  5. the credential table and every name beside an entry that starts with
-//     its name denied, reads and writes;
-//  6. the row's data paths re-allowed, reads and writes, so a login the
-//     table would hide stays the agent's, each directory's own entry pinned
-//     so it cannot be swapped for a link;
-//  7. the row's config and code denied writes;
-//  8. shell reviews denied reads and writes of any saved login siblings.
+// Seatbelt applies the last matching rule, so the profile is built in
+// precedence order.
 func seatbeltReviewProfile(writable []string, bin string, box *reviewBox) (string, error) {
 	var b strings.Builder
 	b.WriteString(seatbeltReviewHeader)
@@ -1266,8 +959,6 @@ func seatbeltReviewProfile(writable []string, bin string, box *reviewBox) (strin
 		func() error { return hostsandbox.WriteRules(&b, "allow", writable) },
 		func() error { return seatbeltBinaryRead(&b, bin, writable) },
 		func() error { return seatbeltAncestors(&b, writable, bin) },
-		// The launch also starts in a session of its own, with no controlling
-		// terminal.
 		func() error {
 			b.WriteString(hostsandbox.SeatbeltDeviceWrites + hostsandbox.SeatbeltTTYDenial)
 			return nil
@@ -1285,10 +976,6 @@ func seatbeltReviewProfile(writable []string, bin string, box *reviewBox) (strin
 	return b.String(), nil
 }
 
-// seatbeltReadDenials denies reads of the shared temp roots and of every
-// other snapshot directory beside a writable snapshot wrapper — the
-// execution's shared tree and the sibling launches' views, which a launch
-// reaches through `../..` — before the wrapper's own allow re-opens it.
 func seatbeltReadDenials(b *strings.Builder, writable []string) error {
 	if err := hostsandbox.ReadDenials(b, seatbeltTempRoots); err != nil {
 		return err //nolint:wrapcheck // the shared builder's message is the refusal's reason
@@ -1301,10 +988,6 @@ func seatbeltReadDenials(b *strings.Builder, writable []string) error {
 	return nil
 }
 
-// seatbeltBinaryRead re-allows reading the agent binary's directory, which
-// may sit in a denied temp root — or, when that directory is a temp root
-// itself or the directory the snapshots sit in, the binary alone, under
-// each spelling, so the allow does not re-open the root.
 func seatbeltBinaryRead(b *strings.Builder, bin string, writable []string) error {
 	dirs, files := binaryReach(bin, slices.Concat(seatbeltTempRoots, snapshotBases(writable)))
 	if err := hostsandbox.ReadRules(b, hostsandbox.ExpandRealpaths(dirs)); err != nil {
@@ -1320,11 +1003,6 @@ func seatbeltBinaryRead(b *strings.Builder, bin string, writable []string) error
 	return nil
 }
 
-// binaryReach is what of the agent binary the launch must read: for its
-// path and for the file it resolves to (a link's target may sit elsewhere,
-// another hidden directory included), that file's directory — or, when the
-// directory is one of roots, which a read allow would re-open, the file
-// alone.
 func binaryReach(bin string, roots []string) (dirs, files []string) {
 	if bin == "" {
 		return nil, nil
@@ -1343,10 +1021,8 @@ func binaryReach(bin string, roots []string) (dirs, files []string) {
 	return dirs, files
 }
 
-// seatbeltAncestors allows metadata reads (stat, never a listing) of every
-// ancestor of the launch's own directories and the agent binary: a path
-// resolver walks them one by one (Node's realpath does), and a denied temp
-// root — the snapshots sit in /tmp when TMPDIR is unset — would fail it.
+// A path resolver walks every ancestor one by one (Node's realpath does),
+// and a denied temp root would fail it.
 func seatbeltAncestors(b *strings.Builder, writable []string, bin string) error {
 	paths := slices.Clone(writable)
 	if bin != "" {
@@ -1355,8 +1031,6 @@ func seatbeltAncestors(b *strings.Builder, writable []string, bin string) error 
 	return hostsandbox.AncestorMetadata(b, paths) //nolint:wrapcheck // the shared builder's message is the refusal's reason
 }
 
-// bareParent reports whether dir, under any spelling, is one of roots: a
-// directory whose read allow would re-open what the profile hides.
 func bareParent(dir string, roots []string) bool {
 	spelled := hostsandbox.ExpandRealpaths(roots)
 	return slices.ContainsFunc(hostsandbox.ExpandRealpaths([]string{dir}), func(d string) bool {
@@ -1364,8 +1038,6 @@ func bareParent(dir string, roots []string) bool {
 	})
 }
 
-// binarySpellings are the agent binary's path and the file it resolves to,
-// each under every spelling.
 func binarySpellings(bin string) []string {
 	paths := []string{bin}
 	if target, err := filepath.EvalSymlinks(bin); err == nil {
@@ -1374,8 +1046,6 @@ func binarySpellings(bin string) []string {
 	return hostsandbox.ExpandRealpaths(paths)
 }
 
-// snapshotBases are the directories the launch's snapshot wrappers sit in,
-// beside the execution's shared tree and the sibling launches' views.
 func snapshotBases(writable []string) []string {
 	var bases []string
 	for _, w := range writable {
@@ -1386,11 +1056,6 @@ func snapshotBases(writable []string) []string {
 	return bases
 }
 
-// seatbeltStateRules renders the row's state under every spelling Seatbelt
-// may match: writable entries re-allowed, each directory's own entry pinned
-// against unlink and rename, a prefix entry matching files of its
-// directory alone; read-only entries denied writes, a prefix one with
-// everything below what it names.
 func seatbeltStateRules(b *strings.Builder, state []statePath, writable bool) error {
 	for _, s := range state {
 		if err := seatbeltStateRule(b, s, writable); err != nil {
@@ -1403,10 +1068,9 @@ func seatbeltStateRules(b *strings.Builder, state []statePath, writable bool) er
 	return seatbeltPins(b, state)
 }
 
-// seatbeltPins denies writes to each writable directory's own entry, after
-// every allow: a prefix allow beside it (`.tmp*` beside `.tmp`) would
-// otherwise match the directory itself and re-open it, Seatbelt applying the
-// last matching rule.
+// Seatbelt applies the last matching rule, so a prefix allow beside a
+// directory (`.tmp*` beside `.tmp`) would match the directory itself unless
+// its pin comes after.
 func seatbeltPins(b *strings.Builder, state []statePath) error {
 	var dirs []string
 	for _, s := range state {
@@ -1424,7 +1088,6 @@ func seatbeltPins(b *strings.Builder, state []statePath) error {
 	return nil
 }
 
-// seatbeltStateRule renders one state entry.
 func seatbeltStateRule(b *strings.Builder, s statePath, writable bool) error {
 	switch {
 	case s.prefix && writable:
@@ -1437,8 +1100,6 @@ func seatbeltStateRule(b *strings.Builder, s statePath, writable bool) error {
 	return hostsandbox.WriteRules(b, "allow", hostsandbox.ExpandRealpaths([]string{s.path})) //nolint:wrapcheck // as above
 }
 
-// The credential table covers the active file. A prefix rule also covers
-// its refresh siblings, including ones created after the profile is installed.
 func seatbeltLoginDenials(b *strings.Builder, logins []statePath) error {
 	for _, s := range logins {
 		if s.prefix {
@@ -1450,8 +1111,6 @@ func seatbeltLoginDenials(b *strings.Builder, logins []statePath) error {
 	return nil
 }
 
-// seatbeltPrefix renders one prefix entry's rule on its directory's
-// spellings, the stem followed by tail.
 func seatbeltPrefix(b *strings.Builder, rule string, s statePath, tail string) error {
 	for _, dir := range hostsandbox.ExpandRealpaths([]string{filepath.Dir(s.path)}) {
 		if err := hostsandbox.SeatbeltRegex(b, rule, filepath.Join(dir, filepath.Base(s.path)), tail); err != nil {
@@ -1461,18 +1120,7 @@ func seatbeltPrefix(b *strings.Builder, rule string, s statePath, tail string) e
 	return nil
 }
 
-// bwrapReviewArgv builds the Linux shape after the runner, in mount order —
-// a later mount covers an earlier one: a read-only host; the directories a
-// credential could appear in, rebuilt from their entries ([hostsandbox.View]);
-// the fixed namespaces; /tmp, /var/tmp, /run, and a real /var/run as empty
-// tmpfs mounts (the resolver file behind /etc/resolv.conf bound back read-only
-// when it lives there); the launch's directories bound writable and the agent
-// binary read-only; the row's data paths bound writable and its config and
-// code read-only; then the credential table hidden over all of them (empty
-// tmpfs over a directory, remounted read-only, /dev/null over a file), but the
-// agent's own login; then the rebuilt and hidden directories remounted
-// read-only. bwrap can bind only what exists: a missing writable directory was
-// created first, and a missing file stays read-only.
+// bwrap can bind only what exists.
 func bwrapReviewArgv(writable []string, bin string, box *reviewBox) ([]string, error) {
 	hidden := hiddenRoots(lstatMode)
 	view, mounts, err := box.viewMounts(hidden)
@@ -1499,7 +1147,6 @@ func bwrapReviewArgv(writable []string, bin string, box *reviewBox) ([]string, e
 		return nil, err
 	}
 	argv = append(append(argv, settings...), box.credentialMounts()...)
-	// A box with no relay keeps its empty network: nothing leaves it.
 	var relay []string
 	if box.relayBinary != "" {
 		// Before its hidden root turns read-only, which bwrap needs to make
@@ -1514,8 +1161,6 @@ func bwrapReviewArgv(writable []string, bin string, box *reviewBox) ([]string, e
 	return slices.Concat(argv, bwrapReviewTail, relay), nil
 }
 
-// writableExposure refuses a writable bind that would show a credential: it
-// shows what the host writes there, so it cannot be rebuilt around one.
 func writableExposure(view *hostsandbox.View, writable []string) error {
 	for _, path := range hostsandbox.ExpandRealpaths(writable) {
 		if location, ok := view.Holds(path); ok {
@@ -1526,8 +1171,6 @@ func writableExposure(view *hostsandbox.View, writable []string) error {
 	return nil
 }
 
-// viewMounts is the launch's view and the mounts that rebuild its directories,
-// which a render names by one placeholder.
 func (b *reviewBox) viewMounts(hidden []string) (*hostsandbox.View, []string, error) {
 	view, err := b.hostView(hidden)
 	if err != nil {
@@ -1540,8 +1183,6 @@ func (b *reviewBox) viewMounts(hidden []string) (*hostsandbox.View, []string, er
 	return view, mounts, err //nolint:wrapcheck // the view's message is the refusal's reason
 }
 
-// readOnlyBinds shows each path read-only without binding a rebuilt directory
-// from the host ([hostsandbox.View.ReadOnly]); a render shows the paths.
 func (b *reviewBox) readOnlyBinds(view *hostsandbox.View, paths []string) ([]string, error) {
 	if b.abridged {
 		return binds(hostsandbox.ROBind, paths), nil
@@ -1557,19 +1198,11 @@ func (b *reviewBox) readOnlyBinds(view *hostsandbox.View, paths []string) ([]str
 	return argv, nil
 }
 
-// hostView plans the directories a Linux launch rebuilds so a credential
-// created during it stays out, the agent's own login excepted.
 func (b *reviewBox) hostView(hidden []string) (*hostsandbox.View, error) {
 	return hostsandbox.NewView(slices.Concat(b.written, b.credentials), b.homes, //nolint:wrapcheck // the refusal's reason
 		slices.Concat(hidden, bwrapOwnSpaces), b.ownLogin())
 }
 
-// credentialMounts hides the credential table after every state bind — a later
-// mount covers an earlier one, so a read-only bind of a directory holding a
-// login would otherwise expose the real file again — less the agent's own
-// login, which its writable state binds. A hidden directory stays empty and
-// read-only: a directory an agent's own data binds read-only (opencode's) must
-// not turn writable under it.
 func (b *reviewBox) credentialMounts() []string {
 	others := slices.DeleteFunc(slices.Clone(b.credentials), b.ownLogin())
 	others = append(others, existingState(b.shellFileLogins)...)
@@ -1583,12 +1216,6 @@ func (b *reviewBox) credentialMounts() []string {
 	return append(argv, pairs("--remount-ro", hiddenDirs)...)
 }
 
-// hiddenBinary is what of the agent binary a hidden root covers, to bind
-// back read-only after the hidden roots' tmpfs: for its path and the file it
-// resolves to (a link into another hidden directory, as a test binary under
-// /tmp is), the directory — or, when that directory is a hidden root itself
-// or the directory the snapshots sit in, the file alone, so the bind does
-// not re-open the root.
 func hiddenBinary(bin string, hidden, writable []string) []string {
 	dirs, files := binaryReach(bin, slices.Concat(hidden, snapshotBases(writable)))
 	var out []string
@@ -1600,15 +1227,12 @@ func hiddenBinary(bin string, hidden, writable []string) []string {
 	return out
 }
 
-// inside reports whether path, as written, lies strictly below one of
-// roots.
 func inside(path string, roots []string) bool {
 	return slices.ContainsFunc(roots, func(root string) bool {
 		return hostsandbox.Within(path, root) && path != root
 	})
 }
 
-// pairs is option followed by each path.
 func pairs(option string, paths []string) []string {
 	out := make([]string, 0, 2*len(paths))
 	for _, path := range paths {
@@ -1617,7 +1241,6 @@ func pairs(option string, paths []string) []string {
 	return out
 }
 
-// binds is one bind of each path onto itself.
 func binds(option string, paths []string) []string {
 	var out []string
 	for _, path := range paths {
@@ -1626,7 +1249,6 @@ func binds(option string, paths []string) []string {
 	return out
 }
 
-// existingState lists the host paths the state entries name right now.
 func existingState(state []statePath) []string {
 	var out []string
 	for _, s := range state {
@@ -1635,9 +1257,8 @@ func existingState(state []statePath) []string {
 	return out
 }
 
-// hiddenRoots lists the bwrapHiddenRoots that are real directories: a
-// symlink (/var/run to /run on most distros) is covered by its target, and
-// bwrap refuses to mount over one.
+// bwrap refuses to mount over a symlink; /var/run to /run on most distros is
+// covered by its target.
 func hiddenRoots(stat func(string) (os.FileMode, bool)) []string {
 	var out []string
 	for _, dir := range bwrapHiddenRoots {
@@ -1648,7 +1269,6 @@ func hiddenRoots(stat func(string) (os.FileMode, bool)) []string {
 	return out
 }
 
-// lstatMode is the mode of path itself, without following a final link.
 func lstatMode(path string) (os.FileMode, bool) {
 	info, err := os.Lstat(path)
 	if err != nil {
@@ -1657,8 +1277,6 @@ func lstatMode(path string) (os.FileMode, bool) {
 	return info.Mode(), true
 }
 
-// hiddenResolver is the file /etc/resolv.conf resolves to when it lives in a
-// hidden root (systemd-resolved's stub under /run), so DNS keeps working.
 func hiddenResolver(hidden []string) (string, bool) {
 	resolved, err := filepath.EvalSymlinks("/etc/resolv.conf")
 	if err != nil || !under(resolved, hidden) {
@@ -1667,7 +1285,6 @@ func hiddenResolver(hidden []string) (string, bool) {
 	return resolved, true
 }
 
-// under reports whether path, resolved, is inside one of roots.
 func under(path string, roots []string) bool {
 	if resolved, err := filepath.EvalSymlinks(path); err == nil {
 		path = resolved
@@ -1677,14 +1294,6 @@ func under(path string, roots []string) bool {
 	})
 }
 
-// makeStateDirs creates the state directories that do not exist yet: the
-// writable ones, so bwrap, which can bind only an existing path, binds them,
-// and Seatbelt pins each one's own entry — the agent would create them
-// itself on its first run; the read-only ones inside a writable directory,
-// so the agent cannot create one as its own; and the directories the CLI
-// makes at startup under read-only state (StateDirs). A writable one that
-// cannot be made stays read-only; a read-only or startup one that cannot be
-// made, or is not a directory of its own afterwards, refuses the launch.
 func (b *reviewBox) makeStateDirs() error {
 	for _, s := range b.state {
 		if !s.prefix {
@@ -1702,7 +1311,6 @@ func (b *reviewBox) makeStateDirs() error {
 	return nil
 }
 
-// makeOwnDir makes a directory and confirms it is one, not a link.
 func makeOwnDir(path string) error {
 	_ = storepath.MkdirAll(path, viewDirMode) //nolint:errcheck // the check below decides
 	if info, err := os.Lstat(path); err != nil || !info.IsDir() {
@@ -1711,15 +1319,12 @@ func makeOwnDir(path string) error {
 	return nil
 }
 
-// insideData reports whether a read-only directory entry sits strictly
-// inside a writable directory entry.
 func (b *reviewBox) insideData(r statePath) bool {
 	return !r.prefix && slices.ContainsFunc(b.state, func(s statePath) bool {
 		return !s.prefix && hostsandbox.Within(r.path, s.path) && r.path != s.path
 	})
 }
 
-// existing lists the host paths a state entry names right now.
 func (s statePath) existing() []string {
 	if s.prefix {
 		return s.prefixed()
@@ -1730,8 +1335,6 @@ func (s statePath) existing() []string {
 	return []string{s.path}
 }
 
-// prefixed lists the files of a prefix entry's directory whose names start
-// with its stem.
 func (s statePath) prefixed() []string {
 	dir, stem := filepath.Dir(s.path), filepath.Base(s.path)
 	entries, err := os.ReadDir(dir)
@@ -1747,8 +1350,6 @@ func (s statePath) prefixed() []string {
 	return out
 }
 
-// newReviewBox resolves the row's state under the child's HOME and its
-// relocation variables and checks it (checkState).
 func newReviewBox(def *agentcatalog.Launch, env, credentials []string) (*reviewBox, error) {
 	resolved, err := hostsandbox.ResolvePaths(credentials, true)
 	if err != nil {
@@ -1774,8 +1375,6 @@ func newReviewBox(def *agentcatalog.Launch, env, credentials []string) (*reviewB
 	return box, box.checkState()
 }
 
-// resolveState resolves the row's state lists and its project root under
-// HOME.
 func (b *reviewBox) resolveState(def *agentcatalog.Launch, env []string) error {
 	var err error
 	if b.state, err = stateEntries(def, b.home, env, def.StateWritable); err != nil {
@@ -1790,7 +1389,6 @@ func (b *reviewBox) resolveState(def *agentcatalog.Launch, env []string) error {
 	return b.resolveProject(def, env)
 }
 
-// resolveProject resolves the row's project root like its state.
 func (b *reviewBox) resolveProject(def *agentcatalog.Launch, env []string) error {
 	if def.ProjectState == nil {
 		return nil
@@ -1803,7 +1401,6 @@ func (b *reviewBox) resolveProject(def *agentcatalog.Launch, env []string) error
 	return nil
 }
 
-// stateEntries resolves a list of the row's home-relative entries.
 func stateEntries(def *agentcatalog.Launch, home string, env, rels []string) ([]statePath, error) {
 	out := make([]statePath, 0, len(rels))
 	for _, rel := range rels {
@@ -1816,9 +1413,6 @@ func stateEntries(def *agentcatalog.Launch, home string, env, rels []string) ([]
 	return out, nil
 }
 
-// stateEntry resolves one entry: a clean path strictly below HOME, moved
-// under the first relocation variable whose root holds it and whose value is
-// absolute; a trailing `*` makes it a prefix.
 func stateEntry(def *agentcatalog.Launch, home string, env []string, rel string) (statePath, error) {
 	trimmed := strings.TrimSuffix(rel, "*")
 	if why := agentcatalog.StatePathShape(trimmed); why != "" {
@@ -1842,12 +1436,8 @@ func stateEntry(def *agentcatalog.Launch, home string, env []string, rel string)
 	}, nil
 }
 
-// stateLinkError is the symlink at where a state directory, or one above it,
-// should be. Its text is the review sandbox policy's; seeding reads at to
-// refuse the link with a remedy of its own.
 type stateLinkError struct{ at, text string }
 
-// Error implements error.
 func (e *stateLinkError) Error() string { return e.text }
 
 func resolveStateRoot(value string) (string, error) {
@@ -1858,12 +1448,6 @@ func resolveStateRoot(value string) (string, error) {
 	return hostsandbox.ResolvePath(value) //nolint:wrapcheck // caller names the relocation variable
 }
 
-// checkState refuses a writable state path that would re-open more than the
-// agent's own data, under every spelling it, HOME, and the credential table
-// resolve to: a symlink, or a path with a symlink between it and its base
-// (an earlier launch may have swapped one in), the filesystem root, HOME or
-// an ancestor of it, or a path holding a credential location. It runs when
-// the box is settled and again before every launch.
 func (b *reviewBox) checkState() error {
 	homes := hostsandbox.ExpandRealpaths([]string{b.home})
 	credentials := slices.DeleteFunc(slices.Clone(b.credentials), b.ownLogin())
@@ -1884,11 +1468,6 @@ func (b *reviewBox) checkState() error {
 	return nil
 }
 
-// ownLogin reports whether a credential location is the agent's own login:
-// a catalog row names it as a writable entry of its own (claude's keychain
-// and credentials file), so a writable directory may hold it, and a prefix
-// entry names the copies a token refresh leaves beside it too. An operator's
-// prefs entry never owns one.
 func (b *reviewBox) ownLogin() func(string) bool {
 	if b.operator {
 		return func(string) bool { return false }
@@ -1905,8 +1484,6 @@ func (b *reviewBox) ownLogin() func(string) bool {
 	}
 }
 
-// prefixEntries are the entries that take every name starting with theirs,
-// each spelled under its directory as written and resolved.
 func prefixEntries(state []statePath) []statePath {
 	var out []statePath
 	for _, s := range state {
@@ -1920,8 +1497,6 @@ func prefixEntries(state []statePath) []statePath {
 	return out
 }
 
-// checkEntry checks one writable state entry against the spellings of HOME
-// and the credential table less the agent's own logins.
 func (b *reviewBox) checkEntry(s statePath, homes, credentials []string) error {
 	if err := s.linkFree(); err != nil {
 		return err
@@ -1938,11 +1513,6 @@ func (b *reviewBox) checkEntry(s statePath, homes, credentials []string) error {
 	return nil
 }
 
-// checkBase refuses a relocation root — the base of an entry a relocation
-// variable moved, whatever its value — that is a symlink, the filesystem
-// root, or HOME or an ancestor of it under any spelling: every entry under it
-// would name the operator's own directories (CLAUDE_CONFIG_DIR=$HOME makes
-// ~/debug claude's).
 func checkBase(s statePath, homes []string) error {
 	if !s.relocated {
 		return nil
@@ -1962,9 +1532,6 @@ func checkBase(s statePath, homes []string) error {
 	return nil
 }
 
-// linkFree refuses a state path that is a symlink or reaches its target
-// through one below its base, and a prefix entry with a link among its
-// files.
 func (s statePath) linkFree() error {
 	target := s.path
 	if s.prefix {
@@ -1981,8 +1548,6 @@ func (s statePath) linkFree() error {
 	return s.prefixLinkFree()
 }
 
-// firstLink walks rel's components below base and returns the first that is
-// a symlink.
 func firstLink(base, rel string) (string, bool) {
 	at := base
 	for part := range strings.SplitSeq(rel, string(filepath.Separator)) {
@@ -1994,7 +1559,6 @@ func firstLink(base, rel string) (string, bool) {
 	return "", false
 }
 
-// prefixLinkFree refuses a prefix entry one of whose files is a symlink.
 func (s statePath) prefixLinkFree() error {
 	if !s.prefix {
 		return nil
@@ -2007,11 +1571,6 @@ func (s statePath) prefixLinkFree() error {
 	return nil
 }
 
-// check says why a state path re-opens more than the agent's own data: it
-// is the filesystem root, any spelling of HOME or above it, or it holds a
-// credential location. A cited catalog path may sit at or inside one — that
-// is the point: it re-allows the agent's own login, as claude's macOS
-// keychain — but an operator's prefs entry may not touch one. "" passes it.
 func (s statePath) check(homes, credentials []string, operator bool) string {
 	if _, root := hostsandbox.FilesystemRoot(s.path); root {
 		return "is the filesystem root"
@@ -2027,9 +1586,6 @@ func (s statePath) check(homes, credentials []string, operator bool) string {
 	return ""
 }
 
-// overlap says how the state path takes in one credential location that is
-// not the agent's own login, "" for not at all: holding it, or sitting
-// inside it.
 func (s statePath) overlap(credential string, operator bool) string {
 	switch {
 	case operator && (s.encloses(credential) || hostsandbox.Within(s.path, credential)):
@@ -2042,7 +1598,6 @@ func (s statePath) overlap(credential string, operator bool) string {
 	return ""
 }
 
-// encloses reports whether path falls under the state entry.
 func (s statePath) encloses(path string) bool {
 	if !s.prefix {
 		return hostsandbox.Within(path, s.path)
@@ -2057,11 +1612,10 @@ func (s statePath) encloses(path string) bool {
 }
 
 // ReviewSandbox is the posture a review launch of req's agent takes, as a
-// --print render reports it — the same decision, nothing probed — for a
-// caller that plans a launch without making it (loop's plan). It is nil for
-// an unknown agent and when the commander simulates its processes, and the
-// refusal the launch would return when the review policy is refused, so a
-// plan never shows a review the launch would refuse.
+// --print render reports it, for a caller that plans a launch without making
+// it. It is nil for an unknown agent and when the commander simulates its
+// processes, and the refusal the launch would return when the review policy
+// is refused.
 func ReviewSandbox(ctx context.Context, req *core.RunRequest, agents []config.PersonalAgent,
 ) (*core.RunSandbox, *core.RefusalError) {
 	render := *req

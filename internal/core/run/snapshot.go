@@ -19,16 +19,10 @@ import (
 	"github.com/stainless-code/verdict/internal/storepath"
 )
 
-// snapshotAbsent is the digest a name that does not exist at all is recorded
-// under, so a file appearing later still reads as a change.
 const snapshotAbsent = "absent"
 
-// verificationDir is the phase directory the plan, the verdicts, and every
-// reader of a captured execution resolve by name.
 const verificationDir = "verification"
 
-// budgetPath is the spend receipt the launcher writes beside the bundle: an
-// output of the execution, never one of its inputs.
 const budgetPath = "budget.json"
 
 type executionSnapshot map[string]string
@@ -68,11 +62,6 @@ func (snapshot executionSnapshot) check(dir string) *core.RefusalError {
 	return nil
 }
 
-// phaseDirectory resolves one phase directory. A run that starts its own
-// execution needs a fresh directory, so a surviving one refuses rather than
-// mixing two executions' bytes. A resumed run continues in the directory the
-// interrupted execution left, because its pinned inputs and any artifact it
-// already bound must stay where the recorded manifest names them.
 func phaseDirectory(dir, name string, reuse bool) (string, *core.RefusalError) {
 	path := filepath.Join(dir, name)
 	err := storepath.Mkdir(path, roundsDirMode)
@@ -100,12 +89,6 @@ func writeCoordinator(dir, name string, value any) *core.RefusalError {
 
 func coordinatorBytes(value any) []byte { return []byte(jq.PrettyOrdered(value) + "\n") }
 
-// snapshotFileDigest streams one snapshot file's digest. The checkpoint covers
-// every artifact the snapshot names, including a finder's auxiliary files,
-// which carry no size ceiling: only the digest is needed, so the file is never
-// loaded whole. The leaf is confined to the bundle and refused when it is not a
-// regular file, so a swapped symlink cannot make the checkpoint hash a file
-// outside the bundle.
 func snapshotFileDigest(dir, name string) (string, *core.RefusalError) {
 	file, ref := openSnapshot(dir, name)
 	if ref != nil {
@@ -122,12 +105,9 @@ func snapshotFileDigest(dir, name string) (string, *core.RefusalError) {
 	return hex.EncodeToString(hash.Sum(nil)), nil
 }
 
-// openSnapshot opens one snapshot file below the bundle dir. A nil file and a
-// nil refusal mean it is absent.
 func openSnapshot(dir, name string) (*os.File, *core.RefusalError) {
 	root, err := os.OpenRoot(dir)
 	if errors.Is(err, fs.ErrNotExist) {
-		// A bundle directory linked to nothing is not an absent one.
 		if _, lerr := os.Lstat(dir); errors.Is(lerr, fs.ErrNotExist) {
 			return nil, nil
 		}
@@ -140,8 +120,6 @@ func openSnapshot(dir, name string) (*os.File, *core.RefusalError) {
 	return openSnapshotLeaf(root, name)
 }
 
-// openSnapshotLeaf opens a bound leaf without following it. A nil file and a
-// nil refusal mean the leaf is absent, which the checkpoint records as such.
 func openSnapshotLeaf(root *os.Root, name string) (*os.File, *core.RefusalError) {
 	leaf := filepath.ToSlash(name)
 	if before, err := root.Lstat(leaf); err == nil && !before.Mode().IsRegular() {
@@ -172,8 +150,6 @@ func snapshotUnreadable(name string) *core.RefusalError {
 	return &core.RefusalError{Code: codeMissingBundle, Message: core.Msgf("snapshot file unreadable: %s", name)}
 }
 
-// snapshotBytes reads one snapshot file whole for a consumer that needs its
-// contents, never for a digest.
 func snapshotBytes(dir, name string) ([]byte, *core.RefusalError) {
 	file, ref := openSnapshot(dir, name)
 	if ref != nil || file == nil {
@@ -204,17 +180,8 @@ func outputNamespace(name string) bool {
 		first == reviewFile || first == budgetPath || strings.HasPrefix(first, ".run")
 }
 
-// portableKey spells one bundle-relative artifact the way the launcher record
-// and every reader of it spell it: with forward slashes, whatever separator the
-// platform builds a path with. A Windows bundle therefore binds
-// "x-finder-1/review.json", which the forward-slash lookup finds.
 func portableKey(name string) string { return filepath.ToSlash(name) }
 
-// bindInputs records the digest of every pinned input the bundle carries. The
-// walk skips an output namespace at its own depth instead of descending into it
-// and filtering afterwards: the sibling phase directories hold artifacts a
-// parallel phase is writing right now, and reading them would appear as drift
-// (and, on Windows, as a sharing violation) rather than as progress.
 func (snapshot executionSnapshot) bindInputs(dir string) *core.RefusalError {
 	found := &inputWalk{snapshot: snapshot, dir: dir}
 	if err := filepath.WalkDir(dir, found.visit); err != nil {
@@ -226,9 +193,6 @@ func (snapshot executionSnapshot) bindInputs(dir string) *core.RefusalError {
 	return nil
 }
 
-// inputWalk accumulates the pinned inputs of one bundle walk. It reports the
-// first refusal through the field, because the walk callback can only carry an
-// error of its own.
 type inputWalk struct {
 	refused  *core.RefusalError
 	snapshot executionSnapshot
@@ -258,8 +222,6 @@ func (w *inputWalk) visit(path string, entry fs.DirEntry, walkErr error) error {
 	return w.bind(rel)
 }
 
-// skipOutputNamespace keeps the walk out of a directory no input lives in,
-// rather than hashing it and filtering afterwards.
 func skipOutputNamespace(entry fs.DirEntry) error {
 	if entry.IsDir() {
 		return filepath.SkipDir

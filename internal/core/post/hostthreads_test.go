@@ -10,13 +10,10 @@ import (
 	"github.com/stainless-code/verdict/internal/readcommon"
 )
 
-// ghThreadsKey scripts the first page of the shared GitHub thread read.
 func ghThreadsKey(pr string) string {
 	return "gh\x00" + strings.Join(readcommon.ReviewThreadsArgv("acme", "app", pr, ""), "\x00")
 }
 
-// TestHostThreadsMissingCommander: with nothing to run the read through, it
-// fails instead of spawning a host CLI directly or answering with no threads.
 func TestHostThreadsMissingCommander(t *testing.T) {
 	t.Parallel()
 	for _, provider := range []string{providerGitHub, providerGitLab, providerForgejo, providerBitbucket, providerAzure} {
@@ -27,8 +24,6 @@ func TestHostThreadsMissingCommander(t *testing.T) {
 	}
 }
 
-// TestHostThreadsRefusesAHostWithNoRead: a fetch-only or unknown host is not
-// answered by another host's reader.
 func TestHostThreadsRefusesAHostWithNoRead(t *testing.T) {
 	t.Parallel()
 	for _, provider := range []string{"gitcafe", "gitea", ""} {
@@ -42,8 +37,6 @@ func TestHostThreadsRefusesAHostWithNoRead(t *testing.T) {
 	}
 }
 
-// TestHostThreadsReadsAnEmptyListAsNoThreads: each host's own empty list is an
-// answer, so refusing an unreadable one must not refuse a quiet pull request.
 func TestHostThreadsReadsAnEmptyListAsNoThreads(t *testing.T) {
 	t.Parallel()
 	for provider, answer := range map[string]restThreads{
@@ -58,8 +51,6 @@ func TestHostThreadsReadsAnEmptyListAsNoThreads(t *testing.T) {
 	}
 }
 
-// TestHostThreadsRefusesAnAnswerThatIsNoList covers the hosts the parity
-// harness does not drive.
 func TestHostThreadsRefusesAnAnswerThatIsNoList(t *testing.T) {
 	t.Parallel()
 	for name, answer := range map[string]restThreads{
@@ -79,7 +70,6 @@ func TestHostThreadsRefusesAnAnswerThatIsNoList(t *testing.T) {
 	}
 }
 
-// restThreads is one REST host's scripted thread read.
 type restThreads struct {
 	env map[string]string
 	out map[string]scriptResult

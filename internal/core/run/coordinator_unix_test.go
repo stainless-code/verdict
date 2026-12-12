@@ -17,9 +17,6 @@ import (
 func TestCoordinatorOfflineLauncherSkipsEmptyCrossBatches(t *testing.T) {
 	t.Parallel()
 	req, commander := coordinatorFixture(t)
-	// The finders run in the OS review sandbox: each writes its review
-	// relative to its own view, and the launch counter lands in claude's
-	// debug directory under the fixture's HOME.
 	home := t.TempDir()
 	count := filepath.Join(home, ".claude", "debug", "launches")
 	if err := os.MkdirAll(filepath.Dir(count), 0o700); err != nil {
@@ -45,8 +42,6 @@ func TestCoordinatorOfflineLauncherSkipsEmptyCrossBatches(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The two finders run in parallel, so the shared counter records who started
-	// first, not a fixed order: both must appear exactly once.
 	launches := strings.Fields(string(raw))
 	slices.Sort(launches)
 	if !slices.Equal(launches, []string{"first", "second"}) {

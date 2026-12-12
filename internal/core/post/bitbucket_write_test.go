@@ -31,8 +31,6 @@ func bitbucketReply(cmdr Commander, repo, pr, root string) (string, string) {
 	return id, ""
 }
 
-// TestBitbucketResolve pins that done means the host said resolved, now or
-// already, and nothing else.
 func TestBitbucketResolve(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -54,13 +52,10 @@ func TestBitbucketResolve(t *testing.T) {
 	}
 }
 
-// bitbucketTunnel is what curl prints first when it reaches the host through
-// an HTTPS proxy: the proxy's own answer, before the host's.
+// curl prints the proxy's own answer first when it reaches the host through an
+// HTTPS proxy.
 const bitbucketTunnel = "HTTP/1.1 200 Connection established\r\n\r\n"
 
-// TestBitbucketWritesReadTheHostsStatusBehindAProxy pins that a tunnel answer
-// is never taken for the host's: a proxied 403 refuses, a proxied 200 and a
-// direct 200 succeed.
 func TestBitbucketWritesReadTheHostsStatusBehindAProxy(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -97,8 +92,6 @@ func TestBitbucketResolveWithNoAnswerRefuses(t *testing.T) {
 	}
 }
 
-// TestBitbucketThreadWritesCheckTheTarget pins that nothing reaches the host,
-// token included, for a target that could address another endpoint.
 func TestBitbucketThreadWritesCheckTheTarget(t *testing.T) {
 	t.Parallel()
 	for _, target := range [][3]string{
@@ -165,8 +158,6 @@ func bitbucketShortCommander(t *testing.T, commit scriptResult) *scriptCommander
 	return cmdr
 }
 
-// TestBitbucketApprovalComparesWholeHashes pins that an abbreviated head is
-// resolved before an approval, and refuses it when it cannot be.
 func TestBitbucketApprovalComparesWholeHashes(t *testing.T) {
 	t.Parallel()
 	other := bitbucketShortHead + strings.Repeat("b", 28)
@@ -193,9 +184,6 @@ func TestBitbucketApprovalComparesWholeHashes(t *testing.T) {
 	}
 }
 
-// TestBitbucketCommentRefusesAnUnresolvedHeadOnAWholeBundle pins that a bundle
-// which recorded the head in full is not posted from a host head that cannot be
-// resolved: the retry would compare two spellings of one head.
 func TestBitbucketCommentRefusesAnUnresolvedHeadOnAWholeBundle(t *testing.T) {
 	t.Parallel()
 	cmdr := bitbucketShortCommander(t, scriptResult{fail: true})
@@ -205,9 +193,6 @@ func TestBitbucketCommentRefusesAnUnresolvedHeadOnAWholeBundle(t *testing.T) {
 	}
 }
 
-// sequencedCommit answers the commit lookup from a list, one answer per call,
-// the last one repeating: a lookup that succeeds and then fails, or the other
-// way round.
 type sequencedCommit struct {
 	*scriptCommander
 	answers []scriptResult
@@ -222,11 +207,6 @@ func (s *sequencedCommit) Run(ctx context.Context, cmd *core.Command) (core.Resu
 	return s.scriptCommander.Run(ctx, cmd)
 }
 
-// TestBitbucketRetryKeepsOneHeadIdentity pins that the head the duplicate check
-// reads comments against, the head the post resolves, and the head the bundle
-// recorded are spelled alike, or nothing is written: two lookups of one head
-// may succeed and fail in any order, and a retry never posts on a head it
-// cannot compare to what already landed.
 func TestBitbucketRetryKeepsOneHeadIdentity(t *testing.T) {
 	t.Parallel()
 	resolved := scriptResult{stdout: `{"hash":"` + bitbucketHead + `"}`}
@@ -269,8 +249,6 @@ func TestBitbucketRetryKeepsOneHeadIdentity(t *testing.T) {
 	}
 }
 
-// requireRetryOutcome runs a retry whose commit lookups answer as lookups say,
-// and requires exactly one write when refusal is empty and none otherwise.
 func requireRetryOutcome(t *testing.T, bundle string, lookups []scriptResult, refusal string) {
 	t.Helper()
 	cmdr := &sequencedCommit{scriptCommander: bitbucketShortCommander(t, scriptResult{}), answers: lookups}
@@ -283,9 +261,6 @@ func requireRetryOutcome(t *testing.T, bundle string, lookups []scriptResult, re
 	}
 }
 
-// retryOnBitbucket runs the post's two host reads in order — the live
-// publication, then the write — for a bundle that recorded head, and reports
-// whether the write landed and what refused it.
 func retryOnBitbucket(t *testing.T, cmdr Commander, head string) (wrote bool, refusal string) {
 	t.Helper()
 	dir := bitbucketPostDir(t)
@@ -301,10 +276,6 @@ func retryOnBitbucket(t *testing.T, cmdr Commander, head string) (wrote bool, re
 	return attempt.ok, attempt.message
 }
 
-// TestBitbucketPostKeepsOneSpellingOfTheHead: a bundle that recorded the head
-// abbreviated cannot be posted once the host's head resolves in full, because
-// a retry would compare two spellings of one head; both abbreviated still
-// posts, and so does a bundle that recorded the head whole.
 func TestBitbucketPostKeepsOneSpellingOfTheHead(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

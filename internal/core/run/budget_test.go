@@ -12,31 +12,18 @@ import (
 	"github.com/stainless-code/verdict/internal/readcommon"
 )
 
-// docsRoles marks every fixture row as documentation, which turns the ordinary
-// four-file source fixture into the docs-only tree the light tier exists for.
 const docsRoles = "## docs\n- a.go\n- old.go\n- notes.txt\n- elsewhere.txt\n"
 
-// sensitiveCapture is a captured run record whose defaults carry one repository
-// sure-fire glob. Written as literals so the resolver is graded against what a
-// fetch writes, not against a value the test rebuilt.
 const sensitiveCapture = `{"schema_version":"1","resolved":{"defaults":{"values":{"sensitive_paths":["**/a.go"]},` +
 	`"origins":{"sensitive_paths":{"layer":"repo","source":"base"}}}}}`
 
-// budgetCapture is a captured run record whose defaults ask for the classifying
-// depth, exactly as fetch stores a repository's defaults.budget.
 const budgetCapture = `{"schema_version":"1","resolved":{"defaults":{"values":{"budget":"auto"},` +
 	`"origins":{"budget":{"layer":"repo","source":"base"}}}}}`
 
-// documentedFiles is the PR document's file list: the four rows the shared
-// fixture diff changes, which is both the gate's file count and the row order
-// every other topology surface reads.
 const documentedFiles = `"files":[{"path":"a.go"},{"path":"old.go"},{"path":"notes.txt"},{"path":"elsewhere.txt"}]`
 
-// documentedHead is the two-finder fixture's PR document: the head the plan
-// stamps plus the file list.
 const documentedHead = `{"headRefOid":"head",` + documentedFiles + `}`
 
-// docsOnlyBundle builds the fixture and marks its rows documentation.
 func docsOnlyBundle(t *testing.T) (root, dir string) {
 	t.Helper()
 	root = fixtureRoot(t)
@@ -46,9 +33,6 @@ func docsOnlyBundle(t *testing.T) (root, dir string) {
 	return root, dir
 }
 
-// sizedCoordinatorFixture builds the two-finder fixture with file rows in its
-// PR document, so the classifier reads four files instead of the zero a
-// row-less PR document reports.
 func sizedCoordinatorFixture(t *testing.T) (*core.RunRequest, *phaseCommander) {
 	t.Helper()
 	req, commander := coordinatorFixture(t)
@@ -56,14 +40,11 @@ func sizedCoordinatorFixture(t *testing.T) (*core.RunRequest, *phaseCommander) {
 	return req, commander
 }
 
-// launcherObject reads a bundle's launcher.json as a wire object.
 func launcherObject(t *testing.T, dir string) *jq.Obj {
 	t.Helper()
 	return readPhaseObject(t, filepath.Join(dir, launcherFile))
 }
 
-// budgetOf reads the recorded budget object out of one launcher.json or
-// --json data profile.
 func budgetOf(t *testing.T, obj *jq.Obj) *jq.Obj {
 	t.Helper()
 	budget, ok := readcommon.FieldOf(obj, "budget").(*jq.Obj)
@@ -73,7 +54,6 @@ func budgetOf(t *testing.T, obj *jq.Obj) *jq.Obj {
 	return budget
 }
 
-// dataBudget reads the recorded decision out of one --json data profile.
 func dataBudget(t *testing.T, data *core.RunData) *jq.Obj {
 	t.Helper()
 	wire := core.Wire(data.Budget)
@@ -84,7 +64,6 @@ func dataBudget(t *testing.T, data *core.RunData) *jq.Obj {
 	return obj
 }
 
-// assertBudget pins one recorded decision against literals.
 func assertBudget(t *testing.T, budget *jq.Obj, want map[string]any) {
 	t.Helper()
 	for key, expected := range want {
@@ -100,9 +79,6 @@ func assertBudget(t *testing.T, budget *jq.Obj, want map[string]any) {
 	}
 }
 
-// assertBudgetStrings grades one recorded reason list in order. A non-array
-// wire value — null included — fails here instead of passing silently as an
-// empty list, which is what an empty want would otherwise accept.
 func assertBudgetStrings(t *testing.T, key string, got any, want []string) {
 	t.Helper()
 	if _, ok := got.([]any); !ok {
@@ -118,7 +94,6 @@ func assertBudgetStrings(t *testing.T, key string, got any, want []string) {
 	}
 }
 
-// assertBudgetInt grades one recorded count.
 func assertBudgetInt(t *testing.T, key string, got any, want int) {
 	t.Helper()
 	if n, ok := intOf(got); !ok || n != want {
@@ -126,7 +101,6 @@ func assertBudgetInt(t *testing.T, key string, got any, want int) {
 	}
 }
 
-// assertBudgetScalar grades one recorded string.
 func assertBudgetScalar(t *testing.T, key string, got, want any) {
 	t.Helper()
 	text, ok := want.(string)
@@ -138,9 +112,6 @@ func assertBudgetScalar(t *testing.T, key string, got, want any) {
 	}
 }
 
-// TestBudgetAutoLightensDocsOnly proves a docs-only tree launches one finder,
-// records the light decision beside the launch, and names the rule that decided
-// it.
 func TestBudgetAutoLightensDocsOnly(t *testing.T) {
 	t.Parallel()
 	root, dir := docsOnlyBundle(t)
@@ -166,18 +137,10 @@ func TestBudgetAutoLightensDocsOnly(t *testing.T) {
 	})
 }
 
-// renamedHead is the fixture PR document with one row renamed out of a
-// sensitive tree: the host records the old path as `previous_filename`, which
-// the bundle reader must carry into the classifier. The four rows and the hunk
-// receipts of `fixtureDiff` are untouched, so only the rename signal differs
-// from an ordinary fixture run.
 const renamedHead = `{"number":42,"state":"OPEN","headRefOid":"head","files":[` +
 	`{"path":"a.go","previous_filename":"auth/token.go"},` +
 	`{"path":"old.go"},{"path":"notes.txt"},{"path":"elsewhere.txt"}]}`
 
-// renamedDiff is a diff-only bundle: one ordinary section and one pure rename
-// with no hunks, so the rename section owes no receipt and the fallback reader
-// must take the old path from the rename headers.
 const renamedDiff = `diff --git a/src/app.go b/src/app.go
 --- a/src/app.go
 +++ b/src/app.go
@@ -190,23 +153,13 @@ rename from auth/token.go
 rename to lib/token.go
 `
 
-// combinedHead is a PR document as `gh pr view --json files` writes it: rows
-// only, and no `previous_filename` on the renamed row. The rename source exists
-// solely in the bundled diff, which is what a real GitHub bundle looks like.
 const combinedHead = `{"number":42,"state":"OPEN","headRefOid":"head","files":[` +
 	`{"path":"a.go"},{"path":"old.go"},{"path":"notes.txt"},` +
 	`{"path":"elsewhere.txt"},{"path":"lib/token.go"}]}`
 
-// renameSection appends one hunks-free rename to the shared fixture diff, so
-// the receipts of `fixtureDiff` still cover every hunk and only the rename
-// signal is new.
 const renameSection = "diff --git a/auth/token.go b/lib/token.go\n" +
 	"similarity index 95%\nrename from auth/token.go\nrename to lib/token.go\n"
 
-// TestBudgetRenameCombinesPRJSONAndDiff proves the two bundle readers agree: a
-// GitHub bundle carries both `PR.json` rows (no `previous_filename`) and a
-// `full.diff` that names the rename source, and preferring the PR rows must not
-// discard the path the diff measured.
 func TestBudgetRenameCombinesPRJSONAndDiff(t *testing.T) {
 	t.Parallel()
 	req, commander := sizedCoordinatorFixture(t)
@@ -226,9 +179,6 @@ func TestBudgetRenameCombinesPRJSONAndDiff(t *testing.T) {
 	})
 }
 
-// TestBudgetRenameFromPRJSON proves a rename the host recorded still selects
-// deep: the row's own path is harmless, and only its previous path matches the
-// built-in auth glob.
 func TestBudgetRenameFromPRJSON(t *testing.T) {
 	t.Parallel()
 	req, commander := sizedCoordinatorFixture(t)
@@ -247,9 +197,6 @@ func TestBudgetRenameFromPRJSON(t *testing.T) {
 	})
 }
 
-// TestBudgetRenameFromDiff proves the diff fallback carries the same signal
-// when PR.json is absent: a `rename from` section renames the file out of the
-// auth tree, and the classifier still sees the path it came from.
 func TestBudgetRenameFromDiff(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -267,8 +214,6 @@ func TestBudgetRenameFromDiff(t *testing.T) {
 	}
 }
 
-// intOf reads a wire integer: structObj emits Go ints as int64, which jq.IntOf
-// only accepts as a number literal.
 func intOf(v any) (int, bool) {
 	switch n := v.(type) {
 	case int:
@@ -280,9 +225,6 @@ func intOf(v any) (int, bool) {
 	}
 }
 
-// TestBudgetAutoEscalatesSensitivePath proves a configured sensitive glob buys
-// the coordinator's two-finder pass and records both the escalation and the
-// finder budget as the source of the count.
 func TestBudgetAutoEscalatesSensitivePath(t *testing.T) {
 	t.Parallel()
 	req, commander := sizedCoordinatorFixture(t)
@@ -308,8 +250,6 @@ func TestBudgetAutoEscalatesSensitivePath(t *testing.T) {
 	}
 }
 
-// TestBudgetConfigDefault proves a captured defaults.budget decides with
-// source config when no flag asked for a depth.
 func TestBudgetConfigDefault(t *testing.T) {
 	t.Parallel()
 	root, dir := docsOnlyBundle(t)
@@ -331,8 +271,6 @@ func TestBudgetConfigDefault(t *testing.T) {
 	})
 }
 
-// TestFinderFlagOutranksBudgetFlag proves the precedence chain's first rank:
-// --finders wins, and the record says which lever won and what it launched.
 func TestFinderFlagOutranksBudgetFlag(t *testing.T) {
 	t.Parallel()
 	root := fixtureRoot(t)
@@ -340,7 +278,7 @@ func TestFinderFlagOutranksBudgetFlag(t *testing.T) {
 	commander := &scripted{write: func() { writeReview(t, dir) }}
 	req := request(root, commander)
 	req.BudgetRaw = "deep"
-	response, ref := Run(t.Context(), req) // request() sets FindersRaw = "1"
+	response, ref := Run(t.Context(), req)
 	if ref != nil {
 		t.Fatal(ref)
 	}
@@ -353,9 +291,6 @@ func TestFinderFlagOutranksBudgetFlag(t *testing.T) {
 	})
 }
 
-// TestFinderFlagSkipsCapturedBudget proves the first rank decides without
-// classifying at all: an explicit --finders never consults the captured
-// defaults.budget, so the run records no budget object to override.
 func TestFinderFlagSkipsCapturedBudget(t *testing.T) {
 	t.Parallel()
 	req, commander := sizedCoordinatorFixture(t)
@@ -376,9 +311,6 @@ func TestFinderFlagSkipsCapturedBudget(t *testing.T) {
 	}
 }
 
-// TestBudgetFlagOutranksCapturedFinders proves a requested depth replaces a
-// captured finder count: a repository-wide finders: 1 speed setting can never
-// single-finder a diff the classifier escalated.
 func TestBudgetFlagOutranksCapturedFinders(t *testing.T) {
 	t.Parallel()
 	req, commander := sizedCoordinatorFixture(t)
@@ -397,9 +329,6 @@ func TestBudgetFlagOutranksCapturedFinders(t *testing.T) {
 	})
 }
 
-// TestBudgetRenderingRefusesTwoFinders proves a reconciled deep or standard
-// tier trips the existing --print/--stage refusal instead of inventing a second
-// one, and does it before anything reaches disk.
 func TestBudgetRenderingRefusesTwoFinders(t *testing.T) {
 	t.Parallel()
 	req, commander := sizedCoordinatorFixture(t)
@@ -419,16 +348,12 @@ func TestBudgetRenderingRefusesTwoFinders(t *testing.T) {
 	}
 }
 
-// TestBudgetInvalidValuesRefuse proves both the flag value and a captured value
-// refuse typed before any launch, naming the whole vocabulary.
 func TestBudgetInvalidValuesRefuse(t *testing.T) {
 	t.Parallel()
 	t.Run("flag", assertInvalidBudgetFlag)
 	t.Run("captured", assertInvalidCapturedBudget)
 }
 
-// assertInvalidBudgetFlag grades an unknown --budget: the exact message and no
-// spawned process.
 func assertInvalidBudgetFlag(t *testing.T) {
 	t.Helper()
 	root := fixtureRoot(t)
@@ -444,8 +369,6 @@ func assertInvalidBudgetFlag(t *testing.T) {
 	}
 }
 
-// assertInvalidCapturedBudget grades an unknown captured defaults.budget the
-// same way, with no flag in play.
 func assertInvalidCapturedBudget(t *testing.T) {
 	t.Helper()
 	root := fixtureRoot(t)
@@ -464,9 +387,6 @@ func assertInvalidCapturedBudget(t *testing.T) {
 	}
 }
 
-// TestDrainNeverReachesTheClassifier proves drain keeps its one-finder launch
-// even when a depth is requested: a drain never classifies, so it records no
-// budget at all.
 func TestDrainNeverReachesTheClassifier(t *testing.T) {
 	t.Parallel()
 	root := fixtureRoot(t)
@@ -490,9 +410,6 @@ func TestDrainNeverReachesTheClassifier(t *testing.T) {
 	}
 }
 
-// TestNoBudgetKeepsArtifactsUnchanged proves an ordinary run writes no budget
-// key and carries no budget in --json, the byte-identical claim the omitempty
-// fields exist for.
 func TestNoBudgetKeepsArtifactsUnchanged(t *testing.T) {
 	t.Parallel()
 	root := fixtureRoot(t)
@@ -511,7 +428,6 @@ func TestNoBudgetKeepsArtifactsUnchanged(t *testing.T) {
 	}
 }
 
-// lineRecorder keeps the human lines a service streams.
 type lineRecorder struct {
 	lines []string
 }
@@ -520,8 +436,6 @@ func (r *lineRecorder) Human(line string) { r.lines = append(r.lines, line) }
 func (r *lineRecorder) Warn(string)       {}
 func (r *lineRecorder) Diag(string)       {}
 
-// TestBudgetHumanLineNamesTheDecision proves the operator sees the tier, the
-// measurements, and every reason before the launch costs anything.
 func TestBudgetHumanLineNamesTheDecision(t *testing.T) {
 	req, commander := sizedCoordinatorFixture(t)
 	writeCapture(t, commander.dir, sensitiveCapture)

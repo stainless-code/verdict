@@ -20,9 +20,6 @@ func linuxOnly(t *testing.T) {
 	}
 }
 
-// TestLinuxReviewRefusesAnUnverifiedAgent: in its own network the agent might
-// not reach its model, and the host's network would reopen what the namespace
-// closes, so nothing starts.
 func TestLinuxReviewRefusesAnUnverifiedAgent(t *testing.T) {
 	t.Parallel()
 	linuxOnly(t)
@@ -45,7 +42,6 @@ func TestLinuxReviewRefusesAnUnverifiedAgent(t *testing.T) {
 	assertPosture(t, runBoxed(t, bare), "none", "unsandboxed")
 }
 
-// runPrefsAgent launches an operator-defined agent naming hosts.
 func runPrefsAgent(t *testing.T, hosts []string) (*core.RunResponse, *core.RefusalError, *hostScripted) {
 	t.Helper()
 	req, cmdr := sandboxRequest(t, "mine", lookEverything)
@@ -56,8 +52,6 @@ func runPrefsAgent(t *testing.T, hosts []string) (*core.RunResponse, *core.Refus
 	return resp, ref, cmdr
 }
 
-// TestLinuxReviewRefusesAPrefsAgentWithoutHosts: nothing says its client
-// honors the proxy.
 func TestLinuxReviewRefusesAPrefsAgentWithoutHosts(t *testing.T) {
 	t.Parallel()
 	linuxOnly(t)
@@ -68,8 +62,6 @@ func TestLinuxReviewRefusesAPrefsAgentWithoutHosts(t *testing.T) {
 	}
 }
 
-// TestLinuxReviewRunsAPrefsAgentThatNamesItsHosts: naming them is the
-// operator's statement that the client honors the proxy.
 func TestLinuxReviewRunsAPrefsAgentThatNamesItsHosts(t *testing.T) {
 	t.Parallel()
 	linuxOnly(t)
@@ -87,8 +79,6 @@ func TestLinuxReviewRunsAPrefsAgentThatNamesItsHosts(t *testing.T) {
 	}
 }
 
-// TestLinuxReviewRefusesAPrivilegedLoopbackPort: the relay could not serve it,
-// and dropping it would strand a review that needs the service.
 func TestLinuxReviewRefusesAPrivilegedLoopbackPort(t *testing.T) {
 	t.Parallel()
 	linuxOnly(t)
@@ -102,8 +92,6 @@ func TestLinuxReviewRefusesAPrivilegedLoopbackPort(t *testing.T) {
 	}
 }
 
-// TestLinuxRenderRefusesAProxyItCannotChain: a render that says sandboxed
-// would promise a launch that refuses.
 func TestLinuxRenderRefusesAProxyItCannotChain(t *testing.T) {
 	t.Parallel()
 	linuxOnly(t)
@@ -114,8 +102,6 @@ func TestLinuxRenderRefusesAProxyItCannotChain(t *testing.T) {
 	assertUnavailable(t, ref, "ALL_PROXY must name an http or https proxy")
 }
 
-// noNetworkNamespace is a host whose bubblewrap sandboxes files but cannot
-// make a network namespace.
 type noNetworkNamespace struct{ *hostScripted }
 
 func (n noNetworkNamespace) Run(ctx context.Context, cmd *core.Command) (core.Result, error) {
@@ -125,8 +111,6 @@ func (n noNetworkNamespace) Run(ctx context.Context, cmd *core.Command) (core.Re
 	return n.hostScripted.Run(ctx, cmd)
 }
 
-// TestLinuxReviewRefusesAHostWithoutNetworkNamespaces: claude would otherwise
-// trade the file sandbox it can still have for none, in the host's network.
 func TestLinuxReviewRefusesAHostWithoutNetworkNamespaces(t *testing.T) {
 	t.Parallel()
 	linuxOnly(t)
@@ -139,8 +123,6 @@ func TestLinuxReviewRefusesAHostWithoutNetworkNamespaces(t *testing.T) {
 	}
 }
 
-// TestOwnNetworkJoinsTheRowsHostsAndTheOperators resolves what one launch's
-// proxy allows.
 func TestOwnNetworkJoinsTheRowsHostsAndTheOperators(t *testing.T) {
 	t.Parallel()
 	row := &agentcatalog.Launch{EgressHosts: []string{"api.provider.test"}}
@@ -156,8 +138,6 @@ func TestOwnNetworkJoinsTheRowsHostsAndTheOperators(t *testing.T) {
 	}
 }
 
-// TestOwnNetworkRefusesWhatItCannotServe fails closed on a port or host the
-// proxy could not honor.
 func TestOwnNetworkRefusesWhatItCannotServe(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -177,8 +157,6 @@ func TestOwnNetworkRefusesWhatItCannotServe(t *testing.T) {
 	}
 }
 
-// TestTurnedAwayConnectionsAreWarned: a review that lost its model to the
-// proxy must say which way it lost it.
 func TestTurnedAwayConnectionsAreWarned(t *testing.T) {
 	t.Parallel()
 	st := &state{req: &core.RunRequest{}}

@@ -23,17 +23,11 @@ type LiveThreadRead struct {
 // the open tally the gate compares against the local store, and whether the
 // read covered every page. warn receives the adapter's own diagnostics (a host
 // that caps a page walk, an unreadable inline list); a nil warn drops them.
-//
-// A host verdict posts to is read and counted exactly as every other gate does
-// it. A fetch-only host has no such read, so it reuses the threads refresh's
-// adapter instead of skipping the dimension.
 func ReadLiveThreads(
 	ctx context.Context, req core.ReadRequest, provider, head string, warn func(string),
 ) (LiveThreadRead, error) {
 	switch host := threadsProvider(provider); {
 	case host == "":
-		// threadsProvider answers "" only for a host the refresh cannot read,
-		// so the probe fails closed exactly as an unreachable read does.
 		return LiveThreadRead{}, internalErrorf("unknown provider %q", provider)
 	case core.CapabilitiesFor(host).Post:
 		return hostLiveThreads(ctx, req, host)
@@ -42,7 +36,6 @@ func ReadLiveThreads(
 	}
 }
 
-// hostLiveThreads counts through the shared thread read.
 func hostLiveThreads(ctx context.Context, req core.ReadRequest, provider string) (LiveThreadRead, error) {
 	var cmdr core.Commander
 	env := map[string]string{}
@@ -58,10 +51,6 @@ func hostLiveThreads(ctx context.Context, req core.ReadRequest, provider string)
 	return read, nil
 }
 
-// adapterLiveThreads reads one host's thread surface through the threads
-// refresh's per-host adapter and tallies the feed. The commander is wrapped so
-// the host's own stderr — the diagnosis the GitHub read returns directly —
-// reaches the caller for every provider.
 func adapterLiveThreads(
 	ctx context.Context, req core.ReadRequest, provider, head string, warn func(string),
 ) (LiveThreadRead, error) {
@@ -80,7 +69,6 @@ func adapterLiveThreads(
 	return LiveThreadRead{Truncated: truncated, Open: openThreads(feed)}, nil
 }
 
-// drainWarnings forwards the adapter's diagnostics to the caller's sink.
 func drainWarnings(warnings []string, warn func(string)) {
 	if warn == nil {
 		return
@@ -90,8 +78,6 @@ func drainWarnings(warnings []string, warn func(string)) {
 	}
 }
 
-// openThreads counts a fetch-only host's unresolved feed threads. Only an
-// exactly-resolved thread counts resolved, as the feed's adapters apply.
 func openThreads(feed []threadscore.Thread) int {
 	open := 0
 	for i := range feed {
@@ -102,7 +88,6 @@ func openThreads(feed []threadscore.Thread) int {
 	return open
 }
 
-// stderrRecorder keeps the last non-empty stderr a read produced.
 type stderrRecorder struct {
 	Commander
 	stderr string
@@ -116,9 +101,6 @@ func (r *stderrRecorder) Run(ctx context.Context, cmd *core.Command) (core.Resul
 	return res, err //nolint:wrapcheck // the seam error passes through by design; callers map it per site
 }
 
-// threadSession builds the read session the threads verb and the live probe
-// share: the injected commander, clock, and environment, with no human stream
-// and the caller's warning sink.
 func threadSession(
 	req core.ReadRequest, progress core.Progress, warnings *[]string,
 ) (*session, *core.RefusalError) {
@@ -144,11 +126,6 @@ func threadSession(
 	}, nil
 }
 
-// fetchCommander adapts the request's commander to the fetch session, which
-// pre-checks the tool on PATH. A commander without that probe (the SDK's
-// default runner) reports every tool as present, so a genuinely missing binary
-// surfaces as the run error and a live read fails the same way it does
-// otherwise.
 func fetchCommander(req core.ReadRequest) Commander {
 	if req.Runtime == nil || req.Commander == nil {
 		return nil
@@ -159,7 +136,6 @@ func fetchCommander(req core.ReadRequest) Commander {
 	return runOnly{req.Commander}
 }
 
-// runOnly is a core commander with no PATH probe.
 type runOnly struct{ core.Commander }
 
 func (runOnly) LookPath(string) error { return nil }

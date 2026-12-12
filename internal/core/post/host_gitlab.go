@@ -10,16 +10,12 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// gitlabHost is the `glab` host: one discussion per finding, a summary note,
-// and the approval last. glab carries the token, so the host needs no local
-// prerequisite gate.
 type gitlabHost struct{}
 
 func (gitlabHost) tool() string { return toolGlab }
 
 func (gitlabHost) auth(map[string]string) *core.RefusalError { return nil }
 
-// post replays one payload onto the merge request.
 func (gitlabHost) post(ctx context.Context, cmdr Commander, _ map[string]string,
 	caps core.HostCapabilities, repo, pr, dir, payload string,
 ) postAttempt {
@@ -42,8 +38,6 @@ func (gitlabHost) selfLogin(ctx context.Context, cmdr Commander, _ map[string]st
 	return threadscore.Identity{Login: login}, err
 }
 
-// resolveThread closes one discussion with GitLab's resolved flag and holds
-// the answer to the state the call asked for.
 func (gitlabHost) resolveThread(ctx context.Context, cmdr Commander, _ map[string]string,
 	repo, pr, threadID string,
 ) error {
@@ -62,7 +56,6 @@ func (gitlabHost) resolveThread(ctx context.Context, cmdr Commander, _ map[strin
 	return nil
 }
 
-// gitlabResolveArgv is the one REST call that closes a discussion.
 func gitlabResolveArgv(repo, pr, threadID string) []string {
 	return []string{
 		toolGlab, cmdAPI,
@@ -72,7 +65,7 @@ func gitlabResolveArgv(repo, pr, threadID string) []string {
 }
 
 // gitlabDiscussionResolved reads the discussion's first non-system note: the
-// resolved pair lives on the root note, and a plain note is not resolvable.
+// resolved pair lives on the root note.
 func gitlabDiscussionResolved(stdout string) bool {
 	doc, err := jq.Decode([]byte(stdout))
 	if err != nil {
@@ -138,7 +131,5 @@ func gitlabSummaryWrite(ctx context.Context, cmdr Commander, repo, pr, method, s
 func (gitlabHost) postedInlineURLs(context.Context, Commander, map[string]string,
 	string, string, *jq.Obj,
 ) ([]summaryInlineLink, error) {
-	// GitLab inline discussion URLs come directly from POST /discussions responses
-	// and ride on postAttempt.inlineLinks.
 	return nil, nil
 }

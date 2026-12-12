@@ -7,11 +7,6 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// resolveControls snapshots the review controls at the bundle's base commit
-// (the worktree only under the explicit opt-out) before any reader runs.
-// Spend gates before and after the snapshot through the effective
-// resolution, never through legacy knob files; the REVIEW_BUDGET_USD env
-// layer already gated before any provider call.
 func resolveControls(
 	ctx context.Context, ctx2 *fetchRunCtx, repo, root, baseSHA string, allowHead, allowEmptyBase bool,
 ) error {
@@ -31,13 +26,8 @@ func resolveControls(
 	return nil
 }
 
-// optionalRepoLayer reports whether this run's repository layer is absent by
-// construction: verdict demo's URL form sets it, every argv-reachable run
-// leaves it false, so the strict read is what an operator and a PR both get.
 func optionalRepoLayer(rc *runConfig) bool { return rc != nil && rc.optional }
 
-// readControl reads one control from the resolved snapshot. A nil snapshot
-// reads absent (fail closed); no fetch reader ever touches the worktree.
 func (s *session) readControl(rel string) ([]byte, bool) { return s.controls.ReadFile(rel) }
 
 func controlsWire(ctx2 *fetchRunCtx) *jq.Obj {

@@ -17,12 +17,8 @@ import (
 	"github.com/stainless-code/verdict/internal/readcommon"
 )
 
-// secondDuplicate is finder-2's wording of finder-1's defect at the same
-// anchor, one tier more severe.
 const secondDuplicate = `{"path":"a.go","line":1,"side":"RIGHT","severity":"critical","claim":"Second finder defect.","quote":"new line 1","confidence":"high"}`
 
-// The two signatures are sig.Finding("a.go", "", claim) for the two claims,
-// spelled out so a change to the identity shows up here.
 const (
 	firstDefectSig  = "6ff46dc17b1a1093d66fa2cd1ccf9138c4b45b20"
 	secondDefectSig = "877884a36da944aea07e210c74c066b8878b9e49"
@@ -50,8 +46,6 @@ func TestCoordinatorMergesDuplicateNamedBySameAs(t *testing.T) {
 	}
 }
 
-// assertMergedPlan proves the survivor carries both directed checks and both
-// origins, and the plan names the folded signature and its checker.
 func assertMergedPlan(t *testing.T, dir string) {
 	t.Helper()
 	plan := readPhaseObject(t, filepath.Join(dir, "verification", "plan.json"))
@@ -68,9 +62,6 @@ func assertMergedPlan(t *testing.T, dir string) {
 	}
 }
 
-// assertMergedReceipt proves the receipt holds both checks on the survivor
-// without the same_as field, and the bound execution reads it as confirmed by
-// both finders.
 func assertMergedReceipt(t *testing.T, dir string) {
 	t.Helper()
 	receipt := readPhaseObject(t, filepath.Join(dir, "verification", "verdicts.json"))
@@ -118,9 +109,6 @@ func TestCoordinatorIgnoresSameAsAwayFromTheCandidate(t *testing.T) {
 	}
 }
 
-// assertSameAsIgnored runs finder-2's same_as against a finding the anchors
-// keep apart: both findings stand, the plan records no merge, and a warning
-// names the reason.
 func assertSameAsIgnored(t *testing.T, second, problem string) {
 	t.Helper()
 	req, commander := coordinatorFixture(t)
@@ -145,10 +133,6 @@ func assertSameAsIgnored(t *testing.T, second, problem string) {
 	}
 }
 
-// TestCoordinatorNeedsTheOtherCheckerToConfirmTheNamedFinding proves finder-2's
-// same_as never merges a finding finder-1's check did not confirm: refuted,
-// insufficient, or a check that never finished. Both findings stand with the
-// verdicts their checkers actually returned.
 func TestCoordinatorNeedsTheOtherCheckerToConfirmTheNamedFinding(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct{ verdict, fail, problem string }{
@@ -171,7 +155,6 @@ func TestCoordinatorNeedsTheOtherCheckerToConfirmTheNamedFinding(t *testing.T) {
 	}
 }
 
-// runWarnings is the warnings a run carried, on its response or its refusal.
 func runWarnings(response *core.RunResponse, ref *core.RefusalError) []string {
 	if ref != nil {
 		return ref.Warnings
@@ -179,8 +162,6 @@ func runWarnings(response *core.RunResponse, ref *core.RefusalError) []string {
 	return response.Warnings
 }
 
-// assertUnmerged proves both findings still stand, the plan records no merge,
-// and a warning names why the same_as was ignored.
 func assertUnmerged(t *testing.T, dir string, warnings []string, problem string) {
 	t.Helper()
 	review := readPhaseObject(t, filepath.Join(dir, "review.json"))
@@ -196,8 +177,6 @@ func assertUnmerged(t *testing.T, dir string, warnings []string, problem string)
 	}
 }
 
-// assertRecordedVerdict proves the aggregate receipt keeps checker's verdict on
-// signature, not a confirmation grafted from the other finding.
 func assertRecordedVerdict(t *testing.T, dir, signature, checker, verdict string) {
 	t.Helper()
 	receipt := readPhaseObject(t, filepath.Join(dir, "verification", "verdicts.json"))
@@ -212,8 +191,6 @@ func assertRecordedVerdict(t *testing.T, dir, signature, checker, verdict string
 	t.Fatalf("no %s row on %s: %s", checker, signature, jq.Compact(receipt))
 }
 
-// sameAsUnion is a frozen union of finder-1's findings and finder-2's, each
-// list a comma-joined run of finding objects.
 func sameAsUnion(t *testing.T, first, second string) *unionIndex {
 	t.Helper()
 	review, plan, err := discoveryUnion("test", []byte(fixtureDiff), []*jq.Obj{
@@ -225,28 +202,21 @@ func sameAsUnion(t *testing.T, first, second string) *unionIndex {
 	return indexUnion(review, plan)
 }
 
-// sameAsFirst is finder-1's finding the checker confirms in the unit tests.
 var sameAsFirst = strings.ReplaceAll(coordinatorFinding, "Changed value breaks the caller.", "First finder defect.")
 
-// thirdDefect is a second finder-2 finding at the same anchor whose signature
-// shares the prefix "87" with secondDefectSig.
 const (
 	thirdDefect    = `{"path":"a.go","line":1,"side":"RIGHT","severity":"important","claim":"Third finder defect 119.","quote":"new line 1","confidence":"high"}`
 	thirdDefectSig = "87d6a7c7bb43b56bc5ee7c57ae56d11dffd2aee3"
 )
 
-// sameAsRow is finder-2's cross row on finder-1's finding, naming sameAs.
 func sameAsRow(verdict, sameAs string) *jq.Obj {
 	return jq.NewObj("sig", firstDefectSig, "checker", "finder-2", "verdict", verdict, "same_as", sameAs)
 }
 
-// firstCheckerRow is finder-1's cross row on signature, without a same_as.
 func firstCheckerRow(signature, verdict string) *jq.Obj {
 	return jq.NewObj("sig", signature, "checker", "finder-1", "verdict", verdict)
 }
 
-// confirmedSecond is finder-1's confirmation of finder-2's finding, the check a
-// same_as naming that finding needs before it can merge.
 func confirmedSecond() *jq.Obj { return firstCheckerRow(secondDefectSig, "confirmed") }
 
 func TestSameAsAcceptsAnchoredPairs(t *testing.T) {
@@ -269,8 +239,6 @@ func TestSameAsAcceptsAnchoredPairs(t *testing.T) {
 	}
 }
 
-// sameAsCase is one same_as the guard must refuse: finder-2's findings, the
-// rows both checkers returned, and the reason the warning names.
 type sameAsCase struct {
 	second, problem string
 	rows            []any
@@ -345,9 +313,6 @@ func assertSameAsProblem(t *testing.T, tc sameAsCase) {
 	}
 }
 
-// TestSameAsRefusesAnExactSignatureDuplicate proves a finding both finders
-// already reported under one signature cannot fold a third: it carries both
-// origins, so the checker confirming it is checking its own claim too.
 func TestSameAsRefusesAnExactSignatureDuplicate(t *testing.T) {
 	t.Parallel()
 	u := sameAsUnion(t, sameAsFirst, sameAsFirst+","+secondDuplicate)
@@ -363,8 +328,6 @@ func assertSingleNote(t *testing.T, u *unionIndex, rows []any, problem string) {
 	}
 }
 
-// TestSameAsMutualNamingIsAgreement proves both checkers naming the same pair,
-// the expected happy path, merges once and warns about nothing.
 func TestSameAsMutualNamingIsAgreement(t *testing.T) {
 	t.Parallel()
 	u := sameAsUnion(t, sameAsFirst, secondDuplicate)
@@ -375,9 +338,6 @@ func TestSameAsMutualNamingIsAgreement(t *testing.T) {
 	}
 }
 
-// TestSameAsMergesAFindingOnce proves a finding already folded with one partner
-// refuses a third, and the refusal does not depend on the order an agent wrote
-// its rows.
 func TestSameAsMergesAFindingOnce(t *testing.T) {
 	t.Parallel()
 	u := sameAsUnion(t, sameAsFirst, secondDuplicate+","+thirdDefect)
@@ -411,8 +371,6 @@ func TestLineSpanRejectsNonPositiveAnchors(t *testing.T) {
 	}
 }
 
-// TestFindingQuoteVerifiedReadsStartLine proves a multi-line finding's quote
-// near its start_line verifies, exactly as record's evidence pass reads it.
 func TestFindingQuoteVerifiedReadsStartLine(t *testing.T) {
 	t.Parallel()
 	idx := evidence.IndexDiff([]byte(fixtureDiff))
@@ -496,10 +454,6 @@ func TestSameAsKeepsTheBetterEvidencedQuoteAndHigherSeverity(t *testing.T) {
 	}
 }
 
-// TestResumeReachesTheSameMerge proves the merge is a function of the frozen
-// union and the verified cross rows: a resume that reuses the check naming
-// same_as and relaunches the other folds the same pair, and a resume of the
-// finished execution rewrites the merged review byte for byte.
 func TestResumeReachesTheSameMerge(t *testing.T) {
 	t.Parallel()
 	req, commander := resumeFixture(t, "local-resume-same-as")
@@ -532,9 +486,6 @@ func TestResumeReachesTheSameMerge(t *testing.T) {
 	assertMergedBundleGates(t, req)
 }
 
-// assertMergedBundleGates proves record, gate, and approval read the merged
-// bundle as one finding: the gate at critical fails on exactly one open
-// finding, and approval gates on the survivor alone.
 func assertMergedBundleGates(t *testing.T, req *core.RunRequest) {
 	t.Helper()
 	if _, ref := recordcore.Run(t.Context(), &recordcore.Request{
@@ -555,9 +506,6 @@ func assertMergedBundleGates(t *testing.T, req *core.RunRequest) {
 	}
 }
 
-// TestOwnFindingsCarryTheWholeAnchor proves the request hands the checker every
-// anchor field the guard compares, so it can tell an adjacent range or the
-// other side apart before it names a same_as.
 func TestOwnFindingsCarryTheWholeAnchor(t *testing.T) {
 	t.Parallel()
 	second := `{"path":"a.go","start_line":2,"line":4,"side":"LEFT","severity":"important","claim":"Second finder defect.","quote":"old line 4","confidence":"high"}`

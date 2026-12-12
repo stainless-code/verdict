@@ -19,44 +19,28 @@ import (
 	"github.com/stainless-code/verdict/internal/untrusted"
 )
 
-// scriptCommander is a hermetic Commander: canned stdout/stderr per exact
-// argv, every call logged for argv/stdin/stream assertions. Unmatched argv
-// fails the test (no network, no real forge).
 type scriptCommander struct {
-	out   map[string]scriptResult
-	tools map[string]bool
-	t     *testing.T
-	calls [][]string
-	stdin []string
-	env   [][]string
-	// untreeable makes the content listing fail, as git does where it
-	// cannot read the checkout.
+	out        map[string]scriptResult
+	tools      map[string]bool
+	t          *testing.T
+	calls      [][]string
+	stdin      []string
+	env        [][]string
 	untreeable bool
 }
 
-// scriptResult is one canned spawn: the streams plus the failure flag.
 type scriptResult struct {
 	stdout string
 	stderr string
 	fail   bool
 }
 
-// testPatchID is the canned `git patch-id --stable` stdout the script
-// seam answers: one fixed stable id, so identity assertions stay
-// deterministic without scripting every fetch test's map.
 const testPatchID = "9f3c2a1b7d9f3c2a1b7d9f3c2a1b7d9f3c2a1b7d 0000000000000000000000000000000000000000\n"
 
-// patchIDKey is the script map key for the identity spawn.
 const patchIDKey = "git\x00patch-id\x00--stable"
 
-// testContentTree is the tree id the script seam answers for the reviewed
-// content, so content_tree stays deterministic without scripting every
-// fetch-local test's git reads.
 const testContentTree = "c0ffee0000000000000000000000000000000000"
 
-// contentTreeAnswer answers the git reads that name the reviewed content
-// (contenttree.Git always passes -C <root>); they stay out of calls, so a
-// test pinning the fetch argv sequence keeps pinning just that.
 func (s *scriptCommander) contentTreeAnswer(cmd *core.Command) (core.Result, bool) {
 	_, args, ok := gitcmd.Split(cmd.Argv)
 	if !ok || !slices.ContainsFunc(cmd.Env, func(e string) bool { return strings.HasSuffix(e, "=core.safecrlf") }) {
@@ -76,8 +60,6 @@ func (s *scriptCommander) contentTreeAnswer(cmd *core.Command) (core.Result, boo
 	return core.Result{}, false
 }
 
-// listAnswer answers contenttree's own listing (`ls-files -z …`), failing it
-// when untreeable; fetch's own ls-files calls stay scripted.
 func (s *scriptCommander) listAnswer(argv []string) (core.Result, bool) {
 	switch {
 	case len(argv) < 5 || argv[4] != "-z":
@@ -88,7 +70,6 @@ func (s *scriptCommander) listAnswer(argv []string) (core.Result, bool) {
 	return core.Result{}, true
 }
 
-// Run records argv/stdin/env and replays the canned result.
 func (s *scriptCommander) Run(_ context.Context, cmd *core.Command) (core.Result, error) {
 	s.t.Helper()
 	if res, ok := s.contentTreeAnswer(cmd); ok {
@@ -121,10 +102,6 @@ func (s *scriptCommander) Run(_ context.Context, cmd *core.Command) (core.Result
 	return out, nil
 }
 
-// filterAnswer answers the isolated checkout's filter-driver listing: the
-// scripted drivers, or none (git's exit 1) when a test scripts none. It
-// stays out of calls, so a test pinning the fetch argv sequence keeps
-// pinning just that.
 func (s *scriptCommander) filterAnswer(argv []string) (core.Result, bool) {
 	if !slices.Equal(argv, slices.Concat([]string{"git"}, gitcmd.ListFilters)) {
 		return core.Result{}, false
@@ -135,11 +112,6 @@ func (s *scriptCommander) filterAnswer(argv []string) (core.Result, bool) {
 	return core.Result{ExitCode: 1}, true
 }
 
-// scriptArgv maps a git argv back onto the argv a test scripts: the
-// caller's own args ([gitcmd.Split]), with `-C <root>` kept only for a call
-// aimed elsewhere than the session's repository (the isolated checkout, a
-// temporary clone). A git argv that does not carry the hook-free settings
-// and environment fails the test, so every scripted call proves them.
 func (s *scriptCommander) scriptArgv(cmd *core.Command) []string {
 	if len(cmd.Argv) == 0 || cmd.Argv[0] != "git" {
 		return slices.Clone(cmd.Argv)
@@ -157,11 +129,6 @@ func (s *scriptCommander) scriptArgv(cmd *core.Command) []string {
 	return slices.Concat([]string{"git", "-C", root}, args)
 }
 
-// liveDiffArgv maps a named working-tree bundle's tree-to-tree read (`git
-// diff [flags] <base> <tree> [-- paths]`) onto
-// the live `git diff [flags] HEAD [-- paths]` a test scripts: the named
-// tree stands for the working tree's content, so the scripted live output
-// is what the tree read returns. Every other argv is returned unchanged.
 func liveDiffArgv(argv []string) []string {
 	tree := slices.Index(argv, testContentTree)
 	if len(argv) < 3 || argv[1] != "diff" || tree < 1 {
@@ -170,7 +137,6 @@ func liveDiffArgv(argv []string) []string {
 	return slices.Concat(argv[:tree-1], []string{"HEAD"}, argv[tree+1:])
 }
 
-// readTestStdin drains one child's stdin, failing the test on a read error.
 func readTestStdin(t *testing.T, r io.Reader) string {
 	t.Helper()
 	if r == nil {
@@ -184,7 +150,6 @@ func readTestStdin(t *testing.T, r io.Reader) string {
 	return string(raw)
 }
 
-// LookPath reports scripted tool presence (missing reads MissingToolError).
 func (s *scriptCommander) LookPath(tool string) error {
 	if s.tools != nil && !s.tools[tool] {
 		return &core.MissingToolError{Tool: tool}
@@ -192,8 +157,6 @@ func (s *scriptCommander) LookPath(tool string) error {
 	return nil
 }
 
-// assertScriptCalls proves the exact argv fired with no stdin and an
-// inherited env.
 func assertScriptCalls(t *testing.T, cmdr *scriptCommander, want [][]string) {
 	t.Helper()
 	if len(cmdr.calls) != len(want) {
@@ -204,9 +167,6 @@ func assertScriptCalls(t *testing.T, cmdr *scriptCommander, want [][]string) {
 	}
 }
 
-// assertOneCall proves one scripted call fired with an inherited env. The
-// patch-id spawn carries the diff on stdin; an authenticated curl reads its
-// credential there. Every other call sends none.
 func assertOneCall(t *testing.T, cmdr *scriptCommander, i int, want []string) {
 	t.Helper()
 	if strings.Join(cmdr.calls[i], "\x00") != strings.Join(want, "\x00") {
@@ -224,8 +184,6 @@ func assertOneCall(t *testing.T, cmdr *scriptCommander, i int, want []string) {
 	}
 }
 
-// assertArgvContains proves every wanted argv fired (order-free, for the
-// local mode whose probe order is an implementation detail).
 func assertArgvContains(t *testing.T, cmdr *scriptCommander, want []string) {
 	t.Helper()
 	var argv []string
@@ -239,7 +197,6 @@ func assertArgvContains(t *testing.T, cmdr *scriptCommander, want []string) {
 	}
 }
 
-// assertBundleFiles proves every expected bundle file landed.
 func assertBundleFiles(t *testing.T, dir string, names []string) {
 	t.Helper()
 	for _, name := range names {
@@ -249,23 +206,18 @@ func assertBundleFiles(t *testing.T, dir string, names []string) {
 	}
 }
 
-// testProgress collects streamed warnings.
 type testProgress struct {
 	warnings *[]string
 }
 
-// Human discards human lines (asserted on the request writer instead).
 func (testProgress) Human(string) {}
 
-// Warn records one warning.
 func (p testProgress) Warn(msg string) { *p.warnings = append(*p.warnings, msg) }
 
-// Diag discards raw diagnostics (asserted on the request writer instead).
 func (testProgress) Diag(string) {}
 
 var fetchTestTime = time.Date(2026, 11, 2, 12, 0, 0, 0, time.UTC)
 
-// fetchTestReq builds a fetch request over scripted streams.
 func fetchTestReq(cmdr Commander, human, diag *bytes.Buffer, warnings *[]string) *Request {
 	root := ""
 	read := core.ReadRequest{
@@ -294,7 +246,6 @@ const (
 	fetchTestBase = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 )
 
-// fetchTestPR is a minimal GitHub PR record: one file, open state.
 func fetchTestPR() string {
 	return `{"number":7,"title":"T","body":"B","baseRefName":"main","headRefName":"feat",` +
 		`"headRefOid":"` + fetchTestHead + `","baseRefOid":"` + fetchTestBase + `",` +
@@ -303,50 +254,39 @@ func fetchTestPR() string {
 		`"additions":1,"deletions":1,"isDraft":false,"reviewDecision":"","state":"OPEN"}`
 }
 
-// fetchTestDiff is a one-hunk diff for a.txt.
 func fetchTestDiff() string {
 	return "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-a\n+b\n"
 }
 
-// fetchTestViewArgv is the PR record read every github fetch opens with.
 func fetchTestViewArgv() string {
 	return "pr\x00view\x007\x00--repo\x00o/r\x00--json\x00" +
 		"number,title,body,baseRefName,headRefName,headRefOid,baseRefOid,author,labels,url,commits," +
 		"files,additions,deletions,isDraft,reviewDecision,state"
 }
 
-// fetchTestStatArgv is the per-file stat re-read the toc counts.
 func fetchTestStatArgv() string {
 	return "pr\x00view\x007\x00--repo\x00o/r\x00--json\x00files\x00--jq\x00" +
 		".files[] | \"\\(.path) (+\\(.additions)/-\\(.deletions))\""
 }
 
-// fetchHappyCommander scripts the GitHub happy path: view, diff, the stat
-// re-view, and the two thread reads.
 func fetchHappyCommander(t *testing.T) *scriptCommander {
 	t.Helper()
 	return &scriptCommander{
 		t: t,
 		out: map[string]scriptResult{
-			"gh\x00" + fetchTestViewArgv():                          {stdout: fetchTestPR()},
-			"gh\x00pr\x00diff\x007\x00--repo\x00o/r":                {stdout: fetchTestDiff()},
-			"gh\x00" + fetchTestStatArgv():                          {stdout: "a.txt (+1/-1)\n"},
-			"gh\x00api\x00repos/o/r/pulls/7/reviews\x00--paginate":  {stdout: "[]\n"},
-			"gh\x00api\x00repos/o/r/pulls/7/comments\x00--paginate": {stdout: "[]\n"},
-			githubThreadCall(""):                                    {stdout: emptyThreadPage},
-			// The typed configuration reads empty at the base (no
-			// repository policy), and no override fragments exist:
-			// the run follows the no-init rule.
-			"git\x00ls-tree\x00-lz\x00" + fetchTestBase + "\x00--\x00.verdict/config.json":                                               {stdout: ""},
-			"git\x00ls-tree\x00-r\x00--name-only\x00" + fetchTestBase + "\x00--\x00.verdict/overrides/":                                  {stdout: ""},
+			"gh\x00" + fetchTestViewArgv():                                                              {stdout: fetchTestPR()},
+			"gh\x00pr\x00diff\x007\x00--repo\x00o/r":                                                    {stdout: fetchTestDiff()},
+			"gh\x00" + fetchTestStatArgv():                                                              {stdout: "a.txt (+1/-1)\n"},
+			"gh\x00api\x00repos/o/r/pulls/7/reviews\x00--paginate":                                      {stdout: "[]\n"},
+			"gh\x00api\x00repos/o/r/pulls/7/comments\x00--paginate":                                     {stdout: "[]\n"},
+			githubThreadCall(""):                                                                        {stdout: emptyThreadPage},
+			"git\x00ls-tree\x00-lz\x00" + fetchTestBase + "\x00--\x00.verdict/config.json":              {stdout: ""},
+			"git\x00ls-tree\x00-r\x00--name-only\x00" + fetchTestBase + "\x00--\x00.verdict/overrides/": {stdout: ""},
 			"git\x00ls-tree\x00-lz\x00" + fetchTestBase + "\x00--\x00.verdict/config.json\x00.verdict/kb.jsonl\x00.verdict/learnings.md": {stdout: ""},
 		},
 	}
 }
 
-// TestRunGitHubHappyPath proves the fetch service builds the bundle behind
-// the commander seam: the exact gh argv fires with no stdin, the bundle
-// files land, and the typed response carries the envelope inputs.
 func TestRunGitHubHappyPath(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
@@ -369,7 +309,6 @@ func TestRunGitHubHappyPath(t *testing.T) {
 	assertFetchData(t, resp, &human)
 }
 
-// fetchHappyArgv is the exact gh argv the happy path fires, in order.
 func fetchHappyArgv() [][]string {
 	return [][]string{
 		{
@@ -391,8 +330,6 @@ func fetchHappyArgv() [][]string {
 	}
 }
 
-// assertIdentityFile proves the happy-path bundle carries the git patch
-// identity over the fetched diff.
 func assertIdentityFile(t *testing.T) {
 	t.Helper()
 	raw, err := os.ReadFile(".verdict/state/7/identity.json")
@@ -412,7 +349,6 @@ func assertIdentityFile(t *testing.T) {
 	}
 }
 
-// assertFetchFiles proves the canned bundle bodies landed verbatim.
 func assertFetchFiles(t *testing.T) {
 	t.Helper()
 	if raw, err := os.ReadFile(".verdict/state/7/PR.json"); err != nil || !strings.Contains(string(raw), `"provider_source": "flag"`) || !strings.Contains(string(raw), `"number": 7`) {
@@ -423,7 +359,6 @@ func assertFetchFiles(t *testing.T) {
 	}
 }
 
-// assertFetchData proves the typed response carries the envelope inputs.
 func assertFetchData(t *testing.T, resp *Response, human *bytes.Buffer) {
 	t.Helper()
 	if resp.Data == nil {
@@ -433,7 +368,6 @@ func assertFetchData(t *testing.T, resp *Response, human *bytes.Buffer) {
 	assertFetchEnvelope(t, resp, human)
 }
 
-// assertFetchIdentity proves the data identity and stats.
 func assertFetchIdentity(t *testing.T, data *core.FetchData) {
 	t.Helper()
 	if data.Dir != ".verdict/state/7" || data.HeadSHA != fetchTestHead || data.BaseSHA != fetchTestBase {
@@ -450,7 +384,6 @@ func assertFetchIdentity(t *testing.T, data *core.FetchData) {
 	}
 }
 
-// assertFetchEnvelope proves the wire envelope and human lines.
 func assertFetchEnvelope(t *testing.T, resp *Response, human *bytes.Buffer) {
 	t.Helper()
 	env := core.RenderEnvelope("fetch", resp.Repo, resp.Pr, resp.At, resp.Next,
@@ -468,8 +401,6 @@ func assertFetchEnvelope(t *testing.T, resp *Response, human *bytes.Buffer) {
 	}
 }
 
-// TestRunMissingTool proves a missing binary surfaces as the distinct
-// missing-tool kind the adapter renders with no envelope.
 func TestRunMissingTool(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
@@ -484,8 +415,6 @@ func TestRunMissingTool(t *testing.T) {
 	if len(cmdr.calls) != 0 {
 		t.Errorf("calls fired before the need gate: %q", cmdr.calls)
 	}
-	// The bundle dir lands before the need gate (like the old preamble), and
-	// the refused run removes it again: nothing is left and no progress streams.
 	if _, err := os.Lstat(".verdict/state/7"); !os.IsNotExist(err) {
 		t.Errorf("missing-tool run left .verdict/state/7 behind (stat err %v)", err)
 	}
@@ -494,7 +423,6 @@ func TestRunMissingTool(t *testing.T) {
 	}
 }
 
-// TestRunCanceled proves a dead context refuses before any spawn.
 func TestRunCanceled(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
@@ -513,7 +441,6 @@ func TestRunCanceled(t *testing.T) {
 	}
 }
 
-// TestRunBadProvider proves an unknown provider refuses typed.
 func TestRunBadProvider(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
@@ -529,9 +456,6 @@ func TestRunBadProvider(t *testing.T) {
 	}
 }
 
-// TestRunDiffTooLarge proves the over-cap fork refuses with the split
-// candidates riding the refusal (the adapter renders them into the
-// envelope).
 func TestRunDiffTooLarge(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
@@ -562,11 +486,6 @@ func TestRunDiffTooLarge(t *testing.T) {
 	}
 }
 
-// TestRunDiffTooLargeCandidatesAreInert gives the over-cap diff a path a
-// stranger named with an OSC 52 clipboard write and a C1 CSI. The split
-// candidates quote that path on the diagnostic stream; written through the
-// writer the production runner installs (untrusted.InertWriter), it arrives
-// as plain text.
 func TestRunDiffTooLargeCandidatesAreInert(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
@@ -598,8 +517,6 @@ func TestRunDiffTooLargeCandidatesAreInert(t *testing.T) {
 	}
 }
 
-// TestRunLocalWorktree proves fetch-local builds the worktree bundle
-// behind the seam: the exact git argv fires and source.json lands.
 func TestRunLocalWorktree(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
@@ -653,9 +570,6 @@ func TestRunLocalWorktree(t *testing.T) {
 	assertLocalBundle(t, resp, &human, diff, head)
 }
 
-// assertLocalBundle proves the worktree bundle landed with the envelope
-// inputs: source.json beside the diff, the worktree kind, and the
-// done/next lines on the human stream.
 func assertLocalBundle(t *testing.T, resp *Response, human *bytes.Buffer, diff, head string) {
 	t.Helper()
 	if resp.Data == nil || !resp.Data.Local || resp.Data.Kind != "worktree" {
@@ -670,7 +584,6 @@ func assertLocalBundle(t *testing.T, resp *Response, human *bytes.Buffer, diff, 
 	}
 }
 
-// assertLocalFiles proves the worktree bundle bodies landed.
 func assertLocalFiles(t *testing.T, diff string) {
 	t.Helper()
 	if raw, err := os.ReadFile(".verdict/state/local-mine/full.diff"); err != nil || string(raw) != diff {
@@ -681,9 +594,6 @@ func assertLocalFiles(t *testing.T, diff string) {
 	}
 }
 
-// TestGitHubThreadReadFailureWarns proves a failed review/comments read
-// writes [] but carries a warning: a silent empty list would read as "no
-// prior threads" on a re-review.
 func TestGitHubThreadReadFailureWarns(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
@@ -714,16 +624,13 @@ func TestGitHubThreadReadFailureWarns(t *testing.T) {
 	}
 }
 
-// emptyThreadPage is the no-threads GraphQL page.
 const emptyThreadPage = `{"data":{"repository":{"pullRequest":{"reviewThreads":{` +
 	`"pageInfo":{"hasNextPage":false,"endCursor":null},"nodes":[]}}}}}`
 
-// githubThreadCall renders the script key for one GraphQL thread page read.
 func githubThreadCall(cursor string) string {
 	return "gh\x00" + strings.Join(readcommon.ReviewThreadsArgv("o", "r", "7", cursor), "\x00")
 }
 
-// warningContains reports whether any accumulated warning carries want.
 func warningContains(warnings []string, want string) bool {
 	for _, w := range warnings {
 		if strings.Contains(w, want) {
@@ -733,9 +640,6 @@ func warningContains(warnings []string, want string) bool {
 	return false
 }
 
-// TestWriteIdentityFileRawUnreadable proves a present-but-unreadable raw
-// diff refuses the fetch write instead of certifying the filtered bytes,
-// while a genuinely absent raw artifact falls back cleanly.
 func TestWriteIdentityFileRawUnreadable(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()

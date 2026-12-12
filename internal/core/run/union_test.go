@@ -189,9 +189,6 @@ func TestDiscoveryUnionOmitsUnattestedReadClaims(t *testing.T) {
 	}
 }
 
-// TestDiscoveryUnionKeepsAnEmptyAttestation proves `"coverage": []` survives
-// the union: it attests a diff with nothing to read, which the gate passes,
-// where an absent key reads unknown and fails.
 func TestDiscoveryUnionKeepsAnEmptyAttestation(t *testing.T) {
 	t.Parallel()
 	review, _, err := discoveryUnion("test", nil, []*jq.Obj{
@@ -208,10 +205,6 @@ func TestDiscoveryUnionKeepsAnEmptyAttestation(t *testing.T) {
 	}
 }
 
-// TestDiscoveryUnionKeepsReproductionFromTheDuplicate proves a reproduced
-// finding keeps the reproduction it was reported with: the artifact is what
-// record captures, so a merge that keeps the tuple but drops the payload stores
-// a "reproduced" finding with nothing to run.
 func TestDiscoveryUnionKeepsReproductionFromTheDuplicate(t *testing.T) {
 	t.Parallel()
 	payload := `{"path":"","command":"false"}`

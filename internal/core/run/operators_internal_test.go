@@ -50,9 +50,6 @@ func TestOperatorAgentUsageLimitRecognizesWindowsShims(t *testing.T) {
 	}
 }
 
-// TestBuiltinNamesMatchTheConfigList keeps the prefs parser's collision list
-// equal to the shipped table: a new row that the parser does not refuse as a
-// name would let a prefs file shadow it.
 func TestBuiltinNamesMatchTheConfigList(t *testing.T) {
 	t.Parallel()
 	got, want := config.BuiltinAgentNames(), AgentNames()
@@ -63,9 +60,6 @@ func TestBuiltinNamesMatchTheConfigList(t *testing.T) {
 	}
 }
 
-// TestOperatorAgentLaunchAndPrint pins the custom-row contract: argv shape,
-// pass-through, prompt placement, print parity, and the provenance marker that
-// says where the definition came from.
 func TestOperatorAgentLaunchAndPrint(t *testing.T) {
 	t.Parallel()
 	defs := []config.PersonalAgent{operatorDef("local")}
@@ -104,8 +98,6 @@ func TestOperatorAgentLaunchAndPrint(t *testing.T) {
 	}
 }
 
-// TestOperatorAgentMissingBinaryKeepsItsInstallHint proves a custom row uses
-// the built-in missing-binary refusal and carries its own install step.
 func TestOperatorAgentMissingBinaryKeepsItsInstallHint(t *testing.T) {
 	t.Parallel()
 	root := fixtureRoot(t)
@@ -122,8 +114,6 @@ func TestOperatorAgentMissingBinaryKeepsItsInstallHint(t *testing.T) {
 	}
 }
 
-// TestOperatorAgentDiscoveryLabelsBothSources pins the unknown-agent list:
-// built-in names keep their prefix and the prefs names are labeled separately.
 func TestOperatorAgentDiscoveryLabelsBothSources(t *testing.T) {
 	t.Parallel()
 	root := fixtureRoot(t)
@@ -143,8 +133,6 @@ func TestOperatorAgentDiscoveryLabelsBothSources(t *testing.T) {
 	}
 }
 
-// TestOperatorAgentCollisionRefusesSettings pins the no-shadowing rule in the
-// service too, for callers that supply definitions without the prefs parser.
 func TestOperatorAgentCollisionRefusesSettings(t *testing.T) {
 	t.Parallel()
 	root := fixtureRoot(t)
@@ -159,8 +147,6 @@ func TestOperatorAgentCollisionRefusesSettings(t *testing.T) {
 	}
 }
 
-// TestOperatorAgentWithoutModelFlag proves an optional model flag renders no
-// model argument, rather than an empty argument the binary would misread.
 func TestOperatorAgentWithoutModelFlag(t *testing.T) {
 	t.Parallel()
 	def := agentcatalog.Launch{Name: "local", Binary: "local-agent", ModelFlag: "", PromptFlag: "-t"}

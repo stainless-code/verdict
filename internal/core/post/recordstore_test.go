@@ -15,22 +15,13 @@ import (
 
 const storedHead = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 
-// cleanFindingsReview is a review with nothing to report: the renderer writes
-// its clean lead for it. It carries the read receipt the fixture bundle's one
-// changed hunk needs, so the clean lead is one evidence does not question.
 const cleanFindingsReview = `{"schema_version":"1","summary":"A short summary of the clean review.","findings":[],` +
 	`"receipts":[{"hunk":"notes.txt\tNEW\t1\t3","quote":"new line"}]}`
 
-// recordedDecision is the receipt record stores for that review once a block
-// clause holds it back.
 const recordedDecision = `{"approved":false,"reason":"open findings at-or-above informational",` +
 	`"tier":"informational","gating_sigs":["b222222222222222222222222222222222222222"],` +
 	`"clauses":["no-important"]}`
 
-// storedFinding is the prior open finding the block clause fires on. It is not
-// in the current review, so only the store and the clause withhold approval; it
-// carries the verified quote standing record stamps, so the clause is one that
-// may gate.
 const storedFinding = `[{"kind":"inline","path":"notes.txt","side":"RIGHT","line":2,` +
 	`"anchored":true,"body":"Prior finding with enough substance.","suggestion":null,` +
 	`"inBounds":true,"rigor":"walked","severity":"informational",` +
@@ -38,8 +29,6 @@ const storedFinding = `[{"kind":"inline","path":"notes.txt","side":"RIGHT","line
 	`"verification":{"quote":"verified"},` +
 	`"firstSeen":"aaaaaaa","lastSeen":"aaaaaaa","status":"open","rationale":"","history":[]}]`
 
-// writeRecordedBundle writes a bundle plus a record.json that decision
-// describes, hashing the files the way record does.
 func writeRecordedBundle(t *testing.T, dir, decision string) {
 	t.Helper()
 	postBundle(t, cleanFindingsReview)
@@ -52,8 +41,6 @@ func writeRecordedBundle(t *testing.T, dir, decision string) {
 	}
 }
 
-// loadReviewFor reads the review the way post does before it adopts a record:
-// the staleness check hashes the bytes that one read returned.
 func loadReviewFor(t *testing.T, p *state) {
 	t.Helper()
 	if ref := p.loadReview(); ref != nil {
@@ -61,8 +48,6 @@ func loadReviewFor(t *testing.T, p *state) {
 	}
 }
 
-// TestAdoptStoredApprovalPublishesTheRecordedDecision proves post publishes
-// record's decision instead of the second opinion its own merge computed.
 func TestAdoptStoredApprovalPublishesTheRecordedDecision(t *testing.T) {
 	t.Chdir(t.TempDir())
 	const dir = ".verdict/state/7"
@@ -82,8 +67,6 @@ func TestAdoptStoredApprovalPublishesTheRecordedDecision(t *testing.T) {
 	}
 }
 
-// TestAdoptStoredApprovalRefusesAMovedReview proves an edit to review.json
-// after record refuses instead of silently recomputing over it.
 func TestAdoptStoredApprovalRefusesAMovedReview(t *testing.T) {
 	t.Chdir(t.TempDir())
 	const dir = ".verdict/state/7"
@@ -108,9 +91,6 @@ func TestAdoptStoredApprovalRefusesAMovedReview(t *testing.T) {
 	}
 }
 
-// TestAdoptStoredApprovalIgnoresAnUnrecordedBundle proves a bundle with no
-// record keeps post's own decision: post without record is the supported
-// handoff for a dry run, and a record carrying no decision is not one.
 func TestAdoptStoredApprovalIgnoresAnUnrecordedBundle(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
@@ -129,10 +109,6 @@ func TestAdoptStoredApprovalIgnoresAnUnrecordedBundle(t *testing.T) {
 	}
 }
 
-// TestBlockClauseBodyDoesNotSayClean proves the rendered body follows the
-// authoritative decision: a block clause withholds approval for a review that
-// reports nothing, so the body must not carry the clean lead, and post must not
-// publish an approval.
 func TestBlockClauseBodyDoesNotSayClean(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
@@ -172,18 +148,11 @@ func TestBlockClauseBodyDoesNotSayClean(t *testing.T) {
 	}
 }
 
-// insufficientDecision is the decision record stores when a clean review
-// receipts none of the bundle's changed hunks.
 const insufficientDecision = `{"approved":false,"reason":"review-insufficient: hunk notes.txt\tNEW\t1\t3 has no matched receipt",` +
 	`"tier":"important","gating_sigs":[],"insufficient":true}`
 
-// receiptlessReview is a clean review that receipts nothing: the merge reads it
-// as insufficient, so post may publish it but never approve it.
 const receiptlessReview = `{"schema_version":"1","summary":"A short summary of the clean review.","findings":[]}`
 
-// TestInsufficientRecordIsPublishedNotApproved proves an insufficient record
-// still reaches the PR as a comment whose lead says the evidence is short, and
-// that post never turns it into an approval.
 func TestInsufficientRecordIsPublishedNotApproved(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
@@ -217,15 +186,10 @@ func TestInsufficientRecordIsPublishedNotApproved(t *testing.T) {
 	}
 }
 
-// TestStoredInsufficientDecisionRelandsBody proves R7: post publishes record's
-// decision, so a stored insufficient approval puts the insufficient lead on the
-// body even when the merge's own evidence checks pass.
 func TestStoredInsufficientDecisionRelandsBody(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
 	bundle := ".verdict/state/7"
-	// The review receipts the fixture's one hunk, so the merge itself approves
-	// and its body leads with the clean sentence.
 	writeRecordedBundle(t, bundle, insufficientDecision)
 	cmdr := postCommander(t)
 	var warnings, human []string
@@ -243,9 +207,6 @@ func TestStoredInsufficientDecisionRelandsBody(t *testing.T) {
 	}
 }
 
-// TestBindingApprovalRefusesInsufficientDecision proves R8: a decision the
-// evidence checks withheld refuses a bound approval with review-insufficient,
-// and --force cannot waive it because force never supplies evidence.
 func TestBindingApprovalRefusesInsufficientDecision(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
@@ -270,9 +231,6 @@ func TestBindingApprovalRefusesInsufficientDecision(t *testing.T) {
 	}
 }
 
-// TestStoredInsufficientDecisionRefusesBindingApproval proves the stored
-// decision wins over a merge that would approve: a record whose evidence was
-// insufficient refuses the bound approval it never granted.
 func TestStoredInsufficientDecisionRefusesBindingApproval(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
@@ -291,9 +249,6 @@ func TestStoredInsufficientDecisionRefusesBindingApproval(t *testing.T) {
 	}
 }
 
-// TestStaleRecordRefusesWithNothingWritten proves record-stale refuses before
-// the merge persists: a refused post leaves the bundle, findings.json
-// included, exactly as record wrote it.
 func TestStaleRecordRefusesWithNothingWritten(t *testing.T) {
 	moves := []bundleMove{
 		{"review", "/review.json", "Prior wording", "Edited wording"},
@@ -305,7 +260,6 @@ func TestStaleRecordRefusesWithNothingWritten(t *testing.T) {
 	}
 }
 
-// bundleMove is one edit that leaves a recorded bundle's record behind.
 type bundleMove struct{ name, file, from, to string }
 
 func assertStaleWritesNothing(t *testing.T, move bundleMove) {
@@ -340,8 +294,6 @@ func applyMove(t *testing.T, path string, move bundleMove) {
 	}
 }
 
-// recordOneFinding records a one-finding review in the fixture bundle with the
-// real record service, so the store and receipt are the ones record writes.
 func recordOneFinding(t *testing.T, req *Request) {
 	t.Helper()
 	postBundle(t, `{"schema_version":"1","summary":"A short summary of the review.",`+
@@ -369,7 +321,6 @@ func assertSameFiles(t *testing.T, before, after map[string]string) {
 	}
 }
 
-// bundleBytes reads every regular file under a bundle, keyed by path.
 func bundleBytes(t *testing.T, dir string) map[string]string {
 	t.Helper()
 	out := map[string]string{}

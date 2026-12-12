@@ -14,21 +14,12 @@ import (
 	"github.com/stainless-code/verdict/internal/spend"
 )
 
-// groupSpendState is the grouped evaluation the gate records for receipts: the
-// resolved per-group budgets, the report, and the concrete groups each verdict
-// named. It lives on budgetState so an existing caller needs no new field.
 type groupSpendState struct {
 	overGuard []string
 	unknown   []string
 	report    config.GroupSpendReport
 }
 
-// gateGroupedSpend is the per-group plane: it derives each resolved group's
-// guard, prices the groups from the histories bound to their own captures, and
-// refuses on the first concrete violation. A known group over its own guard is
-// always reported, a known aggregate (or known lower bound) above the personal
-// ceiling is a spend-capped hit, and an unknown group under the strict posture
-// refuses until the operator consents. Nothing here invents USD.
 func gateGroupedSpend(r *session, st *budgetState, res *config.Resolved, consent bool) error {
 	budgets := config.GroupBudgets(res)
 	if len(budgets) == 0 {
@@ -56,12 +47,6 @@ func gateGroupedSpend(r *session, st *budgetState, res *config.Resolved, consent
 	return nil
 }
 
-// gateSoleGroupWholeRun prices a plan whose only group has no bound price of
-// its own. That group's work IS the whole proposal, so the existing whole-run
-// estimator (measured handoffs, tier selection, unknown stays unknown) prices
-// it, and the sole group's own guard plus the personal ceiling are applied to
-// that projection with exact decimal comparisons. No run binding is invented
-// and no price is split across groups.
 func gateSoleGroupWholeRun(r *session, st *budgetState, res *config.Resolved, consent bool,
 	group *config.GroupBudget,
 ) error {
@@ -82,8 +67,6 @@ func gateSoleGroupWholeRun(r *session, st *budgetState, res *config.Resolved, co
 	return gateSoleGroupPersonal(st, res, consent)
 }
 
-// gateSoleGroupPersonal applies the personal ceiling to the whole-proposal
-// projection, exactly like the group guard.
 func gateSoleGroupPersonal(st *budgetState, res *config.Resolved, consent bool) error {
 	limit := personalLimitLiteral(res)
 	if !spend.ExceedsRat(st.estExact, limit) {
@@ -96,9 +79,6 @@ func gateSoleGroupPersonal(st *budgetState, res *config.Resolved, consent bool) 
 	return nil
 }
 
-// adoptGroupGuard makes the sole group's resolved guard the run's budget guard
-// when no ordinary budget resolved, so the refusal and receipt name the guard
-// that actually applied.
 func adoptGroupGuard(st *budgetState, group *config.GroupBudget) {
 	if group.GuardUSD == "" || st.budgetUSD != "" {
 		return
@@ -106,8 +86,6 @@ func adoptGroupGuard(st *budgetState, group *config.GroupBudget) {
 	st.budgetUSD, st.budgetSrc, st.hasBudget = group.GuardUSD, group.Source, true
 }
 
-// newGroupSpendState records the report and the concrete group ids each verdict
-// named, so a receipt can state what it overrides.
 func newGroupSpendState(report *config.GroupSpendReport) *groupSpendState {
 	st := &groupSpendState{report: *report}
 	for i := range report.Groups {
@@ -122,8 +100,6 @@ func newGroupSpendState(report *config.GroupSpendReport) *groupSpendState {
 	return st
 }
 
-// gateGroupedGuards refuses a known group over its own guard and arms the
-// receipt that records the consent.
 func gateGroupedGuards(st *budgetState, sum *config.GroupSpendReport, consent bool) error {
 	if len(st.groupSpend.overGuard) == 0 {
 		return nil
@@ -135,9 +111,6 @@ func gateGroupedGuards(st *budgetState, sum *config.GroupSpendReport, consent bo
 	return nil
 }
 
-// boundGroupSamples reads the group-cost claims of every past bundle whose
-// typed capture verifies: each sample keeps its own binding, so history
-// attributable to another capture is never re-priced against this run.
 func boundGroupSamples(r *session) []config.CostSample {
 	dirs, err := filepath.Glob(filepath.Join(r.repoRoot, ".verdict", "state", "*"))
 	if err != nil {
@@ -161,8 +134,6 @@ func boundGroupSamples(r *session) []config.CostSample {
 	return samples
 }
 
-// captureSamples reads one bundle's verified capture and its bound group costs;
-// ok is false only when the record exists but is unreadable.
 func captureSamples(dir string) ([]config.CostSample, bool) {
 	rs, ref := config.VerifyRunState(dir)
 	if ref != nil || rs == nil {
@@ -172,8 +143,6 @@ func captureSamples(dir string) ([]config.CostSample, bool) {
 	return found, status != config.LensUsageMalformed
 }
 
-// personalLimitLiteral renders the personal ceiling as the exact literal the
-// group math compares against; an unset ceiling leaves the plane unenforced.
 func personalLimitLiteral(res *config.Resolved) string {
 	if res == nil || res.Spend.PersonalLimit == nil {
 		return ""
@@ -181,10 +150,6 @@ func personalLimitLiteral(res *config.Resolved) string {
 	return strconv.FormatFloat(*res.Spend.PersonalLimit, 'f', -1, floatBitSize)
 }
 
-// gateGroupedPersonal applies the personal whole-run ceiling to the exact
-// aggregate, and to the known subtotal when another group is unknown: a known
-// lower bound above the ceiling is a real violation, never hidden by the
-// unknown group.
 func gateGroupedPersonal(st *budgetState, sum *config.GroupSpendReport, consent bool) error {
 	if !spendOverPersonal(sum) {
 		return nil
@@ -196,8 +161,6 @@ func gateGroupedPersonal(st *budgetState, sum *config.GroupSpendReport, consent 
 	return groupPersonalError(sum)
 }
 
-// groupOverGuardError refuses a known group whose own projection is above its
-// resolved guard, naming the group and both figures.
 func groupOverGuardError(sum *config.GroupSpendReport) error {
 	worst := sum.Groups[0]
 	for i := range sum.Groups {
@@ -211,7 +174,6 @@ func groupOverGuardError(sum *config.GroupSpendReport) error {
 		worst.Effort, worst.GroupID, worst.Projection, worst.GuardUSD, groupBasisNote(sum))}
 }
 
-// firstGroupID is the group whose guard overrun the refusal names first.
 func firstGroupID(sum *config.GroupSpendReport) string {
 	for i := range sum.Groups {
 		if sum.Groups[i].Known && sum.Groups[i].OverGuard {
@@ -221,8 +183,6 @@ func firstGroupID(sum *config.GroupSpendReport) string {
 	return ""
 }
 
-// groupPersonalError refuses the personal ceiling hit, saying whether it rests
-// on the exact aggregate or on a known subtotal with unknown groups.
 func groupPersonalError(sum *config.GroupSpendReport) error {
 	if sum.TotalKnown {
 		return &core.RefusalError{Code: codeSpendCapped, Message: core.Msgf(
@@ -236,8 +196,6 @@ func groupPersonalError(sum *config.GroupSpendReport) error {
 		groupLimitNote(sum), strings.Join(unknownGroupIDs(sum), ", "))}
 }
 
-// gateGroupedUnknown refuses an unknown group projection under the strict
-// posture: no USD is invented, and consent is the only way past it.
 func gateGroupedUnknown(st *budgetState, res *config.Resolved, consent bool) error {
 	if consent {
 		st.receiptNeeded = true
@@ -252,7 +210,6 @@ func gateGroupedUnknown(st *budgetState, res *config.Resolved, consent bool) err
 		strings.Join(unknownGroupIDs(&st.groupSpend.report), ", "))}
 }
 
-// unknownGroupIDs lists the groups the history could not price.
 func unknownGroupIDs(sum *config.GroupSpendReport) []string {
 	var out []string
 	for i := range sum.Groups {
@@ -263,8 +220,6 @@ func unknownGroupIDs(sum *config.GroupSpendReport) []string {
 	return out
 }
 
-// groupBasisNote states the groups a verdict compared and whether the total is
-// exact or a lower bound.
 func groupBasisNote(sum *config.GroupSpendReport) string {
 	if sum.TotalKnown {
 		return fmt.Sprintf(" (groups total $%s)", sum.Total)
@@ -272,22 +227,14 @@ func groupBasisNote(sum *config.GroupSpendReport) string {
 	return fmt.Sprintf(" (known subtotal, %s unknown)", strings.Join(unknownGroupIDs(sum), ", "))
 }
 
-// groupLimitNote renders the personal ceiling for a message.
 func groupLimitNote(sum *config.GroupSpendReport) string {
 	return "$" + sum.PersonalLimit + " (spend.budget_usd in the operator settings)"
 }
 
-// spendOverPersonal reports the personal ceiling hit on exact or lower-bound
-// figures.
 func spendOverPersonal(sum *config.GroupSpendReport) bool {
 	return sum.OverPersonal || sum.KnownSubtotalOverPersonal
 }
 
-// groupedEstimateObject is the public projection of a grouped run: every
-// group's guard, tier and the projection the history supports (absent when
-// unknown), and the personal comparison stated as an exact total or a known
-// lower bound. No whole-run budget and no zero is invented for a hidden
-// (unknown) group.
 func groupedEstimateObject(report *config.GroupSpendReport) *jq.Obj {
 	groups := make([]any, 0, len(report.Groups))
 	for i := range report.Groups {
@@ -307,8 +254,6 @@ func groupedEstimateObject(report *config.GroupSpendReport) *jq.Obj {
 	return o
 }
 
-// receiptProjectionBody writes the projection a consented receipt covers: the
-// grouped per-group guards and totals, or the whole-run estimate.
 func receiptProjectionBody(st *budgetState, rc *jq.Obj) {
 	if st.groupSpend != nil {
 		groupReceiptBody(st, rc)
@@ -330,7 +275,6 @@ func receiptProjectionBody(st *budgetState, rc *jq.Obj) {
 	}
 }
 
-// receiptKind names the consented run the receipt covers.
 func receiptKind(st *budgetState) string {
 	if st.groupSpend != nil {
 		return "consented grouped run"
@@ -338,10 +282,6 @@ func receiptKind(st *budgetState) string {
 	return "consented over-budget run"
 }
 
-// receiptSummary renders the human summary for an armed receipt. It names only
-// amounts the run actually carries: a consented blind run has no projection and
-// a run without a ceiling has no budget, and printing `$` with nothing after it
-// implied a ceiling the operator never set.
 func receiptSummary(st *budgetState) string {
 	if st.groupSpend != nil {
 		return groupReceiptSummary(st)
@@ -359,10 +299,6 @@ func receiptSummary(st *budgetState) string {
 	return summary + " vs budget $" + st.budgetUSD
 }
 
-// groupReceiptBody writes the grouped receipt: every group's own guard, the
-// projection the history supports (absent when unknown, never zero), the
-// personal ceiling comparison with its basis, and the concrete group guards the
-// operator consented to override.
 func groupReceiptBody(st *budgetState, rc *jq.Obj) {
 	report := &st.groupSpend.report
 	groups := make([]any, 0, len(report.Groups))
@@ -385,8 +321,6 @@ func groupReceiptBody(st *budgetState, rc *jq.Obj) {
 	}
 }
 
-// groupReceiptEntry renders one group's guard, tier, source and the projection
-// the history supports (absent when unknown, never zero).
 func groupReceiptEntry(group *config.GroupSpend) *jq.Obj {
 	entry := jq.NewObj("group", group.GroupID)
 	entry.Set("effort", group.Effort)
@@ -403,10 +337,8 @@ func groupReceiptEntry(group *config.GroupSpend) *jq.Obj {
 	return entry
 }
 
-// listSeparator joins the human receipt's group fragments.
 const listSeparator = ", "
 
-// groupSummaryPart renders one group's human fragment.
 func groupSummaryPart(group *config.GroupSpend) string {
 	projected := "unknown"
 	if group.Known {
@@ -415,7 +347,6 @@ func groupSummaryPart(group *config.GroupSpend) string {
 	return fmt.Sprintf("%s %s %s vs guard $%s", group.GroupID, group.Effort, projected, group.GuardUSD)
 }
 
-// stringList widens a []string to the []any shape the ordered writer renders.
 func stringList(values []string) []any {
 	out := make([]any, 0, len(values))
 	for _, value := range values {
@@ -424,8 +355,6 @@ func stringList(values []string) []any {
 	return out
 }
 
-// personalBasis names what the personal comparison rested on: an exact
-// aggregate, a known lower bound while groups are unknown, or no ceiling.
 func personalBasis(report *config.GroupSpendReport) string {
 	switch {
 	case report.PersonalLimit == "":
@@ -437,7 +366,6 @@ func personalBasis(report *config.GroupSpendReport) string {
 	}
 }
 
-// groupReceiptSummary renders the human line for a grouped receipt.
 func groupReceiptSummary(st *budgetState) string {
 	report := &st.groupSpend.report
 	parts := make([]string, 0, len(report.Groups))

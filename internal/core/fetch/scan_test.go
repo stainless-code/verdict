@@ -12,8 +12,6 @@ import (
 	"github.com/stainless-code/verdict/internal/hunks"
 )
 
-// scanFixture writes one file under dir, creating parents, and returns its
-// repository-relative slash path.
 func scanFixture(t *testing.T, dir, rel, body string) {
 	t.Helper()
 	path := filepath.Join(dir, filepath.FromSlash(rel))
@@ -25,10 +23,6 @@ func scanFixture(t *testing.T, dir, rel, body string) {
 	}
 }
 
-// TestScanDiffSynthesizesAddedFileSections pins the exact diff bytes a scan
-// hands the rest of the pipeline: git's added-file shape, the no-newline
-// marker, the binary marker, and the empty file's header-only section. The
-// expected text is literal so a reformatted section fails here.
 func TestScanDiffSynthesizesAddedFileSections(t *testing.T) {
 	root := physicalTempDir(t)
 	scanFixture(t, root, "a.txt", "one\ntwo\n")
@@ -78,8 +72,6 @@ new file mode 100644
 	assertScanHunkIndex(t, diff)
 }
 
-// assertScanHunkIndex proves the same bytes every reader sees parse the way the
-// hunk index reads them: one section per file and the expected added spans.
 func assertScanHunkIndex(t *testing.T, diff string) {
 	t.Helper()
 	sections := hunks.Files(diff)
@@ -97,9 +89,6 @@ func assertScanHunkIndex(t *testing.T, diff string) {
 	}
 }
 
-// TestScanAddedLinesKeepsEmptyLinesAndTheMarker pins the incremental hunk body:
-// every line is prefixed, an empty line survives, and the no-newline marker
-// lands only when the content does not end with one.
 func TestScanAddedLinesKeepsEmptyLinesAndTheMarker(t *testing.T) {
 	cases := []struct {
 		name    string
@@ -120,9 +109,6 @@ func TestScanAddedLinesKeepsEmptyLinesAndTheMarker(t *testing.T) {
 	}
 }
 
-// TestScanGitPathQuotesAmbiguousPaths proves a path that cannot stand unquoted
-// is C-quoted, and that the reader's own header parser recovers it byte for
-// byte: a space would otherwise make the two sides of the header ambiguous.
 func TestScanGitPathQuotesAmbiguousPaths(t *testing.T) {
 	cases := []struct {
 		rel  string
@@ -146,9 +132,6 @@ func TestScanGitPathQuotesAmbiguousPaths(t *testing.T) {
 	}
 }
 
-// TestScanLineCountAndBinarySniff pins the two heuristics the synthesized diff
-// rests on: a trailing newline terminates a line instead of opening another,
-// and a NUL inside git's 8000-byte window marks the file binary.
 func TestScanLineCountAndBinarySniff(t *testing.T) {
 	lines := []struct {
 		body string
@@ -184,10 +167,6 @@ func TestScanLineCountAndBinarySniff(t *testing.T) {
 	}
 }
 
-// TestScanCollectSkipsALinkedWorktreeGitFile proves a `.git` regular file — how
-// a linked worktree or a submodule names its real git directory — never enters
-// the set at any depth, so a scan can neither review it nor publish the host
-// path it names.
 func TestScanCollectSkipsALinkedWorktreeGitFile(t *testing.T) {
 	root := physicalTempDir(t)
 	scanFixture(t, root, "src/a.go", "package a\n")
@@ -211,9 +190,6 @@ func TestScanCollectSkipsALinkedWorktreeGitFile(t *testing.T) {
 	}
 }
 
-// TestResolveScanRefusesNestedManagedEntries proves a managed name is refused
-// at any depth, so a nested `.git` or `.verdict` cannot be scanned by naming
-// it from the root.
 func TestResolveScanRefusesNestedManagedEntries(t *testing.T) {
 	root := physicalTempDir(t)
 	scanFixture(t, root, "sub/.verdict/note.md", "{}\n")
@@ -225,10 +201,6 @@ func TestResolveScanRefusesNestedManagedEntries(t *testing.T) {
 	}
 }
 
-// TestResolveScanRefusesCaseVariantManagedEntries proves a case variant that
-// aliases a managed entry refuses on a case-insensitive volume. The same
-// spelling is an ordinary name on a case-sensitive volume, where it either
-// exists as its own entry or does not exist at all.
 func TestResolveScanRefusesCaseVariantManagedEntries(t *testing.T) {
 	root := physicalTempDir(t)
 	scanFixture(t, root, ".git/config", "[core]\n")
@@ -242,15 +214,11 @@ func TestResolveScanRefusesCaseVariantManagedEntries(t *testing.T) {
 	}
 }
 
-// scanCaseInsensitive reports whether the fixture's volume folds the case of
-// `.git`, which is what makes a case variant an alias of the managed entry.
 func scanCaseInsensitive(t *testing.T, root string) bool {
 	t.Helper()
 	return scanAliasesName(t, root, ".git")
 }
 
-// scanAliasesName reports whether the volume folds one entry's case: the
-// upper-cased spelling resolves to the same entry.
 func scanAliasesName(t *testing.T, dir, name string) bool {
 	t.Helper()
 	lower, err := os.Lstat(filepath.Join(dir, name))
@@ -264,10 +232,6 @@ func scanAliasesName(t *testing.T, dir, name string) bool {
 	return os.SameFile(lower, upper)
 }
 
-// TestResolveScanRefusesAManagedWorkingDirectoryOperand proves the managed rule
-// reads the resolved path, not only the operand's own components: scanning from
-// a working directory inside `.verdict` refuses an operand that stays there,
-// while an operand that steps back out to an ordinary directory is reviewable.
 func TestResolveScanRefusesAManagedWorkingDirectoryOperand(t *testing.T) {
 	root := physicalTempDir(t)
 	scanFixture(t, root, ".verdict/notes.txt", "review state\n")
@@ -281,11 +245,6 @@ func TestResolveScanRefusesAManagedWorkingDirectoryOperand(t *testing.T) {
 	}
 }
 
-// TestScanRootPrefixRefusalNeedsAConfirmedDirectory proves a case-insensitive
-// prefix match alone never places an operand inside the root: an exact prefix
-// needs no metadata, while a prefix that only folds to the root refuses unless
-// a stat confirms the same directory. Neither path below exists, so the check
-// is the same on every volume.
 func TestScanRootPrefixRefusalNeedsAConfirmedDirectory(t *testing.T) {
 	root := filepath.FromSlash("/nonexistent-verdict-root/repo")
 	rootParts := []string{"nonexistent-verdict-root", "repo"}
@@ -301,9 +260,6 @@ func TestScanRootPrefixRefusalNeedsAConfirmedDirectory(t *testing.T) {
 	}
 }
 
-// TestResolveScanOperandRefusesACaseVariantRootPrefix proves a case variant
-// that names another directory refuses: on a case-sensitive volume the sibling
-// root is a different tree, so nothing under it is reviewable.
 func TestResolveScanOperandRefusesACaseVariantRootPrefix(t *testing.T) {
 	parent := physicalTempDir(t)
 	root := filepath.Join(parent, "repo")
@@ -323,9 +279,6 @@ func TestResolveScanOperandRefusesACaseVariantRootPrefix(t *testing.T) {
 	assertScanOperandRefusal(t, root, filepath.Join(sibling, "notes.txt"), "resolves outside the repository root")
 }
 
-// TestResolveScanOperandAcceptsACaseFoldedRootPrefix proves the folded spelling
-// stays usable where the volume folds case, so a path a shell completed keeps
-// working: the same directory under another spelling is the repository root.
 func TestResolveScanOperandAcceptsACaseFoldedRootPrefix(t *testing.T) {
 	root := filepath.Join(physicalTempDir(t), "repo")
 	scanFixture(t, root, "notes.txt", "one\n")
@@ -340,9 +293,6 @@ func TestResolveScanOperandAcceptsACaseFoldedRootPrefix(t *testing.T) {
 	}
 }
 
-// TestScanCollectDedupesCaseAliasedOperands proves one file reached through two
-// spellings lands in the scan once where the volume aliases them, while a
-// case-sensitive volume keeps both names as the distinct files they are.
 func TestScanCollectDedupesCaseAliasedOperands(t *testing.T) {
 	root := physicalTempDir(t)
 	scanFixture(t, root, "notes.txt", "lower\n")
@@ -367,7 +317,6 @@ func TestScanCollectDedupesCaseAliasedOperands(t *testing.T) {
 	}
 }
 
-// scanFileNames lists the collected relative paths in the order they carry.
 func scanFileNames(files []scanFile) []string {
 	names := make([]string, 0, len(files))
 	for _, file := range files {
@@ -376,10 +325,6 @@ func scanFileNames(files []scanFile) []string {
 	return names
 }
 
-// TestResolveScanRefusesIntermediateSymlink proves a link anywhere between the
-// root and the operand refuses, including one a `..` would otherwise erase:
-// every raw component is validated in order, so `dir/link/../file` never
-// collapses away the link it crossed.
 func TestResolveScanRefusesIntermediateSymlink(t *testing.T) {
 	root := physicalTempDir(t)
 	scanFixture(t, root, "app/main.go", "package main\n")
@@ -400,9 +345,6 @@ func TestResolveScanRefusesIntermediateSymlink(t *testing.T) {
 	assertScanOperandRefusal(t, root, "dir/link/../file.txt", "is a symlink")
 }
 
-// TestScanDiffRefusesAFileReplacedByALink proves the read re-verifies the leaf:
-// a file swapped for a link between the walk and the read refuses instead of
-// publishing whatever the link points at.
 func TestScanDiffRefusesAFileReplacedByALink(t *testing.T) {
 	root := physicalTempDir(t)
 	scanFixture(t, root, "notes.txt", "inside\n")
@@ -426,9 +368,6 @@ func TestScanDiffRefusesAFileReplacedByALink(t *testing.T) {
 	}
 }
 
-// TestScanDiffRefusesAMissingFile proves a selected file that disappears before
-// the read refuses on every platform, not only where permissions can be
-// revoked.
 func TestScanDiffRefusesAMissingFile(t *testing.T) {
 	root := physicalTempDir(t)
 	files := []scanFile{{rel: "gone.txt", size: 7}}
@@ -441,10 +380,6 @@ func TestScanDiffRefusesAMissingFile(t *testing.T) {
 	}
 }
 
-// TestScanProjectionBoundsOneSection pins the projection's arithmetic: two
-// bytes per content byte (a "+" and its newline), twelve bytes per path byte
-// (the three quoted path tokens a section can spell), and the fixed section
-// overhead.
 func TestScanProjectionBoundsOneSection(t *testing.T) {
 	got := scanProjected(scanFile{rel: "ab", size: 10})
 	if want := int64(2*10 + 12*2 + scanProjectedPerFile); got != want {
@@ -452,9 +387,6 @@ func TestScanProjectionBoundsOneSection(t *testing.T) {
 	}
 }
 
-// TestScanCollectSkipsManagedAndLinks proves a directory walk leaves the
-// managed trees, symlinks, and non-regular entries alone while keeping every
-// regular file, deduped and sorted, with a slash-form path.
 func TestScanCollectSkipsManagedAndLinks(t *testing.T) {
 	root := physicalTempDir(t)
 	scanFixture(t, root, "src/a.go", "package a\n")
@@ -465,8 +397,6 @@ func TestScanCollectSkipsManagedAndLinks(t *testing.T) {
 	if err := os.Symlink("a.go", filepath.Join(root, "src", "link.go")); err != nil {
 		t.Skipf("this platform cannot create symlinks here: %v", err)
 	}
-	// A directory link must be counted, not followed: following it would
-	// enumerate every file a second time under the link's name.
 	if err := os.Symlink("src", filepath.Join(root, "linkdir")); err != nil {
 		t.Fatal(err)
 	}
@@ -484,7 +414,6 @@ func TestScanCollectSkipsManagedAndLinks(t *testing.T) {
 	}
 }
 
-// assertScanFiles pins the selected paths, in order.
 func assertScanFiles(t *testing.T, files []scanFile, want []string) {
 	t.Helper()
 	if len(files) != len(want) {
@@ -497,9 +426,6 @@ func assertScanFiles(t *testing.T, files []scanFile, want []string) {
 	}
 }
 
-// TestResolveScanOperandRefusals pins the fail-closed selector: a path outside
-// the root, a symlink, a missing path, and a managed directory each refuse
-// typed, before a single file is read.
 func TestResolveScanOperandRefusals(t *testing.T) {
 	root := physicalTempDir(t)
 	scanFixture(t, root, "src/a.go", "package a\n")
@@ -540,7 +466,6 @@ func TestResolveScanOperandRefusals(t *testing.T) {
 	}
 }
 
-// assertScanOperandRefusal pins one fail-closed selector refusal.
 func assertScanOperandRefusal(t *testing.T, root, operand, want string) {
 	t.Helper()
 	_, ref := resolveScanOperand(root, operand)
@@ -552,8 +477,6 @@ func assertScanOperandRefusal(t *testing.T, root, operand, want string) {
 	}
 }
 
-// TestScanRelConfines proves the relative-path check: a sibling sharing the
-// root's prefix is outside, and the root itself is inside with no path to name.
 func TestScanRelConfines(t *testing.T) {
 	root := filepath.FromSlash("/repo")
 	if rel, ok := scanRel(root, filepath.FromSlash("/repo/src/a.go")); !ok || rel != "src/a.go" {
@@ -569,9 +492,6 @@ func TestScanRelConfines(t *testing.T) {
 	}
 }
 
-// TestScanManagedNameOfMatchesCanonicalAndAliasedEntries proves the canonical
-// names are managed wherever they appear, and that a case variant is managed
-// only where it aliases the canonical entry.
 func TestScanManagedNameOfMatchesCanonicalAndAliasedEntries(t *testing.T) {
 	root := physicalTempDir(t)
 	scanFixture(t, root, ".git/config", "[core]\n")
@@ -589,17 +509,12 @@ func TestScanManagedNameOfMatchesCanonicalAndAliasedEntries(t *testing.T) {
 	if _, managed := scanManagedNameOf(rootFS, "src"); managed {
 		t.Error("an ordinary name is not managed")
 	}
-	// The case variant is managed exactly when the volume folds it onto the
-	// canonical entry, which is what makes it the same directory.
 	_, aliased := scanManagedNameOf(rootFS, ".GIT")
 	if want := scanCaseInsensitive(t, root); aliased != want {
 		t.Errorf("scanManagedNameOf(.GIT) managed = %v; want %v on this volume", aliased, want)
 	}
 }
 
-// TestScanRefusalCarriesTheBadScanCode proves the refusal constructor is the
-// one code every selector failure renders, so the troubleshooting entry and
-// the hint table cover all of them.
 func TestScanRefusalCarriesTheBadScanCode(t *testing.T) {
 	ref := scanRefusal("--scan %s: nope", "x")
 	if ref.Code != codeBadScan || ref.Message != "--scan x: nope" {

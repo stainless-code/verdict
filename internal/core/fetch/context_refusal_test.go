@@ -10,9 +10,6 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 )
 
-// TestFetchLocalMissingRelativeContextRefusal proves a missing relative
-// --context operand refused by the fetch-local service names the operand as
-// typed, its absolute resolution, and the path-repair hint.
 func TestFetchLocalMissingRelativeContextRefusal(t *testing.T) {
 	root := t.TempDir()
 	dir := filepath.Join(root, "work")
@@ -40,9 +37,6 @@ func TestFetchLocalMissingRelativeContextRefusal(t *testing.T) {
 	}
 }
 
-// TestFetchLocalGoodContextStillBundles proves a valid relative --context
-// operand reaches the bundle, so the typed refusal cannot come from a blanket
-// rejection of relative context inputs.
 func TestFetchLocalGoodContextStillBundles(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)

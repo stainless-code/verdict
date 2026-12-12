@@ -22,9 +22,6 @@ type builtinRow struct {
 	noModel       bool
 }
 
-// builtinRows is the literal contract for the shipped table: every row's
-// binary, flags, probe, install hint, composed argv, and --print argv. A new
-// row cannot join the table without a reviewed expectation here.
 func builtinRows() []builtinRow {
 	return []builtinRow{
 		{
@@ -321,11 +318,6 @@ func builtinRows() []builtinRow {
 	}
 }
 
-// TestBuiltinAgentRows pins every shipped row: its binary, its non-interactive
-// flags, its identity probe, its official install hint, and the exact argv a
-// model hint and a pass-through flag produce. Prompt-bearing rows put their
-// flag immediately before the directive; the others keep the positional shape.
-// The name set is literal, so a new row cannot join the table unnoticed.
 func TestBuiltinAgentRows(t *testing.T) {
 	t.Parallel()
 	tests := builtinRows()
@@ -355,7 +347,6 @@ func assertBuiltinRow(t *testing.T, tc *builtinRow) {
 	assertRowArgv(t, tc, &def)
 }
 
-// assertRowFields pins the data a user can read in --print and launcher.json.
 func assertRowFields(t *testing.T, tc *builtinRow, def *agentcatalog.Launch) {
 	t.Helper()
 	if def.Binary != tc.binary || def.PromptFlag != tc.promptFlag || def.Install != tc.install {
@@ -369,7 +360,6 @@ func assertRowFields(t *testing.T, tc *builtinRow, def *agentcatalog.Launch) {
 	}
 }
 
-// assertRowArgv pins the composed launch argv and the model flag it reflects.
 func assertRowArgv(t *testing.T, tc *builtinRow, def *agentcatalog.Launch) {
 	t.Helper()
 	wantModel := modelFlag
@@ -379,18 +369,12 @@ func assertRowArgv(t *testing.T, tc *builtinRow, def *agentcatalog.Launch) {
 	if def.ModelFlag != wantModel {
 		t.Errorf("model flag = %q, want %q", def.ModelFlag, wantModel)
 	}
-	// The row's own documented discovery restriction is what `run` emits by
-	// default, so the table pins it beside the definition flags.
 	got := argvFor(def, "M", def.DiscoveryArgs, []string{"--x"}, "PROMPT")
 	if !slices.Equal(got, tc.wantArgv) {
 		t.Errorf("argv = %q, want %q", got, tc.wantArgv)
 	}
 }
 
-// TestBuiltinAgentPrint pins the --print path for every row: the same binary,
-// agent flags, pass-through model, prompt flag, and directive, with no process
-// spawned. The pass-through model replaces a stage hint on a launch, so no
-// second --model comes from the definition.
 func TestBuiltinAgentPrint(t *testing.T) {
 	t.Parallel()
 	for _, tc := range builtinRows() {
@@ -398,8 +382,6 @@ func TestBuiltinAgentPrint(t *testing.T) {
 	}
 }
 
-// assertPrintedRow drives one --print render and compares its argv and spawn
-// count with the literal row expectation.
 func assertPrintedRow(t *testing.T, tc *builtinRow) {
 	t.Helper()
 	root := fixtureRoot(t)
@@ -425,10 +407,6 @@ func assertPrintedRow(t *testing.T, tc *builtinRow) {
 	}
 }
 
-// TestArgvForPromptPlacement pins the one shape change in STA-440: a row that
-// takes its prompt as a flag value puts that flag immediately before the
-// directive, after every operator argument, so a pass-through flag cannot be
-// swallowed as its value. Rows without PromptFlag keep the positional shape.
 func TestArgvForPromptPlacement(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -469,8 +447,6 @@ func TestArgvForPromptPlacement(t *testing.T) {
 	}
 }
 
-// TestArgvForOmitsEmptyFields pins the no-model, no-passthrough shape: no
-// empty argument is ever handed to a binary, with or without PromptFlag.
 func TestArgvForOmitsEmptyFields(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

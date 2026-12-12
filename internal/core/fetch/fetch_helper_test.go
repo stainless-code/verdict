@@ -6,7 +6,6 @@ import (
 	"testing"
 )
 
-// writeTemp writes content to a temp file, failing the test on error.
 func writeTemp(t *testing.T, name, content string) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), name)

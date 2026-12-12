@@ -10,8 +10,6 @@ import (
 
 const postLockManifest = `{"schema_version":"1","name":"acme/lenses","version":"1.0.0","lenses":[{"id":"perf"}]}`
 
-// writePostLockPack writes the repo pack post reads from its controls
-// snapshot, plus the lock body when non-empty.
 func writePostLockPack(t *testing.T, lock string) {
 	t.Helper()
 	for path, body := range map[string]string{
@@ -29,8 +27,6 @@ func writePostLockPack(t *testing.T, lock string) {
 	}
 }
 
-// TestPostRefusesMissingLock proves post's controls gate runs the shared lock
-// check: a repo pack with no lock entry refuses pack-lock-missing.
 func TestPostRefusesMissingLock(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
@@ -49,8 +45,6 @@ func TestPostRefusesMissingLock(t *testing.T) {
 	}
 }
 
-// TestPostRefusesLockDrift proves a lock whose recorded tree hash differs
-// from the snapshot's pack refuses pack-lock-drift at post.
 func TestPostRefusesLockDrift(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)

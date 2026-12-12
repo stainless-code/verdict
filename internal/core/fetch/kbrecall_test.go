@@ -14,13 +14,6 @@ import (
 	"github.com/stainless-code/verdict/internal/kb"
 )
 
-// recallStore is the planted .review/kb.jsonl for the recall tests: four
-// active rules that scope-match, one that does not, and one retired rule.
-// The precision ladder is r-d 1.0, r-b 0.75, then r-a/r-z tied at 0.5 with
-// the same judged count and r-c unjudged at 0.5 (outside the top 3). The
-// store order is deliberately NOT the rank order, so a ranker that left the
-// candidates unsorted — or sorted by the wrong key — cannot reproduce the
-// expected note by accident. The tiebreaks get their own test below.
 const recallStore = `{"id":"r-ret","rule":"Retired rule","scope":"src/*","hits":9,"judged":9,"status":"retired"}
 {"id":"r-c","rule":"Never invent counts","scope":"*","hits":9,"judged":0,"status":"active"}
 {"id":"r-z","rule":"Keep refusals typed","scope":"*","hits":1,"judged":2,"status":"active"}
@@ -30,21 +23,14 @@ const recallStore = `{"id":"r-ret","rule":"Retired rule","scope":"src/*","hits":
 {"id":"r-d","rule":"Pin the corpus slug","scope":"src/*","hits":2,"judged":2,"status":"active"}
 `
 
-// recallTieStore holds four all-0.5 rules in an order that is neither the
-// judged-desc nor the id order: r-d and r-b tie on judged (2), r-c leads on
-// judged (4), r-a is unjudged. Rank: r-c (judged 4), then r-b before r-d
-// (same judged, id asc); r-a (judged 0) is cut by the top 3.
 const recallTieStore = `{"id":"r-d","rule":"Tied late id","scope":"*","hits":1,"judged":2,"status":"active"}
 {"id":"r-a","rule":"Unjudged","scope":"*","hits":5,"judged":0,"status":"active"}
 {"id":"r-b","rule":"Tied early id","scope":"*","hits":1,"judged":2,"status":"active"}
 {"id":"r-c","rule":"Most judged","scope":"*","hits":2,"judged":4,"status":"active"}
 `
 
-// recallRunDiff is the one-file src/a.go diff the rank tests recall against.
 const recallRunDiff = "diff --git a/src/a.go b/src/a.go\n--- a/src/a.go\n+++ b/src/a.go\n@@ -1 +1 @@\n-a\n+b\n"
 
-// runRecallLocal runs one hermetic fetch-local (HEAD mode) over recallRunDiff
-// with store planted as .review/kb.jsonl, returning the bundle dir.
 func runRecallLocal(t *testing.T, store string) string {
 	t.Helper()
 	t.Chdir(t.TempDir())
@@ -71,10 +57,6 @@ func runRecallLocal(t *testing.T, store string) string {
 	return filepath.Join(".verdict", "state", "local-mine")
 }
 
-// TestRunLocalKBRecallTiebreakOrder proves the two tiebreaks the manual
-// names — judged desc, then id asc — when every rule scores 0.5. The store
-// order matches neither key, so dropping a tiebreak (or the sort) changes
-// the manifest: no judged key gives r-a first, no id key gives r-d before r-b.
 func TestRunLocalKBRecallTiebreakOrder(t *testing.T) {
 	bundle := runRecallLocal(t, recallTieStore)
 	want := `[{"id":"r-c","score":0.5,"hits":2,"judged":4},` +
@@ -85,9 +67,6 @@ func TestRunLocalKBRecallTiebreakOrder(t *testing.T) {
 	}
 }
 
-// TestRunLocalKBRecallRankAndManifest proves the manual's recall contract
-// end to end: top 3 by precision (judged==0 reads 0.5), tiebreak judged
-// desc then id asc, written as kb.txt plus the rank-ordered manifest.
 func TestRunLocalKBRecallRankAndManifest(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
@@ -130,15 +109,11 @@ func TestRunLocalKBRecallRankAndManifest(t *testing.T) {
 		t.Errorf("kb-recall.json =\n%s\nwant\n%s", got, wantManifest)
 	}
 	assertRecallArtifacts(t, resp, dir)
-	// The human line names the store and the cited ids in rank order.
 	if got := human.String(); !strings.Contains(got, "» kb: 3 rule(s) -> "+dir+"/kb.txt (r-d, r-b, r-a)") {
 		t.Errorf("human stream misses the recall line:\n%s", got)
 	}
 }
 
-// TestKBRecallRendersPackRules proves a pack rule joins the existing kb.txt
-// section with its severity and pack source, and the machine manifest carries
-// those two fields; no store is needed for a pack rule to be recalled.
 func TestKBRecallRendersPackRules(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -175,15 +150,11 @@ func TestKBRecallRendersPackRules(t *testing.T) {
 	if got := readBundleFile(t, dir, "kb-recall.json"); got != wantManifest {
 		t.Errorf("kb-recall.json =\n%s\nwant\n%s", got, wantManifest)
 	}
-	// The reader record uses accepts exactly what this writer wrote: the pack
-	// rule handed to the agent in kb.txt is a known cite.
 	if got := kb.BundledRules(dir); len(got) != 1 || !got["no-secrets"] {
 		t.Errorf("kb.BundledRules over the written manifest = %v, want only no-secrets", got)
 	}
 }
 
-// TestPackRuleStaysInsideKBFence proves a pack rule in kb.txt renders inside
-// the existing untrusted kb section, never in the trusted prompt.
 func TestPackRuleStaysInsideKBFence(t *testing.T) {
 	dir := t.TempDir()
 	rule := "# no-secrets — **/*.go — severity critical — source pack:acme/security@1.2.3\n" +
@@ -219,9 +190,6 @@ func TestPackRuleStaysInsideKBFence(t *testing.T) {
 	}
 }
 
-// TestRunLocalKBRecallCleanDiffLeavesNoFiles proves the reverse half of the
-// contract: no matching rule leaves neither kb.txt nor kb-recall.json, and
-// files from an earlier run are cleared rather than left stale.
 func TestRunLocalKBRecallCleanDiffLeavesNoFiles(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
@@ -256,7 +224,6 @@ func TestRunLocalKBRecallCleanDiffLeavesNoFiles(t *testing.T) {
 	}
 }
 
-// plantStaleRecall leaves an earlier run's note and manifest in the bundle.
 func plantStaleRecall(t *testing.T, bundle string) {
 	t.Helper()
 	if err := os.MkdirAll(bundle, 0o755); err != nil {
@@ -269,8 +236,6 @@ func plantStaleRecall(t *testing.T, bundle string) {
 	}
 }
 
-// assertNoRecallFiles proves a clean run leaves neither artifact on disk
-// nor advertised in the envelope: stale files are cleared, not inherited.
 func assertNoRecallFiles(t *testing.T, resp *Response, bundle string) {
 	t.Helper()
 	for _, name := range []string{"kb.txt", "kb-recall.json"} {
@@ -283,8 +248,6 @@ func assertNoRecallFiles(t *testing.T, resp *Response, bundle string) {
 	}
 }
 
-// assertRecallArtifacts proves the envelope advertises both recall
-// artifacts for --json consumers, at the bundle's own paths.
 func assertRecallArtifacts(t *testing.T, resp *Response, dir string) {
 	t.Helper()
 	for _, name := range []string{"kb.txt", "kb-recall.json"} {
@@ -294,8 +257,6 @@ func assertRecallArtifacts(t *testing.T, resp *Response, dir string) {
 	}
 }
 
-// plantRecallStore writes one fixture store where the controls snapshot
-// reads it (the run's root is the test's cwd under --allow-head-controls).
 func plantRecallStore(t *testing.T, store string) {
 	t.Helper()
 	if err := os.MkdirAll(".verdict", 0o755); err != nil {
@@ -306,7 +267,6 @@ func plantRecallStore(t *testing.T, store string) {
 	}
 }
 
-// readBundleFile reads one bundle artifact as text.
 func readBundleFile(t *testing.T, dir, name string) string {
 	t.Helper()
 	raw, err := os.ReadFile(filepath.Join(dir, name))

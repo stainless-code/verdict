@@ -13,7 +13,6 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// threadsRequest builds a refresh request over a scripted commander.
 func threadsRequest(cmdr Commander, repo, pr string) *ThreadsRequest {
 	root := ""
 	req := &ThreadsRequest{Provider: "github"}
@@ -28,7 +27,6 @@ func threadsRequest(cmdr Commander, repo, pr string) *ThreadsRequest {
 	return req
 }
 
-// writeThreadsBundle writes the bundle metadata the refresh reads.
 func writeThreadsBundle(t *testing.T, pr, head string) {
 	t.Helper()
 	dir := filepath.Join(".verdict", "state", pr)
@@ -41,7 +39,6 @@ func writeThreadsBundle(t *testing.T, pr, head string) {
 	}
 }
 
-// graphQLPage renders one page with the given nodes and cursor state.
 func graphQLPage(nodes string, more bool, cursor string) string {
 	next := "false"
 	cursorJSON := "null"
@@ -54,7 +51,6 @@ func graphQLPage(nodes string, more bool, cursor string) string {
 		`"nodes":[` + nodes + `]}}}}}`
 }
 
-// graphQLThread renders one minimal review thread.
 func graphQLThread(id, path string, line int, resolved, outdated bool, body string) string {
 	return `{"id":"` + id + `","isResolved":` + boolLit(resolved) + `,"isOutdated":` + boolLit(outdated) +
 		`,"path":"` + path + `","line":` + itoa(line) + `,"diffSide":"RIGHT","comments":{"totalCount":1,"nodes":[` +
@@ -62,7 +58,6 @@ func graphQLThread(id, path string, line int, resolved, outdated bool, body stri
 		`"body":"` + body + `","createdAt":"2026-11-01T00:00:00Z"}]}}`
 }
 
-// boolLit renders a Go bool as a JSON literal.
 func boolLit(b bool) string {
 	if b {
 		return "true"
@@ -70,7 +65,6 @@ func boolLit(b bool) string {
 	return "false"
 }
 
-// itoa renders a small int (line/position fixtures only).
 func itoa(n int) string {
 	if n == 0 {
 		return "0"
@@ -83,9 +77,6 @@ func itoa(n int) string {
 	return string(out)
 }
 
-// TestRunThreadsRefreshPagesAndWrites proves the refresh re-reads every
-// GraphQL page, rewrites only threads.json, and reports the feed tally.
-//
 //nolint:revive,cyclop // the refresh matrix reads as one assertion block
 func TestRunThreadsRefreshPagesAndWrites(t *testing.T) {
 	dir := t.TempDir()
@@ -136,8 +127,6 @@ func TestRunThreadsRefreshPagesAndWrites(t *testing.T) {
 	}
 }
 
-// TestRunThreadsKeepsFeedOnTotalFailure proves an empty failed read refuses
-// and never overwrites a good feed.
 func TestRunThreadsKeepsFeedOnTotalFailure(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
@@ -163,9 +152,6 @@ func TestRunThreadsKeepsFeedOnTotalFailure(t *testing.T) {
 	}
 }
 
-// TestRunThreadsKeepsFeedOnSilentEmpty proves a clean-but-empty read never
-// replaces a prior non-empty feed: an empty page with no truncation signal is
-// still no evidence that the conversation is empty.
 func TestRunThreadsKeepsFeedOnSilentEmpty(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
@@ -191,7 +177,6 @@ func TestRunThreadsKeepsFeedOnSilentEmpty(t *testing.T) {
 	}
 }
 
-// TestRunThreadsRefusals pins the missing bundle and unknown provider paths.
 func TestRunThreadsRefusals(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
@@ -209,8 +194,6 @@ func TestRunThreadsRefusals(t *testing.T) {
 	}
 }
 
-// TestRunThreadsGitLabRefresh proves a non-GitHub provider branch resolves
-// the project id and reads discussions, carrying the PR head into the feed.
 func TestRunThreadsGitLabRefresh(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
@@ -236,12 +219,8 @@ func TestRunThreadsGitLabRefresh(t *testing.T) {
 	}
 }
 
-// cafeCommentCall is the single comments page a GitCafe refresh reads.
 const cafeCommentCall = "cafe\x00pr\x00comments\x007\x00-R\x00o/r\x00--filter\x00all\x00--json"
 
-// TestRunThreadsGitCafeFailedReadRefuses proves a GitCafe reviews/comments
-// read that fails outright refuses with both causes, instead of refreshing the
-// feed from whatever arrived.
 func TestRunThreadsGitCafeFailedReadRefuses(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
@@ -256,8 +235,6 @@ func TestRunThreadsGitCafeFailedReadRefuses(t *testing.T) {
 	if ref == nil || ref.Code != codeThreadsFailed {
 		t.Fatalf("refusal = %v, want threads-failed", ref)
 	}
-	// Both legs failed, and both causes are reported: one "exit status 1" line
-	// per read, joined.
 	if n := strings.Count(ref.Message, "exit status 1"); n != 2 {
 		t.Errorf("message %q carries %d read failures, want 2 (reviews and comments)", ref.Message, n)
 	}
@@ -266,9 +243,6 @@ func TestRunThreadsGitCafeFailedReadRefuses(t *testing.T) {
 	}
 }
 
-// TestRunThreadsGitCafePartialReadMarksTruncated proves a reviews walk that
-// stops after a good page still refreshes the feed and says it is incomplete:
-// truncated:true in threads.json plus the envelope warning.
 func TestRunThreadsGitCafePartialReadMarksTruncated(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
@@ -305,8 +279,6 @@ func TestRunThreadsGitCafePartialReadMarksTruncated(t *testing.T) {
 	}
 }
 
-// TestThreadsHint proves the fetch next hint appears only when a feed carries
-// threads.
 func TestThreadsHint(t *testing.T) {
 	t.Chdir(t.TempDir())
 	if got := threadsHint(".verdict/state/7"); got != "" {
@@ -396,8 +368,6 @@ func readThreadsFixture(t *testing.T) []byte {
 	return raw
 }
 
-// assertProviderMismatchRef pins the mismatch refusal and its remedy: only the
-// refresh takes --provider, so `threads resolve` is never told to pass it.
 func assertProviderMismatchRef(t *testing.T, ref *core.RefusalError, resolve bool) {
 	t.Helper()
 	if ref == nil || ref.Code != "bad-provider" {

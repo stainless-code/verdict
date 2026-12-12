@@ -10,9 +10,6 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// codeSecretShaped is the typed refusal for a review whose text carries a
-// credential value. A post cannot be unsent, so the refusal names the override
-// instead of offering a repair.
 const codeSecretShaped = "post-secret-shaped"
 
 // CodeSecretShaped is the code drain reports for a reply body carrying a
@@ -25,17 +22,11 @@ func BodySecretShapes(body string) []string {
 }
 
 // AllowSecretValuesFlag is the override the refusal, the dry-run warning, the
-// re-entry line, and the usage text name. It lives here because the refusal
-// spells it, and a second spelling in the adapter would let the two drift.
+// re-entry line, and the usage text name.
 const AllowSecretValuesFlag = "--allow-secret-values"
 
-// maxSecretSites bounds how many located matches one line names; the rest ride
-// a count, so a review full of keys still produces a readable warning.
 const maxSecretSites = 5
 
-// secretSite is one located secret-shaped value: where in the review the text
-// sits, and which shapes it carries. It holds no matched bytes, so a warning or
-// a refusal can say where the value is without republishing it.
 type secretSite struct {
 	where  string
 	shapes []string
@@ -101,8 +92,6 @@ func specCheckSecretSites(review *jq.Obj) []secretSite {
 func appendSpecCheckSites(sites []secretSite, index int, obj *jq.Obj) []secretSite {
 	where := fmt.Sprintf("spec_check %d", index)
 	sites = appendSecretSite(sites, where, reviewStringField(obj, "item"))
-	// note is free text on the same row: an operator pasting a credential into
-	// a justification must hit the same refusal the item does.
 	sites = appendSecretSite(sites, where, reviewStringField(obj, "note"))
 	if ev, ok := obj.Get("evidence"); ok {
 		if evObj, ok := ev.(*jq.Obj); ok && evObj != nil {
@@ -128,8 +117,6 @@ func receiptSecretSites(review *jq.Obj) []secretSite {
 	return sites
 }
 
-// reviewComment is one comment object with the review-array index an operator
-// counts in review.json.
 type reviewComment struct {
 	obj   *jq.Obj
 	index int
@@ -174,10 +161,6 @@ func appendBriefSitePathSecrets(sites []secretSite, where string, bObj *jq.Obj) 
 	return sites
 }
 
-// reviewComments reads review.json's comments array as objects, skipping
-// entries that are not objects while keeping the array index: the review-input
-// checker already refused or warned about those, and a scan that invented one
-// would report a site the merge never posts.
 func reviewComments(review *jq.Obj) []reviewComment {
 	if review == nil {
 		return nil
@@ -192,19 +175,10 @@ func reviewComments(review *jq.Obj) []reviewComment {
 	return out
 }
 
-// secretScanGate decides what to do with the values a review carries: refuse
-// before the first host call, warn and continue on a dry run, or record the
-// operator's override and post. The scan runs before the live-head read, so a
-// refusal makes zero host calls — nothing a typo in review.json would otherwise
-// have asked the host for.
 func (st *state) secretScanGate() *core.RefusalError {
 	return st.secretGate(st.reviewSecretSites())
 }
 
-// settledSecretGate scans the body the merge settled, which carries text the
-// raw review never held: a stored brief survives a same-signature review that
-// omits it, and the renderer publishes it. Only shapes the raw scan did not
-// already judge count, so one value is never warned about twice.
 func (st *state) settledSecretGate() *core.RefusalError {
 	body := appendSecretSite(nil, "review body", st.body)
 	return st.secretGate(unjudgedSecretSites(body, st.judgedShapes))
@@ -243,7 +217,6 @@ func (st *state) secretGate(sites []secretSite) *core.RefusalError {
 	}
 }
 
-// secretSiteList renders the located matches, capped so one line stays legible.
 func secretSiteList(sites []secretSite) string {
 	shown := sites
 	more := ""
@@ -258,10 +231,6 @@ func secretSiteList(sites []secretSite) string {
 	return strings.Join(parts, ", ") + more
 }
 
-// secretShapeNames folds the sites into the unique shape names a receipt
-// records, in first-seen order: the sites are walked in review order and each
-// site's shapes arrive in table order, so two reviews carrying the same shapes
-// record the same list.
 func secretShapeNames(sites []secretSite) []string {
 	var out []string
 	for _, site := range sites {

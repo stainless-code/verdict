@@ -8,11 +8,6 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 )
 
-// TestDumpPlanPrintsStableGroupID proves the agent-facing plan surface and
-// the captured run.json plan agree: every rendered line carries the exact
-// PlanGroup.ID observations and lens attestations must name, and the
-// display name stays a separate field. The ids here come from a real
-// Resolve over two distinct profiles, not from literals the dump echoes.
 func TestDumpPlanPrintsStableGroupID(t *testing.T) {
 	resolved, ref := config.Resolve(&config.Inputs{
 		Repo:  twoProfileConfig(),
@@ -30,8 +25,6 @@ func TestDumpPlanPrintsStableGroupID(t *testing.T) {
 	assertPlanIdentities(t, sb.String(), resolved.Plan.Groups)
 }
 
-// twoProfileConfig is the fixture: two distinct profiles reached through two
-// scopes, so the ids under test come from the resolver, never from the fixture.
 func twoProfileConfig() *core.Config {
 	deep, zero, docs := "deep", 0, "docs"
 	deepProfile, docsProfile := "deep-review", "docs-review"
@@ -48,8 +41,6 @@ func twoProfileConfig() *core.Config {
 	}
 }
 
-// assertPlanIdentities checks the rendered plan surface keeps each group's
-// stable id and its display label as separate fields.
 func assertPlanIdentities(t *testing.T, out string, groups []config.PlanGroup) {
 	t.Helper()
 	for i := range groups {

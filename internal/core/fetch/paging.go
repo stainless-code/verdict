@@ -78,8 +78,6 @@ func prFilesOrdered(prJSON string) ([]any, *jq.Obj, bool) {
 	return items, obj, true
 }
 
-// fetchAllFiles pages the provider file listing to exhaustion or the
-// provider ceiling, mapping each entry onto the PR.json file shape.
 func fetchAllFiles(ctx context.Context, r *session, repo, pr string) ([]any, bool, error) {
 	res, err := r.ghFetch(ctx, "api", "repos/"+repo+"/pulls/"+pr+"/files", flagPaginate)
 	if err != nil {
@@ -104,7 +102,6 @@ func fetchAllFiles(ctx context.Context, r *session, repo, pr string) ([]any, boo
 	return out, false, nil
 }
 
-// appendFileEntries maps one listing page, reporting the ceiling cut.
 func appendFileEntries(out []any, arr []any) ([]any, bool) {
 	for _, e := range arr {
 		out = append(out, mapFileEntry(e))
@@ -130,8 +127,6 @@ func mapFileEntry(e any) any {
 	return obj
 }
 
-// setFileStatus keeps the provider status when it is a non-empty string,
-// rendering anything else through jq.
 func setFileStatus(obj *jq.Obj, m map[string]any) {
 	status, ok := m[keyStatus]
 	if !ok || status == nil {
@@ -144,7 +139,6 @@ func setFileStatus(obj *jq.Obj, m map[string]any) {
 	obj.Set(keyStatus, jq.R(status))
 }
 
-// setFilePrevName keeps a non-empty previous filename when present.
 func setFilePrevName(obj *jq.Obj, m map[string]any) {
 	prev, ok := m["previous_filename"]
 	if !ok || prev == nil {
@@ -155,9 +149,6 @@ func setFilePrevName(obj *jq.Obj, m map[string]any) {
 	}
 }
 
-// objOrMap normalizes a decoded JSON value to a plain field map: plain
-// objects pass through, ordered objects flatten, and anything else reads
-// nil.
 func objOrMap(e any) map[string]any {
 	if m, ok := e.(map[string]any); ok {
 		return m
@@ -177,7 +168,6 @@ func objFields(o *jq.Obj) map[string]any {
 	return m
 }
 
-// fileNameOf reads filename/path from a provider entry ("" when absent).
 func fileNameOf(m map[string]any) string {
 	if s := jq.StrOf(m[keyFilename]); s != "" {
 		return s
@@ -185,7 +175,6 @@ func fileNameOf(m map[string]any) string {
 	return jq.R(m[keyPath])
 }
 
-// fileNumOf reads a numeric stat, defaulting to zero like `// 0`.
 func fileNumOf(v any) any {
 	switch t := v.(type) {
 	case jq.Number:

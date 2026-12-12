@@ -11,9 +11,6 @@ import (
 	"github.com/stainless-code/verdict/internal/readcommon"
 )
 
-// issueDoc is one resolved issue document before the manifest records it.
-// source is the canonical URL the bundle cites; label is the reference the
-// warnings and the human stream name.
 type issueDoc struct {
 	source string
 	label  string
@@ -21,9 +18,6 @@ type issueDoc struct {
 	body   string
 }
 
-// document composes the spec source: the title as an H1, a blank line, then
-// the body verbatim — the shape a --spec reader already reads. kept and
-// total are set only when the per-issue cap cut the document.
 func (d issueDoc) document() (body []byte, kept, total int) {
 	text := "# " + d.title + "\n\n" + d.body
 	if len(text) <= issueMaxBytes {
@@ -37,9 +31,6 @@ func (d issueDoc) document() (body []byte, kept, total int) {
 	return []byte(text[:kept] + marker), kept, len(text)
 }
 
-// contextFile renders one issue document as a context source. An issue
-// document is Markdown whatever its URL ends with, so the raw copy keeps a
-// .md name.
 func (d issueDoc) contextFile(s *session, role string) contextFile {
 	body, kept, total := d.document()
 	if total > 0 {
@@ -49,12 +40,6 @@ func (d issueDoc) contextFile(s *session, role string) contextFile {
 	return contextFile{source: d.source, role: role, ext: issueExt, body: body}
 }
 
-// collectExplicitIssues resolves every --issue operand into a spec source. An
-// unreadable issue warns and never refuses: the operator named a source the
-// review would like, not a gate the fetch must pass. A canceled context is the
-// one exception — it stops the collection at once with its own error, so the
-// run refuses `canceled` before any bundle write instead of warning its way
-// through the operands it can no longer read.
 func collectExplicitIssues(ctx context.Context, ctx2 *fetchRunCtx, f *Flags) ([]contextFile, error) {
 	refs, err := parseIssueRefs(f.Issue, f.Provider, ctx2.repo)
 	if err != nil {
@@ -74,10 +59,6 @@ func collectExplicitIssues(ctx context.Context, ctx2 *fetchRunCtx, f *Flags) ([]
 	return files, nil
 }
 
-// explicitIssueFile resolves one operand into its spec source. ok is false when
-// the read failed (its warning is already on the stream) or the run already
-// carries that issue; the error is the canceled context that ends the
-// collection.
 func explicitIssueFile(
 	ctx context.Context, ctx2 *fetchRunCtx, ref issueRef, seen map[string]bool,
 ) (contextFile, bool, error) {
@@ -97,9 +78,6 @@ func explicitIssueFile(
 	return read.doc.contextFile(ctx2.runner, contextRoleSpec), true, nil
 }
 
-// readUncanceled reads one --issue operand and gives the context the chance to
-// stop the collection: a canceled context is the error it returns, not a
-// warning, because the review it was gathered for is over.
 func readUncanceled(ctx context.Context, ctx2 *fetchRunCtx, ref issueRef) (issueRead, error) {
 	if err := ctx.Err(); err != nil {
 		return issueRead{}, err
@@ -111,10 +89,6 @@ func readUncanceled(ctx context.Context, ctx2 *fetchRunCtx, ref issueRef) (issue
 	return read, nil
 }
 
-// collectLinkedIssues appends the PR's linked issues, on GitHub only. The
-// keyword gate keeps a PR that links nothing to today's bundle and today's
-// host calls, and nothing here refuses: a linked issue a PR body advertised
-// must never break the fetch.
 func collectLinkedIssues(ctx context.Context, ctx2 *fetchRunCtx) {
 	gate := keywordLinkedRefs(ctx2)
 	if len(gate) == 0 {
@@ -127,10 +101,6 @@ func collectLinkedIssues(ctx context.Context, ctx2 *fetchRunCtx) {
 	}
 }
 
-// keywordLinkedRefs reads the reviewed PR's closing keywords: the cheap local
-// gate that decides whether the GraphQL read is worth a host call. A keyword
-// whose slug is not a repository shape is not an issue link at all — a PR body
-// is attacker-influenced, so `Fixes ../..#12` costs nothing.
 func keywordLinkedRefs(ctx2 *fetchRunCtx) []readcommon.LinkedIssue {
 	bundle := readcommon.OpenBundle(ctx2.dir)
 	refs := readcommon.ClosingIssueRefs(bundle.StrField(keyTitle), bundle.StrField(keyBody))
@@ -143,9 +113,6 @@ func keywordLinkedRefs(ctx2 *fetchRunCtx) []readcommon.LinkedIssue {
 	return out
 }
 
-// warnUnsupportedLinkedIssues warns when a non-GitHub PR links an issue this
-// build cannot follow: the review still needs that context, so the omission is
-// said out loud instead of skipped.
 func warnUnsupportedLinkedIssues(ctx2 *fetchRunCtx, provider string) {
 	if len(keywordLinkedRefs(ctx2)) == 0 {
 		return
@@ -153,8 +120,6 @@ func warnUnsupportedLinkedIssues(ctx2 *fetchRunCtx, provider string) {
 	ctx2.runner.Warn(fmt.Sprintf(msgIssueUnsupported, reasonUnsupported, provider))
 }
 
-// issueRead is one issue read's outcome: the document, or the typed warning
-// line that explains why there is none.
 type issueRead struct {
 	doc  issueDoc
 	warn string
@@ -162,15 +127,11 @@ type issueRead struct {
 
 func (r *issueRead) ok() bool { return r.warn == "" }
 
-// readIssue resolves one reference, naming the read on the human stream
-// before it costs a host call.
 func readIssue(ctx context.Context, ctx2 *fetchRunCtx, ref issueRef) issueRead {
 	fmt.Fprint(ctx2.runner.Human, core.Msgf("» issue %s\n", ref.label()))
 	return readGitHubIssue(ctx, ctx2.runner, ref)
 }
 
-// capBreach names the combined context cap a set would cross: the file count
-// first, then the byte total.
 func capBreach(files []contextFile) string {
 	if len(files) > contextMaxFiles {
 		return reasonOverFiles
@@ -185,9 +146,6 @@ func capBreach(files []contextFile) string {
 	return ""
 }
 
-// checkIssueCaps refuses the combined set an explicit issue pushed past a
-// context cap: the operator asked for that source by name, so it keeps the
-// context-invalid posture the flag inputs have.
 func checkIssueCaps(files []contextFile) error {
 	switch breach := capBreach(files); breach {
 	case reasonOverFiles:
@@ -198,8 +156,6 @@ func checkIssueCaps(files []contextFile) error {
 	return nil
 }
 
-// specItemCount counts the deterministic checklist items across the set's
-// spec-role sources.
 func specItemCount(files []contextFile) int {
 	var blocks []evidence.SpecBlock
 	for i, file := range files {
@@ -210,16 +166,11 @@ func specItemCount(files []contextFile) int {
 	return len(evidence.EnumerateSpecItems(blocks))
 }
 
-// linkedCollector writes auto-discovered issues into the run's context set
-// within the caps: at the file or byte cap it stops adding, and past the spec
-// item cap it demotes the source to reference material.
 type linkedCollector struct {
 	ctx2  *fetchRunCtx
 	files []contextFile
 }
 
-// collect resolves the linked candidates, names them, and adds each one it can
-// read.
 func (c *linkedCollector) collect(ctx context.Context, gate []readcommon.LinkedIssue) {
 	candidates := c.fresh(c.candidates(ctx, gate))
 	if len(candidates) == 0 {
@@ -244,9 +195,6 @@ func (c *linkedCollector) collect(ctx context.Context, gate []readcommon.LinkedI
 	}
 }
 
-// candidates unions the issues GraphQL reports with the keyword references,
-// deduped by repository and number and sorted by number, so the host-call
-// order and the bundle order never depend on map iteration.
 func (c *linkedCollector) candidates(ctx context.Context, gate []readcommon.LinkedIssue) []linkedCandidate {
 	nodes, more, text, err := closingIssues(ctx, c.ctx2)
 	if err != nil {
@@ -260,12 +208,6 @@ func (c *linkedCollector) candidates(ctx context.Context, gate []readcommon.Link
 	return linkedCandidates(gate, nodes, c.ctx2.repo)
 }
 
-// fresh drops the candidates the run already cites, so an explicit
-// `--issue acme/app#12` and a PR body saying `Fixes #12` cost one read and one
-// warning, not two: the source URL is known before any host call, whether the
-// candidate is a GraphQL node or a keyword-only REST read. The comparison
-// folds the URL, because a repository slug is case-insensitive and the host may
-// spell one side `Acme/App`.
 func (c *linkedCollector) fresh(candidates []linkedCandidate) []linkedCandidate {
 	seen := make(map[string]bool, len(c.ctx2.contextFiles)+len(candidates))
 	for _, file := range c.ctx2.contextFiles {
@@ -281,9 +223,6 @@ func (c *linkedCollector) fresh(candidates []linkedCandidate) []linkedCandidate 
 	return out
 }
 
-// add writes one candidate into the set, demoting it to context when its items
-// would cross the spec cap and stopping at the file and byte caps: a PR body
-// is attacker-influenced and must not be able to break a fetch.
 func (c *linkedCollector) add(doc issueDoc) {
 	candidate := doc.contextFile(c.ctx2.runner, contextRoleSpec)
 	set := make([]contextFile, 0, len(c.ctx2.contextFiles)+len(c.files)+1)
@@ -305,7 +244,6 @@ func (c *linkedCollector) add(doc issueDoc) {
 	c.files = append(c.files, candidate)
 }
 
-// capSentence renders the combined cap a breach names.
 func capSentence(breach string) string {
 	if breach == reasonOverFiles {
 		return fmt.Sprintf("%d context files", contextMaxFiles)

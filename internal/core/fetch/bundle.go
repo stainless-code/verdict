@@ -37,7 +37,6 @@ func diffFiles(fullDiff, dir string) ([]string, error) {
 	}
 	files := diffHunkFiles(string(raw))
 	slices.Sort(files)
-	// Identical contents dedupe after the byte-order sort.
 	files = dedupeSorted(files)
 	var sb strings.Builder
 	for _, f := range files {
@@ -49,8 +48,6 @@ func diffFiles(fullDiff, dir string) ([]string, error) {
 	return files, nil
 }
 
-// diffHunkFiles owns the header/hunk scan: the paths whose section carries
-// a hunk line, in diff order.
 func diffHunkFiles(raw string) []string {
 	sections := hunks.Files(raw)
 	var files []string
@@ -62,7 +59,6 @@ func diffHunkFiles(raw string) []string {
 	return files
 }
 
-// dedupeSorted drops adjacent duplicates from a sorted slice.
 func dedupeSorted(in []string) []string {
 	out := in[:0]
 	for i, s := range in {
@@ -73,8 +69,6 @@ func dedupeSorted(in []string) []string {
 	return out
 }
 
-// toJSONArray turns newline-separated input into a JSON array
-// (empty reads []).
 func toJSONArray(s string) []any {
 	var out []any
 	for line := range strings.Lines(s) {
@@ -120,8 +114,6 @@ func writeTocRolesGitHub(ctx *fetchRunCtx, total string, statLines []string, wit
 	return nil
 }
 
-// prFilePaths reads the PR.json file paths (nil on any failure; the stat
-// total above already degraded the same way).
 func prFilePaths(prJSON string) []string {
 	raw, err := noblock.ReadFile(prJSON)
 	if err != nil {
@@ -146,8 +138,6 @@ func prFilePaths(prJSON string) []string {
 	return out
 }
 
-// diffHeaderIndex numbers the `diff --git` headers of file, or reports
-// headers — empty diff?)"`: numbered header lines or the fallback sentence.
 func diffHeaderIndex(fullDiff string) string {
 	raw, err := noblock.ReadFile(fullDiff)
 	if err != nil {
@@ -164,14 +154,10 @@ func diffHeaderIndex(fullDiff string) string {
 	return sb.String()
 }
 
-// fileStatLine renders one `path (+adds/-dels)` stat line, with jq's null
-// rendering for missing counts.
 func fileStatLine(path string, adds, dels any) string {
 	return fmt.Sprintf("%s (+%s/-%s)", path, statNum(adds), statNum(dels))
 }
 
-// statNum renders a stat count the way jq string interpolation does (null
-// stays nullStr).
 func statNum(v any) string {
 	if v == nil {
 		return nullStr
@@ -179,8 +165,6 @@ func statNum(v any) string {
 	return jq.Str(v)
 }
 
-// omittedPaths owns the omitted computation: PR file-list paths absent
-// from the hunked set.
 func omittedPaths(listed, withHunks []string) []string {
 	inHunks := map[string]bool{}
 	for _, p := range withHunks {
@@ -195,14 +179,10 @@ func omittedPaths(listed, withHunks []string) []string {
 	return out
 }
 
-// joinLines joins paths with newlines (the omitted/extra inputs).
 func joinLines(paths []string) string {
 	return strings.Join(paths, newline)
 }
 
-// emitContext resolves the review panel from the effective resolution:
-// the member list lands in $dir/panel. Compact mode skips the advisory
-// notices. Sets panelSrc/panelList on the run context.
 func emitContext(ctx *fetchRunCtx) *core.RefusalError {
 	panelList, panelSrc := resolvePanel(ctx.runner, ctx.runCfg.resolved)
 	ctx.panelSrc, ctx.panelList = panelSrc, panelList
@@ -229,12 +209,9 @@ func emitPanel(ctx *fetchRunCtx, panelList []string, panelSrc string) *core.Refu
 	return nil
 }
 
-// emitLearnings owns the learnings notice: the line count prints outside
-// compact mode when the file reads.
 func emitLearnings(ctx *fetchRunCtx) *core.RefusalError {
 	if ctx.runner.Effective.Compact != strTrue {
 		if raw, ok := ctx.runner.readControl(config.LearningsPath); ok {
-			// `wc -l` counts newline bytes, not lines.
 			fmt.Fprint(ctx.runner.Human, core.Msgf("» learnings: %s (%d lines — read headings first, not the full file)\n",
 				ctx.runner.controls.Path(config.LearningsPath), countNewlines(string(raw))))
 		}
@@ -242,9 +219,6 @@ func emitLearnings(ctx *fetchRunCtx) *core.RefusalError {
 	return nil
 }
 
-// resolvePanel reads the panel from the effective resolution: flags beat
-// environment, which beats repository scopes and shared defaults, which
-// beat personal review. The origin source names the winning layer.
 func resolvePanel(_ *session, res *config.Resolved) ([]string, string) {
 	if res == nil {
 		return nil, ""
@@ -256,7 +230,6 @@ func resolvePanel(_ *session, res *config.Resolved) ([]string, string) {
 	return list, res.Defaults.Origins["panel"].Source
 }
 
-// ensureStore backfills the store marker when absent.
 func ensureStore(dir string) error {
 	if _, err := os.Stat(dir + "/store.json"); err == nil {
 		return nil
@@ -264,7 +237,6 @@ func ensureStore(dir string) error {
 	return atomic.WriteFile(dir+"/store.json", []byte("{\n  \"schema_version\": \"1\"\n}\n"))
 }
 
-// roleRow is one sortable path with its heuristic role.
 type roleRow struct {
 	role string
 	path string
@@ -283,7 +255,6 @@ func rolesForPaths(paths []string) string {
 	return w.sb.String()
 }
 
-// compareRoleRows orders rows by role, then path.
 func compareRoleRows(a, b roleRow) int {
 	if a.role != b.role {
 		return strings.Compare(a.role, b.role)
@@ -291,14 +262,12 @@ func compareRoleRows(a, b roleRow) int {
 	return strings.Compare(a.path, b.path)
 }
 
-// roleWriter carries the grouped roles rendering state.
 type roleWriter struct {
 	prev  string
 	sb    strings.Builder
 	first bool
 }
 
-// visit emits one row, opening a new role section on change.
 func (w *roleWriter) visit(r roleRow) {
 	if r.role != w.prev {
 		if !w.first {
@@ -333,30 +302,17 @@ func splitLines(s string) []string {
 	return parts
 }
 
-// noDiffHeaders is the toc header-index fallback for a diff with no headers.
 const noDiffHeaders = "(no diff headers — empty diff?)\n"
 
-// countNewlines counts the newline bytes.
 func countNewlines(s string) int {
 	return strings.Count(s, newline)
 }
 
-// writeIdentityFile builds the bundle patch identity over the present diff
-// bytes and writes identity.json beside it: the filtered hash covers
-// full.diff, while the identity input prefers full.raw.diff when an
-// exclusion pass left one (so the patch id always tracks the raw
-// pre-exclusion diff even though both hashes coincide today). It returns
-// the built identity so provenance writers stamp the exact bytes-bound
-// record. A write failure refuses fetch-failed: the identity is part of
-// the bundle contract, not an advisory receipt.
 func writeIdentityFile(ctx context.Context, cmdr Commander, dir, head, base string) (*identity.Identity, error) {
 	filtered, err := noblock.ReadFile(dir + suffixFullDiff)
 	if err != nil {
 		return nil, &core.RefusalError{Code: CodeFetchFailed, Message: core.Msgf(msgReadFailed, dir+suffixFullDiff, err)}
 	}
-	// Only a genuinely absent raw artifact falls back to the filtered
-	// bytes: a present-but-unreadable raw diff refuses instead of
-	// certifying the wrong identity input.
 	raw, err := identity.ReadRawDiff(dir, filtered)
 	if err != nil {
 		return nil, &core.RefusalError{Code: CodeFetchFailed, Message: core.Msgf(msgReadFailed, dir+suffixRawDiff, err)}
@@ -368,37 +324,26 @@ func writeIdentityFile(ctx context.Context, cmdr Commander, dir, head, base stri
 	return id, nil
 }
 
-// fetchRunCtx carries the shared fetch run state across the bundle writers.
 type fetchRunCtx struct { //nolint:govet // field grouping documents the run state
-	runner       *session
-	env          map[string]string
-	runCfg       *runConfig
-	packs        *pack.Set
-	receipt      *ExcludedFile
-	kbOutcome    *provenance.KBRecallInput
-	repo         string
-	pr           string
-	dir          string
-	root         string
-	panelSrc     string
-	ignore       []string
-	panelList    []string
-	contextFiles []contextFile
-	previewData  *core.PreviewData
-	// extensions are the evidence extensions this run asked for, nil for none.
-	extensions *extensionRun
-	// stagedDiff is the diff a scan synthesized in memory. The exclusion pass
-	// filters it and publishes full.diff, so unfiltered bytes never land in the
-	// bundle before the filter runs; nil reads full.diff from disk instead.
-	stagedDiff *string
-	// scratch is the throwaway directory a preview stages its reads in; the
-	// run removes it on every path, so a preview leaves no bundle behind.
-	scratch string
-	// createdDir records that the bundle directory did not exist before this
-	// run, so a refusal removes it instead of leaving a half-written bundle.
-	// A re-fetch over an existing bundle never removes it.
-	createdDir bool
-	// bundleRoot is the repository root the bundle leaf was created under.
+	runner            *session
+	env               map[string]string
+	runCfg            *runConfig
+	packs             *pack.Set
+	receipt           *ExcludedFile
+	kbOutcome         *provenance.KBRecallInput
+	repo              string
+	pr                string
+	dir               string
+	root              string
+	panelSrc          string
+	ignore            []string
+	panelList         []string
+	contextFiles      []contextFile
+	previewData       *core.PreviewData
+	extensions        *extensionRun
+	stagedDiff        *string
+	scratch           string
+	createdDir        bool
 	bundleRoot        string
 	noDefaultExcludes bool
 	preview           bool

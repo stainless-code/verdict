@@ -14,18 +14,13 @@ import (
 	"github.com/stainless-code/verdict/internal/readcommon"
 )
 
-// worktreeTestHead and worktreeTestStash are the canned commits for the
-// isolation tests: HEAD plus the stash-create snapshot of the dirty tree.
 const (
 	worktreeTestHead  = "cccccccccccccccccccccccccccccccccccccccc"
 	worktreeTestStash = "dddddddddddddddddddddddddddddddddddddddd"
 )
 
-// worktreeTestDiff is the canned bundle diff for the isolation tests.
 const worktreeTestDiff = "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-a\n+b\n"
 
-// worktreeReq builds a fetch-local request with the worktree flag set,
-// mirroring the TestRunLocalWorktree harness.
 func worktreeReq(cmdr *scriptCommander, human, diag *bytes.Buffer, streamed *[]string) *LocalRequest {
 	root := ""
 	read := core.ReadRequest{
@@ -49,12 +44,6 @@ func worktreeReq(cmdr *scriptCommander, human, diag *bytes.Buffer, streamed *[]s
 	}
 }
 
-// TestRunLocalWorktreeDirty proves the default dirty mode isolates through
-// the Commander seam: stash-create snapshots the tree and the worktree checks
-// out the snapshot, while the bundle's diff, file list, and stats are read
-// tree to tree from the content the bundle names — never from the live tree
-// or the checkout — and the untracked advisory stays live. Cleanup removes
-// the checkout.
 func TestRunLocalWorktreeDirty(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
@@ -87,8 +76,6 @@ func TestRunLocalWorktreeDirty(t *testing.T) {
 	if resp.Data == nil || !resp.Data.Local || resp.Data.Kind != "worktree" {
 		t.Fatalf("data = %+v", resp.Data)
 	}
-	// Dirty mode keeps its null-head record: the snapshot commit is a
-	// read-side helper, never the bundle's HEAD authority.
 	if resp.Data.HeadSHA != "" || resp.Data.BaseSHA != worktreeTestHead {
 		t.Errorf("heads = %q %q", resp.Data.HeadSHA, resp.Data.BaseSHA)
 	}
@@ -101,9 +88,6 @@ func TestRunLocalWorktreeDirty(t *testing.T) {
 	})
 }
 
-// TestRunLocalWorktreeSkipClean proves a clean tree skips isolation: with
-// no uncommitted changes stash-create prints nothing, so the run proceeds
-// classically with no checkout, no worktree line, and no cleanup.
 func TestRunLocalWorktreeSkipClean(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
@@ -132,10 +116,6 @@ func TestRunLocalWorktreeSkipClean(t *testing.T) {
 	assertNoWorktreeArgv(t, cmdr)
 }
 
-// TestRunLocalUnnameableContentStillBundles proves naming the reviewed
-// content is best effort: when git cannot list the checkout, fetch-local
-// still bundles from the live diff, warns why, and records no content_tree,
-// so only the bundle's VERIFIED claims are lost, never the review.
 func TestRunLocalUnnameableContentStillBundles(t *testing.T) {
 	t.Chdir(t.TempDir())
 	cmdr := scriptCommander{t: t, untreeable: true, out: map[string]scriptResult{
@@ -152,10 +132,6 @@ func TestRunLocalUnnameableContentStillBundles(t *testing.T) {
 	requireNoContentTree(t, &cmdr, "could not name the reviewed content (git ls-files exited 128: fatal: unable to read nested/data")
 }
 
-// TestRunLocalUnbornWorktreeReadsTheEmptyTree proves the live reads a
-// working-tree bundle falls back to — its diff, file list, and numstat — name
-// the empty tree of the repository's object format where there is no HEAD: the
-// scripted commander refuses any `git diff HEAD`.
 func TestRunLocalUnbornWorktreeReadsTheEmptyTree(t *testing.T) {
 	for name, empty := range map[string]string{
 		"sha1":   "4b825dc642cb6eb9a060e54bf8d69288fbee4904",
@@ -183,8 +159,6 @@ func TestRunLocalUnbornWorktreeReadsTheEmptyTree(t *testing.T) {
 	}
 }
 
-// requireNoContentTree runs a worktree fetch-local and checks it bundles,
-// warns with want, and records a null content_tree.
 func requireNoContentTree(t *testing.T, cmdr *scriptCommander, want string) {
 	t.Helper()
 	var human, diag bytes.Buffer
@@ -204,8 +178,6 @@ func requireNoContentTree(t *testing.T, cmdr *scriptCommander, want string) {
 	}
 }
 
-// TestRunLocalWorktreeRange proves a committed range checks out its head
-// commit and reads the explicit pair from the checkout.
 func TestRunLocalWorktreeRange(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
@@ -264,8 +236,6 @@ func TestRunLocalWorktreeRange(t *testing.T) {
 	})
 }
 
-// TestRunLocalWorktreeStaged proves staged mode synthesizes a commit for
-// the index tree and reads the checkout against the parent HEAD.
 func TestRunLocalWorktreeStaged(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
@@ -322,8 +292,6 @@ func TestRunLocalWorktreeStaged(t *testing.T) {
 	})
 }
 
-// requireRefusal proves err is the typed refusal with the wanted code,
-// failing the test otherwise.
 func requireRefusal(t *testing.T, err error, code string) *core.RefusalError {
 	t.Helper()
 	ref, ok := errors.AsType[*core.RefusalError](err)
@@ -339,8 +307,6 @@ func requireRefusal(t *testing.T, err error, code string) *core.RefusalError {
 	return ref
 }
 
-// assertWorktreeLine proves the human stream reports the checkout
-// location (the on-demand report this case requires).
 func assertWorktreeLine(t *testing.T, human *bytes.Buffer, wt string) {
 	t.Helper()
 	if got := human.String(); !strings.Contains(got, "worktree: "+wt+" (temporary isolated checkout; removed on exit)") {
@@ -348,9 +314,6 @@ func assertWorktreeLine(t *testing.T, human *bytes.Buffer, wt string) {
 	}
 }
 
-// assertWorktreeLifecycle proves the checkout lifecycle fired: the
-// worktree add for the target plus the remove, with the remove as the
-// last argv (cleanup runs even on the refusal paths).
 func assertWorktreeLifecycle(t *testing.T, cmdr *scriptCommander, wt, target string) {
 	t.Helper()
 	assertArgvContains(t, cmdr, []string{
@@ -362,7 +325,6 @@ func assertWorktreeLifecycle(t *testing.T, cmdr *scriptCommander, wt, target str
 	}
 }
 
-// assertNoWorktreeArgv proves a run never touches the worktree machinery.
 func assertNoWorktreeArgv(t *testing.T, cmdr *scriptCommander) {
 	t.Helper()
 	for _, c := range cmdr.calls {
@@ -374,9 +336,6 @@ func assertNoWorktreeArgv(t *testing.T, cmdr *scriptCommander) {
 	}
 }
 
-// TestRunLocalWorktreeAddFails proves a worktree that cannot be created
-// refuses typed worktree-failed, scrubs the half-state, and writes no
-// bundle.
 func TestRunLocalWorktreeAddFails(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
@@ -411,8 +370,6 @@ func TestRunLocalWorktreeAddFails(t *testing.T) {
 	}
 }
 
-// TestRunLocalWorktreeDiffFailsCleansUp proves a failure after the checkout
-// still removes it: the deferred cleanup fires on the refusal path.
 func TestRunLocalWorktreeDiffFailsCleansUp(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
@@ -425,9 +382,8 @@ func TestRunLocalWorktreeDiffFailsCleansUp(t *testing.T) {
 			"git\x00rev-parse\x00HEAD":                                                 {stdout: worktreeTestHead + "\n"},
 			"git\x00stash\x00create":                                                   {stdout: worktreeTestStash + "\n"},
 			"git\x00worktree\x00add\x00--detach\x00" + wt + "\x00" + worktreeTestStash: {stdout: ""},
-			// The tree-to-tree read stands in for `git diff HEAD` here.
-			"git\x00diff\x00HEAD":                           {stdout: "", stderr: "fatal: bad object\n", fail: true},
-			"git\x00worktree\x00remove\x00--force\x00" + wt: {stdout: ""},
+			"git\x00diff\x00HEAD":                                                      {stdout: "", stderr: "fatal: bad object\n", fail: true},
+			"git\x00worktree\x00remove\x00--force\x00" + wt:                            {stdout: ""},
 		},
 	}
 	scriptEmptyBasePolicy(cmdr, worktreeTestHead)
@@ -443,8 +399,6 @@ func TestRunLocalWorktreeDiffFailsCleansUp(t *testing.T) {
 	}
 }
 
-// TestRunLocalWorktreeCanceledBeforeStart proves a canceled context
-// refuses before any spawn, so no checkout can leak.
 func TestRunLocalWorktreeCanceledBeforeStart(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)

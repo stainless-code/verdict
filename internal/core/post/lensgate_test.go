@@ -12,8 +12,6 @@ import (
 	verifycore "github.com/stainless-code/verdict/internal/core/verify"
 )
 
-// lensPostState builds the real post gate state over a run bundle whose
-// plan carries one capped group, with cost.json bytes written beside it.
 func lensPostState(t *testing.T, maxLenses int, cost string) *state {
 	t.Helper()
 	m := maxLenses
@@ -30,19 +28,13 @@ func lensPostState(t *testing.T, maxLenses int, cost string) *state {
 	return st
 }
 
-// bindLensCost stamps the current capture binding on a cost fixture, copied
-// as the writer would from run.json: an unbound record is unknown, so every
-// fixture that must certify this run needs the same run name and inputs hash.
 func bindLensCost(cost string) string {
 	return strings.Replace(cost, `"schema_version":"2",`,
 		`"schema_version":"2","run":"7","inputs_sha256":"feedface",`, 1)
 }
 
-// groupEntry is one bound lens attestation naming the capped group.
 const groupEntry = `{"group":"group-a","labels":["correctness"]}`
 
-// lensStateForCase builds the gate state for one cap row: a negative cap is
-// the unconfigured case, everything else uses the single capped group.
 func lensStateForCase(t *testing.T, limit int, cost string) *state {
 	t.Helper()
 	if limit >= 0 {
@@ -58,8 +50,6 @@ func lensStateForCase(t *testing.T, limit int, cost string) *state {
 	return st
 }
 
-// requireGate asserts the refusal code exactly, with an empty code meaning
-// the approval proceeds.
 func requireGate(t *testing.T, st *state, wantCode string) {
 	t.Helper()
 	ref := st.approveGate()
@@ -74,11 +64,6 @@ func requireGate(t *testing.T, st *state, wantCode string) {
 	}
 }
 
-// TestApproveRefusesIncompleteLensEvidence proves the binding approval gate
-// reads group-attributed usage: over cap, missing, and unbound usage refuse
-// an APPROVE, while recorded usage inside the cap and an unconfigured cap
-// proceed. The evidence is agent self-report, so this gate never claims a
-// lens ran — only that the report covers the capped group.
 func TestApproveRefusesIncompleteLensEvidence(t *testing.T) {
 	tests := []struct {
 		name      string
@@ -131,10 +116,6 @@ func TestApproveRefusesIncompleteLensEvidence(t *testing.T) {
 	}
 }
 
-// TestApproveAcceptsMixedWorkAndZero proves the representability fix at the
-// binding seam: a review can record work in one capped group and an explicit
-// zero in a zero-cap group, and that mixed attestation approves. Omitting
-// the zero group still refuses, so the zero must be stated, not inferred.
 func TestApproveAcceptsMixedWorkAndZero(t *testing.T) {
 	two, zero := 2, 0
 	build := func(cost string) *state {
@@ -161,8 +142,7 @@ func TestApproveAcceptsMixedWorkAndZero(t *testing.T) {
 }
 
 // jsonStr renders one string literal for a hand-built JSON fixture: a native
-// Windows root carries backslashes, which are escape introducers in JSON and
-// must be encoded, never interpolated raw.
+// Windows root carries backslashes, which JSON must encode.
 func jsonStr(s string) string {
 	raw, err := json.Marshal(s)
 	if err != nil {
@@ -171,8 +151,6 @@ func jsonStr(s string) string {
 	return string(raw)
 }
 
-// deepReceipt is an independent literal of a tool-produced receipt: the post
-// gate must accept only the exact run/group/head/root it names.
 func deepReceipt(run, inputs, group, head, root string, passed bool, exit int) string {
 	return `{"schema_version":"2","run":` + jsonStr(run) + `,"inputs_sha256":` + jsonStr(inputs) +
 		`,"group":` + jsonStr(group) + `,"reviewed_head":` + jsonStr(head) + `,"tree":` +
@@ -182,8 +160,6 @@ func deepReceipt(run, inputs, group, head, root string, passed bool, exit int) s
 		strconv.FormatBool(passed) + `}`
 }
 
-// receiptStatus is the status token the receipt writer emits for a passing
-// and a failing exit; the read side re-derives it from exit/timed_out.
 func receiptStatus(passed bool) string {
 	if passed {
 		return "passed"
@@ -191,9 +167,6 @@ func receiptStatus(passed bool) string {
 	return "failed"
 }
 
-// TestApproveRequiresDeepValidationReceipt proves the deep gate: a matching
-// tool receipt is the only thing that lets a binding approval through, and a
-// receipt for another group, head, run, or a failed exit never does.
 func TestApproveRequiresDeepValidationReceipt(t *testing.T) {
 	const head = "1234567890abcdef1234567890abcdef12345678"
 	tests := []struct {
@@ -229,7 +202,6 @@ func TestApproveRequiresDeepValidationReceipt(t *testing.T) {
 	}
 }
 
-// deepGateState builds the real gate state over one deep and one plain group.
 func deepGateState(t *testing.T, head string) *state {
 	t.Helper()
 	st := policyTestState(nil, &config.RunState{
@@ -245,7 +217,6 @@ func deepGateState(t *testing.T, head string) *state {
 	return st
 }
 
-// writeDeepReceipt records one fixture receipt for the deep group.
 func writeDeepReceipt(t *testing.T, st *state, render func(run, inputs, root string) string) {
 	t.Helper()
 	canon, ref := verifycore.CanonicalRoot(st.dir)
@@ -258,9 +229,6 @@ func writeDeepReceipt(t *testing.T, st *state, render func(run, inputs, root str
 	}
 }
 
-// TestApproveRejectsContradictoryReceipt proves the read side re-derives the
-// execution facts: a receipt claiming passed with a nonzero exit (or a
-// timeout) is contradictory evidence and never approves.
 func TestApproveRejectsContradictoryReceipt(t *testing.T) {
 	const head = "1234567890abcdef1234567890abcdef12345678"
 	for _, tt := range []struct{ name, body string }{
@@ -274,8 +242,6 @@ func TestApproveRejectsContradictoryReceipt(t *testing.T) {
 	}
 }
 
-// contradictoryState writes a receipt whose status contradicts its execution
-// facts and returns the gate state pointing at the current capture.
 func contradictoryState(t *testing.T, head, facts string) *state {
 	t.Helper()
 	st := deepGateState(t, head)
@@ -293,10 +259,6 @@ func contradictoryState(t *testing.T, head, facts string) *state {
 	return st
 }
 
-// TestApproveBindsLensCostToCapture proves the cost binding: a lens record
-// copied from the current run.json certifies that capture, while a record
-// with the same stable group id but another run/inputs hash stays unknown and
-// refuses. The binding is capture freshness, never proof a lens ran.
 func TestApproveBindsLensCostToCapture(t *testing.T) {
 	tests := []struct {
 		name, meta, wantCode string
@@ -320,8 +282,6 @@ func TestApproveBindsLensCostToCapture(t *testing.T) {
 	}
 }
 
-// boundCostState builds the capped-group gate state over one cost record
-// carrying the given capture metadata.
 func boundCostState(t *testing.T, meta string) *state {
 	t.Helper()
 	maxLenses := 1

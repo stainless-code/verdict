@@ -12,8 +12,6 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// authorCase is one realistic PR payload carrying exactly the signal named and
-// the fingerprint a fetch must record for it.
 type authorCase struct {
 	model      *string
 	name       string
@@ -24,12 +22,9 @@ type authorCase struct {
 	evidence   []core.AuthorEvidence
 }
 
-// authorCases are the five signals the ticket publishes, each in the payload a
-// real harness writes it in.
 func authorCases() []authorCase {
 	return []authorCase{
 		{
-			// Claude Code's commit trailer, the form a squash merge keeps.
 			name: "commit trailer",
 			pr: `{"number":4701,"title":"Harden the retry budget","body":"",
 				"headRefName":"sebastian/harden-retry-budget",
@@ -45,7 +40,6 @@ func authorCases() []authorCase {
 			human: "» author: claude (high confidence) from 1 signal(s)",
 		},
 		{
-			// The line Claude Code appends to a PR body it opened.
 			name: "generated with line",
 			pr: `{"number":4702,"title":"Keep the retry budget per host",
 				"body":"## Summary\n\nRetries stop at three per host.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)",
@@ -58,7 +52,6 @@ func authorCases() []authorCase {
 			human: "» author: claude (high confidence) from 1 signal(s)",
 		},
 		{
-			// The Codex app's branch prefix.
 			name: "codex branch",
 			pr: `{"number":4703,"title":"Add a retry budget to fetch",
 				"body":"Retries now stop at three.\n","headRefName":"codex/add-retry-budget",
@@ -71,7 +64,6 @@ func authorCases() []authorCase {
 			human: "» author: codex (medium confidence) from 1 signal(s)",
 		},
 		{
-			// The Codex app's PR-title tag.
 			name: "codex title tag",
 			pr: `{"number":4704,"title":"[codex] Add a retry budget to fetch",
 				"body":"Retries now stop at three.\n","headRefName":"feat/retry-budget",
@@ -84,7 +76,6 @@ func authorCases() []authorCase {
 			human: "» author: codex (medium confidence) from 1 signal(s)",
 		},
 		{
-			// Cursor's branch prefix.
 			name: "cursor branch",
 			pr: `{"number":4705,"title":"Speed up role grouping",
 				"body":"Roles group in one pass.\n",
@@ -99,9 +90,6 @@ func authorCases() []authorCase {
 	}
 }
 
-// TestWriteAuthorRecordsEachPublishedSignal proves every signal the ticket
-// names lands in author.json as the agent, model, confidence, and evidence row
-// it carries, and names itself on the human surface.
 func TestWriteAuthorRecordsEachPublishedSignal(t *testing.T) {
 	t.Parallel()
 	for _, tc := range authorCases() {
@@ -138,9 +126,6 @@ func assertAuthorCase(t *testing.T, tc *authorCase) {
 	}
 }
 
-// TestWriteAuthorKeepsEverySignalInEvidence proves conflicting signals are
-// recorded rather than resolved away: the strongest names the agent, and both
-// matches stay readable.
 func TestWriteAuthorKeepsEverySignalInEvidence(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -168,9 +153,6 @@ func TestWriteAuthorKeepsEverySignalInEvidence(t *testing.T) {
 	}
 }
 
-// TestWriteAuthorRecordsNothingWithoutASignal proves an unknown author stays
-// unknown: a human co-author trailer and ordinary prose record nothing, and a
-// stale claim from an earlier run is removed instead of inherited.
 func TestWriteAuthorRecordsNothingWithoutASignal(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -205,9 +187,6 @@ func TestWriteAuthorRecordsNothingWithoutASignal(t *testing.T) {
 	}
 }
 
-// TestNoFingerprintFromPlainProse holds the weak signals to their own fields: a
-// human PR that merely mentions a harness path, or names a branch after one,
-// writes no fingerprint at all.
 func TestNoFingerprintFromPlainProse(t *testing.T) {
 	t.Parallel()
 	cases := []struct{ name, pr string }{
@@ -260,8 +239,6 @@ func TestNoFingerprintFromPlainProse(t *testing.T) {
 	}
 }
 
-// TestAuthorArtifactNamesTheFile proves a detected fingerprint is advertised in
-// the bundle's artifact map under the published key.
 func TestAuthorArtifactNamesTheFile(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -277,8 +254,6 @@ func TestAuthorArtifactNamesTheFile(t *testing.T) {
 	}
 }
 
-// TestAuthorRoutingHint holds the advisory next-step suffix to its literal, and
-// to nothing at all when the bundle carries no fingerprint.
 func TestAuthorRoutingHint(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()

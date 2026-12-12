@@ -9,7 +9,6 @@ import (
 	"github.com/stainless-code/verdict/internal/readcommon"
 )
 
-// liveRequest builds one live-thread read request over a scripted commander.
 func liveRequest(cmdr Commander, repo, pr string) core.ReadRequest {
 	return core.ReadRequest{
 		Runtime: &core.Runtime{Env: map[string]string{}, Commander: cmdr},
@@ -18,15 +17,10 @@ func liveRequest(cmdr Commander, repo, pr string) core.ReadRequest {
 	}
 }
 
-// githubLiveCall is the script key for the first page of the shared GraphQL
-// thread read.
 func githubLiveCall() string {
 	return "gh\x00" + strings.Join(readcommon.ReviewThreadsArgv("acme", "app", "5101", ""), "\x00")
 }
 
-// TestReadLiveThreadsGitHubTallies pins the GitHub arm: no provider key means
-// the GitHub read, an open thread and a node whose resolution state is
-// unreadable both count open, and the malformed node is reported on top.
 func TestReadLiveThreadsGitHubTallies(t *testing.T) {
 	cmdr := &scriptCommander{t: t, out: map[string]scriptResult{
 		githubLiveCall(): {stdout: `{"data":{"repository":{"pullRequest":{"reviewThreads":{"pageInfo":{"hasNextPage":false},"nodes":[` +
@@ -44,8 +38,6 @@ func TestReadLiveThreadsGitHubTallies(t *testing.T) {
 	}
 }
 
-// TestReadLiveThreadsGitLabTallies pins the shared read on GitLab: it counts
-// the two unresolved discussions as open while the resolved one counts nothing.
 func TestReadLiveThreadsGitLabTallies(t *testing.T) {
 	cmdr := &scriptCommander{t: t, out: map[string]scriptResult{
 		"glab\x00api\x00projects/acme%2Fapp/merge_requests/5101/discussions?per_page=100\x00--paginate": {stdout: `[` +
@@ -62,10 +54,6 @@ func TestReadLiveThreadsGitLabTallies(t *testing.T) {
 	}
 }
 
-// TestReadLiveThreadsPartialWalkIsIncomplete pins the incomplete-read signal: a
-// page walk that stopped on a failed page keeps the threads it read and reports
-// the surface as unread, without turning a partial read into an error the
-// caller could mistake for "no threads".
 func TestReadLiveThreadsPartialWalkIsIncomplete(t *testing.T) {
 	cmdr := &scriptCommander{t: t, out: map[string]scriptResult{
 		cafeReviewCall(""): {stdout: `{"data":{"items":[{"id":"r1","body":"review",` +
@@ -82,8 +70,6 @@ func TestReadLiveThreadsPartialWalkIsIncomplete(t *testing.T) {
 	}
 }
 
-// TestReadLiveThreadsUnknownProvider pins the refusal of a provider no adapter
-// reads, instead of an empty read that would pass the dimension.
 func TestReadLiveThreadsUnknownProvider(t *testing.T) {
 	cmdr := &scriptCommander{t: t, out: map[string]scriptResult{}}
 	_, err := ReadLiveThreads(context.Background(), liveRequest(cmdr, "o/r", "5101"), "gitea", "", nil)
@@ -95,17 +81,12 @@ func TestReadLiveThreadsUnknownProvider(t *testing.T) {
 	}
 }
 
-// bareCommander answers with Run alone: the SDK's default runner carries no
-// PATH probe.
 type bareCommander struct{}
 
 func (bareCommander) Run(_ context.Context, _ *core.Command) (core.Result, error) {
 	return core.Result{}, nil
 }
 
-// TestFetchCommanderAdapters pins the commander seam: a Run-only commander is
-// wrapped so the adapter read still runs (its tool pre-check reports present),
-// and a request with no commander stays nil instead of opening a session.
 func TestFetchCommanderAdapters(t *testing.T) {
 	wrapped := fetchCommander(core.ReadRequest{Runtime: &core.Runtime{Commander: bareCommander{}}})
 	if wrapped == nil {

@@ -9,12 +9,8 @@ import (
 	packcore "github.com/stainless-code/verdict/internal/core/pack"
 )
 
-// postOrgBase is the base commit postBundle records, so a re-seeded controls
-// snapshot verifies against the same base.
 const postOrgBase = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 
-// TestPostAcceptsSyncedOrgPin proves post's controls gate accepts a correctly
-// synced org pin: the dry run reaches the payload instead of refusing.
 func TestPostAcceptsSyncedOrgPin(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
@@ -34,8 +30,6 @@ func TestPostAcceptsSyncedOrgPin(t *testing.T) {
 	}
 }
 
-// TestPostRefusesBumpedOrgPinRef proves the same gate refuses a pin whose ref
-// moved without a re-sync.
 func TestPostRefusesBumpedOrgPinRef(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
@@ -55,8 +49,6 @@ func TestPostRefusesBumpedOrgPinRef(t *testing.T) {
 	}
 }
 
-// syncPostOrgPin vendors one central org pack into the fixture worktree, the
-// way `verdict pack sync` leaves a repository.
 func syncPostOrgPin(t *testing.T, ref string) {
 	t.Helper()
 	for path, body := range map[string]string{

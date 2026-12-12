@@ -6,7 +6,6 @@ import (
 	"testing"
 )
 
-// TestPostRefusesBundleSymlink verifies the published refusal or read contract.
 func TestPostRefusesBundleSymlink(t *testing.T) {
 	for _, fixture := range []struct{ component, tail string }{
 		{".verdict", "state/42"},

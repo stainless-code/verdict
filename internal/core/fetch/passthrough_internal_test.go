@@ -10,8 +10,6 @@ import (
 	"github.com/stainless-code/verdict/internal/forgedline"
 )
 
-// forgingGH is a fake gh that fails every call with stderr carrying lines
-// that read as verdict's own.
 type forgingGH struct{}
 
 func (forgingGH) Run(context.Context, *core.Command) (core.Result, error) {
@@ -20,10 +18,6 @@ func (forgingGH) Run(context.Context, *core.Command) (core.Result, error) {
 
 func (forgingGH) LookPath(string) error { return nil }
 
-// TestHostStderrCannotForgeHumanLines pins that gh's stderr and the progress
-// line naming the target reach the human stream one tagged, folded line at a
-// time: no line gh printed, and no newline in the repository a caller named,
-// can stand as an `error:` or `warn:` line of verdict's own.
 func TestHostStderrCannotForgeHumanLines(t *testing.T) {
 	t.Parallel()
 	var human bytes.Buffer
@@ -48,8 +42,6 @@ func TestHostStderrCannotForgeHumanLines(t *testing.T) {
 	}
 }
 
-// assertNoForgedLine fails on any line of out that starts as verdict's own
-// `error:` or `warn:` line does.
 func assertNoForgedLine(t *testing.T, out string) {
 	t.Helper()
 	for line := range strings.SplitSeq(out, "\n") {
@@ -59,9 +51,6 @@ func assertNoForgedLine(t *testing.T, out string) {
 	}
 }
 
-// TestBudgetSourceCannotForgeHumanLines pins the unknown-projection estimate
-// line: the budget's source label names a settings layer or file, and it
-// reads on that line.
 func TestBudgetSourceCannotForgeHumanLines(t *testing.T) {
 	t.Parallel()
 	var human bytes.Buffer

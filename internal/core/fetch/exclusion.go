@@ -40,8 +40,6 @@ func filterExcluded(ctx2 *fetchRunCtx) error {
 	receipt.Ignore = append([]string{}, ctx2.ignore...)
 	receipt.NoDefaultExcludes = ctx2.noDefaultExcludes
 	receipt.PatternsSource = exclusionSource(ctx2)
-	// default:secret is the withholding floor: it is never disabled, so it is
-	// recorded even under --no-default-excludes.
 	receipt.Defaults = []string{exclude.SecretID}
 	if !ctx2.noDefaultExcludes {
 		receipt.Defaults = append(receipt.Defaults, "default:generated", "default:attribute")
@@ -50,8 +48,6 @@ func filterExcluded(ctx2 *fetchRunCtx) error {
 		return err
 	}
 	if ctx2.preview {
-		// The staged copy is what the bundle reader classifies; the scratch
-		// directory is removed before the run returns, so no bundle survives.
 		ctx2.previewData = buildPreview(ctx2, filtered, &receipt)
 		return nil
 	}
@@ -63,8 +59,6 @@ func filterExcluded(ctx2 *fetchRunCtx) error {
 
 func excludedDiff(raw string, defaults, explicit []exclude.Rule, attrs []byte) (string, ExcludedFile) {
 	receipt := ExcludedFile{SchemaVersion: "1", Excluded: []ExcludedPath{}}
-	// One copy of the built-in secret set per pass, so the per-section match
-	// below allocates nothing.
 	secrets := exclude.Secrets()
 	lines := strings.SplitAfter(raw, "\n")
 	var kept strings.Builder
@@ -158,9 +152,6 @@ func writeExcludedReceipt(dir string, receipt *ExcludedFile) error {
 func exclusionRule(
 	secrets, defaults, explicit []exclude.Rule, attrs []byte, file, old string,
 ) (exclude.Rule, bool) {
-	// The built-in secret set outranks every other rule, including an explicit
-	// negation and the --no-default-excludes opt-out: a private key is never
-	// reviewable evidence.
 	if secret, secretDrop := exclude.SecretRule(secrets, file, old); secretDrop {
 		return secret, true
 	}
@@ -267,10 +258,6 @@ func exclusionSource(fc *fetchRunCtx) string {
 	return ".verdict/ignore@base"
 }
 
-// rawDiff returns the diff the exclusion pass filters: the in-memory text a
-// scan synthesized, else the full.diff a diff mode already wrote. Staging the
-// scan keeps unfiltered bytes out of the bundle until the filter publishes
-// them.
 func (c *fetchRunCtx) rawDiff() ([]byte, *core.RefusalError) {
 	if c.stagedDiff != nil {
 		return []byte(*c.stagedDiff), nil

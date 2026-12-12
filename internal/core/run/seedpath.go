@@ -7,37 +7,21 @@ import (
 	"os"
 )
 
-// seedPathError is a path a review launch reads to make its throwaway home —
-// a state directory, a directory on the way to a seed, a seed, the login
-// database or its log — that it cannot seed from: a link, a hard link, not the
-// kind of file read there, or unreadable. The launch refuses rather than read
-// through it. Its text names the path and the remedy, and it stays inspectable
-// up to the command layer, which refuses it with its own code and hint rather
-// than the binary's.
 type seedPathError struct{ msg string }
 
-// Error implements error.
 func (e *seedPathError) Error() string { return e.msg }
 
-// seedPathErrorf is a [seedPathError] saying format.
 func seedPathErrorf(format string, args ...any) error {
 	return &seedPathError{msg: fmt.Sprintf(format, args...)}
 }
 
-// namesNothing reports a link that names nothing, whose remedy cannot be the
-// file it names. The stat is an existence check on the operator's own path,
-// never a read, and it sees a target a root handle refuses to resolve because
-// it leaves the root.
 func namesNothing(path string) bool {
 	_, err := os.Stat(path)
 	return errors.Is(err, fs.ErrNotExist)
 }
 
-// otherName is what a hard link makes of a file seeding reads.
 const otherName = "has another hard link, so it may be a different file under this name"
 
-// nameSeed names the seed a refusal is about, with the remedy for what is
-// wrong with it; a refusal that already names its path stands.
 func nameSeed(seed string, err error) error {
 	switch {
 	case errors.Is(err, errSeedLinked) && namesNothing(seed):
@@ -57,13 +41,10 @@ func nameSeed(seed string, err error) error {
 	return unreadableSeed("the seed "+seed, err)
 }
 
-// nameSource names the state directory a refusal is about.
 func nameSource(dir string, err error) error {
 	return unreadableSeed("the state directory "+dir, err)
 }
 
-// unreadableSeed is the refusal for what, which could not be read for err; a
-// refusal that already names its path stands.
 func unreadableSeed(what string, err error) error {
 	if named, ok := errors.AsType[*seedPathError](err); ok {
 		return named
@@ -74,8 +55,6 @@ func unreadableSeed(what string, err error) error {
 	return seedPathErrorf("%s cannot be read (%v): make it readable, or move it aside and sign in again", what, err)
 }
 
-// unsafeDirectory is the error for path, on the way to a seed, whose lstat
-// mode is not a directory's.
 func unsafeDirectory(path string, mode fs.FileMode) error {
 	switch {
 	case mode&fs.ModeSymlink == 0:
@@ -87,10 +66,6 @@ func unsafeDirectory(path string, mode fs.FileMode) error {
 	return seedPathErrorf("the directory %s is a link: replace the link with the directory it names", path)
 }
 
-// nameDatabase names the login database a refusal is about. A database, or a
-// log beside it, that is not a file seeding reads comes as the path error
-// naming which of the two; a refusal that already names its path stands. env is
-// the variable that relocates the database.
 func nameDatabase(env, db string, err error) error {
 	leaf, ok := errors.AsType[*fs.PathError](err)
 	switch {
@@ -110,13 +85,10 @@ func nameDatabase(env, db string, err error) error {
 		return seedPathErrorf("the login database %s is a link whose target is missing: remove the link "+
 			"and sign in again", db)
 	}
-	// Moving the file into the link's place would leave its log behind.
 	return seedPathErrorf("the login database %s is a link, not a regular file: set %s to the real path of "+
 		"the file it names", db, env)
 }
 
-// unsafeLog is the error for a database's log that is a link, a hard link, or
-// not a regular file.
 func unsafeLog(path string, why error) error {
 	switch {
 	case errors.Is(why, errSeedHardLinked):
@@ -131,8 +103,6 @@ func unsafeLog(path string, why error) error {
 		"the file it names", path)
 }
 
-// unsafeRelocation is the error for the variable env naming value, a link,
-// as its state directory.
 func unsafeRelocation(env, value string) error {
 	if namesNothing(value) {
 		return seedPathErrorf("%s names %s, a link whose target is missing: point %s at a real directory, "+
@@ -142,9 +112,6 @@ func unsafeRelocation(env, value string) error {
 		"or replace the link with the directory it names", env, value, env)
 }
 
-// linkFreeSource refuses a seeding source s reached through a symlink, naming
-// the link and the variable env that can name the real directory instead.
-// Every refusal is a [seedPathError].
 func linkFreeSource(env string, s statePath) error {
 	err := s.linkFree()
 	link, ok := errors.AsType[*stateLinkError](err)

@@ -27,10 +27,6 @@ func TestCodexUsageLimitWithOperatorJSON(t *testing.T) {
 	}
 }
 
-// TestUsageLimitTrimsTheNoticeBeforeClassifying proves the classifier
-// drops the capture's truncation notice before it looks for the limit
-// event: an event filling the diagnostic tail exactly is found only
-// because the notice after it does not push its head out of the tail.
 func TestUsageLimitTrimsTheNoticeBeforeClassifying(t *testing.T) {
 	t.Parallel()
 	const notice = "\n[verdict: output truncated at 1048576 bytes; kept the last 1048576 bytes]\n"

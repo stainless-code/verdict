@@ -14,23 +14,11 @@ import (
 	"github.com/stainless-code/verdict/internal/hostsandbox"
 )
 
-// testdata/opencode-logins.db carries opencode's credential schema (written
-// by Python's sqlite3 module) with: an oauth login (opencode), an API key
-// (anthropic), openai twice — an imported key changed later and the
-// active one — an MCP server's login, a login switched away from (active 0),
-// a type auth.json does not hold, and a value that is not JSON.
-
-// staleAuth is the legacy auth.json beside the database: its opencode entry
-// predates the database's, and its other entry exists nowhere else.
 const staleAuth = `{"opencode":{"type":"api","key":"stale"},"legacy":{"type":"api","key":"kept"}}`
 
-// seededLogins is the auth.json the throwaway home must hold: every provider
-// login the database chose, over the copy's entries.
 const seededLogins = `{"anthropic":{"key":"an-key","type":"api"},"legacy":{"type":"api","key":"kept"},` +
 	`"openai":{"key":"active","type":"api"},"opencode":{"type":"oauth","refresh":"r","access":"a","expires":5}}`
 
-// plantOpencodeDB writes the fixture database and the stale auth.json under
-// dir/opencode.
 func plantOpencodeDB(t *testing.T, dir string) {
 	t.Helper()
 	raw, err := os.ReadFile(filepath.Join("testdata", "opencode-logins.db"))
@@ -41,10 +29,6 @@ func plantOpencodeDB(t *testing.T, dir string) {
 	writeUnder(t, dir, filepath.Join("opencode", "auth.json"), staleAuth)
 }
 
-// TestOpencodeSeedCarriesTheDatabaseLogins proves opencode's throwaway data
-// home gets the provider logins its database's credential table holds —
-// written over the stale auth.json copy a fresh database imports — and its
-// launch names the throwaway database, never the real one.
 func TestOpencodeSeedCarriesTheDatabaseLogins(t *testing.T) {
 	t.Parallel()
 	home, tmp := t.TempDir(), t.TempDir()
@@ -66,8 +50,6 @@ func TestOpencodeSeedCarriesTheDatabaseLogins(t *testing.T) {
 	}
 }
 
-// TestOpencodeSeedReadsARelocatedDatabase proves OPENCODE_DB, which moves
-// opencode's database, is where the logins are read from.
 func TestOpencodeSeedReadsARelocatedDatabase(t *testing.T) {
 	t.Parallel()
 	home, moved, tmp := t.TempDir(), t.TempDir(), t.TempDir()
@@ -85,9 +67,6 @@ func TestOpencodeSeedReadsARelocatedDatabase(t *testing.T) {
 	}
 }
 
-// TestOpencodeSeedRefusesALinkedDatabase proves a database that is a
-// symlink — to another agent's file — refuses the launch rather than being
-// read.
 func TestOpencodeSeedRefusesALinkedDatabase(t *testing.T) {
 	t.Parallel()
 	for _, name := range []string{"opencode.db", "opencode.db-wal"} {
@@ -108,9 +87,6 @@ func TestOpencodeSeedRefusesALinkedDatabase(t *testing.T) {
 	}
 }
 
-// TestOpencodeSeedSkipsAMissingDatabase proves a home with no opencode data,
-// or a relocation naming a directory that does not exist, seeds nothing and
-// refuses nothing.
 func TestOpencodeSeedSkipsAMissingDatabase(t *testing.T) {
 	t.Parallel()
 	def, _ := lookupAgent("opencode")
@@ -125,8 +101,6 @@ func TestOpencodeSeedSkipsAMissingDatabase(t *testing.T) {
 	}
 }
 
-// TestOpencodeSeedWarnsOnAnUnreadableDatabase proves a database that is not
-// a credential table leaves the auth.json copy as it was and says why.
 func TestOpencodeSeedWarnsOnAnUnreadableDatabase(t *testing.T) {
 	t.Parallel()
 	home, tmp := t.TempDir(), t.TempDir()
@@ -147,7 +121,6 @@ func TestOpencodeSeedWarnsOnAnUnreadableDatabase(t *testing.T) {
 	}
 }
 
-// readSeeded reads one seeded file.
 func readSeeded(t *testing.T, path string) []byte {
 	t.Helper()
 	raw, err := os.ReadFile(path)
@@ -157,8 +130,6 @@ func readSeeded(t *testing.T, path string) []byte {
 	return raw
 }
 
-// agyKeychainWarning is the warning a sandboxed macOS agy launch carries
-// when nothing but its keychain sign-in could log it in.
 const agyKeychainWarning = "agy's saved macOS sign-in is in your login keychain, which verdict's review sandbox " +
 	"keeps closed to it: agy keeps a shell in every review, and with the keychain open a prompt-injected diff " +
 	"could read every token stored there (gh's among them) into review text; set GEMINI_API_KEY and configure " +
@@ -299,11 +270,6 @@ func assertBwrapLoginMount(t *testing.T, argv []string, path string, closed bool
 	}
 }
 
-// TestAgyKeychainLoginWarnsUnderSeatbelt proves a macOS sandbox launch of
-// agy, whose saved sign-in is the keychain its profile keeps closed, names
-// the variable that signs it in instead and the setting it needs — still
-// warning once the variable is set, since agy reads it only when configured
-// to — and that nothing warns under bwrap or for a row whose login is a file.
 func TestAgyKeychainLoginWarnsUnderSeatbelt(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -329,9 +295,6 @@ func TestAgyKeychainLoginWarnsUnderSeatbelt(t *testing.T) {
 	}
 }
 
-// TestOpencodeSeedResolvesOpencodeDBAsOpencodeDoes proves a relative
-// OPENCODE_DB is read below opencode's data directory, where opencode opens
-// it, and ":memory:" seeds nothing.
 func TestOpencodeSeedResolvesOpencodeDBAsOpencodeDoes(t *testing.T) {
 	t.Parallel()
 	def, _ := lookupAgent("opencode")
@@ -359,9 +322,6 @@ func TestOpencodeSeedResolvesOpencodeDBAsOpencodeDoes(t *testing.T) {
 	}
 }
 
-// TestOpencodeSeedWarnsOnAChannelDatabase proves a database a channel build
-// names (opencode-<channel>.db) beside opencode.db is named in a warning,
-// never read silently in its place.
 func TestOpencodeSeedWarnsOnAChannelDatabase(t *testing.T) {
 	t.Parallel()
 	def, _ := lookupAgent("opencode")
@@ -378,12 +338,6 @@ func TestOpencodeSeedWarnsOnAChannelDatabase(t *testing.T) {
 	}
 }
 
-// TestAllowShellClosesClaudesKeychain proves --allow-shell, which gives
-// claude a shell, closes its keychain login like agy's: the box keeps no
-// keychain state, the macOS profile opens no keychain broker and no longer
-// re-allows the keychain files the credential table denies, and a macOS
-// launch warns to sign in with ANTHROPIC_API_KEY. Without the shell the
-// keychain stays claude's.
 func TestAllowShellClosesClaudesKeychain(t *testing.T) {
 	t.Parallel()
 	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
@@ -409,8 +363,6 @@ func TestAllowShellClosesClaudesKeychain(t *testing.T) {
 	}
 }
 
-// assertShellKeychain builds claude's box with or without a shell and checks
-// the keychain is its own exactly when the shell is denied.
 func assertShellKeychain(t *testing.T, shell bool) {
 	t.Helper()
 	home := mustResolve(t, t.TempDir())
@@ -442,8 +394,6 @@ func assertShellKeychain(t *testing.T, shell bool) {
 	assertPrivateDir(t, filepath.Join(home, "Library", "Caches", "claude-cli-nodejs"))
 }
 
-// assertPrivateDir fails unless dir is a directory of mode 0700 (any mode
-// on Windows, which has none).
 func assertPrivateDir(t *testing.T, dir string) {
 	t.Helper()
 	info, err := os.Lstat(dir)
@@ -452,9 +402,6 @@ func assertPrivateDir(t *testing.T, dir string) {
 	}
 }
 
-// TestProbeRefusesAPolicyItCannotBuild proves a wrapper the probe cannot
-// build — a credential location the view cannot walk — is a policy error,
-// which refuses every launch, never a reason the host has no sandbox.
 func TestProbeRefusesAPolicyItCannotBuild(t *testing.T) {
 	t.Parallel()
 	file := filepath.Join(t.TempDir(), "file")
@@ -470,7 +417,6 @@ func TestProbeRefusesAPolicyItCannotBuild(t *testing.T) {
 	}
 }
 
-// mustResolve is where the review sandbox's resolver lands for path.
 func mustResolve(t *testing.T, path string) string {
 	t.Helper()
 	resolved, err := hostsandbox.ResolvePath(path)

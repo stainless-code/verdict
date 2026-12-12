@@ -41,7 +41,6 @@ const (
 	keyMessageHeadline = "messageHeadline"
 )
 
-// longest first, so "Claude Code" is not parsed as model "Code".
 var authorNames = []struct{ name, agent string }{
 	{"claude code", agentClaude},
 	{"claude", agentClaude},

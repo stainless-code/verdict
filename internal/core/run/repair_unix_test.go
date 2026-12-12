@@ -12,14 +12,8 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 )
 
-// hangBound is how long a call that must not block may run before the test
-// calls it blocked. It sits far past anything a loaded machine needs, so only a
-// read waiting for a FIFO writer reaches it.
 const hangBound = 2 * time.Minute
 
-// TestRepairCrashRoundSkipsFIFOReview proves the crash-evidence copy never
-// opens the artifact: a read on a FIFO blocks until a writer appears, so the
-// round stops with its own refusal and no evidence copy.
 func TestRepairCrashRoundSkipsFIFOReview(t *testing.T) {
 	t.Parallel()
 	root := repairFixture(t)
@@ -50,9 +44,6 @@ func TestRepairCrashRoundSkipsFIFOReview(t *testing.T) {
 	assertNoRoundFile(t, dir, "02.review.json")
 }
 
-// TestCrashReviewBytesNeverBlocksOnAFIFO proves the open itself cannot hang: a
-// regular file swapped for a FIFO after any stat is opened non-blocking, so
-// the mode check rejects it without waiting for a writer that never comes.
 func TestCrashReviewBytesNeverBlocksOnAFIFO(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), reviewFile)

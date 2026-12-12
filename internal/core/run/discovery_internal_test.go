@@ -13,8 +13,6 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 )
 
-// argvSpy records every argv a run spawns before handing the launch to the
-// real fixture commander, so a test reads the exact bytes a child received.
 type argvSpy struct {
 	inner core.Commander
 	argvs [][]string
@@ -29,22 +27,14 @@ func (s *argvSpy) Run(ctx context.Context, cmd *core.Command) (core.Result, erro
 	return s.inner.Run(ctx, cmd)
 }
 
-// seen is a copy of the spawn log, so a reader never walks a slice a phase may
-// still append to.
 func (s *argvSpy) seen() [][]string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return slices.Clone(s.argvs)
 }
 
-// discoveryFlag is the restriction the shipped `claude` row declares; the tests
-// below pin it as a literal because it is what the child's argv carries.
 const discoveryFlag = "--disallowedTools=Bash,PowerShell,LSP"
 
-// settingsFlag, mcpFlag, and modeFlag with modeDefault are the claude row's
-// review flags, which every review launch carries: the reviewed tree's own
-// .claude settings and MCP servers never load, and no settings defaultMode
-// widens its writes.
 const (
 	settingsFlag = "--setting-sources=user"
 	mcpFlag      = "--strict-mcp-config"
@@ -52,10 +42,6 @@ const (
 	modeDefault  = "default"
 )
 
-// TestDiscoveryLaunchesCarryTheRowRestriction proves every launch a two-finder
-// run makes — both finders and both cross-checks — carries the row's documented
-// read-only flags, ahead of the directive and ahead of the operator's own
-// pass-through arguments.
 func TestDiscoveryLaunchesCarryTheRowRestriction(t *testing.T) {
 	t.Parallel()
 	argvs := spawnedArgvs(t, "", false)
@@ -67,9 +53,6 @@ func TestDiscoveryLaunchesCarryTheRowRestriction(t *testing.T) {
 	}
 }
 
-// assertRestrictedArgv fails unless one launch carries the claude row's
-// restriction exactly once, before the directive, after the json output a
-// two-finder execution requests to measure each spawn's spend.
 func assertRestrictedArgv(t *testing.T, argv []string) {
 	t.Helper()
 	if want := []string{"claude", "-p", "--output-format", "json", discoveryFlag, settingsFlag, mcpFlag, modeFlag, modeDefault}; !slices.Equal(argv[:9], want) {
@@ -83,8 +66,6 @@ func assertRestrictedArgv(t *testing.T, argv []string) {
 	}
 }
 
-// spawnedArgvs runs one two-finder execution over the scripted commander and
-// returns every argv the launcher spawned.
 func spawnedArgvs(t *testing.T, passthrough string, allowShell bool) [][]string {
 	t.Helper()
 	req, phases := coordinatorFixture(t)
@@ -101,10 +82,6 @@ func spawnedArgvs(t *testing.T, passthrough string, allowShell bool) [][]string 
 	return spy.seen()
 }
 
-// TestAllowShellOmitsTheRestriction proves --allow-shell restores the row's own
-// tool set — no launch carries the shell denial — while every launch keeps
-// the review flags, which keep the reviewed tree's configuration out whatever
-// the tool set.
 func TestAllowShellOmitsTheRestriction(t *testing.T) {
 	t.Parallel()
 	for _, argv := range spawnedArgvs(t, "", true) {
@@ -118,7 +95,6 @@ func TestAllowShellOmitsTheRestriction(t *testing.T) {
 	}
 }
 
-// assertReviewFlags fails unless argv carries both of claude's review flags.
 func assertReviewFlags(t *testing.T, argv []string) {
 	t.Helper()
 	if !slices.Contains(argv, settingsFlag) || !slices.Contains(argv, mcpFlag) {
@@ -126,10 +102,6 @@ func assertReviewFlags(t *testing.T, argv []string) {
 	}
 }
 
-// TestPassThroughAllowListKeepsTheRestriction proves an operator's additive
-// allow list sits beside the shell denial instead of dropping it: Claude Code
-// merges allow and deny lists, so dropping the denial would hand the shell to
-// any Bash(...) allow rule the operator's settings carry.
 func TestPassThroughAllowListKeepsTheRestriction(t *testing.T) {
 	t.Parallel()
 	for _, argv := range spawnedArgvs(t, "Read,Write", false) {
@@ -142,7 +114,6 @@ func TestPassThroughAllowListKeepsTheRestriction(t *testing.T) {
 	}
 }
 
-// countArg counts the entries of argv equal to want.
 func countArg(argv []string, want string) int {
 	count := 0
 	for _, arg := range argv {
@@ -153,9 +124,6 @@ func countArg(argv []string, want string) int {
 	return count
 }
 
-// TestDiscoveryRestrictionResolution pins the resolver: the row's declared
-// flags by default, nothing for a row that declares none, and nothing after
-// --allow-shell.
 func TestDiscoveryRestrictionResolution(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -176,11 +144,6 @@ func TestDiscoveryRestrictionResolution(t *testing.T) {
 	checkRestriction(t, launchRow(t, "claude"), true, nil)
 }
 
-// TestOwnedFlagRefusesEverySpelling pins the decision: on a review launch the
-// operator may not pass the flag the row's shell denial uses, in any
-// spelling, position, or operand — exact, `=`-joined, short, after `--`, or
-// inside another option's value. --allow-shell hands the flag back, and a
-// row whose denial uses its own argument (claude) owns no operator flag.
 func TestOwnedFlagRefusesEverySpelling(t *testing.T) {
 	t.Parallel()
 	pi, bob, claude := launchRow(t, "pi"), launchRow(t, "bob"), launchRow(t, "claude")
@@ -207,9 +170,6 @@ func TestOwnedFlagRefusesEverySpelling(t *testing.T) {
 	}
 }
 
-// TestRunRefusesAnOwnedDenialFlag proves the review-round repros end to end:
-// each spelling pi would drop or misread refuses bad-flags before any agent
-// starts.
 func TestRunRefusesAnOwnedDenialFlag(t *testing.T) {
 	t.Parallel()
 	for _, pass := range [][]string{
@@ -230,9 +190,6 @@ func TestRunRefusesAnOwnedDenialFlag(t *testing.T) {
 	}
 }
 
-// TestToolSetLaunchesKeepTheShellDenial proves the denial end to end on the
-// operator spellings that used to drop it: claude's --tools and pi's additive
-// --tools forms launch with the row's restriction still in argv.
 func TestToolSetLaunchesKeepTheShellDenial(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -258,7 +215,6 @@ func TestToolSetLaunchesKeepTheShellDenial(t *testing.T) {
 	}
 }
 
-// containsRun reports whether want appears in argv as consecutive elements.
 func containsRun(argv, want []string) bool {
 	for i := 0; i+len(want) <= len(argv); i++ {
 		if slices.Equal(argv[i:i+len(want)], want) {
@@ -268,8 +224,6 @@ func containsRun(argv, want []string) bool {
 	return false
 }
 
-// launchRow resolves one shipped launch definition, failing on a name the
-// catalog lost.
 func launchRow(t *testing.T, name string) *agentcatalog.Launch {
 	t.Helper()
 	row, ok := agentcatalog.Lookup(name)
@@ -279,7 +233,6 @@ func launchRow(t *testing.T, name string) *agentcatalog.Launch {
 	return row.Launch
 }
 
-// checkRestriction compares one resolver call with its literal expectation.
 func checkRestriction(t *testing.T, def *agentcatalog.Launch, allowShell bool, want []string) {
 	t.Helper()
 	if got := discoveryRestriction(def, allowShell); !slices.Equal(got, want) {
@@ -287,9 +240,6 @@ func checkRestriction(t *testing.T, def *agentcatalog.Launch, allowShell bool, w
 	}
 }
 
-// TestDrainLaunchCarriesTheRestriction proves the drain drafting launch takes
-// the same read-only argv: it writes drain.replies.json, which the restriction
-// leaves alone, and the artifact name still points at that file.
 func TestDrainLaunchCarriesTheRestriction(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -307,9 +257,6 @@ func TestDrainLaunchCarriesTheRestriction(t *testing.T) {
 	}
 }
 
-// TestRecordedArgvRedactsAfterTheRestriction proves the provenance record's
-// pass-through numbering counts the discovery restriction: the redacted
-// operands stay where the child saw them, and the restriction stays visible.
 func TestRecordedArgvRedactsAfterTheRestriction(t *testing.T) {
 	t.Parallel()
 	req, phases := coordinatorFixture(t)

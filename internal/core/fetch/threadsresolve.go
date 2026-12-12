@@ -11,9 +11,7 @@ import (
 	"github.com/stainless-code/verdict/internal/readcommon"
 )
 
-// ThreadsResolveData is the threads resolve --json data profile: the receipt
-// path, the host and head it proves, the ids it closed, and the candidates it
-// left open with a reason.
+// ThreadsResolveData is the threads resolve --json data profile.
 type ThreadsResolveData struct { //nolint:govet // field order is the published property order
 	Dir        string                    `json:"dir"`
 	File       string                    `json:"file"`
@@ -25,7 +23,7 @@ type ThreadsResolveData struct { //nolint:govet // field order is the published 
 	Skipped    []threadscore.ResolveSkip `json:"skipped"`
 }
 
-// Wire renders the profile in published wire order, with empty lists as [].
+// Wire renders the profile in published wire order.
 func (d *ThreadsResolveData) Wire() *jq.Obj {
 	resolved := make([]any, 0, len(d.Resolved))
 	for _, id := range d.Resolved {
@@ -47,16 +45,11 @@ func (d *ThreadsResolveData) Wire() *jq.Obj {
 	)
 }
 
-// resolveSelection is what one run decided before any host call: the ids to
-// close, and the candidates left open with their reasons.
 type resolveSelection struct {
 	resolved []string
 	skipped  []threadscore.ResolveSkip
 }
 
-// resolve executes `threads resolve <owner/repo> <pr> [--thread <id>]...
-// [--dry-run]`: close self-authored review threads whose finding the local
-// store marks addressed, or only the named ids, and write the receipt.
 func (st *threadsRun) resolve(ctx context.Context) (*ThreadsResponse, *core.RefusalError) {
 	dir, ref := readcommon.ResolveBundleDir(st.req.RepoRootPath(), st.req.Pr)
 	if ref != nil {
@@ -86,8 +79,6 @@ func (st *threadsRun) resolve(ctx context.Context) (*ThreadsResponse, *core.Refu
 	return st.resolveResponse(data, at), nil
 }
 
-// resolvePlan reads the provider, feed, and authenticated login, then applies
-// the selection rules. A failure refuses before any write.
 func (st *threadsRun) resolvePlan(
 	ctx context.Context, dir string,
 ) (string, *threadscore.File, resolveSelection, *core.RefusalError) {
@@ -110,8 +101,6 @@ func (st *threadsRun) resolvePlan(
 	return provider, feed, sel, nil
 }
 
-// resolveBundle refuses a bundle that cannot supply the metadata and feed the
-// mutation selects from.
 func (st *threadsRun) resolveBundle(dir string) *core.RefusalError {
 	if !fileExists(dir + suffixPRJSON) {
 		return st.withWarnings(&core.RefusalError{
@@ -128,8 +117,6 @@ func (st *threadsRun) resolveBundle(dir string) *core.RefusalError {
 	return nil
 }
 
-// resolveFeed reads the stored feed and refuses a truncated one: a partial
-// view is not a safe basis for a host write.
 func (st *threadsRun) resolveFeed(dir string) (*threadscore.File, *core.RefusalError) {
 	feed, err := threadscore.ReadFile(dir + suffixThreadsJSON)
 	if err != nil {
@@ -147,8 +134,6 @@ func (st *threadsRun) resolveFeed(dir string) (*threadscore.File, *core.RefusalE
 	return feed, nil
 }
 
-// resolveProvider reads the provider from the bundle unless the request names
-// one, and refuses a host whose capability table carries no resolve call.
 func (st *threadsRun) resolveProvider(ctx context.Context, dir string) (string, *core.RefusalError) {
 	provider, ref := st.selectProvider(ctx, dir)
 	if ref != nil {
@@ -163,8 +148,6 @@ func (st *threadsRun) resolveProvider(ctx context.Context, dir string) (string, 
 	return provider, nil
 }
 
-// resolveSelfLogin reads the authenticated login once per run. An unreadable
-// or empty login refuses before any write.
 func (st *threadsRun) resolveSelfLogin(ctx context.Context, provider string) (threadscore.Identity, *core.RefusalError) {
 	s, ref := st.session()
 	if ref != nil {
@@ -180,9 +163,6 @@ func (st *threadsRun) resolveSelfLogin(ctx context.Context, provider string) (th
 	return self, nil
 }
 
-// findingsStore reads the local finding statuses keyed by sig. A missing or
-// corrupt store refuses typed: the default selection's "addressed" rule is a
-// local fact, and guessing it would close a thread nobody fixed.
 func (st *threadsRun) findingsStore(dir string) (map[string]string, *core.RefusalError) {
 	entries, err := readcommon.LoadFindings(dir)
 	if err != nil {
@@ -203,8 +183,6 @@ func (st *threadsRun) findingsStore(dir string) (map[string]string, *core.Refusa
 	return store, nil
 }
 
-// storeEntry reads one finding's sig and status; a non-object or a missing
-// sig is not a store entry this selection can match.
 func storeEntry(entry any) (sig, status string, ok bool) {
 	obj, ok := entry.(*jq.Obj)
 	if !ok || obj == nil {
@@ -222,9 +200,6 @@ func storeEntry(entry any) (sig, status string, ok bool) {
 	return sig, status, true
 }
 
-// selectThreads applies the two selection rules: named ids must be
-// self-authored, and the default closes only open self-authored threads
-// whose linked finding the store marks addressed.
 func (st *threadsRun) selectThreads(feed *threadscore.File, dir string, self threadscore.Identity) (resolveSelection, *core.RefusalError) {
 	if len(st.req.Threads) > 0 {
 		return st.selectNamed(feed, self)
@@ -237,15 +212,10 @@ func (st *threadsRun) selectThreads(feed *threadscore.File, dir string, self thr
 }
 
 // SelfAuthored reports whether verdict's own account wrote one thread's root.
-// Resolve and drain share this test so the two verbs agree on what verdict
-// authored.
 func SelfAuthored(thread *threadscore.Thread, self threadscore.Identity) bool {
 	return thread.AuthorKind == threadscore.AuthorVerdict && self.Is(thread.Author, thread.AuthorID)
 }
 
-// defaultSelection walks the feed in order, recording why each self-authored
-// candidate stayed open. Human and bot threads are not candidates, so they
-// never appear in the receipt.
 func defaultSelection(feed *threadscore.File, store map[string]string, self threadscore.Identity) resolveSelection {
 	var sel resolveSelection
 	for i := range feed.Threads {
@@ -271,9 +241,6 @@ func defaultSelection(feed *threadscore.File, store map[string]string, self thre
 	return sel
 }
 
-// selectNamed validates every named id before any write: an unknown id or a
-// thread verdict did not write refuses the whole run.
-//
 //nolint:revive // the named-id loop reads as one selection pass
 func (st *threadsRun) selectNamed(feed *threadscore.File, self threadscore.Identity) (resolveSelection, *core.RefusalError) {
 	byID := make(map[string]*threadscore.Thread, len(feed.Threads))
@@ -300,7 +267,6 @@ func (st *threadsRun) selectNamed(feed *threadscore.File, self threadscore.Ident
 	return sel, nil
 }
 
-// namedID resolves one named id and validates the thread it names.
 func (st *threadsRun) namedID(
 	byID map[string]*threadscore.Thread, id string, self threadscore.Identity,
 ) (bool, *core.RefusalError) {
@@ -312,8 +278,6 @@ func (st *threadsRun) namedID(
 	return st.namedSelection(thread, id, self)
 }
 
-// namedSelection validates one named thread: a thread verdict did not author
-// refuses the whole run, and an already-resolved thread is a skip.
 func (st *threadsRun) namedSelection(
 	thread *threadscore.Thread, id string, self threadscore.Identity,
 ) (bool, *core.RefusalError) {
@@ -328,14 +292,10 @@ func (st *threadsRun) namedSelection(
 	return thread.Resolved, nil
 }
 
-// skip records one candidate the run left open.
 func (s *resolveSelection) skip(id, reason string) {
 	s.skipped = append(s.skipped, threadscore.ResolveSkip{ID: id, Reason: reason})
 }
 
-// writeThreads closes every selected thread, then records the result in the
-// feed and the receipt. A host failure stops the run; the ids already closed
-// stay in the host, and a re-run is idempotent.
 func (st *threadsRun) writeThreads(
 	ctx context.Context, dir, provider string, feed *threadscore.File, sel resolveSelection, at string,
 ) *core.RefusalError {
@@ -377,8 +337,6 @@ func (st *threadsRun) writeThreads(
 	return nil
 }
 
-// markResolved flips the feed's resolved flags for the ids the host accepted,
-// so a second run reads its own result instead of calling the host again.
 func markResolved(feed *threadscore.File, ids []string) {
 	closed := make(map[string]bool, len(ids))
 	for _, id := range ids {
@@ -391,8 +349,6 @@ func markResolved(feed *threadscore.File, ids []string) {
 	}
 }
 
-// reportSelection streams the plan and the skips, so a dry run and a real run
-// read the same before the first write.
 func (st *threadsRun) reportSelection(data *ThreadsResolveData) {
 	if data.DryRun {
 		st.human(core.Msgf("dry-run: would resolve %d thread(s)", len(data.Resolved)))
@@ -407,7 +363,6 @@ func (st *threadsRun) reportSelection(data *ThreadsResolveData) {
 	}
 }
 
-// resolveResponse builds the envelope inputs for one resolve run.
 func (st *threadsRun) resolveResponse(data *ThreadsResolveData, at string) *ThreadsResponse {
 	next := "no verdict-authored addressed threads to resolve"
 	if data.DryRun && len(data.Resolved) > 0 {

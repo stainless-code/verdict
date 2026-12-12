@@ -20,10 +20,6 @@ import (
 	"github.com/stainless-code/verdict/internal/spend"
 )
 
-// resumeFixture is a captured local two-finder bundle: the source, the base
-// controls, and the run state record, gate, and report read. The bundle is a
-// local one because that is the shape record accepts, and the whole point of
-// the resume tests is that the continued execution records cleanly.
 func resumeFixture(t *testing.T, slug string) (*core.RunRequest, *phaseCommander) {
 	t.Helper()
 	req, commander := coordinatorFixture(t)
@@ -59,9 +55,6 @@ func resumeFixture(t *testing.T, slug string) (*core.RunRequest, *phaseCommander
 	return req, commander
 }
 
-// interruptRun runs the fixture once with one phase failing, which is the
-// interrupted execution every resume test continues: the run refuses, but it
-// leaves a finished manifest and whatever phases did complete.
 func interruptRun(t *testing.T, req *core.RunRequest, commander *phaseCommander, phase string) {
 	t.Helper()
 	commander.failPhase = phase
@@ -72,13 +65,11 @@ func interruptRun(t *testing.T, req *core.RunRequest, commander *phaseCommander,
 	commander.reset()
 }
 
-// resumeManifest is the launcher record read back as an object.
 func resumeManifest(t *testing.T, dir string) *jq.Obj {
 	t.Helper()
 	return readPhaseObject(t, filepath.Join(dir, "launcher.json"))
 }
 
-// resumeBlock is the manifest's resume block.
 func resumeBlock(t *testing.T, manifest *jq.Obj) *jq.Obj {
 	t.Helper()
 	block, ok := readcommon.FieldOf(manifest, "resume").(*jq.Obj)
@@ -88,7 +79,6 @@ func resumeBlock(t *testing.T, manifest *jq.Obj) *jq.Obj {
 	return block
 }
 
-// phaseList reads one []string provenance list off the resume block.
 func phaseList(t *testing.T, block *jq.Obj, key string) []string {
 	t.Helper()
 	out := []string{}
@@ -98,10 +88,6 @@ func phaseList(t *testing.T, block *jq.Obj, key string) []string {
 	return out
 }
 
-// TestResumeRerunsOnlyTheFailedFinder proves the whole resume contract in one
-// run: a finder that completed is never spawned again, the failed finder and
-// both cross-checks run, the union is re-derived, and the bundle records,
-// gates, and reports cleanly.
 func TestResumeRerunsOnlyTheFailedFinder(t *testing.T) {
 	t.Parallel()
 	req, commander := resumeFixture(t, "local-resume-finder")
@@ -116,9 +102,6 @@ func TestResumeRerunsOnlyTheFailedFinder(t *testing.T) {
 	assertResumedBundleRecords(t, req)
 }
 
-// assertFinderResume pins the finder-interruption contract: finder-2 relaunched
-// with both cross checks and nothing else, the response and the manifest agree
-// on which phases ran, and finder-1 was never spawned again.
 func assertFinderResume(t *testing.T, response *core.RunResponse, commander *phaseCommander) {
 	t.Helper()
 	assertPhaseGroups(t, commander.launched(), []string{"x-finder-2"}, []string{"x-cross-1", "x-cross-2"})
@@ -142,9 +125,6 @@ func assertFinderResume(t *testing.T, response *core.RunResponse, commander *pha
 	assertRecordedResume(t, commander.dir, resumed.Reused, resumed.Executed)
 }
 
-// assertRecordedResume proves the launcher record carries the same reuse
-// provenance the envelope reported, so a later reader does not need the
-// response.
 func assertRecordedResume(t *testing.T, dir string, reused, executed []string) {
 	t.Helper()
 	block := resumeBlock(t, resumeManifest(t, dir))
@@ -159,13 +139,6 @@ func assertRecordedResume(t *testing.T, dir string, reused, executed []string) {
 	}
 }
 
-// assertResumedBundleRecords proves the continued execution publishes what the
-// next verbs consume: record stores the review, the gate composes every
-// dimension from it, and the report reads the approval the recorded cross
-// checks earned. Two gate postures are asked because the fixture review carries
-// one important finding and no coverage attestation: at critical it passes, and
-// at important it fails on exactly that finding, which is the gate reading the
-// resumed bundle rather than a receipt it could not decode.
 func assertResumedBundleRecords(t *testing.T, req *core.RunRequest) {
 	t.Helper()
 	if _, ref := recordcore.Run(t.Context(), &recordcore.Request{
@@ -176,8 +149,6 @@ func assertResumedBundleRecords(t *testing.T, req *core.RunRequest) {
 	assertResumedGates(t, req)
 }
 
-// assertResumedGates proves the gate reads the continued execution's recorded
-// finding: it passes at critical and fails at important on that finding alone.
 func assertResumedGates(t *testing.T, req *core.RunRequest) {
 	t.Helper()
 	critical := runResumedGate(t, req, "critical")
@@ -199,8 +170,6 @@ func assertResumedGates(t *testing.T, req *core.RunRequest) {
 	}
 }
 
-// runResumedGate runs the gate's own service call against the resumed bundle at
-// one severity tier.
 func runResumedGate(t *testing.T, req *core.RunRequest, check string) *reportcore.Response {
 	t.Helper()
 	response, ref := reportcore.Run(t.Context(), &reportcore.Request{
@@ -213,8 +182,6 @@ func runResumedGate(t *testing.T, req *core.RunRequest, check string) *reportcor
 	return response
 }
 
-// gateDetail returns one dimension's detail, or "" when the gate has no such
-// dimension.
 func gateDetail(gate *core.ReportGate, id string) string {
 	for _, dimension := range gate.Dimensions {
 		if dimension.ID == id {
@@ -224,9 +191,6 @@ func gateDetail(gate *core.ReportGate, id string) string {
 	return ""
 }
 
-// TestResumeReusesCompletedCrossChecks proves a cross check that already
-// validated is not asked again: only the failed check launches, and the reused
-// one is named in the record.
 func TestResumeReusesCompletedCrossChecks(t *testing.T) {
 	t.Parallel()
 	req, commander := resumeFixture(t, "local-resume-cross")
@@ -246,9 +210,6 @@ func TestResumeReusesCompletedCrossChecks(t *testing.T) {
 	}
 }
 
-// TestResumeOfCompleteExecutionIsIdempotent proves --resume on a finished
-// execution verifies the fingerprint and launches nothing: the bundle answers
-// the same handoff without spending another agent call.
 func TestResumeOfCompleteExecutionIsIdempotent(t *testing.T) {
 	t.Parallel()
 	req, commander := resumeFixture(t, "local-resume-complete")
@@ -277,9 +238,6 @@ func TestResumeOfCompleteExecutionIsIdempotent(t *testing.T) {
 	}
 }
 
-// TestResumeRefusesDriftedInputs proves every input the fingerprint seals fails
-// closed before a single agent starts: the mutated diff, the mutated run state,
-// and a recorded prompts_hash that no longer matches the binary.
 func TestResumeRefusesDriftedInputs(t *testing.T) {
 	t.Parallel()
 	cases := []resumeDriftCase{
@@ -309,7 +267,6 @@ func TestResumeRefusesDriftedInputs(t *testing.T) {
 	}
 }
 
-// resumeDriftCase is one mutated input and the refusal it must earn.
 type resumeDriftCase struct {
 	adjust func(t *testing.T, dir string)
 	name   string
@@ -317,7 +274,6 @@ type resumeDriftCase struct {
 	want   string
 }
 
-// assertResumeDrift proves one drifted input fails closed before any launch.
 func assertResumeDrift(t *testing.T, tc resumeDriftCase) {
 	t.Helper()
 	req, commander := resumeFixture(t, "local-resume-drift")
@@ -339,46 +295,31 @@ func assertResumeDrift(t *testing.T, tc resumeDriftCase) {
 	}
 }
 
-// mutateFixtureDiff changes the reviewed bytes after the interrupted run, the
-// one input every finder read.
 func mutateFixtureDiff(t *testing.T, dir string) {
 	t.Helper()
 	writeUnder(t, dir, "full.diff", fixtureDiff+"\n")
 }
 
-// mutateFixtureRunState changes one literal run.json field without changing the
-// logical inputs it seals, so the drift check—not the captured-state gate—owns
-// the refusal.
 func mutateFixtureRunState(t *testing.T, dir string) {
 	t.Helper()
 	mutateRunStateField(t, dir, `"captured_at": ""`, `"captured_at": "2020-01-01T00:00:00Z"`)
 }
 
-// mutateFixturePromptsHash rewrites the recorded prompt digest, the shape a
-// binary whose Procedure moved would leave behind.
 func mutateFixturePromptsHash(t *testing.T, dir string) {
 	t.Helper()
 	mutateResumeField(t, dir, "prompts_hash", strings.Repeat("0", 64))
 }
 
-// mutateFixtureAgent rewrites the recorded agent name, the shape a resumed run
-// with a different --agent would leave behind, so the agent row is proven to be
-// part of the comparison rather than just the record.
 func mutateFixtureAgent(t *testing.T, dir string) {
 	t.Helper()
 	mutateResumeField(t, dir, "agent", "other-agent")
 }
 
-// mutateFixtureConfigSeal rewrites the captured config hash, which no longer
-// matches the inputs seal beside it.
 func mutateFixtureConfigSeal(t *testing.T, dir string) {
 	t.Helper()
 	mutateRunStateField(t, dir, `"config_sha256": ""`, `"config_sha256": "deadbeef"`)
 }
 
-// mutateRunStateField rewrites one literal run.json field, keeping the file
-// valid JSON so the refusal under test is the drift check rather than a parse
-// failure.
 func mutateRunStateField(t *testing.T, dir, old, replacement string) {
 	t.Helper()
 	path := filepath.Join(dir, runStateFile)
@@ -394,8 +335,6 @@ func mutateRunStateField(t *testing.T, dir, old, replacement string) {
 	}
 }
 
-// mutateResumeField rewrites one field inside the manifest's resume block, the
-// way a binary whose embedded prompts moved would leave it.
 func mutateResumeField(t *testing.T, dir, key, value string) {
 	t.Helper()
 	path := filepath.Join(dir, launcherFile)
@@ -407,16 +346,12 @@ func mutateResumeField(t *testing.T, dir, key, value string) {
 	}
 }
 
-// resumeDamageCase is one way a completed finder artifact can be spoiled.
 type resumeDamageCase struct {
 	damage func(t *testing.T, path string)
 	name   string
 	want   string
 }
 
-// TestResumeRefusesDamagedBoundArtifact proves a completed finder whose bound
-// artifact disappeared or changed refuses the resume instead of silently
-// dropping that finder's coverage or reusing bytes nobody can vouch for.
 func TestResumeRefusesDamagedBoundArtifact(t *testing.T) {
 	t.Parallel()
 	cases := []resumeDamageCase{
@@ -428,8 +363,6 @@ func TestResumeRefusesDamagedBoundArtifact(t *testing.T) {
 	}
 }
 
-// assertDamagedArtifactRefusal proves one spoiled artifact fails closed instead
-// of silently dropping that finder's coverage.
 func assertDamagedArtifactRefusal(t *testing.T, tc resumeDamageCase) {
 	t.Helper()
 	req, commander := resumeFixture(t, "local-resume-damaged")
@@ -448,7 +381,6 @@ func assertDamagedArtifactRefusal(t *testing.T, tc resumeDamageCase) {
 	}
 }
 
-// removeBoundReview deletes the artifact the interrupted manifest bound.
 func removeBoundReview(t *testing.T, path string) {
 	t.Helper()
 	if err := os.Remove(path); err != nil {
@@ -456,8 +388,6 @@ func removeBoundReview(t *testing.T, path string) {
 	}
 }
 
-// corruptBoundReview replaces the artifact with bytes that no longer match the
-// digest the interrupted manifest bound.
 func corruptBoundReview(t *testing.T, path string) {
 	t.Helper()
 	if err := os.WriteFile(path, []byte(`{"schema_version":"1"}`), 0o644); err != nil {
@@ -465,9 +395,6 @@ func corruptBoundReview(t *testing.T, path string) {
 	}
 }
 
-// TestResumeWithoutPriorExecutionRefuses proves --resume on a bundle nobody ran
-// is a typed refusal that launches nothing, so a wrapper's retry cannot start
-// an execution it did not mean to.
 func TestResumeWithoutPriorExecutionRefuses(t *testing.T) {
 	t.Parallel()
 	req, commander := resumeFixture(t, "local-resume-fresh")
@@ -484,9 +411,6 @@ func TestResumeWithoutPriorExecutionRefuses(t *testing.T) {
 	}
 }
 
-// TestResumeRefusesOneFinderShape proves --resume cannot be pointed at the
-// single-finder launch, which has no phases to continue: the one process is the
-// whole run.
 func TestResumeRefusesOneFinderShape(t *testing.T) {
 	t.Parallel()
 	req, commander := resumeFixture(t, "local-resume-single")
@@ -501,9 +425,6 @@ func TestResumeRefusesOneFinderShape(t *testing.T) {
 	}
 }
 
-// TestResumeRefusesRenderShapes proves a render cannot claim to resume: a
-// --print render or one stage would leave the recorded execution half finished
-// while appearing to continue it.
 func TestResumeRefusesRenderShapes(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -518,7 +439,6 @@ func TestResumeRefusesRenderShapes(t *testing.T) {
 	}
 }
 
-// assertRenderResumeRefusal proves one render shape refuses before launching.
 func assertRenderResumeRefusal(t *testing.T, apply func(*core.RunRequest)) {
 	t.Helper()
 	req, commander := resumeFixture(t, "local-resume-render")
@@ -534,13 +454,10 @@ func assertRenderResumeRefusal(t *testing.T, apply func(*core.RunRequest)) {
 	}
 }
 
-// renderPrint asks for the whole pipeline's command instead of a launch.
 func renderPrint(req *core.RunRequest) { req.Print = true }
 
-// renderStage asks for one stage's command instead of a launch.
 func renderStage(req *core.RunRequest) { req.StageRaw = "1" }
 
-// readFixtureFile reads one bundle file as the bytes on disk.
 func readFixtureFile(t *testing.T, path string) []byte {
 	t.Helper()
 	raw, err := os.ReadFile(path)
@@ -550,8 +467,6 @@ func readFixtureFile(t *testing.T, path string) []byte {
 	return raw
 }
 
-// assertFileUntouched proves the file still holds the bytes it held before the
-// refused invocation, so a refusal the operator can fix retried nothing away.
 func assertFileUntouched(t *testing.T, path string, before []byte) {
 	t.Helper()
 	if after := readFixtureFile(t, path); !bytes.Equal(after, before) {
@@ -559,7 +474,6 @@ func assertFileUntouched(t *testing.T, path string, before []byte) {
 	}
 }
 
-// executionIDOf reads the execution reference the bundle's run.json carries.
 func executionIDOf(t *testing.T, dir string) string {
 	t.Helper()
 	captured, _, err := config.ReadRunState(dir)
@@ -572,8 +486,6 @@ func executionIDOf(t *testing.T, dir string) string {
 	return captured.Execution.ID
 }
 
-// assertResumeRefused runs one resume and proves it refused with the given code
-// and detail, launched nothing, and left the launcher record byte-identical.
 func assertResumeRefused(t *testing.T, req *core.RunRequest, commander *phaseCommander, path string,
 	before []byte, code, want string,
 ) {
@@ -591,10 +503,6 @@ func assertResumeRefused(t *testing.T, req *core.RunRequest, commander *phaseCom
 	assertFileUntouched(t, path, before)
 }
 
-// TestResumeSpendRefusalLeavesTheRecordUntouched proves a launch the spend
-// guard refuses hands the interrupted execution back exactly as it was: the
-// record the next attempt reads still names the same execution, attempt, bound
-// artifacts, and failures, and no agent started.
 func TestResumeSpendRefusalLeavesTheRecordUntouched(t *testing.T) {
 	t.Parallel()
 	req, commander := resumeFixture(t, "local-resume-spend")
@@ -610,10 +518,6 @@ func TestResumeSpendRefusalLeavesTheRecordUntouched(t *testing.T) {
 	assertResumeRefused(t, req, commander, path, before, "budget-exceeded", "")
 }
 
-// TestResumeRefusesDamagedBoundCrossCheck proves a cross check the interrupted
-// execution sealed but cannot hand over refuses before anything launches or is
-// rewritten, so a second --resume meets the same intact record and refuses the
-// same way instead of resuming on a half-repaired bundle.
 func TestResumeRefusesDamagedBoundCrossCheck(t *testing.T) {
 	t.Parallel()
 	cases := []resumeDamageCase{
@@ -625,9 +529,6 @@ func TestResumeRefusesDamagedBoundCrossCheck(t *testing.T) {
 	}
 }
 
-// assertDamagedCrossRefusal spoils one bound cross artifact and proves both
-// attempts to resume refuse the same way: the second one meets the record the
-// first one left, because a refusal publishes nothing.
 func assertDamagedCrossRefusal(t *testing.T, tc resumeDamageCase) {
 	t.Helper()
 	req, commander := resumeFixture(t, "local-resume-cross-damaged")
@@ -640,12 +541,6 @@ func assertDamagedCrossRefusal(t *testing.T, tc resumeDamageCase) {
 	assertResumeRefused(t, req, commander, path, before, codeResumeDrift, tc.want)
 }
 
-// TestResumeContinuesAcrossInterruptedAttempts proves an execution survives two
-// interruptions: the first attempt fails finder 2, the second (continuing it)
-// fails cross 1, and the third reuses both finders and the completed cross
-// check while re-running only what is still missing. Each refused attempt
-// publishes the bindings it earned and the failures it has not resolved, which
-// is what the next attempt reads.
 func TestResumeContinuesAcrossInterruptedAttempts(t *testing.T) {
 	t.Parallel()
 	req, commander := resumeFixture(t, "local-resume-chain")
@@ -664,9 +559,6 @@ func TestResumeContinuesAcrossInterruptedAttempts(t *testing.T) {
 	assertChainThirdAttempt(t, response, commander)
 }
 
-// assertChainSecondAttempt continues the interrupted execution once more and
-// fails a cross check, proving the attempt reused the finder the first one
-// finished and left its own bindings and failure behind.
 func assertChainSecondAttempt(t *testing.T, req *core.RunRequest, commander *phaseCommander) {
 	t.Helper()
 	req.Resume = true
@@ -683,8 +575,6 @@ func assertChainSecondAttempt(t *testing.T, req *core.RunRequest, commander *pha
 		[]string{"x-finder-2"}, []string{"x-cross-1", "x-cross-2"})
 }
 
-// assertChainThirdAttempt proves the third attempt finished the execution by
-// launching the one check that still failed, without spending the agent again.
 func assertChainThirdAttempt(t *testing.T, response *core.RunResponse, commander *phaseCommander) {
 	t.Helper()
 	assertPhaseGroups(t, commander.launched(), []string{"x-cross-1"})
@@ -707,7 +597,6 @@ func assertChainThirdAttempt(t *testing.T, response *core.RunResponse, commander
 	}
 }
 
-// resumeAttempt is what one interrupted attempt must leave behind.
 type resumeAttempt struct {
 	bound    string
 	failed   string
@@ -715,9 +604,6 @@ type resumeAttempt struct {
 	attempts int
 }
 
-// assertResumeAttempt proves one interrupted attempt left a record the next
-// resume can act on: it names the phase that attempt failed, and it seals the
-// artifact the completed phase beside it wrote.
 func assertResumeAttempt(t *testing.T, dir string, want resumeAttempt) {
 	t.Helper()
 	manifest := resumeManifest(t, dir)
@@ -737,11 +623,6 @@ func assertResumeAttempt(t *testing.T, dir string, want resumeAttempt) {
 	}
 }
 
-// TestResumeInProgressRunKeepsItsFinders proves a run killed between its finder
-// barrier and its cross checks resumes from the record it published mid-run,
-// and that a second kill keeps it: the two finished finders stay sealed and are
-// never spawned again, only the cross checks launch, and the response names the
-// interrupted status the operator's retry continued.
 func TestResumeInProgressRunKeepsItsFinders(t *testing.T) {
 	t.Parallel()
 	req, commander := resumeFixture(t, "local-resume-killed")
@@ -768,9 +649,6 @@ func TestResumeInProgressRunKeepsItsFinders(t *testing.T) {
 	}
 }
 
-// killAttempt runs the execution once and cancels it from inside one phase's
-// launch, which is the interruption a killed terminal leaves: the phase is
-// abandoned mid-write and nothing after the barrier publishes.
 func killAttempt(t *testing.T, req *core.RunRequest, commander *phaseCommander, phase string) {
 	t.Helper()
 	commander.reset()
@@ -781,9 +659,6 @@ func killAttempt(t *testing.T, req *core.RunRequest, commander *phaseCommander, 
 	}
 }
 
-// TestCanceledExecutionIsResumable proves a run canceled after it published
-// its in-progress record says it can be resumed, so the re-entry line carries
-// --resume and the finished finder is reused rather than relaunched.
 func TestCanceledExecutionIsResumable(t *testing.T) {
 	t.Parallel()
 	req, commander := resumeFixture(t, "local-resume-canceled")
@@ -798,10 +673,6 @@ func TestCanceledExecutionIsResumable(t *testing.T) {
 	}
 }
 
-// TestAggregateReplansBeforeOfferingResume proves the aggregate re-plans an
-// incomplete execution before it offers a resume: an input that moved under it,
-// one the execution's own bindings do not cover, earns a fresh-run line naming
-// it and takes --resume off the re-entry line.
 func TestAggregateReplansBeforeOfferingResume(t *testing.T) {
 	t.Parallel()
 	req, commander := resumeFixture(t, "local-resume-offer-drift")
@@ -819,8 +690,6 @@ func TestAggregateReplansBeforeOfferingResume(t *testing.T) {
 	}
 }
 
-// crossFailedCoordinator is a coordinator about to settle an execution whose
-// first cross check failed.
 func crossFailedCoordinator(t *testing.T, req *core.RunRequest, commander *phaseCommander) *coordinator {
 	t.Helper()
 	st := &state{req: req, twoFinders: true}
@@ -843,9 +712,6 @@ func crossFailedCoordinator(t *testing.T, req *core.RunRequest, commander *phase
 	}
 }
 
-// TestAggregateAsksForAnUnreadableReceiptBack proves an execution that stops
-// beside a receipt nobody can read waits for it instead of offering a resume
-// that would refuse or a fresh run that would drop its finished phases.
 func TestAggregateAsksForAnUnreadableReceiptBack(t *testing.T) {
 	t.Parallel()
 	req, commander := resumeFixture(t, "local-resume-offer-receipt")
@@ -888,9 +754,6 @@ func TestCanceledExecutionWithDriftCannotResume(t *testing.T) {
 	}
 }
 
-// cancelOnWarn cancels the run at its first replayed warning: the coordinator
-// replays the finders' buffered warnings after both have ended and before it
-// reads the cancel, so the cancel lands after every finder finished its phase.
 type cancelOnWarn struct {
 	cancel context.CancelFunc
 }
@@ -899,10 +762,6 @@ func (p *cancelOnWarn) Human(string) {}
 func (p *cancelOnWarn) Diag(string)  {}
 func (p *cancelOnWarn) Warn(string)  { p.cancel() }
 
-// TestCanceledDiscoveryKeepsTheFinishedFinder proves a discovery canceled
-// after finder-1 finished publishes finder-1's binding beside finder-2's
-// failure, so the resume reuses finder-1 instead of paying for it twice and
-// relaunches only finder-2.
 func TestCanceledDiscoveryKeepsTheFinishedFinder(t *testing.T) {
 	t.Parallel()
 	req, commander := resumeFixture(t, "local-resume-cancel-merge")
@@ -931,9 +790,6 @@ func TestCanceledDiscoveryKeepsTheFinishedFinder(t *testing.T) {
 	}
 }
 
-// assertInProgressBindings proves one killed attempt left the two finished
-// finders sealed in a record that is still in progress, so the next attempt can
-// reuse them instead of spending the agent again.
 func assertInProgressBindings(t *testing.T, dir string, attempts int) {
 	t.Helper()
 	manifest := resumeManifest(t, dir)
@@ -951,11 +807,6 @@ func assertInProgressBindings(t *testing.T, dir string, attempts int) {
 	}
 }
 
-// TestResumeKilledMidFinderKeepsThePriorRecord proves a resumed attempt that
-// dies while its re-run finder is still working hands the next attempt the
-// interruption's own record: the finder the retry could not vouch for holds no
-// binding to reuse, and the finder beside it is still sealed, so the third
-// attempt does not pay for work the first one already finished.
 func TestResumeKilledMidFinderKeepsThePriorRecord(t *testing.T) {
 	t.Parallel()
 	req, commander := resumeFixture(t, "local-resume-killed-finder")
@@ -987,10 +838,6 @@ func TestResumeKilledMidFinderKeepsThePriorRecord(t *testing.T) {
 	}
 }
 
-// TestResumeRefusesSymlinkedPhasePath proves a phase directory that is really
-// a link refuses the resume before anything is read through it or written past
-// it: the artifacts beside the link stay where they are, nothing starts, and
-// the record the next attempt reads is the one the interrupted run left.
 func TestResumeRefusesSymlinkedPhasePath(t *testing.T) {
 	t.Parallel()
 	for _, name := range []string{"x-finder-1", "x-cross-2"} {
@@ -998,8 +845,6 @@ func TestResumeRefusesSymlinkedPhasePath(t *testing.T) {
 	}
 }
 
-// assertSymlinkedPhaseRefusal swaps one phase directory for a link to a
-// directory outside the bundle and proves the resume refuses it untouched.
 func assertSymlinkedPhaseRefusal(t *testing.T, name string) {
 	t.Helper()
 	req, commander := resumeFixture(t, "local-resume-link")
@@ -1017,15 +862,12 @@ func assertSymlinkedPhaseRefusal(t *testing.T, name string) {
 	planted := readFixtureFile(t, filepath.Join(target, phaseFile(name)))
 
 	req.Resume = true
-	// The pre-launch bundle walk refuses the link before the resume plan
-	// reads it: the agent's write grant covers the whole bundle.
 	assertResumeRefused(t, req, commander, path, before, readcommon.CodeArtifactUnsafe, "is a symlink inside the bundle")
 	if after := readFixtureFile(t, filepath.Join(target, phaseFile(name))); !bytes.Equal(after, planted) {
 		t.Fatalf("resume wrote through the link into %s", target)
 	}
 }
 
-// phaseFile names the artifact one phase directory holds.
 func phaseFile(name string) string {
 	if strings.HasPrefix(name, "x-cross-") {
 		return "verdicts.json"
@@ -1033,8 +875,6 @@ func phaseFile(name string) string {
 	return reviewFile
 }
 
-// rewriteManifest edits the launcher record in place, so a test can plant the
-// record shape it wants the next resume to read.
 func rewriteManifest(t *testing.T, dir string, mutate func(*jq.Obj)) {
 	t.Helper()
 	manifest := resumeManifest(t, dir)
@@ -1042,8 +882,6 @@ func rewriteManifest(t *testing.T, dir string, mutate func(*jq.Obj)) {
 	writeUnder(t, dir, launcherFile, jq.PrettyOrdered(manifest)+"\n")
 }
 
-// rebindArtifact points the record's binding for one artifact at the bytes now
-// on disk, which is how a test plants a record that sealed the wrong output.
 func rebindArtifact(t *testing.T, dir, name string) {
 	t.Helper()
 	digest := shaHex(readFixtureFile(t, filepath.Join(dir, name)))
@@ -1056,9 +894,6 @@ func rebindArtifact(t *testing.T, dir, name string) {
 	})
 }
 
-// TestResumeRefusesRecoveredContextDrift proves the handed context is sealed:
-// adding a context.txt after the interruption, or dropping the one the bundle
-// carried, refuses instead of reviewing a spec the first attempt never read.
 func TestResumeRefusesRecoveredContextDrift(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -1104,9 +939,6 @@ func TestResumeRefusesRecoveredContextDrift(t *testing.T) {
 	}
 }
 
-// TestResumeRefusesChangedLaunchDefinition proves the resolved launch
-// definition is sealed: the same agent name pointed at another argument shape
-// is a different reviewer, so the resume refuses before spending it.
 func TestResumeRefusesChangedLaunchDefinition(t *testing.T) {
 	t.Parallel()
 	req, commander := resumeFixture(t, "local-resume-launch-def")
@@ -1135,11 +967,6 @@ func TestResumeRefusesChangedLaunchDefinition(t *testing.T) {
 	assertFileUntouched(t, path, before)
 }
 
-// TestLaunchDefDigestTracksEveryField proves the digest covers the binary, its
-// argv prefix, its probe argv, the row's documented discovery restriction and
-// review flags, and the restriction, review flags, and write grant one attempt
-// actually applied, and the settings that deny the shell: a row or an attempt
-// that differs in any of them is a different launch definition.
 func TestLaunchDefDigestTracksEveryField(t *testing.T) {
 	t.Parallel()
 	base := agentcatalog.Launch{
@@ -1174,7 +1001,6 @@ func TestLaunchDefDigestTracksEveryField(t *testing.T) {
 	}
 }
 
-// assertRowChangesMove fails unless each change to the row moves the digest.
 func assertRowChangesMove(t *testing.T, base *agentcatalog.Launch, digest string, restriction, review, grant []string) {
 	t.Helper()
 	for _, change := range []func(*agentcatalog.Launch){
@@ -1195,11 +1021,6 @@ func assertRowChangesMove(t *testing.T, base *agentcatalog.Launch, digest string
 	}
 }
 
-// TestResumeDetectsReviewFlagsDrift proves the review flags are sealed: a
-// resume of an execution whose attempts carried no review flags — recorded
-// under the digest such an attempt seals — refuses before any agent starts,
-// rather than spending the remaining phases with configuration the record
-// never sealed.
 func TestResumeDetectsReviewFlagsDrift(t *testing.T) {
 	t.Parallel()
 	const slug = "local-resume-review-flags"
@@ -1223,10 +1044,6 @@ func TestResumeDetectsReviewFlagsDrift(t *testing.T) {
 	assertResumeRefused(t, req, commander, path, before, codeResumeDrift, "launch definition")
 }
 
-// TestResumeDetectsDiscoveryRestrictionDrift proves the read-only discovery
-// shape is sealed: continuing an interrupted execution with --allow-shell, so
-// the remaining phases would spend a tool set the record never sealed, fails
-// closed before any agent starts.
 func TestResumeDetectsDiscoveryRestrictionDrift(t *testing.T) {
 	t.Parallel()
 	req, commander := resumeFixture(t, "local-resume-discovery")
@@ -1238,8 +1055,6 @@ func TestResumeDetectsDiscoveryRestrictionDrift(t *testing.T) {
 	assertResumeRefused(t, req, commander, path, before, codeResumeDrift, "launch definition")
 }
 
-// interruptWith runs one attempt through WithAgents, so a test can interrupt a
-// launch whose agent row came from the prefs layer.
 func interruptWith(t *testing.T, req *core.RunRequest, commander *phaseCommander, phase string,
 	defs []config.PersonalAgent,
 ) {
@@ -1252,9 +1067,6 @@ func interruptWith(t *testing.T, req *core.RunRequest, commander *phaseCommander
 	commander.reset()
 }
 
-// TestResumeRefusesInvalidRecordedAttempts proves a record whose attempt count
-// no execution could have written (zero, negative, fractional, or non-numeric)
-// refuses rather than being truncated or incremented.
 func TestResumeRefusesInvalidRecordedAttempts(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -1272,8 +1084,6 @@ func TestResumeRefusesInvalidRecordedAttempts(t *testing.T) {
 	}
 }
 
-// assertInvalidAttempts plants one impossible attempt count and proves the
-// resume refuses it before launching anything.
 func assertInvalidAttempts(t *testing.T, attempts any) {
 	t.Helper()
 	req, commander := resumeFixture(t, "local-resume-attempts")
@@ -1291,9 +1101,6 @@ func assertInvalidAttempts(t *testing.T, attempts any) {
 	}
 }
 
-// TestResumeRefusesOversizedReads proves both reads are capped: a record grown
-// past the record cap refuses before it is parsed, and a sealed artifact past
-// the artifact cap refuses instead of being loaded whole.
 func TestResumeRefusesOversizedReads(t *testing.T) {
 	t.Parallel()
 	t.Run("record", func(t *testing.T) {
@@ -1326,9 +1133,6 @@ func TestResumeRefusesOversizedReads(t *testing.T) {
 	})
 }
 
-// TestResumeComparesRecordedBudgetByValue proves the recorded review depth is
-// compared as a decision, not as JSON text: reordered keys are the same depth,
-// and a different tier is a different one.
 func TestResumeComparesRecordedBudgetByValue(t *testing.T) {
 	t.Parallel()
 	req, commander := resumeFixture(t, "local-resume-budget")
@@ -1360,10 +1164,6 @@ func TestResumeComparesRecordedBudgetByValue(t *testing.T) {
 	assertResumeRefused(t, req, commander, path, before, codeResumeDrift, "review budget differs")
 }
 
-// TestResumeKeepsSealedCrossCheckAcrossKills proves a sealed cross check
-// survives the discovery barrier of a later attempt and a kill during the cross
-// barrier: the record keeps publishing its binding, so the next attempt reuses
-// it instead of spending that check again.
 func TestResumeKeepsSealedCrossCheckAcrossKills(t *testing.T) {
 	t.Parallel()
 	req, commander := resumeFixture(t, "local-resume-cross-sealed")
@@ -1389,18 +1189,12 @@ func TestResumeKeepsSealedCrossCheckAcrossKills(t *testing.T) {
 	}
 }
 
-// TestResumeSkipsSpendWhenNothingLaunches proves the spend guard follows the
-// plan: a finished execution resumes under a budget that could not pay for a
-// launch, while a resume that still has a phase to run refuses and leaves the
-// record alone.
 func TestResumeSkipsSpendWhenNothingLaunches(t *testing.T) {
 	t.Parallel()
 	t.Run("complete", assertCompleteResumeSkipsSpend)
 	t.Run("partial", assertPartialResumeAsksSpend)
 }
 
-// assertCompleteResumeSkipsSpend resumes a finished execution under a budget
-// that could not pay for a launch, and proves it still answers.
 func assertCompleteResumeSkipsSpend(t *testing.T) {
 	t.Helper()
 	req, commander := resumeFixture(t, "local-resume-spend-complete")
@@ -1422,8 +1216,6 @@ func assertCompleteResumeSkipsSpend(t *testing.T) {
 	}
 }
 
-// assertPartialResumeAsksSpend proves a resume that still has a phase to run
-// asks the guard first and leaves the record alone when it refuses.
 func assertPartialResumeAsksSpend(t *testing.T) {
 	t.Helper()
 	req, commander := resumeFixture(t, "local-resume-spend-partial")
@@ -1435,8 +1227,6 @@ func assertPartialResumeAsksSpend(t *testing.T) {
 	assertResumeRefused(t, req, commander, path, before, "budget-exceeded", "")
 }
 
-// tightBudget makes the invocation unaffordable for any launch: one discovery
-// round priced above a one-dollar cap.
 func tightBudget(t *testing.T, req *core.RunRequest, dir string) {
 	t.Helper()
 	req.SpendPlan = []spend.Phase{{
@@ -1446,10 +1236,6 @@ func tightBudget(t *testing.T, req *core.RunRequest, dir string) {
 	req.Env["REVIEW_BUDGET_USD"] = "1"
 }
 
-// TestResumeValidatesCrossRowsBeforePublishing proves a sealed cross check
-// whose rows no longer fit the batch refuses during the read-only plan: no
-// agent starts, and neither the record nor the plan the run would publish is
-// written.
 func TestResumeValidatesCrossRowsBeforePublishing(t *testing.T) {
 	t.Parallel()
 	req, commander := resumeFixture(t, "local-resume-cross-rows")
@@ -1468,9 +1254,6 @@ func TestResumeValidatesCrossRowsBeforePublishing(t *testing.T) {
 	assertFileUntouched(t, planPath, planBefore)
 }
 
-// TestResumeSealedBytesRejectsChangedArtifact proves the plan's seal is checked
-// again before a phase is consumed: bytes that differ from the ones the plan
-// verified refuse instead of being read a second time.
 func TestResumeSealedBytesRejectsChangedArtifact(t *testing.T) {
 	t.Parallel()
 	req, commander := resumeFixture(t, "local-resume-seal")
@@ -1489,9 +1272,6 @@ func TestResumeSealedBytesRejectsChangedArtifact(t *testing.T) {
 	}
 }
 
-// TestSnapshotArtifactKeysArePortable proves the launcher record binds bundle
-// paths the way every reader spells them: with forward slashes, whatever the
-// platform's separators are, so a Windows bundle's lookup finds its artifact.
 func TestSnapshotArtifactKeysArePortable(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -1513,10 +1293,6 @@ func TestSnapshotArtifactKeysArePortable(t *testing.T) {
 	}
 }
 
-// TestResumeRelaunchedFinderDoesNotReuseStaleReview proves an unsealed
-// review.json left behind by an earlier attempt is cleared before the finder is
-// relaunched: if the relaunched process exits without writing, the old finding
-// must never enter the union.
 func TestResumeRelaunchedFinderDoesNotReuseStaleReview(t *testing.T) {
 	t.Parallel()
 	req, commander := resumeFixture(t, "local-resume-stale-finder")
@@ -1540,8 +1316,6 @@ func TestResumeRelaunchedFinderDoesNotReuseStaleReview(t *testing.T) {
 	}
 }
 
-// TestResumeSeedSealedRejectsChangedCrossVerdicts proves seedSealed checks
-// each reused cross check against the bytes planResume sealed before binding.
 func TestResumeSeedSealedRejectsChangedCrossVerdicts(t *testing.T) {
 	t.Parallel()
 	req, commander := resumeFixture(t, "local-resume-seed-sealed")
@@ -1567,9 +1341,6 @@ func TestResumeSeedSealedRejectsChangedCrossVerdicts(t *testing.T) {
 	}
 }
 
-// TestResumeDetectsThreadsFeedDrift proves threads.json is sealed in the resume
-// fingerprint: unchanged feeds reuse finders, while adding, editing, or
-// removing threads.json refuses resume-drift before launching.
 func TestResumeDetectsThreadsFeedDrift(t *testing.T) {
 	t.Parallel()
 	t.Run("added", func(t *testing.T) {
@@ -1606,9 +1377,6 @@ func TestResumeDetectsThreadsFeedDrift(t *testing.T) {
 	})
 }
 
-// TestResumeDetectsPassThroughDrift proves pass-through arguments after `--`
-// are sealed by digest in the resume fingerprint without writing raw values to
-// launcher.json.
 func TestResumeDetectsPassThroughDrift(t *testing.T) {
 	t.Parallel()
 	req, commander := resumeFixture(t, "local-resume-passthrough")
@@ -1636,9 +1404,6 @@ func TestResumeDetectsPassThroughDrift(t *testing.T) {
 	}
 }
 
-// TestResumeRefusesAReceiptWithNoPromptsHash proves a provenance receipt that
-// is there but yields no prompts hash refuses the resume naming it, with the
-// restore the gate offers, instead of standing in this binary's own hash.
 func TestResumeRefusesAReceiptWithNoPromptsHash(t *testing.T) {
 	t.Parallel()
 	const unreadable = "provenance.json cannot be read"
@@ -1646,7 +1411,6 @@ func TestResumeRefusesAReceiptWithNoPromptsHash(t *testing.T) {
 	for _, tc := range []struct {
 		name, slug, receipt, want string
 	}{
-		// An empty receipt stands for the directory the test puts in its place.
 		{name: "directory", slug: "local-receipt-dir", want: unreadable},
 		{name: "not JSON", slug: "local-receipt-json", receipt: "{", want: unreadable},
 		{name: "no prompts_hash", slug: "local-receipt-nohash", receipt: `{"schema_version":"1"}`, want: noHash},
@@ -1659,8 +1423,6 @@ func TestResumeRefusesAReceiptWithNoPromptsHash(t *testing.T) {
 	}
 }
 
-// assertReceiptRefusal interrupts a run, breaks its receipt, and proves the
-// resume waits on it: refused by name, nothing launched, the record untouched.
 func assertReceiptRefusal(t *testing.T, slug, receipt, want string) {
 	t.Helper()
 	req, commander := resumeFixture(t, slug)
@@ -1687,8 +1449,6 @@ func assertReceiptRefusal(t *testing.T, slug, receipt, want string) {
 	assertFileUntouched(t, path, before)
 }
 
-// breakReceipt puts content, or a directory when content is empty, where the
-// bundle's provenance receipt belongs.
 func breakReceipt(t *testing.T, dir, content string) {
 	t.Helper()
 	path := filepath.Join(dir, "provenance.json")

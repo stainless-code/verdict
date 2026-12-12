@@ -39,8 +39,6 @@ func TestForgejoThreadFeedReadsPastAHiddenPage(t *testing.T) {
 	}
 }
 
-// TestForgejoReviewListWithNoTotalRefuses: neither the refresh nor fetch
-// writes a feed from a list with no end to trust.
 func TestForgejoReviewListWithNoTotalRefuses(t *testing.T) {
 	t.Parallel()
 	out := map[string]scriptResult{forgejoReviewPage(1): {stdout: "HTTP/2 200 \r\n\r\n[]"}}
@@ -54,9 +52,6 @@ func TestForgejoReviewListWithNoTotalRefuses(t *testing.T) {
 	}
 }
 
-// TestForgejoReviewListReadsTheHostsStatusBehindAProxy: a tunnel's 200 never
-// stands for the host's answer. A proxied 403 refuses on both fetch paths, and
-// a direct or a proxied 200 reads.
 func TestForgejoReviewListReadsTheHostsStatusBehindAProxy(t *testing.T) {
 	t.Parallel()
 	tunnel := "HTTP/1.1 200 Connection established\r\n\r\n"

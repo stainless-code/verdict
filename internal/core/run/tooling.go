@@ -13,13 +13,6 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// settleTooling decides what a review does about the tooling def's CLI starts
-// by itself ([agentcatalog.Tooling]). With the shell denied it refuses, before
-// anything starts, a CLI whose switch cannot be set over the operator's
-// environment, and, without --allow-agent-tooling, one whose tooling nothing
-// turns off; a render starts nothing. --allow-shell already lets the agent run
-// code from the tree, so it implies that opt-in and the tooling switches go
-// with the shell denial.
 func (st *state) settleTooling(def *agentcatalog.Launch) *core.RefusalError {
 	if st.req.AllowShell {
 		def.Tooling.Env, def.Tooling.ConfigVar = nil, ""
@@ -45,7 +38,6 @@ func (st *state) settleTooling(def *agentcatalog.Launch) *core.RefusalError {
 	return st.refuseTooling(def, why)
 }
 
-// flagAllowTooling is the flag that accepts a row's own tooling.
 const flagAllowTooling = "--allow-agent-tooling"
 
 func (st *state) refuseTooling(def *agentcatalog.Launch, why string) *core.RefusalError {
@@ -54,9 +46,6 @@ func (st *state) refuseTooling(def *agentcatalog.Launch, why string) *core.Refus
 		def.Name, why, st.alsoHasShell(def)))
 }
 
-// toolingEnv is the environment that keeps def's CLI from starting tooling of
-// its own, and from giving its model a shell where only settings can deny one,
-// over the environment env it would otherwise get.
 func toolingEnv(env []string, def *agentcatalog.Launch) ([]string, error) {
 	out := slices.Clone(def.Tooling.Env)
 	name := cmp.Or(def.Tooling.ConfigVar, def.Shell.ConfigVar)
@@ -78,8 +67,6 @@ func toolingEnv(env []string, def *agentcatalog.Launch) ([]string, error) {
 	return append(out, name+"="+value), nil
 }
 
-// envValue is the value a child reads for name: the last entry's, whatever
-// its case where the platform reads names that way.
 func envValue(env []string, name string, anyCase bool) string {
 	for _, kv := range slices.Backward(env) {
 		key, value, ok := strings.Cut(kv, "=")
@@ -90,7 +77,6 @@ func envValue(env []string, name string, anyCase bool) string {
 	return ""
 }
 
-// settingsObject reads one JSON object of settings, empty for a blank value.
 func settingsObject(value string) (map[string]json.RawMessage, error) {
 	settings := map[string]json.RawMessage{}
 	if strings.TrimSpace(value) == "" {
@@ -105,8 +91,6 @@ func settingsObject(value string) (map[string]json.RawMessage, error) {
 	return settings, nil
 }
 
-// settingsOff is the JSON object value with every key in off set to false and
-// the rest kept as they were.
 func settingsOff(value string, off []string) (string, error) {
 	settings, err := settingsObject(value)
 	if err != nil {

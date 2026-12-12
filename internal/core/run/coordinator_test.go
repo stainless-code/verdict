@@ -16,53 +16,38 @@ import (
 	"github.com/stainless-code/verdict/internal/readcommon"
 )
 
-// phaseCommander scripts the finder and cross phases and logs every launch. The
-// log is guarded: the coordinator runs each pair of phases at once, so two
-// launches append to it from two goroutines.
 type phaseCommander struct {
-	// act, when set, runs after a phase wrote its artifact, inside the
-	// phase's view: the bundle copy's phase directory and the launch.
-	act         func(phase, view string, cmd *core.Command)
-	t           *testing.T
-	dir         string
-	cancel      context.CancelFunc
-	failPhase   string
-	cancelOn    string
-	stderr      string
-	silentPhase string // this phase exits 0 and writes nothing
-	// secondFinding replaces finder-2's one finding, so a test can place the
-	// duplicate a checker names at another line, file, or severity.
-	secondFinding string
-	// firstCheckerVerdict is the verdict finder-1's cross check returns, so a
-	// test can deny the finding finder-2's same_as names.
+	act                 func(phase, view string, cmd *core.Command)
+	t                   *testing.T
+	dir                 string
+	cancel              context.CancelFunc
+	failPhase           string
+	cancelOn            string
+	stderr              string
+	silentPhase         string
+	secondFinding       string
 	firstCheckerVerdict string
 	calls               map[string]int
 	prompts             map[string][]string
-	// attests names the finder phases whose review carries a whole-diff
-	// coverage[] attestation.
-	attests map[string]bool
-	// finderDoc, when set, is the review every finder writes, so a test can
-	// hand the finders rows coordinatorReview does not carry.
-	finderDoc   string
-	phases      []string
-	mu          sync.Mutex
-	fail        bool
-	failFinders bool // every finder exits 7
-	placeholder bool // a failing finder first leaves the directive's empty review
-	silent      bool // every finder exits 0 and writes nothing
-	drift       bool
-	repair      bool
-	crossRepair bool
-	crossBroken bool
-	crossSide   bool // x-cross-1's first attempt quotes side "new"
-	crossText   bool // x-cross-1's first attempt quotes text the diff does not carry
-	tamper      bool
-	distinct    bool
-	empty       bool // finders find nothing, so no cross check is dispatched
-	outputDir   bool
-	// sameAs makes finder-2's cross check name its first own finding as the
-	// same issue as every candidate it confirms.
-	sameAs bool
+	attests             map[string]bool
+	finderDoc           string
+	phases              []string
+	mu                  sync.Mutex
+	fail                bool
+	failFinders         bool
+	placeholder         bool
+	silent              bool
+	drift               bool
+	repair              bool
+	crossRepair         bool
+	crossBroken         bool
+	crossSide           bool
+	crossText           bool
+	tamper              bool
+	distinct            bool
+	empty               bool
+	outputDir           bool
+	sameAs              bool
 }
 
 func (p *phaseCommander) Run(_ context.Context, cmd *core.Command) (core.Result, error) {
@@ -83,8 +68,6 @@ func (p *phaseCommander) Run(_ context.Context, cmd *core.Command) (core.Result,
 	return p.writePhase(phase, attempt, cmd), nil
 }
 
-// record logs one launch and its directive, and reports how many times that
-// phase has launched.
 func (p *phaseCommander) record(phase, prompt string) int {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -97,16 +80,12 @@ func (p *phaseCommander) record(phase, prompt string) int {
 	return p.calls[phase]
 }
 
-// launched is a copy of the launch log, so a reader never walks a slice a
-// phase may still append to.
 func (p *phaseCommander) launched() []string {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return slices.Clone(p.phases)
 }
 
-// reset forgets the launch log, so a test can re-run the same fixture and read
-// the second run's launches alone.
 func (p *phaseCommander) reset() {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -119,7 +98,6 @@ func (p *phaseCommander) phaseCalls(phase string) int {
 	return p.calls[phase]
 }
 
-// phaseOf reads the phase directory out of the launched directive.
 func phaseOf(cmd *core.Command) (string, bool) {
 	prompt := cmd.Argv[len(cmd.Argv)-1]
 	for _, name := range []string{"x-finder-1", "x-finder-2", "x-cross-1", "x-cross-2"} {
@@ -146,10 +124,6 @@ func (p *phaseCommander) writePhase(phase string, attempt int, cmd *core.Command
 	return core.Result{}
 }
 
-// viewPhase is the phase directory as the launched agent sees it: under its
-// working directory, the review snapshot's copy of the bundle — never the
-// repository root. Every artifact the fixture writes lands there, so the
-// suite reads it back through the copy-back.
 func (p *phaseCommander) viewPhase(cmd *core.Command, phase string) string {
 	root := filepath.Dir(filepath.Dir(filepath.Dir(p.dir)))
 	bundle := filepath.Join(cmd.Dir, ".verdict", "state", filepath.Base(p.dir))
@@ -162,7 +136,6 @@ func (p *phaseCommander) viewPhase(cmd *core.Command, phase string) string {
 	return filepath.Join(bundle, phase)
 }
 
-// failure is the scripted result of a phase told to fail or to write nothing.
 func (p *phaseCommander) failure(phase, view string) (core.Result, bool) {
 	finder := strings.HasPrefix(phase, "x-finder-")
 	switch {
@@ -181,7 +154,6 @@ func (p *phaseCommander) failure(phase, view string) (core.Result, bool) {
 	return core.Result{}, false
 }
 
-// artifactName is the file one phase writes.
 func (p *phaseCommander) artifactName(phase string) string {
 	if strings.HasPrefix(phase, "x-cross-") {
 		return "verdicts.json"
@@ -189,7 +161,6 @@ func (p *phaseCommander) artifactName(phase string) string {
 	return reviewFile
 }
 
-// artifactBytes renders the bytes one phase leaves, at the attempt it is on.
 func (p *phaseCommander) artifactBytes(phase string, attempt int) string {
 	if strings.HasPrefix(phase, "x-cross-") {
 		return p.crossReview(phase, attempt)
@@ -225,9 +196,6 @@ func (p *phaseCommander) finderBody(phase string, attempt int) string {
 	return coordinatorReview
 }
 
-// makeOutputPathADirectory gives one phase a `.run.out` the launcher cannot
-// write, so that phase buffers a warning naming its own directory: the fan-in
-// then has two distinct warnings whose order it must decide.
 func (p *phaseCommander) makeOutputPathADirectory(phase string) {
 	if !strings.HasPrefix(phase, "x-finder-") || p.phaseCalls(phase) != 1 {
 		return
@@ -252,9 +220,6 @@ func (p *phaseCommander) crossReview(phase string, attempt int) string {
 	return jq.PrettyOrdered(jq.NewObj("results", results))
 }
 
-// crossRow is one scripted verdict on a candidate: confirmed unless the test
-// set finder-1's verdict, and naming finder-2's first own finding when the test
-// asked for a same_as.
 func (p *phaseCommander) crossRow(phase string, request *jq.Obj, candidate any, attempt int) *jq.Obj {
 	verdict := "confirmed"
 	if phase == "x-cross-1" && p.firstCheckerVerdict != "" {
@@ -269,8 +234,6 @@ func (p *phaseCommander) crossRow(phase string, request *jq.Obj, candidate any, 
 	return row
 }
 
-// crossQuote is the side and text a cross row quotes: the diff's own line,
-// unless a test breaks x-cross-1's first attempt.
 func (p *phaseCommander) crossQuote(phase string, attempt int) (side, text string) {
 	side, text = "RIGHT", "new line 1"
 	first := phase == "x-cross-1" && attempt == 1
@@ -324,9 +287,6 @@ func TestCoordinatorIsolatesAndCrossesBothOrigins(t *testing.T) {
 	assertCoordinatorArtifacts(t, commander.dir)
 }
 
-// assertPhaseGroups proves the launch log is the given groups in that group
-// order, each group in any order: the finder pair and the cross pair are
-// barriers, while the two launches inside a barrier overlap.
 func assertPhaseGroups(t *testing.T, phases []string, groups ...[]string) {
 	t.Helper()
 	at := 0
@@ -338,8 +298,6 @@ func assertPhaseGroups(t *testing.T, phases []string, groups ...[]string) {
 	}
 }
 
-// matchPhaseGroup consumes one barrier's launches: every position must be an
-// unconsumed member of the group, and the group may finish in any order.
 func matchPhaseGroup(t *testing.T, phases []string, at int, group []string) int {
 	t.Helper()
 	remaining := slices.Clone(group)
@@ -397,8 +355,6 @@ func TestCoordinatorFailedFinderIsPartial(t *testing.T) {
 	if ref == nil || ref.Code != "review-insufficient" {
 		t.Fatalf("refusal = %v", ref)
 	}
-	// The survived finder still owes its opposite check: only x-cross-1 has a
-	// candidate batch, so the failed finder's own check is never dispatched.
 	assertPhaseGroups(t, commander.launched(), []string{"x-finder-1", "x-finder-2"}, []string{"x-cross-1"})
 	manifest := readPhaseObject(t, filepath.Join(commander.dir, "launcher.json"))
 	if readcommon.FieldOf(manifest, "status") != "partial" {
@@ -451,10 +407,6 @@ func TestCoordinatorRepairsCrossAtMostOnce(t *testing.T) {
 		[]string{"x-finder-1", "x-finder-2"}, []string{"x-cross-1", "x-cross-1", "x-cross-2"})
 }
 
-// TestCoordinatorRepairsCrossQuoteSide proves a cross answer quoting a side the
-// evidence check does not accept is repaired, not exhausted: the first
-// directive names both sides, the repair round names the field, its code and
-// the accepted values, and the second attempt completes the execution.
 func TestCoordinatorRepairsCrossQuoteSide(t *testing.T) {
 	t.Parallel()
 	req, commander := coordinatorFixture(t)
@@ -485,9 +437,6 @@ func TestCoordinatorRepairsCrossQuoteSide(t *testing.T) {
 	}
 }
 
-// TestCoordinatorCrossRepairNamesEveryProblemAtOnce proves one repair round
-// carries every problem a row has: a bad side does not hide quote text the
-// pinned diff does not carry, so the one repair round can fix both.
 func TestCoordinatorCrossRepairNamesEveryProblemAtOnce(t *testing.T) {
 	t.Parallel()
 	req, commander := coordinatorFixture(t)
@@ -511,9 +460,6 @@ func TestCoordinatorCrossRepairNamesEveryProblemAtOnce(t *testing.T) {
 	}
 }
 
-// TestCrossQuoteSideHasNoDefault proves the cross check refuses a quote with
-// no side, as the receipt parser every later reader uses does: an absent side
-// is not quietly the new side.
 func TestCrossQuoteSideHasNoDefault(t *testing.T) {
 	t.Parallel()
 	quote := jq.NewObj("path", "a.go", "line", json.Number("1"), "text", "new line 1")
@@ -523,9 +469,6 @@ func TestCrossQuoteSideHasNoDefault(t *testing.T) {
 	}
 }
 
-// TestCrossQuoteNamesUnknownKeysWithTheSide proves a quote with a bad side
-// and a key the receipt parser refuses names both in the first round, so the
-// round that fixes the side is not refused again for the key.
 func TestCrossQuoteNamesUnknownKeysWithTheSide(t *testing.T) {
 	t.Parallel()
 	quote := jq.NewObj("path", "a.go", "side", "new", "line", json.Number("1"), "text", "x", "note", "y")
@@ -540,9 +483,6 @@ func TestCrossQuoteNamesUnknownKeysWithTheSide(t *testing.T) {
 	}
 }
 
-// TestCrossRowNamesEveryIdentityProblem proves a row with a wrong checker and
-// a same_as that is not a string names both at once, and answers its
-// signature, so no missing-row problem joins them.
 func TestCrossRowNamesEveryIdentityProblem(t *testing.T) {
 	t.Parallel()
 	row := jq.NewObj("sig", "s", "checker", "finder-1", "same_as", json.Number("7"))
@@ -557,9 +497,6 @@ func TestCrossRowNamesEveryIdentityProblem(t *testing.T) {
 	}
 }
 
-// TestCoordinatorCrossRepairNamesTheMissingRow proves an answer that drops a
-// requested signature is repaired with that signature named, not with a
-// generic request to return every row.
 func TestCoordinatorCrossRepairNamesTheMissingRow(t *testing.T) {
 	t.Parallel()
 	req, commander := coordinatorFixture(t)
@@ -593,10 +530,6 @@ func TestCoordinatorExhaustsCrossRepairWithoutExtraLaunches(t *testing.T) {
 		[]string{"x-finder-1", "x-finder-2"}, []string{"x-cross-1", "x-cross-1", "x-cross-2", "x-cross-2"})
 }
 
-// TestCoordinatorIncompleteExecutionNamesTheResume proves an execution left
-// incomplete by exhausted cross checks names each failed phase and the
-// recovery that continues it, and marks the response resumable so the adapter
-// re-enters with --resume.
 func TestCoordinatorIncompleteExecutionNamesTheResume(t *testing.T) {
 	t.Parallel()
 	req, commander := coordinatorFixture(t)
@@ -616,9 +549,6 @@ func TestCoordinatorIncompleteExecutionNamesTheResume(t *testing.T) {
 	}
 }
 
-// TestCauseLinesNeverResumeAnExecutionResumeRefuses proves a failed phase
-// whose execution cannot be resumed — a missing diff or manifest, a binding
-// mismatch — points at a fresh run instead of a --resume that would refuse.
 func TestCauseLinesNeverResumeAnExecutionResumeRefuses(t *testing.T) {
 	t.Parallel()
 	c := &coordinator{failures: []any{jq.NewObj(keyPhase, "x-cross-1", "code", "cross-incomplete")}}
@@ -628,10 +558,6 @@ func TestCauseLinesNeverResumeAnExecutionResumeRefuses(t *testing.T) {
 	}
 }
 
-// TestCoordinatorDetectsChangedCompletedFinder proves a bound finder artifact
-// that changes underfoot refuses the run. The change lands during a cross
-// launch, which is where a parallel discovery can see it: both finders' phases
-// are bound by then, so the checkpoint that refuses is the running check's own.
 func TestCoordinatorDetectsChangedCompletedFinder(t *testing.T) {
 	t.Parallel()
 	req, commander := coordinatorFixture(t)
@@ -659,8 +585,6 @@ func TestCoordinatorManifestBindsPrivateRepairArtifacts(t *testing.T) {
 	}
 	manifest := readPhaseObject(t, filepath.Join(commander.dir, "launcher.json"))
 	artifacts := readcommon.FieldOf(manifest, "artifacts")
-	// The record binds bundle paths with forward slashes on every platform, and
-	// the key is a published string, so the assertion spells it out.
 	key := "x-finder-1/.run.rounds/01.review.json"
 	if got := readcommon.FieldOf(artifacts, key); got != "770bb888faf96d0ccaea1b97d2e1e7693b2dc270b53d5413f68d25d85e31c088" {
 		t.Fatalf("repair artifact digest = %v", got)
@@ -745,14 +669,9 @@ func TestCoordinatorPublishesPartialFailures(t *testing.T) {
 	}
 }
 
-// missingExecutionCoordinator builds the state coordinate reaches when a
-// bundle no longer records an execution: the snapshot is pinned, but run.json
-// names no execution or finder count and the launcher carries no execution id.
 func missingExecutionCoordinator(t *testing.T, launcher func(t *testing.T, dir string)) *coordinator {
 	t.Helper()
 	req, commander := coordinatorFixture(t)
-	// The documented re-fetch shape: no execution reference and no finder count,
-	// so CheckExecution cannot call the run active.
 	writeCapture(t, commander.dir, `{"schema_version":"1","finders":0}`)
 	launcher(t, commander.dir)
 	return &coordinator{
@@ -765,8 +684,6 @@ func missingExecutionCoordinator(t *testing.T, launcher func(t *testing.T, dir s
 	}
 }
 
-// assertMissingExecutionResponse proves the response never claims an execution
-// it cannot count, and names the missing record as a phase failure.
 func assertMissingExecutionResponse(t *testing.T, c *coordinator) {
 	t.Helper()
 	execution := c.response.Data.Execution
@@ -785,23 +702,11 @@ func assertMissingExecutionResponse(t *testing.T, c *coordinator) {
 	}
 }
 
-// launcherCase shapes a bundle's launcher record for the missing-execution
-// fixtures. The function field comes first because it carries a pointer.
 type launcherCase struct {
 	launcher func(t *testing.T, dir string)
 	name     string
 }
 
-// TestCoordinatorReportsMissingExecutionWithoutPanicking drives the response
-// tail coordinate always runs, with a bundle that no longer records an
-// execution: a launcher killed before its first write leaves a record with no
-// execution id, and a re-fetch can reset run.json to no finder count. The old
-// code dereferenced the nil summary Attach returns for an inactive execution
-// and died with a stack trace instead of refusing.
-//
-// The test calls executionResponse directly because every fan-in rewrites
-// launcher.json from the coordinator's in-memory record, so a stub agent alone
-// cannot leave the marker absent by the time coordinate reaches this call.
 func TestCoordinatorReportsMissingExecutionWithoutPanicking(t *testing.T) {
 	t.Parallel()
 	cases := []launcherCase{
@@ -826,8 +731,6 @@ func TestCoordinatorReportsMissingExecutionWithoutPanicking(t *testing.T) {
 	}
 }
 
-// TestCoordinatorRefusesMissingExecution proves the tail returns an operator
-// refusal rather than a bare null when no earlier phase refused first.
 func TestCoordinatorRefusesMissingExecution(t *testing.T) {
 	t.Parallel()
 	c := missingExecutionCoordinator(t, func(t *testing.T, dir string) {
@@ -904,9 +807,6 @@ func TestCoordinatorHandsOffTheAggregateBundle(t *testing.T) {
 
 const providerError = "API Error: 402 Credit balance is too low sk-live-abcdef0123456789"
 
-// TestCoordinatorSurfacesTheAgentErrorWhenEveryFinderFails pins the refusal an
-// operator reads when both finders die: the agent's own code, exit status, and
-// redacted output, not a review-insufficient evidence gap.
 func TestCoordinatorSurfacesTheAgentErrorWhenEveryFinderFails(t *testing.T) {
 	req, commander := coordinatorFixture(t)
 	commander.failFinders, commander.stderr = true, providerError
@@ -926,10 +826,6 @@ func TestCoordinatorSurfacesTheAgentErrorWhenEveryFinderFails(t *testing.T) {
 	}
 }
 
-// TestCoordinatorKeepsNoArtifactWhenEveryFinderWritesNothing is the claude
-// write-refused case: both finders exit 0 and print the refusal. The code
-// must be the one the permission hint keys on, with the agent's words in the
-// message.
 func TestCoordinatorKeepsNoArtifactWhenEveryFinderWritesNothing(t *testing.T) {
 	req, commander := coordinatorFixture(t)
 	commander.silent, commander.stderr = true, "I could not write review.json: permission to use Write was denied"
@@ -942,9 +838,6 @@ func TestCoordinatorKeepsNoArtifactWhenEveryFinderWritesNothing(t *testing.T) {
 	}
 }
 
-// TestCoordinatorPartialExecutionNamesTheFailedFinder keeps the partial
-// verdict (one finder survived, so evidence is merely insufficient) but names
-// the failed finder's cause beside it.
 func TestCoordinatorPartialExecutionNamesTheFailedFinder(t *testing.T) {
 	req, commander := coordinatorFixture(t)
 	commander.fail, commander.stderr = true, providerError
@@ -957,10 +850,6 @@ func TestCoordinatorPartialExecutionNamesTheFailedFinder(t *testing.T) {
 	}
 }
 
-// TestCoordinatorPartialFailureNeverLeaksTheAgentExit pins that only an
-// agent-failed refusal carries the agent's exit status: a finished finder plus
-// a dead sibling is an evidence refusal, and its response must exit with
-// verdict's own code.
 func TestCoordinatorPartialFailureNeverLeaksTheAgentExit(t *testing.T) {
 	for _, phase := range []string{"x-finder-2", "x-cross-2"} {
 		t.Run(phase, func(t *testing.T) { checkPartialExit(t, phase) })
@@ -971,8 +860,6 @@ func checkPartialExit(t *testing.T, phase string) {
 	t.Helper()
 	req, commander := coordinatorFixture(t)
 	commander.failPhase = phase
-	// A finder's death is the last response only when no cross check follows
-	// it; a dead cross check needs candidates to dispatch.
 	commander.empty = phase == "x-finder-2"
 	commander.distinct = !commander.empty
 	response, ref := TwoFinders(t.Context(), req)
@@ -984,9 +871,6 @@ func checkPartialExit(t *testing.T, phase string) {
 	}
 }
 
-// TestCoordinatorPlaceholderDoesNotHideAFailedFinder pins that a dead finder
-// counts as failed by its invoke outcome: the directive's empty review decodes,
-// so judging by the artifact alone read both dead finders as a survivor.
 func TestCoordinatorPlaceholderDoesNotHideAFailedFinder(t *testing.T) {
 	req, commander := coordinatorFixture(t)
 	commander.failFinders, commander.placeholder, commander.stderr = true, true, providerError
@@ -999,10 +883,6 @@ func TestCoordinatorPlaceholderDoesNotHideAFailedFinder(t *testing.T) {
 	}
 }
 
-// TestCoordinatorNamesEveryFailedFinderAndPrefersTheAgentError pins the
-// all-failed refusal when the finders died differently: the agent's failure
-// leads over a missing artifact, whichever finder had which, and the message
-// names both.
 func TestCoordinatorNamesEveryFailedFinderAndPrefersTheAgentError(t *testing.T) {
 	req, commander := coordinatorFixture(t)
 	commander.fail, commander.silentPhase, commander.stderr = false, "x-finder-1", providerError
@@ -1018,9 +898,6 @@ func TestCoordinatorNamesEveryFailedFinderAndPrefersTheAgentError(t *testing.T) 
 	}
 }
 
-// TestCoordinatorSanitizesTheAgentOutput feeds the failure message the shapes
-// an agent prints: escapes around an authorization header and a provider key.
-// None may reach the refusal, whole or cut in half by the tail.
 func TestCoordinatorSanitizesTheAgentOutput(t *testing.T) {
 	leak := "\x1b[31mAuthorization: Bearer eyJhbGciOiJIUzI1NiJ9.secret\x1b[0m key=sk-ant-api03-12345678901234567890"
 	for name, output := range map[string]string{
@@ -1028,9 +905,7 @@ func TestCoordinatorSanitizesTheAgentOutput(t *testing.T) {
 		"cut":         leak + strings.Repeat("y", messageTailCap-30),
 		"url":         "fetch https://user:hunter2pass@host.example/path failed",
 		"long-before": strings.Repeat("z", 64<<10) + leak,
-		// The old 16 KiB window began inside this key; collapsing the long
-		// header after it left the key's tail as the message's first bytes.
-		"left-edge": "sk-ant-api03-12345678901234567890Authorization: " + strings.Repeat("A", 16343),
+		"left-edge":   "sk-ant-api03-12345678901234567890Authorization: " + strings.Repeat("A", 16343),
 	} {
 		t.Run(name, func(t *testing.T) { checkSanitized(t, output) })
 	}
@@ -1051,7 +926,6 @@ func checkSanitized(t *testing.T, output string) {
 	}
 }
 
-// failedOutcome is one finder that failed with code, as the fan-in sees it.
 func failedOutcome(code string) discoveryOutcome {
 	return discoveryOutcome{failure: code, cause: &core.RefusalError{Code: code, Message: code + " cause"}}
 }
@@ -1062,10 +936,6 @@ type allFailedCase struct {
 	skipped    []bool
 }
 
-// TestAllFindersFailedCountsOnlyAgentFailures pins the class of failure that
-// turns an execution into the agent's own refusal: a review that exists but is
-// stale or malformed still feeds the union, a reused finder is a survivor, and
-// the pre-spawn and process failures count.
 func TestAllFindersFailedCountsOnlyAgentFailures(t *testing.T) {
 	pair := func(a, b string) []discoveryOutcome { return []discoveryOutcome{failedOutcome(a), failedOutcome(b)} }
 	tests := []allFailedCase{

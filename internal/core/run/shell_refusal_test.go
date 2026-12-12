@@ -10,9 +10,6 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 )
 
-// TestReviewRefusesAModelWithAShell pins the refusal, before anything starts,
-// of a row whose model a review cannot deny a shell: one it leaves
-// unrestricted, and codex, whose shell is only confined.
 func TestReviewRefusesAModelWithAShell(t *testing.T) {
 	t.Parallel()
 	const tail = "; a review runs no command its model writes"
@@ -28,8 +25,6 @@ func TestReviewRefusesAModelWithAShell(t *testing.T) {
 	}
 }
 
-// assertShellRefusal fails unless a review of agent refuses with the message
-// before anything starts.
 func assertShellRefusal(t *testing.T, agent, message string) {
 	t.Helper()
 	req, cmdr := sandboxRequest(t, agent, lookEverything)
@@ -43,8 +38,6 @@ func assertShellRefusal(t *testing.T, agent, message string) {
 	}
 }
 
-// TestReviewRefusesASettingsAgentThatDeclaresNoPosture proves an agent from
-// your settings reviews only on an opt-in until it says it has no shell.
 func TestReviewRefusesASettingsAgentThatDeclaresNoPosture(t *testing.T) {
 	t.Parallel()
 	root := confinedRoot(t)
@@ -61,8 +54,6 @@ func TestReviewRefusesASettingsAgentThatDeclaresNoPosture(t *testing.T) {
 	}
 }
 
-// TestRefusalNamesBothOptInsARowNeeds proves a row that runs code both ways
-// says so at the first refusal.
 func TestRefusalNamesBothOptInsARowNeeds(t *testing.T) {
 	t.Parallel()
 	req, _ := sandboxRequest(t, "crush", lookEverything)
@@ -73,8 +64,6 @@ func TestRefusalNamesBothOptInsARowNeeds(t *testing.T) {
 	}
 }
 
-// TestReviewDeniesTheModelItsShell pins what a launch carries on rows with no
-// shell, which review without any opt-in.
 func TestReviewDeniesTheModelItsShell(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -95,9 +84,6 @@ func TestReviewDeniesTheModelItsShell(t *testing.T) {
 	}
 }
 
-// TestReviewRunsOpenCodeAsAnAgentWithoutAShell proves the denial is set over
-// the operator's settings, on an agent of verdict's own whose rules come
-// after nothing of theirs, with their other settings kept.
 func TestReviewRunsOpenCodeAsAnAgentWithoutAShell(t *testing.T) {
 	t.Parallel()
 	have := `OPENCODE_CONFIG_CONTENT={"agent":{"mine":{"mode":"primary"}},"default_agent":"mine","model":"mine/one"}`
@@ -113,8 +99,6 @@ func TestReviewRunsOpenCodeAsAnAgentWithoutAShell(t *testing.T) {
 	}
 }
 
-// TestLinuxRunsCodexInVerdictsSandbox proves the default Linux launch is
-// wrapped, with codex's own sandbox off, and never both.
 func TestLinuxRunsCodexInVerdictsSandbox(t *testing.T) {
 	t.Parallel()
 	if runtime.GOOS != "linux" {

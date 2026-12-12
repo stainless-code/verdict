@@ -44,9 +44,6 @@ func displayOption(def *agentcatalog.Launch, args, known []string) (int, bool) {
 	return 2, displayValue(args[1], known)
 }
 
-// modelSetting reports a config key that names or tunes the model itself. A
-// connection setting's value can be a URL or header carrying a credential, so
-// a render never shows one.
 func modelSetting(key string) bool {
 	return !strings.Contains(key, ".") && (key == "model" || strings.HasPrefix(key, "model_"))
 }

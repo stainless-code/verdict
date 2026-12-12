@@ -5,11 +5,6 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// capabilityWire renders one host's declared capabilities in published key
-// order: the identity first, then the booleans an agent plans with, then the
-// compatibility sum, then one machine-readable reason per absent capability.
-// review_verdicts stays in place as approve && request_changes so a pre-split
-// consumer keeps reading the same truth.
 func capabilityWire(provider string) *jq.Obj {
 	caps := core.CapabilitiesFor(provider)
 	obj := jq.NewObj(

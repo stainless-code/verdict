@@ -14,19 +14,6 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// Provider conformance (STA-297): one table of hosts, and for every host three
-// sources that must agree — the capability table in internal/core/hostcaps.go
-// (what `fetch` advertises), the submit path driven by a fake Commander (what
-// `post` actually does), and docs/manual.md (what the operator is promised). A
-// host that advertises false while doing the thing, or true while doing
-// nothing, fails here with the host and the disagreement named.
-//
-// The rows below declare only the wire contract (the exact argv each write
-// uses) and the documented degradations. The capability booleans are read from
-// core.CapabilitiesFor at run time, so a row can never re-declare what the
-// table says and drift from it.
-
-// The published capability columns, spelled as data.capabilities names them.
 const (
 	conformancePost             = "post"
 	conformanceInlineAnchors    = "inline_anchors"
@@ -35,17 +22,11 @@ const (
 	conformanceThreadResolution = "thread_resolution"
 )
 
-// conformanceColumns is the matrix's column order: the submit capabilities the
-// manual documents per host. thread_resolution is not a submit write — it is
-// the separate resolver seam, checked by TestThreadResolutionConformance — and
-// the manual explains it once, in the section prose, so it has no per-host row.
 var conformanceColumns = []string{
 	conformancePost, conformanceInlineAnchors,
 	conformanceApprove, conformanceRequestChanges,
 }
 
-// conformanceSubmitColumns are the columns docs/manual.md documents in its
-// per-host submit row.
 var conformanceSubmitColumns = conformanceColumns[:4]
 
 const (
@@ -56,66 +37,33 @@ const (
 	conformanceStartLine = 1
 )
 
-// conformanceGitHubReview is the exact argv GitHub's one atomic review POST
-// uses. The literal is the contract: a rename in the submit path fails here
-// instead of following the helper that produced it.
 const conformanceGitHubReview = "gh\x00api\x00repos/acme/app/pulls/7/reviews\x00--method\x00POST\x00--input\x00-\x00--jq\x00" + postJQFilter
 
-// conformanceGitHubLogin is the authorship read the suite scripts to a
-// teammate, so a binding verdict is not downgraded for being self-authored.
 const conformanceGitHubLogin = "gh\x00api\x00user\x00--jq\x00.login"
 
 const conformanceArgvSep = "\x00"
 
-// conformanceCommentScenario names the plain-comment scenario, the one whose
-// body payload every host must carry identically.
 const conformanceCommentScenario = "comment"
 
-// conformanceReview is the review every row posts: one inline finding with a
-// multi-line anchor, so a host that flattens anchors has one to flatten and a
-// host that carries them has one to keep. The finding quotes the diff and the
-// review receipts the bundle's one changed hunk, because the approve scenario
-// binds an approval and an approval needs verified evidence.
 const conformanceReview = `{"schema_version":"1","body":"> ✅ Looks good — minor note below.","approved":false,` +
 	`"comments":[{"path":"` + conformancePath + `","line":2,"start_line":1,"side":"RIGHT",` +
 	`"body":"Consider clarifying this line.","quote":"new line",` +
 	`"rigor":"pointed","severity":"informational"}],` +
 	`"receipts":[{"hunk":"notes.txt\tNEW\t1\t3","quote":"new line"}]}`
 
-// hostConformance is one host's row: the exact argv each write it can fire
-// uses, and the degradations docs/manual.md promises for what it cannot do.
 type hostConformance struct {
-	// gaps is the phrase docs/manual.md's reason-code row and the operator
-	// message must share, keyed by a submit capability the host lacks.
-	gaps map[string]string
-	// partial is the word docs/manual.md's submit row and the runtime warning
-	// must share, keyed by a capability the host carries but loses part of.
-	partial map[string]string
-	// wireEvent is the spelling this host's payload carries for a verdict
-	// event, where it differs from GitHub's vocabulary.
-	wireEvent map[string]string
-	// env is the environment the host's local auth gate reads.
-	env      map[string]string
-	provider string
-	// noSubmitDoc is the phrase docs/manual.md's §Providers Gaps cell promises
-	// a fetch-only host's refusal stands in for.
+	gaps        map[string]string
+	partial     map[string]string
+	wireEvent   map[string]string
+	env         map[string]string
+	provider    string
 	noSubmitDoc string
-	// bodyArgv carries the summary body. Empty means the host has no submit
-	// path at all, so post refuses before any call.
-	bodyArgv string
-	// anchorArgv carries one anchored finding. Empty means anchors ride
-	// bodyArgv inside its payload.
-	anchorArgv string
-	// approveArgv records an approval. Empty means the approval rides bodyArgv
-	// as that payload's own verdict event.
+	bodyArgv    string
+	anchorArgv  string
 	approveArgv string
-	// lineField is the payload key this host's review comment anchors its line
-	// in; empty means GitHub's `line`.
-	lineField string
+	lineField   string
 }
 
-// conformanceRows is the matrix: the four hosts with a submit path, and one
-// fetch-only host whose whole row must refuse.
 func conformanceRows() []*hostConformance {
 	return []*hostConformance{
 		{
@@ -163,9 +111,6 @@ func conformanceRows() []*hostConformance {
 	}
 }
 
-// The exact argv a Forgejo post reads and writes with: `curl` on a reserved
-// `.invalid` host, with the credential on stdin for reads and in a private file
-// (the CONFIG placeholder) for the one write.
 const (
 	conformanceForgejoBase = "https://forgejo.invalid/api/v1/repos/acme/app/pulls/7"
 	conformanceForgejoRead = "curl\x00--config\x00-\x00-sf\x00"
@@ -179,16 +124,10 @@ const (
 		conformanceForgejoBase + "/reviews"
 )
 
-// conformanceForgejoEnv is the environment the Forgejo auth gate reads.
 func conformanceForgejoEnv() map[string]string {
 	return map[string]string{"FORGEJO_HOST": "https://forgejo.invalid", "FORGEJO_TOKEN": "conformance-token"}
 }
 
-// The exact argv a Bitbucket post reads and writes with: `curl` against
-// the Cloud API, with the credential on stdin for reads and in a private
-// file (the CONFIG placeholder) for the writes. One endpoint carries
-// both the inline anchors and the summary, so the row classifies by
-// stdin, not by argv.
 const (
 	conformanceBitbucketBase   = "https://api.bitbucket.org/2.0/repositories/acme/app/pullrequests/7"
 	conformanceBitbucketRead   = "curl\x00--config\x00-\x00-sf\x00"
@@ -205,17 +144,10 @@ const (
 		conformanceBitbucketBase + "/approve"
 )
 
-// conformanceBitbucketEnv is the environment the Bitbucket auth gate reads.
 func conformanceBitbucketEnv() map[string]string {
 	return map[string]string{"BITBUCKET_TOKEN": "conformance-token"}
 }
 
-// The exact argv an Azure DevOps post reads and writes with: `az rest`
-// against the organization URL, with the token bought for the Azure DevOps
-// resource (`--resource`) and the request body staged in a private file (the
-// BODY placeholder) that `az` reads through its `@file` convention. One
-// endpoint — the pull request's threads — carries both the anchored threads and
-// the summary thread, so the row classifies a write by its body, not its argv.
 const (
 	conformanceAzureOrg  = "https://dev.azure.com/acme"
 	conformanceAzureBase = conformanceAzureOrg + "/acme/_apis/git/repositories/app/pullRequests/7"
@@ -228,13 +160,10 @@ const (
 		"/threads?api-version=7.1\x00--headers\x00Content-Type=application/json\x00--body\x00@" + bodyPlaceholder
 )
 
-// conformanceAzureEnv is the environment the Azure organization gate reads.
 func conformanceAzureEnv() map[string]string {
 	return map[string]string{"AZURE_DEVOPS_ORG": conformanceAzureOrg}
 }
 
-// TestProviderConformance is the suite: every host answers the three
-// questions, and all three answers must agree.
 func TestProviderConformance(t *testing.T) {
 	docs := conformanceManual(t)
 	for _, row := range conformanceRows() {
@@ -245,9 +174,6 @@ func TestProviderConformance(t *testing.T) {
 	}
 }
 
-// The exact resolve argv each host takes. The literals are the contract: a
-// rename in the resolver fails here instead of following the helper that
-// produced it.
 const (
 	conformanceGitHubResolveArgv = "gh\x00api\x00graphql\x00-f\x00query=" + queryResolveThread +
 		"\x00-f\x00threadId=PRRT_kwDOacme"
@@ -255,10 +181,6 @@ const (
 		"\x00--method\x00PUT"
 )
 
-// TestThreadResolutionConformance proves the published thread_resolution flag
-// agrees with the resolver seam: a host that advertises the capability has a
-// resolver, and a host without one advertises false. Flipping the flag without
-// the call fails here.
 func TestThreadResolutionConformance(t *testing.T) {
 	t.Parallel()
 	for _, row := range conformanceRows() {
@@ -271,8 +193,6 @@ func TestThreadResolutionConformance(t *testing.T) {
 	}
 }
 
-// TestThreadResolveArgv drives each resolver and pins the one write it makes.
-//
 //nolint:revive // the resolve matrix reads as one assertion block
 func TestThreadResolveArgv(t *testing.T) {
 	t.Parallel()
@@ -304,8 +224,6 @@ func TestThreadResolveArgv(t *testing.T) {
 	}
 }
 
-// TestThreadResolveHoldsTheAnswer proves a 200 that does not carry the
-// resolved state is a refusal, never a receipt that claims the thread closed.
 func TestThreadResolveHoldsTheAnswer(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ provider, threadID, argv, answer string }{
@@ -323,9 +241,6 @@ func TestThreadResolveHoldsTheAnswer(t *testing.T) {
 	}
 }
 
-// TestThreadResolveRefusals proves a host without a resolver refuses typed
-// before any call, and a missing commander never reaches the host.
-//
 //nolint:revive // the refusal matrix reads as one assertion block
 func TestThreadResolveRefusals(t *testing.T) {
 	t.Parallel()
@@ -350,8 +265,6 @@ func TestThreadResolveRefusals(t *testing.T) {
 	})
 }
 
-// conformanceCheckHost runs every scenario against one host and asserts what
-// the run did, what the table advertises, and what the manual promises agree.
 func conformanceCheckHost(t *testing.T, docs conformanceDocs, row *hostConformance) {
 	t.Helper()
 	caps := core.CapabilitiesFor(row.provider)
@@ -377,9 +290,6 @@ func conformanceCheckHost(t *testing.T, docs conformanceDocs, row *hostConforman
 	conformanceCheckVerdictSum(t, row, caps, counts)
 }
 
-// conformanceScenario is one review the suite asks a host to post: a plain
-// comment, a bound request-changes, or a bound approval. A capability only
-// fires under the scenario that asks for it.
 type conformanceScenario struct {
 	name    string
 	approve string
@@ -389,7 +299,6 @@ type conformanceScenario struct {
 	dryRun  bool
 }
 
-// event is verdict's payload event for the scenario.
 func (scn conformanceScenario) event() string {
 	switch {
 	case scn.changes:
@@ -401,7 +310,6 @@ func (scn conformanceScenario) event() string {
 	}
 }
 
-// conformanceScenarios are the three posts the matrix observes.
 func conformanceScenarios() []conformanceScenario {
 	return []conformanceScenario{
 		{name: conformanceCommentScenario, approve: approveFalse},
@@ -410,7 +318,6 @@ func conformanceScenarios() []conformanceScenario {
 	}
 }
 
-// conformanceRun is everything one scripted post made observable.
 type conformanceRun struct {
 	response *Response
 	refusal  *core.RefusalError
@@ -420,9 +327,6 @@ type conformanceRun struct {
 	bodies   []string
 }
 
-// conformanceEnvelopeWarnings returns the warnings the envelope carries, which
-// is where an agent reads a degradation: the refusal's list when the run
-// refused, the response's when it posted.
 func conformanceEnvelopeWarnings(run *conformanceRun) []string {
 	if run.refusal != nil {
 		return run.refusal.Warnings
@@ -433,8 +337,6 @@ func conformanceEnvelopeWarnings(run *conformanceRun) []string {
 	return nil
 }
 
-// runConformance posts one scenario against one host with a fake Commander and
-// returns the calls, the payloads, and the envelope inputs.
 func runConformance(t *testing.T, row *hostConformance, scn conformanceScenario) *conformanceRun {
 	t.Helper()
 	root := conformanceBundle(t, row.provider)
@@ -454,13 +356,10 @@ func runConformance(t *testing.T, row *hostConformance, scn conformanceScenario)
 	return &conformanceRun{calls: cmdr.calls, stdin: cmdr.stdin, bodies: cmdr.bodies, root: root, response: resp, refusal: ref}
 }
 
-// conformanceBundleDir is the bundle a conformance root holds.
 func conformanceBundleDir(root string) string {
 	return filepath.Join(root, ".verdict", "state", "7")
 }
 
-// conformanceBundle writes the reviewed bundle every row posts from and
-// returns its root.
 func conformanceBundle(t *testing.T, provider string) string {
 	t.Helper()
 	root := t.TempDir()
@@ -487,9 +386,6 @@ func conformanceBundle(t *testing.T, provider string) string {
 	return root
 }
 
-// conformanceCommander scripts the reads and writes one host may make. A host
-// with no submit path gets an empty script, so any call it makes fails as an
-// unexpected argv instead of passing silently.
 func conformanceCommander(t *testing.T, row *hostConformance, scn conformanceScenario) *scriptCommander {
 	t.Helper()
 	switch row.provider {
@@ -510,10 +406,6 @@ func conformanceCommander(t *testing.T, row *hostConformance, scn conformanceSce
 	}
 }
 
-// conformanceForgejoCommander scripts one Forgejo post. The write answers with
-// the state the scenario asked for, which is what a submitted review reads back
-// as: a host that created a draft would answer PENDING and the post-condition
-// would refuse it.
 func conformanceForgejoCommander(t *testing.T, row *hostConformance, scn conformanceScenario) *scriptCommander {
 	t.Helper()
 	return &scriptCommander{t: t, out: map[string]scriptResult{
@@ -525,8 +417,6 @@ func conformanceForgejoCommander(t *testing.T, row *hostConformance, scn conform
 	}}
 }
 
-// conformanceForgejoAnswer renders the `curl -i` document one created review
-// answers with.
 func conformanceForgejoAnswer(state string) string {
 	return "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n" +
 		`{"id":901,"state":"` + state + `","commit_id":"` + gitlabHead + `",` +
@@ -534,9 +424,6 @@ func conformanceForgejoAnswer(state string) string {
 		"\n"
 }
 
-// conformanceBitbucketCommander scripts one Bitbucket post: the PR head, the
-// token user, an empty comment list, one created-comment answer shared by the
-// inline and summary writes, and a 204 approval.
 func conformanceBitbucketCommander(t *testing.T, _ *hostConformance, _ conformanceScenario) *scriptCommander {
 	t.Helper()
 	return &scriptCommander{t: t, out: map[string]scriptResult{
@@ -551,10 +438,6 @@ func conformanceBitbucketCommander(t *testing.T, _ *hostConformance, _ conforman
 	}}
 }
 
-// conformanceAzureCommander scripts one Azure post: the pull head (read by the
-// drift check, the publication read, and the pre-write guard), the
-// authenticated identity the authorship gate compares, an empty thread list,
-// and one created-thread answer shared by the anchored and summary writes.
 func conformanceAzureCommander(t *testing.T) *scriptCommander {
 	t.Helper()
 	return &scriptCommander{t: t, out: map[string]scriptResult{
@@ -570,17 +453,11 @@ func conformanceAzureCommander(t *testing.T) *scriptCommander {
 	}}
 }
 
-// conformanceTool is the CLI a host's submit path spawns; every other argv on
-// that row is a disagreement. It reads the host seam rather than a table, so a
-// host whose seam names another tool fails here.
 func conformanceTool(provider string) string {
 	writer, _, _ := hostFor(provider)
 	return writer.tool()
 }
 
-// writeCounts is what the submit path actually did, counted per capability
-// column rather than per call: one call can carry a body, an anchor, and a
-// verdict at once.
 type writeCounts struct {
 	post    int
 	anchors int
@@ -595,8 +472,6 @@ func (c writeCounts) add(o writeCounts) writeCounts {
 	}
 }
 
-// observe counts the writes one run fired, from the calls and their payloads —
-// never from the table.
 func (row *hostConformance) observe(t *testing.T, run *conformanceRun) writeCounts {
 	t.Helper()
 	var counts writeCounts
@@ -606,11 +481,9 @@ func (row *hostConformance) observe(t *testing.T, run *conformanceRun) writeCoun
 	return counts
 }
 
-// writeCount counts what one call wrote for this host's shape.
 func (row *hostConformance) writeCount(t *testing.T, run *conformanceRun, i int, call []string) writeCounts {
 	t.Helper()
 	if row.bodyArgv == "" {
-		// No submit path: any call at all is the disagreement.
 		return writeCounts{post: 1}
 	}
 	key := routeKey(call)
@@ -629,8 +502,6 @@ func (row *hostConformance) writeCount(t *testing.T, run *conformanceRun, i int,
 	return writeCounts{}
 }
 
-// sharedEndpointWrite counts a write on a host whose one endpoint carries both
-// the anchors and the body: the payload decides which, never the table.
 func (row *hostConformance) sharedEndpointWrite(t *testing.T, run *conformanceRun, i int, key string) (writeCounts, bool) {
 	t.Helper()
 	if key != row.bodyArgv {
@@ -646,9 +517,6 @@ func (row *hostConformance) sharedEndpointWrite(t *testing.T, run *conformanceRu
 	}
 }
 
-// bitbucketWrite counts one comments write: an inline anchor is the
-// finding write, a general comment is the summary-body write. The row
-// shares one argv for both, so the stdin decides, never the table.
 func (row *hostConformance) bitbucketWrite(t *testing.T, stdin string) writeCounts {
 	t.Helper()
 	payload := conformancePayload(t, stdin)
@@ -658,10 +526,6 @@ func (row *hostConformance) bitbucketWrite(t *testing.T, stdin string) writeCoun
 	return writeCounts{post: 1}
 }
 
-// azureThreadWrite counts one threads write: a thread carrying a
-// threadContext is the finding write, a general thread is the summary-body
-// write. Azure shares one endpoint and one argv for both, so the body decides,
-// never the table.
 func (row *hostConformance) azureThreadWrite(t *testing.T, body string) writeCounts {
 	t.Helper()
 	payload := conformancePayload(t, body)
@@ -671,10 +535,6 @@ func (row *hostConformance) azureThreadWrite(t *testing.T, body string) writeCou
 	return writeCounts{post: 1}
 }
 
-// bodyWrite counts what the summary-body payload carried. A verdict counts as
-// a host write only where the host takes it that way: on an atomic host the
-// review payload's event is the write, while a replay host's payload event is
-// verdict's own record of what it asked for.
 func (row *hostConformance) bodyWrite(t *testing.T, stdin string) writeCounts {
 	t.Helper()
 	counts := writeCounts{post: 1}
@@ -693,8 +553,6 @@ func (row *hostConformance) bodyWrite(t *testing.T, stdin string) writeCounts {
 	return counts
 }
 
-// hostEvent is the spelling this host's payload carries for one verdict event:
-// GitHub's vocabulary unless the row declares another.
 func (row *hostConformance) hostEvent(event string) string {
 	if mapped, ok := row.wireEvent[event]; ok {
 		return mapped
@@ -702,7 +560,6 @@ func (row *hostConformance) hostEvent(event string) string {
 	return event
 }
 
-// conformancePayload decodes one posted stdin body.
 func conformancePayload(t *testing.T, raw string) map[string]any {
 	t.Helper()
 	var doc map[string]any
@@ -712,8 +569,6 @@ func conformancePayload(t *testing.T, raw string) map[string]any {
 	return doc
 }
 
-// conformanceMap reads one decoded JSON object, reporting nil for anything
-// else.
 func conformanceMap(v any) map[string]any {
 	if m, ok := v.(map[string]any); ok {
 		return m
@@ -721,9 +576,6 @@ func conformanceMap(v any) map[string]any {
 	return nil
 }
 
-// conformanceCheckScenario checks one run against the post capability: a host
-// with no submit path refuses before any call, and a host that posts only ever
-// spawns its own CLI.
 func conformanceCheckScenario(t *testing.T, row *hostConformance, caps core.HostCapabilities, scn conformanceScenario, run *conformanceRun) {
 	t.Helper()
 	if !caps.Post {
@@ -741,9 +593,6 @@ func conformanceCheckScenario(t *testing.T, row *hostConformance, caps core.Host
 	}
 }
 
-// conformanceCheckRefusal proves a fetch-only host refuses the post before any
-// call, and that the refusal names the host and the gap instead of an empty
-// impossibility.
 func conformanceCheckRefusal(t *testing.T, row *hostConformance, scn conformanceScenario, run *conformanceRun) {
 	t.Helper()
 	if run.refusal == nil {
@@ -760,7 +609,6 @@ func conformanceCheckRefusal(t *testing.T, row *hostConformance, scn conformance
 	}
 }
 
-// conformanceCheckMatrix asserts the three sources agree, column by column.
 func conformanceCheckMatrix(t *testing.T, row *hostConformance, caps core.HostCapabilities, counts writeCounts, sent string, docs conformanceDocs) {
 	t.Helper()
 	for _, column := range conformanceColumns {
@@ -768,8 +616,6 @@ func conformanceCheckMatrix(t *testing.T, row *hostConformance, caps core.HostCa
 	}
 }
 
-// conformanceCheckColumn checks one capability column: the table's boolean
-// against the writes the submit path fired, then the documented gap.
 func conformanceCheckColumn(t *testing.T, row *hostConformance, caps core.HostCapabilities, counts writeCounts, column, sent string, docs conformanceDocs) {
 	t.Helper()
 	advertised := advertisedCapability(t, caps, column)
@@ -787,7 +633,6 @@ func conformanceCheckColumn(t *testing.T, row *hostConformance, caps core.HostCa
 	}
 }
 
-// conformanceCheckGap checks one submit column's documentation.
 func conformanceCheckGap(t *testing.T, row *hostConformance, caps core.HostCapabilities, column, sent string, docs conformanceDocs) {
 	t.Helper()
 	if advertisedCapability(t, caps, column) {
@@ -800,10 +645,6 @@ func conformanceCheckGap(t *testing.T, row *hostConformance, caps core.HostCapab
 	conformanceCheckMissing(t, row, caps, column, sent, docs)
 }
 
-// conformanceCheckMissing checks one absent submit capability: the manual's
-// reason-code row and the operator message must share one phrase. A fetch-only
-// host has one documented refusal for its whole row, so its columns only have
-// to share one cause; conformanceCheckNoSubmitDoc checks that promise.
 func conformanceCheckMissing(t *testing.T, row *hostConformance, caps core.HostCapabilities, column, sent string, docs conformanceDocs) {
 	t.Helper()
 	if row.bodyArgv == "" {
@@ -821,8 +662,6 @@ func conformanceCheckMissing(t *testing.T, row *hostConformance, caps core.HostC
 	conformanceCheckPhrase(t, row, caps, column, phrase, sent, docs)
 }
 
-// conformanceCheckPhrase checks the documented phrase, both ends of it: the
-// manual's reason-code meaning and the message the operator reads.
 func conformanceCheckPhrase(t *testing.T, row *hostConformance, caps core.HostCapabilities, column, phrase, sent string, docs conformanceDocs) {
 	t.Helper()
 	reason := reasonFor(caps, column)
@@ -839,8 +678,6 @@ func conformanceCheckPhrase(t *testing.T, row *hostConformance, caps core.HostCa
 	}
 }
 
-// conformanceCheckSubmitRow checks the manual's per-host submit row against the
-// table.
 func conformanceCheckSubmitRow(t *testing.T, row *hostConformance, caps core.HostCapabilities, docs conformanceDocs) {
 	t.Helper()
 	if row.bodyArgv == "" {
@@ -854,9 +691,6 @@ func conformanceCheckSubmitRow(t *testing.T, row *hostConformance, caps core.Hos
 	conformanceCheckSubmitCell(t, row, cell, missingSubmitColumns(t, caps))
 }
 
-// conformanceCheckSubmitCell checks one host's Gaps cell: every submit
-// capability the host lacks is named, and a host that carries all four keeps
-// the cell empty.
 func conformanceCheckSubmitCell(t *testing.T, row *hostConformance, cell string, missing []string) {
 	t.Helper()
 	if len(missing) == 0 {
@@ -872,8 +706,6 @@ func conformanceCheckSubmitCell(t *testing.T, row *hostConformance, cell string,
 	}
 }
 
-// conformanceCheckNoSubmitDoc checks a fetch-only host's documented refusal:
-// the manual's §Providers row names the gap the refusal stands in for.
 func conformanceCheckNoSubmitDoc(t *testing.T, row *hostConformance, docs conformanceDocs) {
 	t.Helper()
 	cell, ok := docs.providers[row.provider]
@@ -887,8 +719,6 @@ func conformanceCheckNoSubmitDoc(t *testing.T, row *hostConformance, docs confor
 	}
 }
 
-// conformanceCheckPartial checks a documented partial loss: a capability the
-// host carries, but not whole.
 func conformanceCheckPartial(t *testing.T, row *hostConformance, caps core.HostCapabilities, sent string, docs conformanceDocs) {
 	t.Helper()
 	for _, column := range conformanceSubmitColumns {
@@ -898,9 +728,6 @@ func conformanceCheckPartial(t *testing.T, row *hostConformance, caps core.HostC
 	}
 }
 
-// partialSurface is where the manual documents a host's partial losses: its
-// submit row when that row lists gaps, the section prose when the row is "—"
-// because the host carries every capability the table publishes.
 func (d conformanceDocs) partialSurface(row *hostConformance) string {
 	cell := d.submit[row.provider]
 	if strings.TrimSpace(cell) == "—" {
@@ -909,9 +736,6 @@ func (d conformanceDocs) partialSurface(row *hostConformance) string {
 	return cell
 }
 
-// conformanceCheckPartialColumn checks one documented partial loss: the
-// manual's submit row and the runtime message must name the same limitation,
-// and the table must still say the host carries the capability.
 func conformanceCheckPartialColumn(t *testing.T, row *hostConformance, caps core.HostCapabilities, column, concept, sent, cell string) {
 	t.Helper()
 	if !advertisedCapability(t, caps, column) {
@@ -927,9 +751,6 @@ func conformanceCheckPartialColumn(t *testing.T, row *hostConformance, caps core
 	}
 }
 
-// conformanceCheckVerdictSum proves review_verdicts is the derived sum of the
-// two split flags in both directions: what the table derives, and what the
-// submit path can actually write.
 func conformanceCheckVerdictSum(t *testing.T, row *hostConformance, caps core.HostCapabilities, counts writeCounts) {
 	t.Helper()
 	if want := caps.Approve && caps.RequestChanges; caps.ReviewVerdicts != want {
@@ -942,9 +763,6 @@ func conformanceCheckVerdictSum(t *testing.T, row *hostConformance, caps core.Ho
 	}
 }
 
-// conformanceCheckBody proves the body write carried the review: the review
-// prose with its hidden repeat marker, the reviewed commit where the host takes
-// one in the payload, and no anchor on a host that cannot carry one.
 func conformanceCheckBody(t *testing.T, row *hostConformance, caps core.HostCapabilities, run *conformanceRun) {
 	t.Helper()
 	if !caps.Post {
@@ -965,7 +783,6 @@ func conformanceCheckBody(t *testing.T, row *hostConformance, caps core.HostCapa
 	}
 }
 
-// bodyPayloads decodes the summary-body writes one run sent.
 func (row *hostConformance) bodyPayloads(t *testing.T, run *conformanceRun) []map[string]any {
 	t.Helper()
 	if row.provider == providerBitbucket {
@@ -983,8 +800,6 @@ func (row *hostConformance) bodyPayloads(t *testing.T, run *conformanceRun) []ma
 	return out
 }
 
-// bitbucketBodyPayloads decodes the summary writes: one endpoint carries
-// both the inline anchors and the body, so only the general comments count.
 func (row *hostConformance) bitbucketBodyPayloads(t *testing.T, run *conformanceRun) []map[string]any {
 	t.Helper()
 	var out []map[string]any
@@ -999,9 +814,6 @@ func (row *hostConformance) bitbucketBodyPayloads(t *testing.T, run *conformance
 	return out
 }
 
-// conformanceBitbucketBody reads the summary comment's raw body into the
-// payload shape the body check reads, reporting whether the write was
-// the summary rather than an inline anchor.
 func conformanceBitbucketBody(t *testing.T, stdin string) (map[string]any, bool) {
 	t.Helper()
 	payload := conformancePayload(t, stdin)
@@ -1015,8 +827,6 @@ func conformanceBitbucketBody(t *testing.T, stdin string) (map[string]any, bool)
 	return map[string]any{fieldBody: jq.StrOf(content["raw"])}, true
 }
 
-// azureBodyPayloads decodes the summary writes: one endpoint carries both
-// the anchored threads and the body, so only the general threads count.
 func (row *hostConformance) azureBodyPayloads(t *testing.T, run *conformanceRun) []map[string]any {
 	t.Helper()
 	var out []map[string]any
@@ -1033,8 +843,6 @@ func (row *hostConformance) azureBodyPayloads(t *testing.T, run *conformanceRun)
 	return out
 }
 
-// conformanceAzureThreadContent reads the opening comment's content, which is
-// where an Azure thread carries its body.
 func conformanceAzureThreadContent(payload map[string]any) string {
 	comments := jq.Elements(payload[fieldComments])
 	if len(comments) == 0 {
@@ -1043,15 +851,10 @@ func conformanceAzureThreadContent(payload map[string]any) string {
 	return jq.StrOf(conformanceMap(comments[0])["content"])
 }
 
-// verbInPayload reports whether the host takes its verdicts in the body
-// payload's own event field, which is what an atomic review does. Azure takes
-// no verdict at all, and a thread carries no commit pin, so neither the event
-// nor the reviewed commit rides its payload.
 func (row *hostConformance) verbInPayload() bool {
 	return row.approveArgv == "" && row.provider != providerAzure
 }
 
-// head is the commit the row reviews.
 func (row *hostConformance) head() string {
 	if row.provider == providerGitHub {
 		return conformanceHead
@@ -1059,8 +862,6 @@ func (row *hostConformance) head() string {
 	return gitlabHead
 }
 
-// anchoredFinding is one finding a run sent as an anchored comment, in the
-// shape the host's own API names it.
 type anchoredFinding struct {
 	path  string
 	head  string
@@ -1068,9 +869,6 @@ type anchoredFinding struct {
 	start int
 }
 
-// conformanceCheckAnchors proves the anchor write carries the reviewed finding,
-// and that a host whose row documents flattening shows the loss in the position
-// it writes instead of silently sending it anyway.
 func conformanceCheckAnchors(t *testing.T, row *hostConformance, caps core.HostCapabilities, run *conformanceRun) {
 	t.Helper()
 	findings := row.anchoredFindings(t, run)
@@ -1086,7 +884,6 @@ func conformanceCheckAnchors(t *testing.T, row *hostConformance, caps core.HostC
 	conformanceCheckAnchor(t, row, findings[0])
 }
 
-// conformanceCheckAnchor checks one anchored finding against the review.
 func conformanceCheckAnchor(t *testing.T, row *hostConformance, got anchoredFinding) {
 	t.Helper()
 	if got.path != conformancePath || got.line != conformanceLine {
@@ -1105,8 +902,6 @@ func conformanceCheckAnchor(t *testing.T, row *hostConformance, got anchoredFind
 	}
 }
 
-// anchoredFindings decodes the anchored findings one run sent: review comments
-// on an atomic host, discussion positions on a replay host.
 func (row *hostConformance) anchoredFindings(t *testing.T, run *conformanceRun) []anchoredFinding {
 	t.Helper()
 	var out []anchoredFinding
@@ -1126,8 +921,6 @@ func (row *hostConformance) anchoredFindings(t *testing.T, run *conformanceRun) 
 	return out
 }
 
-// conformanceBitbucketAnchor reads the one anchor an inline comment
-// carries, reporting nothing for a summary write.
 func conformanceBitbucketAnchor(t *testing.T, stdin string) []anchoredFinding {
 	t.Helper()
 	payload := conformancePayload(t, stdin)
@@ -1145,10 +938,7 @@ func conformanceBitbucketAnchor(t *testing.T, stdin string) []anchoredFinding {
 	}}
 }
 
-// conformanceAzureAnchor reads the one anchor a thread's threadContext
-// carries, reporting nothing for the general summary thread. Azure's path
-// carries the leading slash the API requires, so the check reads the tree
-// path back out of it.
+// Azure's thread path carries the leading slash the API requires.
 func conformanceAzureAnchor(t *testing.T, body string) []anchoredFinding {
 	t.Helper()
 	payload := conformancePayload(t, body)
@@ -1166,8 +956,6 @@ func conformanceAzureAnchor(t *testing.T, body string) []anchoredFinding {
 	}}
 }
 
-// conformanceReviewComments reads the comments one atomic review carried. A
-// host whose comment shape names the line differently passes its own key.
 func conformanceReviewComments(t *testing.T, stdin, lineField string) []anchoredFinding {
 	t.Helper()
 	if lineField == "" {
@@ -1184,8 +972,6 @@ func conformanceReviewComments(t *testing.T, stdin, lineField string) []anchored
 	return out
 }
 
-// conformanceDiscussionAnchor reads the one anchor a discussion position
-// carries.
 func conformanceDiscussionAnchor(t *testing.T, stdin string) anchoredFinding {
 	t.Helper()
 	pos := conformanceMap(conformancePayload(t, stdin)["position"])
@@ -1195,7 +981,6 @@ func conformanceDiscussionAnchor(t *testing.T, stdin string) anchoredFinding {
 	}
 }
 
-// conformanceInt reads one integer field, reporting 0 when it is missing.
 func conformanceInt(v any) int {
 	if n, ok := jq.IntOf(v); ok {
 		return n
@@ -1203,9 +988,6 @@ func conformanceInt(v any) int {
 	return 0
 }
 
-// advertisedCapability reads one column of the capability table. The switch is
-// the published column list: a column added to data.capabilities without a case
-// here fails the suite instead of passing silently.
 func advertisedCapability(t *testing.T, caps core.HostCapabilities, column string) bool {
 	t.Helper()
 	switch column {
@@ -1227,7 +1009,6 @@ func advertisedCapability(t *testing.T, caps core.HostCapabilities, column strin
 	}
 }
 
-// capabilityWrites reads one column of the observed counts.
 func capabilityWrites(t *testing.T, counts writeCounts, column string) int {
 	t.Helper()
 	switch column {
@@ -1245,8 +1026,6 @@ func capabilityWrites(t *testing.T, counts writeCounts, column string) int {
 	}
 }
 
-// missingSubmitColumns lists the submit capabilities the table says this host
-// cannot carry.
 func missingSubmitColumns(t *testing.T, caps core.HostCapabilities) []string {
 	t.Helper()
 	var out []string
@@ -1258,8 +1037,6 @@ func missingSubmitColumns(t *testing.T, caps core.HostCapabilities) []string {
 	return out
 }
 
-// reasonFor returns the published reason the table carries for one absent
-// capability.
 func reasonFor(caps core.HostCapabilities, column string) string {
 	for _, gap := range caps.Unsupported() {
 		if gap.Capability == column {
@@ -1269,7 +1046,6 @@ func reasonFor(caps core.HostCapabilities, column string) string {
 	return ""
 }
 
-// conformanceHints is the per-column seam hint a mismatch reports.
 type conformanceHints struct {
 	post    string
 	anchors string
@@ -1277,8 +1053,6 @@ type conformanceHints struct {
 	changes string
 }
 
-// carriedBy names the call a capability would ride on this host, so a failure
-// points at the seam instead of only the flag.
 func (row *hostConformance) carriedBy(column string) string {
 	hints := row.hints()
 	switch column {
@@ -1295,7 +1069,6 @@ func (row *hostConformance) carriedBy(column string) string {
 	}
 }
 
-// hints builds the per-column failure hints once.
 func (row *hostConformance) hints() conformanceHints {
 	body := conformanceArgvText(row.bodyArgv)
 	anchor := conformanceArgvText(row.anchorArgv)
@@ -1309,7 +1082,6 @@ func (row *hostConformance) hints() conformanceHints {
 	}
 }
 
-// conformanceEither picks one of two strings.
 func conformanceEither(cond bool, yes, no string) string {
 	if cond {
 		return yes
@@ -1317,15 +1089,10 @@ func conformanceEither(cond bool, yes, no string) string {
 	return no
 }
 
-// conformanceArgvText renders one argv for a failure message.
 func conformanceArgvText(argv string) string {
 	return strings.ReplaceAll(argv, conformanceArgvSep, " ")
 }
 
-// TestConformanceReasonCodes proves the table's reasons are the published set:
-// every absent capability carries one, every code the table emits is
-// documented, and every documented code is emitted by a host or named as
-// reserved with the host that would emit it.
 func TestConformanceReasonCodes(t *testing.T) {
 	t.Parallel()
 	docs := conformanceManual(t)
@@ -1336,8 +1103,6 @@ func TestConformanceReasonCodes(t *testing.T) {
 	conformanceCheckThreadProse(t, docs)
 }
 
-// conformanceCheckCode checks one published code: a host emits it, or it is
-// reserved and proven reachable.
 func conformanceCheckCode(t *testing.T, code string, emitSites []string) {
 	t.Helper()
 	if len(emitSites) > 0 {
@@ -1351,17 +1116,11 @@ func conformanceCheckCode(t *testing.T, code string, emitSites []string) {
 	conformanceCheckReserved(t, code, reserved)
 }
 
-// reservedCode is a published code no shipped host emits, with the synthetic
-// host that proves the code stays reachable.
 type reservedCode struct {
 	capability string
 	caps       core.HostCapabilities
 }
 
-// reservedReasons names the codes no shipped host emits: every posting host
-// carries inline anchors today, and every posting host but Azure carries an
-// approval write. A code here is reserved, not dead — the first body-only host
-// emits `no-inline-anchors` through submitReason.
 var reservedReasons = map[string]reservedCode{
 	"no-inline-anchors": {
 		caps:       core.HostCapabilities{Provider: "anchors-only", Fetch: true, Post: true, Approve: true, RequestChanges: true},
@@ -1369,8 +1128,6 @@ var reservedReasons = map[string]reservedCode{
 	},
 }
 
-// conformanceCheckReserved proves a reserved code is reachable: the synthetic
-// host reports it for the capability the code explains.
 func conformanceCheckReserved(t *testing.T, code string, reserved reservedCode) {
 	t.Helper()
 	for _, gap := range reserved.caps.Unsupported() {
@@ -1381,8 +1138,6 @@ func conformanceCheckReserved(t *testing.T, code string, reserved reservedCode) 
 	t.Errorf("reserved code %q is not reachable: %s reports %v", code, reserved.caps.Provider, reserved.caps.Unsupported())
 }
 
-// conformanceEmittedReasons collects every reason the table reports for the
-// suite's hosts and for an unknown provider, keyed by code.
 func conformanceEmittedReasons(t *testing.T, docs conformanceDocs) map[string][]string {
 	t.Helper()
 	emitted := map[string][]string{}
@@ -1392,8 +1147,6 @@ func conformanceEmittedReasons(t *testing.T, docs conformanceDocs) map[string][]
 	return emitted
 }
 
-// conformanceEmitHost records the reasons one provider's row reports and checks
-// each sits beside a false flag and a published code.
 func conformanceEmitHost(t *testing.T, docs conformanceDocs, provider string, emitted map[string][]string) {
 	t.Helper()
 	caps := core.CapabilitiesFor(provider)
@@ -1409,9 +1162,6 @@ func conformanceEmitHost(t *testing.T, docs conformanceDocs, provider string, em
 	conformanceEmitReactions(t, docs, caps, emitted)
 }
 
-// conformanceEmitReactions records the cause a host gives for having no
-// reactions. Reactions are not a posting capability, so it is reported beside
-// the table, not inside Unsupported.
 func conformanceEmitReactions(t *testing.T, docs conformanceDocs, caps core.HostCapabilities, emitted map[string][]string) {
 	t.Helper()
 	reason := caps.ReactionsReason()
@@ -1424,9 +1174,6 @@ func conformanceEmitReactions(t *testing.T, docs conformanceDocs, caps core.Host
 	emitted[reason] = append(emitted[reason], caps.Provider+"/reactions")
 }
 
-// conformanceCheckThreadProse checks the promise the manual makes in the
-// section prose instead of per host: the hosts that carry thread_resolution
-// are named with the mutation, and the host that does not says why.
 func conformanceCheckThreadProse(t *testing.T, docs conformanceDocs) {
 	t.Helper()
 	if !strings.Contains(docs.prose, "threads resolve") {
@@ -1437,7 +1184,6 @@ func conformanceCheckThreadProse(t *testing.T, docs conformanceDocs) {
 	}
 }
 
-// conformanceProviders lists the hosts the matrix covers.
 func conformanceProviders() []string {
 	providers := make([]string, 0, len(conformanceRows()))
 	for _, row := range conformanceRows() {
@@ -1446,9 +1192,6 @@ func conformanceProviders() []string {
 	return providers
 }
 
-// conformanceDocs is the documentation side of the matrix: the published reason
-// codes, the §Providers Gaps cell and the submit-table Gaps cell per host, and
-// the section prose.
 type conformanceDocs struct {
 	codes     map[string]string
 	providers map[string]string
@@ -1456,7 +1199,6 @@ type conformanceDocs struct {
 	prose     string
 }
 
-// add files one table row under the table its column count names.
 func (d conformanceDocs) add(cells []string) {
 	name := strings.Trim(cells[0], "`")
 	switch len(cells) {
@@ -1469,10 +1211,6 @@ func (d conformanceDocs) add(cells []string) {
 	}
 }
 
-// conformanceManual reads docs/manual.md and slices the provider contract the
-// suite checks. It reads the real file rather than a fixture: the manual is the
-// operator contract, and a passing test that stopped reading it would certify
-// nothing.
 func conformanceManual(t *testing.T) conformanceDocs {
 	t.Helper()
 	raw, err := os.ReadFile(filepath.Join(conformanceModuleRoot(t), "docs", "manual.md"))
@@ -1492,9 +1230,6 @@ func conformanceManual(t *testing.T) conformanceDocs {
 	return docs
 }
 
-// conformanceSection returns the body under one exact heading, up to the next
-// second-rank heading: the provider section owns its paragraph tables and its
-// `### Submit` subsection.
 func conformanceSection(manual, heading string) (string, bool) {
 	lines := strings.Split(manual, "\n")
 	start := slices.Index(lines, heading)
@@ -1508,8 +1243,6 @@ func conformanceSection(manual, heading string) (string, bool) {
 	return strings.Join(lines[start+1:end], "\n"), true
 }
 
-// conformanceTableRows returns the data rows of every pipe table in s: cells
-// trimmed, header and separator rows dropped by the backticked-name rule.
 func conformanceTableRows(s string) [][]string {
 	var rows [][]string
 	for line := range strings.SplitSeq(s, "\n") {
@@ -1529,14 +1262,10 @@ func conformanceTableRows(s string) [][]string {
 	return rows
 }
 
-// conformanceBackticked reports whether a table's first cell is a backticked
-// name, which is how the manual marks a data row (a host or a reason code).
 func conformanceBackticked(cell string) bool {
 	return len(cell) > 2 && strings.HasPrefix(cell, "`") && strings.HasSuffix(cell, "`")
 }
 
-// conformanceModuleRoot walks up from the test's working directory to the
-// checkout root, so the suite reads the real manual wherever `go test` runs.
 func conformanceModuleRoot(t *testing.T) string {
 	t.Helper()
 	dir, err := os.Getwd()
@@ -1555,10 +1284,6 @@ func conformanceModuleRoot(t *testing.T) string {
 	}
 }
 
-// TestConformanceDryRunBytes proves a degradation reaches the bytes a
-// `post --dry-run --json` prints: the requested event and the documented gap
-// ride the envelope the CLI renders, and no write fires. A host that carries
-// the verdict must not print another host's degradation sentence.
 func TestConformanceDryRunBytes(t *testing.T) {
 	for _, row := range conformanceRows() {
 		t.Run(row.provider, func(t *testing.T) {
@@ -1568,8 +1293,6 @@ func TestConformanceDryRunBytes(t *testing.T) {
 	}
 }
 
-// conformanceCheckDryRun posts the request-changes scenario as a dry run and
-// reads the bytes it would print.
 func conformanceCheckDryRun(t *testing.T, row *hostConformance) {
 	t.Helper()
 	caps := core.CapabilitiesFor(row.provider)
@@ -1585,7 +1308,6 @@ func conformanceCheckDryRun(t *testing.T, row *hostConformance) {
 	conformanceCheckDryRunBytes(t, row, caps, run)
 }
 
-// conformanceCheckDryRunBytes asserts the degradation rides the printed bytes.
 func conformanceCheckDryRunBytes(t *testing.T, row *hostConformance, caps core.HostCapabilities, run *conformanceRun) {
 	t.Helper()
 	bytes := conformanceEnvelopeBytes(t, run.response)
@@ -1601,7 +1323,6 @@ func conformanceCheckDryRunBytes(t *testing.T, row *hostConformance, caps core.H
 	}
 }
 
-// conformanceCheckContains fails when got misses want.
 func conformanceCheckContains(t *testing.T, provider, surface, got, want string) {
 	t.Helper()
 	if !strings.Contains(got, want) {
@@ -1609,11 +1330,6 @@ func conformanceCheckContains(t *testing.T, provider, surface, got, want string)
 	}
 }
 
-// TestConformanceReceiptRecord proves a degraded post is visible in the record
-// it leaves: post.json carries the state the host accepted, while the envelope
-// carries the event verdict asked for, so the pair shows the loss — and the
-// receipt's withheld entry names the capability and the published reason code,
-// so the loss does not depend on an envelope a later reader no longer has.
 func TestConformanceReceiptRecord(t *testing.T) {
 	t.Parallel()
 	row := conformanceRow(t, providerGitLab)
@@ -1634,12 +1350,6 @@ func TestConformanceReceiptRecord(t *testing.T) {
 	}
 }
 
-// TestConformanceReceiptWithheld separates the two receipts a GitLab post can
-// leave. A bound request-changes the host cannot carry records the withheld
-// capability, its published reason code, and the event the run asked for beside
-// review.state=commented — where a plain comment leaves review.state=commented
-// with no withheld key at all. Without the field the two receipts differ
-// nowhere a later reader looks; an undegraded post carries no noise.
 func TestConformanceReceiptWithheld(t *testing.T) {
 	t.Parallel()
 	row := conformanceRow(t, providerGitLab)
@@ -1666,8 +1376,6 @@ func TestConformanceReceiptWithheld(t *testing.T) {
 	}
 }
 
-// conformanceCheckWithheld asserts one withheld entry: the capability row the
-// table publishes, its reason code, and the binding event the run asked for.
 func conformanceCheckWithheld(t *testing.T, receipt map[string]any, requested string) {
 	t.Helper()
 	entries := jq.Elements(receipt["withheld"])
@@ -1689,7 +1397,6 @@ func conformanceCheckWithheld(t *testing.T, receipt map[string]any, requested st
 	}
 }
 
-// conformanceReceipt reads a posted bundle's receipt, raw and decoded.
 func conformanceReceipt(t *testing.T, root string) (string, map[string]any) {
 	t.Helper()
 	raw, err := os.ReadFile(filepath.Join(conformanceBundleDir(root), "post.json"))
@@ -1703,7 +1410,6 @@ func conformanceReceipt(t *testing.T, root string) (string, map[string]any) {
 	return string(raw), receipt
 }
 
-// conformanceRow returns one row by provider.
 func conformanceRow(t *testing.T, provider string) *hostConformance {
 	t.Helper()
 	for _, row := range conformanceRows() {
@@ -1715,8 +1421,6 @@ func conformanceRow(t *testing.T, provider string) *hostConformance {
 	return nil
 }
 
-// conformanceGapPhrases lists every degradation phrase a row documents, in a
-// deterministic order.
 func conformanceGapPhrases() []string {
 	var phrases []string
 	for _, row := range conformanceRows() {
@@ -1730,8 +1434,6 @@ func conformanceGapPhrases() []string {
 	return phrases
 }
 
-// conformanceEnvelopeBytes renders the envelope exactly as the CLI prints it
-// for `post --json`: the frozen key order over the ordered data object.
 func conformanceEnvelopeBytes(t *testing.T, resp *Response) string {
 	t.Helper()
 	return jq.PrettyOrdered(RenderPostEnvelope(resp))

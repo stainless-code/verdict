@@ -13,7 +13,6 @@ const (
 	incrementalBase = "base111"
 )
 
-// writeIncrementalPR plants the one PR field the compare reads.
 func writeIncrementalPR(t *testing.T, dir, head string) {
 	t.Helper()
 	if err := os.WriteFile(filepath.Join(dir, "PR.json"), []byte(`{"provider":"gitlab","head_sha":"`+head+`"}`), 0o600); err != nil {
@@ -21,10 +20,6 @@ func writeIncrementalPR(t *testing.T, dir, head string) {
 	}
 }
 
-// TestGitLabCompareDiff pins the compare-to-unified join against literals for
-// a modified file, a rename, a new file, and a deletion: every section keeps
-// its header, the rename keeps both sides, and dev-null falls back to the
-// surviving path.
 func TestGitLabCompareDiff(t *testing.T) {
 	t.Parallel()
 	entries := []any{
@@ -54,9 +49,6 @@ func TestGitLabCompareDiff(t *testing.T) {
 	}
 }
 
-// TestGitLabIncrementalWritesCompare proves the compare call's exact argv,
-// the converted incremental.diff bytes, the empty error sidecar, and the
-// returned base.
 func TestGitLabIncrementalWritesCompare(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -96,9 +88,6 @@ func TestGitLabIncrementalWritesCompare(t *testing.T) {
 	}
 }
 
-// TestGitLabIncrementalFailWritesNote proves a failed compare keeps the fetch
-// alive: the note names glab's stderr head, the delta is absent, and the error
-// sidecar holds the same text.
 func TestGitLabIncrementalFailWritesNote(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -129,8 +118,6 @@ func TestGitLabIncrementalFailWritesNote(t *testing.T) {
 	}
 }
 
-// TestGitLabIncrementalUnreadableWritesNote proves an exit-zero payload that
-// is not the compare document reads unavailable instead of an empty delta.
 func TestGitLabIncrementalUnreadableWritesNote(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -155,8 +142,6 @@ func TestGitLabIncrementalUnreadableWritesNote(t *testing.T) {
 	}
 }
 
-// TestUnsupportedIncrementalNote proves the shared note names the provider
-// and drops a delta a previous run left behind.
 func TestUnsupportedIncrementalNote(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -177,7 +162,6 @@ func TestUnsupportedIncrementalNote(t *testing.T) {
 	}
 }
 
-// seedStaleDelta plants a stale delta and note for the non-delta clears.
 func seedStaleDelta(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -190,7 +174,6 @@ func seedStaleDelta(t *testing.T) string {
 	return dir
 }
 
-// assertStaleCleared fails if a non-delta fetch left either stale file.
 func assertStaleCleared(t *testing.T, dir string) {
 	t.Helper()
 	if _, err := os.Stat(filepath.Join(dir, "incremental.diff")); !os.IsNotExist(err) {
@@ -201,8 +184,6 @@ func assertStaleCleared(t *testing.T, dir string) {
 	}
 }
 
-// TestGitHubNonDeltaClearsStaleIncremental proves a GitHub compare without
-// --base-sha removes a stale delta and note from the bundle directory.
 func TestGitHubNonDeltaClearsStaleIncremental(t *testing.T) {
 	t.Parallel()
 	dir := seedStaleDelta(t)
@@ -217,8 +198,6 @@ func TestGitHubNonDeltaClearsStaleIncremental(t *testing.T) {
 	assertStaleCleared(t, dir)
 }
 
-// TestGitLabNonDeltaClearsStaleIncremental proves a GitLab compare without
-// --base-sha removes a stale delta and note from the bundle directory.
 func TestGitLabNonDeltaClearsStaleIncremental(t *testing.T) {
 	t.Parallel()
 	dir := seedStaleDelta(t)
@@ -233,8 +212,6 @@ func TestGitLabNonDeltaClearsStaleIncremental(t *testing.T) {
 	assertStaleCleared(t, dir)
 }
 
-// TestProviderNoteNonDeltaClearsStaleIncremental proves the shared
-// unsupported-host path without --base-sha removes a stale delta and note.
 func TestProviderNoteNonDeltaClearsStaleIncremental(t *testing.T) {
 	t.Parallel()
 	dir := seedStaleDelta(t)
@@ -245,8 +222,6 @@ func TestProviderNoteNonDeltaClearsStaleIncremental(t *testing.T) {
 	assertStaleCleared(t, dir)
 }
 
-// seedUnremovableDelta plants a delta path that is a non-empty directory, so
-// the removal fails with something other than not-exist.
 func seedUnremovableDelta(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -260,11 +235,6 @@ func seedUnremovableDelta(t *testing.T) string {
 	return dir
 }
 
-// TestClearStaleIncrementalRefuses proves a delta the run cannot remove refuses
-// the fetch instead of leaving the marker behind: a stale delta makes
-// the next full round grade as incremental, crediting prior lines against
-// hunks that moved. The refusal is refused-fetch-failed, never a silent skip,
-// and it propagates out of the caller.
 func TestClearStaleIncrementalRefuses(t *testing.T) {
 	t.Parallel()
 	dir := seedUnremovableDelta(t)

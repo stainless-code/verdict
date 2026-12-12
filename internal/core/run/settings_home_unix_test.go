@@ -12,9 +12,6 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 )
 
-// TestReviewAllowanceIgnoresARelativeConfigHome: the launch anchors the
-// agent's configuration directories where verdict runs, which must not decide
-// whose settings open the sandbox.
 func TestReviewAllowanceIgnoresARelativeConfigHome(t *testing.T) {
 	base := mustResolve(t, t.TempDir())
 	t.Chdir(base)

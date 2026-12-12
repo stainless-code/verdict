@@ -45,9 +45,6 @@ func (st *state) authorizeSpend(ctx context.Context, dir string, rounds int) *co
 	return st.authorizeSpendPlan(ctx, dir, captured, rounds)
 }
 
-// captureRefusal maps an unreadable run.json to the run's refusal: a capture
-// an older verdict wrote keeps its bundle-outdated code and re-fetch fix, and
-// any other read failure is the record failure it always was.
 func captureRefusal(err error) *core.RefusalError {
 	if ref := config.RefusalOf(err); ref != nil && ref.Code == config.CodeBundleOutdated {
 		return ref
@@ -55,9 +52,6 @@ func captureRefusal(err error) *core.RefusalError {
 	return &core.RefusalError{Code: codeRecordFailed, Message: core.Msgf("%v", err)}
 }
 
-// unreadableSpendCapture refuses a capture an older verdict wrote, and any
-// other unreadable capture only when the run depends on it: a spend plan or an
-// active execution.
 func (st *state) unreadableSpendCapture(dir string, err error) *core.RefusalError {
 	ref := captureRefusal(err)
 	if ref.Code == config.CodeBundleOutdated || st.req.SpendPlan != nil || panelcore.CheckExecution(dir, nil).Active {
@@ -88,10 +82,6 @@ func (st *state) authorizeProjection(ctx context.Context, dir string, captured *
 	if ref := st.refuseUnpriceable(policy.MonthlyCap, policy.RequireKnown); ref != nil {
 		return ref
 	}
-	// Serialize the MTD scan and the receipt append under the repo-wide
-	// monthly lock: two concurrent runs in different bundles would
-	// otherwise both see the same month-to-date and both authorize. The
-	// lock is held through the receipt append for every return path.
 	unlock, ref := st.holdMonthlyLock(ctx, policy)
 	if ref != nil {
 		return ref
@@ -116,12 +106,6 @@ func (st *state) checkAndRecord(ctx context.Context, dir string, captured *confi
 	return st.spendReceipt(ctx, dir, captured.Execution.ID, rounds, phases, projection, policy)
 }
 
-// acquireMonthlyLock takes the repo-wide monthly-spend lock guarding the
-// month-to-date scan plus the receipt append. The lock is the file
-// monthly-spend.lock inside the per-repo state directory; the directory is
-// created when absent so a fresh repository still serializes, and holding it
-// across the whole authorizeProjection path keeps the lock order strict:
-// the repo-wide lock is always acquired before any bundle lock.
 func (st *state) acquireMonthlyLock(ctx context.Context) (func(), *core.RefusalError) {
 	stateDir := readcommon.StateDir(st.req.RepoRootPath())
 	if err := storepath.MkdirAll(stateDir, stateDirMode); err != nil {
@@ -134,10 +118,6 @@ func (st *state) acquireMonthlyLock(ctx context.Context) (func(), *core.RefusalE
 	return unlock, nil
 }
 
-// holdMonthlyLock acquires the repo-wide lock when a monthly cap is active
-// and returns its unlock; otherwise it returns a no-op so every return path
-// releases the same way. Acquiring before any bundle lock keeps the order
-// strict.
 func (st *state) holdMonthlyLock(ctx context.Context, policy spend.Policy) (func(), *core.RefusalError) {
 	if policy.MonthlyCap == "" {
 		return func() {}, nil
@@ -145,11 +125,6 @@ func (st *state) holdMonthlyLock(ctx context.Context, policy spend.Policy) (func
 	return st.acquireMonthlyLock(ctx)
 }
 
-// authorizeMonthlyCap enforces the per-repo monthly spend ceiling against
-// month-to-date recorded spend plus this run's projection. When the
-// pending projection is unknown, month-to-date known spend alone is
-// enforced: if it already exceeds the ceiling the run refuses rather
-// than launching unpriced.
 func (st *state) authorizeMonthlyCap(projection spend.Projection, policy spend.Policy) *core.RefusalError {
 	if policy.MonthlyCap == "" {
 		return nil
@@ -172,9 +147,6 @@ func (st *state) authorizeMonthlyCap(projection spend.Projection, policy spend.P
 	return st.checkMonthlyExceeds(policy, mtd, projected, combined, projUnknown)
 }
 
-// projectionUnknown reports whether the pending run's price is not fully
-// known: unknown phases, or no known projection amount at all (the
-// production no-pricing path carries no known amount).
 func projectionUnknown(projection spend.Projection, projected string) bool {
 	return len(projection.Unknown) > 0 || projected == ""
 }
@@ -210,9 +182,6 @@ func (st *state) checkMonthlyExceeds(policy spend.Policy, mtd spend.MTD, project
 	return nil
 }
 
-// monthlyExceedsMessage names the known month-to-date spend, the
-// effective ceiling, and — when the pending projection is unknown —
-// that known spend alone already exceeded it.
 func monthlyExceedsMessage(policy spend.Policy, mtd spend.MTD, projected, combined string) string {
 	if projected == "" {
 		return "monthly spend ceiling $" + policy.MonthlyCap + " exceeded — month-to-date " +
@@ -226,8 +195,6 @@ func monthlyExceedsMessage(policy spend.Policy, mtd spend.MTD, projected, combin
 		"or " + raiseMonthlyCeiling
 }
 
-// raiseMonthlyCeiling names both keys the effective monthly ceiling is the
-// stricter of, so the operator raises the one that binds.
 const raiseMonthlyCeiling = "raise the monthly ceiling: spend.monthly_budget_usd in the operator settings " +
 	"or defaults.monthly_budget_usd in .verdict/config.json, whichever is lower"
 
@@ -241,10 +208,6 @@ func projectedString(p spend.Projection) string {
 	return ""
 }
 
-// sumExact adds two exact decimals. An empty leg reads as zero when the
-// other leg is known — the lower bound for just the known side — while
-// two empty legs stay "" (nothing known at all): an unknown projection
-// never hides known month-to-date spend.
 func sumExact(a, b string) string {
 	if a == "" && b == "" {
 		return ""
@@ -264,7 +227,6 @@ func sumExact(a, b string) string {
 	return spend.FormatRat(sumRat)
 }
 
-// displayOrZeroExact is the exact amount, "0" when nothing is known.
 func displayOrZeroExact(s string) string {
 	if s == "" {
 		return "0"
@@ -272,15 +234,10 @@ func displayOrZeroExact(s string) string {
 	return s
 }
 
-// displayOrZero renders an exact month-to-date amount for a person: "0" when
-// nothing is known, else rounded the way every money line prints.
 func displayOrZero(s string) string {
 	return spend.DisplayUSD(displayOrZeroExact(s))
 }
 
-// warnMonthlyUnknown names the unknown legs it enforced against: the
-// unknown-cost month-to-date receipts, the unknown pending projection,
-// or both. The caller guarantees at least one is unknown.
 func (st *state) warnMonthlyUnknown(mtd spend.MTD, projectionUnknown bool) {
 	tail := " — enforced against known spend only ($" + displayOrZero(mtd.KnownUSD) + ")"
 	if mtd.UnknownCount > 0 {
@@ -324,10 +281,6 @@ func capturedSpendPolicy(captured *config.RunState) spend.Policy {
 	return policy
 }
 
-// monthlyCapString is the enforced monthly literal: the effective
-// (post-precedence) ceiling. The repository layer's display literal is
-// used only when that cap is the effective value — a stricter personal
-// cap must not be enforced at the looser displayed one.
 func monthlyCapString(settings *config.Resolved) string {
 	if settings.Spend.MonthlyBudgetUSD == nil {
 		return ""
@@ -367,18 +320,13 @@ func (st *state) spendReceipt(ctx context.Context, dir, execution string, rounds
 	return st.updateLedger(ctx, dir, func(ledger []any) []any { return append(ledger, record) })
 }
 
-// receiptNonce makes one invocation's receipt id unique when two invocations
-// of an execution read the same clock: 8 hex characters from crypto/rand,
-// whose Read never fails.
+// receiptNonce draws from crypto/rand, whose Read never fails.
 func receiptNonce() string {
 	var b [4]byte
 	_, _ = rand.Read(b[:])
 	return hex.EncodeToString(b[:])
 }
 
-// updateLedger rewrites the bundle's budget.json receipt ledger under its
-// lock: the one writer run's spend receipt and the loop's spawn receipts
-// share, so both obey the same cap, lock, and atomic write.
 func (st *state) updateLedger(ctx context.Context, dir string, change func([]any) []any) *core.RefusalError {
 	path := filepath.Join(dir, spend.LedgerFile)
 	unlock, err := storelock.AcquireContext(ctx, path, storelock.DefaultWait)

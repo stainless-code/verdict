@@ -15,11 +15,6 @@ const (
 	bitbucketHead = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 	bitbucketAPI  = "https://api.bitbucket.org/2.0/repositories/acme/app/pullrequests/7"
 
-	// The exact argv a Bitbucket post fires. Every one is a literal: a
-	// rename in the submit path fails here instead of following the
-	// helper that built it. Reads carry the credential on stdin; writes
-	// stage it in a private 0600 file, so its path is the CONFIG
-	// placeholder rather than a random temp name.
 	bitbucketReadPrefix   = "curl\x00--config\x00-\x00-sf\x00"
 	bitbucketFollowPrefix = "curl\x00--config\x00-\x00-sfL\x00"
 	bitbucketPRRoute      = bitbucketReadPrefix + bitbucketAPI
@@ -34,21 +29,14 @@ const (
 		bitbucketAPI + "/comments/771"
 )
 
-// bitbucketTestDiff is the reviewed change: one modified file with both
-// sides indexed, and one deleted file that carries an OLD row alone.
 const bitbucketTestDiff = "diff --git a/notes.txt b/notes.txt\n--- a/notes.txt\n+++ b/notes.txt\n@@ -1,3 +1,3 @@\n" +
 	" top\n-old line\n+new line\n bottom\n" +
 	"diff --git a/gone.txt b/gone.txt\ndeleted file mode 100644\n--- a/gone.txt\n+++ /dev/null\n@@ -1,2 +0,0 @@\n-a\n-b\n"
 
-// bitbucketEnv is the environment a Bitbucket post resolves its host
-// from.
 func bitbucketEnv() map[string]string {
 	return map[string]string{"BITBUCKET_TOKEN": "eval-token"}
 }
 
-// bitbucketPostDir writes the bundle files a Bitbucket post reads and
-// returns the directory: the provider marker, the reviewed diff, and
-// its hunk index.
 func bitbucketPostDir(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -65,18 +53,14 @@ func bitbucketPostDir(t *testing.T) string {
 	return dir
 }
 
-// bitbucketPayload renders one hosted payload with the given event and
-// comments.
 func bitbucketPayload(event, comments string) string {
 	return `{"body":"> ✅ Looks good","event":"` + event + `","commit_id":"` + bitbucketHead + `","comments":[` + comments + `]}`
 }
 
-// bitbucketAnswer renders one `curl -i` answer with a CRLF header block.
 func bitbucketAnswer(status, body string) string {
 	return "HTTP/1.1 " + status + "\r\nContent-Type: application/json\r\n\r\n" + body + "\n"
 }
 
-// bitbucketCreated renders one created comment in Bitbucket's own shape.
 func bitbucketCreated(id int) string {
 	return `{"id":` + intStr(id) + `,"content":{"raw":"x"},` +
 		`"links":{"html":{"href":"https://bitbucket.org/acme/app/pullrequests/7/comments/` + intStr(id) + `"}},` +
@@ -95,15 +79,11 @@ func intStr(n int) string {
 	return string(b)
 }
 
-// bitbucketPRJSON is the PR read the head comes from.
 func bitbucketPRJSON(head string) string {
 	return `{"source":{"commit":{"hash":"` + head + `"}},` +
 		`"links":{"html":{"href":"https://bitbucket.org/acme/app/pullrequests/7"}}}`
 }
 
-// bitbucketCommander scripts the reads and the writes a Bitbucket post
-// fires. Inline and summary writes share one argv, so they share one
-// answer.
 func bitbucketCommander(t *testing.T, write string) *scriptCommander {
 	t.Helper()
 	out := map[string]scriptResult{
@@ -116,14 +96,12 @@ func bitbucketCommander(t *testing.T, write string) *scriptCommander {
 	return &scriptCommander{t: t, out: out}
 }
 
-// bitbucketPost runs one payload through the Bitbucket writer.
 func bitbucketPost(t *testing.T, cmdr Commander, dir, payload string) postAttempt {
 	t.Helper()
 	return bitbucketHost{}.post(context.Background(), cmdr, bitbucketEnv(),
 		core.CapabilitiesFor(providerBitbucket), "acme/app", "7", dir, payload)
 }
 
-// bitbucketWriteDoc decodes the nth comments write call's stdin.
 func bitbucketWriteDoc(t *testing.T, cmdr *scriptCommander, nth int) map[string]any {
 	t.Helper()
 	seen := 0
@@ -145,9 +123,6 @@ func bitbucketWriteDoc(t *testing.T, cmdr *scriptCommander, nth int) map[string]
 	return nil
 }
 
-// TestBitbucketInlineAndSummary proves the wire order and bodies: one
-// inline comment per finding, the summary comment carrying the review
-// body, then the approval last, with the receipt recording the summary.
 func TestBitbucketInlineAndSummary(t *testing.T) {
 	t.Parallel()
 	dir := bitbucketPostDir(t)
@@ -178,8 +153,6 @@ func TestBitbucketInlineAndSummary(t *testing.T) {
 	assertBitbucketReceipt(t, &attempt)
 }
 
-// assertBitbucketReceipt pins the accepted review: the summary comment
-// id, the approved state, and the pull-request page.
 func assertBitbucketReceipt(t *testing.T, attempt *postAttempt) {
 	t.Helper()
 	var receipt map[string]any
@@ -203,8 +176,6 @@ func assertBitbucketReceipt(t *testing.T, attempt *postAttempt) {
 	}
 }
 
-// assertBitbucketInline pins one anchor: the reviewed path, one side
-// field, never the other side's field.
 func assertBitbucketInline(t *testing.T, doc map[string]any, side string, line int) {
 	t.Helper()
 	inline, ok := doc["inline"].(map[string]any)
@@ -226,7 +197,6 @@ func assertBitbucketInline(t *testing.T, doc map[string]any, side string, line i
 	}
 }
 
-// bitbucketCommentRaw reads the raw body of one posted comment document.
 func bitbucketCommentRaw(t *testing.T, doc map[string]any) string {
 	t.Helper()
 	content, ok := doc["content"].(map[string]any)
@@ -236,9 +206,6 @@ func bitbucketCommentRaw(t *testing.T, doc map[string]any) string {
 	return jq.StrOf(content["raw"])
 }
 
-// TestBitbucketUnanchorableWithheld proves the anchor honesty: a finding
-// with no numeric line never lands inline, and the loss is counted
-// instead of mis-anchored. The summary still posts.
 func TestBitbucketUnanchorableWithheld(t *testing.T) {
 	t.Parallel()
 	dir := bitbucketPostDir(t)
@@ -263,8 +230,6 @@ func TestBitbucketUnanchorableWithheld(t *testing.T) {
 	}
 }
 
-// assertBitbucketNoDeletedAnchor proves no write anchored the deleted-file
-// finding.
 func assertBitbucketNoDeletedAnchor(t *testing.T, cmdr *scriptCommander) {
 	t.Helper()
 	for i, raw := range cmdr.stdin {
@@ -274,8 +239,6 @@ func assertBitbucketNoDeletedAnchor(t *testing.T, cmdr *scriptCommander) {
 	}
 }
 
-// bitbucketWriteIsDeletedAnchor reports whether one stdin document
-// anchors the deleted file.
 func bitbucketWriteIsDeletedAnchor(raw string) bool {
 	var doc map[string]any
 	if err := json.Unmarshal([]byte(raw), &doc); err != nil {
@@ -285,9 +248,6 @@ func bitbucketWriteIsDeletedAnchor(raw string) bool {
 	return ok && inline["path"] == "gone.txt"
 }
 
-// TestBitbucketStaleApproveRefuses proves the stale-head refusal: an
-// approval carries no commit pin, so a head that moved since the review
-// refuses before any write instead of approving unreviewed code.
 func TestBitbucketStaleApproveRefuses(t *testing.T) {
 	t.Parallel()
 	dir := bitbucketPostDir(t)
@@ -308,9 +268,6 @@ func TestBitbucketStaleApproveRefuses(t *testing.T) {
 	}
 }
 
-// TestBitbucketStaleCommentPosts proves a comment post on a moved head
-// still proceeds: the drift warning is the service's, and the host
-// writes the comments plus the summary without approving.
 func TestBitbucketStaleCommentPosts(t *testing.T) {
 	t.Parallel()
 	dir := bitbucketPostDir(t)
@@ -328,9 +285,6 @@ func TestBitbucketStaleCommentPosts(t *testing.T) {
 	}
 }
 
-// TestBitbucketNoCommitRefuses proves the reviewed commit is never
-// substituted: an empty commit_id would let the approval cover the
-// current head instead of the reviewed one.
 func TestBitbucketNoCommitRefuses(t *testing.T) {
 	t.Parallel()
 	dir := bitbucketPostDir(t)
@@ -345,9 +299,6 @@ func TestBitbucketNoCommitRefuses(t *testing.T) {
 	}
 }
 
-// TestBitbucketDuplicatePayloadRefuses proves the duplicate-post
-// refusal: a general comment already carrying the same payload marker
-// refuses with duplicate-payload and no write.
 func TestBitbucketDuplicatePayloadRefuses(t *testing.T) {
 	t.Parallel()
 	dir := bitbucketPostDir(t)
@@ -356,14 +307,12 @@ func TestBitbucketDuplicatePayloadRefuses(t *testing.T) {
 		req: &Request{Runtime: &core.Runtime{Env: bitbucketEnv(), Commander: cmdr}, Repo: "acme/app", Pr: "7"},
 		dir: dir, commitID: bitbucketHead, flags: Flags{},
 	}
-	// Build the same body the service would post, marker included.
 	st.body, st.comments = "> ✅ Looks good", nil
 	st.payloads = []string{postPayload(st.body, eventComment, bitbucketHead, st.comments)}
 	st.phash = contentDigest(st.body, st.commitID, st.comments)
 	st.body += "\n\n" + "<!-- verdict-review payload=" + st.phash + " head=" + bitbucketHead + " -->"
 	st.payloads = []string{postPayload(st.body, eventComment, bitbucketHead, st.comments)}
 	marked := st.body
-	// The live list carries that exact general comment.
 	cmdr.out[bitbucketListRoute] = scriptResult{stdout: `{"values":[{"id":900,"content":{"raw":` + quotedJSON(t, marked) +
 		`},"user":{"nickname":"rev"},"created_on":"2026-11-02T12:00:00Z"}],"next":null}`}
 	if ref := st.refreshRemote(context.Background()); ref != nil {
@@ -377,7 +326,6 @@ func TestBitbucketDuplicatePayloadRefuses(t *testing.T) {
 	}
 }
 
-// quotedJSON renders one string as a JSON string literal.
 func quotedJSON(t *testing.T, s string) string {
 	t.Helper()
 	raw, err := json.Marshal(s)
@@ -387,9 +335,6 @@ func quotedJSON(t *testing.T, s string) string {
 	return string(raw)
 }
 
-// TestBitbucketAuthFailure proves a 401 on the PR read refuses
-// post-failed with the host's own message and no write, and that a
-// missing credential refuses auth-missing before any call.
 func TestBitbucketAuthFailure(t *testing.T) {
 	t.Parallel()
 	dir := bitbucketPostDir(t)
@@ -411,8 +356,6 @@ func TestBitbucketAuthFailure(t *testing.T) {
 	}
 }
 
-// TestBitbucketMultiLineFlattens proves a range anchors at its end line
-// and is counted, so the flatten is visible instead of silent.
 func TestBitbucketMultiLineFlattens(t *testing.T) {
 	t.Parallel()
 	dir := bitbucketPostDir(t)
@@ -433,9 +376,6 @@ func TestBitbucketMultiLineFlattens(t *testing.T) {
 	assertBitbucketInline(t, second, "to", 3)
 }
 
-// TestBitbucketCommentPagination proves the comment list walks every page:
-// page one carries a same-origin next URL whose page holds a second open
-// thread, and a next URL off origin refuses instead of following it.
 func TestBitbucketCommentPagination(t *testing.T) {
 	t.Parallel()
 	dir := bitbucketPostDir(t)
@@ -473,9 +413,6 @@ func TestBitbucketCommentPagination(t *testing.T) {
 	}
 }
 
-// TestBitbucketCommentPaginationStopsOnARepeatedNext: a cursor that names a
-// page already read ends the walk with an error at the repeat, not after the
-// page cap.
 func TestBitbucketCommentPaginationStopsOnARepeatedNext(t *testing.T) {
 	t.Parallel()
 	dir := bitbucketPostDir(t)
@@ -494,8 +431,6 @@ func TestBitbucketCommentPaginationStopsOnARepeatedNext(t *testing.T) {
 	}
 }
 
-// TestBitbucketReads proves the drift read, the token-user read, and the
-// open-thread recheck.
 func TestBitbucketReads(t *testing.T) {
 	t.Parallel()
 	dir := bitbucketPostDir(t)
@@ -527,9 +462,6 @@ func TestBitbucketReads(t *testing.T) {
 	}
 }
 
-// TestBitbucketUnreadableHunkIndex proves an unreadable bundle hunk
-// index refuses before any write, rather than withholding every LEFT
-// anchor as a deleted file.
 func TestBitbucketUnreadableHunkIndex(t *testing.T) {
 	t.Parallel()
 	dir := bitbucketPostDir(t)
@@ -554,8 +486,6 @@ func TestBitbucketUnreadableHunkIndex(t *testing.T) {
 	}
 }
 
-// TestBitbucketHostSeam proves the provider switch returns the curl
-// writer and a reader that gates the environment before any call.
 func TestBitbucketHostSeam(t *testing.T) {
 	t.Parallel()
 	writer, reader, _ := hostFor(providerBitbucket)
@@ -574,8 +504,6 @@ func TestBitbucketHostSeam(t *testing.T) {
 	}
 }
 
-// TestBitbucketSummaryCRUD proves the summary seam: list with a marker
-// match, create, and update.
 func TestBitbucketSummaryCRUD(t *testing.T) {
 	t.Parallel()
 	host := bitbucketHost{}
@@ -595,7 +523,6 @@ func TestBitbucketSummaryCRUD(t *testing.T) {
 	assertBitbucketEmptySummaryRefuses(t)
 }
 
-// assertBitbucketSummaryList proves the list reads the marked summary.
 func assertBitbucketSummaryList(t *testing.T, host bitbucketHost, cmdr *scriptCommander) {
 	t.Helper()
 	listed, err := host.listSummaryComments(context.Background(), cmdr, bitbucketEnv(), "acme/app", "7")
@@ -607,7 +534,6 @@ func assertBitbucketSummaryList(t *testing.T, host bitbucketHost, cmdr *scriptCo
 	}
 }
 
-// assertBitbucketSummaryWrite proves create and update round-trip their ids.
 func assertBitbucketSummaryWrite(t *testing.T, host bitbucketHost, cmdr *scriptCommander) {
 	t.Helper()
 	created, err := host.createSummaryComment(context.Background(), cmdr, bitbucketEnv(), "acme/app", "7", "hello")
@@ -620,8 +546,6 @@ func assertBitbucketSummaryWrite(t *testing.T, host bitbucketHost, cmdr *scriptC
 	}
 }
 
-// assertBitbucketEmptySummaryRefuses proves an empty body refuses before
-// any call.
 func assertBitbucketEmptySummaryRefuses(t *testing.T) {
 	t.Helper()
 	clean := &scriptCommander{t: t, out: map[string]scriptResult{}}
@@ -634,9 +558,6 @@ func assertBitbucketEmptySummaryRefuses(t *testing.T) {
 	}
 }
 
-// TestBitbucketPublicationSplits proves the duplicate read: a marked
-// general comment becomes the review, an inline anchor becomes the
-// remote comment, and an outdated anchor stays unpaired.
 func TestBitbucketPublicationSplits(t *testing.T) {
 	t.Parallel()
 	marked := "> ✅ Looks good\n\n<!-- verdict-review payload=" + st0Hash + " head=" + bitbucketHead + " -->"
@@ -662,17 +583,13 @@ func TestBitbucketPublicationSplits(t *testing.T) {
 	_ = marked
 }
 
-// st0Hash is a 40-hex placeholder the publication split test keys on.
 const st0Hash = "0123456789abcdef0123456789abcdef01234567"
 
-// identifyPayloadComment builds the verdict-side comment object a repost
-// would carry.
 func identifyPayloadComment(t *testing.T, path string, line int, side, body string) *jq.Obj {
 	t.Helper()
 	return jq.NewObj(fieldPath, path, fieldLine, line, fieldSide, side, fieldBody, body)
 }
 
-// remoteCommentObj rebuilds the remote-comment object from its pieces.
 func remoteCommentObj(m map[string]any) *jq.Obj {
 	_, obj := remoteComment(m)
 	return obj

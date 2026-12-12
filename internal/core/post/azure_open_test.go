@@ -6,8 +6,6 @@ import (
 	threadscore "github.com/stainless-code/verdict/internal/core/threads"
 )
 
-// TestAzureRecheckCountsAThreadWithoutAStatus keeps an anchored comment whose
-// state Azure does not report in the approval recheck.
 func TestAzureRecheckCountsAThreadWithoutAStatus(t *testing.T) {
 	t.Parallel()
 	thread := map[string]any{

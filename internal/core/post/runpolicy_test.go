@@ -13,9 +13,6 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// policyTestState builds a guard-level state with stored entries and an
-// optional run policy: no provider, no merge. The bundle dir follows the
-// production resolution under the chdir'd sandbox root.
 func policyTestState(entries []any, rs *config.RunState) *state {
 	var warnings []string
 	st := postTestState(".", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -29,21 +26,15 @@ func policyTestState(entries []any, rs *config.RunState) *state {
 	return st
 }
 
-// policyEntry builds one stored finding carrying the verified quote standing
-// the evidence pass stamps, which is what lets it gate.
 func policyEntry(path, category, severity, status string) *jq.Obj {
 	return jq.NewObj("path", path, "category", category, "severity", severity, "status", status,
 		"verification", jq.NewObj("quote", "verified"))
 }
 
-// unverifiedPolicyEntry is the same finding with no verification record, the
-// shape a bundle records when the evidence pass could not check its quote.
 func unverifiedPolicyEntry(path, category, severity, status string) *jq.Obj {
 	return jq.NewObj("path", path, "category", category, "severity", severity, "status", status)
 }
 
-// policyRunState builds a run bundle with one scoped file, one clause,
-// and a require_bind root for the gate tests.
 func policyRunState() *config.RunState {
 	return &config.RunState{
 		BaseSHA: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
@@ -78,9 +69,6 @@ func policyRunState() *config.RunState {
 	}
 }
 
-// TestComplianceGateBlocksAndForceProof pins the trusted requirement:
-// an open above-floor finding on a clause path refuses, and --force
-// cannot bypass it (no forced[] entry, no flag consult).
 func TestComplianceGateBlocksAndForceProof(t *testing.T) {
 	for _, force := range []bool{false, true} {
 		st := policyTestState([]any{
@@ -98,9 +86,6 @@ func TestComplianceGateBlocksAndForceProof(t *testing.T) {
 	}
 }
 
-// TestComplianceGatePasses pins the negative space: deferred findings,
-// out-of-scope paths, wrong categories, below-threshold severities, and
-// unknown severities never block.
 func TestComplianceGatePasses(t *testing.T) {
 	entries := []any{
 		policyEntry("pay/core.go", "security", "critical", "deferred"),
@@ -116,9 +101,6 @@ func TestComplianceGatePasses(t *testing.T) {
 	}
 }
 
-// TestComplianceGateSkipsUnverifiedFinding proves R4: a finding whose quote
-// does not verify never blocks the compliance gate, because the approval
-// decision is where an unverified blocker becomes an insufficient refusal.
 func TestComplianceGateSkipsUnverifiedFinding(t *testing.T) {
 	st := policyTestState([]any{
 		unverifiedPolicyEntry("pay/core.go", "security", "critical", "open"),
@@ -129,8 +111,6 @@ func TestComplianceGateSkipsUnverifiedFinding(t *testing.T) {
 	}
 }
 
-// TestComplianceGateLegacyDegrade pins the no-policy path: bundles
-// without a run bundle skip compliance instead of refusing.
 func TestComplianceGateLegacyDegrade(t *testing.T) {
 	st := policyTestState([]any{
 		policyEntry("pay/core.go", "security", "critical", "open"),
@@ -140,9 +120,6 @@ func TestComplianceGateLegacyDegrade(t *testing.T) {
 	}
 }
 
-// TestComplianceGateObserves pins the outcome append: the blocking run
-// records a failed no-open-above-block observation for the group while
-// still refusing.
 func TestComplianceGateObserves(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
@@ -161,8 +138,6 @@ func TestComplianceGateObserves(t *testing.T) {
 	assertBlockingObservation(t, bundle, "payments-group", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
 }
 
-// assertBlockingObservation checks the stored outcome names the blocked group
-// and the reviewed head, so a refusal always leaves its ledger entry.
 func assertBlockingObservation(t *testing.T, bundle, group, head string) {
 	t.Helper()
 	loaded, found, serr := config.ReadRunState(bundle)
@@ -181,9 +156,6 @@ func assertBlockingObservation(t *testing.T, bundle, group, head string) {
 	}
 }
 
-// TestBindRequiredGate pins the binding rule: require_bind with a
-// binding approval and no --bind refuses force-proof; --bind, COMMENT
-// events, and legacy runs proceed.
 func TestBindRequiredGate(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -215,8 +187,6 @@ func TestBindRequiredGate(t *testing.T) {
 	}
 }
 
-// assertBindGate checks the bind requirement outcome against the wanted
-// refusal code, where an empty code means the gate passes.
 func assertBindGate(t *testing.T, ref *core.RefusalError, want string) {
 	t.Helper()
 	if want == "" {
@@ -230,9 +200,6 @@ func assertBindGate(t *testing.T, ref *core.RefusalError, want string) {
 	}
 }
 
-// TestFloorPayload pins the payload floor: below-floor findings leave
-// the payload while gates keep the full set; unknown severities stay
-// visible and the unset floor publishes everything.
 func TestFloorPayload(t *testing.T) {
 	entries := []any{
 		policyEntry("a.go", "logic", "critical", "open"),
@@ -257,8 +224,6 @@ func TestFloorPayload(t *testing.T) {
 	}
 }
 
-// TestLoadRunPolicyAbsent pins the read-side contract: no run bundle
-// reads nil policy without touching the filesystem.
 func TestLoadRunPolicyAbsent(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
@@ -274,8 +239,6 @@ func TestLoadRunPolicyAbsent(t *testing.T) {
 	}
 }
 
-// TestLoadRunPolicyCorrupt pins the loud path: a malformed bundle
-// refuses controls-stale instead of degrading silently.
 func TestLoadRunPolicyCorrupt(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
@@ -294,9 +257,6 @@ func TestLoadRunPolicyCorrupt(t *testing.T) {
 	}
 }
 
-// policyCommander scripts the approval path for a non-author reviewer:
-// the live-SHA read, a foreign authorship read, the empty thread
-// recheck, and the reviews POST.
 func policyCommander(t *testing.T) *scriptCommander {
 	t.Helper()
 	cmdr := postCommander(t)
@@ -304,9 +264,6 @@ func policyCommander(t *testing.T) *scriptCommander {
 	return cmdr
 }
 
-// policyBundleWithPolicy writes the standard post bundle plus a trusted
-// run bundle carrying require_bind and no block clauses: approval is
-// governed, compliance is vacuous.
 func policyBundleWithPolicy(t *testing.T) {
 	t.Helper()
 	postBundle(t, postReview)
@@ -321,11 +278,6 @@ func policyBundleWithPolicy(t *testing.T) {
 	}
 }
 
-// TestApproveBindWithPolicyProvesNoCircularPrerequisite pins the
-// approval path under typed policy: an approving bind with --force
-// posts without any prior post record (no circular prerequisite),
-// recording no trusted requirement, and the no-open-above-block
-// observation lands.
 func TestApproveBindWithPolicyProvesNoCircularPrerequisite(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
@@ -344,8 +296,6 @@ func TestApproveBindWithPolicyProvesNoCircularPrerequisite(t *testing.T) {
 	assertPassingCompliance(t, filepath.Join(".verdict", "state", "7"))
 }
 
-// assertNoBypassRecorded checks the receipt never claims the trusted policy
-// clauses were bypassed.
 func assertNoBypassRecorded(t *testing.T, path string) {
 	t.Helper()
 	raw, err := os.ReadFile(path)
@@ -359,8 +309,6 @@ func assertNoBypassRecorded(t *testing.T, path string) {
 	}
 }
 
-// assertPassingCompliance checks the stored ledger carries the passing
-// no-open-above-block observation for the approved run.
 func assertPassingCompliance(t *testing.T, bundle string) {
 	t.Helper()
 	loaded, found, serr := config.ReadRunState(bundle)
@@ -375,9 +323,6 @@ func assertPassingCompliance(t *testing.T, bundle string) {
 	t.Fatalf("outcomes = %+v, want the passing compliance observation", loaded.Outcomes)
 }
 
-// TestApproveWithoutBindRefusesForceProof pins the force boundary: the
-// same approval without --bind refuses bind-required even under
-// --force, posting nothing.
 func TestApproveWithoutBindRefusesForceProof(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
@@ -394,10 +339,6 @@ func TestApproveWithoutBindRefusesForceProof(t *testing.T) {
 	}
 }
 
-// TestPostFloorFollowsEachFindingsOwnScope pins the real payload seam: a
-// scope's stricter post floor withholds its own important finding while the
-// same important finding on an ordinary path publishes, and the compliance
-// gate still blocks on the full stored set.
 func TestPostFloorFollowsEachFindingsOwnScope(t *testing.T) {
 	important, critical := "important", "critical"
 	rs := &config.RunState{Resolved: &config.Resolved{
@@ -432,8 +373,6 @@ func TestPostFloorFollowsEachFindingsOwnScope(t *testing.T) {
 	}
 }
 
-// assertScopedFloorPayload checks the filtered payload, its scoped receipt,
-// and the global floor label.
 func assertScopedFloorPayload(t *testing.T, kept []any, floor string, withheld []core.FloorScope) {
 	t.Helper()
 	if len(kept) != 1 || len(withheld) != 1 {
@@ -455,10 +394,6 @@ func assertScopedFloorPayload(t *testing.T, kept []any, floor string, withheld [
 	}
 }
 
-// TestPostReceiptRecordsScopedOnlyExclusion pins the receipt truth: with no
-// global floor at all, a scope's critical floor still withholds its important
-// finding, so the receipt states one exclusion and the path/floor that caused
-// it instead of implying nothing was filtered.
 func TestPostReceiptRecordsScopedOnlyExclusion(t *testing.T) {
 	t.Chdir(t.TempDir())
 	critical := "critical"
@@ -495,7 +430,6 @@ func TestPostReceiptRecordsScopedOnlyExclusion(t *testing.T) {
 	}
 }
 
-// writeReceipt stages the receipt directory and writes post.json for a state.
 func writeReceipt(t *testing.T, st *state) {
 	t.Helper()
 	if err := os.MkdirAll(st.dir, 0o755); err != nil {
@@ -506,8 +440,6 @@ func writeReceipt(t *testing.T, st *state) {
 	}
 }
 
-// TestPostReceiptStaysBareWithoutExclusions pins the unchanged receipt: a run
-// that filters nothing gains no floor keys at all.
 func TestPostReceiptStaysBareWithoutExclusions(t *testing.T) {
 	t.Chdir(t.TempDir())
 	st := policyTestState([]any{policyEntry("app/main.go", "logic", "important", "open")}, nil)
@@ -521,8 +453,6 @@ func TestPostReceiptStaysBareWithoutExclusions(t *testing.T) {
 	}
 }
 
-// TestComplianceGateKeepsNonApprovalEvidence
-// keeps failed observations for comments and negative verdicts.
 func TestComplianceGateKeepsNonApprovalEvidence(t *testing.T) {
 	for _, flags := range []Flags{
 		{Approve: approveFalse},

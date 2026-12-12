@@ -12,8 +12,6 @@ import (
 	recordcore "github.com/stainless-code/verdict/internal/core/record"
 )
 
-// noisyDoc is a review with n informational findings whose quote the diff does
-// not carry — n warnings — and tail as its remaining top-level keys.
 func noisyDoc(summary string, n int, tail string) string {
 	findings := make([]string, n)
 	for i := range findings {
@@ -24,8 +22,6 @@ func noisyDoc(summary string, n int, tail string) string {
 		`"findings":[` + strings.Join(findings, ",") + `]}`
 }
 
-// TestRepairOneShotNoiseNeverHidesAReceiptGap proves a one-shot run refuses a
-// review that receipts nothing however many warnings come before the gap.
 func TestRepairOneShotNoiseNeverHidesAReceiptGap(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ noise, omitted int }{
@@ -38,8 +34,6 @@ func TestRepairOneShotNoiseNeverHidesAReceiptGap(t *testing.T) {
 	}
 }
 
-// assertReceiptGapRefused runs one one-shot round over an unreceipted review
-// with noise warnings and pins the refusal's count, list, and overflow.
 func assertReceiptGapRefused(t *testing.T, noise, omitted int) {
 	t.Helper()
 	root := repairFixture(t)
@@ -57,9 +51,6 @@ func assertReceiptGapRefused(t *testing.T, noise, omitted int) {
 	}
 }
 
-// TestRepairRoundsCountEveryProblem proves the loop's own counts come from
-// every problem: the re-prompt and the attempt report all of them although the
-// list holds 50.
 func TestRepairRoundsCountEveryProblem(t *testing.T) {
 	t.Parallel()
 	root := repairFixture(t)
@@ -78,8 +69,6 @@ func TestRepairRoundsCountEveryProblem(t *testing.T) {
 	assertCappedAttempt(t, recordedAttempt(t, dir, 2))
 }
 
-// assertCappedAttempt pins the attempt the launcher kept: the listed problems
-// led by the one error, and the overflow behind them.
 func assertCappedAttempt(t *testing.T, attempt map[string]any) {
 	t.Helper()
 	problems, ok := attempt["problems"].([]any)
@@ -91,9 +80,6 @@ func assertCappedAttempt(t *testing.T, attempt map[string]any) {
 	}
 }
 
-// TestRepairShapeWarningsNeverTurnAShapeErrorIntoCoverage proves a shape
-// error behind more warnings than the cap keeps its own refusal under
-// --require-coverage: a finder's review survives a coverage-only verdict.
 func TestRepairShapeWarningsNeverTurnAShapeErrorIntoCoverage(t *testing.T) {
 	t.Parallel()
 	var unknown strings.Builder
@@ -115,9 +101,6 @@ func TestRepairShapeWarningsNeverTurnAShapeErrorIntoCoverage(t *testing.T) {
 	}
 }
 
-// TestCoverageRefusalCountsEveryError proves the coverage verdict reads the
-// error count, not the list: an error the list does not show still means the
-// gap is not the only one left.
 func TestCoverageRefusalCountsEveryError(t *testing.T) {
 	t.Parallel()
 	listed := []core.Problem{{
@@ -131,8 +114,6 @@ func TestCoverageRefusalCountsEveryError(t *testing.T) {
 	}
 }
 
-// manyUnmetSpec writes a spec bundle of n requirements and returns a review
-// that grades every one `unmet`: n errors the receipt calls sufficient.
 func manyUnmetSpec(t *testing.T, dir string, n int) string {
 	t.Helper()
 	var bullets strings.Builder
@@ -152,9 +133,6 @@ func manyUnmetSpec(t *testing.T, dir string, n int) string {
 		`"spec_checks":[` + strings.Join(rows, ",") + `]}`
 }
 
-// TestRepairHandOffCountsEveryUnmetRow proves the hand-off warning counts the
-// rows past the ones it names from every error, the ones the capped list left
-// out included.
 func TestRepairHandOffCountsEveryUnmetRow(t *testing.T) {
 	t.Parallel()
 	root := repairFixture(t)

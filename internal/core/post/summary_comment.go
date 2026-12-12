@@ -47,8 +47,6 @@ type summaryTarget struct {
 	duplicateCount int
 }
 
-// hostSummary isolates PR-level issue/note summary comment CRUD and inline URL
-// lookup per code host.
 type hostSummary interface {
 	listSummaryComments(ctx context.Context, cmdr Commander, env map[string]string,
 		repo, pr string) ([]summaryRemoteComment, error)
@@ -80,8 +78,6 @@ func summaryHostFor(provider string) (hostSummary, error) {
 	}
 }
 
-// cachedSelfLogin resolves and caches the authenticated host login so gates and
-// summary comment discovery do not duplicate the /user request.
 func (st *state) cachedSelfLogin(ctx context.Context) (string, error) {
 	if st.meLoaded {
 		return st.me, st.meErr
@@ -93,7 +89,6 @@ func (st *state) cachedSelfLogin(ctx context.Context) (string, error) {
 	return st.me, st.meErr
 }
 
-// resolveSummaryTarget picks the existing summary comment authored by self.
 func (st *state) resolveSummaryTarget(ctx context.Context, host hostSummary) (summaryTarget, *core.RefusalError) {
 	me, err := st.cachedSelfLogin(ctx)
 	if err != nil || me == "" {
@@ -115,7 +110,6 @@ func (st *state) resolveSummaryTarget(ctx context.Context, host hostSummary) (su
 	return pickSummaryTarget(comments, me), nil
 }
 
-// planSummary determines the dry-run summary action without modifying the host.
 func (st *state) planSummary(ctx context.Context) (*core.PostSummary, *core.RefusalError) {
 	host, err := summaryHostFor(st.provider())
 	if err != nil {
@@ -136,8 +130,6 @@ func (st *state) planSummary(ctx context.Context) (*core.PostSummary, *core.Refu
 	return st.buildSummaryOutcome(target, marker, nil, true), nil
 }
 
-// publishSummary writes or updates the single PR-level summary comment after
-// the review has landed on the host.
 func (st *state) publishSummary(ctx context.Context, cmdr Commander, reviewObj *jq.Obj) (*core.PostSummary, *core.RefusalError) {
 	host, err := summaryHostFor(st.provider())
 	if err != nil {
@@ -268,8 +260,6 @@ func formatSummaryDryRun(s *core.PostSummary) string {
 	}
 }
 
-// pickSummaryTarget selects the newest summary comment authored by me carrying
-// the verdict-summary marker, ignoring comments by any other author.
 func pickSummaryTarget(comments []summaryRemoteComment, me string) summaryTarget {
 	if me == "" {
 		return summaryTarget{}
@@ -343,8 +333,6 @@ func parseCommentNumericID(id string) (int64, bool) {
 	return n, err == nil
 }
 
-// renderSummaryBody builds the PR-level summary comment Markdown and ends with
-// the hidden verdict-summary marker on its own final line.
 func (st *state) renderSummaryBody(reviewURL string, inlineLinks []summaryInlineLink, marker string) string {
 	var sections []string
 	sections = append(sections, "## Verdict Summary")
@@ -484,8 +472,6 @@ func inlineSnippet(body string) string {
 		return ""
 	}
 	firstLine, _, _ := strings.Cut(clean, newline)
-	// Cap first, sanitize last: a cut can open a code span that then holds
-	// the text after it.
 	return untrusted.InlineProse(untrusted.CapRunes(strings.Join(strings.Fields(firstLine), " "), summarySnippetCap))
 }
 

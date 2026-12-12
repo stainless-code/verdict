@@ -20,8 +20,6 @@ const (
 	resolveGitHubSelf = "gh\x00api\x00user\x00--jq\x00.login"
 )
 
-// writeResolveBundle writes the metadata, feed, and findings store the resolve
-// run reads.
 func writeResolveBundle(t *testing.T, provider string) {
 	t.Helper()
 	dir := filepath.Join(".verdict", "state", "7")
@@ -50,14 +48,10 @@ func writeResolveBundle(t *testing.T, provider string) {
 	}
 }
 
-// resolveThreadJSON renders one feed thread. A human thread carries no finding
-// link, so the default selection never considers it.
 func resolveThreadJSON(id, kind, sig string, resolved bool) string {
 	return resolveAuthorThreadJSON(id, kind, kind, sig, resolved)
 }
 
-// resolveAuthorThreadJSON renders one feed thread with a distinct root author
-// and kind, so a forged marker (verdict kind, foreign author) is expressible.
 func resolveAuthorThreadJSON(id, author, kind, sig string, resolved bool) string {
 	link := "null"
 	if sig != "" {
@@ -70,7 +64,6 @@ func resolveAuthorThreadJSON(id, author, kind, sig string, resolved bool) string
 		`"body":"note","truncated":false,"created_at":"2026-11-01T00:00:00Z"}]}`
 }
 
-// resolveRequest builds a resolve request over a scripted commander.
 func resolveRequest(cmdr *scriptCommander, named []string, dry bool) *ThreadsRequest {
 	cmdr.out["git\x00remote\x00get-url\x00origin"] = scriptResult{fail: true}
 	req := threadsRequest(cmdr, "acme/app", "7")
@@ -81,10 +74,6 @@ func resolveRequest(cmdr *scriptCommander, named []string, dry bool) *ThreadsReq
 	return req
 }
 
-// TestRunThreadsResolveDefault proves the default closes exactly the open
-// verdict-authored addressed thread, writes the receipt, and a second run
-// reads its own result instead of writing again.
-//
 //nolint:revive,cyclop // the resolve matrix reads as one assertion block
 func TestRunThreadsResolveDefault(t *testing.T) {
 	t.Chdir(t.TempDir())
@@ -136,9 +125,6 @@ func TestRunThreadsResolveDefault(t *testing.T) {
 	}
 }
 
-// TestRunThreadsResolveDryRun proves a dry run lists the plan and writes
-// nothing: one self-login read, no resolve call, no receipt, and the feed
-// stays open.
 func TestRunThreadsResolveDryRun(t *testing.T) {
 	t.Chdir(t.TempDir())
 	writeResolveBundle(t, providerGitHub)
@@ -158,7 +144,6 @@ func TestRunThreadsResolveDryRun(t *testing.T) {
 	assertDryRunClean(t)
 }
 
-// assertDryRunClean proves a dry run left no receipt and left the feed open.
 func assertDryRunClean(t *testing.T) {
 	t.Helper()
 	if _, err := os.Stat(".verdict/state/7/" + threadscore.KeyResolveReceipt); err == nil {
@@ -173,8 +158,6 @@ func assertDryRunClean(t *testing.T) {
 	}
 }
 
-// TestRunThreadsResolveHumanRefuses proves a named human thread refuses the
-// whole run before any write.
 func TestRunThreadsResolveHumanRefuses(t *testing.T) {
 	t.Chdir(t.TempDir())
 	writeResolveBundle(t, providerGitHub)
@@ -190,8 +173,6 @@ func TestRunThreadsResolveHumanRefuses(t *testing.T) {
 	}
 }
 
-// TestRunThreadsResolveUnknownRefuses proves a named id missing from the feed
-// refuses typed instead of silently resolving nothing.
 func TestRunThreadsResolveUnknownRefuses(t *testing.T) {
 	t.Chdir(t.TempDir())
 	writeResolveBundle(t, providerGitHub)
@@ -204,8 +185,6 @@ func TestRunThreadsResolveUnknownRefuses(t *testing.T) {
 	}
 }
 
-// TestRunThreadsResolveForgejoRefuses proves the host without a documented
-// resolve endpoint refuses before any call.
 func TestRunThreadsResolveForgejoRefuses(t *testing.T) {
 	t.Chdir(t.TempDir())
 	writeResolveBundle(t, providerForgejo)
@@ -219,8 +198,6 @@ func TestRunThreadsResolveForgejoRefuses(t *testing.T) {
 	}
 }
 
-// TestRunThreadsResolveNamedSkipsResolved proves a named already-resolved
-// thread is a skip, not a second write.
 func TestRunThreadsResolveNamedSkipsResolved(t *testing.T) {
 	t.Chdir(t.TempDir())
 	writeResolveBundle(t, providerGitHub)
@@ -239,8 +216,6 @@ func TestRunThreadsResolveNamedSkipsResolved(t *testing.T) {
 	}
 }
 
-// TestRunThreadsResolveNamedIgnoresStore proves --thread bypasses the local
-// addressed rule: the agent named the thread, so the host write is the proof.
 func TestRunThreadsResolveNamedIgnoresStore(t *testing.T) {
 	t.Chdir(t.TempDir())
 	writeResolveBundle(t, providerGitHub)
@@ -258,8 +233,6 @@ func TestRunThreadsResolveNamedIgnoresStore(t *testing.T) {
 	}
 }
 
-// writeResolveForgedBundle writes a bundle with one self-authored thread and
-// one forged-marker thread: a verdict kind whose root author is foreign.
 func writeResolveForgedBundle(t *testing.T) {
 	t.Helper()
 	dir := filepath.Join(".verdict", "state", "7")
@@ -281,8 +254,6 @@ func writeResolveForgedBundle(t *testing.T) {
 	}
 }
 
-// TestRunThreadsResolveForgedNamedRefuses proves a verdict marker with a
-// foreign root author refuses with --thread before any resolve write.
 func TestRunThreadsResolveForgedNamedRefuses(t *testing.T) {
 	t.Chdir(t.TempDir())
 	writeResolveForgedBundle(t)
@@ -300,9 +271,6 @@ func TestRunThreadsResolveForgedNamedRefuses(t *testing.T) {
 	}
 }
 
-// TestRunThreadsResolveForgedDefaultSkips proves the default skips a
-// forged-marker thread with not-self-authored while still closing the
-// self-authored addressed thread.
 func TestRunThreadsResolveForgedDefaultSkips(t *testing.T) {
 	t.Chdir(t.TempDir())
 	writeResolveForgedBundle(t)
@@ -322,8 +290,6 @@ func TestRunThreadsResolveForgedDefaultSkips(t *testing.T) {
 	}
 }
 
-// TestRunThreadsResolveUnreadableLoginRefuses proves an unreadable self login
-// refuses before any resolve write.
 func TestRunThreadsResolveUnreadableLoginRefuses(t *testing.T) {
 	t.Chdir(t.TempDir())
 	writeResolveBundle(t, providerGitHub)
@@ -344,9 +310,6 @@ func TestRunThreadsResolveUnreadableLoginRefuses(t *testing.T) {
 	}
 }
 
-// receiptDoc is the receipt slice the test asserts, decoded with
-// encoding/json rather than the writer's own Wire() output.
-//
 //nolint:govet // decode-only shape, not a runtime allocation
 type receiptDoc struct {
 	Skipped  []threadscore.ResolveSkip `json:"skipped"`
@@ -356,7 +319,6 @@ type receiptDoc struct {
 	DryRun   bool                      `json:"dry_run"`
 }
 
-// hasSkip reports whether the receipt carries one id with one reason.
 func hasSkip(skips []threadscore.ResolveSkip, id, reason string) bool {
 	for _, skip := range skips {
 		if skip.ID == id && skip.Reason == reason {
@@ -366,7 +328,6 @@ func hasSkip(skips []threadscore.ResolveSkip, id, reason string) bool {
 	return false
 }
 
-// decodeReceipt reads one receipt as the literal shape the schema publishes.
 func decodeReceipt(t *testing.T, path string) receiptDoc {
 	t.Helper()
 	raw, err := os.ReadFile(path)

@@ -12,10 +12,6 @@ import (
 	"github.com/stainless-code/verdict/internal/hunks"
 )
 
-// renamePrivacyDiff is a hand-authored git rename diff: the old path carries
-// a sentinel inside a hunk-bearing section, and an unrelated second file
-// pins the byte-exact kept surface. The shape mirrors a real
-// `git diff --cached` rename (similarity header, rename from/to lines).
 const renamePrivacyDiff = `diff --git a/old/secret.go b/new/secret.go
 similarity index 60%
 rename from old/secret.go
@@ -37,8 +33,6 @@ index 1111111..2222222 100644
 +world
 `
 
-// renamePrivacyNotesSection is the exact unrelated section the filter must
-// keep byte-identical while a rename section is withheld.
 const renamePrivacyNotesSection = `diff --git a/notes.txt b/notes.txt
 index 1111111..2222222 100644
 --- a/notes.txt
@@ -48,10 +42,6 @@ index 1111111..2222222 100644
 +world
 `
 
-// TestRenamePrivacyOldOnlyExclusionWithholds pins the reported leak: an
-// exclusion matching only the pre-rename path withholds the whole renamed
-// section from model-facing bytes, while the unrelated section survives
-// byte-exact.
 func TestRenamePrivacyOldOnlyExclusionWithholds(t *testing.T) {
 	filtered := string(filterDiffBytes([]byte(renamePrivacyDiff), []string{"old/**"}))
 	if strings.Contains(filtered, "SENTINEL-RENAME-7") {
@@ -65,8 +55,6 @@ func TestRenamePrivacyOldOnlyExclusionWithholds(t *testing.T) {
 	}
 }
 
-// TestRenamePrivacyNewOnlyExclusionWithholds pins the symmetric direction:
-// an exclusion matching only the post-rename path withholds the section too.
 func TestRenamePrivacyNewOnlyExclusionWithholds(t *testing.T) {
 	filtered := string(filterDiffBytes([]byte(renamePrivacyDiff), []string{"new/**"}))
 	if strings.Contains(filtered, "SENTINEL-RENAME-7") {
@@ -77,9 +65,6 @@ func TestRenamePrivacyNewOnlyExclusionWithholds(t *testing.T) {
 	}
 }
 
-// TestRenamePrivacyUnrelatedExclusionKeepsBytes pins the no-over-withholding
-// rule: an exclusion matching neither rename endpoint returns the input
-// untouched, byte for byte.
 func TestRenamePrivacyUnrelatedExclusionKeepsBytes(t *testing.T) {
 	if got := string(filterDiffBytes([]byte(renamePrivacyDiff), []string{"elsewhere/**"})); got != renamePrivacyDiff {
 		t.Fatalf("unrelated exclusion rewrote the diff: %q", got)
@@ -89,9 +74,6 @@ func TestRenamePrivacyUnrelatedExclusionKeepsBytes(t *testing.T) {
 	}
 }
 
-// TestRenamePrivacyWithheldPathsNamesSection pins the withheld proof: the
-// old-path-only exclusion names the renamed section (by its section path)
-// and never the unrelated file.
 func TestRenamePrivacyWithheldPathsNamesSection(t *testing.T) {
 	files := hunks.Files(renamePrivacyDiff)
 	withheld := withheldPaths(files, []string{"old/**"})
@@ -104,9 +86,6 @@ func TestRenamePrivacyWithheldPathsNamesSection(t *testing.T) {
 	}
 }
 
-// TestRenamePrivacyChunkTableDropsRename pins the chunk choke point: the
-// chunk file table carries the pre-rename path, and an exclusion matching
-// either endpoint drops the renamed section before any chunk byte is written.
 func TestRenamePrivacyChunkTableDropsRename(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "full.diff")
 	if err := os.WriteFile(path, []byte(renamePrivacyDiff), 0o600); err != nil {
@@ -119,8 +98,6 @@ func TestRenamePrivacyChunkTableDropsRename(t *testing.T) {
 	}
 }
 
-// assertRenameChunkEndpoints pins the chunk table metadata: the rename
-// entry records both endpoints for privacy matching.
 func assertRenameChunkEndpoints(t *testing.T, table []fileSlice) {
 	t.Helper()
 	if len(table) != 2 {
@@ -131,9 +108,6 @@ func assertRenameChunkEndpoints(t *testing.T, table []fileSlice) {
 	}
 }
 
-// assertChunkWithholdKeepsNotes pins the chunk choke point: an exclusion
-// matching either rename endpoint drops the renamed section from the bytes the
-// table is derived from, keeping only the unrelated file.
 func assertChunkWithholdKeepsNotes(t *testing.T, diff string) {
 	t.Helper()
 	for _, exclusions := range [][]string{{"old/**"}, {"new/**"}} {
@@ -144,10 +118,6 @@ func assertChunkWithholdKeepsNotes(t *testing.T, diff string) {
 	}
 }
 
-// stagedRenameCommander scripts one non-isolated --staged run over a rename
-// diff: the file list names old and new as separate entries (what
-// `git diff --no-renames --name-only` reports), while the diff itself
-// carries the rename header with content on both sides.
 func stagedRenameCommander(t *testing.T, diff string) *scriptCommander {
 	t.Helper()
 	cmdr := &scriptCommander{
@@ -167,10 +137,6 @@ func stagedRenameCommander(t *testing.T, diff string) *scriptCommander {
 	return cmdr
 }
 
-// TestRenamePrivacyRunLocalPromptOmitsOldPathContent is the end-to-end proof
-// through the real RunLocal --show-prompts path: with an old-path-only
-// personal exclusion, the raw bundle keeps every byte for patch identity
-// while the model-facing prompt dump omits the renamed content.
 func TestRenamePrivacyRunLocalPromptOmitsOldPathContent(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
@@ -190,8 +156,6 @@ func TestRenamePrivacyRunLocalPromptOmitsOldPathContent(t *testing.T) {
 	}
 }
 
-// writeRenamePromptSettings stages the operator settings plus the minimal
-// trusted prompt the dump requires, returning the settings path.
 func writeRenamePromptSettings(t *testing.T, dir string) string {
 	t.Helper()
 	settingsPath := filepath.Join(dir, "settings.json")
@@ -207,8 +171,6 @@ func writeRenamePromptSettings(t *testing.T, dir string) string {
 	return settingsPath
 }
 
-// runRenameStagedPrompt runs the real RunLocal --show-prompts path over the
-// scripted rename and returns the model-facing dump plus the bundle dir.
 func runRenameStagedPrompt(t *testing.T, settingsPath string) (string, string) {
 	t.Helper()
 	cmdr := stagedRenameCommander(t, renamePrivacyDiff)

@@ -20,9 +20,6 @@ import (
 	"github.com/stainless-code/verdict/internal/readcommon"
 )
 
-// runLocalTail owns the fetch-local block: worktree/staged/range/branch/
-// stash diff modes sharing the cap/chunk/budget/prompt planes, returning
-// the envelope data and next step for the adapter to render.
 func runLocalTail(ctx context.Context, ctx2 *fetchRunCtx, req *LocalRequest) (*core.FetchData, string, error) {
 	r := ctx2.runner
 	f := &req.Flags
@@ -50,9 +47,6 @@ func runLocalTail(ctx context.Context, ctx2 *fetchRunCtx, req *LocalRequest) (*c
 	return runLocalBuild(ctx, ctx2, req, f, r, dir, slug, &mode)
 }
 
-// runLocalBuild owns the source read and the exclusion filter before the
-// shared tail: a scan synthesizes its diff from the filesystem, every other
-// mode reads git.
 func runLocalBuild(
 	ctx context.Context, ctx2 *fetchRunCtx, req *LocalRequest, f *LocalFlags,
 	r *session, dir, slug string, mode *localMode,
@@ -70,12 +64,6 @@ func runLocalBuild(
 	return localBundleTail(ctx, ctx2, req, f, r, dir, slug, mode, listed, numstat)
 }
 
-// localDiffStage resolves the bundle's diff source and returns the file list
-// and numstat every downstream gate reads, plus the staged diff text for a
-// source that synthesizes it in memory (a scan). A diff mode writes full.diff
-// itself; a scan's bytes stay staged until the exclusion filter publishes
-// them, so a refusal between the two can never leave unfiltered content in the
-// bundle.
 func localDiffStage(
 	ctx context.Context, req *LocalRequest, f *LocalFlags,
 	r *session, dir string, mode *localMode,
@@ -94,9 +82,6 @@ func localDiffStage(
 	return listed, numstat, nil, nil
 }
 
-// localBundleTail owns everything after the exclusion filter: the spend gate,
-// the cap gate, the measurements, the stores, and the tail. A preview already
-// has its payload, so the tail stops here — no bundle, no model.
 func localBundleTail(
 	ctx context.Context, ctx2 *fetchRunCtx, req *LocalRequest, f *LocalFlags,
 	r *session, dir, slug string, mode *localMode, listed, numstat string,
@@ -122,10 +107,6 @@ func localBundleTail(
 	return localFinish(ctx, ctx2, req, f, r, dir, &budget, fc, chunkActive, mode, listed, total, adds, dels, diffSHA)
 }
 
-// localPolicy applies the fetch-local policy stack up to the trusted-base
-// parse: head controls, phase one, and the warnings and privacy view. The
-// full plan waits for the actual diff files, so no group-blind spend gate
-// runs here.
 func localPolicy(
 	ctx context.Context, ctx2 *fetchRunCtx, req *LocalRequest,
 	f *LocalFlags, r *session, mode *localMode,
@@ -150,8 +131,6 @@ func localPolicy(
 	return nil
 }
 
-// localResolve completes the plan over the actual listed files before caps,
-// chunking, or any model-facing export.
 func localResolve(
 	ctx context.Context, ctx2 *fetchRunCtx, req *LocalRequest,
 	f *LocalFlags, mode *localMode, listed string, staged *string,
@@ -170,11 +149,6 @@ func localResolve(
 	return filterExcluded(ctx2)
 }
 
-// localGitRoot is the checkout a local run's base-commit reads run in: the
-// reviewed repository root, or the caller-named checkout when the bundle is
-// written elsewhere (verdict demo keeps every artifact in a disposable temp
-// dir while the base controls still come from the operator's tree). Bundle
-// paths never use it.
 func localGitRoot(req *LocalRequest, f *LocalFlags) string {
 	if f.RepoLayerRoot != "" {
 		return f.RepoLayerRoot
@@ -182,8 +156,6 @@ func localGitRoot(req *LocalRequest, f *LocalFlags) string {
 	return req.RepoRootPath()
 }
 
-// localSlugGate owns the fetch-local name gate: empty, numeric, and
-// local-prefixed names refuse typed.
 func localSlugGate(pr, slug string) *core.RefusalError {
 	if slug == "" || slug == "local" {
 		return &core.RefusalError{Code: codeBadSlug, Message: core.Msgf("name '%s' sanitizes to nothing — pass a usable bundle name", pr)}
@@ -197,8 +169,6 @@ func localSlugGate(pr, slug string) *core.RefusalError {
 	return nil
 }
 
-// localModeCount counts the selected diff sources for the exclusivity gate.
-// A scan is a source of its own: it selects files, not a git change.
 func localModeCount(f *LocalFlags) int {
 	modes := 0
 	if len(f.Scan) > 0 {
@@ -219,8 +189,6 @@ func localModeCount(f *LocalFlags) int {
 	return modes
 }
 
-// localBundleDir resolves the fetch-local bundle directory and refuses a
-// symlinked leaf before controls.json or the diff is written into it.
 func localBundleDir(root, slug string) (string, *core.RefusalError) {
 	dir, ref := readcommon.ResolveBundleDir(root, "local-"+slug)
 	if ref != nil {
@@ -229,9 +197,6 @@ func localBundleDir(root, slug string) (string, *core.RefusalError) {
 	return dir, refuseSymlinkedBundleDir(root, dir)
 }
 
-// openLocalBundle makes the run's first writes safe: a consented run's ledger
-// is checked, then any delta an earlier remote fetch left is dropped, because a
-// fetch-local run never owns --base-sha and is always non-delta.
 func openLocalBundle(consent bool, dir string) *core.RefusalError {
 	if ref := checkConsentedLedger(consent, dir); ref != nil {
 		return ref
@@ -239,8 +204,6 @@ func openLocalBundle(consent bool, dir string) *core.RefusalError {
 	return clearStaleIncremental(dir)
 }
 
-// localSetup owns the fetch-local preamble: slug gate, worktree check,
-// mode resolution, and the bundle directory.
 func localSetup(
 	ctx context.Context, ctx2 *fetchRunCtx, req *LocalRequest, f *LocalFlags,
 ) (localMode, string, string, error) {
@@ -274,8 +237,6 @@ func localSetup(
 	return mode, dir, slug, nil
 }
 
-// localModeStage resolves the one diff source a run reads and refuses a second
-// selector, then proves the spend ledger is readable before any bytes are read.
 func localModeStage(ctx context.Context, ctx2 *fetchRunCtx, f *LocalFlags, branch string) (localMode, error) {
 	if localModeCount(f) > 1 {
 		return localMode{}, &core.RefusalError{
@@ -293,9 +254,6 @@ func localModeStage(ctx context.Context, ctx2 *fetchRunCtx, f *LocalFlags, branc
 	return mode, nil
 }
 
-// localSelectorGate refuses the selector combinations the count cannot see: a
-// scan reads the live tree (no isolated checkout) and already selects its own
-// files (no pathspec filter).
 func localSelectorGate(f *LocalFlags) *core.RefusalError {
 	if len(f.Scan) == 0 {
 		return nil
@@ -315,8 +273,6 @@ func localSelectorGate(f *LocalFlags) *core.RefusalError {
 	return nil
 }
 
-// localStateDir prepares the state directory a real fetch-local run writes
-// into. A preview writes none.
 func localStateDir(ctx2 *fetchRunCtx, req *LocalRequest) *core.RefusalError {
 	if ctx2.preview {
 		return nil
@@ -330,9 +286,6 @@ func localStateDir(ctx2 *fetchRunCtx, req *LocalRequest) *core.RefusalError {
 	return dropOldEvidence(ctx2)
 }
 
-// localPreviewDir resolves where a fetch-local run stages its reads: the
-// throwaway preview directory when previewing, else the bundle directory the
-// state store owns.
 func localPreviewDir(ctx2 *fetchRunCtx, req *LocalRequest, slug string) (string, *core.RefusalError) {
 	if !ctx2.preview {
 		return localBundleDir(req.RepoRootPath(), slug)
@@ -340,9 +293,6 @@ func localPreviewDir(ctx2 *fetchRunCtx, req *LocalRequest, slug string) (string,
 	return ctx2.previewStage()
 }
 
-// localBudgetGates runs the single spend gate over the full plan, then
-// prepares the bundle directory. The same state rides the tail receipt, so
-// the gate result is never a discarded local shadow.
 func localBudgetGates(ctx2 *fetchRunCtx, f *LocalFlags, root, dir string) (budgetState, error) {
 	r := ctx2.runner
 	resolved := ctx2.runCfg.resolved
@@ -359,12 +309,6 @@ func localBudgetGates(ctx2 *fetchRunCtx, f *LocalFlags, root, dir string) (budge
 	return budget, nil
 }
 
-// localDiff owns the fetch-local diff read: the mode diff runs with its
-// stderr sidecar, and full.diff lands (empty on failure, like `>`). A
-// working-tree bundle is named first and read tree to tree from that name,
-// so its diff is exactly the content it records. Otherwise, under an
-// isolated checkout the explicit commit pair replaces the mode's live-tree
-// refs, so the bytes come from the checkout, not the worktree.
 func localDiff(ctx context.Context, r *session, dir string, mode *localMode, paths []string) error {
 	nameWorktree(ctx, r, mode)
 	diffRes, err := readLocalDiff(ctx, r, mode, paths)
@@ -385,8 +329,6 @@ func localDiff(ctx context.Context, r *session, dir string, mode *localMode, pat
 	return nil
 }
 
-// readLocalDiff reads the bundle's diff: tree to tree for a named
-// working-tree bundle, else the mode's (or the isolated checkout's) refs.
 func readLocalDiff(ctx context.Context, r *session, mode *localMode, paths []string) (core.Result, error) {
 	if refs := mode.contentRefs(); refs != nil {
 		return r.run(ctx, slices.Concat([]string{gitCmdDiff}, refs, paths)...)
@@ -398,11 +340,6 @@ func readLocalDiff(ctx context.Context, r *session, mode *localMode, paths []str
 	return r.git(ctx, diffArgs...)
 }
 
-// captureWorktreeIdentity records worktree_diff_sha256, the live worktree
-// diff record's freshness check compares later (against HEAD, or the empty
-// tree before the first commit). It is the working tree's
-// identity, not the content binding, so a bundle whose diff was read some
-// other way (a path filter, a checkout, a named tree) reads it on its own.
 func captureWorktreeIdentity(ctx context.Context, r *session, mode *localMode, paths []string, live core.Result) error {
 	if !mode.dirty {
 		return nil
@@ -419,8 +356,6 @@ func captureWorktreeIdentity(ctx context.Context, r *session, mode *localMode, p
 	return nil
 }
 
-// localDiffFail owns the failed-diff fork: the empty truncation lands
-// first, then the typed refusal carries gh's excerpt.
 func localDiffFail(dir, stderr string) error {
 	if ref := truncateEmpty(dir + suffixFullDiff); ref != nil {
 		return ref
@@ -428,8 +363,6 @@ func localDiffFail(dir, stderr string) error {
 	return &core.RefusalError{Code: "diff-failed", Message: core.Msgf("git diff failed: %s", headBytes(stderr, numExcerpt))}
 }
 
-// localCap owns the fetch-local cap gate: resolution and the over-cap
-// fork (chunks armed or typed refusal with split candidates).
 func localCap(ctx2 *fetchRunCtx, dir string, chunkFlag bool) (fetchCap, bool, error) {
 	r := ctx2.runner
 	resolved := ctx2.runCfg.resolved
@@ -441,9 +374,6 @@ func localCap(ctx2 *fetchRunCtx, dir string, chunkFlag bool) (fetchCap, bool, er
 	return fc, chunkActive, nil
 }
 
-// localStats derives the bundle measurements and the advisory warnings. A scan
-// already reviewed the working tree, so the untracked-files warning (which says
-// those files were left out of a diff) would be false for it.
 func localStats(
 	ctx context.Context, r *session, dir, listed, numstat string, scan bool, paths []string,
 ) (total, adds, dels int, diffSHA string, err error) {
@@ -490,8 +420,6 @@ func localStores(ctx2 *fetchRunCtx, r *session, dir, slug, listed, numstat strin
 	return nil
 }
 
-// localFinish owns the fetch-local tail: source.json, the done/next
-// lines, the opt-in chunks, and the typed data for the adapter's envelope.
 func localFinish(
 	ctx context.Context, ctx2 *fetchRunCtx, req *LocalRequest, f *LocalFlags, r *session,
 	dir string, budget *budgetState, fc fetchCap, chunkActive bool, mode *localMode,
@@ -520,16 +448,12 @@ func localFinish(
 	shown := r.display(dir)
 	fmt.Fprint(r.Human, core.Msgf(
 		"done: %s/source.json %s/full.diff %s/toc.txt %s/roles.txt (%d files)\n", shown, shown, shown, shown, total))
-	// The human next line names context.txt exactly as the envelope's next
-	// does: --context and --spec reach the agent through that file.
 	fmt.Fprint(r.Human, core.Msgf("next: feed %s/procedure.md + "+
 		"%s/source.json + %s%s%s to any agent; ask it to write %s/review.json\n",
 		dir, dir, diffFeed(dir, chunkActive, fullDiffFile), impactFeed(dir, f.Index), contextFeed(dir), dir))
 	return data, next, nil
 }
 
-// localSlug owns the fetch-local slug pipeline on bytes: ASCII-lowercase,
-// non-[a-z0-9-] runs to one dash, trim dashes, first 48 bytes.
 func localSlug(pr string) string {
 	lower := readcommon.ASCIILower(pr)
 	var sb strings.Builder
@@ -554,12 +478,10 @@ func localSlug(pr string) string {
 	return slug
 }
 
-// slugKeep owns the slug character class: ASCII alnum and dash survive.
 func slugKeep(c byte) bool {
 	return c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-'
 }
 
-// localMode is one resolved fetch-local diff source.
 type localMode struct {
 	kind            string
 	baseSHA         string
@@ -567,16 +489,11 @@ type localMode struct {
 	headRef         string
 	rangeVal        string
 	worktreeDiffSHA string
-	// contentTree is the reviewed content's git tree id (source.json
-	// content_tree), what a local bundle's VERIFIED claims are graded on.
-	contentTree string
-	// emptyTree is the base of a repository with no commit, whose id depends
-	// on its object format; empty when there is a base commit.
-	emptyTree string
-	dirty     bool
+	contentTree     string
+	emptyTree       string
+	dirty           bool
 }
 
-// diffArgs owns the per-kind diff argv (paths appended by the caller).
 func (m *localMode) diffArgs() []string {
 	switch m.kind {
 	case modeStash:
@@ -584,8 +501,6 @@ func (m *localMode) diffArgs() []string {
 	case modeRange:
 		return []string{gitCmdDiff, m.baseSHA, m.headSHA}
 	case modeBranch:
-		// The stored head SHA, never a HEAD resolved again at read time: the
-		// diff and content_tree name the same commit even if HEAD moves.
 		return []string{gitCmdDiff, m.baseSHA, m.headSHA}
 	case modeStaged:
 		return append([]string{gitCmdDiff}, m.stagedRefs()...)
@@ -594,19 +509,12 @@ func (m *localMode) diffArgs() []string {
 	}
 }
 
-// worktreeBase is what a working-tree diff reads from: HEAD, or on a
-// repository with no commit the empty tree of its object format, as the staged
-// read does. The id is set only where [localMode.resolveBase] ran.
 func (m *localMode) worktreeBase() string { return cmp.Or(m.emptyTree, gitHeadRef) }
 
-// stagedRefs is the range every read of a staged bundle uses: HEAD to the tree
-// written from the index when the mode resolved, so a later `git add` changes
-// none of them.
 func (m *localMode) stagedRefs() []string {
 	return []string{isolationBase(m), m.headSHA}
 }
 
-// resolveLocalMode owns the fetch-local mode resolution.
 func resolveLocalMode(ctx context.Context, s *session, f *LocalFlags, branch string) (localMode, error) {
 	switch {
 	case len(f.Scan) > 0:
@@ -624,12 +532,6 @@ func resolveLocalMode(ctx context.Context, s *session, f *LocalFlags, branch str
 	}
 }
 
-// resolveScanMode is the scan source's mode. No commit describes the diff, so
-// the head stays empty like a dirty worktree's, while HEAD remains the trusted
-// base the review controls and the run bundle are read from. Only an unborn
-// HEAD git positively confirms reads no base: any other failure to resolve it —
-// a detached HEAD with its commit gone, a corrupt object store, a transient git
-// failure — refuses rather than reviewing with the controls silently skipped.
 func resolveScanMode(ctx context.Context, s *session) (localMode, error) {
 	base, err := s.gitLine(ctx, gitCmdRevParse, flagVerify, gitHeadRef)
 	if err == nil {
@@ -644,11 +546,6 @@ func resolveScanMode(ctx context.Context, s *session) (localMode, error) {
 	return localMode{kind: modeScan, headRef: modeScan, dirty: true}, nil
 }
 
-// scanUnbornRefusal returns nil only when git confirms HEAD is a symbolic ref
-// to a branch that holds no commit yet. A detached HEAD, an unreadable branch,
-// a branch that resolves after all (so the first read was transient), or a
-// status read that never reports the unborn marker refuses: a scan may skip the
-// base only when git says there is none, never because a read happened to fail.
 func scanUnbornRefusal(ctx context.Context, s *session) *core.RefusalError {
 	branch, err := s.gitLine(ctx, "symbolic-ref", "-q", gitHeadRef)
 	if err != nil || branch == "" {
@@ -673,9 +570,6 @@ func scanUnbornRefusal(ctx context.Context, s *session) *core.RefusalError {
 	return nil
 }
 
-// scanUnbornBranch asks git status for the porcelain-v2 branch oid marker that
-// only an unborn HEAD produces. A status that fails, or that names a commit,
-// is not positive proof, so the caller refuses instead of skipping the base.
 func scanUnbornBranch(ctx context.Context, s *session) bool {
 	res, err := s.run(ctx, gitCmdStatus, "--porcelain=v2", "--branch")
 	if err != nil {
@@ -702,8 +596,6 @@ func resolveStashMode(ctx context.Context, s *session, f *LocalFlags) (localMode
 	return localMode{kind: modeStash, baseSHA: base, headSHA: head, headRef: ref, rangeVal: ref}, nil
 }
 
-// resolveBaseMode owns the base mode: the merge-base with HEAD bounds a
-// branch-style diff.
 func resolveBaseMode(ctx context.Context, s *session, f *LocalFlags, branch string) (localMode, error) {
 	mb, err := s.gitLine(ctx, "merge-base", f.BaseRef, gitHeadRef)
 	if err != nil {
@@ -726,8 +618,6 @@ func resolveStagedMode(ctx context.Context, s *session) (localMode, error) {
 	return mode, mode.resolveBase(ctx, s)
 }
 
-// unwritableIndex refuses a staged review whose index has no tree: reading it
-// live instead would let it change between one read and the next.
 func unwritableIndex(ctx context.Context, s *session, err error) error {
 	if s.missing(err) {
 		return err
@@ -751,13 +641,10 @@ func resolveWorktreeMode(ctx context.Context, s *session, branch string) (localM
 	return mode, mode.resolveBase(ctx, s)
 }
 
-// resolveBase sets the base commit, or on a repository with none its empty
-// tree.
 func (m *localMode) resolveBase(ctx context.Context, s *session) error {
 	if m.baseSHA = s.gitLineOrEmpty(ctx, gitCmdRevParse, gitHeadRef); m.baseSHA != "" {
 		return nil
 	}
-	// No input: the id of a tree with nothing in it.
 	tree, err := s.gitLine(ctx, "hash-object", "-t", "tree", "--stdin")
 	switch {
 	case s.missing(err):
@@ -769,8 +656,6 @@ func (m *localMode) resolveBase(ctx context.Context, s *session) error {
 	return nil
 }
 
-// resolveRangeMode owns the range split: three-dot wins when present,
-// merging at the merge-base; otherwise a straight two-sided diff.
 func resolveRangeMode(ctx context.Context, s *session, spec string) (localMode, error) {
 	if strings.Contains(spec, gitRange3) {
 		return resolveThreeDot(ctx, s, spec)
@@ -778,8 +663,6 @@ func resolveRangeMode(ctx context.Context, s *session, spec string) (localMode, 
 	return resolveTwoDot(ctx, s, spec)
 }
 
-// resolveThreeDot owns the three-dot range: the merge-base bounds the
-// diff, with both ends resolving.
 func resolveThreeDot(ctx context.Context, s *session, spec string) (localMode, error) {
 	ra, _, _ := strings.Cut(spec, gitRange3)
 	_, rb, _ := strings.CutLast(spec, gitRange3)
@@ -787,8 +670,6 @@ func resolveThreeDot(ctx context.Context, s *session, spec string) (localMode, e
 	if err != nil {
 		return localMode{}, &core.RefusalError{Code: codeBadRange, Message: core.Msgf("cannot resolve range base '%s'", ra)}
 	}
-	// merge-base takes the resolved base: the rev-parse above both
-	// validates the ref (its refusal fires first) and pins the SHA.
 	mb, err := s.gitLine(ctx, "merge-base", base, rb)
 	if err != nil {
 		return localMode{}, &core.RefusalError{Code: codeBadRange, Message: core.Msgf("no merge-base for '%s'", spec)}
@@ -800,8 +681,6 @@ func resolveThreeDot(ctx context.Context, s *session, spec string) (localMode, e
 	return localMode{kind: modeRange, baseSHA: mb, headSHA: head, headRef: rb, rangeVal: spec}, nil
 }
 
-// resolveTwoDot owns the two-dot range: a straight two-sided diff, with
-// both ends resolving.
 func resolveTwoDot(ctx context.Context, s *session, spec string) (localMode, error) {
 	ra, rb := spec, spec
 	if strings.Contains(spec, "..") {
@@ -819,8 +698,6 @@ func resolveTwoDot(ctx context.Context, s *session, spec string) (localMode, err
 	return localMode{kind: modeRange, baseSHA: base, headSHA: head, headRef: rb, rangeVal: spec}, nil
 }
 
-// gitLine runs git, returning stdout stripped of trailing newlines. Stderr
-// is discarded.
 func (s *session) gitLine(ctx context.Context, args ...string) (string, error) {
 	res, err := s.run(ctx, args...)
 	if err != nil {
@@ -829,7 +706,6 @@ func (s *session) gitLine(ctx context.Context, args ...string) (string, error) {
 	return strings.TrimRight(res.Stdout, newline), nil
 }
 
-// gitLineOrEmpty runs git, reading "" on failure with stdout captured.
 func (s *session) gitLineOrEmpty(ctx context.Context, args ...string) string {
 	line, err := s.gitLine(ctx, args...)
 	if err != nil {
@@ -838,9 +714,6 @@ func (s *session) gitLineOrEmpty(ctx context.Context, args ...string) string {
 	return line
 }
 
-// truncateEmpty empties the file before a guarded failure: the empty residue
-// lands first so a bundle reads the same through every gate. A write error
-// itself refuses (unreachable on a writable bundle).
 func truncateEmpty(path string) *core.RefusalError {
 	if err := atomic.WriteFile(path, []byte{}); err != nil {
 		return &core.RefusalError{Code: CodeFetchFailed, Message: core.Msgf("could not write %s: %v", path, err)}
@@ -848,18 +721,12 @@ func truncateEmpty(path string) *core.RefusalError {
 	return nil
 }
 
-// The diff flags and separator the file-list reads share.
 const (
 	flagNameOnly  = "--name-only"
 	flagNoRenames = "--no-renames"
 	pathspecSep   = "--"
 )
 
-// localFileStats owns the file-list and numstat reads for the mode. A named
-// working-tree bundle reads them tree to tree, from the same refs as its
-// diff. Otherwise, under an isolated checkout the explicit commit pair
-// replaces every mode's live-tree refs (a three-dot A...B list is its
-// merge-base-to-head pair, so the file sets match the classic refs exactly).
 func localFileStats(ctx context.Context, s *session, mode *localMode, paths []string) (string, string) {
 	read, refs := s.git, statRefs(s, mode)
 	if named := mode.contentRefs(); named != nil {
@@ -885,8 +752,6 @@ func localFileStats(ctx context.Context, s *session, mode *localMode, paths []st
 	return fileList, numstat
 }
 
-// statRefs is the diff range a mode's file-list reads use: the isolated
-// checkout's commit pair, or the mode's own refs.
 func statRefs(s *session, mode *localMode) []string {
 	if s.iso != nil {
 		return []string{s.iso.base, s.iso.head}
@@ -897,14 +762,11 @@ func statRefs(s *session, mode *localMode) []string {
 	case modeRange:
 		return []string{mode.rangeVal}
 	case modeBranch, modeStash:
-		// For a branch, baseSHA is already the merge-base the three-dot
-		// form would resolve, and headSHA the commit content_tree names.
 		return []string{mode.baseSHA, mode.headSHA}
 	}
 	return []string{mode.worktreeBase()}
 }
 
-// rangeBaseRef recovers the --base ref from the stored range spec.
 func (m *localMode) rangeBaseRef() string {
 	if idx := strings.Index(m.rangeVal, gitRange3); idx >= 0 {
 		return m.rangeVal[:idx]
@@ -912,7 +774,6 @@ func (m *localMode) rangeBaseRef() string {
 	return m.rangeVal
 }
 
-// localCounts owns the total/adds/dels derivation.
 func localCounts(listed, numstat string) (total, adds, dels int) {
 	total = countNonEmptyLines(listed)
 	for _, line := range splitLines(numstat) {
@@ -926,7 +787,6 @@ func localCounts(listed, numstat string) (total, adds, dels int) {
 	return total, adds, dels
 }
 
-// countNonEmptyLines counts the non-empty lines.
 func countNonEmptyLines(s string) int {
 	n := 0
 	for _, line := range splitLines(s) {
@@ -948,7 +808,6 @@ func intOrZero(s string) int {
 	return n
 }
 
-// hasNonEmptyLine reports whether any line is non-empty.
 func hasNonEmptyLine(s string) bool {
 	for _, line := range splitLines(s) {
 		if line != "" {
@@ -958,7 +817,6 @@ func hasNonEmptyLine(s string) bool {
 	return false
 }
 
-// writeLocalUntrackedWarns owns the untracked-files advisory warning.
 func writeLocalUntrackedWarns(ctx context.Context, r *session, paths []string) {
 	args := []string{"ls-files", "--others", "--exclude-standard"}
 	if len(paths) > 0 {
@@ -1004,7 +862,6 @@ func untrackedShown(kept []string) string {
 	return shown
 }
 
-// writeLocalBinaryWarns owns the binary-files advisory warning.
 func writeLocalBinaryWarns(r *session, numstat string) {
 	kept := binaryKept(numstat)
 	if len(kept) == 0 {
@@ -1029,7 +886,6 @@ func binarySkipped(numstat string) []string {
 	return skipped
 }
 
-// binaryKept drops empty entries from the skipped list.
 func binaryKept(numstat string) []string {
 	var kept []string
 	for _, s := range binarySkipped(numstat) {
@@ -1071,8 +927,6 @@ func writeLocalTOC(ctx2 *fetchRunCtx, slug, listed, numstat string) error {
 	return atomic.WriteFile(ctx2.dir+"/toc.txt", []byte(sb.String()+exclusionTOC(ctx2)))
 }
 
-// omittedLocal owns the local omitted computation: file_list paths absent
-// from the hunked set (blank lines skipped).
 func omittedLocal(listed string, withHunks []string) []string {
 	inHunks := map[string]bool{}
 	for _, p := range withHunks {
@@ -1090,10 +944,6 @@ func omittedLocal(listed string, withHunks []string) []string {
 	return out
 }
 
-// writeSourceJSON owns the source.json writer: the local bundle record.
-// The bundle patch identity rides along additively as patch_id and
-// patch_id_kind, stamped from the identity just built over the bundle's
-// own bytes; a null patch id reads null for the empty diff.
 func writeSourceJSON(
 	dir, repo string, mode *localMode, slug, diffSHA string,
 	total, adds, dels int, toolVersion, model, now string, ident *identity.Identity,
@@ -1137,7 +987,6 @@ func writeSourceJSON(
 	return nil
 }
 
-// baseRef returns the mode's base ref ("" for non-branch modes).
 func (m *localMode) baseRef() string {
 	if m.kind != modeBranch {
 		return ""
@@ -1145,7 +994,6 @@ func (m *localMode) baseRef() string {
 	return m.rangeBaseRef()
 }
 
-// sha256Hex renders the lowercase hex SHA-256 of data.
 func sha256Hex(path string) string {
 	raw, err := noblock.ReadFile(path)
 	if err != nil {

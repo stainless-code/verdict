@@ -15,9 +15,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testenv"
 )
 
-// plantedConfig is, per shipped launch row, plugin, hook, MCP and settings
-// files its CLI would load from a reviewed tree. Every row is listed, so a new
-// one cannot ship without saying what it reads.
 var plantedConfig = map[string][]string{
 	"adal":        {".adal/tools.py", ".adal/settings.json"},
 	"agy":         {".agents/hooks.json", ".agent/mcp_config.json", ".gemini/settings.json"},
@@ -72,15 +69,11 @@ var plantedConfig = map[string][]string{
 	"zcode":   {".zcodeignore", ".zcode/config.json"},
 }
 
-// reviewedFiles are source and instruction files a review still reads.
 var reviewedFiles = []string{
 	"src/main.go", "AGENTS.md", "CLAUDE.md", "package.json", ".github/workflows/ci.yml", "docs/mcp.json",
 	"env.example", ".envoy.yaml", "docs/mise.toml.md", "skills/s/run.sh", "internal/mise/x.go",
 }
 
-// loadingAgent stands in for a CLI that loads whatever configuration it finds:
-// it looks from its working directory up to the filesystem root for each
-// planted path, and walks its whole copy for them at any depth.
 type loadingAgent struct {
 	t       *testing.T
 	planted []string
@@ -94,7 +87,6 @@ func (a *loadingAgent) act(cmd *core.Command) {
 	inView(a.t, cmd, viewReview, reviewDoc)
 }
 
-// existing names which of the slash paths rels dir holds.
 func existing(dir string, rels []string) []string {
 	var held []string
 	for _, rel := range rels {
@@ -105,7 +97,6 @@ func existing(dir string, rels []string) []string {
 	return held
 }
 
-// foundUpward names every planted path dir or a directory above it holds.
 func foundUpward(dir string, planted []string) []string {
 	var found []string
 	for ; ; dir = filepath.Dir(dir) {
@@ -118,8 +109,6 @@ func foundUpward(dir string, planted []string) []string {
 	}
 }
 
-// heldIn names every file below dir whose path ends in one of the planted
-// ones, whatever the case.
 func heldIn(t *testing.T, dir string, planted []string) []string {
 	t.Helper()
 	var held []string
@@ -138,8 +127,6 @@ func heldIn(t *testing.T, dir string, planted []string) []string {
 	return held
 }
 
-// endsInAny reports whether the slash path rel ends in one of planted, in any
-// case.
 func endsInAny(rel string, planted []string) bool {
 	rel = strings.ToLower(rel)
 	return slices.ContainsFunc(planted, func(want string) bool {
@@ -147,8 +134,6 @@ func endsInAny(rel string, planted []string) bool {
 	})
 }
 
-// plantedRoot is a checkout that commits each planted file at its root and
-// again in a nested project, beside the files a review reads.
 func plantedRoot(t *testing.T, planted []string) string {
 	t.Helper()
 	root := fixtureRoot(t)
@@ -163,10 +148,6 @@ func plantedRoot(t *testing.T, planted []string) string {
 	return root
 }
 
-// TestReviewLoadsNoAgentConfigFromTheTree plants each shipped row's project
-// plugins, hooks, MCP servers and settings in the reviewed tree, at its root
-// and nested, and proves the launched agent finds none of them while it still
-// reads the source and the instruction files.
 func TestReviewLoadsNoAgentConfigFromTheTree(t *testing.T) {
 	t.Parallel()
 	rows := 0
@@ -190,10 +171,6 @@ func TestReviewLoadsNoAgentConfigFromTheTree(t *testing.T) {
 	}
 }
 
-// TestReviewLoadsNoAgentConfigForAnUnknownAgent proves an agent defined in
-// settings, which declares no project paths, gets the same copy: everything
-// any shipped row reads is left out, and so is what steers the package runners
-// and version managers an agent starts things through.
 func TestReviewLoadsNoAgentConfigForAnUnknownAgent(t *testing.T) {
 	t.Parallel()
 	planted := []string{
@@ -209,15 +186,12 @@ func TestReviewLoadsNoAgentConfigForAnUnknownAgent(t *testing.T) {
 	assertNothingLoads(t, def.Name, "", planted, []config.PersonalAgent{def})
 }
 
-// probingAgent answers a row's identity probe, keeping its environment, so
-// only the launch runs act.
 type probingAgent struct {
 	match    string
 	probeEnv []string
 	viewAgent
 }
 
-// Run implements core.Commander.
 func (a *probingAgent) Run(ctx context.Context, cmd *core.Command) (core.Result, error) {
 	if a.match != "" && cmd.Stdin != nil && strings.HasPrefix(filepath.Base(cmd.Dir), "verdict-probe-") {
 		a.probeEnv = slices.Clone(cmd.Env)
@@ -256,9 +230,6 @@ func assertNothingLoads(t *testing.T, name, probeMatch string, planted []string,
 	assertWarned(t, resp.Warnings, "the review snapshot leaves out the tree's agent configuration: ")
 }
 
-// TestReviewTellsTheAgentWhatItsCopyLacks pins the sentence the prompt gains,
-// which names the catalog's entries and never a path of the author's, and the
-// operator's warning, which names the paths. A tree with none changes neither.
 func TestReviewTellsTheAgentWhatItsCopyLacks(t *testing.T) {
 	t.Parallel()
 	root := confinedRoot(t)
@@ -292,10 +263,6 @@ func TestReviewTellsTheAgentWhatItsCopyLacks(t *testing.T) {
 	}
 }
 
-// TestReviewTurnsProjectConfigOff pins each row's own switch, set over
-// whatever the operator's environment says, and the variables naming the
-// operator's project, dropped. A row's identity probe, which is not
-// sandboxed, gets the same as its launch.
 func TestReviewTurnsProjectConfigOff(t *testing.T) {
 	t.Parallel()
 	for name, want := range map[string][]string{
@@ -315,12 +282,8 @@ func TestReviewTurnsProjectConfigOff(t *testing.T) {
 	}
 }
 
-// projectLocators are variables that name the directory a caller worked in.
 var projectLocators = []string{"INIT_CWD", "PROJECT_CWD", "CLAUDE_PROJECT_DIR", "GIT_DIR"}
 
-// assertSwitchedOff reviews with the operator's environment holding each of
-// want's variables and each project locator, and requires every process of
-// the agent to carry want's values alone and no locator.
 func assertSwitchedOff(t *testing.T, name, probeMatch string, want []string) {
 	t.Helper()
 	root := confinedRoot(t)
@@ -345,8 +308,6 @@ func assertSwitchedOff(t *testing.T, name, probeMatch string, want []string) {
 	}
 }
 
-// assertEnvScrubbed requires env to hold each of want as its variable's only
-// value, and no project locator.
 func assertEnvScrubbed(t *testing.T, who string, env, want []string) {
 	t.Helper()
 	valuesOf := func(variable string) []string {
@@ -365,9 +326,6 @@ func assertEnvScrubbed(t *testing.T, who string, env, want []string) {
 	}
 }
 
-// TestReviewCopyOfTheBundleHoldsNoAgentConfig proves a configuration file
-// inside the bundle stays out of the launch's copy, as one in the tree does,
-// while the bundle's own files and the bundle itself are kept.
 func TestReviewCopyOfTheBundleHoldsNoAgentConfig(t *testing.T) {
 	t.Parallel()
 	root := confinedRoot(t)
@@ -401,9 +359,6 @@ func TestReviewCopyOfTheBundleHoldsNoAgentConfig(t *testing.T) {
 	}
 }
 
-// TestMaskAsksTheFilesystemForFoldedNames proves a name the filesystem opens
-// as a configuration file is left out even where case folding alone would not
-// match it, and kept where the filesystem keeps the two apart.
 func TestMaskAsksTheFilesystemForFoldedNames(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -421,14 +376,9 @@ func TestMaskAsksTheFilesystemForFoldedNames(t *testing.T) {
 	}
 }
 
-// TestConfigAboveTheViewRefusesOnlyAnothersFiles proves configuration another
-// user owns above the review snapshot refuses the launch before any agent
-// starts, and your own there does not. It is serial: it replaces the ownership
-// seam.
 func TestConfigAboveTheViewRefusesOnlyAnothersFiles(t *testing.T) {
 	act := func(cmd *core.Command) { inView(t, cmd, viewReview, reviewDoc) }
 	root := confinedRoot(t)
-	// Above both the temp directory, where views go, and the probe directory.
 	above := filepath.Join(filepath.Dir(root), "opencode.json")
 	writeUnder(t, filepath.Dir(above), filepath.Base(above), "{}\n")
 	if _, ref, _ := confinedRun(t, root, "opencode", act); ref != nil {
@@ -441,15 +391,11 @@ func TestConfigAboveTheViewRefusesOnlyAnothersFiles(t *testing.T) {
 	if err := os.Remove(filepath.Join(bundleDir(root), reviewFile)); err != nil {
 		t.Fatal(err)
 	}
-	// A row with an identity probe refuses before the probe, which starts in a
-	// directory below the same one.
 	for name, code := range map[string]string{"opencode": "agent-spawn-failed", "kilo": "agent-mismatch"} {
 		assertRefusedBelow(t, root, name, code, act)
 	}
 }
 
-// assertRefusedBelow requires name's review of root to refuse with code, over
-// another user's file, before it runs anything.
 func assertRefusedBelow(t *testing.T, root, name, code string, act func(*core.Command)) {
 	t.Helper()
 	_, ref, agent := confinedRun(t, root, name, act)
@@ -462,9 +408,6 @@ func assertRefusedBelow(t *testing.T, root, name, code string, act func(*core.Co
 	}
 }
 
-// TestForeignConfigAboveMatchesGlobbedNames proves a file named by a pattern
-// refuses above a view as a literal one does. It is serial: it replaces the
-// ownership seam.
 func TestForeignConfigAboveMatchesGlobbedNames(t *testing.T) {
 	owned := foreignOwner
 	t.Cleanup(func() { foreignOwner = owned })
@@ -478,8 +421,6 @@ func TestForeignConfigAboveMatchesGlobbedNames(t *testing.T) {
 	}
 }
 
-// TestCatalogDeclaresProjectConfig holds every declared path to the shape the
-// mask matches, and every declared path and switch to a citation.
 func TestCatalogDeclaresProjectConfig(t *testing.T) {
 	t.Parallel()
 	assertShaped(t, agentcatalog.ProjectConfigPaths())
@@ -493,8 +434,6 @@ func TestCatalogDeclaresProjectConfig(t *testing.T) {
 	}
 }
 
-// assertShaped requires clean relative paths, a glob only in the last name:
-// the one place the check above a view lists a directory for it.
 func assertShaped(t *testing.T, paths []string) {
 	t.Helper()
 	for _, p := range paths {
@@ -507,7 +446,6 @@ func assertShaped(t *testing.T, paths []string) {
 	}
 }
 
-// assertCited requires a source exactly where a row declares something.
 func assertCited(t *testing.T, name string, declared []string, citation string) {
 	t.Helper()
 	if (len(declared) == 0) != (citation == "") {

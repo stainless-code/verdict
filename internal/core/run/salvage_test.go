@@ -40,8 +40,6 @@ func runWithStdout(t *testing.T, stdout string) (*core.RunResponse, *core.Refusa
 	return Run(t.Context(), request(fixtureRoot(t), cmdr))
 }
 
-// runWithArtifact plants the initial file from inside the child callback, so
-// its mtime follows the launch record and the freshness assertion sees it.
 func runWithArtifact(t *testing.T, initial, stdout string) (string, *core.RunResponse, *core.RefusalError) {
 	t.Helper()
 	root := fixtureRoot(t)
@@ -107,9 +105,6 @@ func assertSalvageFlag(t *testing.T, dir string, want bool) {
 	}
 }
 
-// TestLastFindingsBlockPicksTheLastParsingBlock pins the scan order and the
-// deliberately shallow shape gate: only a root object with a findings array
-// qualifies, and a missing schema_version is the single byte this scanner adds.
 func TestLastFindingsBlockPicksTheLastParsingBlock(t *testing.T) {
 	t.Parallel()
 	assertFindingsBlock(t, fenced(earlierFinding)+fenced(salvagedFinding), salvagedFinding)
@@ -121,16 +116,12 @@ func TestLastFindingsBlockPicksTheLastParsingBlock(t *testing.T) {
 	assertFindingsBlock(t, "```\n"+salvagedFinding+"\n```\n", "")
 }
 
-// TestLastFindingsBlockRestartsAfterUnclosedDraft proves a never-closed draft
-// cannot swallow the valid block that follows it.
 func TestLastFindingsBlockRestartsAfterUnclosedDraft(t *testing.T) {
 	t.Parallel()
 	draft := "draft:\n```json\n{\"findings\":[{\"path\":\"old.go\"\n"
 	assertFindingsBlock(t, draft+fenced(salvagedFinding), salvagedFinding)
 }
 
-// TestRunSalvagesStdoutFindings proves the whole path: no artifact, a fenced
-// document on stdout, a fresh review.json, a recorded flag, and a warning.
 func TestRunSalvagesStdoutFindings(t *testing.T) {
 	t.Parallel()
 	root := fixtureRoot(t)
@@ -150,9 +141,6 @@ func TestRunSalvagesStdoutFindings(t *testing.T) {
 	assertSalvageFlag(t, dir, true)
 }
 
-// TestRunSalvagesThenRefusesMissingConfidence proves lenient salvage and strict
-// validation agree: the block is written, but the shared checker's problem
-// reaches the refusal instead of a bare no-review-artifact.
 func TestRunSalvagesThenRefusesMissingConfidence(t *testing.T) {
 	t.Parallel()
 	dir, _, ref := runWithArtifact(t, "", fenced(missingConfidence))
@@ -165,8 +153,6 @@ func TestRunSalvagesThenRefusesMissingConfidence(t *testing.T) {
 	assertArtifact(t, dir, missingConfidence)
 }
 
-// TestRunRefusesUnknownReviewField pins the other half of F2: an extra root
-// key is salvaged but never accepted, because record would refuse it too.
 func TestRunRefusesUnknownReviewField(t *testing.T) {
 	t.Parallel()
 	_, ref := runWithStdout(t, fenced(extraRootKey))
@@ -178,8 +164,6 @@ func TestRunRefusesUnknownReviewField(t *testing.T) {
 	}
 }
 
-// TestRunValidatesAgentWrittenReview proves validation is not a salvage-only
-// branch: a direct write with the same extra key refuses identically.
 func TestRunValidatesAgentWrittenReview(t *testing.T) {
 	t.Parallel()
 	_, _, ref := runWithArtifact(t, extraRootKey, "")
@@ -211,8 +195,6 @@ func assertNoArtifactRefusal(t *testing.T, stdout string) {
 	}
 }
 
-// TestRunKeepsNoReviewArtifactForBadStdout proves neither a missing nor a
-// malformed block becomes an artifact or a salvage claim.
 func TestRunKeepsNoReviewArtifactForBadStdout(t *testing.T) {
 	t.Parallel()
 	assertNoArtifactRefusal(t, "I finished the review in my head.\n")
@@ -221,8 +203,6 @@ func TestRunKeepsNoReviewArtifactForBadStdout(t *testing.T) {
 	assertNoArtifactRefusal(t, fenced(`{"findings":"no"}`))
 }
 
-// TestFailedAgentNeverSalvages pins F1 in the one-shot path: a non-zero exit
-// refuses on its own and leaves stdout's findings unrecorded.
 func TestFailedAgentNeverSalvages(t *testing.T) {
 	t.Parallel()
 	root := fixtureRoot(t)
@@ -240,7 +220,6 @@ func TestFailedAgentNeverSalvages(t *testing.T) {
 	}
 }
 
-// TestTimedOutAgentNeverSalvages pins F1's watchdog branch.
 func TestTimedOutAgentNeverSalvages(t *testing.T) {
 	t.Parallel()
 	root := fixtureRoot(t)
@@ -255,8 +234,6 @@ func TestTimedOutAgentNeverSalvages(t *testing.T) {
 	}
 }
 
-// TestPlaceholderWithoutFindingsIsRefused proves the first-write document is
-// not a finished clean review: the shared checker names $.summary.
 func TestPlaceholderWithoutFindingsIsRefused(t *testing.T) {
 	t.Parallel()
 	dir, _, ref := runWithArtifact(t, placeholderReview, "")
@@ -270,8 +247,6 @@ func TestPlaceholderWithoutFindingsIsRefused(t *testing.T) {
 	assertSalvageFlag(t, dir, false)
 }
 
-// TestPlaceholderYieldsToPrintedFindings proves the one document salvage may
-// replace: the exact placeholder, when stdout carries a findings object.
 func TestPlaceholderYieldsToPrintedFindings(t *testing.T) {
 	t.Parallel()
 	dir, resp, ref := runWithArtifact(t, placeholderReview, fenced(salvagedFinding))
@@ -285,8 +260,6 @@ func TestPlaceholderYieldsToPrintedFindings(t *testing.T) {
 	}
 }
 
-// TestCleanReviewWithSummaryIsNeverReplaced keeps a finished clean review:
-// adding a summary takes the file out of the placeholder exception.
 func TestCleanReviewWithSummaryIsNeverReplaced(t *testing.T) {
 	t.Parallel()
 	dir, resp, ref := runWithArtifact(t, cleanReview, fenced(salvagedFinding))
@@ -300,8 +273,6 @@ func TestCleanReviewWithSummaryIsNeverReplaced(t *testing.T) {
 	}
 }
 
-// TestStaleArtifactIsNotSalvaged keeps the artifact the agent left alone:
-// salvage only fills an absent file or the exact placeholder.
 func TestStaleArtifactIsNotSalvaged(t *testing.T) {
 	t.Parallel()
 	root := fixtureRoot(t)
@@ -325,8 +296,6 @@ func TestStaleArtifactIsNotSalvaged(t *testing.T) {
 	assertSalvageFlag(t, dir, false)
 }
 
-// TestDrainNeverSalvagesAReview keeps the drain contract separate: a findings
-// block on a drain agent's stdout is not a replies artifact.
 func TestDrainNeverSalvagesAReview(t *testing.T) {
 	t.Parallel()
 	root, dir := drainBundle(t)

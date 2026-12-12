@@ -28,23 +28,12 @@ import (
 	"github.com/stainless-code/verdict/internal/storepath"
 )
 
-// The launcher's resume family. Both refusals fail closed: nothing is launched
-// until the recorded fingerprint and the bound artifacts have been verified.
 const (
-	// codeCannotResume names a bundle with no recorded execution to continue,
-	// or one whose recorded topology this invocation cannot continue.
 	codeCannotResume = "cannot-resume"
-	// codeResumeDrift names a bundle whose inputs or bound outputs moved since
-	// the interrupted run recorded them.
-	codeResumeDrift = "resume-drift"
+	codeResumeDrift  = "resume-drift"
 )
 
-// The resume block's wire keys. One constant per key keeps the record, the
-// digest, and the reader in step.
 const (
-	// resumeSchema versions the launcher record's resume block. A record written
-	// under another version is a clean "nothing to resume": the fields a build
-	// verifies are the fields it wrote.
 	resumeSchema      = panelcore.ResumeSchema
 	resumeRecordKey   = "resume"
 	unionPhase        = "union"
@@ -71,16 +60,10 @@ const (
 )
 
 const (
-	// resumeArtifactCap bounds one recorded execution artifact a resume reads
-	// back. A review or verdicts file is far smaller; the cap only stops a
-	// hand-grown one from exhausting memory.
-	resumeArtifactCap int64 = 4 << 20
-	// maxResumeRecordBytes bounds the launcher record itself. It carries the
-	// bound artifact map, so it grows with the bundle, but never to 8 MiB.
+	resumeArtifactCap    int64 = 4 << 20
 	maxResumeRecordBytes int64 = 8 << 20
 )
 
-// The launcher keys a resume reads and writes beside the resume block.
 const (
 	keyExecutionID = "execution_id"
 	keyFailures    = "failures"
@@ -88,11 +71,6 @@ const (
 	keyPhase       = "phase"
 )
 
-// resumeFingerprint is the deterministic identity of one two-finder
-// execution's inputs: the diff, the captured run state (which seals the base
-// controls and the resolved config), the Procedure prompts, the reviewed head,
-// the agent, and the launch topology. Every field reuses a digest the bundle
-// already carries rather than minting a second one.
 type resumeFingerprint struct { //nolint:govet // field order is the published property order
 	Fingerprint       string `json:"fingerprint"`
 	FullDiffSHA256    string `json:"full_diff_sha256"`
@@ -110,22 +88,15 @@ type resumeFingerprint struct { //nolint:govet // field order is the published p
 	PassThroughSHA256 string `json:"pass_through_sha256"`
 	Finders           int    `json:"finders"`
 	FinderSource      string `json:"finder_source"`
-	// RequireCoverage is "true" for an execution launched with
-	// --require-coverage and absent otherwise, so a record sealed before the
-	// flag existed reads as the flag off.
-	RequireCoverage string `json:"require_coverage,omitempty"`
+	RequireCoverage   string `json:"require_coverage,omitempty"`
 }
 
-// fingerprintRow is one sealed input: the key it is recorded under, the
-// operator-facing note a drift earns, and the value compared.
 type fingerprintRow struct {
 	key   string
 	note  string
 	value string
 }
 
-// rows renders the sealed inputs in one fixed order, so the composite digest
-// and the drift comparison cannot disagree about what was compared.
 func (f *resumeFingerprint) rows() []fingerprintRow {
 	return []fingerprintRow{
 		{key: keyFullDiffSHA256, note: "full.diff changed since the interrupted run", value: f.FullDiffSHA256},
@@ -165,8 +136,6 @@ func (f *resumeFingerprint) rows() []fingerprintRow {
 	}
 }
 
-// digest is the composite the record carries so two fingerprints compare in one
-// string. The rows are ordered, so the same inputs always hash the same way.
 func (f *resumeFingerprint) digest() string {
 	var sb strings.Builder
 	for _, row := range f.rows() {
@@ -179,10 +148,6 @@ func (f *resumeFingerprint) digest() string {
 	return hex.EncodeToString(sum[:])
 }
 
-// driftAgainst names the first input that no longer matches the recorded
-// fingerprint, or "" when the two agree. The note is the operator's whole
-// diagnosis, so it names the input rather than the digest that moved; the two
-// rows whose recorded value is the useful detail carry it too.
 func (f *resumeFingerprint) driftAgainst(prior *resumeFingerprint) string {
 	now, then := f.rows(), prior.rows()
 	for i := range now {
@@ -193,8 +158,6 @@ func (f *resumeFingerprint) driftAgainst(prior *resumeFingerprint) string {
 	return ""
 }
 
-// driftNote spells one drifted row, adding the recorded value where that value
-// is the diagnosis (which agent, how many finders).
 func driftNote(row fingerprintRow, recorded string) string {
 	switch row.key {
 	case keyAgent, keyFinders:
@@ -204,8 +167,6 @@ func driftNote(row fingerprintRow, recorded string) string {
 	}
 }
 
-// launcherResume is the launcher record's resume block: the fingerprint the
-// run was started from, plus the provenance a later --resume reports.
 type launcherResume struct {
 	resumeFingerprint
 	SchemaVersion string   `json:"schema_version"`
@@ -218,7 +179,6 @@ type launcherResume struct {
 	AttemptsValid bool     `json:"-"`
 }
 
-// wire renders the block in published key order.
 func (r *launcherResume) wire() *jq.Obj {
 	obj := jq.NewObj(
 		"schema_version", r.SchemaVersion,
@@ -261,7 +221,6 @@ func (r *launcherResume) wire() *jq.Obj {
 	return obj
 }
 
-// stringValues renders a string slice the jq encoder prints as a JSON array.
 func stringValues(in []string) []any {
 	out := make([]any, 0, len(in))
 	for _, s := range in {
@@ -270,9 +229,6 @@ func stringValues(in []string) []any {
 	return out
 }
 
-// launcherResumeOf reads the block back, returning nil when the record predates
-// --resume or the block is unusable. A legacy record is a clean "nothing to
-// resume", never a drift.
 func launcherResumeOf(manifest *jq.Obj) *launcherResume {
 	block, ok := readcommon.FieldOf(manifest, resumeRecordKey).(*jq.Obj)
 	if !ok || jq.StrOf(readcommon.FieldOf(block, "schema_version")) != resumeSchema {
@@ -312,8 +268,6 @@ func launcherResumeOf(manifest *jq.Obj) *launcherResume {
 	return record
 }
 
-// wholeAttempts parses a recorded attempt count without truncating fractional
-// numbers: the launcher only ever writes whole integers >= 1.
 func wholeAttempts(value any) (int, bool) {
 	switch v := value.(type) {
 	case int:
@@ -340,9 +294,6 @@ func wholeFloat(v float64) (int, bool) {
 	return int(v), true
 }
 
-// resumePlan is the verified prior execution one --resume invocation
-// continues: which phases it may skip, which it must re-run, and the record
-// the launcher writes when the run finishes.
 type resumePlan struct { //nolint:govet // the fingerprint value sits beside the record fields it names
 	manifest     *jq.Obj
 	failed       map[string]bool
@@ -359,9 +310,6 @@ type resumePlan struct { //nolint:govet // the fingerprint value sits beside the
 	attempts     int
 }
 
-// launchesPlanned reports whether this attempt will spawn an agent, which is
-// what a spend authorization is for: a resume that reuses every phase of a
-// finished execution spends nothing and no guard has to clear it.
 func (p *resumePlan) launchesPlanned() bool {
 	if !p.findersReused() {
 		return true
@@ -374,11 +322,8 @@ func (p *resumePlan) launchesPlanned() bool {
 	return false
 }
 
-// reusableFinder reports whether finder index's artifact may be reused.
 func (p *resumePlan) reusableFinder(index int) bool { return p.reuseFinder[index] }
 
-// findersReused reports whether every finder artifact survived verification, so
-// the union and both cross batches still describe the same findings.
 func (p *resumePlan) findersReused() bool {
 	for _, reuse := range p.reuseFinder {
 		if !reuse {
@@ -388,7 +333,6 @@ func (p *resumePlan) findersReused() bool {
 	return true
 }
 
-// reusedPhases names every phase this invocation skipped, in bundle order.
 func (p *resumePlan) reusedPhases() []string {
 	out := make([]string, 0, finderCount*2)
 	for i := range finderCount {
@@ -404,9 +348,6 @@ func (p *resumePlan) reusedPhases() []string {
 	return out
 }
 
-// executedPhases names every phase this invocation ran, in bundle order. The
-// union is always listed: a resumed run re-derives review.json and the plan
-// from the phases it kept.
 func (p *resumePlan) executedPhases() []string {
 	out := make([]string, 0, finderCount*2+1)
 	for i := range finderCount {
@@ -423,9 +364,6 @@ func (p *resumePlan) executedPhases() []string {
 	return out
 }
 
-// readLauncherObject reads the bundle's launcher record, returning nil when
-// there is none. A record that is not a JSON object is the launcher's own
-// corruption, which a resume refuses rather than guesses around.
 func (c *coordinator) readLauncherObject() (*jq.Obj, *core.RefusalError) {
 	record := c.recordPath()
 	raw, ref := c.recordBytes(record)
@@ -445,8 +383,6 @@ func (c *coordinator) readLauncherObject() (*jq.Obj, *core.RefusalError) {
 	return obj, nil
 }
 
-// recordBytes reads the launcher record whole, refusing a path that is not a
-// plain file or a record grown past the resume record cap.
 func (c *coordinator) recordBytes(record string) ([]byte, *core.RefusalError) {
 	path := filepath.Join(c.dir, launcherFile)
 	info, err := os.Lstat(path)
@@ -472,11 +408,6 @@ func (c *coordinator) recordBytes(record string) ([]byte, *core.RefusalError) {
 	return raw, nil
 }
 
-// planResume verifies the recorded execution against the bundle as it stands
-// now and resolves which phases may be reused. It writes nothing and launches
-// nothing: every refusal it returns leaves the record the next attempt reads
-// exactly as the interrupted run left it, including the bound artifacts and the
-// failures it published.
 func (c *coordinator) planResume(captured *config.RunState) (*resumePlan, *core.RefusalError) {
 	manifest, record, ref := c.readPriorExecution()
 	if ref != nil {
@@ -498,15 +429,10 @@ func (c *coordinator) planResume(captured *config.RunState) (*resumePlan, *core.
 	if ref != nil {
 		return nil, ref
 	}
-	// The continued execution keeps its own identity, and the finder source the
-	// fingerprint just proved is the one the interrupted run recorded.
 	c.id, c.source, c.fingerprint = record.ExecutionID, source, fingerprint
 	return c.sealedPlan(manifest, record, source, &c.fingerprint)
 }
 
-// checkReceipt refuses a bundle whose receipt yields no prompts hash, naming it
-// with the restore `gate` offers: this binary's own hash proves nothing about
-// the prompts the interrupted run read.
 func (c *coordinator) checkReceipt() *core.RefusalError {
 	_, problem := panelcore.BundlePrompts(c.dir)
 	if problem == "" {
@@ -517,8 +443,6 @@ func (c *coordinator) checkReceipt() *core.RefusalError {
 	return ref
 }
 
-// sealedPlan resolves which phases the interrupted execution may keep. It reads
-// and validates only, so every refusal it returns leaves the record intact.
 func (c *coordinator) sealedPlan(manifest *jq.Obj, record *launcherResume, source string,
 	fingerprint *resumeFingerprint,
 ) (*resumePlan, *core.RefusalError) {
@@ -534,8 +458,6 @@ func (c *coordinator) sealedPlan(manifest *jq.Obj, record *launcherResume, sourc
 		executionID: record.ExecutionID, priorStatus: jq.StrOf(readcommon.FieldOf(manifest, keyStatus)),
 		finderSource: source, attempts: record.Attempts + 1,
 	}
-	// The union this attempt derives reads the reviews of the finders it keeps,
-	// so they are decoded from the bytes the plan sealed, once.
 	for i := range finderCount {
 		if plan.reuseFinder[i] {
 			c.reviews[i] = discoveryObject(plan.finderBytes[i])
@@ -547,10 +469,6 @@ func (c *coordinator) sealedPlan(manifest *jq.Obj, record *launcherResume, sourc
 	return plan, nil
 }
 
-// verifyFingerprint recomputes the recorded fingerprint from this invocation's
-// resolved policy and refuses the first input that moved. The interrupted
-// execution's review budget becomes this invocation's own, so a resumed run
-// reports the depth it continues rather than a depth re-derived halfway.
 func (c *coordinator) verifyFingerprint(manifest *jq.Obj, record *launcherResume,
 	captured *config.RunState,
 ) (string, resumeFingerprint, *core.RefusalError) {
@@ -573,10 +491,6 @@ func (c *coordinator) verifyFingerprint(manifest *jq.Obj, record *launcherResume
 	return source, fingerprint, nil
 }
 
-// resumeBudget keeps the interrupted execution's review-depth decision. A
-// --budget flag that resolves to a different decision refuses: the depth is
-// part of the invocation the fingerprint sealed, and rewriting it halfway
-// would publish a classification the interrupted attempt never made.
 func (c *coordinator) resumeBudget(manifest *jq.Obj) *core.RefusalError {
 	block, ok := readcommon.FieldOf(manifest, "budget").(*jq.Obj)
 	if !ok {
@@ -602,8 +516,6 @@ func (c *coordinator) resumeBudget(manifest *jq.Obj) *core.RefusalError {
 	return nil
 }
 
-// sameBudget compares two review-depth decisions by value, so a record whose
-// JSON keys were written in another order is still the same decision.
 func sameBudget(a, b *core.ReviewBudget) bool {
 	return a.Tier == b.Tier && a.Source == b.Source && a.Requested == b.Requested &&
 		a.Files == b.Files && a.DiffBytes == b.DiffBytes && a.Finders == b.Finders &&
@@ -611,8 +523,6 @@ func sameBudget(a, b *core.ReviewBudget) bool {
 		slices.Equal(a.Reasons, b.Reasons)
 }
 
-// recordedBudget decodes one launcher budget block back into the published
-// decision type, so the resumed run can carry it as its own.
 func recordedBudget(block *jq.Obj) (*core.ReviewBudget, error) {
 	budget := &core.ReviewBudget{}
 	if err := json.Unmarshal([]byte(block.MarshalCompact()), budget); err != nil {
@@ -621,10 +531,6 @@ func recordedBudget(block *jq.Obj) (*core.ReviewBudget, error) {
 	return budget, nil
 }
 
-// checkPhasePaths proves every phase directory a resume would continue is a
-// plain directory. Lstat is what makes the check meaningful: a symlinked phase
-// path would let the resumed run read and write artifacts outside the bundle,
-// which rejectPhaseLinks only catches after a phase has already run.
 func (c *coordinator) checkPhasePaths() *core.RefusalError {
 	for _, name := range []string{finderPhase(0), finderPhase(1), crossPhase(0), crossPhase(1), verificationDir} {
 		info, err := os.Lstat(filepath.Join(c.dir, name))
@@ -642,23 +548,12 @@ func (c *coordinator) checkPhasePaths() *core.RefusalError {
 	return nil
 }
 
-// priorFailures is the interrupted execution's unresolved failure rows. A
-// resumed attempt carries them until it runs each phase again, so a phase it
-// cannot vouch for never looks solved just because this attempt has not reached
-// it yet.
 func priorFailures(manifest *jq.Obj) []any {
 	return append([]any{}, jq.Elements(readcommon.FieldOf(manifest, keyFailures))...)
 }
 
-// validateSealed proves every artifact this invocation keeps still carries the
-// bytes the interrupted execution sealed, and every reusable cross check still
-// accepts the batch it would be asked about. Reuse of both finders fixes the
-// union and therefore both batches, so the whole verification runs here, in
-// memory, before the launcher record, the plan, or a single agent is written.
 func (c *coordinator) validateSealed(plan *resumePlan) *core.RefusalError {
 	if !plan.findersReused() {
-		// A recomputed finder changes the union and both batches, so no recorded
-		// check survives that change: every check runs again.
 		return nil
 	}
 	if ref := c.deriveUnion(); ref != nil {
@@ -672,8 +567,6 @@ func (c *coordinator) validateSealed(plan *resumePlan) *core.RefusalError {
 	return nil
 }
 
-// sealedCross validates one cross check against the batch this attempt would
-// ask about, and records the bytes the attempt may keep when it validates.
 func (c *coordinator) sealedCross(plan *resumePlan, index int) *core.RefusalError {
 	checker := fmt.Sprintf("finder-%d", index+1)
 	batch := crossBatch(c.plan, c.review, checker)
@@ -693,10 +586,6 @@ func (c *coordinator) sealedCross(plan *resumePlan, index int) *core.RefusalErro
 	return nil
 }
 
-// seedSealed binds the cross checks this attempt keeps into the snapshot, so
-// the first progress write carries them: an attempt killed between the
-// discovery barrier and the cross barrier must not drop a binding the
-// interrupted record already sealed.
 func (c *coordinator) seedSealed() *core.RefusalError {
 	if c.resume == nil {
 		return nil
@@ -720,8 +609,6 @@ func (c *coordinator) seedCross(index int) *core.RefusalError {
 	return c.bindPhase(crossPhase(index))
 }
 
-// readPriorExecution reads the recorded manifest and its resume block, each
-// missing shape refusing with the remedy that produces one.
 func (c *coordinator) readPriorExecution() (*jq.Obj, *launcherResume, *core.RefusalError) {
 	manifest, ref := c.readLauncherObject()
 	if ref != nil {
@@ -742,14 +629,10 @@ func (c *coordinator) readPriorExecution() (*jq.Obj, *launcherResume, *core.Refu
 	return manifest, record, nil
 }
 
-// recordPath is the launcher record's display path for the refusal messages.
 func (c *coordinator) recordPath() string {
 	return c.st.display(filepath.Join(c.dir, launcherFile))
 }
 
-// checkResumeRecord refuses a recorded execution whose manifest cannot be
-// continued: an unknown status, or a manifest and resume block naming different
-// executions.
 func (c *coordinator) checkResumeRecord(manifest *jq.Obj, record *launcherResume) *core.RefusalError {
 	status := jq.StrOf(readcommon.FieldOf(manifest, keyStatus))
 	switch {
@@ -772,9 +655,6 @@ func (c *coordinator) checkResumeRecord(manifest *jq.Obj, record *launcherResume
 	return nil
 }
 
-// checkResumeCapture refuses a captured run state this invocation cannot
-// continue: a lost execution reference, a finder topology other than the
-// two-finder shape, or a finder source the record and the capture disagree on.
 func (c *coordinator) checkResumeCapture(record *launcherResume, captured *config.RunState) *core.RefusalError {
 	switch {
 	case captured == nil || captured.Execution == nil:
@@ -799,18 +679,6 @@ func (c *coordinator) checkResumeCapture(record *launcherResume, captured *confi
 	return nil
 }
 
-// launchDefDigest seals the resolved launch definition: the binary, its own
-// argv prefix, its identity probe, and the tool shape of a discovery launch. A
-// row redefined between attempts under the same name (a prefs agent pointed at
-// another executable, or given another argument shape) is a different
-// reviewer, so a resume refuses it. So is a row whose documented discovery
-// restriction changed, or an attempt that flipped --allow-shell: the two would
-// spend the interruption's phases under a tool set the record never sealed.
-// The review write grant is sealed too: an attempt whose agent could write
-// somewhere else is a different launch. So are the review flags (the row's
-// ReviewArgs and those the attempt carried): an attempt that loaded other
-// configuration from the reviewed tree is too. Only the digest is recorded: the
-// record has no reason to repeat the argv.
 func launchDefDigest(def *agentcatalog.Launch, restriction, review, grant []string) string {
 	var sb strings.Builder
 	sb.WriteString("binary=")
@@ -856,8 +724,6 @@ func launchDefDigest(def *agentcatalog.Launch, restriction, review, grant []stri
 	return hex.EncodeToString(sum[:])
 }
 
-// sealShellSettings seals a denial carried in settings, which is part of the
-// tool set as a flag is.
 func sealShellSettings(sb *strings.Builder, def *agentcatalog.Launch) {
 	if def.Shell.ConfigVar == "" {
 		return
@@ -867,9 +733,6 @@ func sealShellSettings(sb *strings.Builder, def *agentcatalog.Launch) {
 	sb.WriteByte('\n')
 }
 
-// passThroughDigest seals the operator's pass-through argument list (everything
-// after `--`) without writing raw values to launcher.json: arguments can carry
-// model selectors or secrets, so the record keeps only their canonical digest.
 func passThroughDigest(args []string) string {
 	var sb strings.Builder
 	for _, arg := range args {
@@ -882,9 +745,6 @@ func passThroughDigest(args []string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// fingerprintNow recomputes the fingerprint from the bundle as it stands, with
-// the finder source this invocation's policy resolved. It reads only bytes the
-// bundle already carries; nothing here writes.
 func (c *coordinator) fingerprintNow(captured *config.RunState, source string) (resumeFingerprint, *core.RefusalError) {
 	diff, ref := snapshotFileDigest(c.dir, "full.diff")
 	if ref != nil {
@@ -894,10 +754,6 @@ func (c *coordinator) fingerprintNow(captured *config.RunState, source string) (
 	if ref != nil {
 		return resumeFingerprint{}, ref
 	}
-	// context.txt and threads.json are optional, and their absence is an input
-	// too: snapshotFileDigest returns the literal "absent" when missing, distinct
-	// from an empty file's digest, so adding, editing, or removing either between
-	// attempts refuses rather than drifting silently.
 	contextTXT, ref := snapshotFileDigest(c.dir, "context.txt")
 	if ref != nil {
 		return resumeFingerprint{}, ref
@@ -907,8 +763,6 @@ func (c *coordinator) fingerprintNow(captured *config.RunState, source string) (
 		return resumeFingerprint{}, ref
 	}
 	binary := provenance.PromptsHash()
-	// A resume has already refused a receipt that yields no hash; a fresh
-	// execution records this binary's own for one.
 	recorded, _ := panelcore.BundlePrompts(c.dir)
 	recorded = cmp.Or(recorded, binary)
 	fingerprint := resumeFingerprint{
@@ -935,7 +789,6 @@ func (c *coordinator) fingerprintNow(captured *config.RunState, source string) (
 	return fingerprint, nil
 }
 
-// failedPhases is the set of phases the recorded manifest names as failed.
 func failedPhases(manifest *jq.Obj) map[string]bool {
 	failed := map[string]bool{}
 	for _, row := range jq.Elements(readcommon.FieldOf(manifest, keyFailures)) {
@@ -946,11 +799,6 @@ func failedPhases(manifest *jq.Obj) map[string]bool {
 	return failed
 }
 
-// boundDigest is the digest the recorded manifest pinned for one execution
-// artifact, or "" when the artifact was never bound (an execution that ended
-// before its manifest was finished). The key is looked up in its portable
-// spelling first, then in the platform's own, so a record written by a build
-// that stored backslashes still resolves.
 func boundDigest(manifest *jq.Obj, name string) string {
 	artifacts := readcommon.FieldOf(manifest, "artifacts")
 	portable := portableKey(name)
@@ -963,8 +811,6 @@ func boundDigest(manifest *jq.Obj, name string) string {
 	return ""
 }
 
-// finderReuse resolves one decision per finder: the sealed bytes to continue
-// with, or nil when the finder must be launched again.
 func (c *coordinator) finderReuse(manifest *jq.Obj) ([]bool, [][]byte, *core.RefusalError) {
 	failed := failedPhases(manifest)
 	reuse := make([]bool, finderCount)
@@ -979,12 +825,6 @@ func (c *coordinator) finderReuse(manifest *jq.Obj) ([]bool, [][]byte, *core.Ref
 	return reuse, sealed, nil
 }
 
-// reusableFinder returns the sealed bytes of one finder phase, or nil when the
-// phase must be launched again. A phase the manifest names as failed is always
-// re-run, and so is one whose artifact the interrupted execution never bound:
-// only bytes that attempt sealed are reused, so an artifact no record vouches
-// for is recomputed. A bound artifact whose bytes or shape moved refuses the
-// resume instead of letting a damaged review stand in for a finder's work.
 func (c *coordinator) reusableFinder(manifest *jq.Obj, name string, failed bool) ([]byte, *core.RefusalError) {
 	if failed {
 		return nil, nil
@@ -1000,16 +840,11 @@ func (c *coordinator) reusableFinder(manifest *jq.Obj, name string, failed bool)
 	return nil, c.driftRefusal(artifact + " no longer passes the review checks")
 }
 
-// discoveryValid reports whether a recorded finder artifact still passes the
-// check this run applies to a freshly launched one.
 func (c *coordinator) discoveryValid(raw []byte) bool {
 	check, ref := recordcore.CheckDiscovery(c.dir, raw)
 	return ref == nil && check.Errors == 0
 }
 
-// crossReuse hands back the rows one cross check was verified to keep during
-// the read-only plan. The phase's bytes only have to be the bytes that were
-// verified, so a file that moved between the plan and the launch refuses.
 func (c *coordinator) crossReuse(index int, checker string, batch []any) ([]any, bool, *core.RefusalError) {
 	plan := c.resume
 	if plan == nil || !plan.reuseCross[index] {
@@ -1026,8 +861,6 @@ func (c *coordinator) crossReuse(index int, checker string, batch []any) ([]any,
 	return rows, true, nil
 }
 
-// sealedBytes proves one phase artifact still holds the bytes a plan verified,
-// so a run binds what it validated instead of trusting a second read.
 func (c *coordinator) sealedBytes(sealed []byte, artifact string) *core.RefusalError {
 	digest, ref := snapshotFileDigest(c.dir, artifact)
 	if ref != nil {
@@ -1039,12 +872,6 @@ func (c *coordinator) sealedBytes(sealed []byte, artifact string) *core.RefusalE
 	return nil
 }
 
-// recordedArtifact returns the bytes the interrupted execution sealed for one
-// artifact, plus that binding. An unbound artifact is never read: the phase
-// that owns it runs again, so its contents buy nothing and a planted file buys
-// only a refusal. A bound one is digested first — streaming, so the read is
-// bounded by the file rather than by memory — and only then read within the
-// resume cap.
 func (c *coordinator) recordedArtifact(manifest *jq.Obj, artifact string) ([]byte, string, *core.RefusalError) {
 	bound := boundDigest(manifest, artifact)
 	if bound == "" {
@@ -1071,8 +898,6 @@ func (c *coordinator) recordedArtifact(manifest *jq.Obj, artifact string) ([]byt
 	return raw, bound, nil
 }
 
-// clearRelaunched clears a phase's stale output when a resumed attempt is about
-// to launch that phase again, leaving verified reused phases untouched.
 func (c *coordinator) clearRelaunched(reused bool, phase, artifact string) *core.RefusalError {
 	if reused || c.resume == nil {
 		return nil
@@ -1080,9 +905,6 @@ func (c *coordinator) clearRelaunched(reused bool, phase, artifact string) *core
 	return c.clearStaleArtifact(phase, artifact)
 }
 
-// clearStaleArtifact removes an unsealed phase output before a relaunched phase
-// starts, so a relaunched agent that exits without writing cannot inherit an
-// earlier attempt's unverified review or verdicts file.
 func (c *coordinator) clearStaleArtifact(phase, artifact string) *core.RefusalError {
 	rel := filepath.Join(phase, artifact)
 	path := filepath.Join(c.dir, rel)
@@ -1101,8 +923,6 @@ func (c *coordinator) clearStaleArtifact(phase, artifact string) *core.RefusalEr
 	return nil
 }
 
-// plainArtifact proves an unbound artifact path is absent or a plain file,
-// without reading a byte of it.
 func (c *coordinator) plainArtifact(artifact string) *core.RefusalError {
 	info, err := os.Lstat(filepath.Join(c.dir, artifact))
 	switch {
@@ -1116,7 +936,6 @@ func (c *coordinator) plainArtifact(artifact string) *core.RefusalError {
 	return nil
 }
 
-// readArtifact reads one sealed artifact within the resume read cap.
 func (c *coordinator) readArtifact(artifact string) ([]byte, *core.RefusalError) {
 	path := filepath.Join(c.dir, artifact)
 	info, err := os.Lstat(path)
@@ -1127,8 +946,6 @@ func (c *coordinator) readArtifact(artifact string) ([]byte, *core.RefusalError)
 		return nil, c.driftRefusal(fmt.Sprintf("%s is %d bytes, over the %d-byte resume read cap",
 			artifact, info.Size(), resumeArtifactCap))
 	}
-	// No-follow, and the same file the Lstat saw: a link swapped in after
-	// the check is refused, never read.
 	f, err := openNoFollow(c.dir, path)
 	if err != nil {
 		return nil, snapshotUnreadable(artifact)
@@ -1141,17 +958,11 @@ func (c *coordinator) readArtifact(artifact string) ([]byte, *core.RefusalError)
 	return raw, nil
 }
 
-// driftRefusal wraps one drifted artifact in the typed refusal. It launches
-// nothing and leaves every recorded byte where it is.
 func (c *coordinator) driftRefusal(detail string) *core.RefusalError {
 	return c.st.refuse(codeResumeDrift, fmt.Sprintf(
 		"cannot resume: %s; re-run without --resume to retire the interrupted execution", detail))
 }
 
-// resumeRecord renders this execution's resume block. The fingerprint is
-// recorded before the first phase runs, so a run interrupted at any point still
-// says which inputs it started from; the reuse provenance joins it on the final
-// manifest.
 func (c *coordinator) resumeRecord(final bool) *jq.Obj {
 	record := &launcherResume{
 		SchemaVersion:     resumeSchema,
@@ -1171,8 +982,6 @@ func (c *coordinator) resumeRecord(final bool) *jq.Obj {
 	return record.wire()
 }
 
-// resumeData projects the resume provenance into the envelope. It is nil for a
-// run that started this execution, so a plain run keeps its data shape.
 func (c *coordinator) resumeData() *core.RunResume {
 	if c.resume == nil {
 		return nil
@@ -1188,8 +997,6 @@ func (c *coordinator) resumeData() *core.RunResume {
 	}
 }
 
-// reuseRefusal refuses a --resume combination the launcher cannot continue.
-// The checks name the flag at fault so a wrapper's retry cannot loop.
 func (st *state) reuseRefusal() *core.RefusalError {
 	if !st.req.Resume {
 		return nil

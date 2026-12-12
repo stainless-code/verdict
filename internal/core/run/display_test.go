@@ -10,7 +10,6 @@ import (
 	"github.com/stainless-code/verdict/internal/agentcatalog"
 )
 
-// TestDisplayPassThrough pins the agent launch contract.
 func TestDisplayPassThrough(t *testing.T) {
 	t.Parallel()
 	args := []string{"--model", "opus", "--max-budget-usd=2.5"}
@@ -26,7 +25,6 @@ func TestDisplayPassThrough(t *testing.T) {
 	}
 }
 
-// TestPrintRefusesUnsafeArguments pins the agent launch contract.
 func TestPrintRefusesUnsafeArguments(t *testing.T) {
 	t.Parallel()
 	req := request(fixtureRoot(t), &scripted{})
@@ -38,7 +36,6 @@ func TestPrintRefusesUnsafeArguments(t *testing.T) {
 	}
 }
 
-// TestMissingAgentInstallStep pins the agent launch contract.
 func TestMissingAgentInstallStep(t *testing.T) {
 	t.Parallel()
 	req := request(fixtureRoot(t), &scripted{})
@@ -50,7 +47,6 @@ func TestMissingAgentInstallStep(t *testing.T) {
 	}
 }
 
-// TestAgentProbePrecedesDirective pins the agent launch contract.
 func TestAgentProbePrecedesDirective(t *testing.T) {
 	t.Parallel()
 	root := fixtureRoot(t)
@@ -68,7 +64,6 @@ func TestAgentProbePrecedesDirective(t *testing.T) {
 	}
 }
 
-// TestProvenanceHidesUnknownArguments pins the agent launch contract.
 func TestProvenanceHidesUnknownArguments(t *testing.T) {
 	t.Parallel()
 	root := fixtureRoot(t)
@@ -90,7 +85,6 @@ func TestProvenanceHidesUnknownArguments(t *testing.T) {
 	}
 }
 
-// TestPrintedArgvMatchesSpawn pins the agent launch contract.
 func TestPrintedArgvMatchesSpawn(t *testing.T) {
 	t.Parallel()
 	root := fixtureRoot(t)

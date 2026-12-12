@@ -20,23 +20,18 @@ import (
 	"github.com/stainless-code/verdict/internal/readcommon"
 )
 
-// coordinator runs one two-finder execution. Its mutable fields are written
-// only between phases: a parallel phase works from its own state clone and
-// outcome, and the fan-in merges those in index order.
 type coordinator struct {
-	st          *state
-	base        *launchArgs
-	snapshot    executionSnapshot
-	resume      *resumePlan
-	fingerprint resumeFingerprint
-	record      *jq.Obj
-	review      *jq.Obj
-	plan        *jq.Obj
-	binding     *jq.Obj
-	response    *core.RunResponse
-	causes      map[string]*core.RefusalError
-	// resumeBlocked is the re-plan refusal that took the resume away, kept
-	// so the refusal can name the input that moved.
+	st            *state
+	base          *launchArgs
+	snapshot      executionSnapshot
+	resume        *resumePlan
+	fingerprint   resumeFingerprint
+	record        *jq.Obj
+	review        *jq.Obj
+	plan          *jq.Obj
+	binding       *jq.Obj
+	response      *core.RunResponse
+	causes        map[string]*core.RefusalError
 	resumeBlocked *core.RefusalError
 	dir           string
 	source        string
@@ -45,35 +40,27 @@ type coordinator struct {
 	failures      []any
 	snapMu        sync.RWMutex
 	rounds        int
-	// resumable records that the aggregate refused an execution `run
-	// --resume` continues, so the response can say so.
-	resumable bool
+	resumable     bool
 }
 
-// check is the snapshot checkpoint. It takes the read lock, so a phase can
-// never iterate the digest map while its sibling binds a name into it.
 func (c *coordinator) check() *core.RefusalError {
 	c.snapMu.RLock()
 	defer c.snapMu.RUnlock()
 	return c.snapshot.check(c.dir)
 }
 
-// bind records the digests of artifacts a phase just wrote.
 func (c *coordinator) bind(names ...string) *core.RefusalError {
 	c.snapMu.Lock()
 	defer c.snapMu.Unlock()
 	return c.snapshot.bind(c.dir, names...)
 }
 
-// bindPhase records every artifact one phase directory holds.
 func (c *coordinator) bindPhase(name string) *core.RefusalError {
 	c.snapMu.Lock()
 	defer c.snapMu.Unlock()
 	return c.snapshot.bindPhase(c.dir, name)
 }
 
-// artifacts is the digest map the launcher record carries. It is read after the
-// fan-in has joined; the read lock keeps that contract explicit.
 func (c *coordinator) artifacts() executionSnapshot {
 	c.snapMu.RLock()
 	defer c.snapMu.RUnlock()
@@ -91,8 +78,6 @@ func (st *state) coordinate(ctx context.Context, base *launchArgs, rounds int) (
 		reviews: make([]*jq.Obj, finderCount), failures: []any{},
 	}
 	ref := c.run(ctx)
-	// Every launch spent whether or not the execution completed, so the
-	// receipt settles either way. The settlement must outlive a cancel.
 	st.settleExecution(context.WithoutCancel(ctx), c.dir)
 	c.resumableCancel(ref)
 	c.executionResponse()
@@ -103,9 +88,6 @@ func (st *state) coordinate(ctx context.Context, base *launchArgs, rounds int) (
 	return c.response, ref
 }
 
-// A published record only earns a resume hint if the bundle still passes
-// resume planning. Keep the probe's recovered phases and budget out of the
-// response describing the interrupted attempt.
 func (c *coordinator) resumableCancel(ref *core.RefusalError) {
 	if ref == nil || ref.Code != codeCanceled || c.record == nil {
 		return
@@ -115,15 +97,10 @@ func (c *coordinator) resumableCancel(ref *core.RefusalError) {
 		c.resumable = true
 		return
 	}
-	// Trusted, not folded: the probe's refusal is verdict's own text, folded
-	// where it was built, and its lines are what lays out the cause.
 	carryBlocked(ref, blocked)
 	ref.Message = core.Msgf("%s\n%s", core.Trusted(ref.Message), core.Trusted(blocked.Message))
 }
 
-// carryBlocked hands a refusal what took its resume away: an input to restore,
-// after which --resume continues, or else a fresh execution. A nil blocked
-// took nothing away.
 func carryBlocked(ref, blocked *core.RefusalError) {
 	if blocked == nil {
 		return
@@ -132,13 +109,6 @@ func carryBlocked(ref, blocked *core.RefusalError) {
 	ref.ResumeBlocked = blocked.RestoreInput == ""
 }
 
-// checkCanceledResume re-plans the interrupted execution on a copy of the
-// state, so the promise costs the response nothing: reads only, and the copy's
-// budget and reviews table never reach it. One guard is deliberately left out
-// — startResume's authorizeSpend — because the spend check takes the repo-wide
-// monthly lock and appends a receipt row, which a read-only probe must not do.
-// The spend cap is therefore checked only at `--resume`: a canceled run can be
-// advertised resumable here and still refuse for budget there.
 func (c *coordinator) checkCanceledResume() *core.RefusalError {
 	captured, ref := readFinderCapture(c.dir)
 	if ref != nil {
@@ -154,10 +124,6 @@ func (c *coordinator) checkCanceledResume() *core.RefusalError {
 	return ref
 }
 
-// settleExit keeps the agent's exit status on the response only when the run's
-// own refusal is the agent's failure. The response is whichever phase reported
-// last, so a finished sibling or a later phase's failure must not turn an
-// evidence refusal into the agent's exit code.
 func (c *coordinator) settleExit(ref *core.RefusalError) {
 	if c.response != nil && (ref == nil || ref.Code != codeAgentFailed) {
 		c.response.Exit = 0
@@ -180,8 +146,6 @@ func (c *coordinator) run(ctx context.Context) *core.RefusalError {
 	return c.finish()
 }
 
-// initialize reads the capture, starts the execution, and pins the snapshot
-// every checkpoint compares against.
 func (c *coordinator) initialize(ctx context.Context) *core.RefusalError {
 	captured, ref := readFinderCapture(c.dir)
 	if ref != nil {
@@ -200,11 +164,6 @@ func (c *coordinator) initialize(ctx context.Context) *core.RefusalError {
 	return c.seedSealed()
 }
 
-// start records the execution and authorizes its spend. A resumed execution
-// already carries the record every resume check reads, so its spend — and every
-// refusal the resume earned — is decided before the launcher file is touched
-// and before a single agent starts. A fresh execution records itself first,
-// because the spend projection reads its execution id out of run.json.
 func (c *coordinator) start(ctx context.Context, captured *config.RunState) *core.RefusalError {
 	if c.st.req.Resume {
 		return c.startResume(ctx, captured)
@@ -215,9 +174,6 @@ func (c *coordinator) start(ctx context.Context, captured *config.RunState) *cor
 	return c.st.authorizeSpend(ctx, c.dir, c.rounds)
 }
 
-// startResume continues the recorded execution. The spend guard runs only when
-// this attempt will launch something: a resume that reuses every phase of a
-// finished execution spends nothing, so a tight budget must not stop it.
 func (c *coordinator) startResume(ctx context.Context, captured *config.RunState) *core.RefusalError {
 	plan, ref := c.planResume(captured)
 	if ref != nil {
@@ -232,16 +188,8 @@ func (c *coordinator) startResume(ctx context.Context, captured *config.RunState
 	return c.captureResumed()
 }
 
-// sessionFlags is the shared session-continuation vocabulary: flag names every
-// shipped CLI reading that way continues a previous conversation. A row whose
-// CLI spells continuation differently, or reuses one of these names for
-// something else, declares it in Launch.ResumeArgs.
 var sessionFlags = []string{"--resume", "--continue", "--session", "--session-id", "-r"}
 
-// resumeArguments reports whether the operator's pass-through asks the agent to
-// continue an earlier session, which would let a later finder read an earlier
-// review's context. A bare subcommand matches too: Codex spells continuation
-// `exec resume`.
 func resumeArguments(def *agentcatalog.Launch, args []string) bool {
 	for _, arg := range args {
 		name, _, _ := strings.Cut(arg, "=")
@@ -252,21 +200,12 @@ func resumeArguments(def *agentcatalog.Launch, args []string) bool {
 	return false
 }
 
-// finderPhase names one finder's phase directory, the literal path every
-// consumer of the launcher record already knows.
 func finderPhase(index int) string { return fmt.Sprintf("x-finder-%d", index+1) }
 
-// openPhase resolves one phase directory, reusing the interrupted execution's
-// own directory when this invocation continues it.
 func (c *coordinator) openPhase(name string) (string, *core.RefusalError) {
 	return phaseDirectory(c.dir, name, c.resume != nil)
 }
 
-// prepareDiscovery creates both phase directories and pins their procedures and
-// the evidence inventory in index order before either agent starts, so the two
-// launches begin from the same bytes and neither can see the other's writes. A
-// finder a resumed run verified in place is pinned here instead, and its launch
-// is left out.
 func (c *coordinator) prepareDiscovery() ([]*launchArgs, *core.RefusalError) {
 	args := make([]*launchArgs, finderCount)
 	for i := range finderCount {
@@ -282,9 +221,6 @@ func (c *coordinator) prepareDiscovery() ([]*launchArgs, *core.RefusalError) {
 	return args, nil
 }
 
-// prepareFinder opens one finder phase: a phase a resumed run verified is
-// pinned in place, and a phase this run must launch gets its procedure and
-// argv.
 func (c *coordinator) prepareFinder(index int) (*launchArgs, *core.RefusalError) {
 	output, ref := c.openPhase(finderPhase(index))
 	if ref != nil {
@@ -301,17 +237,10 @@ func (c *coordinator) prepareFinder(index int) (*launchArgs, *core.RefusalError)
 	return c.discoveryArgs(output, index)
 }
 
-// reusedFinder reports whether this invocation continues finder index from the
-// interrupted execution instead of launching it again.
 func (c *coordinator) reusedFinder(index int) bool {
 	return c.resume != nil && c.resume.reusableFinder(index)
 }
 
-// reuseDiscovery continues one verified finder phase in place, so the fan-in
-// reads it exactly as it reads a phase this invocation launched. The review
-// comes from the bytes the plan sealed, and the phase is checked against that
-// seal first, so the run never consumes or binds an artifact other than the one
-// it verified.
 func (c *coordinator) reuseDiscovery(index int) *core.RefusalError {
 	if ref := c.sealedBytes(c.resume.finderBytes[index], filepath.Join(finderPhase(index), reviewFile)); ref != nil {
 		return ref
@@ -320,9 +249,6 @@ func (c *coordinator) reuseDiscovery(index int) *core.RefusalError {
 	return c.bindPhase(finderPhase(index))
 }
 
-// discoveryOutcome is one finder's contribution to the fan-in: its review, the
-// failure to record, and the refusal that ends the whole run. A worker writes
-// only its own outcome, so no two goroutines share a field.
 type discoveryOutcome struct {
 	ref      *core.RefusalError
 	cause    *core.RefusalError
@@ -333,10 +259,6 @@ type discoveryOutcome struct {
 	fatal    bool
 }
 
-// discoverPhase runs one finder's launch. A fatal refusal — a cancel, a
-// snapshot checkpoint, an unwritable phase, a phase that left a link — cancels
-// the sibling immediately; an agent's own failure is recorded and lets the
-// sibling finish, which is what keeps a partial execution partial.
 func (c *coordinator) discoverPhase(ctx context.Context, index int, args *launchArgs, worker *state,
 	cancel context.CancelFunc,
 ) discoveryOutcome {
@@ -370,8 +292,6 @@ func readDiscovery(root, path string) *jq.Obj {
 	return discoveryObject(raw)
 }
 
-// discoveryObject normalizes and decodes the review bytes one phase left, which
-// a resumed run reads from its own sealed copy rather than from disk again.
 func discoveryObject(raw []byte) *jq.Obj {
 	normalized, _ := recordcore.NormalizeReview(raw)
 	value, err := jq.DecodeOrdered(normalized)
@@ -396,10 +316,6 @@ func (c *coordinator) failed(phase, code string) {
 	c.failures = append(c.failures, jq.NewObj(keyPhase, phase, "code", code))
 }
 
-// resolveFailure records what this attempt saw of one phase: a phase that
-// failed replaces the interruption's row for it, and a phase that succeeded
-// clears that row, so the record names each failing phase once and never keeps
-// a failure this attempt has already repaired.
 func (c *coordinator) resolveFailure(phase, code string, cause *core.RefusalError) {
 	delete(c.causes, phase)
 	if cause != nil {
@@ -420,10 +336,6 @@ func (c *coordinator) resolveFailure(phase, code string, cause *core.RefusalErro
 	}
 }
 
-// deriveUnion builds this execution's aggregate review, plan, and binding from
-// the finder reviews in memory. It writes nothing, so a resume can validate its
-// recorded cross checks against exactly the batch the run would ask about
-// before the record or the plan is published.
 func (c *coordinator) deriveUnion() *core.RefusalError {
 	diff, err := noblock.ReadFile(filepath.Join(c.dir, "full.diff"))
 	if err != nil {
@@ -446,8 +358,6 @@ func (c *coordinator) deriveUnion() *core.RefusalError {
 	return nil
 }
 
-// freeze publishes the derived union: the aggregate review, the plan, and the
-// binding this execution reports through.
 func (c *coordinator) freeze() *core.RefusalError {
 	if ref := c.deriveUnion(); ref != nil {
 		return ref
@@ -501,9 +411,6 @@ func (c *coordinator) finish() *core.RefusalError {
 	return c.validateAggregate()
 }
 
-// setManifestBudget carries the review-budget decision when one participated.
-// A nil budget leaves the key out entirely, so a launch that named no depth
-// keeps its manifest byte-identical.
 func setManifestBudget(manifest *jq.Obj, recorded *core.ReviewBudget) {
 	if recorded == nil {
 		return
@@ -511,11 +418,6 @@ func setManifestBudget(manifest *jq.Obj, recorded *core.ReviewBudget) {
 	manifest.Set("budget", core.Wire(recorded))
 }
 
-// causeLines names each failed phase, in phase order, with the agent's own
-// error when it left one, so a partial execution's refusal carries the cause
-// beside the evidence gap it left behind, and the recovery: `--resume` only
-// for an execution it can continue, a fresh run for one whose bound artifacts
-// no longer hold.
 func (c *coordinator) causeLines() string {
 	if len(c.failures) == 0 {
 		return ""
@@ -538,8 +440,6 @@ func (c *coordinator) causeLines() string {
 	return "; failed: " + strings.Join(phases, "; ") + recovery
 }
 
-// settleResumable offers a resume only to an incomplete execution, and only
-// after its re-plan passes.
 func (c *coordinator) settleResumable(execution *panelcore.Execution) {
 	if execution.Incomplete() {
 		c.resumeOffer()
@@ -548,9 +448,6 @@ func (c *coordinator) settleResumable(execution *panelcore.Execution) {
 	c.resumable = false
 }
 
-// resumeOffer re-plans the execution before the aggregate offers a resume,
-// because an offer made from the manifest alone promises a continuation a
-// drifted bundle would refuse.
 func (c *coordinator) resumeOffer() {
 	blocked := c.checkCanceledResume()
 	c.resumable = blocked == nil
@@ -573,11 +470,6 @@ func (c *coordinator) validateAggregate() *core.RefusalError {
 	if c.st.req.RequireCoverage {
 		check = withCoverage(c.dir, raw, check)
 	}
-	// No coverage-gap fallback after the evidence refusal is needed here: freeze
-	// already refused a union the gate rejects. dedupe may have replaced c.review
-	// since, but the verdict holds: mergedReview changes only findings, summary,
-	// and spec_checks[].finding_sig, while the gate reads only coverage, chunks,
-	// and bundle files.
 	if ref := coverageRefusal(check, ""); ref != nil {
 		return ref
 	}
@@ -592,9 +484,6 @@ func (c *coordinator) validateAggregate() *core.RefusalError {
 	return nil
 }
 
-// runDiscovery launches both finders at once and merges what they left in index
-// order, so the run reads the same whatever order the agents happened to finish
-// in.
 func (c *coordinator) runDiscovery(ctx context.Context) *core.RefusalError {
 	args, ref := c.prepareDiscovery()
 	if ref != nil {
@@ -623,10 +512,6 @@ func (c *coordinator) runDiscovery(ctx context.Context) *core.RefusalError {
 	return c.mergeDiscovery(ctx, outcomes, skipped)
 }
 
-// mergeDiscovery folds both finders' outcomes in index order: warnings first,
-// then the cancel, the failures, the reviews, and the response the run reports,
-// and one final checkpoint over everything both agents wrote. A finder a
-// resumed run reused has no outcome, because it launched nothing.
 func (c *coordinator) mergeDiscovery(ctx context.Context, outcomes []discoveryOutcome,
 	skipped []bool,
 ) *core.RefusalError {
@@ -643,11 +528,6 @@ func (c *coordinator) mergeDiscovery(ctx context.Context, outcomes []discoveryOu
 	return c.check()
 }
 
-// persistFinished publishes what a canceled discovery finished before the
-// cancel: each finder that ended on its own, bound or failed, so --resume
-// reuses a completed finder instead of paying for it again. A finder the
-// cancel interrupted ended fatal and bound nothing, so it is left out and a
-// resume relaunches it.
 func (c *coordinator) persistFinished(outcomes []discoveryOutcome, skipped []bool) *core.RefusalError {
 	for i := range outcomes {
 		if skipped[i] || outcomes[i].fatal {
@@ -659,8 +539,6 @@ func (c *coordinator) persistFinished(outcomes []discoveryOutcome, skipped []boo
 	return c.persistProgress()
 }
 
-// recordDiscoveries folds the launched finders' outcomes in index order and
-// reports the refusal that ends the run, if any.
 func (c *coordinator) recordDiscoveries(outcomes []discoveryOutcome, skipped []bool) *core.RefusalError {
 	var fatal *core.RefusalError
 	for i := range outcomes {
@@ -683,14 +561,6 @@ func (c *coordinator) recordDiscoveries(outcomes []discoveryOutcome, skipped []b
 	return fatal
 }
 
-// allFindersFailed reports the agent's own refusal when every launched finder
-// failed. A partial execution still has evidence to judge, so it keeps its
-// review-insufficient verdict; an execution with nothing to judge is not an
-// evidence gap, it is the agent failing, and the operator needs the failure's
-// code, message, and exit status to act on it. The decision rests on the
-// invoke outcomes, never on what a failed phase left behind: the directive
-// tells an agent to write a placeholder review first, so a dead finder's
-// artifact can still decode.
 func (c *coordinator) allFindersFailed(outcomes []discoveryOutcome, skipped []bool) *core.RefusalError {
 	var failed []int
 	for i := range outcomes {
@@ -709,8 +579,6 @@ func (c *coordinator) allFindersFailed(outcomes []discoveryOutcome, skipped []bo
 		lines = append(lines, finderPhase(i)+" "+cause.Code+": "+cause.Message)
 	}
 	c.response = outcomes[lead].response
-	// Each line is a finder's own refusal, its message already folded where
-	// it was built, so the list keeps one finder per line.
 	cause := finderCause(&outcomes[lead])
 	return &core.RefusalError{
 		Code:              cause.Code,
@@ -720,11 +588,6 @@ func (c *coordinator) allFindersFailed(outcomes []discoveryOutcome, skipped []bo
 	}
 }
 
-// agentFailure reports whether a phase's failure code is the launch itself
-// failing: it was not the agent asked for or is not installed, never ran, died,
-// ran out of time, could not seed its throwaway home, or had no sandbox it
-// could run in. A review that exists but fails its check (stale, malformed) is
-// evidence for the union and keeps flowing through it.
 func agentFailure(code string) bool {
 	switch code {
 	case codeAgentFailed, codeAgentTimeout, codeAgentSpawnFailed, codeAgentMissing, codeAgentMismatch,
@@ -734,9 +597,6 @@ func agentFailure(code string) bool {
 	return false
 }
 
-// leadFailure picks the finder whose code names the refusal: the first one
-// that failed by process, since a process failure outranks a missing artifact
-// (the agent never got to write one, and its code is what the operator fixes).
 func leadFailure(outcomes []discoveryOutcome, failed []int) int {
 	for _, i := range failed {
 		if outcomes[i].failure != codeNoArtifact {
@@ -746,9 +606,6 @@ func leadFailure(outcomes []discoveryOutcome, failed []int) int {
 	return failed[0]
 }
 
-// finderCause is the refusal one failed finder earned. A finder whose invoke
-// succeeded but left an unreadable review has only its failure code, so the
-// refusal is built from that.
 func finderCause(out *discoveryOutcome) *core.RefusalError {
 	if out.cause != nil {
 		return out.cause
@@ -756,8 +613,6 @@ func finderCause(out *discoveryOutcome) *core.RefusalError {
 	return &core.RefusalError{Code: out.failure, Message: "the finder left no readable review"}
 }
 
-// canceledRefusal reports the operator's cancel, which outranks every phase's
-// own refusal and leaves nothing to merge: the run never finished.
 func canceledRefusal(ctx context.Context, st *state) *core.RefusalError {
 	if ctx.Err() == nil {
 		return nil
@@ -765,9 +620,6 @@ func canceledRefusal(ctx context.Context, st *state) *core.RefusalError {
 	return st.refuse(codeCanceled, msgCanceled)
 }
 
-// mergeFatal keeps the refusal the run reports: the first real failure in
-// worker order, because the sibling that failure canceled only reports the
-// cancel it inherited.
 func mergeFatal(current, next *core.RefusalError) *core.RefusalError {
 	if next == nil {
 		return current
@@ -778,9 +630,6 @@ func mergeFatal(current, next *core.RefusalError) *core.RefusalError {
 	return current
 }
 
-// captureExecution records a fresh execution in run.json and pins the
-// launcher's resume fingerprint before any phase runs, so an interruption at
-// any point leaves a record a later --resume can verify.
 func (c *coordinator) captureExecution(captured *config.RunState) *core.RefusalError {
 	_, source, ref := c.st.finderPolicy(captured)
 	if ref != nil {
@@ -805,13 +654,6 @@ func (c *coordinator) captureExecution(captured *config.RunState) *core.RefusalE
 	return c.publish(manifest)
 }
 
-// captureResumed rewrites the launcher record for the execution this invocation
-// continues. Every bound digest and every unresolved failure the interrupted
-// run published is carried over unchanged until finish() replaces them, so a
-// kill during this attempt leaves the next --resume the same fail-closed
-// bindings: a phase whose bytes nobody sealed is re-run, never reused on trust.
-// run.json is left exactly as the record verified it, because its bytes are
-// part of the fingerprint.
 func (c *coordinator) captureResumed() *core.RefusalError {
 	manifest := c.resume.manifest.Clone()
 	c.failures = priorFailures(manifest)
@@ -823,8 +665,6 @@ func (c *coordinator) captureResumed() *core.RefusalError {
 	return c.publish(manifest)
 }
 
-// publish writes the in-progress launcher record and keeps it in hand, so a
-// later progress write updates the same object rather than re-reading it.
 func (c *coordinator) publish(manifest *jq.Obj) *core.RefusalError {
 	manifest.Set(resumeRecordKey, c.resumeRecord(false))
 	if ref := writeCoordinator(c.dir, launcherFile, manifest); ref != nil {
@@ -834,9 +674,6 @@ func (c *coordinator) publish(manifest *jq.Obj) *core.RefusalError {
 	return nil
 }
 
-// persistProgress publishes the artifacts bound so far and the phases still
-// failing. Without it an interrupted attempt leaves only the pre-launch record,
-// and the next --resume cannot tell a finished phase from one that never ran.
 func (c *coordinator) persistProgress() *core.RefusalError {
 	if c.record == nil {
 		return nil
@@ -870,10 +707,6 @@ func (c *coordinator) discoveryArgs(output string, index int) (*launchArgs, *cor
 	return args, ref
 }
 
-// aggregateResponse points the response at the aggregate artifacts the
-// coordinator wrote and recomputes the handoff from the bundle itself: the
-// retained child response named a finder's phase directory, which is not the
-// operator's next step.
 func (c *coordinator) aggregateResponse() {
 	if c.response == nil || c.response.Data == nil {
 		return
@@ -923,11 +756,6 @@ func (c *coordinator) executionResponse() {
 	c.aggregateResponse()
 }
 
-// executionCounts publishes the finder summary and status the bundle supports.
-// Attach returns its nil summary unchanged when the execution is not Active, so
-// a launch that died before writing its marker must not read .Finders off that
-// nil. The schema already allows null counts, and "partial" is the honest
-// status for a bundle with no execution to call complete.
 func (c *coordinator) executionCounts() (*core.FinderSummary, string) {
 	summary := panelcore.CheckExecution(c.dir, nil).Attach(nil)
 	if summary == nil {
@@ -941,9 +769,6 @@ func (c *coordinator) executionCounts() (*core.FinderSummary, string) {
 	return summary.Finders, status
 }
 
-// executionRefusal reports the refusal a response owes when the bundle records
-// no execution: every phase may still look valid, but there is no captured
-// execution to report, so the launch must not read as success.
 func (c *coordinator) executionRefusal() *core.RefusalError {
 	if c.response == nil || c.response.Data == nil || c.response.Data.Execution == nil ||
 		c.response.Data.Execution.Counts != nil {

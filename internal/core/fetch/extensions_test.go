@@ -31,17 +31,12 @@ func TestMain(m *testing.M) {
 	os.Exit(testenv.Main(m))
 }
 
-// evidenceFixture is a checkout with a committed change on a branch, and a
-// settings file allowing one shell extension that reports a candidate on every
-// file in its view.
 type evidenceFixture struct {
 	env                     map[string]string
 	host                    *extensionHost
 	root, settings, program string
 }
 
-// extensionHost is verdict's side of a run: what joins HOME in its own
-// environment, which no program inherits, and the warnings it raised.
 type extensionHost struct{ env, warnings []string }
 
 const evidenceScript = `#!/bin/sh
@@ -124,7 +119,6 @@ func (fx evidenceFixture) write(t *testing.T, rel, body string) {
 	mustWrite(t, path, body)
 }
 
-// run is one fetch-local with the given flags, returning the bundle directory.
 func (fx evidenceFixture) run(t *testing.T, flags *LocalFlags) (string, error) {
 	t.Helper()
 	var human, diag bytes.Buffer
@@ -163,7 +157,6 @@ func candidatePaths(record extensionEvidence) []string {
 	return out
 }
 
-// fetched is one successful fetch-local, returning the bundle directory.
 func (fx evidenceFixture) fetched(t *testing.T, flags *LocalFlags) string {
 	t.Helper()
 	flags.HeadControls = true
@@ -174,8 +167,6 @@ func (fx evidenceFixture) fetched(t *testing.T, flags *LocalFlags) string {
 	return dir
 }
 
-// TestEvidenceSeesTheReviewedContent pins what the program is shown of a
-// committed branch, what it is never shown, and where its report lands.
 func TestEvidenceSeesTheReviewedContent(t *testing.T) {
 	fx := newEvidenceFixture(t, evidenceScript)
 	fx.write(t, "app.txt", "uncommitted change\n")
@@ -199,8 +190,6 @@ func TestEvidenceSeesTheReviewedContent(t *testing.T) {
 	reportHolds(t, dir, "extension:files", "A clean or empty scan never means safe.", "informational seen at app.txt:1")
 }
 
-// TestEvidenceWarnsThatProcessEnvironmentsAreReadable: only Seatbelt leaves
-// the programs able to read verdict's own environment.
 func TestEvidenceWarnsThatProcessEnvironmentsAreReadable(t *testing.T) {
 	fx := newEvidenceFixture(t, evidenceScript)
 	fx.host.env = []string{"GH_TOKEN=hunter2hunter2"}
@@ -230,8 +219,6 @@ func reportHolds(t *testing.T, dir string, wants ...string) {
 	}
 }
 
-// TestEvidenceOfUncommittedContent pins the staged and working-tree views, and
-// that no earlier report outlives a fetch that did not make one.
 func TestEvidenceOfUncommittedContent(t *testing.T) {
 	fx := newEvidenceFixture(t, evidenceScript)
 	fx.write(t, "app.txt", "staged change\n")
@@ -270,8 +257,6 @@ func noReport(t *testing.T, dir, after string) {
 	}
 }
 
-// TestNoEarlierReportBesideANewDiff pins that a fetch refused after it wrote
-// its diff leaves no report from the fetch before it.
 func TestNoEarlierReportBesideANewDiff(t *testing.T) {
 	fx := newEvidenceFixture(t, evidenceScript)
 	dir := fx.fetched(t, &LocalFlags{BaseRef: "main", Evidence: []string{"files"}})
@@ -289,8 +274,6 @@ func TestNoEarlierReportBesideANewDiff(t *testing.T) {
 	noReport(t, dir, "a fetch refused after its diff was written")
 }
 
-// TestAFailedCleanupIsRetried pins that a fetch which could not remove an old
-// report's context leaves the next one knowing there is one to remove.
 func TestAFailedCleanupIsRetried(t *testing.T) {
 	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
 		t.Skip("a directory's mode does not stop this removal here")
@@ -317,8 +300,6 @@ func requireAbsent(t *testing.T, dir string, names ...string) {
 	}
 }
 
-// stuckContext is a bundle holding an old report whose context cannot be
-// removed until stuck is writable again.
 func stuckContext(t *testing.T) (dir, stuck string) {
 	t.Helper()
 	dir = t.TempDir()
@@ -336,8 +317,6 @@ func stuckContext(t *testing.T) (dir, stuck string) {
 	return dir, stuck
 }
 
-// TestEvidenceViewFollowsRenames pins that renaming a withheld file does not
-// hand its content to the program under the new name.
 func TestEvidenceViewFollowsRenames(t *testing.T) {
 	fx := newEvidenceFixture(t, evidenceScript)
 	fx.git(t, "mv", ".env", "settings.txt")
@@ -350,8 +329,6 @@ func TestEvidenceViewFollowsRenames(t *testing.T) {
 	}
 }
 
-// TestEvidenceRefuses pins that a refused run leaves no new bundle, and that
-// the allowlist and the pins are checked before one exists.
 func TestEvidenceRefuses(t *testing.T) {
 	fx := newEvidenceFixture(t, "#!/bin/sh\nexit 7\n")
 	branch := func(f LocalFlags) *LocalFlags {
@@ -381,7 +358,6 @@ func TestEvidenceRefuses(t *testing.T) {
 	}
 }
 
-// refused is one fetch-local that must refuse with code and leave no bundle.
 func (fx evidenceFixture) refused(t *testing.T, flags *LocalFlags, code string) {
 	t.Helper()
 	dir, err := fx.run(t, flags)

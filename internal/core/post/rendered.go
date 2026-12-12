@@ -7,12 +7,6 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// renderedComments lists every comment a real post sends, in posting order: the
-// review body (with its hidden review marker, exactly as the host receives it),
-// each follow-up part a split adds, then each inline comment. The posted digest
-// covers all of them, so a caller that shows the operator what the digest pins
-// must show all of them, not the head alone. It reads the state after
-// buildPayloads.
 func (st *state) renderedComments() []core.RenderedComment {
 	parts := len(st.extraParts) + 1
 	label := "Review body"

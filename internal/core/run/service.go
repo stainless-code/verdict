@@ -37,14 +37,11 @@ import (
 
 const (
 	// DefaultTimeoutS is the launcher's watchdog budget for a caller that names
-	// none: the run verb's --timeout default, and demo's, which may be widened
-	// with the same flag.
-	DefaultTimeoutS = "300"
-	// The launcher's own refusal family. Each names its remedy in the hint table.
-	codeAgentMissing  = "agent-missing"
-	codeAgentMismatch = "agent-mismatch"
-	codeAgentRunsCode = "agent-runs-code"
-	// codeAgentHasShell refuses a row whose model keeps a shell.
+	// none.
+	DefaultTimeoutS      = "300"
+	codeAgentMissing     = "agent-missing"
+	codeAgentMismatch    = "agent-mismatch"
+	codeAgentRunsCode    = "agent-runs-code"
 	codeAgentHasShell    = "agent-has-shell"
 	codeAgentSpawnFailed = "agent-spawn-failed"
 	codeAgentTimeout     = "agent-timeout"
@@ -53,27 +50,15 @@ const (
 	codeStaleArtifact    = "stale-review-artifact"
 	codeUnknownAgent     = "unknown-agent"
 	codeRecordFailed     = "agent-record-failed"
-	// codeSeedPathUnsafe is a path in the operator's real home that seeding
-	// reads and finds a link or the wrong kind of file: it refuses rather than
-	// read through it, and the remedy is the path's, not the binary's.
-	codeSeedPathUnsafe = "seed-path-unsafe"
-	// codeBadSettings is reused from the settings vocabulary: a prefs-defined
-	// agent that collides with a shipped name is a bad settings file.
-	codeBadSettings = "bad-settings"
+	codeSeedPathUnsafe   = "seed-path-unsafe"
+	codeBadSettings      = "bad-settings"
 )
 
 const (
-	// probeTimeout bounds the identity probe, separately from the agent's own
-	// --timeout budget: a wrong binary must never hold a launch for minutes.
-	probeTimeout = 5 * time.Second
-	// probeOutputCap is the window searched for the identity match. The child
-	// gets a wider capture so the head of a noisy help survives to this slice.
+	probeTimeout   = 5 * time.Second
 	probeOutputCap = 64 * 1024
 )
 
-// Reused refusal codes: the shared vocabulary for "you canceled", "there is no
-// such bundle", "this flag combination is wrong", and "that timeout is not a
-// number". Reusing them keeps one meaning per code across verbs.
 const (
 	codeCanceled      = "canceled"
 	codeMissingBundle = "missing-bundle"
@@ -82,17 +67,10 @@ const (
 )
 
 const (
-	// reviewFile is the single artifact contract: record and post read this
-	// exact file from the bundle, and the launcher asserts nothing else.
-	reviewFile = "review.json"
-	drainFile  = "drain.replies.json"
-	// msgCanceled is the frozen cancel text, matching every other verb.
-	msgCanceled = "canceled before run completed"
-	// runStateFile is the bundle's typed run record, which run reads only to
-	// project a declared budget.
+	reviewFile   = "review.json"
+	drainFile    = "drain.replies.json"
+	msgCanceled  = "canceled before run completed"
 	runStateFile = "run.json"
-	// floatBitSize is the precision strconv needs to render a declared dollar
-	// amount without inventing digits.
 	floatBitSize = 64
 )
 
@@ -114,8 +92,6 @@ func WithAgents(
 	return execute(ctx, st)
 }
 
-// checkAgents refuses an operator definition that shadows a shipped row or
-// repeats a name, so one --agent value always resolves to one definition.
 func checkAgents(agents []config.PersonalAgent) *core.RefusalError {
 	seen := make(map[string]bool, len(agents))
 	for i := range agents {
@@ -174,8 +150,6 @@ func execute(ctx context.Context, st *state) (resp *core.RunResponse, ref *core.
 	return st.launchBoxed(ctx, args, rounds)
 }
 
-// launchBoxed settles the execution's review sandbox before any agent
-// starts, then launches, recording the posture in the response.
 func (st *state) launchBoxed(ctx context.Context, args *launchArgs, rounds int) (*core.RunResponse, *core.RefusalError) {
 	if ref := st.settleBox(ctx, &args.def); ref != nil {
 		return nil, ref
@@ -185,9 +159,6 @@ func (st *state) launchBoxed(ctx context.Context, args *launchArgs, rounds int) 
 	return resp, ref
 }
 
-// argsFor resolves everything one invocation works from: the declared pipeline,
-// the stage a render covers, the bundle and its review path, the exact argv,
-// and the agent binary on PATH.
 func (st *state) argsFor(def *agentcatalog.Launch, dir string, timeout int) (*launchArgs, *core.RefusalError) {
 	return st.argsForTarget(def, timeout, launchTarget{
 		evidence: dir, output: dir,
@@ -239,9 +210,6 @@ func (st *state) argsForTarget(def *agentcatalog.Launch, timeout int, target lau
 	return args, nil
 }
 
-// settleRow decides, before any work, how a review starts def, and refuses
-// what it may not: a flag verdict owns, tooling of its own that nothing turns
-// off, and a shell nothing denies.
 func (st *state) settleRow(def *agentcatalog.Launch) *core.RefusalError {
 	st.sandboxArgs(def)
 	if ref := st.refuseOwnedFlag(def); ref != nil {
@@ -253,8 +221,6 @@ func (st *state) settleRow(def *agentcatalog.Launch) *core.RefusalError {
 	return st.settleShell(def)
 }
 
-// refuseOwnedFlag refuses a review launch whose `--` tail spells the flag the
-// row's shell denial uses: verdict owns that flag on review launches.
 func (st *state) refuseOwnedFlag(def *agentcatalog.Launch) *core.RefusalError {
 	arg := ownedFlagArg(def, st.req.PassThrough, st.req.AllowShell)
 	if arg == "" {
@@ -265,10 +231,6 @@ func (st *state) refuseOwnedFlag(def *agentcatalog.Launch) *core.RefusalError {
 		strings.Join(def.DiscoveryOwnedFlags, "/"), arg))
 }
 
-// refuseReviewOwnedFlag refuses a review launch whose `--` tail spells one of
-// the row's ReviewOwnedFlags: each would undo the flags that keep the
-// reviewed tree's own configuration from loading, or point the agent at
-// configuration or directories outside its review snapshot.
 func (st *state) refuseReviewOwnedFlag(def *agentcatalog.Launch) *core.RefusalError {
 	arg := reviewOwnedArg(def, st.req.PassThrough, st.req.AllowShell)
 	if arg == "" {
@@ -280,10 +242,6 @@ func (st *state) refuseReviewOwnedFlag(def *agentcatalog.Launch) *core.RefusalEr
 		strings.Join(def.ReviewOwnedFlags, "/"), arg))
 }
 
-// refuseLinkedPaths refuses a launch whose bundle holds a symlink, a
-// non-regular entry, or a hard-linked file anywhere: the agent's write grant
-// covers the whole bundle, so its write, or verdict's read back, would follow
-// that entry out of it. A render writes nothing and is spared.
 func (st *state) refuseLinkedPaths(target *launchTarget) *core.RefusalError {
 	if st.req.Print {
 		return nil
@@ -295,13 +253,6 @@ func (st *state) refuseLinkedPaths(target *launchTarget) *core.RefusalError {
 	return readcommon.RefuseUnsafeBundle(st.req.RepoRootPath(), dir)
 }
 
-// grantFor is the row's review-write grant for a launch writing into dir,
-// then its snapshot write grant. A launch starts in its review snapshot,
-// whose bundle copy sits where the bundle sits under the repository root, so
-// the grant is spelled from that root; a render spells it from the directory
-// the printed command runs in. A grant the row documents but dir cannot
-// carry is named in one warning, since the agent may then be unable to write
-// its artifact.
 func (st *state) grantFor(def *agentcatalog.Launch, dir string) []string {
 	cwd := st.req.RepoRootPath()
 	if st.req.Print {
@@ -321,11 +272,6 @@ func (st *state) grantFor(def *agentcatalog.Launch, dir string) []string {
 	return grant
 }
 
-// snapshotGrant is the row's working-directory write grant
-// (SnapshotWriteArgs), which a review launch carries only because that
-// directory is its disposable snapshot: nil for a render, whose printed
-// command runs wherever the operator runs it, and when the operator's `--`
-// tail decides the agent's permissions or tool set itself.
 func (st *state) snapshotGrant(def *agentcatalog.Launch) []string {
 	if st.req.Print || len(def.SnapshotWriteArgs) == 0 || decidesPermissions(def, st.req.PassThrough) {
 		return nil
@@ -333,9 +279,6 @@ func (st *state) snapshotGrant(def *agentcatalog.Launch) []string {
 	return slices.Clone(def.SnapshotWriteArgs)
 }
 
-// compose builds the prompt and argv one invocation works from: the
-// whole-pipeline directive, or the one stage --stage asked to render, whose
-// declared model hint becomes the agent's model argument.
 func (st *state) compose(a *launchArgs, req *core.RunRequest, bundle, artifact string, local bool) {
 	evidenceDir := a.target.evidence
 	if evidenceDir == "" {
@@ -356,14 +299,11 @@ func (st *state) compose(a *launchArgs, req *core.RunRequest, bundle, artifact s
 	a.argv = argvFor(&a.def, a.model(), a.fixed(), req.PassThrough, a.prompt)
 }
 
-// contextInBundle reports whether the bundle carries the handed context text.
 func contextInBundle(dir string) bool {
 	info, err := os.Stat(filepath.Join(dir, "context.txt"))
 	return err == nil && info.Mode().IsRegular()
 }
 
-// model is the model argument the argv composes: the rendered stage's declared
-// hint, and nothing on a launch, which leaves model choice to the operator.
 func (a *launchArgs) model() string {
 	if a.staged == nil {
 		return ""
@@ -371,20 +311,11 @@ func (a *launchArgs) model() string {
 	return a.staged.stage.Model
 }
 
-// staged is the one pipeline stage a --print render covers: the 1-based
-// position the operator named and the resolved row there.
 type staged struct {
 	stage recipe.Stage
 	index int
 }
 
-// stage validates --stage and resolves the row it names. A stage render needs
-// --print (verdict launches one process and chains no stages) and --recipe (the
-// built-in default declares no lens hint, cap, or model, so a stage of it has
-// nothing to render), and it owns the model argument, so a pass-through model
-// would silently override the declared hint. The operand must be the canonical
-// spelling of the index it resolves: `02` and `+2` are the same position as
-// `2`, and one index spelled three ways is three things to match in a CI log.
 func (st *state) stage(plan *recipe.Plan) (*staged, *core.RefusalError) {
 	if st.req.StageRaw == "" {
 		return nil, nil
@@ -411,8 +342,6 @@ func (st *state) stage(plan *recipe.Plan) (*staged, *core.RefusalError) {
 	return &at, nil
 }
 
-// stageNames renders the accepted --stage values in pipeline order, so the
-// refusal names what the plan actually resolved.
 func stageNames(stages []recipe.Stage) string {
 	names := make([]string, 0, len(stages))
 	for i, stage := range stages {
@@ -421,8 +350,6 @@ func stageNames(stages []recipe.Stage) string {
 	return strings.Join(names, ", ")
 }
 
-// passThroughModel reports whether the operator already selects a model after
-// `--`, in either the spaced or the inline spelling.
 func passThroughModel(args []string) bool {
 	for _, arg := range args {
 		if name, _, _ := strings.Cut(arg, "="); name == modelFlag || name == "-m" {
@@ -432,17 +359,10 @@ func passThroughModel(args []string) bool {
 	return false
 }
 
-// promptBundle is the bundle path the directive names: the repository-relative
-// display path, or, in a render for another checkout, the absolute one.
 func (st *state) promptBundle(dir string) string {
 	return st.promptPath(dir, readcommon.DisplayPath(st.req.RepoRootPath(), dir))
 }
 
-// promptPath names a bundle path by its repository-relative display path. A
-// launch starts in its review snapshot, which carries the bundle copy at that
-// same relative path whichever checkout the snapshot copies. Only a render
-// for another checkout names it absolutely: the printed command runs in that
-// checkout, outside which the bundle lives.
 func (st *state) promptPath(abs, display string) string {
 	if st.req.Checkout != "" && st.req.Print {
 		return abs
@@ -450,8 +370,6 @@ func (st *state) promptPath(abs, display string) string {
 	return display
 }
 
-// invoke runs the print escape hatch, the repair loop, or the one-shot,
-// after the request is fully resolved.
 func (st *state) invoke(ctx context.Context, args *launchArgs, rounds int) (*core.RunResponse, *core.RefusalError) {
 	if st.req.Print {
 		if ref := st.printRoundsRefusal(rounds); ref != nil {
@@ -485,9 +403,6 @@ func (st *state) prepareLaunch(ctx context.Context, args *launchArgs, rounds int
 	return st.probe(ctx, args)
 }
 
-// warnLaunch names the row's launch hazard, unless the operator's own args
-// after `--` already carry the row's approval bypass: that is the fix the
-// warning asks for, so repeating it is noise.
 func (st *state) warnLaunch(def *agentcatalog.Launch) {
 	if def.LaunchWarning == "" || carriesHint(def, st.req.PassThrough) {
 		return
@@ -495,11 +410,6 @@ func (st *state) warnLaunch(def *agentcatalog.Launch) {
 	st.warn(def.LaunchWarning)
 }
 
-// carriesHint reports whether the operator's args set the row's permission
-// hint as an option: its tokens adjacent and in order, or a two-token hint
-// spelled `--flag=value`. The operand of a value-taking option (the model,
-// the prompt, the usage request) is a value, not an option, and a bare `--`
-// ends the options, so neither can pass for the bypass.
 func carriesHint(def *agentcatalog.Launch, pass []string) bool {
 	want := strings.Fields(def.PermissionHint)
 	if len(want) == 0 {
@@ -522,8 +432,6 @@ func carriesHint(def *agentcatalog.Launch, pass []string) bool {
 	return false
 }
 
-// valueFlags are the options of a row that take the next argument as their
-// value.
 func valueFlags(def *agentcatalog.Launch) map[string]bool {
 	flags := map[string]bool{modelFlag: true, "-m": true}
 	if def.ModelFlag != "" {
@@ -538,9 +446,6 @@ func valueFlags(def *agentcatalog.Launch) map[string]bool {
 	return flags
 }
 
-// printRoundsRefusal refuses a render asked for a repair loop it cannot run: a
-// render launches nothing, so the absent flag's default two rounds are ignored,
-// while an explicit count above one is an operator error.
 func (st *state) printRoundsRefusal(rounds int) *core.RefusalError {
 	if rounds <= 1 || st.req.RoundsRaw == "" {
 		return nil
@@ -549,20 +454,10 @@ func (st *state) printRoundsRefusal(rounds int) *core.RefusalError {
 		"to launch --rounds "+st.req.RoundsRaw)
 }
 
-// roundLoop reports whether this invocation runs the launch-to-check loop. A
-// drain launch writes drain.replies.json, not a review: there is nothing for
-// the loop's review checker to read, so it stays one shot whatever the round
-// count says.
 func (st *state) roundLoop(rounds int) bool {
 	return rounds > 1 && st.drainDigest == ""
 }
 
-// probe confirms a binary is the agent the row claims before any launch. It
-// runs the declared harmless command with the launch's environment, in an
-// empty directory where review snapshots go (never the reviewed tree, whose
-// configuration a CLI could load even for `--help`), with no stdin, a
-// five-second budget, and a capped capture. A wrong,
-// silent, or hanging binary refuses agent-mismatch without spawning the agent.
 func (st *state) probe(ctx context.Context, args *launchArgs) *core.RefusalError {
 	if len(args.def.ProbeArgs) == 0 {
 		return nil
@@ -605,9 +500,6 @@ func (st *state) probe(ctx context.Context, args *launchArgs) *core.RefusalError
 	return nil
 }
 
-// probePlace is where one identity probe of def runs: a fresh empty directory
-// in your own probe directory, refused where another user's agent
-// configuration sits above it, and the environment a launch would get there.
 func (st *state) probePlace(def *agentcatalog.Launch) (string, []string, error) {
 	home, err := probeHome(st.workDir(), st.req.Env)
 	if err != nil {
@@ -630,9 +522,6 @@ func (st *state) probePlace(def *agentcatalog.Launch) (string, []string, error) 
 	return dir, env, nil
 }
 
-// probeHome is the directory probes are made in, yours alone and below your
-// user cache directory rather than a temp directory: a probe is not
-// sandboxed, and another user must not be able to put configuration above it.
 func probeHome(root string, env map[string]string) (string, error) {
 	cache := hostsandbox.CacheHome(env, runtime.GOOS)
 	if cache == "" {
@@ -650,8 +539,6 @@ func probeHome(root string, env map[string]string) (string, error) {
 	return dir, ownDir(base, dir)
 }
 
-// ownDir makes dir, below base through no link, a directory of your own that
-// no other user can enter.
 func ownDir(base, dir string) error {
 	if err := noLinkBelow(base, dir); err != nil {
 		return err
@@ -668,8 +555,6 @@ func ownDir(base, dir string) error {
 	return nil
 }
 
-// probeBudget returns the shipped probe deadline unless a caller supplied its
-// own, so process fixtures never race the five-second product constant.
 func (st *state) probeBudget() time.Duration {
 	if st.req.ProbeTimeout > 0 {
 		return st.req.ProbeTimeout
@@ -677,8 +562,6 @@ func (st *state) probeBudget() time.Duration {
 	return probeTimeout
 }
 
-// probeFailure names why an identity probe cannot vouch for the binary, and
-// stays empty when the match is present in the captured window.
 func probeFailure(pctx context.Context, out string, res core.Result, err error, match string) string {
 	switch {
 	case pctx.Err() != nil || res.TimedOut:
@@ -704,28 +587,16 @@ type state struct { //nolint:govet // request first: the service reads one invoc
 	meter       *meter
 	usage       *usageGate
 	receiptID   string
-	// prices is the table this invocation was admitted under, read once so
-	// the preflight and every spawn's measurement agree.
-	prices agentcatalog.Prices
-	// ws is the execution's reviewed tree every review launch copies its
-	// view from; nil for a render and for a dispatch, which run no review.
-	ws *workspace
-	// box is the execution's review-sandbox posture, decided before any
-	// agent starts; nil when the commander starts no host process.
-	box        *reviewBox
-	twoFinders bool
+	prices      agentcatalog.Prices
+	ws          *workspace
+	box         *reviewBox
+	twoFinders  bool
 }
 
-// syncProgress is the one lock the parallel phases share: it serializes their
-// human lines, while each worker keeps its warnings to itself for a
-// deterministic replay after the join.
 type syncProgress struct {
 	mu sync.Mutex
 }
 
-// phaseState gives one discovery or cross worker a copy of the run state: its
-// own warning buffer and the shared progress lock, so neither worker appends to
-// the other's slice or to the coordinator's.
 func (st *state) phaseState(progress *syncProgress) *state {
 	worker := *st
 	worker.warnings = nil
@@ -733,7 +604,6 @@ func (st *state) phaseState(progress *syncProgress) *state {
 	return &worker
 }
 
-// replay folds one worker's buffered warnings into the run's, in worker order.
 func (st *state) replay(worker *state) {
 	if worker == nil {
 		return
@@ -751,50 +621,30 @@ type launchTarget struct {
 	artifact  string
 }
 
-// launchArgs is the resolved invocation one launch works from: the definition,
-// the declared pipeline, the one stage a render covers (nil otherwise), the
-// bundle and its review path, the timeout, the discovery restriction this argv
-// carries, and the exact argv.
 type launchArgs struct {
-	guard    func() *core.RefusalError
-	target   launchTarget
-	def      agentcatalog.Launch
-	bin      string
-	probe    *launcherProbe
-	plan     *recipe.Plan
-	staged   *staged
-	dir      string
-	bundle   string
-	artifact string
-	abs      string
-	prompt   string
-	// finder is a finder launch's phase name, "" for every other launch. It is
-	// set with or without --require-coverage, unlike coverageSoft.
-	finder      string
-	argv        []string
-	restriction []string
-	// review is the row's ReviewArgs, carried by every review launch.
-	review []string
-	// grant is the row's review-write grant scoped to this launch's output
-	// directory, nil when none applies (see reviewGrant).
-	grant []string
-	// usage is the structured-output request this launch carries, nil when
-	// it measures nothing.
-	usage   []string
-	timeout int
-	// coverage adds record --require-coverage's gate to this launch's check:
-	// set on the review artifacts (the one-finder review and each finder's,
-	// all named review.json) when the request asks for it, never on a
-	// cross-check or a drain.
-	coverage bool
-	// coverageSoft marks a finder: its coverage gap still earns a repair
-	// round, but a review whose only gap is coverage stands, because the
-	// union's attestation is what the run requires.
+	guard        func() *core.RefusalError
+	target       launchTarget
+	def          agentcatalog.Launch
+	bin          string
+	probe        *launcherProbe
+	plan         *recipe.Plan
+	staged       *staged
+	dir          string
+	bundle       string
+	artifact     string
+	abs          string
+	prompt       string
+	finder       string
+	argv         []string
+	restriction  []string
+	review       []string
+	grant        []string
+	usage        []string
+	timeout      int
+	coverage     bool
 	coverageSoft bool
 }
 
-// carry replays the accumulated warnings onto the refusal or the response, so a
-// refusal's envelope carries the same warning list a success run would.
 func (st *state) carry(resp *core.RunResponse, ref *core.RefusalError) {
 	if ref != nil {
 		ref.Warnings = st.warnings
@@ -815,10 +665,6 @@ func (st *state) refuse(code, msg string) *core.RefusalError {
 	return &core.RefusalError{Code: code, Message: core.Msgf("%s", msg)}
 }
 
-// pipeline resolves the run's declared pipeline and folds in the warnings it
-// carries: the recipe control of the base snapshot, the bundle's loaded lens
-// ids, and the bundle's own spend limit. It is the one adapter between the
-// service and the bundle facts the plan depends on.
 func (st *state) pipeline(dir string) (*recipe.Plan, *core.RefusalError) {
 	name := st.req.Recipe
 	if name == "" {
@@ -835,13 +681,6 @@ func (st *state) pipeline(dir string) (*recipe.Plan, *core.RefusalError) {
 	return plan, nil
 }
 
-// warnOverBudget projects the declared budget against the bundle's resolved
-// personal limit. It warns and never refuses: verdict cannot meter an agent's
-// spend, so a cap it cannot keep is not a refusal it may claim. A run bundle it
-// cannot read loses the projection, and that loss is worth one line naming the
-// file: silence would read as "no limit to cross". A bundle without a limit
-// projects nothing, because record and post are the verbs that refuse a broken
-// run bundle.
 func (st *state) warnOverBudget(dir string, plan *recipe.Plan) {
 	rs, found, err := config.ReadRunState(dir)
 	if err != nil {
@@ -861,7 +700,6 @@ func (st *state) warnOverBudget(dir string, plan *recipe.Plan) {
 		"run enforces nothing", plan.Name, formatUSD(plan.BudgetUSD), formatUSD(limit)))
 }
 
-// formatUSD renders one dollar amount without an exponent or trailing zeros.
 func formatUSD(value float64) string {
 	return strconv.FormatFloat(value, 'f', -1, floatBitSize)
 }
@@ -874,8 +712,6 @@ func (st *state) warn(msg string) {
 	st.req.Warn(msg)
 }
 
-// human emits one operator-facing line, serialized while parallel phases run so
-// two agents' lines never interleave mid-line.
 func (st *state) human(line string) {
 	if st.req.Runtime == nil {
 		return
@@ -887,7 +723,6 @@ func (st *state) human(line string) {
 	st.req.Human(line)
 }
 
-// now reads the injected clock, defaulting to the wall clock.
 func (st *state) now() time.Time {
 	if st.req.Runtime != nil && st.req.Now != nil {
 		return st.req.Now()
@@ -895,12 +730,9 @@ func (st *state) now() time.Time {
 	return time.Now()
 }
 
-// bundle resolves the existing bundle directory. The launcher never fetches: an
-// absent bundle is a typed refusal naming the command that writes one.
 func (st *state) bundle() (string, *core.RefusalError) {
 	resolve := readcommon.ResolveWritableBundleDir
 	if st.req.Print {
-		// A render writes nothing, so it reads the bundle where it stands.
 		resolve = readcommon.ResolveBundleDir
 	}
 	dir, ref := resolve(st.req.RepoRootPath(), st.req.Pr)
@@ -915,8 +747,6 @@ func (st *state) bundle() (string, *core.RefusalError) {
 		readcommon.DisplayPath(st.req.RepoRootPath(), dir), st.req.Repo, st.req.Pr))
 }
 
-// lookupAgent resolves one name against the shipped table, then the prefs
-// definitions read for this invocation. Collisions refuse before this point.
 func (st *state) lookupAgent(name string) (agentcatalog.Launch, bool) {
 	if def, ok := lookupAgent(name); ok {
 		return def, true
@@ -929,9 +759,6 @@ func (st *state) lookupAgent(name string) (agentcatalog.Launch, bool) {
 	return agentcatalog.Launch{}, false
 }
 
-// operatorAgent projects one prefs row onto the same data shape as a shipped
-// row. The source marker travels to launcher.json so provenance can say where
-// the definition came from.
 func operatorAgent(def *config.PersonalAgent) agentcatalog.Launch {
 	return agentcatalog.Launch{
 		Name: def.Name, Binary: def.Binary, Install: def.Install,
@@ -944,7 +771,6 @@ func operatorAgent(def *config.PersonalAgent) agentcatalog.Launch {
 	}
 }
 
-// knownAgents labels both sources in the refusal and the missing-name hint.
 func (st *state) knownAgents() string {
 	message := "known: " + knownAgents() + "; operator-defined in prefs: "
 	if len(st.defs) == 0 {
@@ -957,9 +783,6 @@ func (st *state) knownAgents() string {
 	return message + strings.Join(names, ", ")
 }
 
-// agent resolves the --agent value against the shipped table and the operator
-// definitions. An absent or unknown name refuses with both sources labeled: the
-// message is the only place an operator learns the table can grow.
 func (st *state) agent() (agentcatalog.Launch, *core.RefusalError) {
 	if st.req.Agent == "" {
 		return agentcatalog.Launch{}, st.refuse(codeBadFlags, "run needs --agent <name> ("+st.knownAgents()+")")
@@ -972,7 +795,6 @@ func (st *state) agent() (agentcatalog.Launch, *core.RefusalError) {
 	return def, nil
 }
 
-// timeout parses the raw --timeout value with the same rule verify uses.
 func (st *state) timeout() (int, *core.RefusalError) {
 	n, err := strconv.Atoi(st.req.TimeoutRaw)
 	if err != nil || n <= 0 || !digits(st.req.TimeoutRaw) {
@@ -982,7 +804,6 @@ func (st *state) timeout() (int, *core.RefusalError) {
 	return n, nil
 }
 
-// digits reports whether s is a run of ASCII digits (so "+5"/" 5" never parse).
 func digits(s string) bool {
 	if s == "" {
 		return false
@@ -995,9 +816,6 @@ func digits(s string) bool {
 	return true
 }
 
-// printed is the envelope of a --print render. data.stage names the one stage a
-// --stage render covers, and stays absent for the whole pipeline, so a plain
-// --print keeps the envelope shape it always had.
 func (st *state) printed(args *launchArgs) *core.RunResponse {
 	data := &core.RunData{
 		Agent:    args.def.Name,
@@ -1024,11 +842,6 @@ func (st *state) printed(args *launchArgs) *core.RunResponse {
 	}
 }
 
-// stageNext names what follows one rendered stage. A stage render cannot become
-// a launch — --stage requires --print — so the whole-pipeline advice to re-run
-// without --print walks the operator into a refusal: the next step is the
-// command just printed, then the following stage, and after the last stage the
-// record or post that closes the pipeline.
 func (st *state) stageNext(at *staged, stages int, dir string) string {
 	if at.index >= stages {
 		return fmt.Sprintf("run the printed command; stage %d closes the pipeline, and the "+
@@ -1039,9 +852,6 @@ func (st *state) stageNext(at *staged, stages int, dir string) string {
 		at.index+1, st.req.Repo, st.req.Pr, st.req.Agent, st.req.Recipe, at.index+1)
 }
 
-// launchRecord is the one place a launch record is built, so a field the record
-// gained — the review budget, for one — cannot reach the one-shot launch and
-// not the repair loop's.
 func (st *state) launchRecord(args *launchArgs, bin string, started time.Time) *launcher {
 	return &launcher{
 		SchemaVersion: launcherSchema,
@@ -1058,8 +868,6 @@ func (st *state) launchRecord(args *launchArgs, bin string, started time.Time) *
 	}
 }
 
-// launch runs the one process of a one-shot run: resolve, record the launch,
-// spawn with the watchdog, then assert the artifact and hand off.
 func (st *state) launch(ctx context.Context, args *launchArgs) (*core.RunResponse, *core.RefusalError) {
 	if ref := args.checkpoint(); ref != nil {
 		return nil, ref
@@ -1089,9 +897,6 @@ func (st *state) launch(ctx context.Context, args *launchArgs) (*core.RunRespons
 	return st.finish(ctx, args, rec, launched, started, spawn, err, nil, argSecrets)
 }
 
-// resolve finds the agent binary on PATH. "Not installed" is the launcher's
-// typed refusal, not a spawn error: the distinction tells the operator whether
-// to install something or to fix what is installed.
 func (st *state) resolve(def *agentcatalog.Launch) (string, *core.RefusalError) {
 	look := st.req.LookPath
 	if look == nil {
@@ -1113,21 +918,12 @@ func (st *state) resolve(def *agentcatalog.Launch) (string, *core.RefusalError) 
 	return bin, nil
 }
 
-// spawn runs the agent under the watchdog: its own process group, a tree
-// kill on the budget, and a combined bounded capture. The agent inherits the
-// operator's environment (that is how it authenticates), minus color when
-// the run is machine-only. The commander records the watchdog's kill in
-// Result.TimedOut; this call never infers one from its own clock, so an agent
-// that exits non-zero just before the budget stays a failure.
 func (st *state) spawn(ctx context.Context, argv []string, timeout int, tap *agentusage.Tap, dir string,
 	env []string,
 ) (*core.Result, error) {
 	return st.spawnAt(ctx, "", argv, timeout, tap, dir, env, false)
 }
 
-// spawnAt is spawn with the executable pinned to path (empty for argv[0]
-// resolved against PATH), so a review launch runs exactly the binary its
-// resolution found.
 func (st *state) spawnAt(ctx context.Context, path string, argv []string, timeout int, tap *agentusage.Tap,
 	dir string, env []string, session bool, extra ...*os.File,
 ) (*core.Result, error) {
@@ -1152,25 +948,16 @@ func (st *state) spawnAt(ctx context.Context, path string, argv []string, timeou
 		cmd.StdoutTap = tap
 	}
 	res, err := commander.Run(tctx, cmd)
-	// A process that never existed has no result; one that started and then
-	// failed keeps its capture, which its spend is still measured from.
 	if _, never := errors.AsType[*core.StartError](err); never {
 		return nil, err //nolint:wrapcheck // spawn failures are mapped by the caller, never reworded
 	}
 	return &res, err //nolint:wrapcheck // as above
 }
 
-// agentGracePeriod is how long an agent's process group gets to finish after
-// the watchdog's stop signal, so a child that flushes its review on SIGTERM is
-// not killed mid-write. Every other verb keeps the immediate kill.
 const agentGracePeriod = 5 * time.Second
 
-// errNoCommander is the launcher's own wiring failure: no scripted or
-// production commander reached the service.
 var errNoCommander = jq.NewErr("no commander in runtime")
 
-// workDir is the directory the agent process starts in: the caller's checkout
-// when it named one, the reviewed repository root otherwise.
 func (st *state) workDir() string {
 	if st.req.Checkout != "" {
 		return st.req.Checkout
@@ -1185,9 +972,6 @@ func (st *state) commander() core.Commander {
 	return st.req.Commander
 }
 
-// childEnv is the ordered process environment the agent inherits, with NO_COLOR
-// forced under --json so a machine-only run cannot gain escape codes. The clone
-// keeps the append off the request's backing array, which parallel phases read.
 func (st *state) childEnv() []string {
 	env := st.req.Environ
 	if !st.req.JSONMode {
@@ -1201,10 +985,6 @@ func (st *state) childEnv() []string {
 	return append(slices.Clone(env), "NO_COLOR=1")
 }
 
-// finish writes the outcome record and turns the observations into the run's
-// answer: the cancel, the agent's failure, the watchdog, then the artifact
-// assertion. spawn.res is nil when no process ever started. rep carries the
-// repair-loop attempts, nil on a one-shot run.
 func (st *state) finish(ctx context.Context, args *launchArgs, rec *launcher, launched, started time.Time,
 	spawn spawned, spawnErr error, rep *core.RunRepair, argSecrets []string,
 ) (*core.RunResponse, *core.RefusalError) {
@@ -1228,11 +1008,6 @@ func (st *state) finish(ctx context.Context, args *launchArgs, rec *launcher, la
 	return st.response(args, rec, res, art, started, ended, rep), nil
 }
 
-// reviewShapeRefusal validates the artifact with the same bundle-level check
-// record uses. A run must never succeed on a document record would refuse,
-// whether the agent wrote it or the salvage scanner copied it from stdout, and
-// a one-shot run carries the same evidence refusal a repaired one does: no
-// round to fix a gap is not permission to publish it.
 func (st *state) reviewShapeRefusal(args *launchArgs, res *core.Result) *core.RefusalError {
 	review, readRef := readRoundReview(args, res)
 	if readRef != nil {
@@ -1249,19 +1024,12 @@ func (st *state) reviewShapeRefusal(args *launchArgs, res *core.Result) *core.Re
 	if ref := repair.InsufficientRefusal(check, ""); ref != nil {
 		return ref
 	}
-	// The coverage gap comes last, as in the loop: it outlives the evidence
-	// error that made coverageRefusal yield, so a one-shot run cannot accept a
-	// review record --require-coverage would reject. A finder's gap is the
-	// union's to settle, and its review stands.
 	if args.coverageSoft {
 		return nil
 	}
 	return coverageGapRefusal(produced, "")
 }
 
-// failedExit is the process exit code a failed agent's run reports: its own
-// wait code, or 1 for a stream that reported the failure while its process
-// exited 0, so a failed round never reads as success to CI.
 func failedExit(res *core.Result) int {
 	if res.ExitCode == 0 {
 		return 1
@@ -1269,8 +1037,6 @@ func failedExit(res *core.Result) int {
 	return res.ExitCode
 }
 
-// refused is the response that accompanies a refusal: it exists only so a
-// non-zero agent exit can become the process exit code.
 func (st *state) refused(ref *core.RefusalError, res *core.Result, ended time.Time) *core.RunResponse {
 	resp := &core.RunResponse{Repo: st.req.Repo, Pr: st.req.Pr, At: core.NowUTC(ended)}
 	if res != nil && ref.Code == codeAgentFailed {
@@ -1279,10 +1045,6 @@ func (st *state) refused(ref *core.RefusalError, res *core.Result, ended time.Ti
 	return resp
 }
 
-// verdict picks the refusal the run reports, in the order the operator can act
-// on: a cancel outranks everything (the command never finished), then an unsafe
-// seed path (its own path and remedy), a spawn failure, the watchdog, the
-// non-zero exit, and finally the artifact assertion.
 func (st *state) verdict(ctx context.Context, args *launchArgs, spawn spawned, spawnErr error,
 	art artifactState,
 ) *core.RefusalError {
@@ -1323,9 +1085,6 @@ func (st *state) verdict(ctx context.Context, args *launchArgs, spawn spawned, s
 	return st.artifactRefusal(args, art, res)
 }
 
-// agentFailed is the non-zero exit refusal: the code, the agent's own output
-// tail, and — for a launch verdict's sandbox wrapped whose row has no
-// live-verified sandboxed sign-in — why the sandbox may be the cause.
 func (st *state) agentFailed(args *launchArgs, res *core.Result) *core.RefusalError {
 	binary := limitName(args)
 	limited := agentUsageLimited(binary, len(args.usage) != 0 || (binary == nameCodex && codexJSON(args.argv)), res)
@@ -1340,8 +1099,7 @@ func (st *state) agentFailed(args *launchArgs, res *core.Result) *core.RefusalEr
 		args.def.Name, res.ExitCode, core.Trusted(st.agentOutput(args, res)), hint)}
 }
 
-// limitName is the launch binary as the usage-limit rules know it: Windows
-// installs the same CLI behind an extension.
+// Windows installs the same CLI behind an extension.
 func limitName(args *launchArgs) string {
 	binary := strings.ToLower(filepath.Base(args.def.Binary))
 	switch ext := filepath.Ext(binary); ext {
@@ -1351,13 +1109,9 @@ func limitName(args *launchArgs) string {
 	return binary
 }
 
-// streamFailed is the refusal for an agent whose own structured stream
-// reported a failed or cut-short run while its process exited 0: pi's JSON
-// mode names the failure in the stream, so the wait code alone would read as
-// a clean round. reason and detail are the agent's text, so reason is redacted
-// as its output tail is, bounded, and left untrusted for Msgf to fold. A usage
-// limit pi reports only in the failed response reaches no stderr line, so
-// detail takes the same rule.
+// pi's JSON mode names the failure in the stream, so the wait code alone would
+// read as a clean round. A usage limit pi reports only in the failed response
+// reaches no stderr line.
 func (st *state) streamFailed(args *launchArgs, res *core.Result, reason, detail string) *core.RefusalError {
 	binary := limitName(args)
 	limited := agentUsageLimited(binary, len(args.usage) != 0, res) || limitDiagnostic(binary, detail)
@@ -1370,20 +1124,12 @@ func (st *state) streamFailed(args *launchArgs, res *core.Result, reason, detail
 			"so the round is a failed agent, not a review", args.def.Name, shown)}
 }
 
-// redact is agent text bound for a refusal, run through verify's sanitizer
-// (escapes stripped first, then environment values, token shapes, bearer and
-// authorization headers, userinfo URLs) and then the argv secrets.
 func (st *state) redact(args *launchArgs, text string) string {
 	_, argSecrets := st.displayArgv(args)
 	return scrubSecrets(verifycore.SanitizeTail(text, st.req.Environ), st.req.Environ,
 		verifycore.StripControlledSecrets(argSecrets))
 }
 
-// signInHint names a sandboxed launch's unverified sign-in as a possible cause
-// of its failure, "" when the sandbox did not wrap the launch (codex's own, an
-// unsandboxed fallback, --allow-unsandboxed-review) or the row's sign-in is
-// verified. The opt-out is named only on a verb that offers it: it is the
-// remedy, but it also lets the agent read the operator's credentials.
 func (st *state) signInHint(args *launchArgs) core.Trusted {
 	if !st.box.sandboxed() || args.def.SandboxSignIn == agentcatalog.SignInVerified {
 		return ""
@@ -1396,26 +1142,10 @@ func (st *state) signInHint(args *launchArgs) core.Trusted {
 	return core.Trusted(hint)
 }
 
-// messageTailCap bounds the agent output a refusal message carries. The full
-// stream stays in .run.out and the recorded tail in launcher.json; the message
-// only has to name the cause (an HTTP 402, a refused write) at a glance.
 const messageTailCap = 600
 
-// agentOutputTag leads each line of the agent's output in a refusal, so no
-// line the agent printed can pass for verdict's own `error:` line.
 const agentOutputTag = "  agent: "
 
-// agentOutput is the tail of what the agent printed, formatted to append to a
-// refusal message, one tagged and folded line per line it printed
-// (untrusted.Passthrough), which is why a refusal may carry it Trusted. The
-// agent's own error — a provider's out-of-credit reply, a
-// refused write — is printed there, and without it every failure reads as the
-// same bare exit code. It is empty when the agent printed nothing. The whole
-// capture (the watchdog caps it at 1 MiB) is redacted and only then cut.
-// Cutting first would let a credential split by the cut keep a recognizable
-// half, and a bounded window
-// is no safer: sanitizing the rest of it can shrink the text until a token at
-// the window's left edge lands in the tail.
 func (st *state) agentOutput(args *launchArgs, res *core.Result) string {
 	clean := st.redact(args, res.Stdout+res.Stderr)
 	tail := strings.TrimSpace(strings.ToValidUTF8(tailOf(clean, messageTailCap), ""))
@@ -1425,8 +1155,6 @@ func (st *state) agentOutput(args *launchArgs, res *core.Result) string {
 	return "\nagent output (tail, redacted):\n" + strings.TrimSuffix(untrusted.Passthrough(agentOutputTag, tail), "\n")
 }
 
-// artifactRefusal is the artifact contract: exactly one fresh review file,
-// at the bundle's review path, written after the launch record.
 func (st *state) artifactRefusal(args *launchArgs, art artifactState, res *core.Result) *core.RefusalError {
 	switch {
 	case !art.exists:
@@ -1442,10 +1170,6 @@ func (st *state) artifactRefusal(args *launchArgs, art artifactState, res *core.
 	return nil
 }
 
-// recordOutcome writes the log, then the completed provenance record. The
-// record carries the agent name, the resolved binary, the redacted argv
-// shape, the timings, and the exit code; the full stream stays in .run.out
-// for the operator. A non-nil rep adds the repair-loop profile and attempts.
 func (st *state) recordOutcome(rec *launcher, dir string, ended, started time.Time,
 	res *core.Result, art artifactState, rep *core.RunRepair, argSecrets []string,
 ) *core.RefusalError {
@@ -1473,16 +1197,10 @@ func (st *state) recordOutcome(rec *launcher, dir string, ended, started time.Ti
 	return ref
 }
 
-// tail is the recorded slice of the child's output: the last bytes, with the
-// operator's own secret values scrubbed - the environment's and the ones the
-// recorded argv hid, because a child that echoes its own argv prints the very
-// credential the operator typed after `--`. The full stream stays in .run.out,
-// the way verify keeps .verify.out raw for the operator.
 func (st *state) tail(output string, argSecrets []string) string {
 	return scrubSecrets(tailOf(output, tailCap), st.req.Environ, argSecrets)
 }
 
-// response is the successful run's envelope data plus the handoff line.
 func (st *state) response(args *launchArgs, rec *launcher, res *core.Result, art artifactState,
 	started, ended time.Time, rep *core.RunRepair,
 ) *core.RunResponse {
@@ -1516,9 +1234,6 @@ func (st *state) response(args *launchArgs, rec *launcher, res *core.Result, art
 	}
 }
 
-// durationMS reads the recorded duration for the response. The response is only
-// built after the process exited, so an outcome write always set it; the nil
-// guard keeps that ordering assumption from becoming a panic.
 func durationMS(ms *int) int {
 	if ms == nil {
 		return 0
@@ -1526,14 +1241,10 @@ func durationMS(ms *int) int {
 	return *ms
 }
 
-// display renders a path for operator-facing output: repository-relative
-// when it lives under the reviewed root.
 func (st *state) display(path string) string {
 	return readcommon.DisplayPath(st.req.RepoRootPath(), path)
 }
 
-// next names the operator's next step, unchanged: the launcher itself never
-// records or posts.
 func (st *state) next(dir string) string {
 	if st.drainDigest != "" {
 		return "inspect the drafts in " + st.display(filepath.Join(dir, drainFile))
@@ -1544,7 +1255,6 @@ func (st *state) next(dir string) string {
 	return fmt.Sprintf("post the review with verdict post %s %s", st.req.Repo, st.req.Pr)
 }
 
-// artifactState is the one freshness assertion the launcher makes.
 type artifactState struct {
 	launched time.Time
 	mtime    time.Time
@@ -1554,18 +1264,11 @@ type artifactState struct {
 	fresh    bool
 }
 
-// inspectArtifact stats the contract path and compares its modification time
-// with the launch record's. Both stamps come from the same filesystem, so the
-// comparison is not sensitive to clock skew. It is a second-granularity
-// comparison on filesystems that store whole seconds: a leftover artifact
-// stamped in the same second as the launch record reads as fresh. The failure
-// direction is deliberate - it fails open, so a same-tick leftover is reviewed
-// rather than silently refused - but the guarantee is "older than the launch",
-// not "written by this agent".
+// The comparison is second-granularity on filesystems that store whole
+// seconds: a leftover artifact stamped in the same second as the launch record
+// reads as fresh.
 func inspectArtifact(path string, launched time.Time) artifactState {
 	art := artifactState{launched: launched}
-	// No-follow: a link the agent left reads as not regular, never as the
-	// file it names.
 	info, err := os.Lstat(path)
 	if err != nil {
 		return art

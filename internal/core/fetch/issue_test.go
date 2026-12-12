@@ -25,8 +25,6 @@ const (
 	issueTestAt   = "2026-11-20T16:30:00Z"
 )
 
-// issueFixture is one issue test's run: the bundle directory, the scripted
-// commander, the human stream, and the accumulated warnings.
 type issueFixture struct {
 	ctx2  *fetchRunCtx
 	cmdr  *scriptCommander
@@ -34,9 +32,6 @@ type issueFixture struct {
 	warns *[]string
 }
 
-// newIssueFixture builds a fetch run context over a temp bundle directory.
-// The PR record lands in the bundle so the keyword gate reads it as a real
-// fetch would.
 func newIssueFixture(t *testing.T, out map[string]scriptResult, pr string) *issueFixture {
 	t.Helper()
 	cmdr := &scriptCommander{t: t, out: out}
@@ -56,7 +51,6 @@ func newIssueFixture(t *testing.T, out map[string]scriptResult, pr string) *issu
 	}
 }
 
-// issuesPage renders one closingIssuesReferences payload from issue objects.
 func issuesPage(nodes ...string) scriptResult {
 	body := `{"data":{"repository":{"pullRequest":{"closingIssuesReferences":{` +
 		`"totalCount":` + itoa(len(nodes)) + `,"pageInfo":{"hasNextPage":false},` +
@@ -64,7 +58,6 @@ func issuesPage(nodes ...string) scriptResult {
 	return scriptResult{stdout: body}
 }
 
-// issueNode renders one GraphQL issue node for issue 12.
 func issueNode(title, body string) string {
 	const number = "12"
 	raw, err := json.Marshal(map[string]any{
@@ -78,13 +71,10 @@ func issueNode(title, body string) string {
 	return string(raw)
 }
 
-// closingArgv is the exact linked-issue read argv.
 func closingArgv() string {
 	return strings.Join(append([]string{"gh"}, readcommon.ClosingIssuesArgv("acme", "app", issueTestPr)...), "\x00")
 }
 
-// writeManifest writes the collected set the way a fetch tail does, so the
-// assertions read the bytes an operator would.
 func writeManifest(t *testing.T, f *issueFixture) {
 	t.Helper()
 	if err := writeContextFiles(f.ctx2.dir, f.ctx2.contextFiles, issueTestAt); err != nil {
@@ -95,10 +85,6 @@ func writeManifest(t *testing.T, f *issueFixture) {
 	}
 }
 
-// TestLinkedIssueBecomesSpecSource proves AC1's bundle contract: a GitHub
-// linked issue lands as a spec source whose manifest row carries the canonical
-// URL, the spec role, and the untrusted trust mark, and whose raw copy is the
-// composed document under a .md name.
 func TestLinkedIssueBecomesSpecSource(t *testing.T) {
 	t.Parallel()
 	f := newIssueFixture(t, map[string]scriptResult{
@@ -135,9 +121,6 @@ func TestLinkedIssueBecomesSpecSource(t *testing.T) {
 	}
 }
 
-// TestClosingKeywordUnionWithGraphQL proves AC1's two mechanisms: the
-// GraphQL closing issues and the keyword references are one union, and a
-// keyword-only reference costs exactly one REST read.
 func TestClosingKeywordUnionWithGraphQL(t *testing.T) {
 	t.Parallel()
 	f := newIssueFixture(t, map[string]scriptResult{
@@ -163,8 +146,6 @@ func TestClosingKeywordUnionWithGraphQL(t *testing.T) {
 	}
 }
 
-// TestIssueProvenance proves AC1's provenance: the manifest's retrieved_at is
-// the run clock and its sha256 is the digest of the composed document.
 func TestIssueProvenance(t *testing.T) {
 	t.Parallel()
 	f := newIssueFixture(t, map[string]scriptResult{
@@ -187,8 +168,6 @@ func TestIssueProvenance(t *testing.T) {
 	}
 }
 
-// TestExplicitGitHubIssue proves the explicit GitHub read: one REST argv and
-// the issue URL as the source.
 func TestExplicitGitHubIssue(t *testing.T) {
 	t.Parallel()
 	f := newIssueFixture(t, map[string]scriptResult{
@@ -209,8 +188,6 @@ func TestExplicitGitHubIssue(t *testing.T) {
 	}
 }
 
-// cancelingCommander answers one scripted spawn and then cancels the run's
-// context, standing in for an adapter that abandons the run mid-read.
 type cancelingCommander struct {
 	*scriptCommander
 	cancel context.CancelFunc
@@ -222,11 +199,6 @@ func (c *cancelingCommander) Run(ctx context.Context, cmd *core.Command) (core.R
 	return res, err
 }
 
-// TestCanceledExplicitIssueCollectionStops proves GO-CONTEXT-02 on the
-// explicit path: a canceled context stops the collection with its own error
-// instead of warning about every operand it can no longer read, so the run
-// maps it to the `canceled` refusal before fetchPrepare creates a bundle
-// directory.
 func TestCanceledExplicitIssueCollectionStops(t *testing.T) {
 	t.Parallel()
 	t.Run("canceled before the first read", func(t *testing.T) {
@@ -261,8 +233,6 @@ func TestCanceledExplicitIssueCollectionStops(t *testing.T) {
 	})
 }
 
-// requireCanceledCollection proves a canceled collection returned nothing, the
-// context's own error, the `canceled` refusal, and no bundle write.
 func requireCanceledCollection(t *testing.T, f *issueFixture, files []contextFile, err error) {
 	t.Helper()
 	if !errors.Is(err, context.Canceled) {
@@ -289,9 +259,6 @@ func requireCanceledCollection(t *testing.T, f *issueFixture, files []contextFil
 	}
 }
 
-// TestIssueWarningsAreTypedAndNonFatal proves AC2's posture: an unreadable
-// issue warns with its reason token, the refusal is nil, and the warning
-// carries neither the response body nor the reason as prose.
 func TestIssueWarningsAreTypedAndNonFatal(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -310,11 +277,6 @@ func TestIssueWarningsAreTypedAndNonFatal(t *testing.T) {
 	}
 }
 
-// TestUnreadableLinkedPageWarnsHostErrorWhateverItsText proves the paging
-// refusal carries its own class: a page with no list, no paging signal, or more
-// with no cursor warns `issue-unavailable (host-error)` even when the host's
-// own text reads like a 404, a 403 or a rate limit. The keyword-named issue is
-// still read through the issue API.
 func TestUnreadableLinkedPageWarnsHostErrorWhateverItsText(t *testing.T) {
 	t.Parallel()
 	for name, connection := range map[string]string{
@@ -331,9 +293,6 @@ func TestUnreadableLinkedPageWarnsHostErrorWhateverItsText(t *testing.T) {
 	}
 }
 
-// requireHostErrorForPage runs one linked-issue read over a page whose
-// connection object is connection and requires the one host-error warning, with
-// the keyword-named issue still read through the issue API.
 func requireHostErrorForPage(t *testing.T, connection string) {
 	t.Helper()
 	page := `{"data":{"repository":{"pullRequest":{"closingIssuesReferences":{` + connection + `}}}}}`
@@ -353,8 +312,6 @@ func requireHostErrorForPage(t *testing.T, connection string) {
 	}
 }
 
-// requireTypedIssueWarning proves one failed issue read warns with the literal
-// line, writes nothing, and refuses nothing.
 func requireTypedIssueWarning(t *testing.T, stderr, want string) {
 	t.Helper()
 	f := newIssueFixture(t, map[string]scriptResult{
@@ -374,7 +331,6 @@ func requireTypedIssueWarning(t *testing.T, stderr, want string) {
 	requireNoContext(t, f.ctx2.dir)
 }
 
-// jsonEscape renders text as the inside of a JSON string literal.
 func jsonEscape(text string) string {
 	raw, err := json.Marshal(text)
 	if err != nil {
@@ -383,8 +339,6 @@ func jsonEscape(text string) string {
 	return strings.TrimSuffix(strings.TrimPrefix(string(raw), `"`), `"`)
 }
 
-// numberedBullets renders n distinct checklist bullets: enumeration dedupes
-// identical item text, so a fixture that repeats one line counts once.
 func numberedBullets(prefix string, n int) string {
 	var sb strings.Builder
 	for i := range n {
@@ -393,8 +347,6 @@ func numberedBullets(prefix string, n int) string {
 	return sb.String()
 }
 
-// requireNoContext proves a run that resolved no issue wrote no context
-// artifact, so the warning is the whole record.
 func requireNoContext(t *testing.T, dir string) {
 	t.Helper()
 	if _, err := os.Stat(filepath.Join(dir, "context.json")); !errors.Is(err, os.ErrNotExist) {
@@ -402,8 +354,6 @@ func requireNoContext(t *testing.T, dir string) {
 	}
 }
 
-// TestIssueWarningsNeverCarryPayload proves the sealed warning: a host error
-// body that echoes the request never reaches a warning.
 func TestIssueWarningsNeverCarryPayload(t *testing.T) {
 	t.Parallel()
 	const payload = "authorization: token leaked-by-host"
@@ -424,8 +374,6 @@ func TestIssueWarningsNeverCarryPayload(t *testing.T) {
 	}
 }
 
-// TestIssueReasonTokens pins the reason mapping, including the classes the
-// end-to-end rows cannot reach without a retry sleep.
 func TestIssueReasonTokens(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -454,8 +402,6 @@ func TestIssueReasonTokens(t *testing.T) {
 	}
 }
 
-// TestIssueRefGrammarInvalid pins the refusal for every malformed --issue
-// operand: one code and one message per shape.
 func TestIssueRefGrammarInvalid(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -465,8 +411,6 @@ func TestIssueRefGrammarInvalid(t *testing.T) {
 		{ref: "wat", want: "--issue wat: unrecognized issue reference (want owner/repo#12, #12, or a GitHub issue URL)"},
 		{ref: "acme/app", want: "--issue acme/app: unrecognized issue reference (want owner/repo#12, #12, or a GitHub issue URL)"},
 		{ref: "https://example.com/x", want: "--issue https://example.com/x: unrecognized issue reference (want owner/repo#12, #12, or a GitHub issue URL)"},
-		// A third-party tracker identifier is not an issue shape: external
-		// tracker text reaches a review through --spec, not --issue.
 		{ref: "STA-466", want: "--issue STA-466: unrecognized issue reference (want owner/repo#12, #12, or a GitHub issue URL)"},
 		{ref: "sta-466", want: "--issue sta-466: unrecognized issue reference (want owner/repo#12, #12, or a GitHub issue URL)"},
 		{
@@ -493,7 +437,6 @@ func TestIssueRefGrammarInvalid(t *testing.T) {
 	}
 }
 
-// TestIssueRefGrammarAccepts pins the three accepted shapes.
 func TestIssueRefGrammarAccepts(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -519,8 +462,6 @@ func TestIssueRefGrammarAccepts(t *testing.T) {
 	}
 }
 
-// TestBareIssueNeedsGitHubRefuses proves the D-rule split: an explicit bare
-// number on a non-GitHub host is a typed refusal, not a warning.
 func TestBareIssueNeedsGitHubRefuses(t *testing.T) {
 	t.Parallel()
 	_, refErr := parseIssueRefs([]string{"#12"}, providerGitLab, issueTestRepo)
@@ -533,8 +474,6 @@ func TestBareIssueNeedsGitHubRefuses(t *testing.T) {
 	}
 }
 
-// TestIssueSourcesAreSortedAndDeduped proves determinism: the operand list is
-// sorted and deduped before any host call, and a repeat is one source.
 func TestIssueSourcesAreSortedAndDeduped(t *testing.T) {
 	t.Parallel()
 	f := newIssueFixture(t, map[string]scriptResult{
@@ -559,8 +498,6 @@ func TestIssueSourcesAreSortedAndDeduped(t *testing.T) {
 	}
 }
 
-// TestIssueTextIsFenced proves AC3's trust boundary: a forged fence closer in
-// an issue title or body is neutralized like any other untrusted source.
 func TestIssueTextIsFenced(t *testing.T) {
 	t.Parallel()
 	f := newIssueFixture(t, map[string]scriptResult{
@@ -578,9 +515,6 @@ func TestIssueTextIsFenced(t *testing.T) {
 	}
 }
 
-// TestIssueBodyTruncation proves the per-issue byte cap: the document is cut
-// on a rune boundary, the marker line names kept and total bytes, and the
-// warning repeats them.
 func TestIssueBodyTruncation(t *testing.T) {
 	t.Parallel()
 	body := strings.Repeat("a", issueMaxBytes+100)
@@ -605,9 +539,6 @@ func TestIssueBodyTruncation(t *testing.T) {
 	}
 }
 
-// TestIssueItemCapExplicitRefuses proves D2's strict half: an explicit issue
-// that pushes the checklist past 150 items refuses spec-too-large before the
-// backend writes anything.
 func TestIssueItemCapExplicitRefuses(t *testing.T) {
 	t.Parallel()
 	items := numberedBullets("item", evidence.MaxSpecItems+1)
@@ -629,9 +560,6 @@ func TestIssueItemCapExplicitRefuses(t *testing.T) {
 	}
 }
 
-// TestLinkedIssueDemotedOverItemCap proves D2's tolerant half: a linked issue
-// that would cross the item cap is written as context with a warning, never
-// refused, because a PR body must not be able to break a fetch.
 func TestLinkedIssueDemotedOverItemCap(t *testing.T) {
 	t.Parallel()
 	base := numberedBullets("requirement", evidence.MaxSpecItems-2)
@@ -655,8 +583,6 @@ func TestLinkedIssueDemotedOverItemCap(t *testing.T) {
 	}
 }
 
-// TestNoKeywordMeansNoHostCall proves the D5 gate: a PR that links nothing
-// costs no host call and writes no context artifact.
 func TestNoKeywordMeansNoHostCall(t *testing.T) {
 	t.Parallel()
 	f := newIssueFixture(t, map[string]scriptResult{}, `{"title":"Tidy the retry loop","body":"Refs #12"}`)
@@ -670,8 +596,6 @@ func TestNoKeywordMeansNoHostCall(t *testing.T) {
 	}
 }
 
-// TestNonGitHubLinkedIssuesWarn proves D3: a non-GitHub PR with closing
-// keywords warns once, and one without stays silent.
 func TestNonGitHubLinkedIssuesWarn(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -693,9 +617,6 @@ func TestNonGitHubLinkedIssuesWarn(t *testing.T) {
 	}
 }
 
-// TestIssueCountsTowardFileAndByteCaps proves AC3's cap half: an explicit
-// issue's bytes count against the combined set, and checkIssueCaps refuses
-// both the byte and the file edge with the flag inputs' own messages.
 func TestIssueCountsTowardFileAndByteCaps(t *testing.T) {
 	t.Parallel()
 	files := []contextFile{{source: "spec.md", role: contextRoleSpec, body: []byte(strings.Repeat("x", contextMaxBytes))}}
@@ -710,8 +631,6 @@ func TestIssueCountsTowardFileAndByteCaps(t *testing.T) {
 	}
 }
 
-// TestNextNamesContextForIssueOnlyBundle proves the feed change: an
-// issue-only bundle names context.txt in the next step.
 func TestNextNamesContextForIssueOnlyBundle(t *testing.T) {
 	t.Parallel()
 	f := newIssueFixture(t, map[string]scriptResult{
@@ -723,8 +642,6 @@ func TestNextNamesContextForIssueOnlyBundle(t *testing.T) {
 	if got, want := contextFeed(f.ctx2.dir), " + "+f.ctx2.dir+"/context.txt"; got != want {
 		t.Errorf("contextFeed = %q, want %q", got, want)
 	}
-	// The human next line names the same file the envelope's next does: an
-	// issue-only bundle reaches the agent through context.txt.
 	var human bytes.Buffer
 	writeFetchDone(&session{Human: &human, warnings: &[]string{}, env: map[string]string{}},
 		f.ctx2.dir, "1", false, "", "")
@@ -737,8 +654,6 @@ func TestNextNamesContextForIssueOnlyBundle(t *testing.T) {
 	}
 }
 
-// TestLinkedIssueOverFileCapStops proves the linked posture at the combined
-// file cap: the source is named in a warning and the fetch keeps its set.
 func TestLinkedIssueOverFileCapStops(t *testing.T) {
 	t.Parallel()
 	f := newIssueFixture(t, map[string]scriptResult{
@@ -761,10 +676,6 @@ func TestLinkedIssueOverFileCapStops(t *testing.T) {
 	}
 }
 
-// TestTraversalSlugInPRBodyIsNeverRead proves an untrusted PR body cannot
-// steer a host read: a closing keyword whose slug is a path (`../..`, `./..`)
-// is not an issue link, so it costs no gh call and yields no candidate. The
-// URL form keeps the same guard.
 func TestTraversalSlugInPRBodyIsNeverRead(t *testing.T) {
 	t.Parallel()
 	for _, body := range []string{
@@ -775,8 +686,6 @@ func TestTraversalSlugInPRBodyIsNeverRead(t *testing.T) {
 	}
 }
 
-// requireNoLinkedIssueRead runs one traversal body through the gate and the
-// linked pass, and proves neither read anything.
 func requireNoLinkedIssueRead(t *testing.T, body string) {
 	t.Helper()
 	f := newIssueFixture(t, map[string]scriptResult{}, `{"title":"Tidy the retry loop","body":"`+body+`"}`)
@@ -792,8 +701,6 @@ func requireNoLinkedIssueRead(t *testing.T, body string) {
 	}
 }
 
-// TestTraversalSlugInGraphQLNodeFallsBackToTheReviewedRepo proves a node
-// whose repository name cannot be a slug never becomes the read's repository.
 func TestTraversalSlugInGraphQLNodeFallsBackToTheReviewedRepo(t *testing.T) {
 	t.Parallel()
 	node, err := jq.Decode([]byte(`{"number":12,"title":"Add retry budget","body":"Three per host.",` +
@@ -810,8 +717,6 @@ func TestTraversalSlugInGraphQLNodeFallsBackToTheReviewedRepo(t *testing.T) {
 	}
 }
 
-// TestColonClosingKeywordIsRecognized proves the `Fixes: #12` spelling: a
-// colon after the keyword names the same issue.
 func TestColonClosingKeywordIsRecognized(t *testing.T) {
 	t.Parallel()
 	f := newIssueFixture(t, map[string]scriptResult{
@@ -831,9 +736,6 @@ func TestColonClosingKeywordIsRecognized(t *testing.T) {
 	}
 }
 
-// TestURLClosingKeywordFetchesIssue proves the URL spelling of a closing
-// reference: a body naming the issue by its full GitHub URL passes the keyword
-// gate and reads that issue, exactly as `Fixes #12` does.
 func TestURLClosingKeywordFetchesIssue(t *testing.T) {
 	t.Parallel()
 	for _, body := range []string{
@@ -856,10 +758,6 @@ func TestURLClosingKeywordFetchesIssue(t *testing.T) {
 	}
 }
 
-// TestIssueSlugIsCaseFolded proves GitHub's case-insensitive repository names
-// dedupe: `Acme/App#12` and `acme/app#12` are one issue, whether the mixed-case
-// spelling arrives in the PR body or in an explicit --issue, so the run writes
-// one bundle entry and makes no redundant REST read.
 func TestIssueSlugIsCaseFolded(t *testing.T) {
 	t.Parallel()
 	t.Run("PR body", func(t *testing.T) {
@@ -872,8 +770,6 @@ func TestIssueSlugIsCaseFolded(t *testing.T) {
 	})
 }
 
-// requireFoldedBodySlug proves a mixed-case slug in the PR body is the same
-// issue the host reported, so it costs no REST read.
 func requireFoldedBodySlug(t *testing.T) {
 	t.Helper()
 	f := newIssueFixture(t, map[string]scriptResult{
@@ -887,8 +783,6 @@ func requireFoldedBodySlug(t *testing.T) {
 	}
 }
 
-// requireFoldedExplicitSlug proves a mixed-case explicit --issue is the same
-// issue the PR body closes, so the linked pass reads nothing twice.
 func requireFoldedExplicitSlug(t *testing.T) {
 	t.Helper()
 	f := newIssueFixture(t, map[string]scriptResult{
@@ -914,8 +808,6 @@ func requireFoldedExplicitSlug(t *testing.T) {
 	}
 }
 
-// requireOneFoldedIssue proves the run cites the issue once, under the source
-// the first reader landed on.
 func requireOneFoldedIssue(t *testing.T, f *issueFixture, source string) {
 	t.Helper()
 	if len(f.ctx2.contextFiles) != 1 {
@@ -926,12 +818,6 @@ func requireOneFoldedIssue(t *testing.T, f *issueFixture, source string) {
 	}
 }
 
-// TestExplicitIssueIsNotRefetchedAsLinked proves the run cites one issue once:
-// `--issue acme/app#12` beside a PR body saying `Fixes #12` costs the explicit
-// REST read and nothing more, writes one spec source, and raises one warning
-// rather than the same truncation twice. Both links are covered: the GraphQL
-// node GitHub reports and the keyword-only reference that would cost a second
-// REST read.
 func TestExplicitIssueIsNotRefetchedAsLinked(t *testing.T) {
 	t.Parallel()
 	body := strings.Repeat("a", issueMaxBytes+100)
@@ -946,9 +832,6 @@ func TestExplicitIssueIsNotRefetchedAsLinked(t *testing.T) {
 	}
 }
 
-// requireExplicitIssueCitedOnce collects one explicit issue beside one linked
-// one and proves the linked pass added a single GraphQL read, one source, and
-// no second copy of the explicit read's truncation warning.
 func requireExplicitIssueCitedOnce(t *testing.T, name string, nodes []string, body string) {
 	t.Helper()
 	f := newIssueFixture(t, map[string]scriptResult{
@@ -971,8 +854,6 @@ func requireExplicitIssueCitedOnce(t *testing.T, name string, nodes []string, bo
 	requireTruncationWarnedOnce(t, f, name, explicitWarns)
 }
 
-// requireLinkedPassAddedOneGraphQLRead proves the linked pass made exactly one
-// host call: the closing-issues connection, never a second REST issue read.
 func requireLinkedPassAddedOneGraphQLRead(t *testing.T, f *issueFixture, name string, explicitCalls int) {
 	t.Helper()
 	added := f.cmdr.calls[explicitCalls:]
@@ -985,7 +866,6 @@ func requireLinkedPassAddedOneGraphQLRead(t *testing.T, f *issueFixture, name st
 	}
 }
 
-// requireSingleIssueSource proves the set carries one entry for the issue.
 func requireSingleIssueSource(t *testing.T, f *issueFixture, name string) {
 	t.Helper()
 	if got, want := len(f.ctx2.contextFiles), 1; got != want {
@@ -997,7 +877,6 @@ func requireSingleIssueSource(t *testing.T, f *issueFixture, name string) {
 	}
 }
 
-// requireTruncationWarnedOnce proves the linked pass repeated no warning.
 func requireTruncationWarnedOnce(t *testing.T, f *issueFixture, name string, explicitWarns int) {
 	t.Helper()
 	if got, want := len(*f.warns), explicitWarns; got != want {

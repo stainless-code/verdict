@@ -9,13 +9,6 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 )
 
-// TestDumpPlanExportsResolvedGroupDispatch proves the captured plan surface
-// carries each group's actually resolved panel roster and accounting effort,
-// not just the shared global defaults. The values come from a real Resolve
-// over two scopes with different panels and efforts, so the dump cannot echo
-// fixture literals it never saw. This is an offline contract check: it
-// proves the exported surface and the shipped instructions agree, not that a
-// model obeyed them.
 func TestDumpPlanExportsResolvedGroupDispatch(t *testing.T) {
 	resolved := resolveDispatchFixture(t, &config.Partial{})
 	out := dumpPlanText(resolved)
@@ -26,9 +19,6 @@ func TestDumpPlanExportsResolvedGroupDispatch(t *testing.T) {
 	}
 }
 
-// TestDumpPlanOperatorOverrideOutranksScopes proves an explicit invocation
-// layer wins over both scope panels and efforts: the dump exports the
-// operator's values and neither scope's roster.
 func TestDumpPlanOperatorOverrideOutranksScopes(t *testing.T) {
 	effort := "standard"
 	resolved := resolveDispatchFixture(t, &config.Partial{
@@ -46,8 +36,6 @@ func TestDumpPlanOperatorOverrideOutranksScopes(t *testing.T) {
 	}
 }
 
-// resolveDispatchFixture runs the genuine resolver over two scopes whose
-// panels and efforts differ, plus whatever invocation layer the caller sets.
 func resolveDispatchFixture(t *testing.T, flags *config.Partial) *config.Resolved {
 	t.Helper()
 	cheap, deep := "cheap", "deep"
@@ -72,15 +60,12 @@ func resolveDispatchFixture(t *testing.T, flags *config.Partial) *config.Resolve
 	return resolved
 }
 
-// dumpPlanText renders the plan section through the real producer path.
 func dumpPlanText(resolved *config.Resolved) string {
 	var sb strings.Builder
 	dumpPlan(&fetchRunCtx{runCfg: &runConfig{resolved: resolved}}, &sb, "NONCE")
 	return sb.String()
 }
 
-// requireGroupLine finds the single line naming the group id and requires the
-// literal dispatch surface on it.
 func requireGroupLine(t *testing.T, out, groupID, want string) {
 	t.Helper()
 	for line := range strings.SplitSeq(out, "\n") {
@@ -95,8 +80,6 @@ func requireGroupLine(t *testing.T, out, groupID, want string) {
 	t.Fatalf("plan surface omits %q:\n%s", groupID, out)
 }
 
-// assertGroupDispatch requires the literal dispatch surface on the rendered
-// line of the group carrying the named scope (empty names the only group).
 func assertGroupDispatch(t *testing.T, out string, resolved *config.Resolved, scope, want string) {
 	t.Helper()
 	for i := range resolved.Plan.Groups {

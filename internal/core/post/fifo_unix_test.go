@@ -17,13 +17,8 @@ import (
 	"github.com/stainless-code/verdict/internal/testenv"
 )
 
-// fifoDeadline bounds a Run that must refuse at once: every bundle read opens
-// non-blocking, so a Run still going here regressed to a plain open.
 const fifoDeadline = 5 * time.Second
 
-// runWithFIFO swaps one bundle input for a FIFO and dry-runs post under
-// [fifoDeadline]. A Run still going at the deadline regressed to a plain open:
-// the blocked reader is released and joined, then the test fails.
 func runWithFIFO(t *testing.T, name string) *core.RefusalError {
 	t.Helper()
 	t.Chdir(t.TempDir())
@@ -54,7 +49,6 @@ func runWithFIFO(t *testing.T, name string) *core.RefusalError {
 	}
 }
 
-// fifoRefusalCode is the refusal's code, "" for no refusal.
 func fifoRefusalCode(ref *core.RefusalError) string {
 	if ref == nil {
 		return ""
@@ -62,16 +56,7 @@ func fifoRefusalCode(ref *core.RefusalError) string {
 	return ref.Code
 }
 
-// TestRunRefusesAFIFOBundleInputWithoutBlocking pins the shared readers: a
-// local process that swaps a bundle file for a FIFO after fetch must get a
-// prompt typed refusal (or a clean run when the input is optional), never a
-// Run that waits for a writer forever.
-//
-// Break killed: reading bundle JSON through a plain [os.Open] makes every leg
-// wait for a writer and the deadline fires.
 func TestRunRefusesAFIFOBundleInputWithoutBlocking(t *testing.T) {
-	// want is the refusal code the swapped input yields; "" means the input is
-	// optional and the dry run completes without it.
 	for name, want := range map[string]string{
 		"PR.json": "controls-stale", "full.diff": "missing-diff", "record.json": "", "review.json": "missing-review-file",
 	} {
@@ -84,8 +69,6 @@ func TestRunRefusesAFIFOBundleInputWithoutBlocking(t *testing.T) {
 	}
 }
 
-// releaseFIFO unblocks a reader stuck in open(2) by opening the FIFO for
-// writing, then joins the worker so none leaks behind a failed test.
 func releaseFIFO[T any](t *testing.T, fifo string, done <-chan T) {
 	t.Helper()
 	deadline := time.After(fifoDeadline)
@@ -104,10 +87,6 @@ func releaseFIFO[T any](t *testing.T, fifo string, done <-chan T) {
 	}
 }
 
-// startFIFOWriter sends body into fifo once a reader opens it, and reports how
-// that ended. A Run that fails before it opens the FIFO leaves the writer
-// parked in open(2), so the cleanup opens the read end until the writer is
-// done.
 func startFIFOWriter(t *testing.T, fifo, body string) <-chan error {
 	t.Helper()
 	written, finished := make(chan error, 1), make(chan struct{})
@@ -119,7 +98,6 @@ func startFIFOWriter(t *testing.T, fifo, body string) <-chan error {
 	return written
 }
 
-// sendThroughFIFO waits for a reader, then writes body.
 func sendThroughFIFO(fifo, body string) error {
 	w, err := os.OpenFile(fifo, os.O_WRONLY, 0)
 	if err != nil {
@@ -129,8 +107,6 @@ func sendThroughFIFO(fifo, body string) error {
 	return errors.Join(err, w.Close())
 }
 
-// releaseFIFOWriter opens the read end until the writer is done: it may not
-// have reached open(2) yet, so one open could come too early.
 func releaseFIFOWriter(t *testing.T, fifo string, finished <-chan struct{}) {
 	t.Helper()
 	deadline := time.After(fifoDeadline)
@@ -149,18 +125,6 @@ func releaseFIFOWriter(t *testing.T, fifo string, finished <-chan struct{}) {
 	}
 }
 
-// TestFIFOWriterIsReleasedWhenNoReaderComes pins the helper the FIFO tests
-// share: a test whose Run fails before it opens the FIFO still ends with its
-// writer done.
-//
-// The FIFO lives in the outer test's directory, so it outlives the subtest:
-// removing it at the subtest's end would end a writer that had not reached
-// open(2) yet with ENOENT, and the guard would pass without the cleanup
-// whenever the writer lost that race. With the FIFO still in place, a writer
-// that nothing releases parks in open(2) for good.
-//
-// Break killed: without the cleanup the writer stays parked in open(2) past the
-// end of its test and the deadline fires.
 func TestFIFOWriterIsReleasedWhenNoReaderComes(t *testing.T) {
 	fifo := filepath.Join(t.TempDir(), "never-read.fifo")
 	if err := syscall.Mkfifo(fifo, 0o600); err != nil {
@@ -178,14 +142,6 @@ func TestFIFOWriterIsReleasedWhenNoReaderComes(t *testing.T) {
 	}
 }
 
-// TestRunReadsAnOperatorReviewFileFromAFIFO pins the other half of the rule: a
-// path the operator names with --review-file keeps normal read semantics, so a
-// pipe with a writer (the shape of /dev/stdin and <(cmd)) is read, not refused
-// as not-regular. The bundle's own review.json, by contrast, is refused without
-// blocking (see the review.json leg above).
-//
-// Break killed: routing the operator path through noblock refuses the FIFO as
-// not-regular and the dry run fails.
 func TestRunReadsAnOperatorReviewFileFromAFIFO(t *testing.T) {
 	t.Chdir(t.TempDir())
 	postBundle(t, postReview)
@@ -215,14 +171,6 @@ func TestRunReadsAnOperatorReviewFileFromAFIFO(t *testing.T) {
 	}
 }
 
-// TestRunReadsAPipedReviewFileOnce pins the single read: a pipe answers once,
-// so every later use of the review (the chunk attestation, record's staleness
-// hash) has to come from the bytes the first read returned. The bundle carries
-// a chunk manifest and a record of the piped review, which are the two paths
-// that used to open the file again.
-//
-// Break killed: reopening --review-file in either path waits for a second
-// writer that never comes, and the deadline fires.
 func TestRunReadsAPipedReviewFileOnce(t *testing.T) { //nolint:revive // fixture, writer and deadline read as one flow
 	t.Chdir(t.TempDir())
 	postBundle(t, postReview)
@@ -274,12 +222,6 @@ func TestRunReadsAPipedReviewFileOnce(t *testing.T) { //nolint:revive // fixture
 	}
 }
 
-// TestRunTreatsAnAbsoluteSpellingOfTheBundleReviewAsTheBundles pins the path
-// rule end to end: naming the bundle's own review.json by its absolute path
-// still opens it without waiting for a writer.
-//
-// Break killed: comparing the two paths as text makes the absolute spelling an
-// operator path, and the plain open waits on the FIFO.
 func TestRunTreatsAnAbsoluteSpellingOfTheBundleReviewAsTheBundles(t *testing.T) {
 	t.Chdir(t.TempDir())
 	postBundle(t, postReview)

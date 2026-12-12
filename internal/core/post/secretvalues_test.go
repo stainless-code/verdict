@@ -11,22 +11,13 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// secretFindingsReview carries an AWS key id in one finding body, so the
-// pre-submit scan has one located site to name.
 const secretFindingsReview = `{"schema_version":"1","body":"> ✅ Looks good — minor note below.","approved":false,` +
 	`"comments":[{"path":"notes.txt","line":2,"side":"RIGHT",` +
 	`"body":"Consider clarifying this line. AKIAIOSFODNN7EXAMPLE",` +
 	`"rigor":"pointed","severity":"informational"}]}`
 
-// secretSummaryReview carries the credential in the summary body instead, so
-// the scan's two locations are graded apart.
 const secretSummaryReview = `{"schema_version":"1","body":"> ⚠️ Rotate the leaked ghp_0123456789abcdefghijABCDEFGHIJ012345.","approved":false,"comments":[]}`
 
-// TestRunRefusesSecretShapedBeforeHostCalls proves a real post refuses the
-// published value with the typed code, names the located site and the override,
-// and makes zero host calls: the scan runs before the live-head read, so a
-// refused review never asks the host anything.
-//
 //nolint:revive // one leg, asserting code, wording, calls, and files inline
 func TestRunRefusesSecretShapedBeforeHostCalls(t *testing.T) {
 	dir := t.TempDir()
@@ -58,10 +49,6 @@ func TestRunRefusesSecretShapedBeforeHostCalls(t *testing.T) {
 	}
 }
 
-// TestRunRefusesSecretShapedSpecNote proves the spec row's note is scanned like
-// every other free-text field on the row: a credential pasted into an `unmet`
-// justification refuses the post by location, and the refusal never republishes
-// the value it found.
 func TestRunRefusesSecretShapedSpecNote(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
@@ -94,11 +81,6 @@ func TestRunRefusesSecretShapedSpecNote(t *testing.T) {
 	}
 }
 
-// TestRunDryRunWarnsOnSecretShaped proves a dry run warns instead of refusing:
-// the warning names the location, the shape, and the override, and the response
-// still renders (the adapter exits 0). The summary body and a finding body are
-// graded in one run, so a scan that only reads one of them fails.
-//
 //nolint:revive // one leg, asserting the warnings and the empty POST inline
 func TestRunDryRunWarnsOnSecretShaped(t *testing.T) {
 	dir := t.TempDir()
@@ -130,9 +112,6 @@ func TestRunDryRunWarnsOnSecretShaped(t *testing.T) {
 	}
 }
 
-// TestRunAllowSecretValuesRecordsOverride proves the override publishes the
-// review and records which shapes it let through on the receipt.
-//
 //nolint:revive // one leg, asserting the POST and the receipt inline
 func TestRunAllowSecretValuesRecordsOverride(t *testing.T) {
 	dir := t.TempDir()
@@ -177,10 +156,6 @@ func TestRunAllowSecretValuesRecordsOverride(t *testing.T) {
 	}
 }
 
-// TestReviewSecretSitesLocations proves the scan's three locations and its
-// silence on clean text: the summary body, a comment body, and a suggestion are
-// each one site, and a review with no credential reports none.
-//
 //nolint:gocognit,revive // the location matrix reads as one block
 func TestReviewSecretSitesLocations(t *testing.T) {
 	t.Parallel()
@@ -255,8 +230,6 @@ func TestReviewSecretSitesLocations(t *testing.T) {
 	}
 }
 
-// TestSecretSiteListCaps proves one line stays bounded on a review full of
-// keys, and that the count carries what the cap dropped.
 func TestSecretSiteListCaps(t *testing.T) {
 	t.Parallel()
 	sites := make([]secretSite, 0, maxSecretSites+2)
@@ -285,10 +258,6 @@ const (
 		`"rigor":"pointed","severity":"informational"}]}`
 )
 
-// TestRunRefusesSecretInheritedFromStoredBrief proves the scan covers what the
-// merge publishes, not only what review.json carries: a stored brief whose
-// outcome holds a credential rides into the body when a later same-signature
-// review omits the brief, so that post must refuse as well.
 func TestRunRefusesSecretInheritedFromStoredBrief(t *testing.T) {
 	seedStoredSecretBrief(t)
 	var warnings, human []string
@@ -328,10 +297,6 @@ func seedStoredSecretBrief(t *testing.T) {
 	}
 }
 
-// TestRunRefusesSecretShapedBrief proves the pre-submit scan covers the
-// structured brief on a review comment, not only the free-text fields: a
-// credential in the brief refuses the post by finding location, makes no host
-// call, and never reappears in the refusal message.
 func TestRunRefusesSecretShapedBrief(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)

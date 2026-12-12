@@ -27,9 +27,6 @@ var replyRoutes = []replyRoute{
 
 const replyTestBody = "answer with @alice and `quotes`\n"
 
-// TestReplyThreadArgv pins the exact host calls drain makes and the body each
-// one carries. The body is one argv field on GitHub and one stdin document on
-// GitLab; no shell or interpolation sits between the draft and the host.
 func TestReplyThreadArgv(t *testing.T) {
 	for i := range replyRoutes {
 		tc := &replyRoutes[i]
@@ -67,8 +64,6 @@ func assertReplyStdin(t *testing.T, stdin string) {
 	}
 }
 
-// TestReplyThreadRefusesUnsupportedHost pins the capability gate: GitCafe gets
-// a typed refusal and the host is never called.
 func TestReplyThreadRefusesUnsupportedHost(t *testing.T) {
 	cmdr := &scriptCommander{t: t, out: map[string]scriptResult{}}
 	_, ref := ReplyThread(context.Background(), cmdr, "gitcafe", nil,

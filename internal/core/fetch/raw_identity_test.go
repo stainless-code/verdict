@@ -10,7 +10,6 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 )
 
-// TestWriteIdentityFileRawDanglingSymlink refuses dangling raw entries.
 func TestWriteIdentityFileRawDanglingSymlink(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()

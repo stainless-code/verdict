@@ -75,9 +75,6 @@ func TestFetchLocalContextAloneHasNoSpecRole(t *testing.T) {
 	}
 }
 
-// TestFetchLocalSpecCap150Passes proves the cap's passing edge: exactly 150
-// enumerated items across the spec sources still fetch, so a cap that refused
-// its own limit cannot pass this.
 func TestFetchLocalSpecCap150Passes(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
@@ -102,9 +99,6 @@ func TestFetchLocalSpecCap150Passes(t *testing.T) {
 	})
 }
 
-// TestFetchLocalSpecCap151RefusesWithoutWrites proves the refusing edge: one
-// item past the cap names both counts and the new limit in its hint, and the
-// refusal happens before any bundle file exists.
 func TestFetchLocalSpecCap151RefusesWithoutWrites(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)

@@ -14,8 +14,6 @@ const driftLive = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 
 const liveSHAArgv = "gh\x00api\x00repos/acme/app/pulls/7\x00--jq\x00.head.sha"
 
-// postBundleCommander scripts the post happy path with a chosen live head, so
-// a leg can move the branch (or fail the lookup) without touching the rest.
 func postBundleCommander(t *testing.T, live *string) *scriptCommander {
 	t.Helper()
 	cmdr := postCommander(t)
@@ -27,8 +25,6 @@ func postBundleCommander(t *testing.T, live *string) *scriptCommander {
 	return cmdr
 }
 
-// driftNotePrefix is the body note a moved HEAD prepends, byte for byte as
-// docs/manual.md's stale-HEAD clause renders it.
 const driftNotePrefix = "> ⚠️ Note: commits landed after this review's fetch " +
 	"(fetched `aaaaaaa`, live `bbbbbbb`); treat line anchors as potentially stale. " +
 	"Run `verdict fetch acme/app 7 --base-sha aaaaaaa` and review the delta.\n\n"
@@ -37,12 +33,6 @@ const staleNotePrefix = "> ⚠️ Note: posting as COMMENT instead of APPROVE �
 	"landed after this review's fetch, so the review does not cover live HEAD; " +
 	"run `verdict fetch acme/app 7 --base-sha aaaaaaa` and review the delta."
 
-// TestRunDriftKeepsPinnedSnapshot proves a push after fetch only adds drift
-// context: the anchors still validate against the fetch-time hunks (the
-// comment stays inline), the warning names both heads and the delta command,
-// the body note leads the posted body, and the marker stays the last line
-// after the footer.
-//
 //nolint:revive // legs assert the warning, body, and posted payload inline
 func TestRunDriftKeepsPinnedSnapshot(t *testing.T) {
 	dir := t.TempDir()
@@ -84,8 +74,6 @@ func TestRunDriftKeepsPinnedSnapshot(t *testing.T) {
 	}
 }
 
-// TestRunNoDriftIsQuiet proves the equal-SHA path adds nothing: no drift
-// warning, no drift note, and no false "lookup failed" warning.
 func TestRunNoDriftIsQuiet(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
@@ -108,8 +96,6 @@ func TestRunNoDriftIsQuiet(t *testing.T) {
 	}
 }
 
-// TestRunDriftLookupFailed proves an unreadable live head degrades to the
-// documented warning instead of a drift note or a refusal.
 func TestRunDriftLookupFailed(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
@@ -133,10 +119,6 @@ func TestRunDriftLookupFailed(t *testing.T) {
 	}
 }
 
-// TestRunStaleApproveDowngrades proves a binding APPROVE on a moved HEAD
-// never lands as APPROVE: it posts as COMMENT with the stale warning and the
-// two-line body note.
-//
 //nolint:revive // legs assert the warning, body, and posted payload inline
 func TestRunStaleApproveDowngrades(t *testing.T) {
 	dir := t.TempDir()
@@ -183,8 +165,6 @@ func TestRunStaleApproveDowngrades(t *testing.T) {
 	}
 }
 
-// postedBody returns the first reviews-POST stdin body decoded from the
-// scripted commander.
 func postedBody(t *testing.T, cmdr *scriptCommander) string {
 	t.Helper()
 	payloads := postedPayloads(t, cmdr)
@@ -194,8 +174,6 @@ func postedBody(t *testing.T, cmdr *scriptCommander) string {
 	return payloadBody(t, payloads[0])
 }
 
-// payloadBody returns one decoded payload's body, failing the test when it
-// is not a string.
 func payloadBody(t *testing.T, payload map[string]any) string {
 	t.Helper()
 	body, ok := payload["body"].(string)
@@ -205,7 +183,6 @@ func payloadBody(t *testing.T, payload map[string]any) string {
 	return body
 }
 
-// postedPayloads decodes every reviews-POST stdin body.
 func postedPayloads(t *testing.T, cmdr *scriptCommander) []map[string]any {
 	t.Helper()
 	var out []map[string]any
@@ -218,8 +195,6 @@ func postedPayloads(t *testing.T, cmdr *scriptCommander) []map[string]any {
 	return out
 }
 
-// TestRunRecheckOnlyOnApprove proves the live-thread recheck is an APPROVE
-// path: a COMMENT post and a dry run spawn no thread read at all.
 func TestRunRecheckOnlyOnApprove(t *testing.T) {
 	t.Run("comment-post", func(t *testing.T) {
 		dir := t.TempDir()
@@ -257,7 +232,6 @@ func TestRunRecheckOnlyOnApprove(t *testing.T) {
 	})
 }
 
-// assertNoThreadRead fails when any scripted call was the live-thread read.
 func assertNoThreadRead(t *testing.T, cmdr *scriptCommander, who string) {
 	t.Helper()
 	for _, call := range cmdr.calls {
@@ -267,10 +241,6 @@ func assertNoThreadRead(t *testing.T, cmdr *scriptCommander, who string) {
 	}
 }
 
-// TestRunApproveLiveThreadBoundary proves the live-approve gate refuses only
-// a surplus of live open threads: zero local and zero live binds, one live
-// thread the store does not know refuses.
-//
 //nolint:gocognit,revive // legs assert the warning, body, and posted payload inline
 func TestRunApproveLiveThreadBoundary(t *testing.T) {
 	threadsArgvKey := ghThreadsKey("7")
@@ -337,17 +307,10 @@ func TestRunApproveLiveThreadBoundary(t *testing.T) {
 	}
 }
 
-// pinnedHunkRow renders one side-aware range row in the fetch-time snapshot
-// format (`file<TAB>side<TAB>start<TAB>end`).
 func pinnedHunkRow(side string, start, end int) string {
 	return fmt.Sprintf("notes.txt\t%s\t%d\t%d\n", side, start, end)
 }
 
-// TestRunAnchorsUsePinnedSnapshot proves post validates against the
-// fetch-time hunks.tsv, not the full diff it sits beside: the same comment is
-// inline under a snapshot that covers its line and moves into the body under
-// a snapshot that does not, with the snapshot left byte-identical.
-//
 //nolint:gocognit,revive,cyclop // legs assert the warning, body, and posted payload inline
 func TestRunAnchorsUsePinnedSnapshot(t *testing.T) {
 	cases := []struct {
@@ -415,7 +378,6 @@ func TestRunAnchorsUsePinnedSnapshot(t *testing.T) {
 	}
 }
 
-// readTestFile reads a fixture file the test wrote.
 func readTestFile(t *testing.T, path string) string {
 	t.Helper()
 	raw, err := os.ReadFile(path)

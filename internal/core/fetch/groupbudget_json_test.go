@@ -8,7 +8,6 @@ import (
 	"github.com/stainless-code/verdict/internal/config"
 )
 
-// TestGroupEstimateWithoutGuardsIsJSON checks the emitted JSON bytes.
 func TestGroupEstimateWithoutGuardsIsJSON(t *testing.T) {
 	report := config.GroupSpendReport{
 		Groups: []config.GroupSpend{{GroupID: "group-a", Effort: "standard"}},

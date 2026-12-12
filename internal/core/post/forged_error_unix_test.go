@@ -7,9 +7,6 @@ import (
 	"testing"
 )
 
-// TestSiblingBundleNameCannotForgeErrorLine covers the one stranger value in
-// the same-patch refusal: the sibling's directory name, which the receipt
-// checks never see. Windows cannot create a name that carries a newline.
 func TestSiblingBundleNameCannotForgeErrorLine(t *testing.T) {
 	t.Chdir(t.TempDir())
 	patchGuardBundleAt(t, forged, patchGuardPatch, "git-patch-id",

@@ -56,8 +56,6 @@ func maybeWriteChunks(
 	return writeChunkManifest(human, dir, plan, maxBytes, total, n, headSHA, baseSHA, capSrc)
 }
 
-// writeChecklists writes each chunk's checklist and roles, then lists any line
-// ranges on the bundle's own checklist.
 func writeChecklists(dir, cdir string, plan []chunkEntry) error {
 	for i, ch := range plan {
 		if err := writeChunkFiles(dir, cdir, i+1, len(plan), ch); err != nil {
@@ -70,10 +68,6 @@ func writeChecklists(dir, cdir string, plan []chunkEntry) error {
 	return appendTOCSection(dir, sliceSection(plan))
 }
 
-// chunkSourceDiff reads the bundle diff and applies the privacy exclusions:
-// the table, the order decision, and the sliced payloads all read this one
-// text, because the model-facing chunk payloads never carry withheld content.
-// full.diff itself keeps every file for patch identity.
 func chunkSourceDiff(fullDiff string, exclusions []string) (string, error) {
 	raw, err := noblock.ReadFile(fullDiff)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
@@ -82,8 +76,6 @@ func chunkSourceDiff(fullDiff string, exclusions []string) (string, error) {
 	return config.WithoutExcludedSections(string(raw), exclusions), nil
 }
 
-// diffBytes reports the bundle diff's size, zero when it is absent: the
-// manifest publishes the diff's bytes, not the payload bytes a filter leaves.
 func diffBytes(fullDiff string) int64 {
 	if fi, err := os.Stat(fullDiff); err == nil {
 		return fi.Size()
@@ -91,18 +83,11 @@ func diffBytes(fullDiff string) int64 {
 	return 0
 }
 
-// chunkOrderAllowed reports whether the diff may be reordered for packing:
-// every section must end its own line. A hand-made diff whose last section is
-// unterminated keeps the diff's own order, so that section stays at the end of
-// the final chunk instead of gluing its last line to the next chunk's first
-// header.
 func chunkOrderAllowed(diffText string) bool {
 	_, sections := hunks.Sections(diffText)
 	return terminatedSections(sections)
 }
 
-// slicePlan owns the plan slice with its typed failure: a missing chunk
-// diff refuses chunk-write-failed, anything else passes through.
 func slicePlan(fullDiff, kept, cdir string, plan []chunkEntry) error {
 	if serr := sliceChunks(kept, cdir, plan); serr != nil {
 		cwe, _ := errors.AsType[*chunkWriteError](serr)
@@ -115,8 +100,6 @@ func slicePlan(fullDiff, kept, cdir string, plan []chunkEntry) error {
 	return nil
 }
 
-// writeChunkManifest owns the manifest write: the versioned JSON lands
-// and the chunked notice owns stderr.
 func writeChunkManifest(
 	human io.Writer, dir string, plan []chunkEntry, maxBytes, total int64,
 	n int, headSHA, baseSHA, capSrc string,
@@ -158,11 +141,6 @@ func writeChunkManifest(
 	return summary, nil
 }
 
-// chunkPlanFor selects the packer: per-group when limits exist, whole-diff
-// otherwise, and reports the effective manifest cap and source. reorder asks
-// for the semantic file order, which keeps a package's files and their tests
-// together whenever the cap allows it; a caller whose diff cannot be reordered
-// without gluing sections passes false and keeps the diff's own order.
 func chunkPlanFor(
 	table []fileSlice, limits []groupLimit, maxBytes int64, capSrc string, reorder bool,
 ) ([]chunkEntry, int64, string) {
@@ -175,12 +153,6 @@ func chunkPlanFor(
 	return packChunksWithLimits(table, limits, maxBytes, reorder), maxGroupCap(limits), capSummarySource(limits)
 }
 
-// packChunksWithLimits packs one group at a time at that group's own cap and
-// never mixes groups in one chunk: a small group's cap cannot be bypassed by a
-// larger neighboring group. hoist asks for each group's members to be gathered
-// together, which semantic order may interleave; a table that must keep its
-// own order packs contiguous runs instead, so no section moves past an
-// intervening group's.
 func packChunksWithLimits(table []fileSlice, limits []groupLimit, fallback int64, hoist bool) []chunkEntry {
 	if !hoist {
 		return packChunkRuns(table, limits, fallback)
@@ -193,9 +165,6 @@ func packChunksWithLimits(table []fileSlice, limits []groupLimit, fallback int64
 	return plan
 }
 
-// packChunkRuns packs each contiguous run of one group at that group's cap, in
-// table order, so an ordered diff keeps its own section order even when its
-// groups alternate: the run boundary always opens a new chunk.
 func packChunkRuns(table []fileSlice, limits []groupLimit, fallback int64) []chunkEntry {
 	runs := chunkRuns(table, limits, fallback)
 	var plan []chunkEntry
@@ -205,8 +174,6 @@ func packChunkRuns(table []fileSlice, limits []groupLimit, fallback int64) []chu
 	return plan
 }
 
-// chunkRuns splits an ordered table into the contiguous runs of one group,
-// each at that group's cap.
 func chunkRuns(table []fileSlice, limits []groupLimit, fallback int64) []chunkGroup {
 	var runs []chunkGroup
 	runID := ""
@@ -221,15 +188,11 @@ func chunkRuns(table []fileSlice, limits []groupLimit, fallback int64) []chunkGr
 	return runs
 }
 
-// chunkGroup is one config group's members, in semantic order, and its cap.
 type chunkGroup struct {
 	members  []fileSlice
 	capBytes int64
 }
 
-// chunkGroups splits the table into its config groups in first-appearance
-// order. An unattributable section forms its own group at the fallback cap,
-// never a neighboring group's cap.
 func chunkGroups(table []fileSlice, limits []groupLimit, fallback int64) []chunkGroup {
 	byID := map[string]int{}
 	var groups []chunkGroup
@@ -246,9 +209,6 @@ func chunkGroups(table []fileSlice, limits []groupLimit, fallback int64) []chunk
 	return groups
 }
 
-// packGroup appends one group's next-fit chunks to the plan, continuing the
-// plan's numbering so the manifest stays one ordered list. The pack is greedy
-// and next-fit: seal the chunk when the next file would not fit.
 func packGroup(plan []chunkEntry, group chunkGroup) []chunkEntry {
 	var curBytes int64
 	open := false
@@ -269,8 +229,6 @@ func packGroup(plan []chunkEntry, group chunkGroup) []chunkEntry {
 	return plan
 }
 
-// sliceCap names one section's group cap: the fallback for an unattributable
-// section, never a neighboring group's larger cap.
 func sliceCap(slice fileSlice, limits []groupLimit, fallback int64) (int64, string) {
 	group, known := limitForPath(limits, slice.path)
 	if !known {
@@ -279,7 +237,6 @@ func sliceCap(slice fileSlice, limits []groupLimit, fallback int64) (int64, stri
 	return group.MaxBytes, group.ID
 }
 
-// maxGroupCap reports the largest per-group cap, the manifest's cap summary.
 func maxGroupCap(limits []groupLimit) int64 {
 	largest := int64(0)
 	for i := range limits {
@@ -293,23 +250,16 @@ func maxGroupCap(limits []groupLimit) int64 {
 	return largest
 }
 
-// packChunks owns the greedy next-fit pack over the whole-diff cap, in the
-// order the table arrives in (semantic for chunkPlanFor, the diff's own for a
-// caller that already ordered it). Deterministic: the same table always packs
-// the same way.
 func packChunks(table []fileSlice, maxBytes int64) []chunkEntry {
 	return packGroup(nil, chunkGroup{members: table, capBytes: maxBytes})
 }
 
 func sliceChunks(diffText, cdir string, plan []chunkEntry) error {
 	if len(plan) == 0 {
-		// Every section was withheld, so there is nothing to slice: the
-		// manifest still publishes an empty chunk list.
 		return nil
 	}
 	byChunk, failed := chunkSections(diffText, plan)
 	if failed != "" {
-		// Line-ordered slicing routes whole sections, never parts of one.
 		if len(slicedFiles(plan)) > 0 {
 			return &chunkWriteError{name: failed}
 		}
@@ -324,22 +274,13 @@ func sliceChunks(diffText, cdir string, plan []chunkEntry) error {
 	return nil
 }
 
-// chunkSections groups the diff's own file sections by the chunk each planned
-// member belongs to, in the member order the manifest publishes, so a chunk
-// reads in the order its checklist lists. Every section is emitted exactly once
-// and byte for byte; the bytes before the first header ride at the front of the
-// first chunk. A plan that does not account for every section names the chunk
-// it failed at, and the caller keeps the line-ordered slicing.
 func chunkSections(raw string, plan []chunkEntry) (byChunk [][]string, failed string) {
 	preamble, sections := hunks.Sections(raw)
-	// An unterminated section keeps the diff's own order, so a sliced plan can
-	// still be written member by member: that section's last part stays last.
 	if !terminatedSections(sections) && len(slicedFiles(plan)) == 0 {
 		return nil, plan[0].name
 	}
 	byChunk, count, failed := assignSections(plan, sections, sectionsByPath(sections))
 	if failed == "" && count != len(sections) {
-		// A section no member claimed belongs to no chunk in particular.
 		failed = plan[len(plan)-1].name
 	}
 	if failed != "" {
@@ -351,9 +292,6 @@ func chunkSections(raw string, plan []chunkEntry) (byChunk [][]string, failed st
 	return byChunk, ""
 }
 
-// terminatedSections reports whether every section ends its own line: a
-// section that does not would merge with whatever follows it once the order
-// changed, so such a diff keeps the line-ordered slicing.
 func terminatedSections(sections []string) bool {
 	for i := range sections {
 		if !strings.HasSuffix(sections[i], newline) {
@@ -363,8 +301,6 @@ func terminatedSections(sections []string) bool {
 	return true
 }
 
-// sectionsByPath indexes each section's position by the path its header names,
-// keeping every duplicate.
 func sectionsByPath(sections []string) map[string][]int {
 	byPath := make(map[string][]int, len(sections))
 	for i := range sections {
@@ -374,9 +310,6 @@ func sectionsByPath(sections []string) map[string][]int {
 	return byPath
 }
 
-// assignSections places each planned member's section in its chunk, in member
-// order. It reports the assigned chunks, how many members it placed, and the
-// chunk of the first member that found no unused section.
 func assignSections(
 	plan []chunkEntry, sections []string, byPath map[string][]int,
 ) (byChunk [][]string, count int, failed string) {
@@ -395,9 +328,6 @@ func assignSections(
 	return byChunk, count, ""
 }
 
-// placeMember returns what a chunk carries for one member and how many
-// sections it claimed. The parts of a section stand for it together, so only
-// the first claims it.
 func placeMember(member fileSlice, sections []string, candidates []int, used []bool) (text string, claimed int, ok bool) {
 	if member.part != nil && member.part.index > 1 {
 		return member.part.text, 0, true
@@ -413,8 +343,6 @@ func placeMember(member fileSlice, sections []string, candidates []int, used []b
 	return sections[at], 1, true
 }
 
-// claimSection takes the next unused section of one path, so a path that
-// appears twice in a diff is emitted twice rather than copied from one entry.
 func claimSection(candidates []int, used []bool) int {
 	for _, at := range candidates {
 		if !used[at] {
@@ -424,13 +352,11 @@ func claimSection(candidates []int, used []bool) int {
 	return -1
 }
 
-// firstLine returns the first line of a section, its `diff --git` header.
 func firstLine(section string) string {
 	header, _, _ := strings.Cut(section, newline)
 	return header
 }
 
-// chunkIndex maps each planned file to its chunk number.
 func chunkIndex(plan []chunkEntry) map[string]int {
 	chunkOf := map[string]int{}
 	for i, ch := range plan {
@@ -469,15 +395,12 @@ func writeChunkFile(cdir string, ch chunkEntry, lines []string) error {
 	return nil
 }
 
-// chunkWriteError marks a missing chunk diff after slicing.
 type chunkWriteError struct {
 	name string
 }
 
-// Error implements error.
 func (e *chunkWriteError) Error() string { return "chunk " + e.name + " missing" }
 
-// writeChunkFiles owns the per-chunk checklist and roles files.
 func writeChunkFiles(dir, cdir string, i, n int, ch chunkEntry) error {
 	var sb strings.Builder
 	fmt.Fprintf(&sb, "# Chunk %d/%d for %s — read ranges as coverage checklist\n\n", i, n, dirBase(dir))
@@ -502,8 +425,6 @@ func writeChunkFiles(dir, cdir string, i, n int, ch chunkEntry) error {
 	return atomic.WriteFile(cdir+pathSep+ch.name+".roles.txt", []byte(rolesForPaths(paths)))
 }
 
-// chunkHeaderLines numbers the `diff --git` headers of a chunk diff, or
-// reports the fallback line.
 func chunkHeaderLines(path string) []string {
 	raw, err := noblock.ReadFile(path)
 	if err != nil {
@@ -520,10 +441,8 @@ func chunkHeaderLines(path string) []string {
 	return out
 }
 
-// noChunkHeaders is the per-chunk header-index fallback.
 const noChunkHeaders = "(no diff headers?)"
 
-// dirBase returns the last path element of dir.
 func dirBase(dir string) string {
 	if _, after, ok := strings.CutLast(dir, pathSep); ok {
 		return after
@@ -531,7 +450,6 @@ func dirBase(dir string) string {
 	return dir
 }
 
-// chunksJSON owns the manifest chunk entries in index order.
 func chunksJSON(dir string, plan []chunkEntry) []any {
 	out := make([]any, 0, len(plan))
 	total := 0
@@ -561,7 +479,6 @@ func chunksJSON(dir string, plan []chunkEntry) []any {
 	return out
 }
 
-// chunkActualBytes counts the bytes of the sliced chunk diff.
 func chunkActualBytes(dir, name string) int64 {
 	fi, err := os.Stat(dir + suffixChunks + name + diffSuffix)
 	if err != nil {

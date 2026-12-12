@@ -16,12 +16,6 @@ import (
 	"github.com/stainless-code/verdict/internal/readcommon"
 )
 
-// fetchTail writes the human done/next lines plus the typed
-// data for the adapter's envelope. incBase is nullStr or the incremental
-// base SHA. The dump rides in Data.PromptDump for the adapter to own on
-// stdout (human mode) or in the envelope (JSON mode). The typed run
-// bundle persists first, so the prompt dump already carries the combined
-// plan and every model-facing export already withholds privacy paths.
 func fetchTail(
 	ctx context.Context, ctx2 *fetchRunCtx, req *Request, f *Flags, budget *budgetState,
 	fcap *fetchCap, chunkJSON any, incBase string,
@@ -41,7 +35,6 @@ func writeEvidenceAndProcedure(
 	return writeBundleProcedure(ctx2.dir)
 }
 
-// writeTail lands a remote bundle's evidence, procedure, and consent receipt.
 func writeTail(ctx context.Context, ctx2 *fetchRunCtx, in impactInput, req *Request, f *Flags, budget *budgetState) error {
 	ctx2.reviewsCommit(in.head)
 	if err := writeEvidenceAndProcedure(ctx, ctx2, in, f.Context, f.Spec, req.TimeUTC()); err != nil {
@@ -112,8 +105,6 @@ func writeFetchTailJSON(
 	return data, next, nil
 }
 
-// stageDump renders the prompt dump before progress, so a dump refusal
-// precedes the done/next lines.
 func stageDump(ctx2 *fetchRunCtx, show bool) (string, bool, error) {
 	if !show {
 		return "", false, nil
@@ -125,10 +116,6 @@ func stageDump(ctx2 *fetchRunCtx, show bool) (string, bool, error) {
 	return d, true, nil
 }
 
-// writeFetchDone streams the human tail. Its next line names the same feed
-// the envelope's next carries, context.txt included: an issue-only bundle
-// reaches the agent through that file, so a human-driven run must be told
-// about it too.
 func writeFetchDone(r *session, dir, filesStr string, chunked bool, index string, hint string) {
 	shown := r.display(dir)
 	fmt.Fprint(r.Human, core.Msgf(
@@ -139,9 +126,6 @@ func writeFetchDone(r *session, dir, filesStr string, chunked bool, index string
 		dir, dir, threadsHint(dir), hint))
 }
 
-// threadsHint names the normalized conversation feed when the PR carries
-// threads, so the driving agent reads prior feedback instead of reverse-
-// engineering the raw provider files. Empty when there are no threads.
 func threadsHint(dir string) string {
 	if threadscore.CountFile(dir+suffixThreadsJSON) == 0 {
 		return ""
@@ -149,9 +133,6 @@ func threadsHint(dir string) string {
 	return "; prior threads are in " + dir + "/threads.json (run verdict threads to refresh)"
 }
 
-// diffFeed names the diff input of the next step: the whole diff, or — once
-// the diff was chunked past the cap — the manifest and the chunks it lists
-// (feeding full.diff would defeat the cap).
 func diffFeed(dir string, chunked bool, whole string) string {
 	if !chunked {
 		return whole
@@ -159,8 +140,6 @@ func diffFeed(dir string, chunked bool, whole string) string {
 	return dir + "/chunks/manifest.json and the chunks it lists"
 }
 
-// impactFeed names toc.txt in the next step when an index was handed off,
-// because its impact section lives there and the diff feed does not carry it.
 func impactFeed(dir, index string) string {
 	if index == "" {
 		return ""
@@ -168,7 +147,6 @@ func impactFeed(dir, index string) string {
 	return " + " + dir + "/toc.txt"
 }
 
-// fetchStats carries the tail's bundle measurements.
 type fetchStats struct {
 	filesStr string
 	files    any
@@ -179,9 +157,6 @@ type fetchStats struct {
 	hunks    int
 }
 
-// readFetchStats reads the tail measurements, refusing fetch-failed when
-// the record is undecodable (no envelope can be built —
-// the typed refusal is the documented divergence).
 func readFetchStats(ctx2 *fetchRunCtx) (fetchStats, error) {
 	dir := ctx2.dir
 	var st fetchStats
@@ -217,8 +192,6 @@ func readFetchStats(ctx2 *fetchRunCtx) (fetchStats, error) {
 	return st, nil
 }
 
-// envelopeNum shapes one top-level stat field: numbers pass, null
-// and false read 0, and anything else refuses the envelope.
 func envelopeNum(v any) (any, bool) {
 	if v == nil || v == false {
 		return 0, true
@@ -237,8 +210,6 @@ func envelopeNum(v any) (any, bool) {
 	}
 }
 
-// prPaths reads the PR.json file paths ("" for undecodable entries is
-// handled by the caller refusing first).
 func prPaths(m map[string]any) []string {
 	var out []string
 	for _, f := range jq.Elements(m[keyFiles]) {
@@ -253,7 +224,6 @@ func prPaths(m map[string]any) []string {
 	return out
 }
 
-// countHunkLines counts the `@@` hunk headers in the diff.
 func countHunkLines(fullDiff string) int {
 	sections := hunks.Files(readOptional(fullDiff))
 	n := 0
@@ -279,7 +249,6 @@ func sensitiveVal(dir string) any {
 	return nil
 }
 
-// fetchData builds the fetch --json data with shell key order.
 func fetchData(
 	ctx2 *fetchRunCtx, st *fetchStats, budget *budgetState,
 	fcap *fetchCap, chunkJSON any, incBase string, dump *string,
@@ -340,8 +309,6 @@ func incrementalVal(dir, incBase string) any {
 	return dir + suffixIncremental
 }
 
-// statFiles owns the file-count read: an array counts, a missing or
-// null list reads zero, and a non-array list refuses (the shape gate).
 func statFiles(st *fetchStats, dir string, m map[string]any) error {
 	filesVal, hasFiles := m[keyFiles]
 	if arr, ok := filesVal.([]any); hasFiles && filesVal != nil && ok {
@@ -390,8 +357,6 @@ func chunkEnvelopeReceipt(chunkJSON any) *core.Truncation {
 	return core.ResultCut("chunk_cap", count, new(count), nil)
 }
 
-// readDiffHunks reads the coverage-manifest hunked set from .difffiles
-// (written by the toc step; no rewrite, just the read).
 func readDiffHunks(dir string) []string {
 	raw := readOptional(dir + "/.difffiles")
 	var out []string
@@ -437,8 +402,6 @@ func localFetchData(ctx2 *fetchRunCtx, mode *localMode, listed string, total, ad
 	}
 }
 
-// localArtifacts owns the local artifact map, adding the recall stores
-// only when present (fixed key order).
 func localArtifacts(dir string) *jq.Obj {
 	artifacts := jq.NewObj(
 		"source.json", dir+"/source.json",
@@ -463,18 +426,10 @@ func addArtifactIfPresent(obj *jq.Obj, dir, key, suffix string) {
 	}
 }
 
-// addRevertsArtifact names the bundle's revert memory: both bundle wirings
-// publish it, and the pair drifting apart would leave one surface with a note
-// no reader is told about.
 func addRevertsArtifact(obj *jq.Obj, dir string) {
 	addArtifactIfPresent(obj, dir, "reverts.txt", suffixRevertsTxt)
 }
 
-// fetchTailLocal owns the fetch-local tail: the typed data (carrying
-// kind instead of incremental_base) and the next step for the adapter to
-// render. Human lines already streamed from localFinish; the dump rides in
-// Data.PromptDump for the adapter to own on stdout (human mode) or in the
-// envelope (JSON mode).
 func fetchTailLocal(
 	ctx context.Context, ctx2 *fetchRunCtx, req *LocalRequest, f *LocalFlags, budget *budgetState,
 	fcap *fetchCap, chunkJSON any, mode *localMode,
@@ -510,8 +465,6 @@ func fetchTailLocal(
 	return data, next, nil
 }
 
-// localDumpPtr stages the prompt dump for the local tail: JSON mode stages
-// before progress, human mode renders only under --show-prompts.
 func localDumpPtr(
 	ctx2 *fetchRunCtx, req *LocalRequest, f *LocalFlags,
 ) (string, bool, error) {

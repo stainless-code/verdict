@@ -12,16 +12,12 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 )
 
-// forged is a stranger's value that tries to end verdict's `error:` line and
-// start one of its own. forgedJSON is the same bytes as a JSON string body.
 const (
 	forged     = "x\nerror: forged"
 	forgedJSON = `x\nerror: forged`
 	forgedHead = "\nerror: forged"
 )
 
-// errorLines renders one refusal through the CLI writer and returns every
-// stderr line that reads as verdict's own error.
 func errorLines(t *testing.T, ref *core.RefusalError) []string {
 	t.Helper()
 	if ref == nil {
@@ -42,8 +38,6 @@ func errorLines(t *testing.T, ref *core.RefusalError) []string {
 	return lines
 }
 
-// assertOneErrorLine pins exactly one `error:` line that still names the
-// value.
 func assertOneErrorLine(t *testing.T, ref *core.RefusalError, named string) {
 	t.Helper()
 	lines := errorLines(t, ref)
@@ -52,9 +46,6 @@ func assertOneErrorLine(t *testing.T, ref *core.RefusalError, named string) {
 	}
 }
 
-// TestSchemaVersionCannotForgeErrorLine drives a whole post: review.json's
-// schema_version is the agent's text, and the refusal that names it must stay
-// one line whatever line breaks it carries.
 func TestSchemaVersionCannotForgeErrorLine(t *testing.T) {
 	for _, tc := range []struct{ name, version, want string }{
 		{
@@ -76,8 +67,6 @@ func TestSchemaVersionCannotForgeErrorLine(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Chdir(t.TempDir())
-			// A findings-shaped document: the fixture writer rewrites the legacy
-			// shape, and would replace the version under test.
 			postBundle(t, `{"schema_version":`+tc.version+`,"summary":"A clean review.","findings":[]}`)
 			var warnings, human []string
 			req := postTestReq(postCommander(t),
@@ -90,8 +79,6 @@ func TestSchemaVersionCannotForgeErrorLine(t *testing.T) {
 	}
 }
 
-// forgedBundleState writes one PR record and the files the bundle check wants,
-// and returns a state over them.
 func forgedBundleState(t *testing.T, record string) *state {
 	t.Helper()
 	t.Chdir(t.TempDir())
@@ -154,7 +141,6 @@ func TestHostValuesCannotForgeErrorLine(t *testing.T) {
 		cmdr := bitbucketCommander(t, bitbucketAnswer("201 Created", bitbucketCreated(501)))
 		cmdr.out[bitbucketPRRoute] = scriptResult{stdout: bitbucketPRJSON(`\nerror: forged`)}
 		attempt := bitbucketPost(t, cmdr, bitbucketPostDir(t), bitbucketPayload(eventApprove, ""))
-		// A head that is no commit hash is refused before any sentence quotes it.
 		assertOneErrorLine(t, &core.RefusalError{Code: codePostFailed, Message: attempt.message},
 			"could not be resolved to a full commit hash")
 		if strings.Contains(attempt.message, "forged") {
@@ -171,7 +157,6 @@ func TestHostValuesCannotForgeErrorLine(t *testing.T) {
 	})
 }
 
-// failingCommander answers every call with one nonzero exit and no stderr.
 type failingCommander struct{ err error }
 
 func (c failingCommander) Run(context.Context, *core.Command) (core.Result, error) {
@@ -209,7 +194,6 @@ func TestThreadValuesCannotForgeErrorLine(t *testing.T) {
 	}
 }
 
-// silentCommander succeeds with an empty document, which confirms nothing.
 type silentCommander struct{}
 
 func (*silentCommander) Run(context.Context, *core.Command) (core.Result, error) {

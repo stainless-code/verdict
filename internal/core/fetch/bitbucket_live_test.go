@@ -17,8 +17,6 @@ func bitbucketSession(t *testing.T, out map[string]scriptResult) (*session, *scr
 	return s, cmdr, warns
 }
 
-// TestBitbucketThreadFeedRefusesAnUnreadPage pins that a refresh never writes
-// the pages it did get over a page it could not read.
 func TestBitbucketThreadFeedRefusesAnUnreadPage(t *testing.T) {
 	t.Parallel()
 	next := bitbucketTestBase + "/comments?page=2"
@@ -44,8 +42,6 @@ func TestBitbucketThreadFeedRefusesAnUnreadPage(t *testing.T) {
 	}
 }
 
-// TestBitbucketThreadFeedRefusesACutShortWalk pins that a walk the page cap or
-// a repeated cursor ended is no feed: it would replace a whole one.
 func TestBitbucketThreadFeedRefusesACutShortWalk(t *testing.T) {
 	t.Parallel()
 	page := func(next string) scriptResult {
@@ -79,8 +75,6 @@ func TestBitbucketThreadFeedRefusesABadTargetBeforeTheToken(t *testing.T) {
 	}
 }
 
-// TestBitbucketCaptureNamesTheWholeHead pins the head a bundle records: the
-// resolved id, or the abbreviation with a warning when it cannot be resolved.
 func TestBitbucketCaptureNamesTheWholeHead(t *testing.T) {
 	t.Parallel()
 	const short = "0123456789ab"

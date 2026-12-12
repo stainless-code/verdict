@@ -7,8 +7,6 @@ import (
 	"testing"
 )
 
-// TestPostSidecarsOwnerOnly proves both post stderr sidecars land owner-only:
-// the bytes can carry token-adjacent forge diagnostics.
 func TestPostSidecarsOwnerOnly(t *testing.T) {
 	t.Parallel()
 	t.Run("post", func(t *testing.T) {

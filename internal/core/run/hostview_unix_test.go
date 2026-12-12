@@ -13,16 +13,11 @@ import (
 	"github.com/stainless-code/verdict/internal/testenv"
 )
 
-// lateCredentials are the credential files a host process writes during a
-// review: in directories absent at launch, beside entries of one that is
-// there, over a file and a directory the launch already hid.
 var lateCredentials = []string{
 	".ssh/id_new", ".aws/credentials", ".config/gcloud/credentials.db", ".netrc",
 	".cargo/credentials.toml", ".local/share/opencode/opencode.db", ".git-credentials", ".gnupg/private-key",
 }
 
-// lateScript waits for the host to open the FIFO and close it, then reports
-// what it can read of each credential path in CREDENTIALS.
 const lateScript = "#!/bin/sh\n" +
 	"/bin/cat \"$HOME/.pi/go.fifo\" >/dev/null\n" +
 	"for f in $CREDENTIALS; do\n" +
@@ -34,10 +29,6 @@ const lateScript = "#!/bin/sh\n" +
 	"case \"$(/bin/cat \"$HOME/projects/notes\")\" in kept) echo ordinary=readable ;; esac\n" +
 	"printf '%s' '" + reviewDoc + "' > .verdict/state/42/review.json\n"
 
-// TestReviewSandboxHidesACredentialCreatedDuringTheReview proves, under the
-// real mechanism, that a credential a host process creates or replaces while a
-// review runs is unreadable to it, that the rest of HOME still reads, and that
-// verdict made nothing in HOME to get there.
 func TestReviewSandboxHidesACredentialCreatedDuringTheReview(t *testing.T) {
 	t.Parallel()
 	requireReviewSandbox(t)
@@ -55,11 +46,8 @@ func TestReviewSandboxHidesACredentialCreatedDuringTheReview(t *testing.T) {
 	}
 }
 
-// writeLate writes every late credential into home, as a host tool would while
-// a review runs.
 func writeLate(t *testing.T, home string) {
 	t.Helper()
-	// Written as a credential helper writes: a new file renamed over.
 	writeUnder(t, home, ".git-credentials.lock", "LEAKED")
 	rename(t, filepath.Join(home, ".git-credentials.lock"), filepath.Join(home, ".git-credentials"))
 	rename(t, filepath.Join(home, ".gnupg"), filepath.Join(home, ".gnupg.old"))
@@ -70,7 +58,6 @@ func writeLate(t *testing.T, home string) {
 	}
 }
 
-// assertAllHidden fails unless the log reports every late credential hidden.
 func assertAllHidden(t *testing.T, log string) {
 	t.Helper()
 	for _, rel := range lateCredentials {
@@ -80,8 +67,6 @@ func assertAllHidden(t *testing.T, log string) {
 	}
 }
 
-// duringReview launches pi over script, runs write once the script waits on
-// its FIFO, releases it, and returns the launch's log.
 func duringReview(t *testing.T, home, script string, write func(), env ...string) string {
 	t.Helper()
 	fifo := filepath.Join(home, ".pi", "go.fifo")
@@ -95,7 +80,6 @@ func duringReview(t *testing.T, home, script string, write func(), env ...string
 		done <- log
 	}()
 	w := openFIFOWriter(t, fifo, done)
-	// Closed on a failed write too; the close below is what releases the script.
 	defer func() { _ = w.Close() }()
 	write()
 	_ = w.Close()
@@ -111,7 +95,6 @@ func duringReview(t *testing.T, home, script string, write func(), env ...string
 	return log
 }
 
-// rename moves from over to.
 func rename(t *testing.T, from, to string) {
 	t.Helper()
 	if err := os.Rename(from, to); err != nil {
@@ -119,8 +102,6 @@ func rename(t *testing.T, from, to string) {
 	}
 }
 
-// TestReviewSandboxMakesNoCredentialDirectory proves a sandboxed review leaves
-// HOME without the credential directories it found absent.
 func TestReviewSandboxMakesNoCredentialDirectory(t *testing.T) {
 	t.Parallel()
 	requireReviewSandbox(t)

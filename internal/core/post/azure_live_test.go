@@ -78,8 +78,6 @@ type azureBadTarget struct {
 	root   string
 }
 
-// TestAzureWritesCheckTheTargetBeforeAnyCall: a bad organization, pull request
-// or thread must never spawn `az`, which would buy a token for it.
 func TestAzureWritesCheckTheTargetBeforeAnyCall(t *testing.T) {
 	t.Parallel()
 	good := azureEnv()
@@ -160,8 +158,6 @@ func TestAzureReplyReportsAFailedWrite(t *testing.T) {
 	}
 }
 
-// TestAzureReadRefusesATruncatedCapture: a capture cut at its cap is not a
-// shorter answer, whatever the remainder parses as.
 func TestAzureReadRefusesATruncatedCapture(t *testing.T) {
 	t.Parallel()
 	cmdr := &truncatingCommander{stdout: `{"count":0,"value":[]}`}

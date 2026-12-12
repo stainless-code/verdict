@@ -8,15 +8,12 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 )
 
-// endingHost answers every read from the script, and on the review write ends
-// the context and answers as the test chose.
 type endingHost struct {
 	inner  Commander
 	cancel context.CancelFunc
 	write  core.Result
 }
 
-// Run implements [Commander].
 func (h *endingHost) Run(ctx context.Context, cmd *core.Command) (core.Result, error) {
 	if cmd.Stdin == nil {
 		return h.inner.Run(ctx, cmd)
@@ -25,12 +22,6 @@ func (h *endingHost) Run(ctx context.Context, cmd *core.Command) (core.Result, e
 	return h.write, nil
 }
 
-// TestRunTellsAStoppedHostCallFromTheHostsOwnFailure pins the typed cause: both
-// writes fail as the context ends, and only the one the commander stopped is
-// marked.
-//
-// Break killed: marking by the context's state marks the host's own 422 too;
-// not wrapping the commander marks neither.
 func TestRunTellsAStoppedHostCallFromTheHostsOwnFailure(t *testing.T) { //nolint:revive // one assertion over both failures
 	for name, tc := range map[string]struct {
 		write   core.Result
@@ -57,12 +48,8 @@ func TestRunTellsAStoppedHostCallFromTheHostsOwnFailure(t *testing.T) { //nolint
 	}
 }
 
-// limited is a retryable host answer: post backs off before trying again.
 var limited = core.Result{ExitCode: 1, Stderr: "HTTP 429: secondary rate limit (Retry-After: 30)"}
 
-// failingHost answers from the script until the call fails picks, which it
-// fails with answer while ending the context: the command ran to its own end,
-// so only what post does next can notice.
 type failingHost struct {
 	inner  Commander
 	cancel context.CancelFunc
@@ -70,7 +57,6 @@ type failingHost struct {
 	answer core.Result
 }
 
-// Run implements [Commander].
 func (h *failingHost) Run(ctx context.Context, cmd *core.Command) (core.Result, error) {
 	if !h.fails(cmd) {
 		return h.inner.Run(ctx, cmd)
@@ -79,12 +65,10 @@ func (h *failingHost) Run(ctx context.Context, cmd *core.Command) (core.Result, 
 	return h.answer, nil
 }
 
-// publicationRead picks the review list read that precedes the write.
 func publicationRead(cmd *core.Command) bool {
 	return strings.HasSuffix(strings.Join(cmd.Argv, " "), "pulls/7/reviews --paginate")
 }
 
-// secondWrite picks the write of a split review's second part.
 func secondWrite() func(*core.Command) bool {
 	writes := 0
 	return func(cmd *core.Command) bool {
@@ -95,21 +79,12 @@ func secondWrite() func(*core.Command) bool {
 	}
 }
 
-// splitReview is postReview with a finding the diff cannot anchor, long enough
-// that the body it moves into posts in two parts.
 func splitReview() string {
 	moved := `{"path":"notes.txt","line":999,"side":"RIGHT","body":"` + strings.Repeat(`A long line of review text.\n\n`, 3000) +
 		`","rigor":"pointed","severity":"informational"},`
 	return strings.Replace(postReview, `"comments":[`, `"comments":[`+moved, 1)
 }
 
-// TestRunMarksABackoffTheContextCutShort pins the stops no command sees: the
-// failing call ran to its end, and the context ended the wait before the next
-// one. A failure post does not retry stays the host's own, even though the
-// context is just as ended when post reports it.
-//
-// Break killed: recording only stopped commands leaves both backoffs unmarked,
-// and marking by the context's state marks the unretried failures too.
 func TestRunMarksABackoffTheContextCutShort(t *testing.T) { //nolint:revive // one matrix of where the failure lands
 	refused := core.Result{ExitCode: 1, Stderr: "HTTP 422: Validation Failed"}
 	for name, tc := range map[string]struct {
@@ -154,19 +129,12 @@ func TestRunMarksABackoffTheContextCutShort(t *testing.T) { //nolint:revive // o
 	}
 }
 
-// stopping answers every command as one the context ended.
 type stopping struct{}
 
-// Run implements [Commander].
 func (stopping) Run(context.Context, *core.Command) (core.Result, error) {
 	return core.Result{ExitCode: 137, Stopped: true}, nil
 }
 
-// TestEveryCommanderPostHandsOutIsWatched pins that the local git the merge and
-// the patch identity run is recorded like a host call.
-//
-// Break killed: wrapping only the host-call accessors leaves a stopped git
-// command unrecorded.
 func TestEveryCommanderPostHandsOutIsWatched(t *testing.T) { //nolint:revive // one assertion over every accessor
 	t.Parallel()
 	for name, hand := range map[string]func(*state) core.Commander{

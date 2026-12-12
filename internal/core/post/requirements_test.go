@@ -22,9 +22,6 @@ const (
 	reqProfile  = "deep-review"
 )
 
-// reqReview is the approving review the requirement fixtures post. It receipts
-// both changed hunks, because a bound approval needs the evidence a recorded
-// review carries.
 const reqReview = `{"schema_version":"1","body":"> ✅ Ship it.","approved":true,"comments":[],` +
 	`"receipts":[{"hunk":"a.txt\tNEW\t1\t2","quote":"new a"},{"hunk":"b.txt\tNEW\t1\t2","quote":"new b"}]}`
 
@@ -33,9 +30,6 @@ const reqDiff = "diff --git a/a.txt b/a.txt\nindex 1111111..2222222 100644\n" +
 	"diff --git a/b.txt b/b.txt\nindex 3333333..4444444 100644\n" +
 	"--- a/b.txt\n+++ b/b.txt\n@@ -1,2 +1,2 @@\n top\n-old b\n+new b\n"
 
-// reqPlan is the hand-authored typed plan: two groups share one profile label
-// while owning different files and different selected checks, so a verdict
-// for one can never stand in for the other.
 func reqPlan() config.Plan {
 	return config.Plan{Status: config.PendingStatus, Groups: []config.PlanGroup{
 		{
@@ -51,8 +45,6 @@ func reqPlan() config.Plan {
 	}}
 }
 
-// reqRoot is the captured root requirement set: one clause covering every
-// stored finding, and the findings check every group selects.
 func reqRoot() config.RequirementSet {
 	return config.RequirementSet{
 		Clauses: []config.ClauseProvenance{{
@@ -63,7 +55,6 @@ func reqRoot() config.RequirementSet {
 	}
 }
 
-// reqRunState is the captured bundle evidence for the two-group plan.
 func reqRunState() *config.RunState {
 	root := reqRoot()
 	files := make([]config.FileResolution, 0, len(reqPlan().Groups))
@@ -111,9 +102,6 @@ func seedRequirementBundle(t *testing.T, prior []config.CheckObservation) {
 	}
 }
 
-// requirementCommander scripts the full post path with a chosen live head
-// and a chosen number of unresolved live threads; a nil head or thread
-// count fails the read instead.
 func requirementCommander(t *testing.T, live *string, unresolved int, threadsFail bool) *scriptCommander {
 	t.Helper()
 	cmdr := postCommander(t)
@@ -165,11 +153,6 @@ func runApproval(t *testing.T, cmdr *scriptCommander, force bool) (*Response, *c
 	return Run(context.Background(), req)
 }
 
-// TestRunApprovalRequiresEveryGroupCheck pins the per-group conjunction: two
-// groups sharing one profile label are still two identities, the failing
-// group is the only one named, and the passing group's evidence never stands
-// in for the unmet check.
-//
 //nolint:revive // legs assert the refusal, the payload, and the ledger inline
 func TestRunApprovalRequiresEveryGroupCheck(t *testing.T) {
 	t.Chdir(t.TempDir())
@@ -202,16 +185,12 @@ func TestRunApprovalRequiresEveryGroupCheck(t *testing.T) {
 	})
 }
 
-// ledgerWant is one expected (group, check, passed) ledger row.
 type ledgerWant struct {
 	group string
 	check string
 	pass  bool
 }
 
-// assertLedgerVerdicts proves each expectation, that no other group gained a
-// no-live-threads row, and that every row carries an attributable group.
-//
 //nolint:revive // one helper carries the three independent ledger expectations
 func assertLedgerVerdicts(t *testing.T, ledger *config.RunState, wants []ledgerWant) {
 	t.Helper()
@@ -235,11 +214,6 @@ func assertLedgerVerdicts(t *testing.T, ledger *config.RunState, wants []ledgerW
 	}
 }
 
-// TestRunFirstApprovalPassesFreshHead pins the satisfiable first approval: a
-// captured head equal to the live host head passes every selected check with
-// no prior post, and the ledger records each verdict against the reviewed
-// head.
-//
 //nolint:revive // legs assert the event, the payload, and the ledger inline
 func TestRunFirstApprovalPassesFreshHead(t *testing.T) {
 	t.Chdir(t.TempDir())
@@ -268,8 +242,6 @@ func TestRunFirstApprovalPassesFreshHead(t *testing.T) {
 	}
 }
 
-// TestRunStaleHeadRefusesEvenWithForce pins the head-current requirement: a
-// moved live head forbids the approval no matter what --force says.
 func TestRunStaleHeadRefusesEvenWithForce(t *testing.T) {
 	t.Chdir(t.TempDir())
 	seedRequirementBundle(t, nil)
@@ -289,8 +261,6 @@ func TestRunStaleHeadRefusesEvenWithForce(t *testing.T) {
 	}
 }
 
-// TestRunUnreachableHeadRefuses pins the missing-evidence rule: an
-// unreadable live head is not a pass, so the approval refuses.
 func TestRunUnreachableHeadRefuses(t *testing.T) {
 	t.Chdir(t.TempDir())
 	seedRequirementBundle(t, nil)
@@ -304,8 +274,6 @@ func TestRunUnreachableHeadRefuses(t *testing.T) {
 	}
 }
 
-// TestRunUnreachableThreadsRefuses pins the same rule for the live thread
-// read, and proves zero is the bar rather than the stored-open comparison.
 func TestRunUnreachableThreadsRefuses(t *testing.T) {
 	t.Chdir(t.TempDir())
 	seedRequirementBundle(t, nil)
@@ -320,9 +288,6 @@ func TestRunUnreachableThreadsRefuses(t *testing.T) {
 	}
 }
 
-// TestRunEmptyGroupObservationNeverSatisfies pins the identity rule: a
-// pre-existing pass recorded with no group, or with a group the plan does not
-// hold, never satisfies a required check.
 func TestRunEmptyGroupObservationNeverSatisfies(t *testing.T) {
 	t.Chdir(t.TempDir())
 	seedRequirementBundle(t, []config.CheckObservation{
@@ -339,8 +304,6 @@ func TestRunEmptyGroupObservationNeverSatisfies(t *testing.T) {
 	}
 }
 
-// TestRunOtherHeadRecordNeverSatisfies pins the head identity: a pass recorded
-// for the right group at another head is not evidence for this run.
 func TestRunOtherHeadRecordNeverSatisfies(t *testing.T) {
 	t.Chdir(t.TempDir())
 	seedRequirementBundle(t, []config.CheckObservation{
@@ -354,9 +317,6 @@ func TestRunOtherHeadRecordNeverSatisfies(t *testing.T) {
 	}
 }
 
-// TestComplianceGateAttributesRenameToNewGroup pins the rename mapping at the
-// post gate: a stored finding on the pre-rename path blocks, and the refusal
-// names the group the renamed file lives in.
 func TestComplianceGateAttributesRenameToNewGroup(t *testing.T) {
 	t.Chdir(t.TempDir())
 	rs := reqRunState()
@@ -381,8 +341,6 @@ func TestComplianceGateAttributesRenameToNewGroup(t *testing.T) {
 	}
 }
 
-// TestRunCommentKeepsUnmetEvidence proves an unmet required check forbids the
-// approval without forbidding the comment or losing what the run observed.
 func TestRunCommentKeepsUnmetEvidence(t *testing.T) {
 	t.Chdir(t.TempDir())
 	seedRequirementBundle(t, nil)
@@ -406,13 +364,9 @@ func TestRunCommentKeepsUnmetEvidence(t *testing.T) {
 	})
 }
 
-// TestRunBlockedFindingStillAllowsComment
-// proves comments keep blocking findings and record failed compliance.
 func TestRunBlockedFindingStillAllowsComment(t *testing.T) {
 	t.Chdir(t.TempDir())
 	seedRequirementBundle(t, nil)
-	// The finding quotes the changed line: only a finding whose quote verifies
-	// can block, so an unverified one records a passing observation instead.
 	review := `{"schema_version":"1","summary":"Blocking issue found.","findings":[` +
 		`{"path":"a.txt","line":2,"side":"RIGHT","claim":"This breaks the invariant.","quote":"new a",` +
 		`"confidence":"high","category":"logic","rigor":"pointed","severity":"critical"}]}`

@@ -15,8 +15,6 @@ import (
 	"github.com/stainless-code/verdict/internal/gitcmd"
 )
 
-// snapshotChild runs outside the fake clock. Its stdout confirms it is
-// running before the fixture lets the snapshot's virtual deadline expire.
 type snapshotChild struct {
 	start   chan struct{}
 	started chan struct{}

@@ -9,12 +9,6 @@ import (
 	"testing"
 )
 
-// TestSnapshotCheckRefusesALeafThatIsNotARegularFile proves the checkpoint
-// hashes only a leaf it can open without following a link or blocking: an
-// artifact swapped for a symlink after the bind is refused instead of hashing
-// the file it points at, and one swapped for a FIFO is refused without waiting
-// for a writer. Both swapped leaves carry the bound content, so a reader that
-// follows the link or drains the pipe sees no change at all.
 func TestSnapshotCheckRefusesALeafThatIsNotARegularFile(t *testing.T) {
 	t.Parallel()
 	for name, swap := range map[string]func(t *testing.T, path, target string){
@@ -53,8 +47,6 @@ func swapForFIFO(t *testing.T, path, _ string) {
 	}
 }
 
-// boundPhaseLeaf writes one phase artifact plus an outside file holding the
-// same bytes, so following the leaf would hash an identical digest.
 func boundPhaseLeaf(t *testing.T) (string, string, string) {
 	t.Helper()
 	dir := t.TempDir()
@@ -80,11 +72,6 @@ func boundSnapshot(t *testing.T, dir, leaf string) executionSnapshot {
 	return snapshot
 }
 
-// TestSnapshotInventorySkipsOutputNamespaces proves the evidence inventory
-// never descends into an output namespace. A walk that hashes every regular
-// file it meets fails the whole checkpoint on a retirement holding an
-// unreadable artifact; the skip keeps history, and a sibling phase a parallel
-// worker is writing, out of the pinned input set entirely.
 func TestSnapshotInventorySkipsOutputNamespaces(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()

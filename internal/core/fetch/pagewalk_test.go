@@ -14,10 +14,8 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// testBitbucketFirst is the trusted first page URL bitbucketPages builds.
 const testBitbucketFirst = "https://api.bitbucket.org/2.0/repositories/o/r/pullrequests/7/comments?pagelen=100"
 
-// bitbucketBearer is the credential the bitbucket reads attach.
 func bitbucketBearer(t *testing.T) curlauth.Credential {
 	t.Helper()
 	cred, err := curlauth.Header("Authorization", "Bearer tok")
@@ -27,20 +25,15 @@ func bitbucketBearer(t *testing.T) curlauth.Credential {
 	return cred
 }
 
-// bitbucketCall is the exact scripted argv one page fires.
 func bitbucketCall(url string) string {
 	return "curl\x00--config\x00-\x00-sfL\x00" + url
 }
 
-// newTestSession builds the service session over a scripted commander.
 func newTestSession(cmdr Commander) (*session, *[]string) {
 	warns := &[]string{}
 	return &session{Human: io.Discard, commander: cmdr, warnings: warns}, warns
 }
 
-// TestSameOrigin proves the credential-bound origin check: same scheme and
-// host pass (case-insensitively, relative links resolve onto the origin),
-// and every other scheme, host, or port refuses.
 func TestSameOrigin(t *testing.T) {
 	t.Parallel()
 	base := "https://api.bitbucket.org/2.0/repositories/o/r"
@@ -66,8 +59,6 @@ func TestSameOrigin(t *testing.T) {
 	}
 }
 
-// TestBitbucketPagesRefusesOffOriginNext proves a server-supplied next on
-// another origin refuses before the bearer token is sent anywhere.
 func TestBitbucketPagesRefusesOffOriginNext(t *testing.T) {
 	t.Parallel()
 	cmdr := &scriptCommander{t: t, out: map[string]scriptResult{
@@ -90,8 +81,6 @@ func TestBitbucketPagesRefusesOffOriginNext(t *testing.T) {
 	}
 }
 
-// TestBitbucketPagesFollowsSameOriginNext proves a same-origin next is
-// followed and the pages concatenate.
 func TestBitbucketPagesFollowsSameOriginNext(t *testing.T) {
 	t.Parallel()
 	next := testBitbucketFirst + "&cursor=2"
@@ -115,8 +104,6 @@ func TestBitbucketPagesFollowsSameOriginNext(t *testing.T) {
 	}
 }
 
-// TestBitbucketPagesRepeatedCursorTrips proves a next cursor that never
-// advances stops the walk with a warning instead of re-fetching forever.
 func TestBitbucketPagesRepeatedCursorTrips(t *testing.T) {
 	t.Parallel()
 	cmdr := &scriptCommander{t: t, out: map[string]scriptResult{
@@ -138,7 +125,6 @@ func TestBitbucketPagesRepeatedCursorTrips(t *testing.T) {
 	}
 }
 
-// TestPageWalkCap proves the shared walk stops at the page cap.
 func TestPageWalkCap(t *testing.T) {
 	t.Parallel()
 	fetches := 0
@@ -155,8 +141,6 @@ func TestPageWalkCap(t *testing.T) {
 	}
 }
 
-// TestForgejoDiffRefusesOffOriginDiffURL proves the metadata diff_url
-// fallback never carries the token to another origin.
 func TestForgejoDiffRefusesOffOriginDiffURL(t *testing.T) {
 	t.Parallel()
 	cmdr := &scriptCommander{t: t, out: map[string]scriptResult{}}
@@ -173,8 +157,6 @@ func TestForgejoDiffRefusesOffOriginDiffURL(t *testing.T) {
 	}
 }
 
-// TestAzureSetupRefusesOffOriginRemote proves a metadata remoteUrl on
-// another origin refuses before any git fetch can carry the PAT.
 func TestAzureSetupRefusesOffOriginRemote(t *testing.T) {
 	t.Parallel()
 	argv := "az\x00repos\x00pr\x00show\x00--id\x007\x00--org\x00https://dev.azure.com/acme" +
@@ -203,7 +185,6 @@ func TestAzureSetupRefusesOffOriginRemote(t *testing.T) {
 	}
 }
 
-// jsonRows renders a JSON array of n items from an item builder.
 func jsonRows(n int, item func(int) string) string {
 	rows := make([]string, n)
 	for i := range rows {
@@ -212,12 +193,10 @@ func jsonRows(n int, item func(int) string) string {
 	return "[" + strings.Join(rows, ",") + "]"
 }
 
-// forgejoCall is the exact scripted argv one Forgejo list page fires.
 func forgejoCall(url string) string {
 	return "curl\x00--config\x00-\x00-sf\x00" + url
 }
 
-// forgejoCred is the credential the Forgejo reads attach.
 func forgejoCred(t *testing.T) curlauth.Credential {
 	t.Helper()
 	cred, err := curlauth.Header("Authorization", "token tok")
@@ -227,8 +206,6 @@ func forgejoCred(t *testing.T) curlauth.Credential {
 	return cred
 }
 
-// TestForgejoFilesPages proves the file list walks every page instead of
-// writing the 50-row default page.
 func TestForgejoFilesPages(t *testing.T) {
 	t.Parallel()
 	base := "https://example.invalid/api/v1/repos/o/r/pulls/7/files"
@@ -251,8 +228,6 @@ func TestForgejoFilesPages(t *testing.T) {
 	}
 }
 
-// TestForgejoListSinglePageVerbatim proves a complete one-page list keeps
-// the host's exact bytes (the golden bundles compare it).
 func TestForgejoListSinglePageVerbatim(t *testing.T) {
 	t.Parallel()
 	base := "https://example.invalid/api/v1/repos/o/r/pulls/7/reviews"
@@ -267,8 +242,6 @@ func TestForgejoListSinglePageVerbatim(t *testing.T) {
 	}
 }
 
-// TestForgejoListWarnsAtPageCap proves the cap stops a long list with a
-// warning instead of silently truncating at page one.
 func TestForgejoListWarnsAtPageCap(t *testing.T) {
 	t.Parallel()
 	base := "https://example.invalid/api/v1/repos/o/r/pulls/7/files"
@@ -289,8 +262,6 @@ func TestForgejoListWarnsAtPageCap(t *testing.T) {
 	}
 }
 
-// TestForgejoCommentReadFailureWarns proves a failed per-review comment
-// read surfaces instead of writing a silent empty inline list.
 func TestForgejoCommentReadFailureWarns(t *testing.T) {
 	t.Parallel()
 	api := "https://example.invalid/api/v1/repos/o/r/pulls/7"
@@ -308,8 +279,6 @@ func TestForgejoCommentReadFailureWarns(t *testing.T) {
 	}
 }
 
-// TestGitLabNotesPages proves the MR notes walk both pages instead of one
-// `glab mr note list` page.
 func TestGitLabNotesPages(t *testing.T) {
 	t.Parallel()
 	page := func(n int) string {
@@ -333,8 +302,6 @@ func TestGitLabNotesPages(t *testing.T) {
 	}
 }
 
-// TestGitLabNotesFailureWarns proves a failed note read surfaces before the
-// empty inline/review files land.
 func TestGitLabNotesFailureWarns(t *testing.T) {
 	t.Parallel()
 	cmdr := &scriptCommander{t: t, out: map[string]scriptResult{
@@ -352,8 +319,6 @@ func TestGitLabNotesFailureWarns(t *testing.T) {
 	}
 }
 
-// TestAzureChangesPages proves the change-entry walk sends $top/$skip and
-// concatenates every page.
 func TestAzureChangesPages(t *testing.T) {
 	t.Parallel()
 	conn := &azureConn{target: azure.Target{Org: "https://example.invalid", Project: "acme", Repo: "app", PR: 7}}
@@ -383,8 +348,6 @@ func TestAzureChangesPages(t *testing.T) {
 	}
 }
 
-// TestGitLabProjectIDHasNoNewline proves the project-id path escapes only
-// the repo: an encoded newline sent `%0A`, which GitLab does not trim.
 func TestGitLabProjectIDHasNoNewline(t *testing.T) {
 	t.Parallel()
 	cmdr := &scriptCommander{t: t, out: map[string]scriptResult{

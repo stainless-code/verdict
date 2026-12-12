@@ -9,9 +9,6 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 )
 
-// TestSaveContextWriteFailureKeepsFetchFailed proves a bundle whose context
-// destination cannot be written refuses fetch-failed, not the input-only
-// context-invalid, and keeps the pre-existing provider hint.
 func TestSaveContextWriteFailureKeepsFetchFailed(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "context"), []byte("blocker"), 0o600); err != nil {

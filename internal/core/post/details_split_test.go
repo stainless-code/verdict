@@ -9,11 +9,6 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// TestSplitKeepsDetailsAtomic proves a <details> region is one split unit: the
-// hosting splitter never lands a part boundary between a block's opening tag
-// and its closing one, so a posted topology block always renders. The filler
-// is sized so the block straddles the budget — without the region awareness the
-// first part keeps the fence and loses its </details>.
 func TestSplitKeepsDetailsAtomic(t *testing.T) {
 	t.Parallel()
 	const budget = 4000
@@ -35,7 +30,6 @@ func TestSplitKeepsDetailsAtomic(t *testing.T) {
 	assertFenceParts(t, parts)
 }
 
-// assertFenceParts proves the fence landed whole in one part, tags and all.
 func assertFenceParts(t *testing.T, parts []string) {
 	t.Helper()
 	fences := 0
@@ -53,12 +47,6 @@ func assertFenceParts(t *testing.T, parts []string) {
 	}
 }
 
-// TestSplitKeepsPromptBlockAtomic proves the copy-me prompt block is one split
-// unit at the real 65,536-byte hosting limit: the filler leaves part one with
-// less room than the block needs, so a splitter that did not treat the region
-// as atomic would land its opening tag in the first comment and the rest in the
-// second. The block also references no `[ev-N]` definition, so a split part
-// gains none from it.
 func TestSplitKeepsPromptBlockAtomic(t *testing.T) {
 	t.Parallel()
 	const budget = hostingBodyLimit
@@ -78,8 +66,6 @@ func TestSplitKeepsPromptBlockAtomic(t *testing.T) {
 	assertPromptInOnePart(t, parts, block)
 }
 
-// assertPromptInOnePart requires exactly one part to carry the summary line and
-// the whole block, so a boundary inside the block fails here.
 func assertPromptInOnePart(t *testing.T, parts []string, block string) {
 	t.Helper()
 	carriers := 0
@@ -97,8 +83,6 @@ func assertPromptInOnePart(t *testing.T, parts []string, block string) {
 	}
 }
 
-// renderPromptBody renders one review body carrying the prompt block through
-// the production renderer, so the bytes under test are the ones a post sends.
 func renderPromptBody(t *testing.T) string {
 	t.Helper()
 	f := jq.NewObj(

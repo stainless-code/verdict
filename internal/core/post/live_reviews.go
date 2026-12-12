@@ -70,9 +70,6 @@ func parseReviewPage(items []any) []liveReview {
 			continue
 		}
 		if jq.StrOf(m["state"]) == forgejo.StatePending {
-			// A pending review is a draft: its body is empty until it is
-			// submitted, so reading one as a posted review would both suppress
-			// a real post and treat a draft as landed feedback.
 			continue
 		}
 		head := jq.StrOf(m["commit_id"])

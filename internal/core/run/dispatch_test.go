@@ -14,10 +14,6 @@ import (
 	"github.com/stainless-code/verdict/internal/spend"
 )
 
-// TestDispatchSpawnsTheDirectiveWithoutTheReviewRestriction proves the fix
-// launch: the claude row's flags, then the directive, with no read-only
-// restriction (the fix agent must edit) and the checkout as the working
-// directory.
 func TestDispatchSpawnsTheDirectiveWithoutTheReviewRestriction(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -36,8 +32,6 @@ func TestDispatchSpawnsTheDirectiveWithoutTheReviewRestriction(t *testing.T) {
 	}
 }
 
-// TestDispatchReportsRunsOwnRefusals proves a failed fix spawn carries the
-// run verb's codes and wording.
 func TestDispatchReportsRunsOwnRefusals(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -64,9 +58,6 @@ func TestDispatchReportsRunsOwnRefusals(t *testing.T) {
 	}
 }
 
-// TestDispatchPrintResolvesAgentsWithoutSpawning proves --print resolves an
-// operator-defined row from prefs and spawns nothing, and an unknown name
-// refuses before any spawn.
 func TestDispatchPrintResolvesAgentsWithoutSpawning(t *testing.T) {
 	t.Parallel()
 	cmdr := &scripted{}
@@ -91,9 +82,6 @@ func TestDispatchPrintResolvesAgentsWithoutSpawning(t *testing.T) {
 	}
 }
 
-// TestAuthorizeSpawnBindsTheMonthlyCeiling proves the loop's pre-spawn check:
-// the bundle's captured ceiling refuses once month-to-date known spend is over
-// it, and a bundle without run.json falls back to the personal policy.
 func TestAuthorizeSpawnBindsTheMonthlyCeiling(t *testing.T) {
 	t.Parallel()
 	root, dir, _ := setupMonthlyBundle(t, "3", `[{"at":"2026-05-01T12:00:00Z","projected_usd":3.5,"execution_id":"mtd-1"}]`)
@@ -116,11 +104,8 @@ func TestAuthorizeSpawnBindsTheMonthlyCeiling(t *testing.T) {
 	}
 }
 
-// mayNow is the fixed clock inside the seeded month.
 func mayNow() time.Time { return time.Date(2026, 5, 15, 12, 0, 0, 0, time.UTC) }
 
-// spawnBundle makes a fresh loop bundle under the repository's state
-// directory, where the month-to-date scan reads it.
 func spawnBundle(t *testing.T, root string) string {
 	t.Helper()
 	dir := filepath.Join(root, ".verdict", "state", "local-loop-x-1")
@@ -130,9 +115,6 @@ func spawnBundle(t *testing.T, root string) string {
 	return dir
 }
 
-// TestAuthorizeSpawnCountsTheSpawnAsUnknownUntilPriced proves a spawn the
-// loop starts reaches the month-to-date scan: unknown spend at admission, the
-// reported amount once priced, never free.
 func TestAuthorizeSpawnCountsTheSpawnAsUnknownUntilPriced(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -154,10 +136,6 @@ func TestAuthorizeSpawnCountsTheSpawnAsUnknownUntilPriced(t *testing.T) {
 	}
 }
 
-// TestSpawnReceiptsAloneCountTheirBundle proves a bundle receipted per spawn
-// is counted from its receipts: the agent's own cost.json beside a measured
-// spawn is not counted a second time, and an unpriced spawn stays unknown
-// rather than hidden behind it. The row keeps its admission time.
 func TestSpawnReceiptsAloneCountTheirBundle(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -179,7 +157,6 @@ func TestSpawnReceiptsAloneCountTheirBundle(t *testing.T) {
 	assertLedgerHas(t, dir, `"at": "2026-05-15T12:00:00Z"`, `"model": "opus"`)
 }
 
-// assertLedgerHas proves the bundle's ledger carries every fragment.
 func assertLedgerHas(t *testing.T, dir string, fragments ...string) {
 	t.Helper()
 	raw, err := os.ReadFile(filepath.Join(dir, "budget.json"))
@@ -193,9 +170,6 @@ func assertLedgerHas(t *testing.T, dir string, fragments ...string) {
 	}
 }
 
-// TestAuthorizeSpawnRequiresAKnownEstimateWithoutACeiling proves
-// require_known_estimate refuses an unpriced spawn even when no monthly
-// ceiling is set, and writes no receipt.
 func TestAuthorizeSpawnRequiresAKnownEstimateWithoutACeiling(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -211,8 +185,6 @@ func TestAuthorizeSpawnRequiresAKnownEstimateWithoutACeiling(t *testing.T) {
 	}
 }
 
-// TestAuthorizeSpawnCancelIsCanceled proves a cancel that lands while
-// admission waits is the canceled refusal, never a record failure.
 func TestAuthorizeSpawnCancelIsCanceled(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -226,9 +198,6 @@ func TestAuthorizeSpawnCancelIsCanceled(t *testing.T) {
 	}
 }
 
-// TestMonthlyCeilingSeesLoopSpawns proves spawns the loop priced count toward
-// the monthly ceiling: two $0.6 spawns put the month over a $1 cap, so the
-// third is refused before it starts.
 func TestMonthlyCeilingSeesLoopSpawns(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -249,7 +218,6 @@ func TestMonthlyCeilingSeesLoopSpawns(t *testing.T) {
 	}
 }
 
-// admitAll admits each launch id, failing on any refusal.
 func admitAll(t *testing.T, req *core.RunRequest, dir, model string, ids ...string) {
 	t.Helper()
 	for _, id := range ids {
@@ -259,9 +227,6 @@ func admitAll(t *testing.T, req *core.RunRequest, dir, model string, ids ...stri
 	}
 }
 
-// TestReceiptIDsStayDistinctUnderOneClock proves two invocations of one
-// execution that read the same clock still write distinct receipts, so a
-// resumed execution's settlement and dedupe never merge them.
 func TestReceiptIDsStayDistinctUnderOneClock(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()

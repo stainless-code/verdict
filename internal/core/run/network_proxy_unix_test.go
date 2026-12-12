@@ -20,7 +20,6 @@ import (
 	"github.com/stainless-code/verdict/internal/hostsandbox"
 )
 
-// shippedLaunch is a shipped row's launch.
 func shippedLaunch(t *testing.T, name string) *agentcatalog.Launch {
 	t.Helper()
 	for _, agent := range agentcatalog.All() {
@@ -32,7 +31,6 @@ func shippedLaunch(t *testing.T, name string) *agentcatalog.Launch {
 	return nil
 }
 
-// piHome is a home whose pi settings name proxy.
 func piHome(t *testing.T, dir, proxy string) string {
 	t.Helper()
 	home := t.TempDir()
@@ -40,7 +38,6 @@ func piHome(t *testing.T, dir, proxy string) string {
 	return home
 }
 
-// chained is the proxy a launch of agent would chain through.
 func chained(t *testing.T, agent string, env, host []string) string {
 	t.Helper()
 	box := &reviewBox{}
@@ -50,8 +47,6 @@ func chained(t *testing.T, agent string, env, host []string) string {
 	return hostsandbox.EnvLookup(box.upstreamEnv, "HTTPS_PROXY")
 }
 
-// TestPiKeepsTheProxyFromItsSettings: inside the sandbox its variables point
-// at the relay, so a proxy it only had in settings.json is chained instead.
 func TestPiKeepsTheProxyFromItsSettings(t *testing.T) {
 	t.Parallel()
 	const setting = "http://settings.test:3128"
@@ -76,8 +71,6 @@ func TestPiKeepsTheProxyFromItsSettings(t *testing.T) {
 	}
 }
 
-// TestPiRefusesASettingsProxyItCannotChain: going direct would route around
-// the proxy the operator chose.
 func TestPiRefusesASettingsProxyItCannotChain(t *testing.T) {
 	t.Parallel()
 	env := []string{"HOME=" + piHome(t, ".pi/agent", "socks5://me:secret@proxy.test:1080")}
@@ -90,7 +83,6 @@ func TestPiRefusesASettingsProxyItCannotChain(t *testing.T) {
 	}
 }
 
-// askLaunchProxy asks a launch's proxy for a tunnel, as its relay would.
 func askLaunchProxy(t *testing.T, control *os.File, env []string, target string) {
 	t.Helper()
 	relay, err := url.Parse(hostsandbox.EnvLookup(env, "HTTPS_PROXY"))
@@ -118,8 +110,6 @@ func askLaunchProxy(t *testing.T, control *os.File, env []string, target string)
 	_ = resp.Body.Close()
 }
 
-// TestLaunchProxyChainsWhatTheBoxResolved ties the resolved proxy to the one a
-// launch actually runs.
 func TestLaunchProxyChainsWhatTheBoxResolved(t *testing.T) {
 	t.Parallel()
 	asked := make(chan string, 1)

@@ -11,14 +11,8 @@ import (
 	"github.com/stainless-code/verdict/internal/readcommon"
 )
 
-// githubFirstThreadPage is the pageWalk sentinel for the cursor-less first
-// GitHub page: pageWalk starts with a real cursor, and an empty after:
-// argument would be an invalid GraphQL cursor.
 const githubFirstThreadPage = "\x00first"
 
-// writeThreadsJSON writes the normalized PR-conversation feed beside the raw
-// provider files. threads.json is additive: inline.json/reviews.json keep
-// their exact bytes, and the feed is the one shape every reader consumes.
 func writeThreadsJSON(
 	dir, provider, pr, head, fetchedAt string, truncated bool, feed []threadscore.Thread,
 ) *core.RefusalError {
@@ -37,9 +31,6 @@ func writeThreadsJSON(
 	return nil
 }
 
-// decodeThreadPayload decodes one raw provider payload as a list. An
-// undecodable payload reads empty: the raw file is still kept, and the failed
-// read already warned at its call site.
 func decodeThreadPayload(raw string) []any {
 	doc, err := jq.Decode([]byte(raw))
 	if err != nil {
@@ -48,10 +39,6 @@ func decodeThreadPayload(raw string) []any {
 	return jq.Elements(doc)
 }
 
-// githubThreadFeed reads the authoritative GitHub review threads through
-// GraphQL (REST carries no resolution) with the shared page walker. A failed
-// later page keeps the threads already read and marks the feed truncated; a
-// failed first page returns no threads, and the caller decides warn-vs-refuse.
 func githubThreadFeed(
 	ctx context.Context, r *session, repo, pr string,
 ) ([]threadscore.Thread, bool, error) {
@@ -67,7 +54,6 @@ func githubThreadFeed(
 	return feed, truncated || capped, nil
 }
 
-// githubThreadPage reads one reviewThreads page and reports its next cursor.
 func githubThreadPage(
 	ctx context.Context, r *session, owner, name, pr, cursor string,
 ) ([]any, string, error) {
@@ -88,9 +74,6 @@ func githubThreadPage(
 	return page, next, nil
 }
 
-// gitlabDiscussionFeed reads MR discussions (the native resolved/resolvable
-// container) with the shared page walker. Notes carry the thread split for
-// inline.json; discussions carry the thread state for threads.json.
 func gitlabDiscussionFeed(
 	ctx context.Context, r *session, pid, pr, head string,
 ) ([]threadscore.Thread, bool, error) {
@@ -104,7 +87,6 @@ func gitlabDiscussionFeed(
 	return threadscore.FromGitLab(items, head), truncated, nil
 }
 
-// gitlabDiscussionPage reads one discussions page and reports its next page.
 func gitlabDiscussionPage(
 	ctx context.Context, r *session, pid, pr, cursor string,
 ) ([]any, string, error) {
@@ -128,7 +110,6 @@ func gitlabDiscussionPage(
 	return list, strconv.Itoa(page + 1), nil
 }
 
-// gitlabHeadSHA reads the MR head from the metadata payload.
 func gitlabHeadSHA(meta string) string {
 	m := decodedMap(meta)
 	if sha, ok := m["sha"].(string); ok && sha != "" {
@@ -137,28 +118,23 @@ func gitlabHeadSHA(meta string) string {
 	return jq.StrOf(nestedMap(m, "diff_refs")["head_sha"])
 }
 
-// forgejoHeadSHA reads the PR head from the Forgejo metadata payload.
 func forgejoHeadSHA(meta string) string {
 	return jq.StrOf(nestedMap(decodedMap(meta), "head")["sha"])
 }
 
-// bitbucketHead reads the PR head from the Bitbucket metadata payload.
 func bitbucketHead(meta string) string {
 	return jq.StrOf(nestedMap(nestedMap(decodedMap(meta), "source"), "commit")["hash"])
 }
 
-// cafeHeadSHA reads the PR head from the GitCafe metadata payload.
 func cafeHeadSHA(meta string) string {
 	res := cafeResource(decodedMap(meta))
 	return jq.StrOf(firstPresent(res["sourceOid"], res["headOid"]))
 }
 
-// azureHeadSHA reads the PR head from the Azure metadata payload.
 func azureHeadSHA(meta string) string {
 	return jq.StrOf(nestedMap(decodedMap(meta), "lastMergeSourceCommit")[keyCommitID])
 }
 
-// decodedMap decodes one provider payload as a map (nil map when unreadable).
 func decodedMap(raw string) map[string]any {
 	doc, err := jq.Decode([]byte(raw))
 	if err != nil {
@@ -168,9 +144,6 @@ func decodedMap(raw string) map[string]any {
 	return m
 }
 
-// threadWarning reports a failed or capped thread read. A total failure
-// writes an empty feed with this warning (fetch keeps going); a partial page
-// walk keeps what it read and warns the feed may under-cover.
 func threadWarning(r *session, provider string, feed []threadscore.Thread, truncated bool, err error) {
 	switch {
 	case err != nil && len(feed) == 0:

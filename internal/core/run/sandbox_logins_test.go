@@ -14,20 +14,14 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 )
 
-// loginCanary is the content of every planted login.
 const loginCanary = "verdict-login-canary"
 
-// loginReader reports every planted login the launch can still read, then owes
-// the review.
 const loginReader = "#!/bin/sh\n" +
 	"IFS=:\n" +
 	"for p in $LOGINS; do case \"$(/bin/cat \"$HOME/$p\" 2>/dev/null)\" in *" + loginCanary + "*) echo \"read=$p\";; esac; done\n" +
 	"echo logins=tried\n" +
 	"printf '%s' '" + reviewDoc + "' > .verdict/state/42/review.json\n"
 
-// TestReviewSandboxHidesEveryDeclaredLogin plants every login the catalog
-// declares and reads each one through the real mechanism: a launch reads its
-// own row's where the table excepts them, and no other.
 func TestReviewSandboxHidesEveryDeclaredLogin(t *testing.T) {
 	t.Parallel()
 	requireReviewSandbox(t)
@@ -42,8 +36,6 @@ func TestReviewSandboxHidesEveryDeclaredLogin(t *testing.T) {
 	}
 }
 
-// assertReadsOnly runs agent over a home holding every declared login and
-// fails unless it read exactly own.
 func assertReadsOnly(t *testing.T, agent string, own []string) {
 	t.Helper()
 	home := visibleTempDir(t)
@@ -58,9 +50,6 @@ func assertReadsOnly(t *testing.T, agent string, own []string) {
 	}
 }
 
-// TestReviewSandboxHidesCopiesBesideALogin reads what a refresh or a backup
-// leaves beside a login: a file, a directory, and a link with the copy kept
-// elsewhere. A launch reads the copies of its own login and no other.
 func TestReviewSandboxHidesCopiesBesideALogin(t *testing.T) {
 	t.Parallel()
 	requireReviewSandbox(t)
@@ -75,8 +64,6 @@ func TestReviewSandboxHidesCopiesBesideALogin(t *testing.T) {
 	}
 }
 
-// assertReadsCopies runs agent over a home holding copies beside logins and
-// fails unless it read exactly want.
 func assertReadsCopies(t *testing.T, agent string, want []string) {
 	t.Helper()
 	home := visibleTempDir(t)
@@ -102,8 +89,6 @@ func linkCopy(t *testing.T, home, target, link string) {
 	}
 }
 
-// secondRoundReader owes an invalid review, then reports in the repair round
-// which of the logins it can read.
 const secondRoundReader = "#!/bin/sh\n" +
 	"case \"$*\" in\n" +
 	"*'Round 2/2:'*)\n" +
@@ -113,7 +98,6 @@ const secondRoundReader = "#!/bin/sh\n" +
 	"printf '{}' > .verdict/state/42/review.json ;;\n" +
 	"esac\n"
 
-// betweenRounds runs then once the first round's launch has returned.
 type betweenRounds struct {
 	then func()
 	capturedHost
@@ -127,9 +111,6 @@ func (b *betweenRounds) Run(ctx context.Context, cmd *core.Command) (core.Result
 	return res, err
 }
 
-// TestReviewSandboxHidesACopyMadeBetweenLaunches proves the credential table
-// is read again for each launch: a token refresh during one round leaves a
-// copy the next must not read.
 func TestReviewSandboxHidesACopyMadeBetweenLaunches(t *testing.T) {
 	t.Parallel()
 	requireReviewSandbox(t)
@@ -155,8 +136,6 @@ func TestReviewSandboxHidesACopyMadeBetweenLaunches(t *testing.T) {
 	}
 }
 
-// plantLogins writes a canary at every declared login under home, a file
-// inside one that names a directory, and returns the files written.
 func plantLogins(t *testing.T, home string) []string {
 	t.Helper()
 	var planted []string
@@ -170,7 +149,6 @@ func plantLogins(t *testing.T, home string) []string {
 	return planted
 }
 
-// declaredFiles is every declared login, once.
 func declaredFiles() []string {
 	var out []string
 	rows := agentcatalog.All()
@@ -183,7 +161,6 @@ func declaredFiles() []string {
 	return slices.Compact(out)
 }
 
-// readBack is the logins the launch reported reading, sorted.
 func readBack(out string) []string {
 	var read []string
 	for line := range strings.Lines(out) {

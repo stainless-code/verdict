@@ -7,9 +7,6 @@ import (
 	"testing"
 )
 
-// mountEscape tries what a process holding capabilities can do to its own
-// mounts: remount them writable and write outside the grants, then unmount what
-// hides a credential and read it.
 const mountEscape = "#!/bin/sh\n" +
 	"for p in $(/usr/bin/awk '{print $5}' /proc/self/mountinfo); do /bin/mount -o remount,bind,rw \"$p\" 2>/dev/null; done\n" +
 	"echo changed 2>/dev/null >\"$HOME/notes\" && echo wrote=notes\n" +
@@ -19,8 +16,6 @@ const mountEscape = "#!/bin/sh\n" +
 	"/bin/grep CapEff /proc/self/status\n" +
 	"printf '%s' '" + reviewDoc + "' > .verdict/state/42/review.json\n"
 
-// TestReviewSandboxHoldsNoCapability launches a review that attacks its own
-// mounts. Only a verdict run as root has capabilities for bwrap to hand on.
 func TestReviewSandboxHoldsNoCapability(t *testing.T) {
 	t.Parallel()
 	requireReviewSandbox(t)

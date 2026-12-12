@@ -11,7 +11,6 @@ import (
 	"github.com/stainless-code/verdict/internal/hostsandbox"
 )
 
-// openCodeLaunch is the shipped opencode row.
 func openCodeLaunch(t *testing.T) *agentcatalog.Launch {
 	t.Helper()
 	row, ok := agentcatalog.Lookup("opencode")
@@ -21,11 +20,6 @@ func openCodeLaunch(t *testing.T) *agentcatalog.Launch {
 	return row.Launch
 }
 
-// TestAttachArgvStartsTheServerThenTheClient pins the wrapper a macOS opencode
-// launch runs, against literals: the server on the chosen port alone and
-// bound to 127.0.0.1, kept alive by the stdin lease, waited for by its own
-// readiness line, and the client pointed at that URL right after its
-// subcommand, ahead of everything else the launch would have run.
 func TestAttachArgvStartsTheServerThenTheClient(t *testing.T) {
 	t.Parallel()
 	posixOnly(t)
@@ -39,8 +33,6 @@ func TestAttachArgvStartsTheServerThenTheClient(t *testing.T) {
 	assertAttachScript(t, argv[2])
 }
 
-// assertAttachScript checks the wrapper's text for the chosen port against
-// literals, and that the shell parses it.
 func assertAttachScript(t *testing.T, script string) {
 	t.Helper()
 	for _, want := range []string{
@@ -62,11 +54,6 @@ func assertAttachScript(t *testing.T, script string) {
 	}
 }
 
-// TestAttachesServerOnlyUnderTheProfile proves when a launch runs its own
-// server: under Seatbelt, for a row that declares one, and not when the
-// operator's `--` tail already chooses a server (their own, behind the same
-// loopback denial) or the box is Linux's, whose launch has a network of its
-// own.
 func TestAttachesServerOnlyUnderTheProfile(t *testing.T) {
 	t.Parallel()
 	posixOnly(t)
@@ -97,10 +84,6 @@ func TestAttachesServerOnlyUnderTheProfile(t *testing.T) {
 	}
 }
 
-// TestServerAttachDeclaresWhatTheScriptNeeds keeps every row's server contract
-// complete: a start ending in the port flag, one readiness line and one URL
-// that each take the port, the client's flag, a credential variable, the
-// client spellings the operator may not repeat, and a source.
 func TestServerAttachDeclaresWhatTheScriptNeeds(t *testing.T) {
 	t.Parallel()
 	seen := 0
@@ -115,7 +98,6 @@ func TestServerAttachDeclaresWhatTheScriptNeeds(t *testing.T) {
 	}
 }
 
-// assertServerContract checks one row's declared server.
 func assertServerContract(t *testing.T, name string, srv *agentcatalog.ServerAttach) {
 	t.Helper()
 	if len(srv.Serve) == 0 || !strings.HasPrefix(srv.Serve[len(srv.Serve)-1], "--") {

@@ -7,8 +7,6 @@ import (
 	"testing"
 )
 
-// TestWriteErrFileOwnerOnly proves a fetch stderr sidecar lands owner-only:
-// the bytes can carry token-adjacent forge diagnostics.
 func TestWriteErrFileOwnerOnly(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), ".diff.err")

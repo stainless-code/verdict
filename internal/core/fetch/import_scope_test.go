@@ -9,7 +9,6 @@ import (
 	"github.com/stainless-code/verdict/internal/kb"
 )
 
-// TestImportCommaGlob refuses scopes the KB cannot represent faithfully.
 func TestImportCommaGlob(t *testing.T) {
 	dir := commaGlobPack(t)
 	root := t.TempDir()

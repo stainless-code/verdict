@@ -24,9 +24,6 @@ const paragraphBreak = "\n\n"
 
 var evRefRe = regexp.MustCompile(`\]\[ev-(\d+)\]`)
 
-// finalizeBody renders the settled body once all banners and approval
-// decisions are known, splits at the hosting limit with per-part `[ev-N]`
-// definitions, and appends the canonical footer.
 func (st *state) finalizeBody() {
 	if renderIn := st.merged.RenderInput; renderIn != nil {
 		renderIn.Banners = append([]string{}, st.banners...)
@@ -54,10 +51,6 @@ func (st *state) buildPayloads() {
 			splitFollowHead(i+2, n)+extra, eventComment, commitIDValue(st.commitID), []any{}))
 	}
 	st.phash = contentDigest(strings.Join(append([]string{st.body}, st.extraParts...), "\n"), st.commitID, st.comments)
-	// marked is the first comment exactly as a real post sends it: the body and
-	// the hidden review marker. A dry run builds it too, so the digest a preview
-	// pins is taken over the final payloads, never over the body before the
-	// marker is appended.
 	st.marked = st.body + paragraphBreak + fmt.Sprintf(reviewMarkerFormat, st.phash, st.commitID)
 	if !st.flags.DryRun {
 		st.body = st.marked
@@ -186,10 +179,6 @@ func splitBodyWithLinks(text string, defs map[int]string, budget int) []string {
 	return acc.parts
 }
 
-// bodyChunksWithLinks splits text into the chunks a part may hold. A block of
-// [untrusted.Blocks] is one chunk candidate, so a part boundary lands inside a
-// fence, a comment, or a <details> region only when the region alone exceeds
-// the budget.
 func bodyChunksWithLinks(text string, defs map[int]string, budget int) []string {
 	var out []string
 	for _, unit := range untrusted.Blocks(text) {
@@ -198,9 +187,6 @@ func bodyChunksWithLinks(text string, defs map[int]string, budget int) []string 
 	return out
 }
 
-// unitChunks cuts one oversized block so that each piece, with the link
-// definitions it references, fits the budget and reads on its own as it did in
-// the block.
 func unitChunks(unit string, defs map[int]string, budget int) []string {
 	return untrusted.Split(unit, func(piece string) bool {
 		return len(piece)+defsLen(referencedLinkIDs(piece, defs), defs) <= budget
@@ -208,8 +194,6 @@ func unitChunks(unit string, defs map[int]string, budget int) []string {
 }
 
 func extractLinkDefs(body string) (string, map[int]string) {
-	// Whole blocks only: a line inside a fence that spells a definition is code
-	// and stays where it is.
 	var kept []string
 	defs := map[int]string{}
 	for _, p := range untrusted.Blocks(body) {
@@ -352,13 +336,10 @@ func projectComment(m *jq.Obj, sig string) *jq.Obj {
 	return out
 }
 
-// composeBody sets the comment's Markdown from the finding's claim and
-// suggestion.
 func composeBody(out, m *jq.Obj) {
 	claim, claimed := out.Get(fieldBody)
 	sugg, _ := m.Get(fieldSuggestion)
 	code := jq.R(jq.Alt(sugg, ""))
-	// A false body stays false: the host refuses it, and no text is lost.
 	if code != "" || (claimed && claim != false) {
 		out.Set(fieldBody, threadscore.CommentBody(jq.R(jq.Alt(claim, "")), code))
 	}
@@ -397,16 +378,12 @@ func postCommentKeys(comments []any) string {
 	return strings.Join(m.Keys, ",")
 }
 
-// previewTag leads each line of a dry-run preview block that carries text
-// verdict did not write.
 const previewTag = "  | "
 
 func (st *state) previewDryRun(footerText string) {
 	st.human(core.Msgf("dry-run: payload NOT posted. body chars: "+
 		"%s%s, payload comment keys: %s", strconv.Itoa(len(st.body)), splitNote(st), postCommentKeys(st.comments)))
 	if footerText != "" {
-		// The footer renders the repository's attribution template, so each of
-		// its lines is tagged: none can stand as an `error:` line of its own.
 		st.human("footer preview:\n" + strings.TrimSuffix(untrusted.Passthrough(previewTag, footerText), "\n"))
 	}
 	if st.diagram.State != "absent" {
@@ -485,9 +462,7 @@ func (st *state) dryRunResponse(ctx context.Context) (*Response, *core.RefusalEr
 }
 
 // RenderPostEnvelope builds the `post --json` envelope from a finished
-// response. The CLI prints through this function and the tests decode the same
-// bytes, so a change to the argument list moves both instead of letting a test
-// render an approximation the CLI never emits.
+// response.
 func RenderPostEnvelope(resp *Response) *jq.Obj {
 	return core.RenderEnvelope("post", resp.Repo, resp.Pr, resp.At, resp.Next,
 		resp.Warnings, resp.Data.Wire(), nil)

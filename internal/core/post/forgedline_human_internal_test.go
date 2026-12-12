@@ -8,8 +8,6 @@ import (
 	"github.com/stainless-code/verdict/internal/forgedline"
 )
 
-// The dry-run preview quotes the diagram check's detail and renders the
-// repository's attribution template: neither can add a line of its own.
 func TestDryRunPreviewCannotForgeLines(t *testing.T) {
 	t.Parallel()
 	var human, warnings []string

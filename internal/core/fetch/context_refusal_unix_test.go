@@ -10,9 +10,6 @@ import (
 	"testing"
 )
 
-// TestFetchLocalSymlinkedContextRefusal proves a symlinked --context operand
-// refused by the fetch-local service is typed context-invalid and names the
-// operand as typed and its absolute resolution.
 func TestFetchLocalSymlinkedContextRefusal(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)

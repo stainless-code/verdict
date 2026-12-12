@@ -6,10 +6,6 @@ import (
 	"testing"
 )
 
-// TestResolveScanModeRequiresAnHonestUnbornHead proves a scan skips the trusted
-// base only when git positively confirms HEAD is a symbolic branch with no
-// commit: a transient read, a detached HEAD, and an operational failure no
-// unborn marker backs all refuse instead.
 func TestResolveScanModeRequiresAnHonestUnbornHead(t *testing.T) {
 	const head = "cccccccccccccccccccccccccccccccccccccccc"
 	revParse := "git\x00rev-parse\x00--verify\x00HEAD"
@@ -84,8 +80,6 @@ func TestResolveScanModeRequiresAnHonestUnbornHead(t *testing.T) {
 	}
 }
 
-// assertScanMode pins one mode resolution: a refusal carrying want, or the
-// scan mode with base and the dirty marker.
 func assertScanMode(t *testing.T, want, base string, mode *localMode, err error) {
 	t.Helper()
 	if want != "" {

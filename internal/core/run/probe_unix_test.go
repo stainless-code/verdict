@@ -18,9 +18,6 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// probeIdentityCase is one shipped row whose binary name belongs to another
-// tool too. The clash text is that tool's plausible help; the own text is the
-// flag quoted in the row's source comment.
 type probeIdentityCase struct {
 	name      string
 	match     string
@@ -62,9 +59,6 @@ var probeIdentityCases = []probeIdentityCase{
 	},
 }
 
-// TestClashingBinaryNeedsDocumentedFlag proves both halves of each identity
-// probe: a same-named tool that prints its own help, even with the subcommand
-// the probe asks for, refuses before launch, and the documented flag passes.
 func TestClashingBinaryNeedsDocumentedFlag(t *testing.T) {
 	t.Parallel()
 	for i := range probeIdentityCases {
@@ -123,9 +117,6 @@ func assertDocumentedFlagPasses(t *testing.T, tc *probeIdentityCase) {
 	}
 }
 
-// plantStub writes an executable shell stand-in under a fresh temporary dir.
-// It leaves the process PATH alone, so the tests that plant one run in
-// parallel; [stubCommander] is what makes the launcher spawn it.
 func plantStub(t *testing.T, name, script string) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), name)
@@ -148,17 +139,12 @@ func settleForks() {
 	defer syscall.ForkLock.Unlock()
 }
 
-// stubCommander spawns the stand-in where the launcher asks for the agent by
-// bare name. The launcher resolves the agent through its LookPath seam but
-// spawns the bare name, which only the process PATH could resolve: and the
-// process PATH is shared by every parallel test.
 type stubCommander struct {
 	inner core.Commander
 	name  string
 	bin   string
 }
 
-// Run swaps the planted agent's bare name for its path, then delegates.
 func (s stubCommander) Run(ctx context.Context, cmd *core.Command) (core.Result, error) {
 	if len(cmd.Argv) > 0 && cmd.Argv[0] == s.name {
 		planted := *cmd
@@ -168,12 +154,8 @@ func (s stubCommander) Run(ctx context.Context, cmd *core.Command) (core.Result,
 	return s.inner.Run(ctx, cmd)
 }
 
-// fixtureProbeBudget keeps process fixtures clear of the shipped five-second
-// deadline; only TestProbeBudgetIsInjectable exercises a short one.
 const fixtureProbeBudget = 30 * time.Second
 
-// runWithStub resolves the shipped row's agent to the stand-in and runs the
-// real process commander, so the probe sees the script's own stdout.
 func runWithStub(t *testing.T, root, name, bin string) (*core.RunResponse, *core.RefusalError) {
 	t.Helper()
 	return runWithProbeBudget(t, root, name, bin, fixtureProbeBudget)
@@ -184,8 +166,6 @@ func runWithProbeBudget(t *testing.T, root, name, bin string, budget time.Durati
 	req := request(root, stubCommander{inner: coreexec.Watchdog{}, name: name, bin: bin})
 	req.Agent = name
 	req.LookPath = hostLook(bin)
-	// These rows are not verified to leave a Linux review sandbox's own
-	// network, so they refuse there before the identity probe under test.
 	req.AllowUnsandboxedReview = runtime.GOOS == "linux"
 	req.Environ = append(req.Environ, "HOME="+t.TempDir(), "PATH="+os.Getenv("PATH"))
 	req.ProbeTimeout = budget
@@ -205,8 +185,6 @@ func shellLiteral(value string) string {
 	return "'" + strings.ReplaceAll(value, "'", "'\\''") + "'"
 }
 
-// TestProbeBudgetIsInjectable proves the probe's own deadline is the one that
-// produces the timeout classification, and that a test can shorten it.
 func TestProbeBudgetIsInjectable(t *testing.T) {
 	t.Parallel()
 	root := fixtureRoot(t)
@@ -227,9 +205,6 @@ func TestProbeBudgetIsInjectable(t *testing.T) {
 	}
 }
 
-// TestProbeSearchesHeadOfCombinedOutput pins the capture window: help text
-// leads, so a match inside the first 64 KiB passes even if the child floods
-// afterwards, while a match past that window refuses.
 type probeCaptureCase struct {
 	name       string
 	flood      int
@@ -299,6 +274,4 @@ func assertProbeCaptureRefusal(t *testing.T, ref *core.RefusalError, err error) 
 	}
 }
 
-// SimulatesProcesses forwards the inner commander's answer, as every
-// wrapper must: over the real watchdog the launch takes the OS sandbox.
 func (s stubCommander) SimulatesProcesses() bool { return !core.StartsHostProcesses(s.inner) }

@@ -8,15 +8,10 @@ import (
 	"testing"
 )
 
-// backtickedToken captures each file name the directive quotes, without
-// assuming which one the read line owes the context clause to.
 var backtickedToken = regexp.MustCompile("`([^`]+)`")
 
-// contextReadClause captures the whole clause that names context.txt, so each
-// promise is checked in the same sentence as the file name.
 var contextReadClause = regexp.MustCompile("`context\\.txt`[^\\n]*")
 
-// directiveFileNames parses the quoted file names out of a rendered prompt.
 func directiveFileNames(text string) []string {
 	matches := backtickedToken.FindAllStringSubmatch(text, -1)
 	names := make([]string, 0, len(matches))
@@ -26,8 +21,6 @@ func directiveFileNames(text string) []string {
 	return names
 }
 
-// assertContextClause checks the promises the clause naming context.txt owes
-// the agent.
 func assertContextClause(t *testing.T, clause string) {
 	t.Helper()
 	for _, phrase := range []string{
@@ -41,8 +34,6 @@ func assertContextClause(t *testing.T, clause string) {
 	}
 }
 
-// assertNamesHandedContext checks the parsed names and the clause that names
-// context.txt against whether its bundle carried the handed spec.
 func assertNamesHandedContext(t *testing.T, prompt string, want bool) {
 	t.Helper()
 	names := directiveFileNames(prompt)
@@ -62,9 +53,6 @@ func assertNamesHandedContext(t *testing.T, prompt string, want bool) {
 	assertContextClause(t, clause)
 }
 
-// TestDirectiveNamesHandedContext pins the whole-pipeline read line: a bundle
-// with context.txt names it as handed spec and evidence, and one without it
-// names no context file.
 func TestDirectiveNamesHandedContext(t *testing.T) {
 	t.Parallel()
 	plan := builtinPlan(t)
@@ -82,8 +70,6 @@ func TestDirectiveNamesHandedContext(t *testing.T) {
 	}
 }
 
-// TestStageDirectiveNamesHandedContext pins the same clause on a stage render,
-// where the read line carries the previous stage's review as well.
 func TestStageDirectiveNamesHandedContext(t *testing.T) {
 	t.Parallel()
 	plan := builtinPlan(t)

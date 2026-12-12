@@ -30,8 +30,6 @@ const (
 	loginColUpdated = "time_updated"
 )
 
-// mcpLoginPrefix starts the integration of an MCP server's login, which the
-// table keeps beside the providers' and auth.json never carried.
 const mcpLoginPrefix = "mcp_"
 
 // The login types auth.json holds; the table's API key type ("key") reads
@@ -41,26 +39,10 @@ const (
 	loginTypeAPI = "api"
 )
 
-// loginTypes are the auth.json login types a fresh database imports.
 var loginTypes = []string{loginTypeAPI, "oauth", "wellknown"}
 
-// loginDBAttempts bounds the reads of a database its CLI may be rewriting
-// meanwhile: a read that meets a torn page or a reset log is tried again.
 const loginDBAttempts = 3
 
-// seedLoginDB writes the provider logins of the row name's database (c)
-// into the throwaway home dir, over the seeded copy of c.Into, and returns the
-// environment entry that points c.Env at the copy's database. The real
-// database is the one the CLI opens: c.Env's value — absolute, or relative to
-// c.Path's directory below source, as opencode resolves it — else c.Path.
-// The file and its log are opened as a seed is (openSeed), the directories a
-// c.Env value names above them resolved first, links included; one that is a
-// link, hard linked, or not a regular file refuses the launch, while one that
-// is missing is left out and
-// one that cannot be read as a credential table is left out with a warning,
-// so the copied login file is all the launch gets. A database beside it the
-// CLI names by its release channel is one the seeder cannot predict: it
-// warns rather than seed from a stale file silently.
 func seedLoginDB(name string, c *agentcatalog.LoginDB, source statePath, dir string, env []string,
 ) (entry, warning string, err error) {
 	entry = c.Env + inlineValue + filepath.Join(dir, filepath.FromSlash(c.Path))
@@ -87,9 +69,6 @@ func seedLoginDB(name string, c *agentcatalog.LoginDB, source statePath, dir str
 	return entry, warning, writeLogins(filepath.Join(dir, filepath.FromSlash(c.Into)), logins)
 }
 
-// loginDBPath is the directory the real database is opened from and its path
-// below it: the state directory for the default, else the directory c.Env's
-// value resolves to; no path when value keeps it in memory.
 func loginDBPath(c *agentcatalog.LoginDB, source statePath, value string) (from statePath, rel string, err error) {
 	def := source.path + string(filepath.Separator) + filepath.Dir(filepath.FromSlash(c.Path)) +
 		string(filepath.Separator) + value
@@ -101,7 +80,6 @@ func loginDBPath(c *agentcatalog.LoginDB, source statePath, value string) (from 
 	case filepath.IsAbs(value):
 		def = value
 	}
-	// The leaf must retain the seeder's no-follow check; only its parent is resolved here.
 	dir, name := filepath.Split(def)
 	dir, err = hostsandbox.ResolvePath(dir)
 	if err != nil {
@@ -110,11 +88,8 @@ func loginDBPath(c *agentcatalog.LoginDB, source statePath, value string) (from 
 	return statePath{path: dir, base: dir}, name, nil
 }
 
-// memoryDB is the database name that keeps it in memory, no file.
 const memoryDB = ":memory:"
 
-// channelWarning names the databases beside the default one that a build on
-// another release channel opens instead (<stem>-<channel>.db), "" for none.
 func channelWarning(name, dir, file string) string {
 	stem, ext, ok := strings.Cut(file, ".")
 	entries, err := os.ReadDir(dir)
@@ -135,15 +110,12 @@ func channelWarning(name, dir, file string) string {
 		"launch has " + file + "'s logins"
 }
 
-// loginFiles is one open login database: the root handle on its directory,
-// the database, and its write-ahead log (nil when there is none).
 type loginFiles struct {
 	root *os.Root
 	db   *os.File
 	wal  *os.File
 }
 
-// Close closes what is open.
 func (l *loginFiles) Close() {
 	for _, f := range []*os.File{l.wal, l.db} {
 		if f != nil {
@@ -153,9 +125,6 @@ func (l *loginFiles) Close() {
 	_ = l.root.Close()
 }
 
-// readLogins reads the provider logins of the database rel below from: an
-// error for a link, a hard link, or a file that is not regular, why for one
-// that is not a readable credential table, and nothing for a missing one.
 func readLogins(from statePath, rel string) (map[string]json.RawMessage, string, error) {
 	files, err := openLoginDB(from, rel)
 	var cannot *unreadableError
@@ -178,11 +147,6 @@ func readLogins(from statePath, rel string) (map[string]json.RawMessage, string,
 	return nil, why.Error(), nil
 }
 
-// openLoginDB opens the database rel below from and its log without
-// following a link; [fs.ErrNotExist] when the database or a directory on
-// its way is missing. Both are opened through one handle on their directory,
-// so a directory renamed between the two cannot pair one's database with
-// another's log, or with none.
 func openLoginDB(from statePath, rel string) (*loginFiles, error) {
 	dir, err := openDBDir(from, filepath.Dir(rel))
 	if errors.Is(err, fs.ErrNotExist) {
@@ -199,7 +163,6 @@ func openLoginDB(from statePath, rel string) (*loginFiles, error) {
 	return files, nil
 }
 
-// openDBDir opens the directory rel below from, pinned.
 func openDBDir(from statePath, rel string) (*os.Root, error) {
 	root, err := openSource(from)
 	if err != nil {
@@ -209,7 +172,6 @@ func openDBDir(from statePath, rel string) (*os.Root, error) {
 	return retrying(func() (*os.Root, error) { return openDirs(root, rel) })
 }
 
-// open opens the database rel and its log below the root handle.
 func (l *loginFiles) open(rel string) error {
 	var err error
 	if l.db, err = openRegular(l.root, rel); err != nil {
@@ -222,15 +184,10 @@ func (l *loginFiles) open(rel string) error {
 	return err
 }
 
-// unreadableError is a regular database, or its directory, that cannot be
-// opened (permission denied): the launch warns and keeps the copied login
-// file, where a link or a file that is not regular refuses it.
 type unreadableError struct{ err error }
 
 func (e *unreadableError) Error() string { return e.err.Error() }
 
-// unreadable keeps a refusal as it is and marks every other failure to open as
-// one the launch warns about.
 func unreadable(err error) error {
 	if _, refused := errors.AsType[*seedPathError](err); refused || errors.Is(err, errSeedChanged) {
 		return err
@@ -238,11 +195,6 @@ func unreadable(err error) error {
 	return &unreadableError{err: err}
 }
 
-// openRegular opens one file below root as [openSeed] does: an error
-// wrapping [fs.ErrNotExist] for a missing one, an [unreadableError] for a
-// regular one it cannot open, and an [fs.PathError] naming a file that is a
-// link (errSeedLinked), hard linked (errSeedHardLinked), not regular
-// (errSeedIrregular), or rewritten at every attempt (errSeedChanged).
 func openRegular(root *os.Root, rel string) (*os.File, error) {
 	f, err := openSeed(root, rel)
 	switch {
@@ -257,8 +209,6 @@ func openRegular(root *os.Root, rel string) (*os.File, error) {
 	return nil, unreadable(err)
 }
 
-// readTable reads the credential table through the database and its log as
-// they stand now.
 func readTable(db, wal *os.File) ([]map[string]any, error) {
 	info, err := db.Stat()
 	if err != nil {
@@ -277,18 +227,12 @@ func readTable(db, wal *os.File) ([]map[string]any, error) {
 	return d.Table(loginTable) //nolint:wrapcheck // as above
 }
 
-// login is one integration's chosen row: its auth.json value, whether it is
-// the active one, and when it changed.
 type login struct {
 	value   json.RawMessage
 	active  bool
 	updated int64
 }
 
-// logins picks each provider integration's login from the table's rows: a
-// row switched away from (active 0) is skipped, the active one wins over
-// an imported one, then the latest; an MCP server's login, a value that is
-// not a JSON object, and a type auth.json does not hold are left out.
 func logins(rows []map[string]any) map[string]json.RawMessage {
 	chosen := map[string]login{}
 	for _, row := range rows {
@@ -304,7 +248,6 @@ func logins(rows []map[string]any) map[string]json.RawMessage {
 	return out
 }
 
-// rowLogin reads one row's provider login; false for a row left out.
 func rowLogin(row map[string]any) (string, login, bool) {
 	id, ok := row[loginColID].(string)
 	if !ok || id == "" || strings.HasPrefix(id, mcpLoginPrefix) || row[loginColActive] == int64(0) {
@@ -315,8 +258,6 @@ func rowLogin(row map[string]any) (string, login, bool) {
 	return id, login{value: value, active: row[loginColActive] == int64(1), updated: updated}, ok
 }
 
-// beats reports whether l replaces prev as its integration's login: the
-// active one first, then the later.
 func (l login) beats(prev login) bool {
 	if l.active != prev.active {
 		return l.active
@@ -324,8 +265,6 @@ func (l login) beats(prev login) bool {
 	return l.updated > prev.updated
 }
 
-// authValue is one row's value as auth.json holds it: the table's API key
-// type rewritten as auth.json's, any other type auth.json holds kept as is.
 func authValue(raw any) (json.RawMessage, bool) {
 	text, ok := raw.(string)
 	if !ok || len(text) > seedCap {
@@ -345,7 +284,6 @@ func authValue(raw any) (json.RawMessage, bool) {
 	return json.RawMessage(text), slices.Contains(loginTypes, kind)
 }
 
-// apiLogin is the table's API key value as auth.json's "api" login.
 func apiLogin(raw json.RawMessage) (json.RawMessage, bool) {
 	var key string
 	if err := json.Unmarshal(raw, &key); err != nil || key == "" {
@@ -355,8 +293,6 @@ func apiLogin(raw json.RawMessage) (json.RawMessage, bool) {
 	return out, err == nil
 }
 
-// writeLogins writes the logins over the seeded login file at path: each
-// integration's entry replaced, every other entry of the copy kept.
 func writeLogins(path string, logins map[string]json.RawMessage) error {
 	doc := map[string]json.RawMessage{}
 	if raw, err := os.ReadFile(path); err == nil {
@@ -376,7 +312,6 @@ func writeLogins(path string, logins map[string]json.RawMessage) error {
 	if err := storepath.MkdirAll(filepath.Dir(path), viewDirMode); err != nil {
 		return jq.Sealed("make a throwaway home", err)
 	}
-	// path is the catalog-cited login file joined under the launch's own TMPDIR.
 	if err := os.WriteFile(path, out, seedMode); err != nil {
 		return jq.Sealed("seed a throwaway home", err)
 	}

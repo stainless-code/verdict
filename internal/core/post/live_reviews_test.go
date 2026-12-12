@@ -30,11 +30,6 @@ func markedReview(head string) string {
 	return "> ✅ Looks good.\n\n" + postedMarker(liveGuardHash, head)
 }
 
-// TestFinalizerGuardLiveReviews proves the coarse guard also reads the
-// bundle's fetched reviews: a verdict-marked review on the reviewed SHA
-// refuses, while another commit, another bot's review, a marker quoted
-// mid-body, and an old hash-less marker all proceed.
-//
 //nolint:gocognit,revive // table legs assert code and message inline
 func TestFinalizerGuardLiveReviews(t *testing.T) {
 	t.Parallel()
@@ -78,8 +73,6 @@ func TestFinalizerGuardLiveReviews(t *testing.T) {
 	}
 }
 
-// TestFinalizerGuardLiveReviewsUnreadable proves a corrupt reviews.json
-// warns and proceeds, never wedging the run.
 func TestFinalizerGuardLiveReviewsUnreadable(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -96,10 +89,6 @@ func TestFinalizerGuardLiveReviewsUnreadable(t *testing.T) {
 	}
 }
 
-// TestDuplicateGuardLiveReviews proves the fine guard reads the fetched
-// reviews: the same payload hash refuses, a different hash, another bot's
-// review, a mid-body quote, and --force all proceed.
-//
 //nolint:revive // table legs assert code and message inline
 func TestDuplicateGuardLiveReviews(t *testing.T) {
 	t.Parallel()
@@ -142,8 +131,6 @@ func TestDuplicateGuardLiveReviews(t *testing.T) {
 	}
 }
 
-// TestDuplicateGuardLocalMarker proves the local dot-marker still refuses
-// without reading reviews.json.
 func TestDuplicateGuardLocalMarker(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -158,8 +145,6 @@ func TestDuplicateGuardLocalMarker(t *testing.T) {
 	}
 }
 
-// TestReviewMarker proves the parser accepts the exact posted tail (with
-// trailing whitespace) and rejects a marker that is not the last line.
 func TestReviewMarker(t *testing.T) {
 	t.Parallel()
 	body := "> ✅ done\n\n" + postedMarker(liveGuardHash, liveGuardHead) + "\n"
@@ -172,10 +157,8 @@ func TestReviewMarker(t *testing.T) {
 	}
 }
 
-// TestFinalizerGuardIgnoresPendingReviews proves an unsubmitted draft never
-// reads as a posted review: Forgejo keeps a PENDING review's body empty until
-// it is submitted, so treating one as published would suppress a real post and
-// call a draft landed feedback.
+// TestFinalizerGuardIgnoresPendingReviews: Forgejo keeps a PENDING review's
+// body empty until it is submitted.
 func TestFinalizerGuardIgnoresPendingReviews(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()

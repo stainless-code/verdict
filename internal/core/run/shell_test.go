@@ -12,8 +12,6 @@ import (
 
 const warnedShell = "--allow-agent-shell: agent '"
 
-// TestAllowAgentShellRunsTheRowAndSaysSo proves the opt-in launches a refused
-// row with a warning naming what the diff can now do.
 func TestAllowAgentShellRunsTheRowAndSaysSo(t *testing.T) {
 	t.Parallel()
 	req, cmdr := sandboxRequest(t, "codex", lookEverything)
@@ -26,8 +24,6 @@ func TestAllowAgentShellRunsTheRowAndSaysSo(t *testing.T) {
 	}
 }
 
-// TestAllowAgentShellKeepsEveryDenial proves the opt-in accepts the shell a
-// row cannot deny and drops nothing it can.
 func TestAllowAgentShellKeepsEveryDenial(t *testing.T) {
 	t.Parallel()
 	root := confinedRoot(t)
@@ -47,8 +43,6 @@ func TestAllowAgentShellKeepsEveryDenial(t *testing.T) {
 	assertWarned(t, resp.Warnings, warnedShell+"cortex' gives its model a shell")
 }
 
-// TestAllowAgentShellSaysNothingForADeniedShell proves the flag changes
-// nothing about a row that denies its shell.
 func TestAllowAgentShellSaysNothingForADeniedShell(t *testing.T) {
 	t.Parallel()
 	root := confinedRoot(t)
@@ -67,8 +61,6 @@ func TestAllowAgentShellSaysNothingForADeniedShell(t *testing.T) {
 	}
 }
 
-// TestSettingsAgentThatDeclaresNoShellNeedsOnlyTheToolingOptIn proves the
-// declaration answers the shell question and nothing else.
 func TestSettingsAgentThatDeclaresNoShellNeedsOnlyTheToolingOptIn(t *testing.T) {
 	t.Parallel()
 	def := operatorDef("local")
@@ -89,8 +81,6 @@ func TestSettingsAgentThatDeclaresNoShellNeedsOnlyTheToolingOptIn(t *testing.T) 
 	}
 }
 
-// TestAllowShellLeavesTheShellSettingsAlone proves --allow-shell hands the
-// shell back: the operator's settings reach the CLI as they were.
 func TestAllowShellLeavesTheShellSettingsAlone(t *testing.T) {
 	t.Parallel()
 	have := `OPENCODE_CONFIG_CONTENT={"default_agent":"mine"}`
@@ -100,7 +90,6 @@ func TestAllowShellLeavesTheShellSettingsAlone(t *testing.T) {
 	}
 }
 
-// TestRenderStartsNothingAndRefusesNothing proves --print needs no opt-in.
 func TestRenderStartsNothingAndRefusesNothing(t *testing.T) {
 	t.Parallel()
 	req, cmdr := sandboxRequest(t, "codex", lookEverything)
@@ -118,9 +107,6 @@ func TestRenderStartsNothingAndRefusesNothing(t *testing.T) {
 	}
 }
 
-// TestLinuxKeepsCodexsOwnSandboxOnlyOnTheOptOut proves the opt-out is the one
-// way codex reviews outside verdict's sandbox on Linux, and that it says what
-// that leaves readable.
 func TestLinuxKeepsCodexsOwnSandboxOnlyOnTheOptOut(t *testing.T) {
 	t.Parallel()
 	if runtime.GOOS != "linux" {
@@ -153,9 +139,6 @@ func TestLinuxKeepsCodexsOwnSandboxOnlyOnTheOptOut(t *testing.T) {
 	})
 }
 
-// assertOwnedOptOutKeepsNoSandbox holds the refusal's remedy to what the retry
-// gets: with flags of your own deciding codex's sandbox, the opt-out leaves it
-// none of verdict's choosing.
 func assertOwnedOptOutKeepsNoSandbox(t *testing.T) {
 	t.Helper()
 	pass := []string{"--sandbox", "danger-full-access"}
@@ -171,9 +154,6 @@ func assertOwnedOptOutKeepsNoSandbox(t *testing.T) {
 	assertPosture(t, runBoxed(t, retry), "none", "unsandboxed")
 }
 
-// TestLinuxWarnsAnOperatorsSandboxNestedInVerdicts proves arguments that can
-// turn codex's sandbox back on say that it fails inside verdict's, and that
-// arguments which cannot stay quiet.
 func TestLinuxWarnsAnOperatorsSandboxNestedInVerdicts(t *testing.T) {
 	t.Parallel()
 	if runtime.GOOS != "linux" {
@@ -196,8 +176,6 @@ func TestLinuxWarnsAnOperatorsSandboxNestedInVerdicts(t *testing.T) {
 	}
 }
 
-// assertNestingWarned runs codex with the arguments and fails unless the
-// nesting warning shows exactly when want says so.
 func assertNestingWarned(t *testing.T, pass []string, want bool) {
 	t.Helper()
 	req, _ := sandboxRequest(t, "codex", lookEverything)

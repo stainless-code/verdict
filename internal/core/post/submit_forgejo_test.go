@@ -19,10 +19,6 @@ const (
 	forgejoHead = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 	forgejoAPI  = "https://forgejo.invalid/api/v1/repos/acme/app/pulls/7"
 
-	// The exact argv a Forgejo post fires. Every one is a literal: a rename in
-	// the submit path fails here instead of following the helper that built it.
-	// Reads carry the credential on stdin; the write stages it in a private 0600
-	// file, so its path is the CONFIG placeholder rather than a random temp name.
 	forgejoReadPrefix    = "curl\x00--config\x00-\x00-sf\x00"
 	forgejoPullRoute     = forgejoReadPrefix + forgejoAPI
 	forgejoUserRoute     = forgejoReadPrefix + "https://forgejo.invalid/api/v1/user"
@@ -32,19 +28,14 @@ const (
 		"-H\x00Content-Type: application/json\x00-X\x00POST\x00--data-binary\x00@-\x00" + forgejoAPI + "/reviews"
 )
 
-// forgejoTestDiff is the reviewed change: one modified file with both sides
-// indexed, and one deleted file that carries an OLD row alone.
 const forgejoTestDiff = "diff --git a/notes.txt b/notes.txt\n--- a/notes.txt\n+++ b/notes.txt\n@@ -1,3 +1,3 @@\n" +
 	" top\n-old line\n+new line\n bottom\n" +
 	"diff --git a/gone.txt b/gone.txt\ndeleted file mode 100644\n--- a/gone.txt\n+++ /dev/null\n@@ -1,2 +0,0 @@\n-a\n-b\n"
 
-// forgejoEnv is the environment a Forgejo post resolves its host from.
 func forgejoEnv() map[string]string {
 	return map[string]string{"FORGEJO_HOST": "https://forgejo.invalid", "FORGEJO_TOKEN": "eval-token"}
 }
 
-// forgejoPostDir writes the bundle files a Forgejo post reads and returns the
-// directory: the provider marker, the reviewed diff, and its hunk index.
 func forgejoPostDir(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -61,23 +52,19 @@ func forgejoPostDir(t *testing.T) string {
 	return dir
 }
 
-// forgejoPayload renders one hosted payload with the given event and comments.
 func forgejoPayload(event, comments string) string {
 	return `{"body":"> ✅ Looks good","event":"` + event + `","commit_id":"` + forgejoHead + `","comments":[` + comments + `]}`
 }
 
-// forgejoAnswer renders one `curl -i` answer with a CRLF header block.
 func forgejoAnswer(status, body string) string {
 	return "HTTP/1.1 " + status + "\r\nContent-Type: application/json\r\n\r\n" + body + "\n"
 }
 
-// forgejoReviewBody is one created review in Forgejo's own shape.
 func forgejoReviewBody(state string) string {
 	return `{"id":901,"state":"` + state + `","commit_id":"` + forgejoHead + `",` +
 		`"submitted_at":"2026-11-02T12:00:00Z","html_url":"https://forgejo.invalid/acme/app/pulls/7#issuecomment-901"}`
 }
 
-// forgejoCommander scripts the reads and the one write a Forgejo post fires.
 func forgejoCommander(t *testing.T, write string) *scriptCommander {
 	t.Helper()
 	return &scriptCommander{t: t, out: map[string]scriptResult{
@@ -88,14 +75,12 @@ func forgejoCommander(t *testing.T, write string) *scriptCommander {
 	}}
 }
 
-// forgejoPost runs one payload through the Forgejo writer.
 func forgejoPost(t *testing.T, cmdr Commander, dir, payload string) postAttempt {
 	t.Helper()
 	return forgejoHost{}.post(context.Background(), cmdr, forgejoEnv(),
 		core.CapabilitiesFor(providerForgejo), "acme/app", "7", dir, payload)
 }
 
-// postedBodyDoc decodes the write call's stdin.
 func postedBodyDoc(t *testing.T, cmdr *scriptCommander, route string) map[string]any {
 	t.Helper()
 	for i, call := range cmdr.calls {
@@ -112,9 +97,7 @@ func postedBodyDoc(t *testing.T, cmdr *scriptCommander, route string) map[string
 	return nil
 }
 
-// TestForgejoEventMap pins the one place the two hosts spell an event
-// differently: APPOVE must go out as APPROVED, because Forgejo turns an event
-// it does not know into a PENDING draft with a 200.
+// Forgejo turns an event it does not know into a PENDING draft with a 200.
 func TestForgejoEventMap(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -136,9 +119,6 @@ func TestForgejoEventMap(t *testing.T) {
 	}
 }
 
-// TestForgejoWriteRequest proves the wire body: the host's event spelling, the
-// reviewed commit, one anchor per placeable finding on the right side, and the
-// three withheld findings named in the envelope warnings.
 func TestForgejoWriteRequest(t *testing.T) {
 	t.Parallel()
 	dir := forgejoPostDir(t)
@@ -173,9 +153,6 @@ func TestForgejoWriteRequest(t *testing.T) {
 	}
 }
 
-// assertForgejoWireAnchors pins the two side mappings: a RIGHT anchor is a
-// new_position on the file line, a LEFT anchor is an old_position, and neither
-// carries the other host's range fields.
 func assertForgejoWireAnchors(t *testing.T, right, left map[string]any) {
 	t.Helper()
 	if right["path"] != "notes.txt" || right["new_position"] != float64(2) {
@@ -188,9 +165,8 @@ func assertForgejoWireAnchors(t *testing.T, right, left map[string]any) {
 	assertForgejoAbsent(t, left, "new_position")
 }
 
-// assertForgejoAbsent fails when a comment carries a field this host must never
-// send: Forgejo reads new_position/old_position as file lines, and a range
-// field would silently change the anchor.
+// Forgejo reads new_position/old_position as file lines, and a range field
+// would silently change the anchor.
 func assertForgejoAbsent(t *testing.T, comment map[string]any, fields ...string) {
 	t.Helper()
 	for _, field := range fields {
@@ -200,7 +176,6 @@ func assertForgejoAbsent(t *testing.T, comment map[string]any, fields ...string)
 	}
 }
 
-// commentMap reads one decoded comment object.
 func commentMap(t *testing.T, v any) map[string]any {
 	t.Helper()
 	m, ok := v.(map[string]any)
@@ -210,8 +185,6 @@ func commentMap(t *testing.T, v any) map[string]any {
 	return m
 }
 
-// TestForgejoApprovalEvent proves the approved review goes out under Forgejo's
-// spelling and that the receipt records the state the host answered.
 func TestForgejoApprovalEvent(t *testing.T) {
 	t.Parallel()
 	dir := forgejoPostDir(t)
@@ -232,9 +205,6 @@ func TestForgejoApprovalEvent(t *testing.T) {
 	}
 }
 
-// TestForgejoPendingAnswerRefuses proves the post-condition: a 200 that answers
-// PENDING is a refusal naming the mismatch, never a receipt, because Forgejo
-// creates a draft nobody sees when the event is not one it knows.
 func TestForgejoPendingAnswerRefuses(t *testing.T) {
 	t.Parallel()
 	dir := forgejoPostDir(t)
@@ -252,8 +222,6 @@ func TestForgejoPendingAnswerRefuses(t *testing.T) {
 	}
 }
 
-// TestForgejoNoCommitRefuses proves the reviewed commit is never
-// substituted: an empty commit_id lets Forgejo pin the review to its head.
 func TestForgejoNoCommitRefuses(t *testing.T) {
 	t.Parallel()
 	dir := forgejoPostDir(t)
@@ -268,9 +236,6 @@ func TestForgejoNoCommitRefuses(t *testing.T) {
 	}
 }
 
-// TestForgejoDraftGateRefusesSelfDraft proves a pre-existing self-authored
-// PENDING review refuses with the submit-or-discard hint and no write:
-// Forgejo's comment create would attach the comments to that draft.
 func TestForgejoDraftGateRefusesSelfDraft(t *testing.T) {
 	t.Parallel()
 	dir := forgejoPostDir(t)
@@ -286,9 +251,6 @@ func TestForgejoDraftGateRefusesSelfDraft(t *testing.T) {
 	}
 }
 
-// TestForgejoDraftGateAllowsStrangerDraft proves another user's draft does not
-// refuse: Forgejo attaches a comment to the token user's own draft, so someone
-// else's in-progress review is not this post's to submit.
 func TestForgejoDraftGateAllowsStrangerDraft(t *testing.T) {
 	t.Parallel()
 	dir := forgejoPostDir(t)
@@ -303,9 +265,6 @@ func TestForgejoDraftGateAllowsStrangerDraft(t *testing.T) {
 	}
 }
 
-// TestForgejoDraftGateUnreadableUserRefuses proves the draft gate fails closed:
-// without the token user's login verdict cannot tell a stranger's draft from
-// its own, so the write is refused instead of risking publishing that draft.
 func TestForgejoDraftGateUnreadableUserRefuses(t *testing.T) {
 	t.Parallel()
 	dir := forgejoPostDir(t)
@@ -320,9 +279,6 @@ func TestForgejoDraftGateUnreadableUserRefuses(t *testing.T) {
 	}
 }
 
-// TestParseForgejoResponse proves the `-i` split: the status line, the header
-// block, and the body, with CRLF and LF both accepted and a header-only answer
-// read as an empty body.
 func TestParseForgejoResponse(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -354,7 +310,6 @@ func TestParseForgejoResponse(t *testing.T) {
 	}
 }
 
-// assertForgejoResponse checks one parse against the literal it must produce.
 func assertForgejoResponse(t *testing.T, raw string, status int, body string, ok bool) {
 	t.Helper()
 	got, parsed := parseForgejoResponse(raw)
@@ -369,8 +324,6 @@ func assertForgejoResponse(t *testing.T, raw string, status int, body string, ok
 	}
 }
 
-// forgejoState builds a post state over one bundle dir, so the write goes
-// through the retry loop the shipped path uses.
 func forgejoState(t *testing.T, dir string, cmdr Commander) *state {
 	t.Helper()
 	return &state{
@@ -382,9 +335,6 @@ func forgejoState(t *testing.T, dir string, cmdr Commander) *state {
 	}
 }
 
-// TestForgejoNon200QuotesHostAndNeverRetries proves a 422 is terminal: the
-// refusal quotes the host's own message from the `-i` body, and the write fires
-// exactly once, because a replay could append the comments again.
 func TestForgejoNon200QuotesHostAndNeverRetries(t *testing.T) {
 	t.Parallel()
 	dir := forgejoPostDir(t)
@@ -406,9 +356,6 @@ func TestForgejoNon200QuotesHostAndNeverRetries(t *testing.T) {
 	}
 }
 
-// TestForgejoReads proves the drift read, the token-user read, and the open
-// thread recheck: one unresolved comment counts, a resolved one does not, and a
-// pending review's comments are never read because a draft is not visible.
 func TestForgejoReads(t *testing.T) {
 	t.Parallel()
 	dir := forgejoPostDir(t)
@@ -437,8 +384,6 @@ func TestForgejoReads(t *testing.T) {
 	}
 }
 
-// assertForgejoRecheck checks the open-thread count and the pending review the
-// recheck must never read.
 func assertForgejoRecheck(t *testing.T, cmdr *scriptCommander, dir string) {
 	t.Helper()
 	open, reason, err := recheckThreads(context.Background(), cmdr, forgejoEnv(), providerForgejo, "acme/app", "7", dir)
@@ -455,8 +400,6 @@ func assertForgejoRecheck(t *testing.T, cmdr *scriptCommander, dir string) {
 	}
 }
 
-// TestForgejoHostSeam proves the provider switch returns the curl writer and a
-// reader that gates the environment before any call.
 func TestForgejoHostSeam(t *testing.T) {
 	t.Parallel()
 	writer, reader, _ := hostFor(providerForgejo)
@@ -475,8 +418,6 @@ func TestForgejoHostSeam(t *testing.T) {
 	}
 }
 
-// TestForgejoFlattenCountIsLiteral pins the multi-line warning's count, so a
-// flatten that silently keeps its range cannot pass on a zero.
 func TestForgejoFlattenCountIsLiteral(t *testing.T) {
 	t.Parallel()
 	dir := forgejoPostDir(t)
@@ -495,8 +436,6 @@ func TestForgejoFlattenCountIsLiteral(t *testing.T) {
 	}
 }
 
-// credentialFileCommander records the private config a write stages, while it
-// still exists.
 type credentialFileCommander struct {
 	*scriptCommander
 	path string
@@ -513,8 +452,6 @@ func (c *credentialFileCommander) Run(ctx context.Context, cmd *core.Command) (c
 	return c.scriptCommander.Run(ctx, cmd)
 }
 
-// configPathOf returns the file a `--config <path>` call reads ("" for stdin
-// or no config).
 func configPathOf(argv []string) string {
 	for i := 0; i+1 < len(argv); i++ {
 		if argv[i] == "--config" && argv[i+1] != "-" {
@@ -524,8 +461,6 @@ func configPathOf(argv []string) string {
 	return ""
 }
 
-// TestForgejoWriteCredentialFileOwnerOnlyAndCleaned proves the write hands curl
-// a 0600 file outside the bundle and removes it once the call returns.
 func TestForgejoWriteCredentialFileOwnerOnlyAndCleaned(t *testing.T) {
 	t.Parallel()
 	dir := forgejoPostDir(t)
@@ -551,8 +486,6 @@ func TestForgejoWriteCredentialFileOwnerOnlyAndCleaned(t *testing.T) {
 	}
 }
 
-// TestForgejoWriteCredentialFileCleanedOnFailure proves a failed curl still
-// removes the private config.
 func TestForgejoWriteCredentialFileCleanedOnFailure(t *testing.T) {
 	t.Parallel()
 	dir := forgejoPostDir(t)
@@ -571,8 +504,6 @@ func TestForgejoWriteCredentialFileCleanedOnFailure(t *testing.T) {
 	}
 }
 
-// TestForgejoReadRetryReplaysConfig proves a retried read sends the same
-// credential document both times instead of an exhausted reader.
 func TestForgejoReadRetryReplaysConfig(t *testing.T) {
 	t.Parallel()
 	cmdr := &forgejoRetryCommander{t: t}
@@ -590,8 +521,6 @@ func TestForgejoReadRetryReplaysConfig(t *testing.T) {
 	}
 }
 
-// forgejoRetryCommander answers the first authenticated read as a no-wait rate
-// limit and the second as the user page.
 type forgejoRetryCommander struct {
 	t     *testing.T
 	stdin []string
@@ -616,7 +545,6 @@ func (c *forgejoRetryCommander) Run(_ context.Context, cmd *core.Command) (core.
 
 func (*forgejoRetryCommander) LookPath(string) error { return nil }
 
-// callIndex finds the one call whose normalized argv matches key.
 func callIndex(cmdr *scriptCommander, key string) int {
 	for i, call := range cmdr.calls {
 		if routeKey(call) == key {
@@ -626,7 +554,6 @@ func callIndex(cmdr *scriptCommander, key string) int {
 	return -1
 }
 
-// assertForgejoNoCredential proves no argv element carries a credential.
 func assertForgejoNoCredential(t *testing.T, argv []string, secrets ...string) {
 	t.Helper()
 	joined := strings.Join(argv, " ")

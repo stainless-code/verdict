@@ -11,7 +11,6 @@ import (
 	verifycore "github.com/stainless-code/verdict/internal/core/verify"
 )
 
-// codexJSON checks the argv Codex receives, including the operator's flags.
 func codexJSON(argv []string) bool {
 	if end := slices.Index(argv, "--"); end >= 0 {
 		argv = argv[:end]
@@ -19,8 +18,6 @@ func codexJSON(argv []string) bool {
 	return slices.Contains(argv, "--json")
 }
 
-// agentUsageLimited checks the final diagnostic after a non-zero exit; any
-// earlier error could be a recovered retry or a line quoted by a tool.
 func agentUsageLimited(agent string, structured bool, res *core.Result) bool {
 	stderr := res.StderrTail
 	if stderr == "" {
@@ -58,7 +55,6 @@ func codexErrorMetadata(line string) bool {
 
 func claudePrintLimit(res *core.Result) bool {
 	// Claude's text print result can carry the subscription error on stdout.
-	// Require the entire result to be this one diagnostic line.
 	if res.StdoutTruncated || len(res.Stdout) > tailCap {
 		return false
 	}
@@ -134,13 +130,11 @@ func structuredLimit(agent, output string) bool {
 		startsLine := output[cut-1] == '\n'
 		output = output[cut:]
 		if !startsLine {
-			// The first line may have lost its event header at the cut.
 			_, output, _ = strings.Cut(output, "\n")
 		}
 	}
 	var last string
 	for line := range strings.SplitSeq(output, "\n") {
-		// The combined capture can also contain stderr.
 		if line = strings.TrimSpace(line); strings.HasPrefix(line, "{") {
 			last = line
 		}

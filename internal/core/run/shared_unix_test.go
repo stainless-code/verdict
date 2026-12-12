@@ -16,8 +16,6 @@ import (
 	coreexec "github.com/stainless-code/verdict/internal/core/exec"
 )
 
-// sharedAndPrivate makes a directory of your own below a shared, sticky one,
-// and one with nothing shared above it.
 func sharedAndPrivate(t *testing.T) (shared, below, private string) {
 	t.Helper()
 	base := contenttree.Resolved(t.TempDir())
@@ -34,8 +32,6 @@ func sharedAndPrivate(t *testing.T) (shared, below, private string) {
 	return shared, below, private
 }
 
-// runBare runs name's stand-in as a real process under the given variables, and
-// reports the directory it started in, "" when it never did.
 func runBare(t *testing.T, name string, env map[string]string, optOut bool) (*core.RefusalError, string) {
 	t.Helper()
 	root := confinedRoot(t)
@@ -56,9 +52,6 @@ func runBare(t *testing.T, name string, env map[string]string, optOut bool) (*co
 	return ref, strings.TrimSpace(string(cwd))
 }
 
-// TestNothingUnsandboxedStartsBelowASharedDirectory proves a probe and a launch
-// outside verdict's sandbox refuse where another user can add to a directory
-// above them, naming it, and start where none can.
 func TestNothingUnsandboxedStartsBelowASharedDirectory(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]sharedCase{
@@ -82,7 +75,6 @@ func TestNothingUnsandboxedStartsBelowASharedDirectory(t *testing.T) {
 	}
 }
 
-// sharedCase is a process and the variables naming the directories it needs.
 type sharedCase struct {
 	agent     string
 	code      string
@@ -107,7 +99,6 @@ func (tc sharedCase) check(t *testing.T) {
 	}
 }
 
-// named points every variable at dir.
 func named(variables []string, dir string) map[string]string {
 	env := map[string]string{}
 	for _, variable := range variables {
@@ -116,9 +107,6 @@ func named(variables []string, dir string) map[string]string {
 	return env
 }
 
-// TestSharedTempMovesUnsandboxedSnapshots proves a shared temp directory does
-// not stop a launch outside verdict's sandbox: its copy goes under your cache
-// directory.
 func TestSharedTempMovesUnsandboxedSnapshots(t *testing.T) {
 	t.Parallel()
 	_, below, private := sharedAndPrivate(t)

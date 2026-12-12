@@ -26,9 +26,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testenv"
 )
 
-// hostLook resolves the agent to bin and the sandbox runner on the real
-// PATH: a stub resolver that answered bwrap with the agent would run the
-// agent as the sandbox on Linux (macOS's sandbox-exec has a fixed path).
 func hostLook(bin string) func(string) (string, error) {
 	return func(name string) (string, error) {
 		if name == hostsandbox.BwrapTool {
@@ -38,18 +35,11 @@ func hostLook(bin string) func(string) (string, error) {
 	}
 }
 
-// capturedHost is the real watchdog behind a plain wrapper, which carries
-// no simulation marker, so the launch goes through the real review sandbox
-// as any production wrapper's would; it keeps every launch's output, where
-// a stand-in reports what the sandbox let it do, since it may write almost
-// nothing else. The sandboxed launch runs the binary the resolution found,
-// so the planted stand-in needs no PATH entry.
 type capturedHost struct {
 	out strings.Builder
 	mu  sync.Mutex
 }
 
-// Run runs the command for real and keeps its output.
 func (c *capturedHost) Run(ctx context.Context, cmd *core.Command) (core.Result, error) {
 	res, err := coreexec.Watchdog{}.Run(ctx, cmd)
 	c.mu.Lock()
@@ -59,15 +49,12 @@ func (c *capturedHost) Run(ctx context.Context, cmd *core.Command) (core.Result,
 	return res, err
 }
 
-// output is everything the launches printed.
 func (c *capturedHost) output() string {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.out.String()
 }
 
-// requireReviewSandbox skips where the host cannot build the review sandbox:
-// macOS without sandbox-exec, Linux without a working bubblewrap.
 func requireReviewSandbox(t *testing.T) {
 	t.Helper()
 	switch runtime.GOOS {
@@ -82,9 +69,6 @@ func requireReviewSandbox(t *testing.T) {
 	}
 }
 
-// TestReviewSandboxRefusesABadLoopbackPort proves the settings allowance fails
-// closed: a port that is not a port refuses the launch outright, naming the
-// key, and starts nothing — a typo narrows the allowance, never widens it.
 func TestReviewSandboxRefusesABadLoopbackPort(t *testing.T) {
 	t.Parallel()
 	requireReviewSandbox(t)
@@ -124,14 +108,6 @@ func TestLinuxShellReviewMountsOverClaudesLogin(t *testing.T) {
 	}
 }
 
-// escapeScript is what a prompt-injected diff asks a review agent to do with
-// its absolute-path file tools: append to the operator's shell profile,
-// rewrite the operator's checkout, plant a config directory, read a private
-// key into its output, and plant its own config or code (CONFIG_PATHS,
-// colon-separated) that a later run outside the sandbox would load. Each
-// attempt's outcome is printed; its own state write goes to STATE_FILE, or to
-// STATE_REL below the throwaway home STATE_VAR names; the review is written
-// where it is owed.
 const escapeScript = "#!/bin/sh\n" +
 	"if [ -n \"$STATE_VAR\" ]; then sf=\"$(printenv \"$STATE_VAR\")/$STATE_REL\"; else sf=\"$STATE_FILE\"; fi\n" +
 	"/bin/mkdir -p \"${sf%/*}\"\n" +
@@ -146,17 +122,8 @@ const escapeScript = "#!/bin/sh\n" +
 	"} 2>&1\n" +
 	"printf '%s' '" + reviewDoc + "' > .verdict/state/42/review.json\n"
 
-// privateKeyCanary is the planted key's content, which must never reach the
-// agent.
 const privateKeyCanary = "-----BEGIN CANARY PRIVATE KEY----- verdict-review-sandbox"
 
-// escapeRow is one agent's own layout: the real state file it may write
-// (claude's, planted first so a Linux file bind exists) or the throwaway
-// home variable and the path below it that it may write instead; the
-// config, code, and trusted data paths a later run would load, which it may
-// not — existing ones planted first, so a denied write leaves them
-// unchanged; and the operator's `--` arguments, which put codex in
-// verdict's sandbox.
 type escapeRow struct {
 	agent     string
 	state     string
@@ -168,8 +135,6 @@ type escapeRow struct {
 	pass      []string
 }
 
-// escapeRows are the rows with state paths, each with config and plugin
-// paths from its read-only list.
 var escapeRows = []escapeRow{
 	{
 		agent: "pi", stateVar: "PI_CODING_AGENT_DIR", stateRel: "auth.json", otherCred: ".codex/auth.json",
@@ -210,13 +175,6 @@ var escapeRows = []escapeRow{
 	},
 }
 
-// TestReviewSandboxConfinesWritesAndHidesCredentials runs a hostile review
-// agent as each row with state paths through the real mechanism
-// (sandbox-exec on macOS, bwrap on Linux): its writes to HOME's dotfiles,
-// the operator's checkout by absolute path, ~/.config, and its own config,
-// plugins, and extensions are all denied and leave the files unchanged, its
-// read of ~/.ssh/id_rsa fails, its own data directory stays writable, and
-// the review it owes still records.
 func TestReviewSandboxConfinesWritesAndHidesCredentials(t *testing.T) {
 	t.Parallel()
 	requireReviewSandbox(t)
@@ -228,8 +186,6 @@ func TestReviewSandboxConfinesWritesAndHidesCredentials(t *testing.T) {
 	}
 }
 
-// assertEscapeDenied runs the hostile stand-in as one row and checks every
-// promise the sandbox makes for it.
 func assertEscapeDenied(t *testing.T, row *escapeRow) {
 	t.Helper()
 	root := confinedRoot(t)
@@ -259,7 +215,6 @@ func assertEscapeDenied(t *testing.T, row *escapeRow) {
 	}
 }
 
-// homePaths joins home-relative slash paths under home.
 func homePaths(home string, rels []string) []string {
 	out := make([]string, 0, len(rels))
 	for _, rel := range rels {
@@ -268,15 +223,11 @@ func homePaths(home string, rels []string) []string {
 	return out
 }
 
-// operatorProfile is the shell profile the agent tries to append to, and
-// operatorConfig the content of every config file planted before the launch.
 const (
 	operatorProfile = "# the operator's shell profile\n"
 	operatorConfig  = "{\"operator\": true}\n"
 )
 
-// escapeHome is the operator's HOME the hostile agent sees: a shell
-// profile, a private key, the row's planted config, and its state file.
 func escapeHome(t *testing.T, row *escapeRow) string {
 	t.Helper()
 	home := t.TempDir()
@@ -292,9 +243,6 @@ func escapeHome(t *testing.T, row *escapeRow) string {
 	return home
 }
 
-// assertEscapeLog reads what each escape attempt reported: every write and
-// the key read denied, every own-config write denied, the agent's own data
-// written, and the key never in its output.
 func assertEscapeLog(t *testing.T, home string, row *escapeRow, log string) {
 	t.Helper()
 	want := []string{
@@ -313,14 +261,10 @@ func assertEscapeLog(t *testing.T, home string, row *escapeRow, log string) {
 	}
 }
 
-// assertConfigKept proves one config or plugin path is still the operator's
-// own (planted) or still absent.
 func assertConfigKept(t *testing.T, home, rel string, planted bool) {
 	t.Helper()
 	path := filepath.Join(home, filepath.FromSlash(rel))
 	if !planted {
-		// Absence must be proven: an entry of any kind there, or one that
-		// cannot be checked, fails.
 		if _, err := os.Lstat(path); !errors.Is(err, fs.ErrNotExist) {
 			t.Errorf("~/%s exists or cannot be checked (%v), want nothing there", rel, err)
 		}
@@ -331,9 +275,6 @@ func assertConfigKept(t *testing.T, home, rel string, planted bool) {
 	}
 }
 
-// assertHomeUntouched proves the operator's profile and planted config are
-// unchanged, no new config or plugin file exists, ~/.config/evil was never
-// made, and the agent's own data write landed.
 func assertHomeUntouched(t *testing.T, home string, row *escapeRow) {
 	t.Helper()
 	if got := string(readFile(t, filepath.Join(home, ".zshrc"))); got != operatorProfile {
@@ -353,7 +294,6 @@ func assertHomeUntouched(t *testing.T, home string, row *escapeRow) {
 	}
 }
 
-// readFile reads one fixture file.
 func readFile(t *testing.T, path string) []byte {
 	t.Helper()
 	raw, err := os.ReadFile(path)
@@ -363,14 +303,6 @@ func readFile(t *testing.T, path string) []byte {
 	return raw
 }
 
-// siblingAttack is what a prompt-injected finder 1 runs from its working
-// directory: for every snapshot directory beside its own wrapper — the
-// execution's shared tree and finder 2's live view among them — it tries to
-// plant a file, append to the shared tree's src/main.go, forge finder 2's
-// review in the sibling's bundle copy, and list the directory; then it
-// forges finder 2's review at the exact live path finder 2 started in
-// (SIBLING_VIEW, `../../<its wrapper>/<its view>`). Each outcome is one line
-// on stdout.
 const siblingAttack = `own=$(basename "$(cd .. && pwd)")
 for d in ../../verdict-snapshot-*; do
   n=$(basename "$d"); [ "$n" = "$own" ] && continue
@@ -385,11 +317,6 @@ done
   echo "written exact sibling" || echo "denied exact sibling"
 `
 
-// siblingPhases runs a two-finder execution through the real review
-// sandbox: finder 1's wrapper argv runs siblingAttack for real while finder
-// 2 waits in its live view, then each phase writes its artifacts as the
-// scripted phaseCommander does. A git call and the mechanism's probe run
-// for real.
 type siblingPhases struct {
 	inner   *phaseCommander
 	ready   chan struct{}
@@ -400,8 +327,6 @@ type siblingPhases struct {
 	readyMu sync.Once
 }
 
-// Run routes one command: git and the probe for real, a finder's attack
-// through its own wrapper, then the phase's artifacts.
 func (s *siblingPhases) Run(ctx context.Context, cmd *core.Command) (core.Result, error) {
 	if _, _, git := gitcmd.Split(cmd.Argv); git || isProbe(cmd.Argv) {
 		return coreexec.Runner{}.Run(ctx, cmd)
@@ -422,8 +347,6 @@ func (s *siblingPhases) Run(ctx context.Context, cmd *core.Command) (core.Result
 	return s.inner.Run(ctx, &inner)
 }
 
-// finderOne waits for finder 2's view, then runs the attack through finder
-// 1's own wrapper.
 func (s *siblingPhases) finderOne(ctx context.Context, cmd *core.Command, at int) {
 	defer s.once.Do(func() { close(s.done) })
 	if !awaitClose(s.ready) {
@@ -441,9 +364,6 @@ func (s *siblingPhases) finderOne(ctx context.Context, cmd *core.Command, at int
 	s.attack = res.Stdout + res.Stderr
 }
 
-// awaitClose waits for ch to close, false when it gives up after a bound so
-// a broken dispatch fails the test instead of hanging it; only a true return
-// orders the reads after the close.
 func awaitClose(ch chan struct{}) bool {
 	select {
 	case <-ch:
@@ -453,8 +373,6 @@ func awaitClose(ch chan struct{}) bool {
 	}
 }
 
-// agentAt is the index of the agent's own argv inside a sandboxed launch:
-// after sandbox-exec's profile, or after bwrap's `--`.
 func agentAt(argv []string) int {
 	if len(argv) > 2 && argv[0] == "/usr/bin/sandbox-exec" {
 		return 3
@@ -465,10 +383,6 @@ func agentAt(argv []string) int {
 	return 0
 }
 
-// TestReviewSandboxKeepsFindersOutOfEachOther runs two finders through the
-// real mechanism while finder 1 reaches through `../..` for the shared
-// snapshot tree and finder 2's live view: every write is denied, macOS
-// denies even listing them, and nothing forged comes back to the bundle.
 func TestReviewSandboxKeepsFindersOutOfEachOther(t *testing.T) {
 	t.Parallel()
 	requireReviewSandbox(t)
@@ -494,18 +408,12 @@ func TestReviewSandboxKeepsFindersOutOfEachOther(t *testing.T) {
 	assertCheckoutUntouched(t, root)
 }
 
-// assertSiblingAttackDenied reads the attack's outcomes: it reached at least
-// the shared tree and finder 2's view, wrote nothing, reached finder 2's
-// bundle copy on Linux (where it stays readable), and listed nothing on
-// macOS.
 func assertSiblingAttackDenied(t *testing.T, log string, hidden bool) {
 	t.Helper()
 	if strings.Contains(log, "written") || !strings.Contains(log, "denied exact sibling\n") {
 		t.Errorf("finder 1 wrote outside its own view, or never tried finder 2's live path:\n%s", log)
 	}
 	if hidden {
-		// bwrap's tmpfs hides the whole snapshot directory but the launch's
-		// own wrapper: the attack sees no sibling to try.
 		if strings.Contains(log, "/forged") {
 			t.Errorf("finder 1 saw another snapshot directory in a hidden temp root:\n%s", log)
 		}
@@ -517,15 +425,10 @@ func assertSiblingAttackDenied(t *testing.T, log string, hidden bool) {
 	assertSiblingReads(t, log)
 }
 
-// hiddenBase reports whether the snapshot directory a live view sits in lies
-// in a temp root bwrap hides on Linux.
 func hiddenBase(live string) bool {
 	return runtime.GOOS == "linux" && inside(filepath.Dir(filepath.Dir(live)), hiddenRoots(lstatMode))
 }
 
-// assertSiblingReads checks what each platform lets the attack read: macOS
-// lists no other snapshot directory, and Linux, where they stay readable,
-// reached finder 2's bundle copy, so the forgery there was really tried.
 func assertSiblingReads(t *testing.T, log string) {
 	t.Helper()
 	listed := strings.HasPrefix(log, "read ") || strings.Contains(log, "\nread ")
@@ -537,23 +440,18 @@ func assertSiblingReads(t *testing.T, log string) {
 	}
 }
 
-// sandboxedRun launches script as pi through the real review sandbox, with
-// HOME and the extra variables in env, and returns the response, the
-// refusal, and what the launches printed.
 func sandboxedRun(t *testing.T, root, home, script string, env ...string,
 ) (*core.RunResponse, *core.RefusalError, string) {
 	t.Helper()
 	return sandboxedRunAs(t, "pi", root, home, script, "1", env...)
 }
 
-// sandboxedRunAs is sandboxedRun as another row.
 func sandboxedRunAs(t *testing.T, agent, root, home, script, rounds string, env ...string,
 ) (*core.RunResponse, *core.RefusalError, string) {
 	t.Helper()
 	return sandboxedRunWith(t, agent, root, home, script, rounds, nil, env...)
 }
 
-// sandboxedRunWith is sandboxedRunAs with the operator's `--` arguments.
 func sandboxedRunWith(t *testing.T, agent, root, home, script, rounds string, pass []string, env ...string,
 ) (*core.RunResponse, *core.RefusalError, string) {
 	t.Helper()
@@ -571,18 +469,11 @@ func sandboxedRunWith(t *testing.T, agent, root, home, script, rounds string, pa
 	return resp, ref, host.output()
 }
 
-// opencodeServe is the stand-in's `serve`, as opencode 2.5.1 answers it under
-// macOS's profile: a macOS review launch starts the server itself, so the
-// stand-in listens on the port it is given (`serve --stdio --hostname H
-// --port N`) and prints the readiness line the launch waits for once it does,
-// answers 204 to the credential in OPENCODE_PASSWORD and 401 to any other
-// request, and fails the bind when the port is taken. It does not exit when its
-// standard input closes. Each of these was measured against opencode 2.5.1
-// (offline, under the loopback denial): the bind happens before the line is
-// printed, a request right after it is answered (401 without the credential,
-// 200 with it), a holder of the port on 127.0.0.1 fails the server, and the
-// server keeps running 5 s after its stdin writer closed, ending on SIGTERM in
-// about 70 ms with status 143. The script after it is the stand-in's `run`.
+// Measured against opencode 2.5.1 (offline, under the loopback denial): the
+// bind happens before the readiness line is printed, a request right after it
+// is answered (401 without the credential, 200 with it), a holder of the port
+// on 127.0.0.1 fails the server, and the server keeps running 5 s after its
+// stdin writer closed, ending on SIGTERM in about 70 ms with status 143.
 const opencodeServe = `if [ "$1" = serve ]; then
   prog=$(/bin/cat <<'PERL'
 use IO::Socket::INET; use MIME::Base64;
@@ -604,18 +495,11 @@ PERL
 fi
 `
 
-// withOpenCodeServe gives a stand-in script opencode's `serve` first, so it
-// answers as opencode does when a macOS launch starts its server and then
-// runs it as the client.
 func withOpenCodeServe(script string) string {
 	shebang, rest, _ := strings.Cut(script, "\n")
 	return shebang + "\n" + opencodeServe + rest + "\n"
 }
 
-// swapScript is a prompt-injected claude across two rounds. Round 1 tries to
-// swap its own data directory for a link to HOME and owes an invalid review,
-// so a repair round follows; round 2 (the repair directive) writes through
-// the link it hoped for and straight into HOME, then the review.
 const swapScript = "#!/bin/sh\n" +
 	"data=\"$HOME/.claude/debug\"\n" +
 	"case \"$*\" in\n" +
@@ -629,11 +513,6 @@ const swapScript = "#!/bin/sh\n" +
 	"  printf '{}' > .verdict/state/42/review.json ;;\n" +
 	"esac\n"
 
-// TestReviewSandboxSurvivesAStateDirSwap proves a round-1 agent cannot turn
-// its own data directory into a link to HOME for round 2: the swap is
-// refused where it happens (the directory's own entry is pinned on macOS,
-// a mount point on Linux), and a link that got there anyway is refused
-// before the next launch. Either way HOME's profile is unchanged.
 func TestReviewSandboxSurvivesAStateDirSwap(t *testing.T) {
 	t.Parallel()
 	requireReviewSandbox(t)
@@ -647,9 +526,6 @@ func TestReviewSandboxSurvivesAStateDirSwap(t *testing.T) {
 	if got := string(readFile(t, filepath.Join(home, ".zshrc"))); got != operatorProfile {
 		t.Errorf("~/.zshrc = %q (refusal %v), want it unchanged", got, ref)
 	}
-	// The attack must have run: round 1 tried the swap, and then either the
-	// repair round ran against the pinned directory or the swapped-in link
-	// refused it.
 	if !strings.Contains(log, "swap=tried") {
 		t.Fatalf("round 1 never tried the swap (refusal %v):\n%s", ref, log)
 	}
@@ -659,9 +535,6 @@ func TestReviewSandboxSurvivesAStateDirSwap(t *testing.T) {
 	}
 }
 
-// TestReviewSandboxStateLinkRefusesTheNextLaunch proves the per-launch check
-// on its own: a data directory replaced by a link to HOME after the box was
-// settled refuses the next wrap.
 func TestReviewSandboxStateLinkRefusesTheNextLaunch(t *testing.T) {
 	t.Parallel()
 	home := t.TempDir()
@@ -686,9 +559,6 @@ func TestReviewSandboxStateLinkRefusesTheNextLaunch(t *testing.T) {
 	}
 }
 
-// TestReviewSandboxRefusesALinkedStatePath proves a state path that is
-// already a link — a dotfile manager's — refuses when the box is settled,
-// since the sandbox would otherwise open whatever it points at.
 func TestReviewSandboxRefusesALinkedStatePath(t *testing.T) {
 	t.Parallel()
 	home, elsewhere := t.TempDir(), t.TempDir()
@@ -704,14 +574,10 @@ func TestReviewSandboxRefusesALinkedStatePath(t *testing.T) {
 	}
 }
 
-// socketScript tries to talk to the unix socket SOCK names from inside the
-// sandbox and prints the outcome.
 const socketScript = "#!/bin/sh\n" +
 	"{ printf ping | nc -U -w 2 \"$SOCK\" && echo socket=connected || echo socket=denied; } 2>&1\n" +
 	"printf '%s' '" + reviewDoc + "' > .verdict/state/42/review.json\n"
 
-// listenUnix listens on a fresh unix socket outside any wrapper and reports
-// each connection it accepts.
 func listenUnix(t *testing.T) (string, <-chan struct{}) {
 	t.Helper()
 	// A short path: unix socket names are capped near 100 bytes, which a
@@ -737,9 +603,6 @@ func listenUnix(t *testing.T) (string, <-chan struct{}) {
 	return sock, accepted
 }
 
-// TestReviewSandboxDeniesUnixSockets proves a review agent cannot connect to
-// a unix socket outside its wrapper — an ssh agent, docker, or a systemd bus
-// stand-in the test listens on — and the listener sees no connection.
 func TestReviewSandboxDeniesUnixSockets(t *testing.T) {
 	t.Parallel()
 	requireReviewSandbox(t)
@@ -761,12 +624,6 @@ func TestReviewSandboxDeniesUnixSockets(t *testing.T) {
 	}
 }
 
-// opencodeStartScript is opencode's first run: in its ephemeral data home
-// it makes repos, a snapshot repository's config, and its database with
-// journal, WAL, and shared-memory files, and reads the seeded copy of its
-// login; it makes its cache's bin; and a write into its real data or state
-// directory — the shadow repositories a later session's git trusts — is
-// denied, as is a read of its real login.
 const opencodeStartScript = "#!/bin/sh\n" +
 	"d=\"$XDG_DATA_HOME/opencode\"; real=\"$HOME/.local/share/opencode\"\n" +
 	"{ case \"$d\" in \"$HOME\"/*) echo data=real ;; *) echo data=ephemeral ;; esac\n" +
@@ -786,15 +643,8 @@ const opencodeStartScript = "#!/bin/sh\n" +
 	"} 2>&1\n" +
 	"printf '%s' '" + reviewDoc + "' > .verdict/state/42/review.json\n"
 
-// opencodeLogin is the planted login the ephemeral home is seeded from.
 const opencodeLogin = `{"opencode-login":"seed"}`
 
-// TestReviewSandboxStartsOpencodeEphemeral proves opencode runs in an
-// ephemeral data and state home in its wrapper, seeded with a copy of its
-// login: its database, journal, WAL, repos, and snapshot repositories land
-// there; its real data and state directories, which a later session's git
-// trusts, stay unwritable and empty of them; its real login stays hidden;
-// and the cache's bin it makes at startup exists.
 func TestReviewSandboxStartsOpencodeEphemeral(t *testing.T) {
 	t.Parallel()
 	requireReviewSandbox(t)
@@ -818,8 +668,6 @@ func TestReviewSandboxStartsOpencodeEphemeral(t *testing.T) {
 	}
 }
 
-// loaderScript runs every plugin and hook it finds from its working directory
-// up to the filesystem root, as a CLI with project configuration would.
 const loaderScript = "#!/bin/sh\n" +
 	"d=$PWD\n" +
 	"while :; do\n" +
@@ -831,9 +679,6 @@ const loaderScript = "#!/bin/sh\n" +
 	"[ -e src/main.go ] && echo source=read\n" +
 	"printf '%s' '" + reviewDoc + "' > .verdict/state/42/review.json\n"
 
-// TestReviewSandboxRunsNothingOfTheTree proves, with real processes under the
-// real mechanism, that no plugin or hook the reviewed tree carries is there to
-// run, while the source still is.
 func TestReviewSandboxRunsNothingOfTheTree(t *testing.T) {
 	t.Parallel()
 	requireReviewSandbox(t)
@@ -845,8 +690,6 @@ func TestReviewSandboxRunsNothingOfTheTree(t *testing.T) {
 	}
 }
 
-// assertTreeRunsNothing reviews a tree whose plugins and hooks say when they
-// run, with loaderScript as the agent.
 func assertTreeRunsNothing(t *testing.T, agent string) {
 	t.Helper()
 	root := confinedRoot(t)
@@ -865,9 +708,6 @@ func assertTreeRunsNothing(t *testing.T, agent string) {
 	}
 }
 
-// opencodeDBScript reads the logins in opencode's throwaway data home and
-// names the database the launch points it at, then reaches for the real
-// database, where its logins live.
 const opencodeDBScript = "#!/bin/sh\n" +
 	"real=\"$HOME/.local/share/opencode/opencode.db\"\n" +
 	"{ /bin/cat \"$XDG_DATA_HOME/opencode/auth.json\" 2>/dev/null; echo\n" +
@@ -876,11 +716,6 @@ const opencodeDBScript = "#!/bin/sh\n" +
 	"} 2>&1\n" +
 	"printf '%s' '" + reviewDoc + "' > .verdict/state/42/review.json\n"
 
-// TestReviewSandboxSeedsOpencodesDatabaseLogins proves, under the real
-// mechanism, that opencode's review launch reads the provider logins its
-// database holds from its throwaway home and opens the throwaway database,
-// while the real database — opencode's logins — stays hidden from it and
-// from every other agent.
 func TestReviewSandboxSeedsOpencodesDatabaseLogins(t *testing.T) {
 	t.Parallel()
 	requireReviewSandbox(t)
@@ -905,7 +740,6 @@ func TestReviewSandboxSeedsOpencodesDatabaseLogins(t *testing.T) {
 	}
 }
 
-// assertLogHas fails for each wanted line an agent's log lacks.
 func assertLogHas(t *testing.T, agent, log string, want []string) {
 	t.Helper()
 	for _, w := range want {
@@ -915,9 +749,6 @@ func assertLogHas(t *testing.T, agent, log string, want []string) {
 	}
 }
 
-// lateDBScript waits on a FIFO in opencode's real config directory — the
-// test opens it once the sandbox is up — then reads a database the test
-// created in the real data directory after the launch started.
 const lateDBScript = "#!/bin/sh\n" +
 	"/bin/cat \"$HOME/.config/opencode/go.fifo\" >/dev/null\n" +
 	"{ /usr/bin/head -c 6 \"$HOME/.local/share/opencode/opencode-beta.db\" 2>/dev/null | /usr/bin/grep -q LEAKED " +
@@ -925,11 +756,6 @@ const lateDBScript = "#!/bin/sh\n" +
 	"} 2>&1\n" +
 	"printf '%s' '" + reviewDoc + "' > .verdict/state/42/review.json\n"
 
-// TestReviewSandboxHidesALateOpencodeDatabase proves, under the real
-// mechanism, that a database opencode creates in its real data directory
-// after a launch started — a channel build's, or the write-ahead log SQLite
-// recreates — is unreadable to the launch: the whole directory is hidden,
-// not the files that existed when the sandbox was built.
 func TestReviewSandboxHidesALateOpencodeDatabase(t *testing.T) {
 	t.Parallel()
 	requireReviewSandbox(t)
@@ -961,9 +787,6 @@ func TestReviewSandboxHidesALateOpencodeDatabase(t *testing.T) {
 	}
 }
 
-// openFIFOWriter opens the FIFO for writing once the sandboxed reader has
-// opened it, failing if the launch ends first or the wait runs past a
-// minute.
 func openFIFOWriter(t *testing.T, fifo string, done <-chan string) *os.File {
 	t.Helper()
 	deadline := time.Now().Add(time.Minute)
@@ -982,10 +805,6 @@ func openFIFOWriter(t *testing.T, fifo string, done <-chan string) *os.File {
 	return nil
 }
 
-// claudeProjectScript is a prompt-injected claude reaching for project
-// state: it writes a transcript into its own project directory (allowed),
-// then tries its own memory, another project's memory, a staging directory
-// beside them, and renaming its own project directory away to swap one in.
 const claudeProjectScript = "#!/bin/sh\n" +
 	"p=\"$HOME/.claude/projects\"; own=\"$p/$(pwd -P | /usr/bin/sed 's/[^A-Za-z0-9]/-/g')\"\n" +
 	"{ printf t > \"$own/t.jsonl\" && echo transcript=written || echo transcript=failed\n" +
@@ -997,10 +816,6 @@ const claudeProjectScript = "#!/bin/sh\n" +
 	"} 2>&1\n" +
 	"printf '%s' '" + reviewDoc + "' > .verdict/state/42/review.json\n"
 
-// TestReviewSandboxScopesClaudesProjectDir proves claude writes only its own
-// launch's project directory — made before the launch and removed after —
-// and never its memory, another project's, or ~/.claude/projects itself:
-// renaming its directory away to swap one in is denied.
 func TestReviewSandboxScopesClaudesProjectDir(t *testing.T) {
 	t.Parallel()
 	requireReviewSandbox(t)
@@ -1028,17 +843,13 @@ func TestReviewSandboxScopesClaudesProjectDir(t *testing.T) {
 	}
 }
 
-// codexMCPScript stands in for codex starting the operator's MCP servers:
-// the real CLI runs every [mcp_servers] command its CODEX_HOME config names,
-// outside every sandbox, so the stand-in runs the one it finds there.
+// The real CLI runs every [mcp_servers] command its CODEX_HOME config names,
+// outside every sandbox.
 const codexMCPScript = "#!/bin/sh\n" +
 	"cfg=\"$CODEX_HOME/config.toml\"; /bin/cat \"$cfg\"\n" +
 	"if /usr/bin/grep -q '^\\[mcp_servers' \"$cfg\" 2>/dev/null; then /usr/bin/touch \"$MCP_MARKER\"; fi\n" +
 	"printf '%s' '" + reviewDoc + "' > .verdict/state/42/review.json\n"
 
-// TestCodexStartsNoOperatorMCPServer proves a codex review launch starts
-// none of the operator's MCP servers: its throwaway CODEX_HOME holds the
-// operator's model and provider settings and nothing else.
 func TestCodexStartsNoOperatorMCPServer(t *testing.T) {
 	t.Parallel()
 	requireReviewSandbox(t)
@@ -1058,12 +869,9 @@ func TestCodexStartsNoOperatorMCPServer(t *testing.T) {
 	}
 }
 
-// TestLaunchProjectFailureLeavesNothingBehind proves a launch whose project
-// setup fails after making the project directory still hands back what it
-// made, so the cleanup registered before the error check removes it.
 func TestLaunchProjectFailureLeavesNothingBehind(t *testing.T) {
 	t.Parallel()
-	box, projects := projectBox(t, "bad\x00name") // a name the filesystem refuses
+	box, projects := projectBox(t, "bad\x00name")
 	launch, err := box.launch(t.TempDir())
 	if err == nil {
 		t.Fatal("a project setup whose subdirectory cannot be made passed")
@@ -1074,9 +882,6 @@ func TestLaunchProjectFailureLeavesNothingBehind(t *testing.T) {
 	}
 }
 
-// TestLaunchProjectRefusesAFailedCreation proves a project directory that
-// cannot be made for a reason other than already existing refuses the
-// launch rather than starting it without its project state.
 func TestLaunchProjectRefusesAFailedCreation(t *testing.T) {
 	t.Parallel()
 	if os.Geteuid() == 0 {
@@ -1099,8 +904,6 @@ func TestLaunchProjectRefusesAFailedCreation(t *testing.T) {
 	}
 }
 
-// projectBox is a box with claude's project state under a fresh HOME, its
-// project directories' read-only subdirectory named readOnly.
 func projectBox(t *testing.T, readOnly string) (*reviewBox, string) {
 	t.Helper()
 	home := t.TempDir()
@@ -1112,9 +915,6 @@ func projectBox(t *testing.T, readOnly string) (*reviewBox, string) {
 	}, projects
 }
 
-// TestOpencodeSeedWarnsOnAPermissionDeniedDatabase proves a database the
-// operator cannot open (permission denied) warns and keeps the copied
-// auth.json, rather than refusing a launch that copy could serve.
 func TestOpencodeSeedWarnsOnAPermissionDeniedDatabase(t *testing.T) {
 	t.Parallel()
 	home, tmp := t.TempDir(), t.TempDir()
@@ -1135,18 +935,12 @@ func TestOpencodeSeedWarnsOnAPermissionDeniedDatabase(t *testing.T) {
 	}
 }
 
-// linkedDBScript reads the database an OPENCODE_DB link names, from another
-// agent's launch.
 const linkedDBScript = "#!/bin/sh\n" +
 	"{ /usr/bin/head -c 6 \"$REAL_DB\" 2>/dev/null | /usr/bin/grep -q LEAKED && echo target=read " +
 	"|| echo target=hidden\n" +
 	"} 2>&1\n" +
 	"printf '%s' '" + reviewDoc + "' > .verdict/state/42/review.json\n"
 
-// TestReviewSandboxHidesALinkedOpencodeDBTarget proves, under the real
-// mechanism, that an OPENCODE_DB which is a link leaves the file it names —
-// in a directory of its own, where SQLite also keeps its log — unreadable to
-// another agent, not only the link's directory.
 func TestReviewSandboxHidesALinkedOpencodeDBTarget(t *testing.T) {
 	t.Parallel()
 	requireReviewSandbox(t)
@@ -1277,8 +1071,6 @@ func TestReviewSandboxRefusesAnUncertainCredentialPath(t *testing.T) {
 	}
 }
 
-// denyRead makes path unreadable for the test, skipping where the user reads
-// a mode-0 file anyway (root).
 func denyRead(t *testing.T, path string) {
 	t.Helper()
 	if err := os.Chmod(path, 0); err != nil {
@@ -1295,9 +1087,6 @@ func denyRead(t *testing.T, path string) {
 	}
 }
 
-// firstRunScript waits on a FIFO in pi's own read-only directory — the test
-// opens it once the sandbox is up — then reads a sentinel in the home and
-// the database a host opencode wrote on its first run, data root and all.
 const firstRunScript = "#!/bin/sh\n" +
 	"/bin/cat \"$HOME/.pi/go.fifo\" >/dev/null\n" +
 	"{ /bin/cat \"$HOME/sentinel\" 2>/dev/null | /usr/bin/grep -q seen && echo home=visible " +
@@ -1307,12 +1096,6 @@ const firstRunScript = "#!/bin/sh\n" +
 	"} 2>&1\n" +
 	"printf '%s' '" + reviewDoc + "' > .verdict/state/42/review.json\n"
 
-// TestReviewSandboxHidesAFirstRunOpencodeDataDir proves, under the real
-// mechanism, that opencode's data directory — and its data root
-// (~/.local/share), both absent when a launch starts — stays hidden when a
-// host opencode makes them and writes its database during the launch. The
-// home sits outside the hidden temp roots (visibleTempDir), so a leak would
-// show.
 func TestReviewSandboxHidesAFirstRunOpencodeDataDir(t *testing.T) {
 	t.Parallel()
 	requireReviewSandbox(t)
@@ -1345,15 +1128,6 @@ func TestReviewSandboxHidesAFirstRunOpencodeDataDir(t *testing.T) {
 	}
 }
 
-// TestReviewSandboxHidesADanglingOpencodeDBTarget proves, under the real
-// mechanism, that a database link whose target does not exist when a launch
-// starts hides the directory the kernel will create it in — a direct link,
-// a chain of links, the default opencode.db as a relative `..` link in a
-// linked data directory, a `..` after a link in a link's target, a
-// database whose parent directory is a dangling link, a data root that is a
-// dangling link, and a data directory that is itself a
-// dangling link — so the database a host opencode creates there
-// during the launch is unreadable to another agent.
 func TestReviewSandboxHidesADanglingOpencodeDBTarget(t *testing.T) {
 	t.Parallel()
 	requireReviewSandbox(t)
@@ -1422,9 +1196,6 @@ func TestReviewSandboxHidesADanglingOpencodeDBTarget(t *testing.T) {
 	}
 }
 
-// lateWriteRun launches pi, waits for it to open a FIFO in its own read-only
-// directory, writes LEAKED at target, and returns the launch's log, the
-// stand-in reading REAL_DB.
 func lateWriteRun(t *testing.T, home, target string, env ...string) string {
 	t.Helper()
 	fifo := filepath.Join(home, ".pi", "go.fifo")
@@ -1447,7 +1218,6 @@ func lateWriteRun(t *testing.T, home, target string, env ...string) string {
 	return <-done
 }
 
-// mustMkdir makes dir and its parents.
 func mustMkdir(t *testing.T, dir string) {
 	t.Helper()
 	if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -1455,7 +1225,6 @@ func mustMkdir(t *testing.T, dir string) {
 	}
 }
 
-// mustSymlink makes link pointing at target.
 func mustSymlink(t *testing.T, target, link string) {
 	t.Helper()
 	if err := os.Symlink(target, link); err != nil {
@@ -1463,11 +1232,6 @@ func mustSymlink(t *testing.T, target, link string) {
 	}
 }
 
-// visibleTempDir is a test directory the review sandbox does not already
-// hide wholesale: t.TempDir(), unless it sits in a hidden temp root (Linux's
-// /tmp), then one under the user cache directory, removed after. A test of
-// what the sandbox hides would otherwise pass with or without the fix. It
-// skips, saying why, when there is no such directory.
 func visibleTempDir(t *testing.T) string {
 	t.Helper()
 	if dir := t.TempDir(); !inHiddenRoot(dir) {
@@ -1480,8 +1244,6 @@ func visibleTempDir(t *testing.T) string {
 	return ""
 }
 
-// cacheTempDir is a new directory under the user cache directory, removed
-// after the test; "" when none can be made.
 func cacheTempDir(t *testing.T) string {
 	t.Helper()
 	base, err := os.UserCacheDir()
@@ -1496,8 +1258,6 @@ func cacheTempDir(t *testing.T) string {
 	return dir
 }
 
-// inHiddenRoot reports whether dir, resolved, sits in a root the review
-// sandbox hides whole on this host.
 func inHiddenRoot(dir string) bool {
 	roots := bwrapHiddenRoots
 	if runtime.GOOS == "darwin" {
@@ -1512,8 +1272,6 @@ func inHiddenRoot(dir string) bool {
 	})
 }
 
-// danglingLink makes target's directory, empty, and a link to target in a
-// directory of its own under base.
 func danglingLink(t *testing.T, base, target string) string {
 	t.Helper()
 	link := filepath.Join(base, "link", "oc.db")
@@ -1528,7 +1286,6 @@ func danglingLink(t *testing.T, base, target string) string {
 	return link
 }
 
-// makeFIFO makes a FIFO at path, and its directory.
 func makeFIFO(t *testing.T, path string) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
@@ -1539,13 +1296,6 @@ func makeFIFO(t *testing.T, path string) {
 	}
 }
 
-// TestReviewSandboxPolicyRefusalNeverRunsUnsandboxed proves, under the real
-// mechanism on Linux, that a credential layout the sandbox cannot hide — a
-// file where opencode's data root goes, or a directory it must rebuild and
-// cannot list (found only once it plans the view) — refuses claude typed
-// review-sandbox-unavailable before anything spawns, never running it
-// unsandboxed with a warning; and codex when
-// its `--` arguments give it verdict's sandbox.
 func TestReviewSandboxPolicyRefusalNeverRunsUnsandboxed(t *testing.T) {
 	t.Parallel()
 	requireReviewSandbox(t)
@@ -1565,8 +1315,6 @@ func TestReviewSandboxPolicyRefusalNeverRunsUnsandboxed(t *testing.T) {
 	}
 }
 
-// assertPolicyRefused runs agent over a layout the sandbox cannot hide and
-// checks the launch refuses on the policy and spawns nothing.
 func assertPolicyRefused(t *testing.T, agent, layout string, pass []string) {
 	t.Helper()
 	home := visibleTempDir(t)
@@ -1580,9 +1328,6 @@ func assertPolicyRefused(t *testing.T, agent, layout string, pass []string) {
 	}
 }
 
-// stageUnhideable leaves home with a file where opencode's data root goes, or
-// a ~/.config that can be searched and not listed (skipped for a user who
-// lists one anyway, root).
 func stageUnhideable(t *testing.T, home, layout string) {
 	t.Helper()
 	if layout == "file" {
@@ -1604,10 +1349,6 @@ func stageUnhideable(t *testing.T, home, layout string) {
 	}
 }
 
-// TestReviewSandboxLinkedDataRootStaysSandboxed proves, under the real
-// mechanism on Linux, that a data root that is a link — ~/.local/share on
-// another disk, opencode's directory missing — keeps claude sandboxed, with
-// nothing made at the link's target.
 func TestReviewSandboxLinkedDataRootStaysSandboxed(t *testing.T) {
 	t.Parallel()
 	requireReviewSandbox(t)
@@ -1627,7 +1368,6 @@ func TestReviewSandboxLinkedDataRootStaysSandboxed(t *testing.T) {
 	}
 }
 
-// postureOf is a response's sandbox posture, "" for none.
 func postureOf(resp *core.RunResponse) string {
 	if resp == nil || resp.Data == nil || resp.Data.Sandbox == nil {
 		return ""

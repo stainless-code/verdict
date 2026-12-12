@@ -70,10 +70,6 @@ const (
 
 	msgPostFailed = "post failed: %s — narrow the cause (anchor drift? body size?) — do not drop comments blindly."
 
-	// msgSecretRefusal, msgSecretDryRun, and msgSecretAllowed are the three
-	// answers to a secret-shaped value in the review text: refuse before any
-	// host call, warn on a dry run, and record the override that published it.
-	// Each names the located site and the flag, never the value.
 	msgSecretRefusal = "post-secret-shaped: the review text carries a secret-shaped value at %s — " +
 		"post would publish it, and a posted review cannot be unsent; remove the value, " +
 		"or pass %s to publish it anyway"
@@ -121,21 +117,13 @@ const codeAlreadyPosted = "already-posted"
 
 const codeMissingReviewFile = "missing-review-file"
 
-// msgLensGate names the failing profile evidence, then the ways to publish
-// the shortfall without a false approval.
 const msgLensGate = "profile lens evidence refuses this approval: %s — %s"
 
-// msgDeepValidation names the deep group whose tool-produced validation is
-// missing or stale, then the reason and the step that records it.
 const msgDeepValidation = "deep group %s needs a successful validation receipt for this run and head: %s"
 
-// profileDepthDeep is the profile depth that adds the validation pass.
 const profileDepthDeep = "deep"
 
-// msgRequireBind is the require_bind refusal: the flag is the only way to
-// bind, and no forced path exists.
 const msgRequireBind = "require_bind is set by the run policy — pass --bind to bind this approval " +
 	"(binding downgrades never satisfy a required bind, and --force cannot bypass it)"
 
-// msgLensFix names the two honest remedies for a lens shortfall.
 const msgLensFix = "report the lens shortfall with a comment, or re-run the review so cost.json records every capped group"

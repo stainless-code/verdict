@@ -8,8 +8,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testkit/linksweep"
 )
 
-// TestConsentReceiptRefusesALinkedStoreDirectory sweeps the consented-run
-// receipt.
 func TestConsentReceiptRefusesALinkedStoreDirectory(t *testing.T) {
 	linksweep.Run(t, "internal/core/fetch.writeBudgetReceipt", linksweep.Writer{
 		Write: func(ctx context.Context, root string) string {
@@ -23,8 +21,6 @@ func TestConsentReceiptRefusesALinkedStoreDirectory(t *testing.T) {
 	})
 }
 
-// TestContextCopiesRefuseALinkedStoreDirectory sweeps the context files, which
-// are written through a handle on the bundle.
 func TestContextCopiesRefuseALinkedStoreDirectory(t *testing.T) {
 	linksweep.Run(t, "internal/core/fetch.writeContextFiles", linksweep.Writer{
 		Write: func(_ context.Context, root string) string {

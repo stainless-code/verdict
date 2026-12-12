@@ -10,9 +10,6 @@ import (
 
 const recordedPromptsHash = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 
-// TestPostPromptsHashFromBundleReceipt exercises both post response paths and
-// the persisted receipt against one bundle receipt, then checks the legacy
-// fallback. All three surfaces must name the Procedure the agent got.
 func TestPostPromptsHashFromBundleReceipt(t *testing.T) {
 	if len(recordedPromptsHash) != 64 || strings.Trim(recordedPromptsHash, "0123456789abcdef") != "" {
 		t.Fatal("test fixture is not a 64-hex hash")
