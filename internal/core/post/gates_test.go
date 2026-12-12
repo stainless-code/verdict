@@ -12,8 +12,16 @@ import (
 	"github.com/stainless-code/verdict/internal/validation"
 )
 
+func gateTestState(t *testing.T, entries []any, rs *config.RunState) *state {
+	t.Helper()
+	st := policyTestState(entries, rs)
+	st.dir = t.TempDir()
+	st.bundle = nil
+	return st
+}
+
 func TestApproveGateDeferredOnlyBlocks(t *testing.T) {
-	st := policyTestState([]any{jq.NewObj("status", "deferred")}, nil)
+	st := gateTestState(t, []any{jq.NewObj("status", "deferred")}, nil)
 	st.flags.Approve = "true"
 	ref := st.approveGate()
 	if ref == nil || ref.Code != "approve-blocked" {
@@ -48,9 +56,10 @@ func TestLegacyRecheckGateCountsUnknownThreads(t *testing.T) {
 	if ref == nil || ref.Code != "approve-blocked" {
 		t.Fatalf("live recheck gate = %v, want approve-blocked", ref)
 	}
-	want := "3 live open thread(s) vs 1 local open finding(s) — 2 thread(s) the store does not know about"
-	if !strings.Contains(ref.Message, want) {
-		t.Fatalf("message = %q, want it to contain %q", ref.Message, want)
+	want := "refusing APPROVE: 3 live open thread(s) vs 1 local open finding(s) — " +
+		"2 thread(s) the store does not know about (fetch + triage them, or re-run with --force)"
+	if ref.Message != want {
+		t.Fatalf("message = %q, want %q", ref.Message, want)
 	}
 }
 
@@ -86,7 +95,7 @@ func TestRigorGateModes(t *testing.T) {
 
 func checkRigorGateCase(t *testing.T, tc *rigorGateCase) {
 	t.Helper()
-	st := policyTestState(nil, nil)
+	st := gateTestState(t, nil, nil)
 	st.merged.Validation = tc.receipt
 	st.flags.Force = tc.force
 	ref := st.rigorGate()
@@ -112,14 +121,14 @@ func checkRigorGateCase(t *testing.T, tc *rigorGateCase) {
 
 func TestValidateFloorVocabulary(t *testing.T) {
 	for _, floor := range []string{"", "off", "critical", "important", "informational"} {
-		st := policyTestState(nil, nil)
+		st := gateTestState(t, nil, nil)
 		st.flags.MinSeverity = floor
 		if ref := st.validateFloor(); ref != nil {
 			t.Errorf("floor %q refused: %v, want nil", floor, ref)
 		}
 	}
 
-	st := policyTestState(nil, nil)
+	st := gateTestState(t, nil, nil)
 	st.flags.MinSeverity = "bogus"
 	ref := st.validateFloor()
 	if ref == nil || ref.Code != "bad-min-severity" {
@@ -130,14 +139,14 @@ func TestValidateFloorVocabulary(t *testing.T) {
 	}
 }
 
-func TestWithholdingSummaryNilCells(t *testing.T) {
-	empty := policyTestState(nil, nil)
+func TestWithholdingSummaryNilUnlabelledAndFloored(t *testing.T) {
+	empty := gateTestState(t, nil, nil)
 	if got := empty.withholdingSummary(); got != nil {
 		t.Fatalf("empty summary = %+v, want nil", got)
 	}
 
 	critical := "critical"
-	scoped := policyTestState([]any{jq.NewObj("path", "vendor/lib.go", "severity", nil)}, &config.RunState{
+	scoped := gateTestState(t, []any{jq.NewObj("path", "vendor/lib.go", "severity", nil)}, &config.RunState{
 		Resolved: &config.Resolved{
 			Files: []config.FileResolution{{
 				Path: "vendor/lib.go",
@@ -152,7 +161,7 @@ func TestWithholdingSummaryNilCells(t *testing.T) {
 		t.Fatalf("scoped-floor summary = %+v, want Total 0 and Unlabelled 1", got)
 	}
 
-	floored := policyTestState(nil, nil)
+	floored := gateTestState(t, nil, nil)
 	floored.flags.MinSeverity = "critical"
 	if got := floored.withholdingSummary(); got == nil || got.Total != 0 || got.Unlabelled != 0 {
 		t.Fatalf("floored summary = %+v, want a non-nil empty summary", got)
@@ -173,7 +182,7 @@ func TestApplyApprovedFlag(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			st := policyTestState(nil, nil)
+			st := gateTestState(t, nil, nil)
 			st.flags.Approve = tc.start
 			st.merged.Approval = tc.approval
 			st.applyApprovedFlag()
@@ -207,7 +216,7 @@ func TestRecordAnchorGap(t *testing.T) {
 
 func checkAnchorGapCase(t *testing.T, tc *anchorGapCase) {
 	t.Helper()
-	st := policyTestState(nil, nil)
+	st := gateTestState(t, nil, nil)
 	st.recordAnchorGap(tc.caps, tc.moved)
 	joined := strings.Join(st.warnings, "\n")
 	warned := strings.Contains(joined, "1 finding(s) posted in the body instead")
@@ -238,7 +247,7 @@ type authorGateCase struct {
 func TestAuthorGateSelfLoginLookup(t *testing.T) {
 	tests := []authorGateCase{
 		{
-			name:        "lookup failed downgrades to unknown",
+			name:        "lookup failure warns and keeps APPROVE (current behavior)",
 			meErr:       errors.New("login lookup failed"),
 			wantEvent:   "APPROVE",
 			wantWarning: "could not verify PR authorship",
