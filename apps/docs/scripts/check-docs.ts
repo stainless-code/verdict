@@ -66,14 +66,12 @@ for (const route of treeRoutes) {
   seen.add(route);
 }
 
-// Every page docs/README.md publishes has one home in the tree.
 const homeless = docsPages
   .filter((page) => page.published)
   .filter((page) => !treeDocsFiles.includes(page.file))
   .map((page) => `  docs/${page.file} is published but has no tree entry`);
 problems.push(...homeless);
 
-// Every tree route builds as a page with its Markdown twin.
 problems.push(
   ...treeRoutes
     .filter(
@@ -84,10 +82,6 @@ problems.push(
     .map((route) => `  ${route} is in the tree but builds no page`),
 );
 
-// Every built page is either in the tree or on the known non-docs list: the
-// home page, the section landings, the generated changelog timeline, and the
-// 404 page. A stray top-level page (exactly the old `/manual` and `/glossary`
-// routes this restructure removed) fails the build.
 const builtRoutes: string[] = [];
 const collect = (dir: string, prefix: string): void => {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -196,7 +190,6 @@ for (const group of docsTree) {
   }
 }
 
-// Every section landing builds.
 problems.push(
   ...docsSections
     .filter((section) => !existsSync(join(dist, section.landing, "index.html")))
@@ -295,8 +288,6 @@ if (broken.length > 0) {
   ]);
 }
 
-// The tree model stays the single source: every published page the index
-// knows and every route the site serves.
 const publishedCount = docsPages.filter((page) => page.published).length;
 
 // The manual is repository-only, so site pages deep-link its GitHub copy.

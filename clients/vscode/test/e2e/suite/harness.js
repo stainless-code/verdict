@@ -1,4 +1,3 @@
-// A few helpers and a test list: the editor needs no test framework.
 const vscode = require("vscode");
 const assert = require("node:assert/strict");
 const { execFileSync } = require("node:child_process");
@@ -74,7 +73,6 @@ async function api() {
   return extension.activate();
 }
 
-// Every node of a tree, as the view would show it.
 async function walk(provider, node) {
   const rows = [];
   for (const child of await provider.getChildren(node)) {
@@ -90,8 +88,6 @@ async function walk(provider, node) {
 const read = (path) => (existsSync(path) ? readFileSync(path, "utf8") : "");
 const size = (path) => (existsSync(path) ? statSync(path).size : 0);
 
-// A fix patch exactly as `verdict fix` writes it: a pass over a worktree that
-// holds the change, which is then taken out again.
 async function fixPatch(bundle, from, to) {
   const notes = join(workspace, "notes.txt");
   const base = read(notes);
@@ -119,7 +115,6 @@ async function reread(path, expected) {
   );
 }
 
-// The labels of the tabs opened while `work` runs.
 async function tabsDuring(work) {
   const labels = [];
   const watching = vscode.window.tabGroups.onDidChangeTabs((event) =>

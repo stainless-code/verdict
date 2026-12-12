@@ -16,7 +16,6 @@ const SERVER_NAME: &str = "verdict";
 /// found.
 const INSTALL_URL: &str = "https://github.com/stainless-code/verdict#install";
 
-/// The arguments `verdict` is started with unless the user set `arguments`.
 const DEFAULT_ARGS: [&str; 1] = ["lsp"];
 
 /// What `lsp.verdict.binary` in `settings.json` holds: `path`, `arguments` and
@@ -28,7 +27,6 @@ struct Configured {
     env: Option<HashMap<String, String>>,
 }
 
-/// The command Zed is asked to launch.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Launch {
     command: String,

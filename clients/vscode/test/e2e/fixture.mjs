@@ -34,8 +34,6 @@ cat >"$artifact" <<'JSON'
 JSON
 `;
 
-// Pull request 12 changes the file the stub agent comments on; 7 only has the
-// review threads.
 const PR_DIFF = `diff --git a/notes.txt b/notes.txt
 index 1111111..2222222 100644
 --- a/notes.txt
@@ -167,7 +165,6 @@ export function fixture({ repository, verdict, restricted, cache }) {
   writeFileSync(join(workspace, "notes.txt"), "a\nnew line\nc\n");
   git("add", "notes.txt");
 
-  // Everything a hostile repository could offer as "verdict".
   const trap = `#!/bin/sh\necho "$0" >>"${planted}"\nexec "${verdict}" "$@"\n`;
   const bin = join(workspace, "node_modules", ".bin");
   script(join(workspace, "planted-verdict"), trap);
@@ -218,7 +215,6 @@ export function fixture({ repository, verdict, restricted, cache }) {
     XDG_CONFIG_HOME: join(home, ".config"),
     XDG_STATE_HOME: join(home, ".state"),
     XDG_CACHE_HOME: xdgCache,
-    // A planted directory first on PATH, in both modes.
     PATH: [bin, tools, "/usr/local/bin", "/usr/bin", "/bin"].join(delimiter),
     HTTPS_PROXY: "http://127.0.0.1:9",
     HTTP_PROXY: "http://127.0.0.1:9",
@@ -227,7 +223,6 @@ export function fixture({ repository, verdict, restricted, cache }) {
     VV_WORKSPACE: workspace,
     VV_VERDICT: verdict,
     VV_SCENARIO: restricted ? "restricted" : "trusted",
-    // Restricted Mode proves the PATH lookup instead.
     ...(restricted ? {} : { VERDICT_BIN: verdict }),
   };
   for (const name of [
@@ -243,7 +238,6 @@ export function fixture({ repository, verdict, restricted, cache }) {
   }
 
   if (restricted) {
-    // Something to read: a recorded review, made with the CLI itself.
     const run = (...args) =>
       execFileSync(verdict, args, {
         cwd: workspace,

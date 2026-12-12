@@ -53,7 +53,6 @@ function isThreadsResolve(
   return "resolved" in data;
 }
 
-// Every wire verb the client exposes, spelled the way the envelope reports it.
 type Verb =
   | "report"
   | "post"
@@ -87,7 +86,6 @@ type Verb =
 export async function typeChecks(): Promise<void> {
   const client = createClient({ bin: "verdict", timeoutMs: 1000 });
 
-  // DataFor covers every verb and adds no key a verb cannot produce.
   const everyVerbHasAProfile: Exact<keyof DataFor, Verb> = true;
   void everyVerbHasAProfile;
 
@@ -175,9 +173,6 @@ export async function typeChecks(): Promise<void> {
     void previewFetch;
     void previewLocal;
   }
-  // The v2 estimate keeps its documented shape: the fields stay reachable
-  // without a cast, and the grouped variant keeps its own types. `unknown`
-  // (what a bare-required anyOf used to generate) would fail both reads.
   if (fetch.data.estimate) {
     const tier: string | null | undefined = fetch.data.estimate.tier;
     const projected: number | null | undefined =
@@ -281,15 +276,10 @@ export async function typeChecks(): Promise<void> {
   const preset: string = init.data.preset;
   void preset;
 
-  // Each method resolves its own profile, not the generic envelope: an
-  // accidental `Envelope<unknown>` fails the assignment above, and a field
-  // that silently widened cannot satisfy the pinned type below.
   // @ts-expect-error - mergeable is a string, never a number
   const badMergeable: number = ready.data.mergeable;
   void badMergeable;
 
-  // The hand-written profiles stay pinned: a generator change that widens a
-  // field to unknown/any breaks one of these.
   const exactReady: Exact<DataFor["ready"], ReadyData> = true;
   const exactFetchLocal: Exact<DataFor["fetch-local"], FetchLocalData> = true;
   const exactCheckTree: Exact<DataFor["check-tree"], CheckTreeData> = true;
@@ -316,9 +306,6 @@ export async function typeChecks(): Promise<void> {
   void calibratePrecisionIsDeliberatelyUnknown;
   void fixKBIsDeliberatelyUnknown;
 
-  // show --json fix.verify_hint is `VerifyHint | null` (an anyOf in
-  // envelope.schema.json). Every line below breaks the typecheck if the
-  // generator ever widens it back to `unknown` or `any`.
   const fix = null as unknown as ShowFix;
   const verifyHint: VerifyHint | null = fix.verify_hint;
   void verifyHint;
@@ -351,8 +338,6 @@ export async function typeChecks(): Promise<void> {
   }
   void onRefusal;
 
-  // A gate failure carries the success-shaped envelope: the profile stays
-  // typed, so the failing dimensions are readable without a cast.
   function onGateError(error: VerdictGateError<DataFor["gate"]>): string {
     const verb: string = error.envelope.verb;
     const next: string = error.next;

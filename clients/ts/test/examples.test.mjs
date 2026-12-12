@@ -5,19 +5,10 @@ import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-// The runnable examples under examples/typescript-client are the documented
-// path through the mutating verbs, so they are executed here rather than
-// trusted to compile: each one builds its own sandbox, calls the shipped
-// client, spawns this checkout's binary, and prints one `ok:` line per
-// checkpoint. A stale example fails the TS client gate that runs this file.
-
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, "..", "..", "..");
 const EXAMPLES = join(ROOT, "examples", "typescript-client");
 
-// The checkpoints each example must print, in order. An example that stops
-// proving one fails here; one that grows a checkpoint nobody recorded fails
-// too, because the printed set is compared exactly.
 const CHECKPOINTS = {
   "config.ts": [
     "config --explain renders the stored policy and its origins",

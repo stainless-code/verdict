@@ -27,7 +27,6 @@ function frame(text) {
   return Buffer.concat([length, mask, masked]);
 }
 
-// The first complete server frame's payload and the bytes after it.
 function parse(buffer) {
   if (buffer.length < 2) return undefined;
   let length = buffer[1] & 0x7f;

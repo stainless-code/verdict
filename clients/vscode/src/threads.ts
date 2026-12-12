@@ -170,7 +170,6 @@ export async function resolveThread(node: ThreadNode): Promise<void> {
     for (const warning of warnings) {
       void vscode.window.showWarningMessage(`Verdict: ${warning}`);
     }
-    // The host changed; the stored feed is what the views read.
     await verdict.threads([row.repo, row.bundle]);
   } catch (error) {
     void vscode.window.showErrorMessage(`Verdict: ${explain(error)}`);
