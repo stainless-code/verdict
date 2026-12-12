@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-#
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/common.sh
@@ -18,8 +17,6 @@ NOTES="$EVAL_SANDBOX/expected-notes.md"
 ASSETS="$EVAL_SANDBOX/release-assets.txt"
 BODY="$EVAL_SANDBOX/release-body.txt"
 node scripts/release-notes.mjs "$VERSION" > "$NOTES"
-# The expected asset set comes from the contract, not from release.sh: a
-# contract edit that the publisher's own list does not follow must fail here.
 node - <<'EOF' > "$EVAL_SANDBOX/release-assets.txt"
 const c = require("./release/contract.json");
 const v = require("./package.json").version;
@@ -33,10 +30,6 @@ console.log(c.vsix.replaceAll("{version}", v));
 EOF
 : > "$BODY"
 
-# The stub behaves like gh for the two calls the stage makes. It runs the real
-# --jq filter over a JSON document, so a broken filter fails instead of
-# silently returning the body, and it refuses an edit aimed at another tag or
-# repository, so a wrong-target publish cannot pass.
 cat > "$EVAL_STUBBIN/gh" <<EOF
 #!/usr/bin/env bash
 echo "stub-gh \$*" >> "\${EVAL_STUBLOG:-/dev/null}"
@@ -115,8 +108,6 @@ if [ ! -s "$NOTES" ]; then
   bail "scripts/release-notes.mjs produced no notes for $VERSION; the release body has no source"
 fi
 
-# Leg 1 — the published body is empty: the stage must rewrite it from the
-# changelog and prove the read-back, not trust that publishing set a body.
 clear_markers
 : > "$BODY"
 before="$(edits)"
@@ -130,17 +121,12 @@ fi
 after="$(edits)"
 assert_eq "the repair calls gh release edit once" "$((before + 1))" "$after"
 
-# Leg 2 — the body already matches: no write, no churn, exit 0. This is what
-# makes a re-run of the publish script safe.
 cp "$NOTES" "$BODY"
 before="$(edits)"
 run_body
 assert_exit "matching body is left alone" 0
 assert_eq "no edit is issued for a matching body" "$before" "$(edits)"
 
-# Leg 3 — GitHub hands the body back with CRLF endings and trailing blanks:
-# the text is right, so the stage must accept it instead of rewriting or
-# failing on whitespace it never wrote.
 clear_markers
 sed -e 's/$/\r/' "$NOTES" | sed -e 's/$/  /' > "$BODY"
 before="$(edits)"
@@ -148,8 +134,6 @@ run_body
 assert_exit "a whitespace-only body difference is accepted" 0
 assert_eq "no edit is issued for a whitespace-only difference" "$before" "$(edits)"
 
-# Leg 4 — an edit that does not stick must fail the release, not report
-# success while the release page stays wrong.
 clear_markers
 : > "$BODY"
 touch "$EVAL_SANDBOX/release-ignore-edit"
@@ -165,7 +149,6 @@ else
   bad "the failure does not name the unapplied body: $(cat "$EVAL_ERR")"
 fi
 
-# Leg 5 — no release at all: refuse instead of silently passing.
 clear_markers
 touch "$EVAL_SANDBOX/release-absent"
 run_body
@@ -180,8 +163,6 @@ else
   bad "the failure does not name the incomplete release: $(cat "$EVAL_ERR")"
 fi
 
-# Leg 6 — a release that is missing assets must not get a body: a body on an
-# incomplete release makes a broken run look shipped.
 clear_markers
 printf '%s\n' "$(head -1 "$ASSETS")" > "$ASSETS.partial"
 cp "$ASSETS" "$ASSETS.complete"
@@ -224,11 +205,6 @@ run_body
 assert_exit "a present asset in a list over 64 KiB is found" 0
 assert_eq "the large-list run repairs the body exactly once" "$((before + 1))" "$(edits)"
 
-# Leg 8 — a changelog section over GitHub's 125,000-character body limit must
-# stop the tag stage before any git call: the tag is pushed before the release
-# is created, so a body GitHub refuses would strand a tag with no release. The
-# copy root holds only what the stage reads; the changeset and git stubs log
-# every call, so a stage that tags first is caught by the log, not by a crash.
 BIG="$EVAL_SANDBOX/oversized-release"
 mkdir -p "$BIG/scripts" "$BIG/release" "$BIG/bin" "$BIG/node_modules/.bin"
 cp "$EVAL_ROOT/scripts/release.sh" "$EVAL_ROOT/scripts/release-notes.mjs" "$BIG/scripts/"
@@ -254,8 +230,6 @@ cat > "$BIG/node_modules/.bin/changeset" <<EOF
 echo "changeset \$*" >> "$BIG/git.log"
 EOF
 chmod +x "$BIG/bin/git" "$BIG/node_modules/.bin/changeset"
-# A seeded log lets the absence check below prove the omission: a log that was
-# never written cannot pass as "no call".
 printf 'call log\n' > "$BIG/git.log"
 set +e
 PATH="$BIG/bin:$EVAL_STUBBIN:$PATH" bash "$BIG/scripts/release.sh" tag >"$EVAL_OUT" 2>"$EVAL_ERR"
@@ -273,14 +247,10 @@ else
 fi
 assert_file_nogrep "the tag stage made no changeset or git call" "$BIG/git.log" '^(git|changeset) ' -E
 
-# Legs 9–12 run scripts/release-notes.mjs in a copy root, so the highlights
-# file and the changelog are fixtures this case owns, not the repository's.
 COMPOSE="$EVAL_SANDBOX/compose-release"
 mkdir -p "$COMPOSE/scripts" "$COMPOSE/release/highlights"
 cp "$EVAL_ROOT/scripts/release-notes.mjs" "$COMPOSE/scripts/"
 cp "$EVAL_ROOT/release/contract.json" "$COMPOSE/release/"
-# Three changesets: an indented continuation and a nested bullet must not count
-# as changes, and the commit ids must not reach the body.
 cat > "$COMPOSE/CHANGELOG.md" <<'EOF'
 # changelog
 
@@ -308,9 +278,6 @@ render() { # runs release-notes.mjs in the copy root; leaves status + streams
   set -e
 }
 
-# Leg 9 — a highlights file leads the body: header with the computed change
-# count, the file verbatim, the remainder line, then the whole section folded
-# into <details>. The expectation is a literal: it is what a reader sees.
 cat > "$COMPOSE/release/highlights/9.9.9.md" <<'EOF'
 - **Alpha.** What it does for you.
 
@@ -355,8 +322,6 @@ else
   good "a composed render writes nothing to stderr"
 fi
 
-# Leg 10 — no highlights file: the body is the section alone, as before, and
-# stderr warns so a release cut without highlights is visible in the log.
 rm "$COMPOSE/release/highlights/9.9.9.md"
 cat > "$EVAL_SANDBOX/fallback-want.md" <<'EOF'
 ### Minor Changes
@@ -379,8 +344,6 @@ else
   bad "the fallback did not warn: $(cat "$EVAL_ERR")"
 fi
 
-# Leg 11 — a highlights file with no bullet before its first heading is an
-# authoring slip; publishing it would claim highlights the body lacks.
 printf '### Breaking changes\n\n- **Alpha moved.** Do this instead.\n' > "$COMPOSE/release/highlights/9.9.9.md"
 render
 if [ "$EVAL_STATUS" -ne 0 ]; then
@@ -394,8 +357,6 @@ else
   bad "the refusal does not name the missing bullets: $(cat "$EVAL_ERR")"
 fi
 
-# Leg 12 — the size guard measures the composed body, not the section: a
-# section that fits alone plus highlights that push it over must refuse.
 rm "$COMPOSE/release/highlights/9.9.9.md"
 line="$(printf '%0100d' 0)"
 {

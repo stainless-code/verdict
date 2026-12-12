@@ -36,7 +36,6 @@ func runUninstall(ctx context.Context, r *cli.Runner, args []string, env map[str
 	return finishUninstall(ctx, r, env, flags)
 }
 
-//
 //nolint:revive // the flag switch is the parser; splitting it hides the grammar
 func parseUpgradeFlags(r *cli.Runner, verb string, args []string, uninstall bool) (upgradeFlags, int, bool) {
 	var f upgradeFlags

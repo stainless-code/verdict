@@ -1,8 +1,4 @@
 #!/usr/bin/env bash
-#
-# fix --selected: the reaction-scoped batch — the sigs a GitHub fetch recorded
-# in selected.json because a human reacted 👍 to verdict's root comment.
-# Hermetic: fixtures are crafted bundles, no network.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/common.sh

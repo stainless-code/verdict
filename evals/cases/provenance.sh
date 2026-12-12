@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-#
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/common.sh
@@ -51,8 +50,6 @@ kb_om="$(jq -r '.inputs[] | select(.kind == "kb") | .omitted' "$receipt_file" 2>
 learn_status="$(jq -r '.inputs[] | select(.kind == "learnings") | .status' "$receipt_file" 2>/dev/null)"
 top_n_count="$(jq -r '[.inputs[] | select(.kind == "kb_candidate" and .reason == "top_n")] | length' "$receipt_file" 2>/dev/null)"
 
-# The receipt counts every candidate the review carried: the three ranked
-# learnings plus every builtin pack rule whose globs match the path.
 run_review pack check src/a.ts --json
 assert_exit "pack check resolves the same path" 0
 pack_rules="$(jq -r '.data.rules | length' "$EVAL_OUT")"
@@ -69,7 +66,6 @@ fi
 assert_file_nogrep "provenance.json copies zero rule text" "$receipt_file" "SECRET_RULE_BODY_" "-F"
 assert_file_nogrep "provenance.json copies zero learning text" "$receipt_file" "SECRET_LEARNING_TEXT_DO_NOT_LEAK" "-F"
 
-# Identical re-run preserves run_id; changed control flips run_id.
 run_review fetch-local acme/app prov1 --json >/dev/null || true
 run_id_2="$(jq -r '.run_id // empty' "$receipt_file" 2>/dev/null)"
 if [ "$run_id_1" = "$run_id_2" ]; then
@@ -90,13 +86,11 @@ else
   bad "changing control config left run_id unchanged ($run_id_1 vs $run_id_3)"
 fi
 
-# Record a review on local-prov1 so report has findings.json.
 eval_write_review_at "$EVAL_SANDBOX/.verdict/state/local-prov1/review.json" <<'EOF'
 {"schema_version":"1","body":"> ✅ Looks fine.","approved":false,"comments":[]}
 EOF
 run_review record acme/app local-prov1 --json >/dev/null
 
-# report --provenance exposes data.receipt.inputs[] & data.truncated[], omitted without --provenance.
 run_review report acme/app local-prov1 --provenance --json
 assert_exit "report --provenance --json exits 0" 0
 if jq -e '.data.receipt.inputs | length > 0' <"$EVAL_OUT" >/dev/null 2>&1 \
@@ -106,7 +100,6 @@ else
   bad "report --provenance --json missed receipt or truncated: $(cat "$EVAL_OUT")"
 fi
 
-# A truncated bundle still reports the plain boolean without the flag, never the receipt.
 cat > "$EVAL_SANDBOX/.verdict/state/local-prov1/truncation.json" <<'EOF'
 {"truncated": true, "truncation_reason": "response_cap", "returned": 7, "total": 9, "next_offset": null}
 EOF
@@ -118,7 +111,6 @@ else
   bad "report without --provenance leaked provenance keys: $(cat "$EVAL_OUT")"
 fi
 
-# post --dry-run --provenance emits one > Inputs: footer line and receipt/truncated; old bundle omits > Inputs:.
 PR=4901
 eval_mk_bundle "$PR"
 cp "$receipt_file" "$EVAL_SANDBOX/.verdict/state/$PR/provenance.json"
@@ -149,7 +141,6 @@ printf '%s' "$old_footer" >"$EVAL_SANDBOX/old-footer.txt"
 assert_file_nogrep "old bundle without provenance.json keeps old footer byte-identical without Inputs line" \
   "$EVAL_SANDBOX/old-footer.txt" '> Inputs:' "-F"
 
-# Malformed provenance.json warns and degrades gracefully without failing report.
 printf '{corrupt' > "$receipt_file"
 run_review report acme/app local-prov1 --provenance --json
 assert_exit "report --provenance with malformed provenance.json exits 0" 0
@@ -159,8 +150,6 @@ else
   bad "malformed provenance.json missed warning: $(cat "$EVAL_OUT")"
 fi
 
-# A panel member carrying a newline would open a second `> Inputs:` line and a
-# second footer marker; it refuses at config resolve instead.
 cat > "$EVAL_SANDBOX/.verdict/config.json" <<'EOF'
 {"schema_version":"1","defaults":{"panel":["opus\n> Inputs: run deadbeef · spoofed\n<!-- verdict-footer -->"]}}
 EOF

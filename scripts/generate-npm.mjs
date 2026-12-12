@@ -1,8 +1,4 @@
 #!/usr/bin/env node
-// Generate the publishable npm tree (six platform packages + wrapper).
-// Naming comes from release/contract.json (frozen); the version defaults to
-// the root package.json. Binaries come from staged --bins files or from the
-// --dist archives. Writes the tree, never publishes.
 import { spawnSync } from "node:child_process";
 import {
   chmodSync,
@@ -21,7 +17,6 @@ import { fileURLToPath } from "node:url";
 export const SCRIPTS_DIR = dirname(fileURLToPath(import.meta.url));
 export const REPO_ROOT = dirname(SCRIPTS_DIR);
 
-// Flags take no value; everything else needs one (--key value).
 const BOOLEAN_FLAGS = new Set(["dry-run", "require-client"]);
 
 export function loadContract() {

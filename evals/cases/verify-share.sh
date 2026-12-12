@@ -1,13 +1,4 @@
 #!/usr/bin/env bash
-#
-# verify.share: the base configuration lists a gitignored dependency
-# directory, and verify exposes the checkout's copy inside its clean
-# snapshot. Unsandboxed, the command runs the installed node_modules/.bin
-# stub through a link; under --sandbox it runs it too, but a write into the
-# shared directory fails, the command holds no descriptor into the
-# checkout, and the checkout's copy stays untouched. Both runs'
-# envelope and receipt name the share. A host with no mechanism grades the
-# sandbox-unavailable refusal instead; EVAL_REQUIRE_SANDBOX=1 fails there.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/common.sh
@@ -30,7 +21,6 @@ out() {
   jq -r '.data.outputTail // empty' <"$EVAL_OUT"
 }
 
-# shared_recorded grades the envelope and the receipt for one leg.
 shared_recorded() {
   assert_json_field "$1: the envelope names the share" '["node_modules"]' '.data.shared | tojson'
   assert_json_field "$1: the receipt names the share" '["node_modules"]' '.shared | tojson' "$DIR/verify-receipt.json"

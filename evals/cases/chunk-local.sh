@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-#
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/common.sh
@@ -56,7 +55,6 @@ if [ "$CLOC_BYTES" -le 512000 ]; then
 fi
 BUNDLE="$EVAL_SANDBOX/.verdict/state/local-clocfix"
 KNOB="$EVAL_SANDBOX/.verdict/config.json"
-# knob_config writes the typed repository chunk default the base read sees.
 knob_config() { printf '{"schema_version":"1","defaults":{"chunk":%s}}\n' "$1" >"$KNOB"; }
 
 # shellcheck disable=SC2086 # CLOC_FILES is a validated space-separated path list
@@ -80,8 +78,6 @@ if [ ! -d "$BUNDLE/chunks" ]; then
 else
   bad "absent knob wrote a chunks dir"
 fi
-# Paths after -- are git pathspecs: naming one file reviews that file and
-# nothing else, so the paths narrow and never exclude.
 run_review fetch-local acme/app clocnarrow -- cloc-f1.txt
 assert_exit "an over-cap worktree narrows to one path under the cap" 0
 NARROWED="$EVAL_SANDBOX/.verdict/state/local-clocnarrow/full.diff"
@@ -243,7 +239,6 @@ fi
 
 (
   cd "$EVAL_SANDBOX" || exit 99
-  # One line over the cap: the single-file input that cannot be sliced.
   awk 'BEGIN{for(i=0;i<16000;i++) printf "base %06d padding padding padding padding ", i; print ""}' > cloc-huge.txt
   git add cloc-huge.txt
   git commit -qm cloc-huge-base 2>/dev/null || true
@@ -343,10 +338,6 @@ fi
   git checkout -q -- $CLOC_FILES cloc-small.txt cloc-huge.txt 2>/dev/null || true
 )
 
-# Both suggested scopes have to be pasteable: a path holding glob syntax is
-# escaped so the ignore glob and the pathspec each select that path and nothing
-# else, and the word arrives whole. The bracketed file is the largest section
-# but fits the cap alone, so each suggestion is a run that exits 0.
 BRACKET='app/[id]/page.tsx'
 (
   cd "$EVAL_SANDBOX" || exit 99

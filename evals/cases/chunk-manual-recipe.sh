@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-#
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/common.sh
@@ -131,7 +130,6 @@ fi
 
 (
   cd "$EVAL_SANDBOX" || exit 99
-  # One line over the cap: the single-file input that cannot be sliced.
   awk 'BEGIN{for(i=0;i<15000;i++) printf "changed %06d padding padding padding padding ", i; print ""}' > mrec-huge-1file.txt
   git add mrec-huge-1file.txt
   git commit -qm mrec-1file-full 2>/dev/null || true

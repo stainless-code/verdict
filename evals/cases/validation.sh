@@ -1,10 +1,4 @@
 #!/usr/bin/env bash
-#
-# Rigor-gated validation pass (STA-94 D14). A `validation.json` beside
-# review.json lets one trusted pass confirm, reject, or downgrade candidates;
-# `rigor_policy` in the trusted-base configuration floors each severity tier.
-# Advisory is the default: the finding posts and the receipt records what the
-# pass decided. Gate mode withholds a rejected finding through D2's receipt.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/common.sh
@@ -22,9 +16,6 @@ HEDGED="This might be a race because the guard could be skipped."
 POINTED="The parser drops the error and returns a zero value."
 WALKED="The retry loop resets the counter on every pass."
 
-# mkvalid <pr> <mode|none> — a bundle with a hedged `said` critical, a
-# `pointed` critical, and a `walked` important. <mode> writes the trusted-base
-# rigor policy the probe commits before the bundle is captured.
 mkvalid() { # $1 = pr, $2 = base rigor mode or "none"
   if [ "$2" = "none" ]; then rm -f "$EVAL_SANDBOX/.verdict/config.json"
   else printf '{"schema_version":"1","rigor_policy":{"mode":"%s"}}\n' "$2" >"$EVAL_SANDBOX/.verdict/config.json"; fi
@@ -37,21 +28,16 @@ mkvalid() { # $1 = pr, $2 = base rigor mode or "none"
 EOF
 }
 
-# sig_of <pr> <body> — the stored sig for one body, read from the store the
-# dry run merged (never re-derived from the review by hand).
 sig_of() { # $1 = pr, $2 = body
   jq -r --arg b "$2" '.[] | select(.body == $b) | .sig' \
     "$EVAL_SANDBOX/.verdict/state/$1/findings.dryrun.json"
 }
 
-# write_validation <pr> <results-json> — the pass's artifact at the bundle root.
 write_validation() { # $1 = pr, $2 = results array
   printf '{"schema_version":"1","head_sha":"%s","results":%s}\n' \
     "$EVAL_FIXTURE_HEAD" "$2" >"$EVAL_SANDBOX/.verdict/state/$1/validation.json"
 }
 
-# canned_gh answers every authoring call a real post makes, so no leg here
-# reaches the network-dead stub.
 install_canned_stub() {
   cat >"$EVAL_STUBBIN/gh" <<'EOF'
 #!/usr/bin/env bash
@@ -73,7 +59,6 @@ STUB_SAVED="$EVAL_SANDBOX/gh-stub-orig"
 cp "$EVAL_STUBBIN/gh" "$STUB_SAVED"
 restore_stub() { cp "$STUB_SAVED" "$EVAL_STUBBIN/gh"; }
 
-# --- 1. advisory default: a rejection warns, counts, and still posts ------
 PR=6101
 mkvalid "$PR" none
 run_review post acme/app "$PR" --dry-run --json
@@ -97,7 +82,6 @@ jq -r '.[] | select(.sig == "'"$SIG_HEDGED"'") | .withheld // "none"' \
   "$EVAL_SANDBOX/.verdict/state/$PR/findings.dryrun.json" >"$EVAL_SANDBOX/adhoc-withheld.txt"
 assert_eq "advisory mode stamps no withheld receipt" "none" "$(cat "$EVAL_SANDBOX/adhoc-withheld.txt")"
 
-# --- 2. no artifact: a null hash and every candidate unvalidated ----------
 PR=6102
 mkvalid "$PR" none
 run_review post acme/app "$PR" --dry-run --json
@@ -106,7 +90,6 @@ assert_json_field "an absent pass records a null hash" null '.data.validation.ha
 assert_json_field "an absent pass counts all three candidates" 3 '.data.validation.counts.unvalidated'
 assert_json_field "an absent pass still reports the floors it would apply" pointed '.data.validation.floors.important'
 
-# --- 3. gate mode withholds through the D2 receipt -----------------------
 PR=6103
 mkvalid "$PR" gate
 run_review post acme/app "$PR" --dry-run --require-rigor critical=said --json
@@ -132,7 +115,6 @@ assert_file_grep "the confirmed finding still posts inline" \
   "$PAYLOAD" "resets the counter"
 restore_stub
 
-# --- 4. a head edit cannot move the gate ---------------------------------
 jq -n '{schema_version:"1",rigor_policy:{mode:"warn"}}' >"$EVAL_SANDBOX/.verdict/config.json"
 run_review post acme/app "$PR" --dry-run --require-rigor critical=said --json
 assert_exit "the post after the head edit still merges" 0
@@ -141,7 +123,6 @@ jq -r '.[] | select(.sig == "'"$SIG_HEDGED"'") | .withheld.source // "none"' \
   "$EVAL_SANDBOX/.verdict/state/$PR/findings.dryrun.json" >"$EVAL_SANDBOX/head-edit.txt"
 assert_eq "the head edit did not release the withheld finding" validation "$(cat "$EVAL_SANDBOX/head-edit.txt")"
 
-# --- 5. a DOWNGRADED verdict moves one rank, never two -------------------
 PR=6104
 mkvalid "$PR" none
 run_review post acme/app "$PR" --dry-run --json
@@ -162,7 +143,6 @@ run_review post acme/app "$PR" --dry-run --json
 assert_exit "a two-rank downgrade refuses" 1
 assert_refusal "the illegal pair keeps its typed code" "bad-validation"
 
-# --- 6. rigor floors: refuse in gate mode, force records the bypass ------
 PR=6105
 mkvalid "$PR" none
 run_review post acme/app "$PR" --dry-run --json
@@ -176,7 +156,6 @@ run_review post acme/app "$PR" --dry-run --require-rigor nonsense=walked --json
 assert_exit "an unknown tier refuses" 1
 assert_refusal "the policy refusal is typed" "bad-rigor-policy"
 
-# --- 7. the real post stores the hash, the tally, and the forced bypass ---
 PR=6106
 mkvalid "$PR" none
 run_review post acme/app "$PR" --dry-run --json
@@ -196,8 +175,6 @@ assert_json_field "post.json records the mode" warn '.validation_mode' \
   "$EVAL_SANDBOX/.verdict/state/$PR/post.json"
 assert_json_field "post.json records the floors" walked '.rigor_floors.critical' \
   "$EVAL_SANDBOX/.verdict/state/$PR/post.json"
-# The gate would withhold the rejected finding, so drop the artifact: this leg
-# is about a finding that is merely below its floor, not rejected.
 rm -f "$EVAL_SANDBOX/.verdict/state/$PR/validation.json"
 run_review post acme/app "$PR" --require-rigor critical=walked --force --json
 assert_exit "the forced post still publishes" 0
@@ -207,7 +184,6 @@ assert_json_field "the forced receipt names the finding it published anyway" 1 \
   '.forced[0].sigs | length' "$EVAL_SANDBOX/.verdict/state/$PR/post.json"
 restore_stub
 
-# --- 8. record stores the same receipt, with a null hash when skipped ----
 eval_mk_bundle local-valrec
 eval_write_review local-valrec <<EOF
 {"schema_version":"1","body":"> [!IMPORTANT]\n> One candidate.","approved":false,"comments":[
@@ -223,7 +199,6 @@ assert_json_field "record.json counts the skipped candidate" 1 '.validation_coun
 assert_json_field "record.json records the advisory mode" warn '.validation_mode' \
   "$EVAL_SANDBOX/.verdict/state/local-valrec/record.json"
 
-# --- 9. a stale artifact and an unresolvable sig refuse -----------------
 PR=6107
 mkvalid "$PR" none
 run_review post acme/app "$PR" --dry-run --json
@@ -238,9 +213,6 @@ run_review post acme/app "$PR" --dry-run --json
 assert_exit "a stale head refuses" 1
 assert_refusal "the stale artifact is typed" "validation-stale"
 
-# --- 10. a rejected finding the merge moved into the body stays out ------
-# The moved section is curated from the entries, so the pass has to stamp a
-# withheld entry before that section is built, not after.
 PR=6108
 MOVED="Out-of-hunk claim the validator rejects."
 printf '{"schema_version":"1","rigor_policy":{"mode":"gate"}}\n' >"$EVAL_SANDBOX/.verdict/config.json"
@@ -268,7 +240,6 @@ assert_file_grep "the moved finding stays open under the validation source" \
 assert_file_nogrep "the moved finding never reaches the posted body" "$PAYLOAD" "Out-of-hunk claim"
 restore_stub
 
-# --- 11. a downgrade names the severity the finding carries --------------
 PR=6109
 mkvalid "$PR" none
 eval_write_review "$PR" <<EOF
@@ -285,7 +256,6 @@ assert_exit "a downgrade from a severity the finding lacks refuses" 1
 assert_refusal "the mismatched pair is typed" "bad-validation"
 assert_file_grep "the refusal names the pair the finding does not carry" "$EVAL_OUT" 'from_severity critical'
 
-# --- 12. a finding the floor already withheld is not unvalidated ---------
 PR=6110
 mkvalid "$PR" none
 eval_write_review "$PR" <<EOF

@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# A comment landing between draft and post skips only that thread.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/common.sh

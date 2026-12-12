@@ -1,10 +1,4 @@
 #!/usr/bin/env bash
-#
-# `report --compare` (STA-483): four buckets over stable finding signatures.
-# The case grades the classification rules that matter — a missing finding
-# reads resolved only on proven coverage or a provider PR's full diff losing
-# the location — plus the human block, the --json shape, and every typed
-# baseline refusal.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/common.sh
@@ -20,9 +14,6 @@ unset REVIEW_PUBLISH_DIAGRAMS_STRUCTURAL REVIEW_BUDGET_USD REVIEW_MODEL || true
 BASE_SHA="bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 OLD_SHA="cccccccccccccccccccccccccccccccccccccccc"
 
-# compare_diff writes the four-file reviewed diff: seen (attested), kept
-# (persisting), excluded (withheld by excluded.json), uncovered (unattested).
-# src/removed.ts is absent: the fix reverted it to base.
 compare_diff() { # $1 = bundle dir
   local dir="$1" file
   for file in excluded kept seen uncovered; do
@@ -40,8 +31,6 @@ EOF
   done
 }
 
-# baseline_findings is the prior run: one finding per bucket rule, plus a
-# pathless section finding that can never prove coverage.
 baseline_findings() {
   cat <<EOF
 [
@@ -55,8 +44,6 @@ baseline_findings() {
 EOF
 }
 
-# target_findings is the reported run: the kept bug persists with a severity
-# and status move, and one finding is new.
 target_findings() {
   cat <<EOF
 [
@@ -66,7 +53,6 @@ target_findings() {
 EOF
 }
 
-# mkbaseline <name> prepares the prior local bundle.
 mkbaseline() { # $1 = local slug
   local dir="$EVAL_SANDBOX/.verdict/state/local-$1"
   eval_mk_bundle "local-$1"
@@ -78,18 +64,12 @@ mkbaseline() { # $1 = local slug
     "$BASE_SHA" >"$dir/record.json"
 }
 
-# mktarget <pr> prepares the reported provider bundle.
 mktarget() { # $1 = pr
   local dir="$EVAL_SANDBOX/.verdict/state/$1"
   eval_mk_bundle "$1"
-  # A real fetched PR bundle carries its review URL; the comparison folds the
-  # URL's project path against the local source.json repo, so this is the pair
-  # that must match.
   jq --arg url "https://github.com/acme/app/pull/$1" '.url = $url' \
     "$dir/PR.json" >"$dir/PR.json.tmp"
   mv "$dir/PR.json.tmp" "$dir/PR.json"
-  # The producer's hunk snapshot indexes its own fixture diff; the case
-  # replaces the diff, so the snapshot goes and the comparison rebuilds it.
   rm -f "$dir/hunks.tsv"
   : >"$dir/full.diff"
   compare_diff "$dir"
@@ -102,7 +82,6 @@ mktarget() { # $1 = pr
 mkbaseline prior
 mktarget 7201
 
-# --- 1. human block: four buckets, counts, and reasons ---------------------
 run_review report acme/app 7201 --compare local-prior
 assert_exit "report --compare exits 0 (advisory, no gate)" 0
 assert_file_grep "the summary line carries all four counts" "$EVAL_OUT" \
@@ -124,7 +103,6 @@ assert_file_grep "a pathless finding reads no-location" "$EVAL_OUT" \
 assert_file_grep "a persisting finding names both moves" "$EVAL_OUT" \
   'severity: important→critical, status: open→addressed'
 
-# --- 2. --json: counts, sorted arrays, baseline metadata -------------------
 run_review report acme/app 7201 --compare local-prior --json
 assert_exit "report --compare --json exits 0" 0
 assert_envelope "compare envelope"
@@ -147,12 +125,10 @@ assert_json_field "persisting carries the severity move" 'severity: important→
 assert_json_field "persisting carries the status move" 'status: open→addressed' \
   '.data.compare.persisting[0].changes[1]'
 
-# --- 3. without the flag no compare object rides the envelope --------------
 run_review report acme/app 7201 --json
 assert_exit "plain report --json exits 0" 0
 assert_json_field "no compare key without --compare" 'false' '.data | has("compare")'
 
-# --- 4. an incremental delta never resolves --------------------------------
 cat >"$EVAL_SANDBOX/.verdict/state/7201/incremental.diff" <<'EOF'
 diff --git a/src/kept.ts b/src/kept.ts
 index 1111111..2222222 100644
@@ -164,8 +140,6 @@ index 1111111..2222222 100644
 +B
  c
 EOF
-# The delta also touches src/seen.ts, but only at line 100: the file is in the
-# delta while the finding's line is not, which must stay not-in-incremental-diff.
 cat >>"$EVAL_SANDBOX/.verdict/state/7201/incremental.diff" <<'EOF'
 diff --git a/src/seen.ts b/src/seen.ts
 --- a/src/seen.ts
@@ -185,7 +159,6 @@ assert_json_field "a reverted file outside the delta reads not-in-incremental-di
   '.data.compare.not_reviewed[] | select(.sig | startswith("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa03")) | .reason'
 rm -f "$EVAL_SANDBOX/.verdict/state/7201/incremental.diff"
 
-# --- 5. a local bundle's narrowed diff never reads removed-from-diff -------
 eval_mk_bundle local-head
 HEAD_DIR="$EVAL_SANDBOX/.verdict/state/local-head"
 rm -f "$HEAD_DIR/hunks.tsv"
@@ -201,7 +174,6 @@ assert_json_field "a local bundle proves only attested coverage" 1 '.data.compar
 assert_json_field "an absent local file reads partial-review" 'partial-review' \
   '.data.compare.not_reviewed[] | select(.sig | startswith("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa03")) | .reason'
 
-# --- 6. every typed baseline refusal --------------------------------------
 mkdir -p "$EVAL_SANDBOX/.verdict/state/local-unrecorded"
 printf '{"repo":"acme/app"}\n' >"$EVAL_SANDBOX/.verdict/state/local-unrecorded/source.json"
 mkdir -p "$EVAL_SANDBOX/.verdict/state/local-corrupt"
@@ -234,7 +206,6 @@ run_review report acme/app 7201 --compare
 assert_exit "--compare with no operand is a usage error" 2
 assert_file_grep "the usage error names the operand" "$EVAL_ERR" '(want <bundle-dir|pr|slug>)'
 
-# --- 7. the stub is the only gh, and the case made no host call -----------
 assert_eq "the harness stub is the only gh on PATH" "$EVAL_STUBBIN/gh" \
   "$(PATH="$EVAL_STUBBIN:$PATH" command -v gh)"
 if [ -s "$EVAL_STUBLOG" ]; then

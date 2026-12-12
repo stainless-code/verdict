@@ -1,13 +1,4 @@
 #!/usr/bin/env bash
-#
-# `verdict lsp` end to end over stdio: Content-Length framing, the advertised
-# capability set, publishDiagnostics on initialized and didOpen with the
-# exact severity, code, and range, no frame for an unchanged save or any
-# didChange (proved by frame order against a barrier request), a refresh
-# that clears a finding triaged out of band, the exit contract, a store no
-# read ever writes, roots that must sit in a git checkout, client workspace
-# folders without --root, nested roots merged per file, hover and code
-# actions on a finding, an accept that `show` then reads, and --read-only.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/common.sh
@@ -39,12 +30,10 @@ run_lsp() { # stdin = frames; args = lsp flags
   set -e
 }
 
-# split_frames turns the raw stdout into one JSON body per line.
 split_frames() {
   if lsp_bodies "$RAW" >"$OUT"; then :; else bad "stdout is not pure LSP frames"; fi
 }
 
-# The served root must be inside a git checkout.
 git -C "$EVAL_SANDBOX" init -q
 eval_mk_bundle local-lsp
 printf '[%s,%s,%s]' "$(finding "$SIG_CRIT" open critical 2)" "$(finding "$SIG_INFO" open informational 1)" \
@@ -65,11 +54,8 @@ save_msg="$(jq -cn --arg u "$URI" --arg t "$TEXT"$'\n' '{jsonrpc:"2.0",method:"t
 change_msg() { jq -cn --arg u "$URI" --argjson v "$1" '{jsonrpc:"2.0",method:"textDocument/didChange",
   params:{textDocument:{uri:$u,version:$v},contentChanges:[{text:"edited\n"}]}}'; }
 
-# An editor with code action literal support, the shape most legs assert.
 EDITOR_CAPS='{"textDocument":{"codeAction":{"codeActionLiteralSupport":{"codeActionKind":{"valueSet":["quickfix"]}}}}}'
 
-# Leg 1: handshake, initial publish, didOpen, then an unchanged save and two
-# keystrokes that must write nothing before the barrier's -32601.
 {
   lsp_frame '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"processId":null,"capabilities":'"$EDITOR_CAPS"'}}'
   lsp_frame '{"jsonrpc":"2.0","method":"initialized","params":{}}'
@@ -120,10 +106,6 @@ else
   bad "frames appeared between the barriers: $(jq -sc '[.[] | (.id // .method)]' <"$OUT")"
 fi
 
-# Leg 2: a triage in a terminal mid-session, then verdict.refresh clears it.
-# The producer runs beside the server, so the rewrite lands mid-stream; the
-# assertion reads only the final published set, which holds whichever frame
-# the server read first.
 leg2() {
   lsp_frame '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"capabilities":{}}}'
   lsp_frame '{"jsonrpc":"2.0","method":"initialized","params":{}}'
@@ -158,7 +140,6 @@ else
   bad "findings.json changed under the server"
 fi
 
-# Leg 3: the exit contract and the start refusals.
 {
   lsp_frame '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"capabilities":{}}}'
   lsp_frame '{"jsonrpc":"2.0","method":"exit"}'
@@ -176,7 +157,6 @@ if [ "$EVAL_STATUS" -eq 1 ] && jq -e '.error.code == "missing-bundle"' <"$RAW" >
 else
   bad "--bundle local-nope = exit $EVAL_STATUS: $(head -c 300 "$RAW")"
 fi
-# A directory outside any checkout (the sandbox itself is one now).
 BARE="$(eval_fixture_scratch)/not-a-checkout"
 mkdir -p "$BARE"
 run_lsp --root "$BARE" --json </dev/null
@@ -186,9 +166,6 @@ else
   bad "--root <non-checkout> = exit $EVAL_STATUS: $(head -c 300 "$RAW")"
 fi
 
-# Leg 4: no --root. The client's rootUri is the served root, the workspace
-# folder capability is advertised, and a folder outside a checkout is
-# dropped with a warning (served from a directory that is not one).
 ROOT_URI="$(lsp_file_uri "$SANDBOX")"
 BARE_URI="$(lsp_file_uri "$BARE")"
 {
@@ -212,7 +189,6 @@ else
   bad "workspace mode drifted (exit $EVAL_STATUS): $(jq -sc '[.[] | select(.id == 1 or .method)]' <"$OUT" | head -c 600)"
 fi
 
-# Leg 5: nested roots. A file both roots reach gets one merged set.
 mkdir -p "$EVAL_SANDBOX/inner/.verdict/state/local-in"
 printf '[%s]' "$(finding "$SIG_CRIT" open critical 1 | jq -c '.path = "inner/x.go"')" | eval_write_findings local-lsp
 printf '[%s]' "$(finding "$SIG_INFO" open informational 2 | jq -c '.path = "x.go"')" \
@@ -237,9 +213,6 @@ else
   bad "nested roots drifted: $(jq -sc '[.[] | select(.method == "textDocument/publishDiagnostics" or .id == 2)]' <"$OUT" | head -c 900)"
 fi
 
-# Leg 6: hover and code actions on a finding, then the accept action's own
-# command in a second session, which `show` reads back; --read-only offers no
-# action and refuses the same command.
 printf '[%s]' "$(finding "$SIG_CRIT" open critical 2)" | eval_write_findings local-lsp
 at_line() { jq -cn --arg u "$URI" --argjson id "$1" --arg m "$2" '{jsonrpc:"2.0",id:$id,method:$m,
   params:{textDocument:{uri:$u},position:{line:1,character:0},

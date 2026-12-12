@@ -1,9 +1,4 @@
 #!/usr/bin/env bash
-#
-# hooks/pre-push skips the heavy suite only for commits `verify-stamp.sh write`
-# recorded, on a clean tree. The sandbox repo carries the real hook and stamp
-# script plus a stub scripts/prepush-checks.sh that logs a line per run, so no
-# real build, test, or lint runs here.
 set -euo pipefail
 HERE="$(dirname "$0")"
 # shellcheck source=../lib/common.sh
@@ -50,8 +45,6 @@ push() {
   return 0
 }
 stamp() { (cd "$REPO" && sh scripts/verify-stamp.sh write "$@" >"$EVAL_OUT" 2>"$EVAL_ERR"); }
-# ran_full: the stub suite ran and the hook did not claim a stamp skip. EVAL_OUT
-# is always written by push(), so a missing file fails instead of passing.
 ran_full() {
   [ -s "$LOG" ] && [ -e "$EVAL_OUT" ] || return 1
   if grep -q 'already verified' "$EVAL_OUT"; then return 1; fi
@@ -144,7 +137,6 @@ else
   good "write refuses when HEAD is not the expected sha"
 fi
 
-# Same tree, different commit: only the sha tells them apart.
 gc -q --allow-empty -m same-tree
 SHA_C="$(git -C "$REPO" rev-parse HEAD)"
 push "$SHA_C"
@@ -154,8 +146,6 @@ else
   bad "same-tree leg: exit $EVAL_STATUS, log $(cat "$LOG")"
 fi
 
-# A stamp that is not the hook's own shape must not skip: right sha with a
-# wrong tree, a bare sha, a non-numeric time, an extra field.
 TREE_B="$(git -C "$REPO" rev-parse "$SHA_B^{tree}")"
 n=0
 for line in "$SHA_B $SHA_A soon" "$SHA_B $ZERO 1700000000" "$SHA_B" "$SHA_B $TREE_B 1700000000 extra" "$SHA_B $TREE_B 17e9" "STAMP $SHA_B $TREE_B 1700000000"; do

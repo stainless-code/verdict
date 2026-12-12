@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-#
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/common.sh
@@ -32,9 +31,6 @@ set_mode() { printf '%s' "$1" > "$EVAL_SANDBOX/gate-mode"; }
 HEAD_A="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 HEAD_C="cccccccccccccccccccccccccccccccccccccccc"
 
-# live_mk_post stores the publication receipt a completed post leaves: the head
-# it published at plus the evidence receipt its merge computed, so the always-on
-# evidence dimension grades a recorded review instead of an absent receipt.
 live_mk_post() {
   local pr="$1" head="$2" dir="$EVAL_SANDBOX/.verdict/state/$1"
   jq -n --arg h "$head" --argjson e "$(eval_evidence_receipt "$dir" "$head")" \
@@ -45,7 +41,6 @@ live_mk_post() {
 INFO_FINDING='[{"kind":"inline","path":"notes.txt","side":"RIGHT","line":2,"anchored":true,"body":"Nit: clarify this line.","suggestion":null,"inBounds":true,"rigor":"pointed","severity":"informational","sig":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","sig_version":"1","firstSeen":"aaaaaaa","lastSeen":"aaaaaaa","status":"open","rationale":"","history":[]}]'
 CRIT_FINDING='[{"kind":"inline","path":"notes.txt","side":"RIGHT","line":2,"anchored":true,"body":"Critical boundary bug here.","suggestion":null,"inBounds":true,"rigor":"walked","severity":"critical","sig":"cccccccccccccccccccccccccccccccccccccccc","sig_version":"1","firstSeen":"aaaaaaa","lastSeen":"aaaaaaa","status":"open","rationale":"","history":[]}]'
 
-# --- pass: the whole point of the verb is one exit code a CI step can read.
 PR=7101
 eval_mk_bundle "$PR"
 printf '[]' | eval_write_findings "$PR"
@@ -66,16 +61,12 @@ assert_eq "gate envelope keeps the nine-key shape" \
   "at data error next pr repo schema_version verb warnings" \
   "$(jq -r '[keys_unsorted[]] | sort | join(" ")' <"$EVAL_OUT")"
 assert_eq "json pass carries passed true" "true" "$(jq -r .data.passed <"$EVAL_OUT")"
-# Two dimensions always close the composed gate: spec fails on a violated
-# spec check and evidence fails on a receipt the gate cannot read, so the wire
-# order names all five.
 assert_eq "json pass publishes dimension ids in wire order" \
   "findings coverage live_threads spec evidence" "$(jq -r '.data.dimensions[].id' <"$EVAL_OUT" | paste -sd' ' -)"
 assert_eq "findings dimension carries its tally" "0" "$(jq -r '.data.dimensions[0].count' <"$EVAL_OUT")"
 assert_eq "skip dimension carries a null tally" "null" "$(jq -r '.data.dimensions[2].count' <"$EVAL_OUT")"
 assert_eq "json pass keeps error null" "null" "$(jq -r .error <"$EVAL_OUT")"
 
-# --- fail: an open finding at-or-above the tier fails the gate and says how out.
 PR=7102
 eval_mk_bundle "$PR"
 printf '%s' "$CRIT_FINDING" | eval_write_findings "$PR"
@@ -84,8 +75,6 @@ set_mode clear
 run_review gate acme/app "$PR" --max-severity important --live skip --coverage warn
 assert_exit "tier-dirty gate exits 1" 1
 assert_file_grep "fail line names the tier and count" "$EVAL_OUT" "1 open finding(s) at-or-above important"
-# The spec and evidence dimensions pass here, so the tally names the two passes
-# beside the failing dimension and the two skips.
 assert_file_grep "fail tally counts the failing dimension" "$EVAL_OUT" "gate: FAIL (1 fail, 2 pass, 2 skip)"
 assert_file_grep "fail carries a next action" "$EVAL_OUT" "try: address or triage the open findings"
 before_hash="$(cat "$EVAL_SANDBOX/.verdict/state/$PR/findings.json" "$EVAL_SANDBOX/.verdict/state/$PR/PR.json" | shasum | cut -d' ' -f1)"
@@ -102,7 +91,6 @@ else
   good "gate never posts or writes"
 fi
 
-# --- head: --require-head gates on a completed post for the fetched HEAD.
 PR=7103
 eval_mk_bundle "$PR"
 printf '[]' | eval_write_findings "$PR"
@@ -120,9 +108,6 @@ run_review gate acme/app "$PR" --require-head --live skip --coverage warn
 assert_exit "stale post fails the head dimension" 1
 assert_file_grep "stale head names both SHAs" "$EVAL_OUT" "posted HEAD ccccccc != fetched HEAD aaaaaaa"
 
-# --- coverage: the stored receipt is a gate dimension by default (STA-319).
-# post/record write the summary beside the head it was made at, so the gate
-# reads it instead of re-evaluating review.json.
 coverage_post() { # $1 = pr, $2 = head, $3 = the measured summary
   jq -n --arg h "$2" --argjson c "$3" --argjson e "$(eval_evidence_receipt "$EVAL_SANDBOX/.verdict/state/$1" "$2")" \
     '{schema_version:"1",review:{id:99},head:$h,posted_at:"2026-01-01T00:00:00Z",confidence:null,security_summary:null,evidence:$e,coverage:$c}' \
@@ -167,8 +152,6 @@ run_review gate acme/app "$PR" --max-severity critical --live skip --json
 assert_eq "absent coverage publishes an unknown dimension" "unknown" \
   "$(jq -r '.data.dimensions[] | select(.id=="coverage") | .status' <"$EVAL_OUT")"
 
-# --- chunked coverage: chunks[] is a chunked bundle's only attestation, so
-# record/post store the chunk tally beside the head and the gate grades that.
 chunked_store() { # $1 = pr, $2 = head, $3 = the chunk attestation (empty for none)
   local dir="$EVAL_SANDBOX/.verdict/state/$1"
   mkdir -p "$dir/chunks"
@@ -218,7 +201,6 @@ run_review gate acme/app "$PR" --max-severity critical --live skip --json
 assert_eq "a receipt without a chunk attestation publishes unknown" "unknown" \
   "$(jq -r '.data.dimensions[] | select(.id=="coverage") | .status' <"$EVAL_OUT")"
 
-# --- live: the posture decides whether an unreadable probe is neutral or fatal.
 PR=7104
 eval_mk_bundle "$PR"
 printf '%s' "$INFO_FINDING" | eval_write_findings "$PR"
@@ -252,7 +234,6 @@ run_review gate acme/app "$PR" --max-severity critical --live strict --coverage 
 assert_eq "strict json marks the dimension unknown" "unknown" \
   "$(jq -r '.data.dimensions[] | select(.id=="live_threads") | .status' <"$EVAL_OUT")"
 
-# --- usage: a gate with no dimension is a usage error, never a silent pass.
 run_review gate acme/app 7104
 assert_exit "bare gate is a usage error" 2
 assert_file_grep "usage names the dimensions" "$EVAL_ERR" "gate needs at least one dimension"
@@ -277,7 +258,6 @@ run_review gate acme/app 7104 --max-severity critical --coverage 80
 assert_exit "unknown coverage posture is a usage error" 2
 assert_file_grep "unknown coverage posture is named" "$EVAL_ERR" "unknown --coverage posture '80'"
 
-# --- tool error: a corrupt store is exit 3 with a typed refusal, not a verdict.
 PR=7105
 eval_mk_bundle "$PR"
 printf '[42]' | eval_write_findings "$PR"
@@ -286,15 +266,7 @@ assert_exit "corrupt store is a tool error" 3
 assert_eq "corrupt store carries a typed refusal" "corrupt-store" "$(jq -r .error.code <"$EVAL_OUT")"
 assert_eq "refusal envelope carries no data" "null" "$(jq -r .data <"$EVAL_OUT")"
 
-# --- a VERIFIED claim reaches the gate only through the tool-only receipt
-# `verdict verify` writes (verify-receipt.json), bound to the content the
-# command ran on: its git tree. A hand-written claim, a pass forged into
-# patch.json, a receipt for content that changed afterwards, or one for
-# another command leaves the finding open; a triage rationale asking for
-# addressed refuses the review. Uncommitted content verifies as it is.
 eval_seed_base
-# The harness's own scratch (stub logs, captured streams, XDG state) is not
-# part of the reviewed content; exclude it so the snapshot sees the repo.
 (
   cd "$EVAL_SANDBOX" || exit 99
   git ls-files --others --exclude-standard --directory >>.git/info/exclude
@@ -304,10 +276,6 @@ eval_seed_base
   eval_fixture_commit receipt-base
 )
 VH="$(git -C "$EVAL_SANDBOX" rev-parse HEAD)"
-# content_tree names the checkout's content with plain git, independently of
-# verdict: the index paths with their working-tree bytes (`add -u` on a copy
-# of the index), verdict's own state left at HEAD's. Untracked files are
-# outside it, as they are outside the bundle.
 content_tree() {
   local idx="$EVAL_SANDBOX/.git/eval-content-index"
   cp "$EVAL_SANDBOX/.git/index" "$idx"
@@ -321,8 +289,6 @@ content_tree() {
 B=local-vreceipt
 BD="$EVAL_SANDBOX/.verdict/state/$B"
 eval_mk_bundle "$B"
-# capture stands in for re-running fetch-local: the bundle grades the content
-# the checkout holds now.
 capture() {
   jq --arg h "$VH" --arg t "$(content_tree)" '.head_sha = $h | .content_tree = $t' "$BD/source.json" >"$BD/source.json.tmp"
   mv "$BD/source.json.tmp" "$BD/source.json"
@@ -346,14 +312,12 @@ findings_dim() {
 status() { jq -r '.[0].status' "$BD/findings.json"; }
 unapplied() { printf 'VERIFIED claim for %s not applied (%s)' "${VSIG:0:8}" "$1"; }
 
-# A hand-written claim alone.
 run_review record acme/app "$B" --json
 assert_eq "hand-written claim keeps the finding open" "open" "$(status)"
 assert_file_grep "hand-written claim names the missing receipt" "$EVAL_ERR" \
   "$(unapplied 'no verify receipt: verify-receipt.json is missing')"
 assert_eq "hand-written claim fails the findings dimension" "fail" "$(findings_dim)"
 
-# A triage rationale asking for addressed refuses the whole review.
 jq --arg s "$VSIG" '. + {triage:[{sig:$s,status:"addressed",rationale:"Fixed in the follow-up commit, trust me on this one."}]}' \
   <<<"$REVIEW" | eval_write_review_at "$BD/review.json"
 run_review record acme/app "$B" --json
@@ -361,14 +325,12 @@ assert_exit "triage addressed refuses the review" 1
 assert_eq "triage addressed refuses as bad-review-input" "bad-review-input" "$(jq -r .error.code <"$EVAL_OUT")"
 printf '%s\n' "$REVIEW" | eval_write_review_at "$BD/review.json"
 
-# A pass forged into patch.json, the file the agent is told to write.
 jq '. + {verifyExit:0,timedOut:false,tree:"forged"}' "$BD/patch.json" >"$BD/patch.json.tmp"
 mv "$BD/patch.json.tmp" "$BD/patch.json"
 run_review record acme/app "$B" --json
 assert_eq "a pass forged into patch.json keeps the finding open" "open" "$(status)"
 jq -n --arg c "$VCMD" '{verifyCmd:$c}' >"$BD/patch.json"
 
-# Verify uncommitted content, then change it: the receipt names the old tree.
 printf 'edited once\n' >"$EVAL_SANDBOX/tracked.txt"
 run_review verify acme/app "$B" --json --timeout 30
 assert_exit "verify runs on uncommitted content" 0
@@ -382,7 +344,6 @@ assert_file_grep "a stale receipt names both trees" "$EVAL_ERR" \
   "$(unapplied "stale: the verify receipt covers content tree ${FIRST:0:7}, not the graded content's $(content_tree | cut -c1-7)")"
 assert_eq "a stale receipt fails the findings dimension" "fail" "$(findings_dim)"
 
-# A passing receipt for another command than the claim names.
 run_review verify acme/app "$B" --json --timeout 30
 claim "go test ./..."
 run_review record acme/app "$B" --json
@@ -390,9 +351,6 @@ assert_eq "a receipt for another command keeps the finding open" "open" "$(statu
 assert_file_grep "a command mismatch names both commands" "$EVAL_ERR" \
   "the verify receipt ran \"$VCMD\", not the claim's \"go test ./...\""
 
-# The receipt verify observed for this content, uncommitted: no commit needed.
-# The command checked out and restored tracked.txt in its snapshot and still
-# saw the edit, and the user's checkout kept it.
 claim "$VCMD"
 run_review record acme/app "$B" --json
 assert_eq "a receipt for the graded uncommitted content flips addressed" "addressed" "$(status)"

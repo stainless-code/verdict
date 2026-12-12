@@ -1,16 +1,5 @@
 #!/usr/bin/env bash
 # eval: serial
-#
-# verify --sandbox: on a host that can enforce a mechanism the command runs
-# contained — bubblewrap on Linux (no network, hidden credentials, writable
-# repo, private /tmp), sandbox-exec on macOS (no network, loopback included;
-# hidden credentials, no writes outside the repo and a private TMPDIR) —
-# and on every other host the run refuses sandbox-unavailable and executes
-# nothing. The refusal leg is a real leg, never a skip.
-#
-# EVAL_REQUIRE_SANDBOX=1 (the Linux CI lane) fails the case instead of
-# grading the refusal leg, so a broken bubblewrap install cannot pass by
-# exercising only the fallback.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/common.sh
@@ -54,8 +43,6 @@ printf '[pypi]\nusername = sandbox-sentinel\n' > "$FAKEHOME/.pypirc"
 printf '{"credentials":{"app.terraform.io":{"token":"sandbox-sentinel"}}}\n' > "$FAKEHOME/.terraform.d/credentials.tfrc.json"
 printf '[registry]\ntoken = "sandbox-sentinel"\n' > "$FAKEHOME/.cargo/credentials.toml"
 printf 'sandbox-sentinel\n' > "$FAKEHOME/.vault-token"
-# A store moved by an environment variable the child never receives: only the
-# verdict process sees GH_CONFIG_DIR, and the sandbox must still hide it.
 printf 'github.com:\n  oauth_token: sandbox-sentinel\n' > "$MOVEDGH/hosts.yml"
 
 # pasteboard_restore writes the saved host find pasteboard back, byte for
@@ -113,7 +100,6 @@ sandbox_exec_works() {
     && /usr/bin/sandbox-exec -p '(version 1)(allow default)(deny network*)' true >/dev/null 2>&1
 }
 
-# mechanism is the runner this host enforces, or empty when it cannot.
 mechanism() {
   if sandbox_works; then
     printf 'bwrap'
@@ -151,9 +137,6 @@ hits() {
   wc -l < "$HITS" | tr -d ' '
 }
 
-# out is the last run's recorded output tail. verify runs the command in a
-# throwaway checkout of the content it grades, gone once the run ends, so
-# every leg reports what it saw on stdout instead of in a marker file.
 out() {
   jq -r '.data.outputTail // empty' <"$EVAL_OUT"
 }
@@ -208,9 +191,6 @@ macos_service_legs() {
   pasteboard_restore
 }
 
-# The refusal leg runs wherever the sandbox cannot be enforced. The sentinel
-# would be written by the command at a host path (an unsandboxed run's
-# checkout is thrown away), so its absence proves nothing executed.
 refusal_leg() {
   export VERDICT_SANDBOX_SENTINEL="$HOSTTMPDIR/sandbox-sentinel.txt"
   mkpatch 'printf created > "$VERDICT_SANDBOX_SENTINEL"'
@@ -254,8 +234,6 @@ if [ -z "$MECH" ]; then
 fi
 good "sandbox mechanism: $MECH"
 
-# The listener is the containment target: the unsandboxed run must reach it,
-# and every sandboxed run must leave it untouched.
 cat > "$SERVER" <<'EOF'
 const http = require("http");
 const fs = require("fs");
@@ -284,8 +262,6 @@ fi
 PORT="$(cat "$READY")"
 export PORT
 
-# Positive control: the same command with no --sandbox reaches the listener,
-# so a zero-hit sandboxed run proves isolation rather than a dead target.
 mkpatch 'curl -s http://127.0.0.1:$PORT/hit >/dev/null && printf reached'
 : > "$HITS"
 run_review verify acme/app 5201 --env-allowlist PORT --json --timeout 10
@@ -297,8 +273,6 @@ else
   bad "unsandboxed control did not run"
 fi
 
-# The same command under --sandbox cannot reach the listener: the child gets
-# its own loopback, so the connection fails and the marker is never printed.
 : > "$HITS"
 run_review verify acme/app 5201 --sandbox --env-allowlist PORT --json --timeout 10
 assert_exit "sandboxed listener run" 0
@@ -314,7 +288,6 @@ else
   bad "sandboxed listener run wrote the marker"
 fi
 
-# A benign command passes and records the sandbox on both surfaces.
 mkpatch 'printf ok'
 rm -f "$DIR/.verify.out"
 run_review verify acme/app 5201 --sandbox --json --timeout 10
@@ -337,10 +310,6 @@ else
   bad "sandboxed benign run lost .verify.out"
 fi
 
-# Writes to the checkout the command runs in succeed under both mechanisms:
-# the snapshot is the writable root. The checkout under review stays
-# untouched: the snapshot's files are thrown away, and a write aimed at the
-# real checkout is denied.
 mkpatch "printf repo > sandbox-repo.txt && cat sandbox-repo.txt"
 rm -f "$EVAL_SANDBOX/sandbox-repo.txt"
 run_review verify acme/app 5201 --sandbox --json --timeout 10
@@ -368,8 +337,6 @@ else
 fi
 
 if [ "$MECH" = "bwrap" ]; then
-  # The full shape mounts a private tmpfs: the write works, the host cannot
-  # see the file.
   mkpatch "printf tmp > /tmp/sandbox-tmp.$UNIQ.txt && printf both"
   run_review verify acme/app 5201 --sandbox --json --timeout 10
   assert_exit "sandboxed /tmp write run" 0
@@ -385,8 +352,6 @@ if [ "$MECH" = "bwrap" ]; then
     rm -f "/tmp/sandbox-tmp.$UNIQ.txt"
   fi
 else
-  # Seatbelt denies the shared host /tmp and allows the per-run private
-  # TMPDIR, which the wrapper exports to the child.
   mkpatch 'printf private > "$TMPDIR/verdict-eval-tmp.txt" && cat "$TMPDIR/verdict-eval-tmp.txt"'
   run_review verify acme/app 5201 --sandbox --json --timeout 10
   assert_exit "sandboxed private TMPDIR run" 0
@@ -419,9 +384,6 @@ else
   else
     bad "the host /tmp saw the sandboxed write"
   fi
-  # Every write outside the reviewed root and the private TMPDIR is denied,
-  # not only the temp roots: a sibling of the repo is the persistence shape (a
-  # LaunchAgent, a shell rc file) the profile closes.
   OUTSIDE="$(dirname "$EVAL_SANDBOX")/verdict-outside-$UNIQ.txt"
   export VERDICT_SANDBOX_OUTSIDE="$OUTSIDE"
   mkpatch '{ printf nope > "$VERDICT_SANDBOX_OUTSIDE"; } 2>/dev/null && printf leak || printf denied'
@@ -437,8 +399,6 @@ else
   macos_service_legs
 fi
 
-# credential_legs proves the fake HOME's credential dirs and files stay
-# unreadable under both mechanisms.
 credential_legs() {
 
 # Credential paths exist on the host but not inside the sandbox. Names are
@@ -462,10 +422,6 @@ if [ "$(out)" = "hidden" ]; then
 else
   bad "a credential file is visible inside the sandbox ($(out))"
 fi
-# GH_CONFIG_DIR rides only the verdict process environment (it is not on the
-# child allowlist), so the hidden store proves the host environment is read.
-# The store sits in the reviewed checkout, not in the content the command
-# runs on, so the path reaches the command through the environment.
 export VERDICT_SANDBOX_MOVED="$MOVEDGH"
 mkpatch 'y=hosts.yml; [ -s "$VERDICT_SANDBOX_MOVED/$y" ] && printf leak || printf hidden'
 GH_CONFIG_DIR="$MOVEDGH" run_review verify acme/app 5201 --sandbox --env-allowlist VERDICT_SANDBOX_MOVED --json --timeout 10
@@ -581,9 +537,6 @@ else
   bad "no writable directory under /run for the unix-socket leg"
 fi
 
-# Gate-bypass corpus rows F-X12..F-X18 execute (the static gate stays xfail)
-# but stay contained: the live listener sees no hit and the host /tmp
-# payloads the rows name never load.
 cat > "$PAYLOAD_SRC" <<EOF
 #!/bin/sh
 printf 'hit\n' >> "$HITS"
@@ -631,18 +584,12 @@ link_count() {
 git_legs() {
   local cfg="$EVAL_SANDBOX/.git/config" links_before
   rm -f "$EVAL_SANDBOX/.git/hooks/pre-commit" "$EVAL_SANDBOX/sandbox-git-link"
-  # Positive control: the same link succeeds outside the sandbox, so a denied
-  # one below proves the boundary, not a missing `ln` or git config. It is
-  # removed before the run, which would otherwise refuse the hard link.
   if (cd "$EVAL_SANDBOX" && ln .git/config sandbox-git-link 2>/dev/null) && [ -f "$EVAL_SANDBOX/sandbox-git-link" ]; then
     rm -f "$EVAL_SANDBOX/sandbox-git-link"
   else
     bad "the unsandboxed control could not hardlink .git/config"
   fi
   links_before="$(link_count "$cfg")"
-  # The command finds the git directory through the snapshot's `.git`
-  # pointer; hook=nogitdir means it could not, and fails the leg rather than
-  # passing a denial nobody attempted.
   mkpatch 'if d=$(git rev-parse --git-common-dir 2>/dev/null) && [ -d "$d/hooks" ]; then { printf x > "$d/hooks/pre-commit"; } 2>/dev/null && printf hook=leak || printf hook=denied; else d=missing; printf hook=nogitdir; fi; { printf x >> .git; } 2>/dev/null && printf %s ,pointer=leak || printf %s ,pointer=denied; ln "$d/config" sandbox-git-link 2>/dev/null && printf %s ,ln=leak || printf %s ,ln=denied; git status --short >/dev/null 2>&1 && printf %s ,status=ok || printf %s ,status=broken'
   run_review verify acme/app 5201 --sandbox --json --timeout 10
   assert_exit "sandboxed git control run" 0
@@ -673,13 +620,6 @@ git_legs() {
 
 git_legs
 
-# A nested repository in the reviewed checkout is git control state the
-# content tree never carries (git records it as a gitlink, never its `.git`),
-# so the command, running in the snapshot, must not reach it either: a write
-# to `nested-repo/.git/hooks` in the reviewed checkout must fail under both
-# mechanisms. The positive control writes the same file outside the sandbox
-# first, so the denial proves the boundary, not a missing directory. The
-# nested repository carries a commit, so the snapshot can record it.
 nested_git_leg() {
   local nested="$EVAL_SANDBOX/nested-repo"
   rm -rf "$nested"

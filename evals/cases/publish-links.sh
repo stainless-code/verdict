@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-#
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/common.sh
@@ -71,8 +70,6 @@ echo "evals-stub-gh: unregistered argv ($*)" >&2
 exit 64
 EOF
 chmod +x "$EVAL_STUBBIN/gh"
-# The stub answers a call pinned to github.com only: a review write pinned to
-# any other host, in either --hostname spelling or twice, must fail.
 for wrong in "api --hostname other.example" "api --hostname=other.example" "api --hostname github.com --hostname other.example"; do
   status=0
   # shellcheck disable=SC2086 # the leading words are a deliberate argv prefix

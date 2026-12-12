@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-#
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/common.sh
@@ -123,8 +122,6 @@ else
 fi
 PR=4283
 mk_kept "$PR"
-# A bundle fetched before the index landed: the producer's hunks.tsv is
-# gone, so post rebuilds it from the full diff and says so.
 rm -f "$EVAL_SANDBOX/.verdict/state/$PR/hunks.tsv"
 export EVAL_SAVE_PAYLOAD="$EVAL_SANDBOX/posted-4283.json"
 rm -f "$EVAL_SAVE_PAYLOAD"

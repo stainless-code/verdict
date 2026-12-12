@@ -1,12 +1,4 @@
 #!/usr/bin/env bash
-#
-# STA-300: the first-party CI recipe ships a working agent step, not a
-# placeholder. The case grades the workflow as the artifact it is: the Agent
-# review step must invoke `verdict run --agent` (never echo a placeholder),
-# the step's own `run:` body is extracted and executed offline against a
-# produced PR bundle with a stub agent and the stub gh, and a stub that writes
-# nothing must still fail the job through the fresh-artifact guard. The doc
-# page must match what the workflow ships.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/common.sh
@@ -14,8 +6,6 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 
 RECIPE="$EVAL_ROOT/docs/ci-recipe.md"
 WORKFLOW="$EVAL_ROOT/action.yml"
-# The stub agent the recipe case launches: a cooperating script with no model,
-# no credential, and no host, copied onto PATH under every shipped binary name.
 STUB_SRC="$EVAL_ROOT/evals/fixtures/run-agent/agent-stub.sh"
 SANDBOX="$(cd "$EVAL_SANDBOX" && pwd)"
 PR_BUNDLE=4242
@@ -70,8 +60,6 @@ for anchor in "setup-verdict" "verdict fetch" "verdict post" "verdict report" "v
   fi
 done
 
-# The regression guard the slice exists for: the step is a real launcher, and
-# the prose that told the operator to wire it themselves is gone for good.
 assert_file_grep "the workflow still has its Agent review step" "$WORKFLOW" \
   "- name: Agent review" "-F"
 assert_file_nogrep "the workflow never ships the placeholder agent step" "$WORKFLOW" \
@@ -139,8 +127,6 @@ for mapping in \
 done
 assert_file_nogrep "example delegates pipeline commands to Action" "$EXAMPLE" 'verdict run' "-F"
 
-# agent_step_body prints the Agent review step's `run:` script, dedented, so
-# the case executes the shipped body instead of a copy of it.
 agent_step_body() {
   awk '
     /^    - name: / { want = (index($0, "Agent review") > 0); next }
@@ -151,8 +137,6 @@ agent_step_body() {
   ' "$WORKFLOW"
 }
 
-# agent_step_env prints the step's `env:` mapping as KEY=VALUE lines. A GitHub
-# expression becomes a placeholder: the case never holds a real credential.
 agent_step_env() {
   awk -v resolve="${1:-true}" '
     /^    - name: / { want = (index($0, "Agent review") > 0); next }
@@ -193,9 +177,6 @@ assert_file_grep "the agent step invokes verdict run --agent" "$STEPONELINE" \
 assert_file_grep "the agent step reads the one configured agent variable" "$STEPONELINE" \
   '--agent "$VERDICT_AGENT"' "-F"
 
-# The step body is executed the way GitHub runs a bash `run:` block, with the
-# workflow's own env block sourced and the PR expression bound to a produced
-# bundle name. A leftover expression is a loud failure, never a shell accident.
 sed -e 's/\${{ github\.event\.pull_request\.number }}/'"$PR_BUNDLE"'/g' \
   "$STEPBODY" >"$STEPSH"
 if grep -q -F '${{' "$STEPSH"; then
@@ -211,8 +192,6 @@ for binding in \
   'VERDICT_ALLOW_AGENT_TOOLING=${{ inputs.allow-agent-tooling }}'; do
   assert_file_grep "agent step input binding $binding" "$STEPRAW" "$binding" "-Fx"
 done
-# Each opt-in reaches `run` only when the caller wrote true: a recording stub
-# stands in for verdict, so the step's own argv is what gets graded.
 for input in allow-agent-shell allow-agent-tooling; do
   assert_eq "$input is off unless the caller turns it on" 'default: "false"' \
     "$(awk -v name="  $input:" '
@@ -242,8 +221,6 @@ for shell_in in false true; do
   done
 done
 agent_step_env >"$STEPENV"
-# The agent gets the diff and its own model key, never the workflow's write
-# token: GH_TOKEN is scoped to the steps that call gh.
 assert_file_nogrep "the Agent review step never receives the workflow token" \
   "$STEPENV" "GH_TOKEN=eval-placeholder" "-F"
 assert_stream_nogrep "the job sets no job-level GH_TOKEN for the agent to inherit" \
@@ -270,9 +247,6 @@ for bin in claude codex cursor-agent opencode; do
   cp "$STUB_SRC" "$AGENTBIN/$bin"
   chmod +x "$AGENTBIN/$bin"
 done
-# The recipe calls the installed `verdict` (setup-verdict puts it on PATH), so
-# the case shims that name onto the binary under test. EVAL_CLI may be relative,
-# and a symlink target resolves against the link's own directory.
 EVAL_CLI_ABS="$(cd "$(dirname "$EVAL_CLI")" && pwd)/$(basename "$EVAL_CLI")"
 ln -sf "$EVAL_CLI_ABS" "$VERDICTBIN/verdict"
 SKILLSTEP="$EVAL_SANDBOX/install-skill.sh"
@@ -307,16 +281,10 @@ else
   bad "Action review skill installation failed"
 fi
 
-# Every review launch runs in the OS review sandbox, which lets the agent
-# write only its snapshot, its private TMPDIR, and its own data paths: the
-# stub's argv log lives in claude's debug directory, relocated into the
-# sandbox by CLAUDE_CONFIG_DIR so the case never touches the real ~/.claude.
 export CLAUDE_CONFIG_DIR="$SANDBOX/claude-state"
 mkdir -p "$CLAUDE_CONFIG_DIR/debug"
 export STUB_AGENT_LOG="$CLAUDE_CONFIG_DIR/debug/agent-argv.log"
 
-# runs the extracted step with the stub agent, the verdict shim, and the stub
-# gh ahead of the system PATH, from the sandbox repo root.
 run_recipe_step() {
   set +e
   (
@@ -364,9 +332,6 @@ unset REVIEW_BUDGET_USD REVIEW_MODEL || true
   printf 'top\nnew line\nbottom\n' > notes.txt
 )
 
-# --- the shipped step, executed offline against a produced PR bundle --------
-# One PR bundle named after the number the expression binds to, built by the
-# real producer so `run` sees the artifact a fetch writes.
 eval_mk_bundle "$PR_BUNDLE"
 gh_before="$(gh_calls)"
 
@@ -382,7 +347,6 @@ assert_file_grep "the directive named the artifact the agent wrote" "$STUB_AGENT
 assert_file_nogrep "the agent never ran in the repository root" "$STUB_AGENT_LOG" "cwd=$SANDBOX" "-Fx"
 assert_file_grep "the agent ran in a review snapshot" "$STUB_AGENT_LOG" '^cwd=.*/verdict-snapshot-[^/]*/[^/]*$'
 
-# An earlier run's artifact is not a fresh review: the step must fail.
 touch -t 202001010000 "$PR_DIR/review.json"
 export STUB_AGENT_MODE=stale
 run_recipe_step
@@ -390,7 +354,6 @@ assert_exit "the step fails on an artifact that predates the launch" 1
 assert_json_field "both stale finders remain failed" "2" \
   '[.failures[] | select(.code == "stale-review-artifact")] | length' "$PR_DIR/launcher.json"
 
-# An agent that writes nothing must fail the job, not reach `post`.
 rm -f "$PR_DIR/review.json"
 export STUB_AGENT_MODE=none
 run_recipe_step
@@ -401,12 +364,6 @@ assert_eq "three topology legs launch four, four, then two processes" "10" "$(re
 assert_eq "the shipped agent step made zero host calls" "$gh_before" "$(gh_calls)"
 unset STUB_AGENT_MODE ANTHROPIC_API_KEY VERDICT_AGENT
 
-# --- the readiness pre-check, executed: a head-current repository reaches the agent
-# A fresh fetch carries no check outcome, so a repository that requires
-# head-current is held back only by a check the review itself supplies. The
-# pre-check guards the agent step, so it must let that pull request through and
-# still stop one the author or the host owns. The shipped steps run in order
-# against a stub gh that answers the three readiness reads.
 precheck_body() {
   awk '
     /^    - name: / { if (body) exit; want = (index($0, "Readiness pre-check") > 0); next }
@@ -447,7 +404,6 @@ mkdir -p "$EVAL_SANDBOX/.verdict"
 printf '%s\n' '{"schema_version":"1","requirements":{"require_checks":["head-current"]}}' \
   >"$EVAL_SANDBOX/.verdict/config.json"
 eval_mk_bundle "$PR_HC"
-# The capture is pinned into the bundle: later cases must not inherit it.
 rm -f "$EVAL_SANDBOX/.verdict/config.json"
 printf '[]' >"$EVAL_SANDBOX/.verdict/state/$PR_HC/findings.json"
 
@@ -457,8 +413,6 @@ assert_json_field "the readiness answer is not full readiness" false '.data.read
 assert_json_field "the only blocker is the check the review supplies" compliance-pending '.data.blockers | map(.kind) | join(",")'
 assert_json_field "the recommendation is review" review '.data.recommendation'
 
-# precheck_then_agent runs the Action's own pre-check body, then its agent step,
-# the way a failing step stops the job: the agent step only runs on a pass.
 precheck_then_agent() {
   set +e
   (
@@ -487,8 +441,6 @@ else
   bad "the pre-check stopped a head-current repository before the agent"
 fi
 
-# The other direction: a draft pull request still stops the job before the
-# agent, with the same head-current requirement beside it.
 touch "$EVAL_DRAFT_FLAG"
 spawns_before="$(recipe_spawns)"
 precheck_then_agent
@@ -499,7 +451,6 @@ cp "$GH_SAVED" "$EVAL_STUBBIN/gh"
 unset STUB_AGENT_MODE EVAL_DRAFT_FLAG
 rm -rf "$EVAL_SANDBOX/.verdict/state/$PR_HC"
 
-# --- the promised mechanics still work in a scratch repo --------------------
 gate_body='{"schema_version":"1","summary":"Recipe gate review, one note.","findings":[{"path":"notes.txt","line":2,"side":"RIGHT","claim":"RECIPEBODY","quote":"another line","confidence":"high","rigor":"walked","severity":"RECIPESEV"}]}'
 run_review fetch-local acme/app gatecrit
 printf '%s' "$gate_body" | sed 's/RECIPEBODY/Critical: verify this line./; s/RECIPESEV/critical/' \

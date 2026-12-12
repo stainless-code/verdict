@@ -1,10 +1,4 @@
 #!/usr/bin/env bash
-#
-# Thread resolve on GitLab: the default closes the self-authored addressed
-# discussion, a dry run writes nothing, a second run is a self-login read plus
-# a no-write skip, a human discussion named with --thread refuses, a
-# forged-marker discussion refuses with --thread and skips by default, and an
-# unreadable login refuses before any write.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/common.sh

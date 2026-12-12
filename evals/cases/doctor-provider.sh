@@ -1,8 +1,4 @@
 #!/usr/bin/env bash
-#
-# doctor checks one host: `--provider gitlab` reads through the network-dead
-# `glab` stub and shows no gh row, so a machine without gh is still green for a
-# GitLab run, while a bare doctor keeps today's GitHub preflight.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/common.sh
@@ -22,7 +18,6 @@ hoststub_route glab "--version" "$FIX/glab-version.txt"
 hoststub_route glab "auth status" "$FIX/glab-auth-status.txt"
 hoststub_route glab "api user" "$FIX/glab-user.json"
 
-# S1: the bare verb keeps the GitHub rows and never touches glab.
 export GH_STUB_DOCTOR="repo"
 run_review doctor --json
 assert_exit "default doctor" 0
@@ -33,7 +28,6 @@ assert_json_field "the gh token row reads the stub scopes" "x-oauth-scopes: repo
 assert_eq "the bare doctor shells no glab" 0 "$(hoststub_count glab)"
 unset GH_STUB_DOCTOR
 
-# S2: a PATH carrying the glab stub and no gh at all.
 mkdir -p "$MINBIN" "$NOGLAB"
 for tool in bash cat dirname git readlink; do
   ln -s "$(command -v "$tool")" "$MINBIN/$tool"
@@ -63,7 +57,6 @@ hoststub_argv_log glab "$EVAL_SANDBOX/glab-calls.txt"
 assert_file_eq "the gitlab preflight issues the registered argvs in order" \
   "$FIX/expected-doctor-argvs.txt" "$EVAL_SANDBOX/glab-calls.txt"
 
-# S3: an unknown host refuses typed, naming the accepted enum.
 run_review doctor --provider gitea --json
 assert_exit "doctor --provider gitea refuses" 1
 assert_json_field "the unknown host refusal is typed" bad-provider '.error.code'
@@ -71,7 +64,6 @@ assert_file_grep "the refusal names the accepted hosts" "$EVAL_OUT" \
   "unknown --provider 'gitea' (want github|gitlab|gitcafe|forgejo|bitbucket|azure)" -F
 assert_eq "the refused run keeps the glab call count" 3 "$(hoststub_count glab)"
 
-# S4: the same leg without glab fails the host CLI row instead of passing.
 set +e
 ( cd "$EVAL_SANDBOX" && PATH="$NOGLAB" "$EVAL_CLI" doctor --provider gitlab --json >"$EVAL_OUT" 2>"$EVAL_ERR" )
 st=$?

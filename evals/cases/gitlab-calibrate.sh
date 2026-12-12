@@ -1,9 +1,4 @@
 #!/usr/bin/env bash
-#
-# Calibrate joins live GitLab discussion state: a resolved thread on a file
-# changed since the review head reads fixed, and an open thread reads open.
-# Every glab call is a registered stub argv, so the case fails the moment
-# the product shells something the stub does not model.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/common.sh

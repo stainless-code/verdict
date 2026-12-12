@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-#
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/common.sh
@@ -163,7 +162,6 @@ fi
 
 run_review learn --rule "Doom rule that always misfires" --scope "src/*" --id kb-doom --json >/dev/null
 PR=4252
-# The retire threshold is a typed default, pinned by the capture.
 printf '{"schema_version":"1","defaults":{"kb_policy":{"min_judged":1,"max_fp_rate":0}}}\n' >"$EVAL_SANDBOX/.verdict/config.json"
 eval_mk_bundle "$PR"
 dsig="223456789abcdef0123456789abcdef012345678"
@@ -187,9 +185,6 @@ if grep -q "auto-retired" "$EVAL_ERR" && jq -e '.warnings | join(" ") | contains
 else
   bad "auto-retire warnings missing"
 fi
-# The capture pins the retirement policy. A valid environment override
-# outranks the repository default at fetch; a later stage never rebuilds the
-# value from ambient settings.
 run_review learn --rule "Env floor probe rule" --scope "src/*" --id kb-envfloor --json >/dev/null
 run_review learn --rule "Env capture probe rule" --scope "src/*" --id kb-envc --json >/dev/null
 run_review learn --rule "Env invalid probe rule" --scope "src/*" --id kb-envinv --json >/dev/null
@@ -248,9 +243,6 @@ else
   bad "invalid overrides did not fall back: $(grep kb-envinv "$EVAL_SANDBOX/.verdict/kb.jsonl")"
 fi
 
-# The trusted base holds policy, the worktree never does: an uncommitted
-# invalid config is not trusted, and committed it refuses bad-config naming
-# the field instead of guessing a fallback.
 printf '{"schema_version":"1","defaults":{"kb_policy":{"min_judged":"bogus"}}}\n' >"$EVAL_SANDBOX/.verdict/config.json"
 run_review fetch-local acme/app kbcfg-dirty --json
 if [ "$EVAL_STATUS" -eq 0 ] && [ "$(jq -r '.error.code // empty' <"$EVAL_OUT" 2>/dev/null)" = "" ]; then
@@ -315,7 +307,6 @@ else
 fi
 mv "$EVAL_SANDBOX/.verdict/kb.jsonl.hold" "$EVAL_SANDBOX/.verdict/kb.jsonl"
 
-# The rule has to be in the base the capture pins, not learned after it.
 run_review learn --rule "Record path rule" --scope "notes.txt" --id rec-rule --json >/dev/null
 eval_mk_bundle local-k6
 eval_write_review_at "$EVAL_SANDBOX/.verdict/state/local-k6/review.json" <<'EOF'
@@ -340,10 +331,6 @@ EOF
 cat > "$EVAL_SANDBOX/.verdict/state/local-k6/verification.json" <<EOF
 [{"sig":"$sigA","verdict":"VERIFIED","verifyCmd":"true"}]
 EOF
-# FIXTURE: the tool-only receipt `verdict verify` writes after a clean pass of
-# `true` on the content the bundle captured (its source.json content_tree). The
-# fixture bundle was produced in another checkout, so a real verify here could
-# not name that content; gate.sh drives the real verify -> record path.
 jq -n --arg t "$(jq -r .content_tree "$EVAL_SANDBOX/.verdict/state/local-k6/source.json")" \
   '{schema_version:"2",command:"true",tree:$t,at:"2026-01-01T00:00:00Z",exit:0,timed_out:false}' \
   > "$EVAL_SANDBOX/.verdict/state/local-k6/verify-receipt.json"
@@ -365,8 +352,6 @@ if [ "$(jq -r 'length' <<<"$k6rows")" = "2" ] \
 else
   bad "K6 joins rows: $k6rows"
 fi
-# Record enforces the same captured policy: a flip it performs must not
-# borrow thresholds from the ambient environment.
 run_review learn --rule "Record threshold probe rule" --scope "notes.txt" --id rec-thresh --json >/dev/null
 eval_mk_bundle local-k7
 eval_write_review_at "$EVAL_SANDBOX/.verdict/state/local-k7/review.json" <<'EOF'
@@ -470,8 +455,6 @@ else
 fi
 
 run_review learn --rule "Uncite probe rule" --scope "notes.txt" --id uncite-r --json >/dev/null
-# The bundle comes from the real producer: a hand-written one carries no
-# controls snapshot, so record refuses it as controls-unavailable.
 eval_mk_bundle local-uncite
 eval_write_review_at "$EVAL_SANDBOX/.verdict/state/local-uncite/review.json" <<'EOF'
 {"schema_version":"1","body":"> [!IMPORTANT]\n> Uncite probe issue below.","approved":false,"comments":[{"path":"notes.txt","line":2,"side":"RIGHT","body":"Uncite cited finding here.","rigor":"walked","severity":"important","kb":["uncite-r"]}]}

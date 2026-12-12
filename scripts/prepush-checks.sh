@@ -1,8 +1,4 @@
 #!/bin/sh
-# The Go bar CI runs, in full: build, vet, test, deadcode, cross, pinned lint.
-# `hooks/pre-push` runs it when the pushed commit is not already stamped, and
-# `make verify-stamp` runs it before recording the stamp, so the two cannot
-# drift. Run from the checkout root. Exits non-zero when any gate fails.
 set -eu
 
 if ! command -v go >/dev/null 2>&1; then

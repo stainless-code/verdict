@@ -1,11 +1,4 @@
 #!/usr/bin/env bash
-#
-# STA-447: crash vs cancellation semantics in the external bundle journal.
-# - Leg 1 (SIGKILL mid-record): leaves an unpaired start in unfinished[] naming
-#   `record` with started_at and no ended_at, while the last completed step is
-#   `run` and chain_breaks is empty.
-# - Leg 2 (SIGINT mid-record): a caught signal is NOT a crash — unfinished[] is
-#   empty and the end line records exit 3 with refusal "canceled".
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/common.sh
@@ -29,8 +22,6 @@ mkdir -p "$BLOCKBIN"
 cat >"$BLOCKBIN/git" <<EOF
 #!/usr/bin/env bash
 set -euo pipefail
-# verdict's git argv opens with -C and its hook-free -c options, so the
-# root probe is recognized by its tail.
 case " \$* " in
 *" rev-parse --show-toplevel ") exec "$REAL_GIT" "\$@" ;;
 esac
@@ -87,7 +78,6 @@ seed_bundle() {
   assert_exit "$slug run succeeds" 0
 }
 
-# --- Leg 1: SIGKILL mid-record (crash) --------------------------------------
 REPO_KILL="$SANDBOX/repo-kill"
 SLUG_KILL="crash"
 BUNDLE_KILL="local-$SLUG_KILL"
@@ -112,10 +102,8 @@ if ! wait_for_start "$JOURNAL_KILL" "$READY_KILL"; then
   bail "record did not write start line and reach blocking git stub"
 fi
 
-# Simulate hard crash (SIGKILL).
 kill -9 "$KILL_PID" 2>/dev/null || true
 wait "$KILL_PID" 2>/dev/null || true
-# Unblock any orphaned blocking git stub reading the FIFO so the sandbox cleans up.
 ( : >"$FIFO_KILL" ) >/dev/null 2>&1 &
 UNBLOCK_PID=$!
 sleep 0.1
@@ -135,7 +123,6 @@ assert_json_field "unfinished step has started_at" "true" '(.data.unfinished[0].
 assert_json_field "unfinished step has no ended_at" "false" '.data.unfinished[0] | has("ended_at")' "$SANDBOX/journal-kill.json"
 assert_json_field "SIGKILL leaves zero chain breaks" "0" '.data.chain_breaks | length' "$SANDBOX/journal-kill.json"
 
-# --- Leg 2: SIGINT mid-record (caught cancellation, NOT a crash) ------------
 REPO_INT="$SANDBOX/repo-int"
 SLUG_INT="cancel"
 BUNDLE_INT="local-$SLUG_INT"

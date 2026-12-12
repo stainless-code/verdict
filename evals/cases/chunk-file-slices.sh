@@ -1,8 +1,4 @@
 #!/usr/bin/env bash
-#
-# One file over the 512000-byte cap: the refusal offers slicing, a chunked
-# fetch cuts the file into line ranges, and a finding in the second slice
-# posts at the file's own line.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/common.sh
@@ -27,7 +23,6 @@ row() { printf 'row %06d padding padding padding padding padding padding' "$1"; 
   git config user.email "slices@example.com"
   git config user.name "slices"
 )
-# One added file is one hunk, so the cut has to fall between its lines.
 {
   printf 'diff --git a/table.txt b/table.txt\nnew file mode 100644\nindex 0000000..1111111\n'
   printf -- '--- /dev/null\n+++ b/table.txt\n@@ -0,0 +1,12000 @@\n'

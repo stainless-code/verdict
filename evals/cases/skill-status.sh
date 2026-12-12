@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-#
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/common.sh
@@ -8,8 +7,6 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 SKILLS="$EVAL_SANDBOX/skills"
 TARGET="$SKILLS/verdict"
 
-# tree_hash folds every relative path and its bytes into one digest, so a
-# read-only run must leave it unchanged.
 tree_hash() {
   (cd "$1" && find . -type f | LC_ALL=C sort | while IFS= read -r f; do shasum "$f"; done | shasum)
 }

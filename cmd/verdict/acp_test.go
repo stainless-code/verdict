@@ -8,9 +8,6 @@ import (
 	"github.com/stainless-code/verdict/internal/cli"
 )
 
-// TestACPDispatchShape pins the two facts the transport needs: acp is a bare
-// verb whose flags pass through, and its table row has no handler (a handler
-// would die on not-a-repo before --root was read).
 func TestACPDispatchShape(t *testing.T) {
 	t.Parallel()
 	if spec := verbIndex["acp"]; spec == nil || spec.Run != nil {
@@ -21,8 +18,6 @@ func TestACPDispatchShape(t *testing.T) {
 	}
 }
 
-// TestACPUsageNamesEveryMethod pins the usage block to the method surface the
-// transport actually answers, so help cannot drift from dispatch.
 func TestACPUsageNamesEveryMethod(t *testing.T) {
 	t.Parallel()
 	text := acpUsageText()
@@ -39,8 +34,6 @@ func TestACPUsageNamesEveryMethod(t *testing.T) {
 	}
 }
 
-// TestACPHelpIsExitOK proves `verdict acp --help` prints the transport
-// contract on stdout with exit 0, before any root probe.
 func TestACPHelpIsExitOK(t *testing.T) {
 	code, out, derr := runCapture(t, []string{"acp", "--help"})
 	if code != cli.ExitOK || derr != "" {
@@ -53,8 +46,6 @@ func TestACPHelpIsExitOK(t *testing.T) {
 	}
 }
 
-// TestACPUnknownFlagIsUsage proves an unknown transport flag is a usage
-// error, never a silent ignore.
 func TestACPUnknownFlagIsUsage(t *testing.T) {
 	code, _, derr := runCapture(t, []string{"acp", "--bogus"})
 	if code != cli.ExitUsage {
@@ -65,8 +56,6 @@ func TestACPUnknownFlagIsUsage(t *testing.T) {
 	}
 }
 
-// TestACPBadRootIsRefusal proves a --root that is not a directory refuses
-// before the server starts.
 func TestACPBadRootIsRefusal(t *testing.T) {
 	file := writeTempFile(t)
 	code, out, derr := runCapture(t, []string{"acp", "--root", file, "--json"})
@@ -78,7 +67,6 @@ func TestACPBadRootIsRefusal(t *testing.T) {
 	}
 }
 
-// writeTempFile creates one file and returns its path.
 func writeTempFile(t *testing.T) string {
 	t.Helper()
 	path := t.TempDir() + string(os.PathSeparator) + "not-a-dir"
@@ -88,8 +76,6 @@ func writeTempFile(t *testing.T) string {
 	return path
 }
 
-// TestACPUsageIsInGlobalUsage proves the global block names acp, so the
-// verb twin guard sees one spelling everywhere.
 func TestACPUsageIsInGlobalUsage(t *testing.T) {
 	t.Parallel()
 	synopsis, _, _ := strings.Cut(usageText(), "\n")

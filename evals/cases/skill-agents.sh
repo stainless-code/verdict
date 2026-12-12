@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-#
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/common.sh
@@ -42,8 +41,6 @@ else
   bad "an uninstall left its target behind"
 fi
 
-# Two agent names that resolve to one directory are one target: claude follows
-# CLAUDE_CONFIG_DIR into the shared ~/.agents root here.
 run_shared() {
   set +e
   (

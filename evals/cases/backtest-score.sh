@@ -1,15 +1,9 @@
 #!/usr/bin/env bash
-#
-# backtest score: the pure read over a replay's bundles, and the composed
-# mine -> replay -> score run — no model, no network, no host CLI.
-#
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/common.sh
 . "$HERE/../lib/common.sh"
 
-# The same hermetic git the mine and replay cases pin, so the fixture ids are
-# the Go golden fixture's rather than the machine's.
 export GIT_CONFIG_NOSYSTEM=1
 export GIT_CONFIG_GLOBAL=/dev/null
 export GIT_CONFIG_COUNT=1
@@ -47,9 +41,6 @@ dated() {
 
 BASE=84b31730499aa237889660981350fda2b3edc91d
 
-# The agent stub names the missing error check on the bug line, so the score
-# has a true positive to measure. It lives inside .verdict, which the store's
-# own .gitignore already excludes.
 mkdir -p "$EVAL_SANDBOX/.verdict/agentbin"
 cat >"$EVAL_SANDBOX/.verdict/agentbin/claude" <<'STUB'
 #!/usr/bin/env bash
@@ -152,7 +143,6 @@ assert_exit "unreplayed score refuses" 1
 assert_refusal "unreplayed score" "missing-bundle"
 assert_file_grep "refusal names the replay step" "$EVAL_OUT" "no replayed reviews"
 
-# The composed form runs mine, replay, and score off one window and one agent.
 EVAL_AGENT_PRICE=0.6 run_review backtest --since "$BASE" --run all --agent claude --json
 assert_exit "composed exits 0" 0
 assert_envelope "composed envelope"
@@ -168,8 +158,6 @@ assert_exit "composed without --agent refuses" 1
 assert_refusal "composed without --agent" "bad-flags"
 assert_file_grep "composed refusal names --agent" "$EVAL_OUT" "--agent <name>"
 
-# Positional completion offers the backtest subcommands, so `backtest sc<TAB>`
-# reaches score instead of returning with no candidates.
 (
   set +u
   # shellcheck source=../../scripts/verdict-complete.sh

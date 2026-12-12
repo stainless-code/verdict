@@ -44,8 +44,6 @@ jobs:
         with:
           persist-credentials: false
 
-      # Fake release: one good, one corrupt, one for the checksum-only leg.
-      # The Windows exe is compiled locally via Add-Type (no downloads).
       - name: Build fake release (macOS/Linux)
         if: runner.os != 'Windows'
         shell: bash
@@ -179,9 +177,6 @@ jobs:
           if ($after -ne $before) { throw 'binary changed' }
           Write-Host 'reuse ok: same binary on second invocation'
 
-      # A cache outlives the release it was filled from (this workflow builds a
-      # new one each run), so the installer has to refuse a copy that checksums.txt
-      # disowns and replace it. Own directories: the action's caches stay clean.
       - name: Replace a stale cached archive (macOS/Linux)
         if: runner.os != 'Windows'
         shell: bash
@@ -246,8 +241,6 @@ jobs:
         shell: bash
         run: exit 1
 
-      # Checksum-only leg: no cosign anywhere, require-signature false.
-      # Linux-only: it overrides PATH to hide the fake cosign.
       - name: Install without cosign (checksum-only)
         if: runner.os == 'Linux'
         uses: ./setup-verdict

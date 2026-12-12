@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-#
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/common.sh
@@ -57,8 +56,6 @@ if [ "$(jq -r '.policy' "$BUNDLE/controls.json")" = "base" ] \
   && [ "$(jq -r '.sha' "$BUNDLE/controls.json")" = "$BASE" ] \
   && [ "$(jq -r '.base_sha' "$BUNDLE/controls.json")" = "$BASE" ] \
   && [ "$(jq -r '.data.controls | "\(.policy) \(.sha) \(.files)"' "$EVAL_OUT")" = "base $BASE 4" ]; then
-  # Four typed controls: config.json folds the old knob files, plus the
-  # learnings, the KB, and the attribution override.
   good "controls.json records policy base at the base commit; the envelope carries data.controls"
 else
   bad "controls record: $(jq -c . "$BUNDLE/controls.json" 2>/dev/null | head -c 300) / $(jq -c '.data.controls' "$EVAL_OUT")"
@@ -90,8 +87,6 @@ else
 fi
 
 PR=123
-# The PR bundle reuses the base-policy capture this repo already produced,
-# shaped as a provider PR: same snapshot, same run evidence, same base.
 run_review fetch-local acme/app cbase --base "$BASE" --json -- notes.txt
 rm -rf "$EVAL_SANDBOX/.verdict/state/$PR"
 cp -R "$EVAL_SANDBOX/.verdict/state/local-cbase" "$EVAL_SANDBOX/.verdict/state/$PR"

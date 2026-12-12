@@ -1,9 +1,4 @@
 #!/usr/bin/env bash
-#
-# `pr-wait` on a GitLab merge request through a network-dead `glab` stub: the
-# wait shells the same MR read `ready` uses (never a bundle, never a local
-# write), a merge between two polls ends it, and review-changed fires when the
-# approval and the discussion's resolution change between two polls.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/common.sh
@@ -16,8 +11,6 @@ export GL_FIX="$FIX" GL_COUNT="$EVAL_SANDBOX/mr-reads" GL_MODE=merge
 printf '0' >"$GL_COUNT"
 hoststub_init glab
 hoststub_prove_dead glab
-# The MR read counts the polls; the later reads answer by that count, so a
-# change lands between the first and second observation.
 cat >"$EVAL_STUBBIN/glab" <<'STUB'
 #!/usr/bin/env bash
 set -euo pipefail

@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Chaos agent works from stale state; verdict pins the fetch-time snapshot and refuses typed.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/common.sh

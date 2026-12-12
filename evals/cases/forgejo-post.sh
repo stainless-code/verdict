@@ -1,10 +1,4 @@
 #!/usr/bin/env bash
-#
-# Forgejo has no CLI: fetch builds the bundle with `curl` reads and post submits
-# one atomic review with a `curl` write. Every call is a registered stub argv
-# against a reserved `.invalid` host, so a call that escaped the stub could not
-# resolve. The write is read with `-i`, so the fixtures carry raw status lines
-# and bodies and the case grades the same split the writer parses.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/common.sh
@@ -19,7 +13,6 @@ TOKEN="eval-token"
 CONFIG="header = \"Authorization: token $TOKEN\""
 DIR="$EVAL_SANDBOX/.verdict/state/$PR"
 PULL="https://forgejo.invalid/api/v1/repos/acme/app/pulls/$PR"
-# The review walk reads headers: its total says where the list ends.
 REVIEWS_PAGE="$EVAL_SANDBOX/reviews-page.http"
 {
   printf 'HTTP/2 200 \r\nx-total-count: 1\r\n\r\n'
@@ -36,8 +29,6 @@ fetch_routes() {
   hoststub_route curl "--config - -sf $PULL/reviews/301/comments" "$FIX/comments.json" 0 "$CONFIG"
 }
 
-# post_routes swaps the one write answer, so each post leg grades the status
-# and body its own fixture carries while every read stays on the fetch fixtures.
 post_routes() {
   local write="$1"
   hoststub_init curl

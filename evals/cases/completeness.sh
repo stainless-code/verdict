@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-#
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/common.sh
@@ -15,8 +14,6 @@ comp_mk_post() {
   if [ "$head" = "CORRUPT" ]; then
     printf 'not json{{{' > "$dir/post.json"
   else
-    # The stored evidence receipt a completed post leaves beside the head: the
-    # always-on evidence dimension grades it under gate.
     jq -n --arg h "$head" --argjson e "$(eval_evidence_receipt "$dir" "$head")" \
       '{schema_version:"1",review:{id:99},head:$h,posted_at:"2026-01-01T00:00:00Z",confidence:null,security_summary:null,evidence:$e}' \
       > "$dir/post.json"
@@ -173,9 +170,6 @@ if [ "$EVAL_STATUS" -eq 0 ] \
 else
   bad "plain --json leaks completeness: $(jq -c '.data.completeness // "absent"' <"$EVAL_OUT" 2>/dev/null)"
 fi
-# The bundle whose post names the fetched head is the one a check can pass: a
-# receipt naming another head fails the always-on evidence dimension, which
-# --require-head does not govern.
 run_review gate acme/app 4261 --max-severity critical --coverage warn --json
 assert_exit "--max-severity alone exits 0" 0
 assert_stream_nogrep "--max-severity alone grades no head dimension" "$EVAL_ERR" "gate: head"
@@ -207,9 +201,6 @@ printf '[]' > "$EVAL_SANDBOX/.verdict/state/local-compwork/findings.json"
 jq -n --arg h "$HEAD_D" \
   '{schema_version:"1",review:{id:7},head:$h,posted_at:"2026-01-01T00:00:00Z",confidence:null,security_summary:null}' \
   > "$EVAL_SANDBOX/.verdict/state/local-compwork/post.json"
-# The bundle carries no diff, so its receipt attests the empty change it
-# reviews; a gate mode that graded the head without one would be grading a
-# review nobody evidenced.
 eval_write_record_evidence local-compwork
 run_review gate acme/app local-compwork --require-head --coverage warn --json
 if [ "$EVAL_STATUS" -eq 0 ]; then

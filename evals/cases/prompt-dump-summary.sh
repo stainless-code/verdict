@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-#
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/common.sh
@@ -36,9 +35,6 @@ dump_expected() {
     local dir="$1" out="$2" nonce="$3" actual="$4" meta="$1/PR.json" f src group_id
     [ -f "$1/source.json" ] && meta="$1/source.json"
     : > "$out"
-    # The trusted half starts with the bundle's exact procedure.md and then
-    # the embedded pull refs. Copy it from the dump: the Go golden pins those
-    # bytes, while this case grades the untrusted fence assembly below it.
     awk '/^--- verdict trust boundary \(tool-generated, trusted\) ---$/{exit} {print}' "$actual" > "$out"
     cat >> "$out" <<EOF
 --- verdict trust boundary (tool-generated, trusted) ---

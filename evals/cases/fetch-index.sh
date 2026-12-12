@@ -1,10 +1,4 @@
 #!/usr/bin/env bash
-#
-# fetch --index / fetch-local --index: the explicit index hand-off. A named
-# index answers the bundle's diff into impact.json plus a capped "## impact"
-# section on toc.txt; a bundle fetched without the flag carries neither, and an
-# earlier run's impact.json is removed; a directory with no index store and an
-# unresolvable ref refuse typed. No network.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/common.sh
@@ -20,8 +14,6 @@ unset REVIEW_BUDGET_USD REVIEW_MODEL REVIEW_PANEL || true
 
 EVAL_FIXTURE_HEAD="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 
-# The reviewed change touches a.Save's line, so the changed declaration, its
-# cross-package caller, and its test are the three rows the hand-off names.
 (
   cd "$EVAL_SANDBOX" || exit 99
   git init -q -b main
@@ -43,7 +35,6 @@ run_review index build --json
 assert_exit "index build exits 0" 0
 tree="$(jq -r '.data.tree' "$EVAL_OUT")"
 
-# The local leg: a named index answers the worktree diff.
 run_review fetch-local acme/app impact-local --index HEAD --json
 assert_exit "fetch-local --index exits 0" 0
 assert_json_field "the next step feeds toc.txt, where the impact section lives" \
@@ -70,7 +61,6 @@ assert_file_grep "the section names the candidate test" \
 assert_file_nogrep "no hostile fence marker reaches the section" \
   "$EVAL_SANDBOX/.verdict/state/local-impact-local/toc.txt" '<<<'
 
-# The same bundle fetched again without the flag loses the whole hand-off.
 run_review fetch-local acme/app impact-local
 assert_exit "the twin fetch without --index exits 0" 0
 assert_file_nogrep "the next step names no toc.txt without --index" "$EVAL_OUT" 'toc\.txt to any agent'
@@ -82,8 +72,6 @@ fi
 assert_file_nogrep "toc.txt loses the impact section" \
   "$EVAL_SANDBOX/.verdict/state/local-impact-local/toc.txt" '^## impact$'
 
-# The remote leg, over a canned host: the PR head is not in this clone, so the
-# hand-off warns and answers for the named tree instead of mislabelling it.
 cat > "$EVAL_SANDBOX/canned-PR.json" <<EOF
 {"state":"OPEN","headRefOid":"$EVAL_FIXTURE_HEAD","baseRefOid":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","author":{"login":"teammate"},"files":[{"path":"a/save.go","additions":1,"deletions":1}],"additions":1,"deletions":1}
 EOF
@@ -124,7 +112,6 @@ assert_file_grep "the remote section names the changed declaration" \
 assert_file_grep "an unknown head warns instead of mislabelling the rows" \
   "$EVAL_OUT" "» impact: the bundle head $EVAL_FIXTURE_HEAD is not in this clone; impact rows describe $tree, not the reviewed head"
 
-# Refusals: a directory with no store, and a ref this clone cannot resolve.
 mkdir -p "$EVAL_SANDBOX/no-store"
 run_review fetch-local acme/app impact-bad-dir --index "$EVAL_SANDBOX/no-store" --json
 assert_exit "a directory with no index store refuses" 1
@@ -152,7 +139,6 @@ assert_file_grep "missing index names the typed ref and its tree" "$EVAL_ERR" \
 assert_file_grep "missing index names the exact build command" "$EVAL_ERR" \
   '^next: verdict index build --at HEAD$' "-E"
 
-# A hand-off naming a checkout directory builds from that checkout, and the
 # path arrives single-quoted so a space survives the copy-paste into a shell.
 # pwd normalises the doubled slash a TMPDIR with a trailing one leaves behind,
 # which is the same path the client prints.

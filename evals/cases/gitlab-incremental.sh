@@ -1,10 +1,4 @@
 #!/usr/bin/env bash
-#
-# GitLab carries the same incremental re-review contract as GitHub:
-# `fetch --provider gitlab --base-sha <sha>` calls the compare API through
-# `glab`, writes the literal `incremental.diff`, keeps its stderr sidecar, and
-# turns a failed compare into the note instead of a refusal. The delta then
-# feeds the ordinary record/advance path a second review round uses.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/common.sh
@@ -37,9 +31,6 @@ hoststub_route glab "api projects/4242/merge_requests/$PR/discussions?per_page=1
 hoststub_route glab "api projects/4242/merge_requests/$FAIL_PR/discussions?per_page=100&page=1" "$FIX/discussions.json"
 hoststub_route glab "$COMPARE&to=$HEAD" "$FIX/compare.json"
 
-# The failure leg needs glab's stderr, which the route table cannot carry: wrap
-# the generated stub so one exact argv answers non-zero with a message while
-# every other call delegates to the network-dead route table.
 mv "$EVAL_STUBBIN/glab" "$EVAL_STUBBIN/glab-real"
 cat >"$EVAL_STUBBIN/glab" <<STUB
 #!/usr/bin/env bash

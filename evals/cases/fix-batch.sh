@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-#
-# fix --all: the batch form of the bounded fix loop, its patch output, and the
-# path scope. Hermetic: fixtures are crafted local bundles, no network.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/common.sh

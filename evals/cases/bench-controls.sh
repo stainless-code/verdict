@@ -35,8 +35,6 @@ else
   bad "Markdown render differs from the published artifact"
 fi
 
-# Adjudication recomputes the report from its own sigs: strict figures stay,
-# the one recorded finding moves adjudicated precision by exactly 1 of 9.
 sig="$(jq -r 'first(.bundles[] | select(.case=="off-by-one") | .calibrate.outcomes[]
   | select(.result=="false-positive") | .sig)' "$report")"
 record="$EVAL_SANDBOX/adjudication.json"

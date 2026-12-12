@@ -20,9 +20,6 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// writeBundle lays out one corpus bundle: the manifest the agent never sees,
-// the meta and diff it does, its review, its spend record, and the controls
-// snapshot record re-verifies.
 func (r *runner) writeBundle(ctx context.Context, cr *caseRun, bundle string, source []byte) error {
 	if err := os.MkdirAll(bundle, dirPerm); err != nil {
 		return jq.NewErrf("bundle: %s", err)
@@ -100,7 +97,6 @@ func (r *runner) writeRunState(bundle, base string, snap *controls.Snapshot) err
 	return nil
 }
 
-// bundleFile is one artifact written into a bundle dir.
 type bundleFile struct {
 	name string
 	body []byte
@@ -146,8 +142,6 @@ func normalizeCost(raw []byte, model string, wall float64) ([]byte, error) {
 	return append(doc, '\n'), nil
 }
 
-// withModel puts this run's model first in the record's model list, keeping
-// whatever the agent reported for it.
 func withModel(existing any, model string) []any {
 	models, ok := existing.([]any)
 	if !ok {
@@ -174,8 +168,6 @@ func sourceBase(source []byte) (string, error) {
 	return meta.BaseSHA, nil
 }
 
-// recordStamp is the provenance record.json carries: the prompts the run was
-// recorded under and the model the bundle is attributed to.
 type recordStamp struct {
 	Model       string `json:"model"`
 	PromptsHash string `json:"prompts_hash"`

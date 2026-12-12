@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-#
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/common.sh
@@ -28,8 +27,6 @@ check_untouched() { # $1 = label, $2 = snapshot before
   else
     bad "$label changed the bundle"
   fi
-  # store.json and hunks.tsv belong to the fetch that produced the bundle;
-  # findings.json and record.json are the dry run's to withhold.
   for artifact in findings.json record.json; do
     if [ -e "$LB/$artifact" ]; then
       bad "$label created $artifact"
@@ -108,9 +105,6 @@ assert_json_field "summary moved anchors" "1" '.data.check.anchors_moved_to_body
 assert_json_field "would record both findings (inline plus moved)" "2" '.data.findings.open'
 check_untouched "summary dry run" "$BEFORE"
 
-# --cost-names repairs attribution without touching a number: the dry run has
-# to prove the repair write-free, and the real run has to land the panel's
-# names in panel order while every count stays byte-identical.
 mk_local <<'JSON'
 {"schema_version":"1","body":"> ✅ Cost names.","approved":false,"comments":[]}
 JSON
@@ -137,8 +131,6 @@ assert_exit "a second repair run exits 0" 0
 assert_eq "a second repair run is a no-op" "lead,lens-1" \
   "$(jq -r '[.models[].name] | join(",")' "$LB/cost.json")"
 
-# A record with more entries than the panel names cannot be named seat by
-# seat, so it refuses and writes nothing.
 cat >"$LB/cost.json" <<'JSON'
 {"schema_version":"1","models":[{"model":"a/one","input_tokens":10},{"model":"a/two","input_tokens":5}]}
 JSON
@@ -148,9 +140,6 @@ assert_exit "a panel shorter than the record refuses" 1
 assert_json_field "the short panel refuses typed" "cost-entry-unnamed" '.error.code'
 assert_eq "the refusal wrote nothing" "$BEFORE" "$(snapshot)"
 
-# Each record of an array document is its own set of seats, so a panel that
-# matches the total but not each record refuses instead of splitting names
-# across records.
 cat >"$LB/cost.json" <<'JSON'
 [{"schema_version":"1","models":[{"model":"a/one","input_tokens":10}]},{"schema_version":"1","models":[{"model":"a/two","input_tokens":5}]}]
 JSON
@@ -160,9 +149,6 @@ assert_exit "a panel split across records refuses" 1
 assert_json_field "the split panel refuses typed" "cost-entry-unnamed" '.error.code'
 assert_eq "the split-panel refusal wrote nothing" "$BEFORE" "$(snapshot)"
 
-# A cost record whose models[] entry has no name still records and prices, but
-# warns once per offending entry naming the file, the position, and the rule —
-# on stderr and in warnings[], in both dry-run and real runs.
 mk_local <<'JSON'
 {"schema_version":"1","body":"> ✅ Nameless cost entry.","approved":false,"comments":[]}
 JSON

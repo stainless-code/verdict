@@ -1,13 +1,4 @@
 #!/usr/bin/env bash
-#
-# Report-only review (prompts/ci.md): the agent writes review.json, `record`
-# checks and stores it, `report` renders it, and nothing is posted. The
-# commands run here are the ones the shipped prompt names, so a prompt that
-# names a verb or flag that does not work on a GitHub PR bundle fails.
-#
-# The agent is this case: it writes the one review.json a model would. The
-# bundle comes from the real producer with a GitHub-shaped PR.json, and every
-# host call is network-dead.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/common.sh
@@ -24,14 +15,12 @@ else
   bail "produced PR bundle $PR is incomplete"
 fi
 
-# The commands the prompt names after `fetch`, in the order it names them.
 COMMANDS="$(grep -o '`verdict \(record\|report\|post\) [^`]*`' "$PROMPT" | tr -d '`' || true)"
 assert_eq "the prompt names the check, the record, and the render, in order" \
   "verdict record owner/repo N --dry-run
 verdict record owner/repo N
 verdict report owner/repo N --output .verdict/state/N/report.md" "$COMMANDS"
 
-# run_step <n> runs the prompt's n-th command against this bundle.
 run_step() {
   local line
   line="$(printf '%s\n' "$COMMANDS" | sed -n "${1}p" | sed "s|owner/repo|acme/app|; s|state/N/|state/$PR/|; s| N\$| $PR|; s| N | $PR |")"
@@ -40,7 +29,6 @@ run_step() {
   run_review "$@" --json
 }
 
-# review_with <quote> writes the review an agent would, quoting that line.
 review_with() {
   jq -n --arg quote "$1" '{schema_version: "1", summary: "One nit, nothing blocking.",
     findings: [{path: "notes.txt", line: 2, side: "RIGHT", claim: "Nit: rename this line.",
@@ -89,8 +77,6 @@ else
 fi
 assert_eq "record and report made no host call" "$GH_BEFORE" "$(wc -l <"$EVAL_STUBLOG" | tr -d ' ')"
 
-# Posting the recorded review later stays possible, and only for what was
-# recorded: an edit after the record refuses until it is recorded again.
 run_review post acme/app "$PR" --dry-run --approve=false --json
 assert_exit "a recorded review passes the post dry run" 0
 review_with "new line"
@@ -100,8 +86,6 @@ run_review post acme/app "$PR" --dry-run --approve=false --json
 assert_exit "a review edited after the record does not post" 1
 assert_refusal "edited after record" "record-stale"
 
-# A fix pass pushes and re-fetches, which moves the head past the record: post
-# refuses with the store untouched until the bundle is recorded again.
 jq '.headRefOid = "cccccccccccccccccccccccccccccccccccccccc"' "$DIR/PR.json" >"$DIR/PR.tmp"
 mv "$DIR/PR.tmp" "$DIR/PR.json"
 cp "$DIR/findings.json" "$EVAL_SANDBOX/findings.before"

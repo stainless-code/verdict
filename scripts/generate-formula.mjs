@@ -1,7 +1,4 @@
 #!/usr/bin/env node
-// Render the Homebrew formula from dist/checksums.txt: per-OS/arch URL +
-// sha256 blocks for the unix archives, `bin.install`, and a `test do`
-// smoke. Writes the file, never pushes the tap.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";

@@ -1,15 +1,9 @@
 #!/usr/bin/env bash
-#
-# backtest mine: SZZ candidates from a pinned local history, no model calls.
-#
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/common.sh
 . "$HERE/../lib/common.sh"
 
-# A hermetic git: no system or user config, no signing, a fixed identity, and
-# the same calendar dates the Go golden fixture pins. The commit ids below are
-# the fixture's, not the machine's.
 export GIT_CONFIG_NOSYSTEM=1
 export GIT_CONFIG_GLOBAL=/dev/null
 export GIT_CONFIG_COUNT=1
@@ -93,7 +87,6 @@ run_review backtest mine --since "$BASE"
 assert_exit "human mode exits 0" 0
 assert_file_eq "human output matches the fixed fixture" "$EVAL_SANDBOX/expected-human.txt" "$EVAL_OUT"
 
-# A tag and a branch both named amb: git warns on stderr beside the sha on stdout.
 git -C "$EVAL_SANDBOX" branch amb "$BASE"
 git -C "$EVAL_SANDBOX" tag amb "$BASE"
 run_review backtest mine --since amb --json

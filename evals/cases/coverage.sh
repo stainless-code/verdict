@@ -1,10 +1,4 @@
 #!/usr/bin/env bash
-#
-# Diff-coverage attestation (STA-90 C8). `next --coverage` reports which
-# changed source lines the review attested; `--require-coverage` refuses
-# post/record when the attestation is absent or partial. Every number here is
-# derived from the bundle's own hunks.tsv, so the fixture writes that snapshot
-# and the diff the snapshot describes.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/common.sh
@@ -18,10 +12,6 @@ unset REVIEW_PUBLISH_COPYRIGHT REVIEW_PUBLISH_LOGO REVIEW_PUBLISH_LOGO_URL REVIE
 unset REVIEW_PUBLISH_DIAGRAMS_STRUCTURAL || true
 unset REVIEW_BUDGET_USD REVIEW_MODEL || true
 
-# write_coverage_snapshot <dir> — the reviewed hunk snapshot: one source file
-# with two changed ranges (NEW 10-20, OLD 40-50) and one generated file
-# (dist/app.min.js). The union of both sides is 22 lines; the generated file
-# is exempt and never counted.
 write_coverage_snapshot() { # $1 = bundle dir
   local dir="$1"
   {
@@ -44,21 +34,16 @@ write_coverage_snapshot() { # $1 = bundle dir
   printf 'src/db.ts\tNEW\t10\t20\nsrc/db.ts\tOLD\t40\t50\ndist/app.min.js\tNEW\t1\t5\n' >"$dir/hunks.tsv"
 }
 
-# mkcoverage <pr> — a provider bundle carrying the coverage snapshot.
 mkcoverage() { # $1 = pr
   eval_mk_bundle "$1"
   write_coverage_snapshot "$EVAL_SANDBOX/.verdict/state/$1"
 }
 
-# mklocalcoverage <slug> — the same snapshot as a local bundle, so record's
-# gate is exercised on the bundle kind record accepts.
 mklocalcoverage() { # $1 = local slug (without the local- prefix)
   eval_mk_bundle "local-$1"
   write_coverage_snapshot "$EVAL_SANDBOX/.verdict/state/local-$1"
 }
 
-# mkchunked <pr> — a two-chunk bundle with a manifest. Coverage is not
-# evaluated against hunk rows here: chunks[] is the attestation.
 mkchunked() { # $1 = pr
   local pr="$1" dir="$EVAL_SANDBOX/.verdict/state/$1" total="" b1="" b2=""
   eval_mk_bundle "$pr"
@@ -101,8 +86,6 @@ EOF
     >"$dir/chunks/manifest.json"
 }
 
-# review_with <pr> <coverage-fragment> — one anchored comment plus the
-# optional coverage[] attestation ("absent" writes no coverage key at all).
 review_with() { # $1 = pr, $2 = coverage json or "absent"
   local pr="$1" cov="$2" dir="$EVAL_SANDBOX/.verdict/state/$1" body=""
   body='{"schema_version":"1","summary":"> ✅ Coverage case review.","findings":[{"path":"src/db.ts","line":12,"side":"RIGHT","claim":"Anchored note inside the changed range.","quote":"db line","confidence":"high","rigor":"pointed","severity":"informational"}]'
@@ -113,9 +96,6 @@ review_with() { # $1 = pr, $2 = coverage json or "absent"
   fi
 }
 
-# A canned success stub for the one real post leg (assertion 5's post.json):
-# every authoring call the verb makes is answered locally, anything else
-# still fails network-dead so no unexpected path can leave the sandbox.
 STUB_SAVED="$EVAL_SANDBOX/gh-stub-orig"
 cp "$EVAL_STUBBIN/gh" "$STUB_SAVED"
 restore_stub() { cp "$STUB_SAVED" "$EVAL_STUBBIN/gh"; }
@@ -151,7 +131,6 @@ EOF
   chmod +x "$EVAL_STUBBIN/gh"
 }
 
-# --- 1. no attestation: 0% of 22 lines, full db range, no findings.json ----
 PR=6101
 mkcoverage "$PR"
 review_with "$PR" absent
@@ -168,7 +147,6 @@ else
   good "the coverage read left no findings.json behind"
 fi
 
-# --- 2. partial attestation: 54% and the two gap ranges ---------------------
 review_with "$PR" '[{"file":"src/db.ts","ranges":"10-15,40-45"}]'
 run_review next acme/app "$PR" --coverage
 assert_exit "partial attestation still reads (exit 0)" 0
@@ -182,7 +160,6 @@ assert_json_field "the envelope carries the same percentage" 54 '.data.coverage.
 assert_json_field "the envelope carries the gap ranges" '16-20,46-50' '.data.coverage.unattested[0].ranges'
 assert_json_field "the envelope counts the generated file as exempt" 1 '.data.coverage.exempt'
 
-# --- 3. --require-coverage refuses, and --force never bypasses -------------
 run_review post acme/app "$PR" --dry-run --require-coverage --json
 assert_exit "post --dry-run --require-coverage refuses a partial attestation" 1
 assert_refusal "coverage refusal keeps the envelope contract" "coverage-incomplete"
@@ -201,7 +178,6 @@ if [ -f "$EVAL_SANDBOX/.verdict/state/$PR/findings.dryrun.json" ]; then
 else
   good "the forced refusal writes no findings.dryrun.json either"
 fi
-# record owns the same gate on the bundle kind it accepts (a local one).
 mklocalcoverage covlocal
 review_with local-covlocal '[{"file":"src/db.ts","ranges":"10-15,40-45"}]'
 run_review record acme/app local-covlocal --require-coverage --json
@@ -213,7 +189,6 @@ else
   good "the refused record writes no record.json"
 fi
 
-# --- 4. ranges "all": complete, so the gate passes and the body stays clean -
 PR=6102
 mkcoverage "$PR"
 review_with "$PR" '[{"file":"src/db.ts","ranges":"all"}]'
@@ -235,7 +210,6 @@ jq -r '.body' "$EVAL_SANDBOX/posted-6102.json" >"$EVAL_SANDBOX/body-6102.txt"
 assert_file_nogrep "the complete body carries no coverage line" \
   "$EVAL_SANDBOX/body-6102.txt" '⚠️ coverage:'
 
-# --- 5. partial without the flag: warn once, one body line, a stored receipt
 PR=6101
 export EVAL_SAVE_PAYLOAD="$EVAL_SANDBOX/posted-6101.json"
 rm -f "$EVAL_SAVE_PAYLOAD"
@@ -258,10 +232,6 @@ assert_json_field "post.json stores the same percentage" 54 '.coverage.percent' 
   "$EVAL_SANDBOX/.verdict/state/$PR/post.json"
 restore_stub
 
-# --- 6. a chunked bundle: chunks[] is the attestation; next names the chunks
-# --require-coverage grades chunks[]: a review that names no chunk refuses the
-# way an absent coverage[] does (the shortfall gate grades as unknown), and a
-# review attesting every chunk proceeds with the one chunk warning.
 PR=6103
 mkchunked "$PR"
 review_with "$PR" absent
@@ -283,7 +253,6 @@ assert_file_grep "next names the chunked bundle and its chunk count" "$EVAL_OUT"
   'coverage: chunked bundle (2 chunks)'
 assert_file_nogrep "next lists no per-file gaps for a chunked bundle" "$EVAL_OUT" '^unattested:'
 
-# --- 7. no real gh: the stub is the only gh, and it logged every call ------
 assert_eq "the harness stub is the only gh on PATH" "$EVAL_STUBBIN/gh" \
   "$(PATH="$EVAL_STUBBIN:$PATH" command -v gh)"
 total="$(wc -l <"$EVAL_STUBLOG" | tr -d ' ')"

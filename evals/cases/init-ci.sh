@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-#
-# `verdict init --ci github`: the generated every-PR workflow, its overwrite
-# guard, the --print shapes, the agent/key wiring, and the documented anchors.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/common.sh
@@ -15,7 +12,6 @@ SC_LOG="$EVAL_SANDBOX/ci-shellcheck.txt"
 : >"$SC_LOG"
 stub_before="$(wc -l <"$EVAL_STUBLOG" | tr -d ' ')"
 
-# ci_repo makes one clean repo sandbox with an initial commit.
 ci_repo() { # $1 = dir
   mkdir -p "$1"
   (
@@ -29,7 +25,6 @@ ci_repo() { # $1 = dir
   )
 }
 
-# ci_init runs the CLI in dir, capturing EVAL_STATUS/EVAL_OUT/EVAL_ERR.
 ci_init() { # $1 = dir, rest = init argv
   local dir="$1"
   shift
@@ -207,10 +202,6 @@ assert_file_grep "the override reaches the agent step" "$EVAL_OUT" \
   '          AMP_API_KEY: ${{ secrets.AMP_API_KEY }}' -F
 assert_file_grep "a hintless agent says so" "$EVAL_OUT" '^          # This agent has no documented permission flag\.$'
 
-# The skill step is the one that used to fail on 36 of the 46 launchable rows:
-# `verdict skill install --agent amp` is unknown-agent, because only nine rows
-# declare a skills directory. Execute the extracted step for both shapes rather
-# than reading bytes: the step must install offline and leave a skill behind.
 SKILL="$EVAL_SANDBOX/ci-skill"
 mkdir -p "$SKILL/bin"
 ln -s "$(cd "$(dirname "$EVAL_CLI")" && pwd)/$(basename "$EVAL_CLI")" "$SKILL/bin/verdict"
@@ -225,9 +216,6 @@ assert_file_grep "an agent with no skills directory installs the shared one" "$S
 assert_file_grep "the shared skill step names its own variable" "$SKILL/amp.yml" \
   '^          verdict skill install --agent "\$VERDICT_SKILL_AGENT"$'
 
-# skill_step_installs executes one rendered "Install the review skill" step the
-# way the runner would: the step's own env assignment, a sandboxed HOME, and
-# verdict first on PATH. $3 is the skill file the install must leave behind.
 skill_step_installs() { # $1 = rendered workflow, $2 = label, $3 = installed skill file
   local wf="$1" label="$2" want="$3"
   local home="$SKILL/$label-home"
@@ -261,9 +249,6 @@ skill_step_installs() { # $1 = rendered workflow, $2 = label, $3 = installed ski
 skill_step_installs "$SKILL/claude.yml" claude ".claude/skills/verdict/SKILL.md"
 skill_step_installs "$SKILL/amp.yml" amp ".agents/skills/verdict/SKILL.md"
 
-# The variable the agent reads and the repository secret holding its key are two
-# names: claude reads ANTHROPIC_API_KEY, so `--key-secret REVIEW_KEY` renames the
-# secret and never the variable.
 ci_init "$PRINT" init --ci github --agent claude --key-secret REVIEW_KEY --print
 assert_exit "an explicit secret on a documented agent prints" 0
 assert_file_grep "the agent keeps the variable it reads" "$EVAL_OUT" \
@@ -339,9 +324,6 @@ else
   bad "the symlinked .github refusal wrote .verdict before refusing"
 fi
 
-# A symlinked .github whose target already holds the identical workflow used to
-# read as "keep" and write nothing: identical bytes must not launder a symlinked
-# path into acceptance.
 KEEPLINK="$EVAL_SANDBOX/ci-link-keep"
 OUTSIDE="$EVAL_SANDBOX/ci-link-outside"
 ci_repo "$KEEPLINK"
@@ -361,8 +343,6 @@ else
   bad "the identical-workflow refusal wrote .verdict before refusing"
 fi
 
-# A plain file where the directory belongs refuses on Unix and Windows alike,
-# and still writes nothing first.
 FILEGITHUB="$EVAL_SANDBOX/ci-github-file"
 ci_repo "$FILEGITHUB"
 printf 'not a directory\n' >"$FILEGITHUB/.github"

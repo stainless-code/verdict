@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-#
 # A self-hosted GitLab on a non-default port cannot be pinned (glab's
 # --hostname takes no port), so verdict runs its glab calls unpinned and lets
 # glab's default host answer — but only when the environment already makes that
@@ -21,7 +20,6 @@ URL="https://gitlab.example:8443/acme/app/-/merge_requests/$PR"
 DIR="$EVAL_SANDBOX/.verdict/state/$PR"
 PORTED="$EVAL_SANDBOX/ported"
 mkdir -p "$PORTED"
-# The same merge request, served from the ported host.
 sed 's#https://gitlab.example/#https://gitlab.example:8443/#' "$FIX/MR.json" >"$PORTED/MR.json"
 
 hoststub_init glab
@@ -33,7 +31,6 @@ hoststub_route glab "mr diff $PR -R acme/app --raw" "$FIX/full.diff"
 hoststub_route glab "api projects/4242/merge_requests/$PR/notes?per_page=100&page=1" "$FIX/notes.json"
 hoststub_route glab "api projects/4242/merge_requests/$PR/discussions?per_page=100&page=1" "$FIX/discussions.json"
 
-# --- read side, mismatching: the environment does not make glab's default the target.
 expect_read_refused() { # <label> <env assignment...>: fetch refuses host-mismatch with no glab call
   local label="$1"
   shift
@@ -63,7 +60,6 @@ expect_read_refused "GITLAB_API_HOST on another port" GITLAB_HOST=https://gitlab
 expect_read_refused "GITLAB_API_HOST as a URL" GITLAB_HOST=https://gitlab.example:8443 GITLAB_API_HOST=https://gitlab.example:8443
 expect_read_refused "GITLAB_REPO set" GITLAB_HOST=https://gitlab.example:8443 GITLAB_REPO=acme/app
 
-# --- read side, matching.
 export GITLAB_HOST="https://gitlab.example:8443"
 : >"$HOSTSTUB_LOG"
 run_review fetch "$URL" --json
@@ -76,7 +72,6 @@ assert_file_nogrep "no fetch call names a host" "$EVAL_SANDBOX/glab-fetch.txt" '
 assert_file_nogrep "no fetch call names the ported host" "$EVAL_SANDBOX/glab-fetch.txt" 'gitlab.example'
 assert_eq "fetch spends six unpinned glab reads" 6 "$(hoststub_count glab)"
 
-# --- write side. A real post accepts every write the stub is shown.
 mv "$EVAL_STUBBIN/glab" "$EVAL_STUBBIN/glab-read"
 cat >"$EVAL_STUBBIN/glab" <<'STUB'
 #!/usr/bin/env bash
@@ -108,7 +103,6 @@ printf '[]\n' >"$DIR/inline.json"
 printf '[]\n' >"$DIR/reviews.json"
 printf '[]\n' >"$DIR/findings.json"
 
-# A GITLAB_HOST on another port refuses the write before any glab call.
 : >"$HOSTSTUB_LOG"
 run_review_env GITLAB_HOST=https://gitlab.example:9443 -- post acme/app "$PR" --json
 assert_exit "post with GITLAB_HOST on another port" 1
@@ -119,7 +113,6 @@ assert_exit "post with GITLAB_HOST unset" 1
 assert_json_field "post unset refusal is typed" host-mismatch '.error.code'
 assert_eq "post with GITLAB_HOST unset makes no glab call" 0 "$(hoststub_count glab)"
 
-# With GITLAB_HOST naming the host and port, the same post lands, unpinned.
 : >"$HOSTSTUB_LOG"
 run_review post acme/app "$PR" --json
 assert_exit "ported post" 0

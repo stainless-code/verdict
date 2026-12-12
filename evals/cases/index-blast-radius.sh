@@ -1,12 +1,4 @@
 #!/usr/bin/env bash
-#
-# index blast-radius: changed declarations from --paths and from a fetched
-# bundle diff, callers to depth 2 (a known depth-3 caller and a call cycle prove
-# the cap and the visited set), candidate tests (one reached transitively two
-# package hops out, and one four hops out counted by the depth cap rather than
-# dropped), co-change partners, owners,
-# per-list truncation counts, and null counts when the index is absent. No
-# network.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/common.sh
@@ -46,8 +38,6 @@ mkdir -p "$HOME"
   GIT_AUTHOR_DATE=2024-04-01T00:00:00Z GIT_COMMITTER_DATE=2024-04-01T00:00:00Z \
     git commit -qm 'one'
 
-  # a/ab.go moves with b's test in step two and with c's file in step three,
-  # so the co-change counts are fixture data.
   printf 'package a\n\nfunc A() {\n\t_ = 1\n}\n\nfunc B() {}\n' >a/ab.go
   printf 'package b\n\nimport (\n\t"testing"\n\n\t"example.com/m/a"\n)\n\nfunc TestUsesA(t *testing.T) {\n\ta.A()\n}\n\nfunc TestMore(t *testing.T) {\n\ta.A()\n}\n' >b/b_test.go
   git add -A
@@ -126,8 +116,6 @@ assert_exit "the truncated human blast-radius exits 0" 0
 assert_file_grep "the human truncation line counts what it hid" "$EVAL_OUT" \
   '^index: showing 2 of 7 callers (5 not shown; raise --limit up to 200)$'
 
-# The bundle leg: the diff names the touched lines, so the changed symbols come
-# from the declaration spans rather than the whole file.
 (
   cd "$EVAL_SANDBOX" || exit 99
   git diff HEAD~2 HEAD -- a/ab.go >bundle.diff
@@ -149,9 +137,6 @@ assert_json_field "the hunk's declarations are the changed symbols" 3 '.data.sym
 assert_json_field "the changed declarations are A, B, and Third" "A,B,Third" \
   '[.data.symbols.rows[].name] | join(",")'
 
-# With no index the symbol, caller, and test counts read null, never 0, while
-# the git-measured lists still answer; the query writes nothing into the
-# checkout.
 rm -rf "$EVAL_SANDBOX/.verdict/index"
 run_review index blast-radius --paths a/ab.go --json
 assert_exit "blast-radius without an index exits 0" 0
@@ -167,15 +152,11 @@ assert_json_field "the absent index is named once" "true" \
 assert_json_field "the absent-index hint names the exact build command" \
   "run verdict index build --at HEAD, then re-run" '.next'
 
-# The human stream is the default surface, and it carries no next: line, so the
-# build command has to ride on the absent-index line itself.
 run_review index blast-radius --paths a/ab.go
 assert_exit "human blast-radius without an index exits 0" 0
 assert_file_grep "the human line names the build command" "$EVAL_OUT" \
   '^index: no index for HEAD \(tree [0-9a-f]{40}\): symbol, caller, and test lists are unmeasured — run verdict index build --at HEAD$' -E
 
-# A raw tree SHA is a hand-off --at accepts but build cannot answer with (it
-# resolves a commit), so the step turns into words instead of a dead command.
 tree_sha="$(cd "$EVAL_SANDBOX" && git rev-parse 'HEAD^{tree}')"
 run_review index blast-radius --paths a/ab.go --at "$tree_sha" --json
 assert_exit "blast-radius --at <tree SHA> exits 0" 0

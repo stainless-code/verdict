@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-#
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/common.sh
@@ -41,9 +40,6 @@ usage_gate() { # $1 = label, rest after -- = cli args
   fi
 }
 
-# target_gate: a pair verb with no resolvable target exits 2 with the typed
-# refusal, then the verb's own usage line (never the full block), and under
-# --json carries the target-unresolved envelope (U6).
 target_gate() { # $1 = label, $2 = verb, rest = cli args
   local label="$1" verb="$2"; shift 2
   set +e

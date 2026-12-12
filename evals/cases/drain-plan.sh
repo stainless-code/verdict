@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# drain plans the threads waiting on verdict, with no host writes.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/common.sh
@@ -125,9 +124,6 @@ else
   bad "P6 cap: exit $EVAL_STATUS $(head -c 300 "$EVAL_ERR")"
 fi
 
-# The drafting launch runs in the OS review sandbox, which lets claude write
-# only its snapshot, TMPDIR, and its own data: the stub counts its launches
-# in its debug directory, relocated into the case by CLAUDE_CONFIG_DIR.
 export CLAUDE_CONFIG_DIR="$EVAL_SANDBOX/claude-state"
 mkdir -p "$CLAUDE_CONFIG_DIR/debug"
 AGENT_LOG="$CLAUDE_CONFIG_DIR/debug/agent.log"

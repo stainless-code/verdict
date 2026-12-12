@@ -44,7 +44,6 @@ func mcpUsageText() string {
 		"  print-only. It never prompts and never starts the server. --dry-run is the default (print only).\n"
 }
 
-//
 //nolint:revive // the hidden transport dispatch and its flag loop read as one entry point
 func runMCP(
 	args []string, stdout, stderr *os.File,

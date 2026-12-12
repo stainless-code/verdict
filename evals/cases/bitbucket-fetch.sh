@@ -1,10 +1,4 @@
 #!/usr/bin/env bash
-#
-# Bitbucket has no CLI of its own: fetch shells `curl` with the token (or the
-# user/password pair) read from a config document, never from the argv. Every
-# curl call is a registered stub argv against a reserved host, and the stub
-# refuses a call whose config does not carry the exact credential, so a fetch
-# that lost its auth cannot pass on a fixture bundle.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/common.sh

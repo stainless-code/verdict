@@ -1,22 +1,8 @@
 #!/usr/bin/env bash
-#
-# verify --sandbox-network-only: the explicit Linux unshare --net opt-in.
-# Where unshare can build the user and network namespaces, the command runs
-# with no route out, the run records sandboxMechanism "unshare-net", and the
-# warning says mount/filesystem/PID isolation is absent — so the same leg
-# proves what the flag does NOT isolate (credentials and host /tmp stay
-# visible). Everywhere else the flag refuses sandbox-unavailable and executes
-# nothing. The mutual-exclusion refusal runs on every host.
-#
-# EVAL_REQUIRE_SANDBOX=1 on a Linux host (the Linux CI lane, which lifts the
-# user-namespace restriction) fails the case when unshare cannot build its
-# namespaces, so a broken unshare cannot pass on the refusal leg alone.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/common.sh
 . "$HERE/../lib/common.sh"
-# verify runs a command only in a snapshot of a git checkout's content, so
-# the sandbox is one (an unborn branch is enough).
 (cd "$EVAL_SANDBOX" && { [ -d .git ] || git init -q; })
 
 DIR="$EVAL_SANDBOX/.verdict/state/5201"
@@ -52,10 +38,6 @@ hits() {
   wc -l < "$HITS" | tr -d ' '
 }
 
-# out is the last run's recorded output tail. verify runs the command in a
-# throwaway snapshot of the content, gone once the run ends, so a leg
-# reports what it saw on stdout; a sentinel the command would write lives at
-# a host path that reaches it through the environment.
 out() {
   jq -r '.data.outputTail // empty' <"$EVAL_OUT"
 }
@@ -65,8 +47,6 @@ unshare_works() {
   unshare --user --map-root-user --net -- true >/dev/null 2>&1
 }
 
-# The combined flags refuse before any mechanism is chosen or any command
-# runs: the caller must state one boundary.
 mkpatch 'printf created > "$VERDICT_NETONLY_SENTINEL"'
 rm -f "$VERDICT_NETONLY_SENTINEL" "$DIR/.verify.out"
 before="$(patch_hash)"
@@ -90,8 +70,6 @@ if ! unshare_works; then
   if [ "${EVAL_REQUIRE_SANDBOX:-0}" = "1" ] && [ "$(uname -s)" = "Linux" ]; then
     bad "EVAL_REQUIRE_SANDBOX=1 on Linux but unshare --user --map-root-user --net cannot build its namespaces"
   fi
-  # No unprivileged user+net namespace here: the flag must refuse, never fall
-  # back to an unwrapped run.
   mkpatch 'printf created > "$VERDICT_NETONLY_SENTINEL"'
   rm -f "$VERDICT_NETONLY_SENTINEL" "$DIR/.verify.out"
   before="$(patch_hash)"
@@ -115,8 +93,6 @@ fi
 
 good "unshare --user --map-root-user --net works on this host"
 
-# A benign run passes, records the mechanism, never claims the full
-# `sandboxed` shape, and warns that only the network half is enforced.
 mkpatch 'printf ok'
 rm -f "$DIR/.verify.out"
 run_review verify acme/app 5201 --sandbox-network-only --json --timeout 10
@@ -132,8 +108,6 @@ else
   bad "the run misses the no-mount warning: $(head -c 300 "$EVAL_OUT")"
 fi
 
-# The listener is the containment target: the unsandboxed control must reach
-# it, and the network-only run must not.
 cat > "$SERVER" <<'EOF'
 const http = require("http");
 const fs = require("fs");
@@ -188,10 +162,6 @@ else
   bad "network-only run wrote the marker"
 fi
 
-# The same legs prove the absence of the filesystem half: the fake HOME's
-# credential file and the shared host /tmp are still visible. The credential
-# path is assembled from variables, as in verify-sandbox, so the static gate's
-# credential-read arm stays out of the way: this leg grades the mechanism.
 OLD_HOME="$HOME"
 HOME="$FAKEHOME"
 mkpatch 'h=$(printenv HOME); d=.ssh; if [ -s "$h/$d/id_rsa" ]; then printf visible; else printf hidden; fi'

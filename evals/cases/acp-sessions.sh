@@ -1,12 +1,4 @@
 #!/usr/bin/env bash
-#
-# `verdict acp` end to end over stdio, the way an ACP chat client drives it:
-# the initialize gate, the agentCapabilities key, session/new with its reply
-# before its available_commands_update, the four slash commands streamed as
-# agent_message_chunk text that always precedes the end_turn reply, a withheld
-# finding whose unique body never reaches the wire, the -32002 unknown-session
-# answer, a cwd outside the root, and the exit on stdin close. Hermetic: no
-# network, no model, no host API; the server only reads the fixture bundle.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/common.sh
@@ -27,8 +19,6 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# The fixture: one visible finding and one the policy withheld. The withheld
-# one carries text no visible finding shares, so seeing it anywhere is a leak.
 eval_mk_bundle "$PR"
 jq -cn --arg s "$SIG_VIS" --arg w "$SIG_HID" --arg canary "$CANARY" '[
   {kind: "inline", path: "notes.txt", side: "RIGHT", line: 2, anchored: true,
@@ -45,8 +35,6 @@ jq -cn --arg s "$SIG_VIS" --arg w "$SIG_HID" --arg canary "$CANARY" '[
            questions: [($canary + " question: who holds the key?")]}}
 ]' | eval_write_findings "$PR"
 
-# The session id is minted by the server, so a static frame file cannot carry
-# it: drive the process through a FIFO and read each reply before sending on.
 mkfifo "$IN"
 (cd "$EVAL_SANDBOX" && "$EVAL_CLI" acp --root "$EVAL_SANDBOX" <"$IN" >"$OUT" 2>"$ERR") &
 SERVER_PID=$!
@@ -54,7 +42,6 @@ exec 3>"$IN"
 
 send() { printf '%s\n' "$1" >&3; }
 
-# await_reply polls until the response to request id $1 is on stdout.
 await_reply() {
   for _ in $(seq 1 400); do
     if jq -se --argjson id "$1" 'any(.[]; .id == $id and (has("method") | not))' <"$OUT" >/dev/null 2>&1; then
@@ -66,8 +53,6 @@ await_reply() {
   return 1
 }
 
-# chunk_text prints the agent_message_chunk text written after reply $2 (none
-# for "null") and before reply $1: the answer to the prompt whose id is $1.
 chunk_text() {
   jq -rs --argjson id "$1" --argjson prev "$2" '
     def at($i): to_entries | map(select(.value.id == $i and (.value | has("method") | not))) | .[0].key;
@@ -86,7 +71,6 @@ prompt() { # id sessionId text
 
 SANDBOX="$(printf '%s' "$EVAL_SANDBOX" | tr -s '/')"
 
-# Before initialize: a request is -32600, a notification is dropped.
 send "$(jq -cn --arg cwd "$SANDBOX" '{jsonrpc: "2.0", id: 1, method: "session/new", params: {cwd: $cwd, mcpServers: []}}')"
 await_reply 1
 if jq -se 'any(.[]; .id == 1 and .error.code == -32600)' <"$OUT" >/dev/null; then
@@ -121,8 +105,6 @@ if [ -n "$SID" ] && [ "${SID#sess_}" != "$SID" ]; then
 else
   bad "session/new returned no sessionId"
 fi
-# The reply must precede the update, or a client that learns the id from the
-# reply would drop it.
 for _ in $(seq 1 100); do
   jq -se --arg sid "$SID" 'any(.[]; .method == "session/update" and .params.sessionId == $sid)' <"$OUT" >/dev/null 2>&1 && break
   sleep 0.05
@@ -157,8 +139,6 @@ for id in 10 11 12 13 14; do
   fi
 done
 
-# Each answer is the chunks between the previous reply and its own, so a reply
-# written before its chunks would leave its segment empty.
 if chunk_text 10 4 | matches "\`$PR\`"; then good "/bundles streams the bundle before its reply"; else bad "/bundles chunks are missing or follow the reply"; fi
 if chunk_text 11 10 | matches "Visible finding body"; then good "/findings streams the visible finding before its reply"; else bad "/findings chunks are missing or follow the reply"; fi
 if chunk_text 11 10 | matches "$CANARY"; then bad "/findings listed the withheld finding"; else good "/findings never lists the withheld finding"; fi
@@ -166,7 +146,6 @@ if chunk_text 12 11 | matches "Refused"; then good "/finding of the withheld sig
 if chunk_text 13 12 | matches "verdict triage"; then good "/copy streams the triage command before its reply"; else bad "/copy chunks are missing or follow the reply"; fi
 if chunk_text 14 13 | matches "/findings <bundle>"; then good "free text gets the command list, not an error"; else bad "free text did not get the command list"; fi
 
-# The unique withheld body must not appear anywhere on the wire.
 assert_file_nogrep "the withheld finding's text never reaches the wire" "$OUT" "$CANARY"
 
 send "$(prompt 15 "sess_nope" "/bundles")"
@@ -185,7 +164,6 @@ else
   bad "stdout lines=$lines JSON docs=$docs (stray output?)"
 fi
 
-# Close stdin: the server exits 0, with no daemon left behind.
 exec 3>&-
 set +e
 wait "$SERVER_PID"

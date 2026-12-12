@@ -1,8 +1,4 @@
 #!/usr/bin/env bash
-#
-# handoff: one projection of the open findings fix would take, carrying the
-# same brief text and verify command, in markdown and JSON. Hermetic: fixtures
-# are crafted local bundles, no network, nothing written.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/common.sh
@@ -95,9 +91,6 @@ if [ "$(jq -r '.data.rows[0].sig' <"$EVAL_OUT")" = "$CRIT" ] \
 else
   bad "row: $(jq -c '.data.rows[0]' <"$EVAL_OUT" 2>/dev/null)"
 fi
-# The block fix prints for the stored brief above, pinned line for line: the
-# order, the two-space indent, and every label are the contract, so a renderer
-# that drops or reorders a line reads red here.
 brief_expect='brief:
   outcome: Guard the nil slice before the loop iterates it.
   sites: app.txt:2
