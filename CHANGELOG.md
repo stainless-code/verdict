@@ -1,5 +1,11 @@
 # @stainless-code/verdict
 
+## 0.9.2
+
+### Patch Changes
+
+- 1136d63: The editor extension now shows the Verdict logo and brand colour in Open VSX, the VS Code Marketplace and the extension list, carries its changelog, and its README says how to install it in VS Code, Cursor, Windsurf and VSCodium.
+
 ## 0.9.1
 
 ### Patch Changes
