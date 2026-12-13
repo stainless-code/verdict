@@ -1567,6 +1567,37 @@ func TestRepairUnmetSpecRowBesideACoverageGapRefusesCoverage(t *testing.T) {
 	assertSpawns(t, cmdr, 2)
 }
 
+func TestEvidenceSummaryCountsSpecAndReceiptGaps(t *testing.T) {
+	t.Parallel()
+	check := recordcore.CheckResult{
+		Evidence: &recordcore.EvidenceCheck{
+			Errors: 4,
+			Receipt: &core.EvidenceReceipt{
+				Receipts:     core.EvidenceReceipts{Total: 9, Covered: 4},
+				Spec:         core.EvidenceSpec{Total: 7, Covered: 2},
+				Insufficient: true,
+			},
+		},
+		Errors: 9,
+	}
+	got := evidenceSummary(check, []string{"notes.txt:RIGHT:2"})
+	if got == nil || got.SpecGaps != 5 || got.ReceiptGaps != 5 || got.Errors != 4 || !got.Insufficient ||
+		got.QuoteGaps != 0 || !slices.Equal(got.Settled, []string{"notes.txt:RIGHT:2"}) {
+		t.Errorf("summary = %+v, want spec gaps 5 (7-2), receipt gaps 5 (9-4), the 4 evidence errors (not the check's 9), insufficient", got)
+	}
+}
+
+func TestRepairEmptyFirstRoundStillRepairs(t *testing.T) {
+	t.Parallel()
+	root := repairFixture(t)
+	var lines collector
+	cmdr := perCall(t, root, "", validDoc)
+	resp, ref := Run(t.Context(), repairRequest(root, cmdr, "2", &lines))
+	requireRun(t, ref)
+	assertSpawns(t, cmdr, 2)
+	assertRepairProfile(t, resp, 2, 2, []bool{false, true})
+}
+
 // SimulatesProcesses marks a test double: it starts no host process,
 // so no review launch through it is OS-sandboxed.
 func (*sequenced) SimulatesProcesses() bool { return true }

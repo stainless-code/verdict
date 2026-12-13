@@ -72,6 +72,23 @@ func boundSnapshot(t *testing.T, dir, leaf string) executionSnapshot {
 	return snapshot
 }
 
+func TestCheckInputInventoryPropagatesBindRefusal(t *testing.T) {
+	t.Parallel()
+	if os.Geteuid() == 0 {
+		t.Skip("root reads a file whatever its mode")
+	}
+	dir := t.TempDir()
+	unreadable := filepath.Join(dir, "SPEC.md")
+	if err := os.WriteFile(unreadable, []byte("spec bytes"), 0o000); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(unreadable, 0o600) }) //nolint:errcheck // leaves the temp dir removable
+	ref := executionSnapshot{"SPEC.md": "bound elsewhere"}.checkInputInventory(dir)
+	if ref == nil || ref.Code != "missing-bundle" || ref.Message != "snapshot file unreadable: SPEC.md" {
+		t.Fatalf("checkInputInventory refusal = %v, want the unreadable-input refusal for SPEC.md", ref)
+	}
+}
+
 func TestSnapshotInventorySkipsOutputNamespaces(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
