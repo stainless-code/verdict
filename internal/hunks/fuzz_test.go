@@ -155,13 +155,14 @@ func FuzzSectionNames(f *testing.F) {
 	for _, s := range []string{
 		"diff --git a/x b/x", "diff --git \"a/h\\303\\251\" \"b/h\\303\\251\"", "diff --git ", "diff --git \"", "diff --git \"a/\\",
 		"diff --git a/a b/b b/c", "index 1..2", "diff --git a/ b/", "diff --git \"a/x\" b/y",
+		"not a header\nrename to y\n",
 	} {
 		f.Add(s)
 	}
 	f.Fuzz(func(t *testing.T, line string) {
 		names := hunks.SectionNames(line)
 		oldP, newP := names.Old, names.New
-		if !strings.HasPrefix(line, "diff --git ") && (oldP != "" || newP != "") {
+		if !strings.Contains(line, "\n") && !strings.HasPrefix(line, "diff --git ") && (oldP != "" || newP != "") {
 			t.Fatalf("non-header %q gave paths %q, %q", line, oldP, newP)
 		}
 		assertCleanHeaderDecodes(t, cleanName(line))

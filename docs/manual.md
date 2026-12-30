@@ -4693,8 +4693,9 @@ Every result is bound to the state the bundle reviewed: `launcher.json`,
 (`source.json` records `null`), so they are named `state:<digest>`, a digest of
 the base commit, the index, the working tree, and the diff `fetch-local`
 recorded. A `--staged` review is named by the tree that `git write-tree` makes of
-the index. The coverage receipt of either carries the same name in `reviewed`. A
-bundle that names neither refuses `missing-bundle` before a launch.
+the index. The coverage receipt carries the name of uncommitted work and of a
+`--scan` in `reviewed`, and that of commits and of a `--staged` review in `head`.
+A bundle that names neither refuses `missing-bundle` before a launch.
 
 `run` launches no agent on uncommitted work that changed since `fetch-local`,
 with one finder or two, and with `--resume`: it refuses `coverage-stale`. The

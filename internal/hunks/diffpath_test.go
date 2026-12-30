@@ -74,7 +74,13 @@ func TestSectionNamesReadsTheLinesBelowTheHeader(t *testing.T) {
 
 func requireFilesAgree(t *testing.T, section string, names hunks.Names) {
 	t.Helper()
-	files := hunks.Files(section)
+	files, want := hunks.Files(section), 1
+	if section == "" {
+		want = 0
+	}
+	if len(files) != want {
+		t.Errorf("%d files, want %d, in\n%s", len(files), want, section)
+	}
 	for i := range files {
 		file := &files[i]
 		if got := (hunks.Names{Old: file.OldPath, New: file.Path, Also: file.Also}); !reflect.DeepEqual(got, names) {
