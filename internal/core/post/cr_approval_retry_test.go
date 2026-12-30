@@ -57,7 +57,7 @@ func (host *approvalRetryHost) Run(ctx context.Context, cmd *core.Command) (core
 
 func TestCRApprovalRetriesAfterSummary(t *testing.T) {
 	t.Chdir(t.TempDir())
-	writeGitLabBundle(t, "gitlab", `{"schema_version":"1","body":"> ✅ Everything is ready to ship.","approved":true,"comments":[],`+
+	writeGitLabBundle(t, "gitlab", `{"schema_version":"1","body":"> ✅ Everything is ready to ship.","approved":true,"comments":[],"coverage":[{"file":"notes.txt","ranges":"all"}],`+
 		`"receipts":[{"hunk":"notes.txt\tNEW\t1\t3","quote":"new line"}]}`)
 	host := &approvalRetryHost{}
 	var warnings, human []string

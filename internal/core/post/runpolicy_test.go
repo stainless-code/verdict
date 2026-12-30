@@ -10,6 +10,7 @@ import (
 
 	"github.com/stainless-code/verdict/internal/config"
 	"github.com/stainless-code/verdict/internal/core"
+	"github.com/stainless-code/verdict/internal/core/coverage"
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
@@ -18,6 +19,7 @@ func policyTestState(entries []any, rs *config.RunState) *state {
 	st := postTestState(".", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
 		Flags{Approve: "false"}, &warnings)
 	st.merged.Entries = entries
+	st.merged.Coverage = &coverage.Summary{Present: true}
 	st.now = "2026-11-06T00:00:00Z"
 	st.dir = filepath.Join(".verdict", "state", "7")
 	if rs != nil {

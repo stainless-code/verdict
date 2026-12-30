@@ -684,9 +684,9 @@ Fix: fix or delete the cost record named above, then re-run.
 
 ## `coverage-incomplete`
 
-Cause: `review.json` does not attest coverage for every changed file.
+Cause: `review.json` does not say that it read every changed line. `post --approve` asks for it as `gate` does; `--force` approves anyway and says so in the posted text.
 
-Fix: stamp `review.json` `"coverage": [{"file": "...", "ranges": "1-240"}]` for every changed file, or re-run `next --coverage` to see the gaps, then post again.
+Fix: stamp `review.json` `"coverage": [{"file": "...", "ranges": "1-240"}]` for every changed file, or re-run `next --coverage` to see the gaps, then post again. On a chunked bundle (one with a `chunks/` folder) `coverage` does not count: name every chunk you read in `"chunks": ["chunk-01", ...]`, as in `chunks/manifest.json`. When nothing in the change has lines to measure, such as a rename or a picture, say that with `"coverage": []`.
 
 From `demo`, re-run for a fresh bundle, or with another agent (`--agent <name>`) if this one repeats the problem; `--keep` keeps the bundle to inspect.
 

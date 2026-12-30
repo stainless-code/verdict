@@ -611,6 +611,9 @@ func NoCommitRefusal(code string) *RefusalError {
 	}
 }
 
+const hintChunksMissing = `try: stamp review.json "chunks": ["chunk-01", ...] with every chunk you read; ` +
+	"chunks/manifest.json names them, and coverage[] does not count here; then re-run"
+
 // RefusalHint returns the remediation hint for one refusal.
 func RefusalHint(ref *RefusalError) string {
 	switch {
@@ -630,8 +633,17 @@ func RefusalHint(ref *RefusalError) string {
 		return hintPatchApplied
 	case ref.ReservedNamespace:
 		return hintReservedNamespace
+	}
+	return contentHint(ref)
+}
+
+// contentHint is about what the repository or the review lacks.
+func contentHint(ref *RefusalError) string {
+	switch {
 	case ref.NoCommit:
 		return hintNoCommit
+	case ref.ChunksMissing:
+		return hintChunksMissing
 	case ref.Code == CodeReviewInsufficient && len(ref.Problems) == 0:
 		return hintGapUnlisted
 	}

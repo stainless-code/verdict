@@ -280,7 +280,7 @@ fi
 PR=4306
 eval_mk_bundle "$PR"
 eval_write_review "$PR" <<'EOF'
-{"schema_version":"1","body":"> ✅ Ship it.","approved":true,"comments":[]}
+{"schema_version":"1","body":"> ✅ Ship it.","approved":true,"coverage":[{"file":"notes.txt","ranges":"all"}],"comments":[]}
 EOF
 export EVAL_SAVE_PAYLOAD="$EVAL_SANDBOX/posted-4306.json"
 rm -f "$EVAL_SAVE_PAYLOAD"
@@ -352,7 +352,7 @@ fi
 PR=4293
 eval_mk_bundle "$PR"
 eval_write_review "$PR" <<'EOF'
-{"schema_version":"1","body":"> ✅ Ship it.","approved":true,"comments":[]}
+{"schema_version":"1","body":"> ✅ Ship it.","approved":true,"coverage":[{"file":"notes.txt","ranges":"all"}],"comments":[]}
 EOF
 m="$(mark)"
 run_review post acme/app "$PR" --bind --json

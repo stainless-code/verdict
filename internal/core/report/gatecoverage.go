@@ -1,7 +1,6 @@
 package reportcore
 
 import (
-	"strconv"
 	"strings"
 
 	"github.com/stainless-code/verdict/internal/core"
@@ -23,7 +22,6 @@ const (
 	fieldExempt     = "exempt"
 	fieldGaps       = "gaps"
 	coverageAdvise  = " — coverage is advisory (--coverage warn)"
-	fullPercent     = 100
 )
 
 type storedCoverage struct {
@@ -146,7 +144,7 @@ func rangeVerdict(st *state, cov storedCoverage) (string, string, *int) {
 		return dimUnknown, "stored coverage absent for " + coverageLabel(coverageIdentity(st)) +
 			" — the receipt carries no coverage[] attestation", nil
 	}
-	return receiptVerdict(cov.sum)
+	return graded(false, cov)
 }
 
 func chunkVerdict(st *state, cov storedCoverage) (string, string, *int) {
@@ -157,42 +155,11 @@ func chunkVerdict(st *state, cov storedCoverage) (string, string, *int) {
 		return dimUnknown, "stored coverage absent for " + coverageLabel(coverageIdentity(st)) +
 			" — the receipt predates the chunk attestation", nil
 	}
-	return chunkReceiptVerdict(cov.chunks)
+	return graded(true, cov)
 }
 
-func chunkReceiptVerdict(c *core.ChunkCoverage) (string, string, *int) {
-	if c.Total == 0 {
-		return dimUnknown, "stored chunk attestation names no chunk to grade", nil
-	}
-	if missing := c.Total - c.Attested; missing > 0 {
-		return dimFail, strconv.Itoa(missing) + " of " + strconv.Itoa(c.Total) +
-			" chunk(s) unattested", new(missing)
-	}
-	return dimPass, strconv.Itoa(c.Attested) + "/" + strconv.Itoa(c.Total) + " chunk(s) attested", new(0)
-}
-
-func receiptVerdict(sum *core.CoverageSummary) (string, string, *int) {
-	if sum.Total == 0 {
-		return dimPass, unmeasuredDetail(sum.Exempt), new(0)
-	}
-	percent := 0
-	if sum.Percent != nil {
-		percent = *sum.Percent
-	}
-	if sum.Gaps > 0 || percent < fullPercent {
-		return dimFail, strconv.Itoa(sum.Gaps) + " unattested range(s) at " +
-			strconv.Itoa(percent) + "% of " + coverage.Basis + linesDetail(sum), new(sum.Gaps)
-	}
-	return dimPass, strconv.Itoa(fullPercent) + "% of " + coverage.Basis + " attested" + linesDetail(sum), new(0)
-}
-
-func unmeasuredDetail(exempt int) string {
-	if exempt > 0 {
-		return "nothing changed to measure (" + strconv.Itoa(exempt) + " file(s) exempt)"
-	}
-	return "nothing changed to measure"
-}
-
-func linesDetail(sum *core.CoverageSummary) string {
-	return " (" + strconv.Itoa(sum.Attested) + "/" + strconv.Itoa(sum.Total) + " lines)"
+// graded asks the question an approval asks too.
+func graded(chunked bool, cov storedCoverage) (string, string, *int) {
+	got := coverage.Grade(chunked, cov.sum, cov.chunks)
+	return got.Status, got.Detail, got.Count
 }

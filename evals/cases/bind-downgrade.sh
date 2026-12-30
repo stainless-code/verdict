@@ -7,7 +7,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 PR=4242
 eval_mk_bundle "$PR"
 eval_write_review "$PR" <<'EOF'
-{"schema_version":"1","body":"> ✅ Ship it.","approved":true,"comments":[]}
+{"schema_version":"1","body":"> ✅ Ship it.","approved":true,"coverage":[{"file":"notes.txt","ranges":"all"}],"comments":[]}
 EOF
 
 run_review post acme/app "$PR" --dry-run --json

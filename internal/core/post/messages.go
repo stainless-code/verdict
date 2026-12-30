@@ -60,7 +60,18 @@ const (
 
 	msgApproveUnmetInsufficient = "%s (change the code or correct the point, then review again; --force does not get past this)"
 
-	msgForcedUnmet = "> ⚠️ Note: approved with --force although the review says a point of the issue is not met: %s"
+	msgApproveUncovered = "refusing APPROVE: the review does not say that it read every changed line: %s " +
+		"(complete the coverage and post again, or pass --force)"
+
+	msgForcedUncovered = "> ⚠️ Note: approved with --force although the review does not say that it read every changed line: "
+
+	msgForcedFindings = "> ⚠️ Note: approved with --force although findings still stand: "
+
+	msgForcedThreads = "> ⚠️ Note: approved with --force over open threads: "
+
+	detailThreads = "%d open thread(s) here that the review does not know"
+
+	msgForcedUnmet = "> ⚠️ Note: approved with --force although the review says a point of the issue is not met: "
 
 	msgApproveBlockedLive = "refusing APPROVE: %d live open thread(s) vs %d local open finding(s) — " +
 		"%d thread(s) the store does not know about (fetch + triage them, or re-run with --force)"

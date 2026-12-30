@@ -123,7 +123,7 @@ func TestRunDriftLookupFailed(t *testing.T) {
 func TestRunStaleApproveDowngrades(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
-	postBundle(t, `{"schema_version":"1","body":"> ✅ Ship it.","approved":true,"comments":[],`+
+	postBundle(t, `{"schema_version":"1","body":"> ✅ Ship it.","approved":true,"comments":[],"coverage":[{"file":"notes.txt","ranges":"all"}],`+
 		`"receipts":[{"hunk":"notes.txt\tNEW\t1\t3","quote":"new line"}]}`)
 	live := driftLive
 	cmdr := postBundleCommander(t, &live)
@@ -212,7 +212,7 @@ func TestRunRecheckOnlyOnApprove(t *testing.T) {
 	t.Run("dry-run-approve", func(t *testing.T) {
 		dir := t.TempDir()
 		t.Chdir(dir)
-		postBundle(t, `{"schema_version":"1","body":"> ✅ Ship it.","approved":true,"comments":[],`+
+		postBundle(t, `{"schema_version":"1","body":"> ✅ Ship it.","approved":true,"comments":[],"coverage":[{"file":"notes.txt","ranges":"all"}],`+
 			`"receipts":[{"hunk":"notes.txt\tNEW\t1\t3","quote":"new line"}]}`)
 		live := "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 		cmdr := postBundleCommander(t, &live)
@@ -277,7 +277,7 @@ func TestRunApproveLiveThreadBoundary(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
 			t.Chdir(dir)
-			postBundle(t, `{"schema_version":"1","body":"> ✅ Ship it.","approved":true,"comments":[],`+
+			postBundle(t, `{"schema_version":"1","body":"> ✅ Ship it.","approved":true,"comments":[],"coverage":[{"file":"notes.txt","ranges":"all"}],`+
 				`"receipts":[{"hunk":"notes.txt\tNEW\t1\t3","quote":"new line"}]}`)
 			live := "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 			cmdr := postBundleCommander(t, &live)

@@ -26,6 +26,8 @@ type RefusalError struct {
 	PatchApplied      bool
 	ReservedNamespace bool
 	NoCommit          bool
+	// ChunksMissing marks missing coverage of a bundle split into chunks.
+	ChunksMissing bool
 }
 
 // Error implements error.

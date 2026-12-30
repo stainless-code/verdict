@@ -166,6 +166,7 @@ type state struct { //nolint:govet // field grouping documents the post run stat
 	liveLoaded        bool
 	identity          *identity.Identity
 	forced            []core.ForcedPost
+	unknownThreads    int
 	withheld          []core.WithheldCapability
 	policy            *runPolicy
 	recorded          *core.ApprovalReceipt
@@ -660,7 +661,7 @@ func (st *state) approveGate() *core.RefusalError {
 
 func (st *state) approvalBlockers() *core.RefusalError {
 	for _, gate := range []func() *core.RefusalError{
-		st.evidenceGate, st.specGate,
+		st.evidenceGate, st.specGate, st.coverageGate,
 		st.privacyConflictGate, st.deepValidationGate, st.lensApprovalGate, st.headGate,
 	} {
 		if ref := gate(); ref != nil {
@@ -734,6 +735,9 @@ func (st *state) legacyRecheckGate(ctx context.Context) *core.RefusalError {
 	if blocked && !st.flags.Force {
 		nOpen := storedOpen
 		return &core.RefusalError{Code: codeApproveBlocked, Message: core.Msgf(msgApproveBlockedLive, liveOpen, nOpen, liveOpen-nOpen)}
+	}
+	if blocked {
+		st.unknownThreads = liveOpen - storedOpen
 	}
 	return nil
 }

@@ -267,11 +267,13 @@ field), rationale for terminal states, and append-only `history`.
 Incremental runs dedup by sig — recorded findings are not re-reported unless the delta changes them. Before posting, `post`
 prints a fail-closed preflight block (body verdict, anchor counts, finding counts, hunk index).
 Binding verdicts need `--bind` (else downgraded to `COMMENT`); `APPROVE` is refused while
-`open` + `deferred` findings stand or the review calls a point of the issue not
-met (`--force` overrides, and the posted text and `forced[]` in `post.json` then
-name the point). `--force` does not get past `review-insufficient`. With two
-reviewers, a point one of them calls violated is that too, unless a confirmed
-finding backs it: change the code or correct the point, then review again. On the binding `APPROVE`
+`open` + `deferred` findings stand, while the review calls a point of the issue
+not met, or while its coverage is not complete (`coverage-incomplete`, the same
+question `gate` asks). `--force` overrides, and the posted text and `forced[]`
+in `post.json` then name what was open. It does not get past
+`review-insufficient`. With two reviewers, a point one of them calls violated is
+that too, unless a confirmed finding backs it: change the code or correct the
+point, then review again. On the binding `APPROVE`
 path only, `post` re-lists live unresolved threads before resolving the verdict
 and refuses `APPROVE` when more threads are open live than the store holds open
 (`approve-blocked`, naming the counts — fetch + triage the unknowns, or re-run
@@ -1986,14 +1988,18 @@ nor the line, so its rendered body is unchanged.
 
 `gate` reads the stored receipt by default: a gated HEAD with no receipt, one
 carrying no `coverage[]` attestation, or one measuring under 100%, fails the
-merge gate (`--coverage warn` reports the same shortfall without failing). That is the only place the requirement is on
-by default — `post` and `record` keep the warning posture below.
+merge gate (`--coverage warn` reports the same shortfall without failing). A
+binding `post --approve` asks the same of the review it posts and refuses
+`coverage-incomplete`, also when the change has no lines to measure and the
+review does not say so with `coverage: []`; `--force` approves anyway, and the
+posted text and `forced[]` in `post.json` say so. Every other `post`, and `record`, keep the
+warning posture below.
 
 `--require-coverage` on `post` and `record` turns absence or a gap into a
 `coverage-incomplete` refusal that names the unattested ranges; on a chunked
 bundle a `chunks[]` that names no chunk (absent, `false`, or empty) refuses the
 same way, the shortfall `gate` grades as unknown. `--force` does
-not bypass it: this is a read receipt, not a security boundary, but a require
+not bypass the flag: this is a read receipt, not a security boundary, but a require
 flag a force flag can ignore is not a contract. The refusal is raised before
 any store write, so a refused run leaves the prior `findings.json` untouched —
 including `post --dry-run`, which refuses identically and writes no dry-run

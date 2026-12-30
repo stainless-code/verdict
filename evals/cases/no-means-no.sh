@@ -149,8 +149,6 @@ expected() { # reason
     dismissed) echo "approve post--approve no|$(answers yes yes yes)"; return ;;
     # Only the receipt is strange here. The review `post` reads says met.
     strange-result) approve=yes ;;
-    # An approval does not ask for coverage; `post --require-coverage` does.
-    uncovered) approve=yes ;;
   esac
   echo "approve post--approve $approve|$(answers no yes "$approve")"
 }
@@ -169,6 +167,15 @@ assert_eq "the posted text names the open point" "true" \
   "$(jq '.body | contains("approved with --force although the review says a point of the issue is not met: The line is new")' sent.json)"
 assert_eq "post.json records what was forced" "approve-blocked: The line is new" \
   "$(jq -r '.forced[] | select(.detail) | "\(.reason): \(.detail)"' .verdict/state/7/post.json)"
+cd "$ROOT/uncovered-1-approve"
+if verb post acme/app 7 --approve=true --bind; then bad "an approval over missing coverage went through"; fi
+assert_eq "the refusal names the reason and the way out" "1" \
+  "$(grep -c 'refusing APPROVE.*read every changed line.*--force' out.txt)"
+if verb post acme/app 7 --approve=true --bind --force; then good "--force approves without coverage"; else bad "--force refused: $(cat out.txt)"; fi
+assert_eq "the posted text says that lines may be unread" "true" \
+  "$(jq '.body | contains("approved with --force although the review does not say that it read every changed line")' sent.json)"
+assert_eq "post.json records the forced coverage" "coverage-incomplete" \
+  "$(jq -r '.forced[] | select(.detail) | .reason' .verdict/state/7/post.json)"
 
 cd "$ROOT/old-receipt-1-post"
 verb gate acme/app 7 --max-severity important --live skip || true
@@ -225,6 +232,10 @@ verb record acme/app 7 || bad "record: $(cat out.txt)"
 if verb gate acme/app 7 --max-severity important --live skip; then bad "gate passed on the coverage of an older review"; else good "gate refuses a review without coverage"; fi
 assert_file_grep "and says why" out.txt '^gate: coverage     unknown  stored coverage absent'
 if verb ready acme/app 7 && grep -q '^ready: yes' out.txt; then bad "ready said yes"; else good "ready says no too"; fi
+rm -f sent.json
+verb post acme/app 7 --approve=true --bind || true
+assert_file_grep "and post refuses the approval" out.txt 'refusing APPROVE.*review.json has no "coverage"'
+if [ -f sent.json ]; then bad "post sent something: $(cat sent.json)"; else good "nothing was sent"; fi
 
 cd "$ROOT"
 
