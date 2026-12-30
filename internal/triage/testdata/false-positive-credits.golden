@@ -58,6 +58,8 @@ reverts.jsonl.lock
         "event": "triaged",
         "actor": "human",
         "note": "re-read twice, this rule misfired completely here now okay",
+        "state": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "file": "diff 318d35b3738f5e9aadfdaef4e9c0f2b1772e60605db9a0b29f7008fd67c6e268",
         "kb_credit": [
           {
             "rule": "await-err",

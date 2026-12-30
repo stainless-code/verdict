@@ -48,15 +48,15 @@ func TestRunReportCheckTierGate(t *testing.T) {
 	}{
 		{
 			name: "critical", findings: severityTiers, check: "critical", wantFail: true,
-			want: wantDim{"findings", "fail", "1 open finding(s) at-or-above critical"},
+			want: wantDim{"findings", "fail", "1 open finding(s) at-or-above critical: notes.txt:3 (22222222)"},
 		},
 		{
 			name: "important", findings: severityTiers, check: "important", wantFail: true,
-			want: wantDim{"findings", "fail", "4 open finding(s) at-or-above important"},
+			want: wantDim{"findings", "fail", "4 open finding(s) at-or-above important: notes.txt:3 (22222222), …"},
 		},
 		{
 			name: "informational", findings: severityTiers, check: "informational", wantFail: true,
-			want: wantDim{"findings", "fail", "5 open finding(s) at-or-above informational"},
+			want: wantDim{"findings", "fail", "5 open finding(s) at-or-above informational: notes.txt:3 (11111111), …"},
 		},
 		{
 			name: "untagged-and-dispositioned-pass",

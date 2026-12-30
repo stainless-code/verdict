@@ -77,6 +77,7 @@ type Execution struct {
 	ID         string
 	dir, head  string
 	receiptSHA string
+	reviewSHA  string
 	Gap        string
 	Completed  int
 	Active     bool
@@ -93,6 +94,7 @@ func CheckExecution(dir string, review *jq.Obj) *Execution {
 	captured, _ := readObject(dir, "run.json")
 	state.readTopology(captured)
 	rootReview, raw := readObject(dir, "review.json")
+	state.reviewSHA = digestOf(raw)
 	state.readReferences(captured, rootReview, review)
 	state.readReceiptReference()
 	if !state.liveCapture() || state.Gap != "" {
@@ -116,6 +118,14 @@ func CheckExecution(dir string, review *jq.Obj) *Execution {
 	}
 	state.seal(state.checkFiles(dir, review, raw))
 	return state
+}
+
+// digestOf is the digest of a file that was read, "" for one that is not there.
+func digestOf(raw []byte) string {
+	if raw == nil {
+		return ""
+	}
+	return digest(raw)
 }
 
 func executionState(dir string) *Execution {
@@ -473,10 +483,23 @@ func (s *Execution) Stamp(entries []any) {
 	if s.Active {
 		s.refreshCapture()
 	}
+	entries = slices.DeleteFunc(slices.Clone(entries), s.Carried)
 	for _, row := range entries {
 		s.stampEntry(row)
 	}
 	s.blockingGap(entries)
+}
+
+// Carried reports a finding of an earlier round that this execution was never
+// asked to check, because its reviewers did not report it. It keeps the cross
+// standing of the round that found it, and its status: a finding nobody reports
+// again is not a finding somebody fixed.
+func (s *Execution) Carried(entry any) bool {
+	if s == nil || !s.Active || s.Gap != "" {
+		return false
+	}
+	_, planned := s.Expected[jq.StrOf(readcommon.FieldOf(entry, fieldSig))]
+	return !planned
 }
 
 func (s *Execution) stampEntry(row any) {
@@ -541,16 +564,32 @@ func (s *Execution) gapMessage() string {
 	return message + "; " + s.SpecGap
 }
 
+// ReviewSHA is the digest of the review.json this execution was read with.
+func (s *Execution) ReviewSHA() string {
+	if s == nil {
+		return ""
+	}
+	return s.reviewSHA
+}
+
 // ApplyEvidence refreshes the execution gap on a previously stored receipt.
 func (s *Execution) ApplyEvidence(receipt *core.EvidenceReceipt) {
-	problem := s.EvidenceProblem()
-	if problem == nil || receipt == nil {
+	if receipt == nil {
 		return
 	}
-	receipt.Insufficient = true
+	problem := s.EvidenceProblem()
+	settled := s.Active && receipt.ExecutionOnly != "" && receipt.ExecutionOnly == s.reviewSHA
+	if problem == nil && !settled {
+		return
+	}
 	receipt.Gaps = slices.DeleteFunc(receipt.Gaps, func(gap string) bool {
 		return strings.HasPrefix(gap, ExecutionEvidencePrefix)
 	})
+	if problem == nil {
+		receipt.Insufficient, receipt.ExecutionOnly = false, ""
+		return
+	}
+	receipt.Insufficient = true
 	receipt.Gaps = slices.Insert(receipt.Gaps, 0, ExecutionEvidencePrefix+problem.Message)
 }
 

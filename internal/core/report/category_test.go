@@ -114,7 +114,7 @@ func runCategoryGate(t *testing.T, category string, failed bool) {
 	if resp.GateFailed != failed {
 		t.Errorf("GateFailed = %v, want %v", resp.GateFailed, failed)
 	}
-	if detail := dimOf(t, resp, "findings").Detail; !strings.HasSuffix(detail, " in "+category) {
+	if detail := dimOf(t, resp, "findings").Detail; !strings.Contains(detail+":", " in "+category+":") {
 		t.Errorf("findings detail = %q, want the category %q named", detail, category)
 	}
 }

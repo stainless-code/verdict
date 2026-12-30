@@ -912,6 +912,7 @@ export interface EvidenceReceipt {
   /** Settled behavioral-diagram disposition. Every node and edge the block draws cites a real NEW-side diff line inside a hunk (added or context); the relation an edge draws is the agent's claim and is not checked. Counts how many supplied elements anchored, how many were dropped, and why the block was left out when it was. It never withholds approval. */
   diagram?: EvidenceDiagram | null;
   insufficient: boolean;
+  execution_only?: string;
   [key: string]: unknown;
 }
 

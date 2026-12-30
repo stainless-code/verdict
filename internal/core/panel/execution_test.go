@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -613,5 +614,74 @@ func TestExecutionManualCaptureClearsStoredCross(t *testing.T) {
 	state.Stamp([]any{entry})
 	if cross := readCross(entry); cross != nil {
 		t.Fatalf("manual capture kept cross = %v", cross)
+	}
+}
+
+// A finding of an earlier round has no checker in this one, so stamping it
+// could only turn a confirmation into a check nobody will ever finish.
+func TestStampLeavesACarriedFindingItsStanding(t *testing.T) {
+	dir := executionFixture(t, "confirmed", "finder-2", "return unsafeValue", false)
+	carried := withStoredCross(t)
+	carried.Set("sig", "a finding of an earlier round")
+	reported := executionEntry()
+	state := CheckExecution(dir, nil)
+	state.Stamp([]any{carried, reported})
+	if cross := readCross(carried); readcommon.FieldOf(cross, "status") != "confirmed" || !EligibleCross(cross) {
+		t.Errorf("carried cross = %v, want its earlier confirmation", cross)
+	}
+	if !state.Carried(carried) || state.Carried(reported) {
+		t.Errorf("Carried = %v and %v, want the earlier round's alone", state.Carried(carried), state.Carried(reported))
+	}
+	if state.BlockingGap != "" {
+		t.Errorf("the carried finding is this run's gap: %q", state.BlockingGap)
+	}
+}
+
+// The cross checks are read from today's findings, so the part of a stored
+// receipt that they caused goes with them, and nothing else does.
+func TestApplyEvidenceClearsOnlyTheExecutionsPart(t *testing.T) {
+	t.Parallel()
+	const (
+		gap    = "blocking cross check missing, unverified or contested"
+		stored = ExecutionEvidencePrefix + gap
+	)
+	settled := Execution{Active: true, CrossRequired: true, reviewSHA: "this review"}
+	asIs := func(*Execution) {}
+	for _, tc := range []struct {
+		change  func(*Execution)
+		name    string
+		only    string
+		gaps    []string
+		cleared bool
+	}{
+		{name: "its own execution settled", change: asIs, only: "this review", gaps: []string{stored, "a warning"}, cleared: true},
+		{name: "another gap beside it", change: asIs, gaps: []string{stored, "a quote does not match"}},
+		{name: "still open", only: "this review", gaps: []string{stored}, change: func(s *Execution) { s.BlockingGap = gap }},
+		{name: "another review since", change: asIs, only: "an earlier review", gaps: []string{stored}},
+		{
+			name: "a run with one finder since", only: "an earlier review", gaps: []string{stored},
+			change: func(s *Execution) { s.CrossRequired, s.oneFinder = false, true },
+		},
+		{name: "no execution on disk", only: "this review", gaps: []string{stored}, change: func(s *Execution) { s.Active = false }},
+		{name: "a receipt that names no review", gaps: []string{stored}, change: func(s *Execution) { s.reviewSHA = "" }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			execution := settled
+			tc.change(&execution)
+			requireEvidence(t, &execution, tc.only, tc.gaps, tc.cleared)
+		})
+	}
+}
+
+func requireEvidence(t *testing.T, execution *Execution, only string, gaps []string, cleared bool) {
+	t.Helper()
+	receipt := &core.EvidenceReceipt{Insufficient: true, ExecutionOnly: only, Gaps: gaps}
+	execution.ApplyEvidence(receipt)
+	if receipt.Insufficient == cleared {
+		t.Errorf("receipt = %+v, want cleared = %v", receipt, cleared)
+	}
+	if cleared && !slices.Equal(receipt.Gaps, []string{"a warning"}) {
+		t.Errorf("gaps = %v, want the execution's alone gone", receipt.Gaps)
 	}
 }

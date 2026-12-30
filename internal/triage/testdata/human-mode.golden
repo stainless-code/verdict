@@ -31,7 +31,9 @@ triaged 01234567 -> deferred
         "at": "0000-00-00T00:00:00Z",
         "event": "triaged",
         "actor": "human",
-        "note": "deferring this until the next pass for more evidence here"
+        "note": "deferring this until the next pass for more evidence here",
+        "state": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "file": "diff 318d35b3738f5e9aadfdaef4e9c0f2b1772e60605db9a0b29f7008fd67c6e268"
       }
     ],
     "triagedAt": "0000-00-00T00:00:00Z",

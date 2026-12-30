@@ -44,7 +44,9 @@ triaged 01234567 -> wont-fix
         "at": "0000-00-00T00:00:00Z",
         "event": "triaged",
         "actor": "human",
-        "note": "forced without rationale"
+        "note": "forced without rationale",
+        "state": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "file": "diff 318d35b3738f5e9aadfdaef4e9c0f2b1772e60605db9a0b29f7008fd67c6e268"
       }
     ],
     "triagedAt": "0000-00-00T00:00:00Z",

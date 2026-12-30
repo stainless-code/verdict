@@ -98,7 +98,9 @@ reverts.jsonl.lock
         "event": "addressed",
         "actor": "revalidator",
         "note": "make check",
-        "sha": "aaaaaaa"
+        "sha": "aaaaaaa",
+        "state": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "file": "diff e176a60f9fd5d2df201178734653752a8767f7cbad0d420d821d8e345833b589"
       }
     ]
   }

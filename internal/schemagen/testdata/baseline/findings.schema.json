@@ -294,12 +294,15 @@
             "addressed",
             "triaged",
             "withheld",
-            "validation"
+            "validation",
+            "reported-again"
           ]
         },
         "actor": { "type": "string" },
         "note": { "type": "string" },
         "sha": { "type": "string" },
+        "state": { "type": "string" },
+        "file": { "type": "string" },
         "kb_credit": {
           "type": "array",
           "items": { "$ref": "#/$defs/kbCredit" }

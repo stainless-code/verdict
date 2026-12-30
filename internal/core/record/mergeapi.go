@@ -134,6 +134,9 @@ func Merge(ctx context.Context, rt *core.Runtime, in *MergeParams) (MergeResult,
 		requireRigor:    in.RequireRigor,
 		bodyOnlyAnchors: in.BodyOnlyAnchors,
 	}
+	st.fileVersion = func(path string) string {
+		return readcommon.FileVersion(ctx, rt.Commander, st.repoRoot, st.dir, path)
+	}
 	st.readTree = func() (string, string, error) {
 		return verifycore.GradedTree(ctx, rt.Commander, st.repoRoot, st.dir, st.prov == providerLocal, st.headFull)
 	}

@@ -30,6 +30,8 @@ type state struct { //nolint:govet // field grouping documents the merge dimensi
 	security        any
 	risk            *core.RiskClaim
 	review          *jq.Obj
+	repeated        []*jq.Obj
+	fileVersion     func(path string) string
 	coverage        *coverage.Summary
 	evidence        *core.EvidenceReceipt
 	diagram         diagram.Result
@@ -180,6 +182,7 @@ func (st *state) mergeEntries() error {
 	}
 	st.backfill()
 	st.autoReopen()
+	st.noteRepeats()
 	return st.applySilence()
 }
 
@@ -857,7 +860,9 @@ func mergeOne(st *state, byNew map[string]*jq.Obj, oldSigs map[string]bool, pm *
 	if !ok {
 		return nil, false
 	}
-	return mergeFields(st, pm, n), true
+	m := mergeFields(st, pm, n)
+	st.repeated = append(st.repeated, m)
+	return m, true
 }
 
 func mergeFields(st *state, pm, n *jq.Obj) *jq.Obj {
@@ -960,19 +965,6 @@ func priorRigorSource(m *jq.Obj) string {
 	return rigorSourceDefault
 }
 
-func (st *state) autoReopen() {
-	raw, err := noblock.ReadFile(st.dir + "/incremental.diff")
-	if err != nil {
-		return
-	}
-	files := touchedPaths(string(raw))
-	for _, e := range st.entries {
-		if m, ok := e.(*jq.Obj); ok {
-			st.maybeReopen(m, files)
-		}
-	}
-}
-
 func touchedPaths(raw string) map[string]bool {
 	sections := hunks.Files(raw)
 	files := map[string]bool{}
@@ -980,24 +972,6 @@ func touchedPaths(raw string) map[string]bool {
 		files[sections[i].Path] = true
 	}
 	return files
-}
-
-func (st *state) maybeReopen(m *jq.Obj, files map[string]bool) {
-	if stt, _ := m.Get(fieldStatus); stt != outcomeAddressed {
-		return
-	}
-	p, _ := m.Get(fieldPath)
-	if p == nil || !files[jq.StrOf(p)] {
-		return
-	}
-	if ls, _ := m.Get(fieldLastSeen); ls == st.headShort {
-		return
-	}
-	m.Set(fieldStatus, statusOpen)
-	m.Set(fieldHistory, appendHistory(m, jq.NewObj(
-		fieldAt, st.now, fieldEvent, "reopened", fieldActor, "script",
-		"note", "delta touched path", fieldSHA, st.headShort,
-	)))
 }
 
 func appendHistory(m *jq.Obj, ev *jq.Obj) []any {

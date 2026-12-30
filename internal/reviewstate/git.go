@@ -25,6 +25,7 @@ const (
 	noMode      = "000000"
 	nul         = "\x00"
 	newline     = "\n"
+	space       = " "
 	ownerOnly   = 0o600
 	dirtyLink   = " with changes of its own"
 	optCached   = "--cached"
@@ -209,6 +210,40 @@ func (s *State) files() []string {
 	return out
 }
 
+// At is the entry of path in rev, a commit or a tree, and [NoFile] when rev has
+// no such file.
+func (g Git) At(ctx context.Context, rev, path string) (string, error) {
+	raw, err := g.run(ctx, nil, nil, "ls-tree", optNUL, "--full-tree", rev, "--", path)
+	if err != nil {
+		return "", err
+	}
+	meta, _, _ := strings.Cut(raw, "\t")
+	kind, id, found := strings.Cut(meta, " blob ")
+	if !found {
+		kind, id, found = strings.Cut(meta, " commit ")
+	}
+	if !found {
+		return NoFile, nil
+	}
+	return kind + space + id, nil
+}
+
+// NoFile stands for the entry of a path that a version does not hold.
+const NoFile = "no file"
+
+// Version is the entry of path that the review of an uncommitted state read, or
+// "" when the state says nothing about it: the base commit has that one.
+func (s *State) Version(path string) string {
+	entry, listed := s.Worktree[path]
+	if s.Worktree == nil {
+		entry, listed = s.Index[path]
+	}
+	if listed && strings.HasPrefix(entry, noMode) {
+		return NoFile
+	}
+	return entry
+}
+
 // headOr is HEAD, or the empty tree on a branch with no commit.
 func (g Git) headOr(ctx context.Context, base string) string {
 	if _, err := g.run(ctx, nil, nil, "rev-parse", "--verify", "-q", "HEAD^{tree}"); err == nil {
@@ -240,7 +275,7 @@ func (g Git) worktree(ctx context.Context, env []string, base string) (Entries, 
 	}
 	for path, entry := range parseRaw(raw) {
 		if strings.HasPrefix(entry, gitlinkMode) {
-			out[path] = strings.TrimPrefix(out[path]+dirtyLink, " ")
+			out[path] = strings.TrimPrefix(out[path]+dirtyLink, space)
 		}
 	}
 	maps.DeleteFunc(out, func(path, _ string) bool { return contenttree.HasPathPrefixFold(path, stateDir) })
@@ -269,7 +304,7 @@ func parseRaw(raw string) Entries {
 		if len(field) != fields {
 			continue
 		}
-		entry := field[newMode] + " " + field[newID]
+		entry := field[newMode] + space + field[newID]
 		if field[status] == "U" {
 			entry = "unmerged"
 		}
@@ -372,7 +407,7 @@ func (g Git) trustNoBit(ctx context.Context, env []string) error {
 func (g Git) clearBit(ctx context.Context, env []string, listed, option string, set func(tag string) bool) error {
 	var paths []string
 	for record := range strings.SplitSeq(listed, nul) {
-		if tag, path, _ := strings.Cut(record, " "); set(tag) && g.onDisk(path, true) {
+		if tag, path, _ := strings.Cut(record, space); set(tag) && g.onDisk(path, true) {
 			paths = append(paths, path)
 		}
 	}

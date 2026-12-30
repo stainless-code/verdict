@@ -103,6 +103,8 @@ func (c *validationCommander) Run(_ context.Context, cmd *core.Command) (core.Re
 	case strings.Contains(argv, "/reviews"):
 		return core.Result{Stdout: `{"id":101,"state":"commented","html_url":"https://example.invalid/r/101",` +
 			`"submitted_at":"2026-01-01T00:00:00Z"}`}, nil
+	case strings.Contains(argv, " ls-tree "):
+		return core.Result{ExitCode: 128}, errors.New("the commit is not here")
 	default:
 		c.t.Errorf("unexpected argv: %q", cmd.Argv)
 		return core.Result{ExitCode: 1}, errors.New("unexpected argv")

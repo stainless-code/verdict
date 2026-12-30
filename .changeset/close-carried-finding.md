@@ -1,0 +1,5 @@
+---
+"@stainless-code/verdict": patch
+---
+
+Reviewing again after a fix gives the right gate answer with two reviewers. A finding of an earlier round that the new review does not report keeps the cross check it had and stays open until you close it, and the gate says so instead of `findings pass` beside `lacks a confirmed cross check`. `triage --status addressed` is enough for a yes, without a new `record`. Such a decision is bound to the code it was made on: it stands while the finding's file stays the same, also after a commit, and one changed byte opens the finding again, on uncommitted work too. An `addressed` from an older version names no code, so the first `record` opens it once unless the fetched delta settles it. A failed gate names the first open finding and the command that closes it, and a run that was never recorded cannot turn a no into a yes. A closed finding that is reported again is named by `record`, `report` and the gate, and `report` says who closed a finding, when and why.

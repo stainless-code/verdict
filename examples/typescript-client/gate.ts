@@ -129,7 +129,7 @@ try {
   );
   expect(
     failed.next,
-    "address or triage the open findings",
+    'address or triage the open findings: fix, review the fix (fetch, run, record), then close it with verdict triage acme/app local-demo --sig ecd88617 --status addressed --rationale "<why>" — a fix alone closes nothing',
     "the envelope names the work the failure asks for",
   );
   expect(failed.warnings.length, 2, "both skipped dimensions warn");

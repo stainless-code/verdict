@@ -12,6 +12,7 @@ import (
 	"github.com/stainless-code/verdict/internal/atomic"
 	"github.com/stainless-code/verdict/internal/config"
 	"github.com/stainless-code/verdict/internal/core"
+	coreexec "github.com/stainless-code/verdict/internal/core/exec"
 	"github.com/stainless-code/verdict/internal/jq"
 	"github.com/stainless-code/verdict/internal/kb"
 	"github.com/stainless-code/verdict/internal/noblock"
@@ -195,7 +196,7 @@ func (st *state) lockBundle(ctx context.Context, dir string) (func(), *core.Refu
 
 func isWithheld(entries []any, full string) bool {
 	for _, entry := range entries {
-		if jq.StrOf(readcommon.FieldOf(entry, "sig")) == full {
+		if jq.StrOf(readcommon.FieldOf(entry, fieldSig)) == full {
 			return readcommon.WithheldSource(entry) != ""
 		}
 	}
@@ -214,7 +215,7 @@ func requireFindingsFile(dir string) *core.RefusalError {
 
 func checkStatus(status string) *core.RefusalError {
 	switch status {
-	case "open", "addressed", "wont-fix", "false-positive", "deferred":
+	case "open", statusAddressed, "wont-fix", "false-positive", "deferred":
 		return nil
 	default:
 		return &core.RefusalError{
@@ -287,7 +288,7 @@ func (st *state) applyFlip(ctx context.Context, dir string, entries []any, full,
 	k := kb.New(st.warn)
 	k.LoadBundled(dir)
 	credited := st.stageCredit(k, entries, full, now)
-	flipEntry(entries, full, st.req.Status, ratOut, now, credited)
+	st.flipEntry(ctx, dir, entries, full, ratOut, now, credited)
 	if ctx.Err() != nil {
 		return st.refuse("canceled", "canceled before triage completed")
 	}
@@ -295,10 +296,25 @@ func (st *state) applyFlip(ctx context.Context, dir string, entries []any, full,
 		return st.refuse("triage-failed", fmt.Sprintf("could not write %s%s: %v", dir, findingsSuffix, err))
 	}
 	k.CommitStaged(dir+findingsSuffix, now)
-	st.human = fmt.Sprintf("triaged %s -> %s", readcommon.Prefix(st.req.Sig), st.req.Status)
+	st.human = fmt.Sprintf("triaged %s -> %s", readcommon.Prefix(st.req.Sig), st.req.Status) + reopenNote(entries, full)
 	st.next = "none — triage recorded"
 	st.data = &Data{Sig: full, Status: st.req.Status}
 	return nil
+}
+
+// reopenNote says what undoes an `addressed`, so nobody learns it from a later
+// record.
+func reopenNote(entries []any, full string) string {
+	for _, e := range entries {
+		if readcommon.StatusOf(e) != statusAddressed || jq.StrOf(readcommon.FieldOf(e, fieldSig)) != full {
+			continue
+		}
+		path := jq.StrOf(readcommon.FieldOf(e, "path"))
+		if decision, _ := readcommon.DecisionOf(e); path != "" && decision.State != "" {
+			return core.FoldLine(" — for " + path + " as it was reviewed; a later record opens it again if the file has changed by then")
+		}
+	}
+	return ""
 }
 
 func (st *state) stageCredit(k *kb.Ctx, entries []any, full, now string) []any {
@@ -352,26 +368,16 @@ func mustRead(path string) []byte {
 	return raw
 }
 
-func flipEntry(entries []any, sig, status, rationale, now string, credited []any) {
+func (st *state) flipEntry(ctx context.Context, dir string, entries []any, sig, rationale, now string, credited []any) {
 	for _, e := range entries {
-		flipOne(e, sig, status, rationale, now, credited)
+		if m, ok := e.(*jq.Obj); ok && m != nil && jq.StrOf(readcommon.FieldOf(m, fieldSig)) == sig {
+			st.flipOne(ctx, dir, m, rationale, now, credited)
+		}
 	}
 }
 
-func flipOne(e any, sig, status, rationale, now string, credited []any) {
-	m, ok := e.(*jq.Obj)
-	if !ok || m == nil {
-		return
-	}
-	sv, ok := m.Get("sig")
-	if !ok {
-		return
-	}
-	s, ok := sv.(string)
-	if !ok || s != sig {
-		return
-	}
-	m.Set("status", status)
+func (st *state) flipOne(ctx context.Context, dir string, m *jq.Obj, rationale, now string, credited []any) {
+	m.Set("status", st.req.Status)
 	m.Set("rationale", rationale)
 	event := jq.NewObj(
 		"at", now,
@@ -379,6 +385,7 @@ func flipOne(e any, sig, status, rationale, now string, credited []any) {
 		"actor", "human",
 		"note", rationale,
 	)
+	st.stampCode(ctx, event, dir, jq.StrOf(readcommon.FieldOf(m, "path")))
 	if len(credited) > 0 {
 		event.Set("kb_credit", credited)
 	}
@@ -389,6 +396,29 @@ func flipOne(e any, sig, status, rationale, now string, credited []any) {
 	m.Set("triagedBy", "human")
 }
 
+// stampCode binds the decision to the code it was made on, so that a later
+// record can tell whether that code is still the one under review.
+func (st *state) stampCode(ctx context.Context, event *jq.Obj, dir, path string) {
+	reviewed := readcommon.OpenBundle(dir).Reviewed()
+	if reviewed == "" || path == "" {
+		return
+	}
+	root := st.req.RepoRootPath()
+	event.Set(readcommon.KeyDecisionState, reviewed)
+	event.Set(readcommon.KeyDecisionFile, readcommon.FileVersion(ctx, st.commander(), root, dir, path))
+	if st.req.Status == statusAddressed && readcommon.CheckLocalFresh(ctx, st.commander(), root, dir) != nil {
+		st.warn("the checkout changed since this review. The decision is about the reviewed code, so the next record " +
+			"opens the finding again: review the fix first, then close it")
+	}
+}
+
+func (st *state) commander() core.Commander {
+	if st.req.Runtime == nil || st.req.Commander == nil {
+		return coreexec.Runner{}
+	}
+	return st.req.Commander
+}
+
 func historyOf(m *jq.Obj) []any {
 	raw, _ := m.Get("history")
 	if arr, ok := raw.([]any); ok {
@@ -396,6 +426,11 @@ func historyOf(m *jq.Obj) []any {
 	}
 	return []any{}
 }
+
+const (
+	fieldSig        = "sig"
+	statusAddressed = "addressed"
+)
 
 const (
 	rationaleMin   = 30

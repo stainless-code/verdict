@@ -271,6 +271,14 @@ type ReportGate struct { //nolint:govet // published wire order: passed before d
 	Resume     bool   `json:"-"`
 	// EvidenceIsSpec marks an evidence failure that repeats the spec one.
 	EvidenceIsSpec bool `json:"-"`
+	// Close is the command that closes the first finding in the way, and
+	// Contested says that a second reviewer did not confirm it, which no change
+	// to review.json can mend.
+	Close     string `json:"-"`
+	Contested bool   `json:"-"`
+	// CrossOnly says that the evidence lacks a second reviewer's word and
+	// nothing else.
+	CrossOnly bool `json:"-"`
 }
 
 // GateDimension is one gate dimension's verdict.

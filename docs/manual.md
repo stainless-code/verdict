@@ -2637,6 +2637,15 @@ lacks a confirmed cross check`, or `N findings … lack …` with the count), an
 missing, stale, or unreadable receipt reads `unknown` — so no gate passes
 without a receipt for the head it certifies, or over a finding the captured
 execution left unresolved, whether that execution is live, finished, or gone.
+
+`findings` never reads `pass` over an open finding in the tier. One that counts
+fails it. One that does not count, because no second reviewer confirmed it or
+its quote is not in the diff, reads `unknown` and is named with the reason. A
+finding of an earlier round that the new reviewers did not report stays open
+and keeps the cross check of the round that found it: the new run was never
+asked about it, and a second look that finds nothing proves nothing. Close it
+with `triage` or a [verify receipt](#closing-a-finding), and the gate reads the
+new status at once. No new `record` is needed for that.
 Exit codes: 0 pass, 1 fail-or-unknown, 2 usage, 3 tool error.
 
 `--coverage require|warn` sets the posture of the coverage dimension, which
@@ -2666,11 +2675,13 @@ The human tail is one line per dimension plus the verdict and a single
 `try:` hint naming every failing dimension's recovery in order:
 
 ```text
-gate: findings     fail    2 open finding(s) at-or-above critical
+gate: findings     fail    2 open finding(s) at-or-above critical: src/a.go:12 (1f0c9a7e), …
 gate: live_threads fail    3 live open thread(s) vs 2 local open finding(s)
 gate: FAIL (2 fail)
-try: address or triage the open findings, then resolve or reply to the live
-threads, then re-run gate
+try: address or triage the open findings: fix, review the fix (fetch, run,
+record), then close it with verdict triage acme/app 42 --sig 1f0c9a7e --status
+addressed --rationale "<why>" — a fix alone closes nothing, then resolve or reply
+to the live threads, then re-run gate
 ```
 
 `--json` publishes the same verdict as `data.passed` plus `data.dimensions[]`
@@ -9206,7 +9217,8 @@ posture. Hosts with no compare adapter (GitCafe, Forgejo, Bitbucket, Azure)
 accept the flag but write the note naming the unsupported provider instead
 of a delta; the fetch never fails for it. The delta then feeds the ordinary
 record/advance path: `record` reopens an addressed finding whose path the
-delta touches, stamps the reopen history with the fetched head, and writes
+delta touches ([closing a finding](#closing-a-finding) says when a decision
+stands), stamps the reopen history with the fetched head, and writes
 `record.json` at that head; `post` names the next `--base-sha` advance.
 
 A host that advertises `inline_anchors: false` is sent no anchored comment at
@@ -10734,6 +10746,50 @@ examples, resolved severity, body and full `pack_hash`, with
 identical stored bytes. Commit the KB file: fetch records its exact bytes and
 hash in the existing `controls.json` inventory. `learn --status --json` exposes
 these fields; retirement and restoration use the existing store controls.
+
+## Closing a finding
+
+A finding closes in one of three ways, and each says who did it:
+
+- a person runs `verdict triage … --status addressed --rationale "…"` (or
+  `wont-fix`, `false-positive`, `deferred`);
+- a `verification.json` claim matches the bundle's `verify-receipt.json`;
+- the reviewing agent claims `wont-fix`, `false-positive` or `deferred` in
+  `review.json`. It cannot claim `addressed`.
+
+It never closes because the code was fixed, or because a later review does not
+report it again. The order is: fix, review the fix (`fetch`, `run`, `record`),
+then close. `triage` decides about the code that was reviewed last, and warns when
+the checkout has moved on since: the next `record` would open the finding again.
+
+`addressed` is bound to the code it was made on. Its event in `findings.json`
+carries `state` (the reviewed commit, or `state:<digest>` for uncommitted work)
+and `file`, the version of the finding's file: its mode and git blob id. On the
+next `record`:
+
+- the same file keeps the decision, also when the fix is committed meanwhile or
+  the pull request has a new base;
+- one changed byte in the file opens the finding again, and `record` warns. It
+  makes no difference whether the change or the base brought it.
+
+Where git does not have the reviewed commit, as for a pull request read without a
+clone, `file` is the digest of what the diff shows of the file, or the base commit
+when the diff does not show it. That opens a finding more often, never less.
+
+When a later review reports a closed finding again on code where the decision
+stands, the finding stays closed and nobody has to notice by chance: `record`
+warns with the command that opens it, its history gains a `reported-again`
+event, `report` says so under the finding, and the gate's `findings` line names
+it even when it passes.
+
+`report` explains every closed finding under its own line: who closed it, when,
+and why. `--json` carries the same in `status`, `rationale`, `triagedBy`,
+`triagedAt` and `history`. A person is `human` there; verdict records no name.
+An `addressed` from an older build carries no `state`. `record` opens it when the
+fetched delta (`fetch --since`) touches its path. Without a delta nothing says
+which code it was about, so the first `record` opens it once and says why; close
+it again and the decision carries the code. It stays closed only when the reviewed
+commit is the one that the finding was reported on.
 
 ## Panel verification
 

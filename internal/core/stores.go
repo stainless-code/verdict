@@ -214,10 +214,12 @@ type BriefSite struct { //nolint:govet // field order is the published property 
 // HistoryEvent is one append-only findings history entry.
 type HistoryEvent struct {
 	At       string     `json:"at"`
-	Event    string     `enum:"reported|claim|reopened|revalidation|addressed|triaged|withheld|validation" json:"event"`
+	Event    string     `enum:"reported|claim|reopened|revalidation|addressed|triaged|withheld|validation|reported-again" json:"event"`
 	Actor    string     `json:"actor,omitempty"`
 	Note     string     `json:"note,omitempty"`
 	SHA      string     `json:"sha,omitempty"`
+	State    string     `json:"state,omitempty"`
+	File     string     `json:"file,omitempty"`
 	KBCredit []KBCredit `json:"kb_credit,omitempty"`
 }
 
@@ -693,8 +695,8 @@ func kbWire(kb *[]string) any {
 
 func historyWire(events []HistoryEvent) []any {
 	out := make([]any, 0, len(events))
-	for _, e := range events {
-		out = append(out, e.Wire())
+	for i := range events {
+		out = append(out, events[i].Wire())
 	}
 	return out
 }

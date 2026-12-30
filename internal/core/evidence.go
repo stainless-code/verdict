@@ -29,6 +29,11 @@ type EvidenceReceipt struct { //nolint:govet // field order is the published pro
 	Spec         EvidenceSpec     `json:"spec"`
 	Diagram      *EvidenceDiagram `anyOf:"null"                  json:"diagram,omitempty" optional:"true"`
 	Insufficient bool             `json:"insufficient"`
+	// ExecutionOnly is set on an insufficient receipt whose one blocker is the
+	// cross checks: the digest of the review.json it was recorded from. A reader
+	// works that part out again from today's findings, and only while that same
+	// review is in the bundle. Another run says nothing about this receipt.
+	ExecutionOnly string `json:"execution_only,omitempty"`
 }
 
 // GapCount is every gap the check found, including those the list omitted.

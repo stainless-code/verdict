@@ -99,10 +99,12 @@ func (st *state) applyVerdict(target *jq.Obj, full string, claim verifyClaim) {
 func (st *state) applyVerified(target *jq.Obj, full, vcmd string) {
 	if stt, _ := target.Get(fieldStatus); stt != outcomeAddressed {
 		target.Set(fieldStatus, outcomeAddressed)
-		target.Set(fieldHistory, appendHistory(target, jq.NewObj(
+		event := jq.NewObj(
 			fieldAt, st.now, fieldEvent, outcomeAddressed, fieldActor, revalidatorForced,
 			fieldNote, vcmd, fieldSHA, st.headShort,
-		)))
+		)
+		st.stampCode(event, target)
+		target.Set(fieldHistory, appendHistory(target, event))
 	}
 	if !st.dryRun {
 		st.kb.ApplyCredit(st.entries, full, outcomeAddressed, revalidatorForced, st.cmd, st.now, st.controls.Has(kb.File))

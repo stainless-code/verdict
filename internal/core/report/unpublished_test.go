@@ -91,7 +91,7 @@ func TestReportUnpublishedRungNeverGates(t *testing.T) {
 		},
 		{
 			name: "null-rigor-baseline-still-gates", rigor: "null", wantFail: true,
-			want: wantDim{"findings", "fail", "1 open finding(s) at-or-above critical"},
+			want: wantDim{"findings", "fail", "1 open finding(s) at-or-above critical: notes.txt:2 (a1111111)"},
 		},
 	}
 	for _, tc := range tests {

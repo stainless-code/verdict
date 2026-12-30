@@ -321,12 +321,26 @@ func buildHuman(st *state) []string {
 		lines = append(lines, fmt.Sprintf("%d. [%s] %s (%s)",
 			item.Rank, jq.Str(readcommon.FieldOf(item.Entry, "status")),
 			untrusted.Line(readcommon.Locator(item.Entry)), sigHuman(item.Entry))+reproductionOutput(item.Entry))
+		lines = append(lines, decisionHuman(item.Entry)...)
 	}
 	lines = appendHumanTail(st, lines)
 	if st.flags.Provenance {
 		lines = append(lines, provenance.FormatTable(st.provenance, provenance.MergeTruncated(st.provenance, reportReceipt(st)))...)
 	}
 	return finalizeHuman(st, view, lines)
+}
+
+// decisionHuman explains a closed finding under its own line.
+func decisionHuman(entry any) []string {
+	decision, closed := readcommon.DecisionOf(entry)
+	if !closed {
+		return nil
+	}
+	lines := []string{"   " + untrusted.Line(decision.Explain())}
+	if decision.ReportedAgain != "" {
+		lines = append(lines, "   reported again "+untrusted.Line(decision.ReportedAgain)+", after it was closed")
+	}
+	return lines
 }
 
 func finalizeHuman(st *state, view []readcommon.Ranked, lines []string) []string {
@@ -645,6 +659,8 @@ func gateTail(st *state) (bool, *core.ReportGate) {
 }
 
 func stoppedGate(st *state, gate *core.ReportGate) *core.ReportGate {
+	nameTheWay(st, gate)
+	gate.CrossOnly = crossChecksOnly(st)
 	switch {
 	case st.execution.Incomplete():
 		drift, unreadable := st.execution.ResumeBlock()
@@ -740,21 +756,95 @@ func pendingDetail(comp *config.ReadCompliance, head string) string {
 	return detail + " — unknown, never a pass"
 }
 
+// nameTheWay fills in what closes the first finding that keeps the gate shut.
+func nameTheWay(st *state, gate *core.ReportGate) {
+	if st.flags.Check == "" {
+		return
+	}
+	first := blockingFindings(st)
+	if len(first) == 0 {
+		first = unsettledFindings(st)
+		gate.Contested = len(first) > 0 && approval.QuoteStatus(first[0]) != quoteStatusUnverified
+	}
+	if len(first) > 0 {
+		gate.Close = fmt.Sprintf("verdict triage %s %s --sig %s --status addressed --rationale \"<why>\"",
+			st.req.Repo, st.req.Pr, readcommon.Prefix(jq.StrOf(readcommon.FieldOf(first[0], keyFixSig))))
+	}
+}
+
+func blockingFindings(st *state) []any {
+	threshold := core.TierRank(st.flags.Check)
+	return slices.DeleteFunc(slices.Clone(readcommon.VisibleFindings(st.entries)), func(e any) bool {
+		return !tierHit(e, threshold, st.flags.Category)
+	})
+}
+
 func gateTierCheck(st *state) core.GateDimension {
-	n := tierHits(readcommon.VisibleFindings(st.entries), st.flags.Check, st.flags.Category)
-	if n > 0 {
+	if open := blockingFindings(st); len(open) > 0 {
+		more := ""
+		if len(open) > 1 {
+			more = ", …"
+		}
 		return core.GateDimension{
-			ID: dimFindings, Status: dimFail, Count: new(n),
-			Detail: fmt.Sprintf("%d open finding(s) at-or-above %s%s", n, st.flags.Check, inCategory(st)),
+			ID: dimFindings, Status: dimFail, Count: new(len(open)),
+			Detail: fmt.Sprintf("%d open finding(s) at-or-above %s%s: %s%s",
+				len(open), st.flags.Check, inCategory(st), findingLabel(open[0]), more),
 		}
 	}
 	if st.execution.Partial() {
 		return incompleteFindings(st)
 	}
-	return core.GateDimension{
-		ID: dimFindings, Status: dimPass, Count: new(n),
-		Detail: "no open findings at-or-above " + st.flags.Check + inCategory(st),
+	if open := unsettledFindings(st); len(open) > 0 {
+		return core.GateDimension{ID: dimFindings, Status: dimUnknown, Count: new(len(open)), Detail: unsettledDetail(st, open)}
 	}
+	return core.GateDimension{
+		ID: dimFindings, Status: dimPass, Count: new(0),
+		Detail: "no open findings at-or-above " + st.flags.Check + inCategory(st) + repeatedNote(st),
+	}
+}
+
+// unsettledFindings are the open findings in the tier that the count leaves
+// out, because nothing confirmed them. They are no reason to pass.
+func unsettledFindings(st *state) []any {
+	threshold := core.TierRank(st.flags.Check)
+	var out []any
+	for _, e := range readcommon.VisibleFindings(st.entries) {
+		if openInTier(e, threshold, st.flags.Category) && !confirmedFinding(e) {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+func unsettledDetail(st *state, open []any) string {
+	why := "not confirmed by a second reviewer"
+	if approval.QuoteStatus(open[0]) == "unverified" {
+		why = "and the code it quotes is not in the diff"
+	}
+	if len(open) == 1 {
+		return findingLabel(open[0]) + " is still open, " + why + " — unknown, never a pass"
+	}
+	return fmt.Sprintf("%d findings at-or-above %s%s are still open and not confirmed; the first is %s, %s — unknown, never a pass",
+		len(open), st.flags.Check, inCategory(st), findingLabel(open[0]), why)
+}
+
+func repeatedNote(st *state) string {
+	threshold := core.TierRank(st.flags.Check)
+	var again []string
+	for _, e := range readcommon.VisibleFindings(st.entries) {
+		decision, closed := readcommon.DecisionOf(e)
+		if closed && decision.ReportedAgain != "" && core.GateRank(readcommon.FieldOf(e, "severity")) <= threshold {
+			again = append(again, findingLabel(e))
+		}
+	}
+	if len(again) == 0 {
+		return ""
+	}
+	return "; reported again after it was closed: " + strings.Join(again, ", ")
+}
+
+func findingLabel(e any) string {
+	return readcommon.Locator(e) + " (" + readcommon.Prefix(jq.StrOf(readcommon.FieldOf(e, keyFixSig))) + ")"
 }
 
 func incompleteFindings(st *state) core.GateDimension {
@@ -871,28 +961,18 @@ func liveErrDetail(st *state) string {
 	return st.live.err
 }
 
-func tierHits(entries []any, tier, category string) int {
-	threshold := core.TierRank(tier)
-	n := 0
-	for _, e := range entries {
-		if tierHit(e, threshold, category) {
-			n++
-		}
-	}
-	return n
+func openInTier(e any, threshold int, category string) bool {
+	return readcommon.StatusOf(e) == statusOpen &&
+		(category == "" || core.CategoryOf(e) == category) &&
+		core.GateRank(readcommon.FieldOf(e, "severity")) <= threshold
+}
+
+func confirmedFinding(e any) bool {
+	return approval.QuoteStatus(e) != "unverified" && approval.CrossEligible(e)
 }
 
 func tierHit(e any, threshold int, category string) bool {
-	if readcommon.StatusOf(e) != statusOpen {
-		return false
-	}
-	if category != "" && core.CategoryOf(e) != category {
-		return false
-	}
-	if core.GateRank(readcommon.FieldOf(e, "severity")) > threshold {
-		return false
-	}
-	if approval.QuoteStatus(e) == "unverified" || !approval.CrossEligible(e) {
+	if !openInTier(e, threshold, category) || !confirmedFinding(e) {
 		return false
 	}
 	return category == "" || gateEligible(e)
