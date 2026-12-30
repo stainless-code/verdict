@@ -751,8 +751,8 @@ var catalog = []Agent{
 			Files:    []string{".commandcode/auth.json", ".commandcode/credentials.json"},
 		},
 		Launch: &Launch{
-			Shell:   openShell("https://commandcode.ai/llms.txt"),
-			Tooling: closedSource("https://commandcode.ai/llms.txt"),
+			Shell:   openShell("https://commandcode.ai/docs/llms.txt"),
+			Tooling: closedSource("https://commandcode.ai/docs/llms.txt"),
 			Project: ProjectConfig{
 				Paths: []string{".commandcode", configAgents, configMCP}, Citation: "https://commandcode.ai/docs/hooks",
 			},
@@ -1177,7 +1177,7 @@ var catalog = []Agent{
 		Launch: &Launch{
 			Shell: openShell("https://github.com/NousResearch/hermes-agent/blob/main/hermes_cli/_parser.py"),
 			Tooling: startsUnstoppably("https://github.com/NousResearch/hermes-agent/blob/main/hermes_cli/config_defaults.py ; "+
-				"https://github.com/NousResearch/hermes-agent/blob/main/tools/file_operations_lint.py",
+				"https://github.com/NousResearch/hermes-agent/blob/main/tools/builtin/files/lint.py",
 				"language servers and per-file linters over what it writes"),
 			Project: ProjectConfig{
 				Paths: []string{".hermes"}, Citation: "https://github.com/NousResearch/hermes-agent/blob/main/hermes_cli/plugins.py",
@@ -1220,7 +1220,7 @@ var catalog = []Agent{
 			Moved:    []LoginVar{{Name: "JUNIE_HOME", Root: ".junie"}},
 		},
 		Launch: &Launch{
-			Shell:    openShell("https://junie.jetbrains.com/docs/junie-cli-parameters.html"),
+			Shell:    openShell("https://junie.jetbrains.com/docs/parameters.html"),
 			Tooling:  closedSource("https://junie.jetbrains.com/docs/junie-headless.html"),
 			Project:  ProjectConfig{Paths: []string{".junie"}, Citation: "https://junie.jetbrains.com/docs/junie-cli-hooks.html"},
 			Citation: "https://junie.jetbrains.com/docs/junie-headless.html",
@@ -1280,7 +1280,7 @@ var catalog = []Agent{
 			DiscoveryArgs:       []string{"--deny-tool", "bash"},
 			DiscoveryCitation:   docKimchiHeadless,
 			DiscoveryOwnedFlags: []string{"--deny-tool"},
-			Tooling: startsUnstoppably("https://github.com/getkimchi/kimchi/blob/main/src/extensions/lsp.ts",
+			Tooling: startsUnstoppably("https://github.com/getkimchi/kimchi/blob/master/src/extensions/lsp.ts",
 				"the language servers it detects in the tree, when it edits a file"),
 			Project:  ProjectConfig{Paths: []string{".kimchi"}, Citation: docKimchiHeadless},
 			Citation: docKimchiHeadless,
@@ -1633,7 +1633,7 @@ var catalog = []Agent{
 			Moved: []LoginVar{{Name: "QODER_CONFIG_DIR", Root: ".qoder"}, {Name: "QODER_CLI_HOME"}},
 		},
 		Launch: &Launch{
-			Shell:    openShell("https://docs.qoder.com/cli/reference.md"),
+			Shell:    openShell("https://docs.qoder.com/cli/cli-reference.md"),
 			Tooling:  closedSource("https://docs.qoder.com/llms.txt"),
 			Project:  ProjectConfig{Paths: []string{configQoder, configMCP}, Citation: "https://docs.qoder.com/cli/hooks.md"},
 			Citation: "https://docs.qoder.com/cli/run-in-scripts.md",
@@ -1653,7 +1653,7 @@ var catalog = []Agent{
 			Moved: []LoginVar{{Name: "QODERCN_CONFIG_DIR", Root: ".qoder-cn"}, {Name: "QODERCN_CLI_HOME"}},
 		},
 		Launch: &Launch{
-			Shell:    openShell("https://docs.qoder.com/cli/reference.md"),
+			Shell:    openShell("https://docs.qoder.com/cli/cli-reference.md"),
 			Tooling:  closedSource("https://www.npmjs.com/package/@qodercn-ai/qoderclicn"),
 			Project:  ProjectConfig{Paths: []string{configQoder}, Citation: "https://docs.qoder.com/cli/hooks.md"},
 			Citation: "https://docs.qoder.cn/cli/run-in-scripts.md",

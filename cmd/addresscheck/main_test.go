@@ -2,16 +2,21 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"errors"
 	"go/parser"
 	"maps"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"github.com/stainless-code/verdict/internal/testkit"
 )
 
 type transport func(*http.Request) (*http.Response, error)
@@ -39,6 +44,7 @@ type askCase struct {
 	statuses []int
 	calls    int
 	waited   time.Duration
+	gone     bool
 }
 
 func TestAskIsPatientAndThenFails(t *testing.T) {
@@ -51,7 +57,8 @@ func TestAskIsPatientAndThenFails(t *testing.T) {
 		{name: "answers", url: mine, statuses: []int{200}, calls: 1},
 		{name: "slow for a moment", url: mine, statuses: []int{0, 503, 200}, calls: 3, waited: 9 * time.Second},
 		{name: "a release still uploading", url: mine, statuses: []int{404, 200}, calls: 2, waited: 3 * time.Second},
-		{name: "gone", url: mine, statuses: []int{404}, calls: 5, waited: 45 * time.Second, problem: "HTTP 404 after 5 tries"},
+		{name: "gone", url: mine, statuses: []int{404}, calls: 5, waited: 45 * time.Second, problem: "HTTP 404 after 5 tries", gone: true},
+		{name: "ours in trouble is not gone", url: mine, statuses: []int{404, 503}, calls: 5, waited: 45 * time.Second, problem: "HTTP 503 after 5 tries"},
 		{name: "ours must open for a script", url: mine, statuses: []int{403}, calls: 5, waited: 45 * time.Second, problem: "HTTP 403 after 5 tries"},
 		{name: "theirs may turn scripts away", url: theirs, statuses: []int{403}, calls: 1, note: "answers a script with HTTP 403, so open it by hand"},
 	} {
@@ -69,8 +76,8 @@ func checkAsk(t *testing.T, tc *askCase) {
 	a.client.Transport = answers(&calls, tc.statuses...)
 	start := time.Now()
 	got := a.all(t.Context(), []address{{url: tc.url}})[0]
-	if got.problem != tc.problem || got.note != tc.note {
-		t.Errorf("problem %q note %q, want %q and %q", got.problem, got.note, tc.problem, tc.note)
+	if got.problem != tc.problem || got.note != tc.note || got.gone != tc.gone {
+		t.Errorf("problem %q note %q gone %v, want %q, %q and %v", got.problem, got.note, got.gone, tc.problem, tc.note, tc.gone)
 	}
 	if calls != tc.calls || time.Since(start) != tc.waited {
 		t.Errorf("%d requests over %s, want %d over %s", calls, time.Since(start), tc.calls, tc.waited)
@@ -97,6 +104,34 @@ func TestAskReadsOwnMainFromTheCheckout(t *testing.T) {
 	}
 }
 
+// A site that answers for a page it no longer has sends the reader to its front
+// page or to a section above.
+func TestAPageThatLeadsElsewhereIsGone(t *testing.T) {
+	t.Parallel()
+	const site = "https://stainless-code.com/verdict/"
+	for _, tc := range []struct {
+		asked, got string
+		gone       bool
+	}{
+		{site + "docs/install", site + "docs/install/", false},
+		{site + "docs/install", site + "install", true},
+		{site + "docs/install", "https://stainless-code.com/", true},
+		{"https://tool.example/cli/install", "https://tool.example/", true},
+		{"https://tool.example/cli/install", "https://tool.example/cli", true},
+		{"https://tool.example/cli/install", "https://docs.tool.example/en/install.html", false},
+		{"https://github.com/stainless-code/verdict/releases/latest", "https://github.com/stainless-code/verdict/releases/tag/v1", false},
+	} {
+		asked, err := url.Parse(tc.asked)
+		got, gotErr := url.Parse(tc.got)
+		if err := cmp.Or(err, gotErr); err != nil {
+			t.Fatal(err)
+		}
+		if elsewhere(asked, got) != tc.gone {
+			t.Errorf("%s leading to %s: gone = %v, want %v", tc.asked, tc.got, !tc.gone, tc.gone)
+		}
+	}
+}
+
 func TestOursAreAskedFirst(t *testing.T) {
 	t.Parallel()
 	var asked []string
@@ -113,9 +148,12 @@ func TestOursAreAskedFirst(t *testing.T) {
 
 func TestReportFailsOnOursAndUnderStrictOnTheirs(t *testing.T) {
 	t.Parallel()
-	mine := result{url: "https://stainless-code.com/x", places: []string{"README.md"}, problem: "HTTP 404"}
-	theirs := result{url: "https://tool.example/x", places: []string{"the agent catalog (x)"}, problem: "HTTP 404"}
+	mine := result{url: "https://stainless-code.com/x", places: []string{"README.md"}, problem: "HTTP 404", gone: true}
+	down := result{url: "https://stainless-code.com/x", places: []string{"README.md"}, problem: "HTTP 503"}
+	theirs := result{url: "https://tool.example/x", places: []string{"the agent catalog (x)"}, problem: "HTTP 404", gone: true}
 	const (
+		warnedDown   = "warning: https://stainless-code.com/x: HTTP 503 (printed by README.md)\n"
+		brokenDown   = "broken: https://stainless-code.com/x: HTTP 503 (printed by README.md)\n"
 		brokenMine   = "broken: https://stainless-code.com/x: HTTP 404 (printed by README.md)\n"
 		warnedTheirs = "warning: https://tool.example/x: HTTP 404 (printed by the agent catalog (x))\n"
 		brokenTheirs = "broken: https://tool.example/x: HTTP 404 (printed by the agent catalog (x))\n"
@@ -128,6 +166,8 @@ func TestReportFailsOnOursAndUnderStrictOnTheirs(t *testing.T) {
 		code   int
 	}{
 		{name: "ours", in: []result{mine}, code: 1, stderr: brokenMine},
+		{name: "ours in trouble", in: []result{down}, code: 0, stderr: warnedDown},
+		{name: "ours in trouble under strict", in: []result{down}, strict: true, code: 1, stderr: brokenDown},
 		{name: "theirs", in: []result{theirs}, code: 0, stderr: warnedTheirs},
 		{name: "theirs under strict", in: []result{theirs}, strict: true, code: 1, stderr: brokenTheirs},
 		{name: "a warning after a failure", in: []result{mine, theirs}, code: 1, stderr: brokenMine + warnedTheirs},
@@ -145,15 +185,17 @@ func TestReportFailsOnOursAndUnderStrictOnTheirs(t *testing.T) {
 func TestAddressesInText(t *testing.T) {
 	t.Parallel()
 	for text, want := range map[string][]string{
-		"see [the guide](https://a.example/guide).":                {"https://a.example/guide"},
-		"| `curl -fsSL https://a.example/i.sh \\| sh` |":           {"https://a.example/i.sh"},
-		"<https://a.example/x>, https://b.example/y#part.":         {"https://a.example/x", "https://b.example/y"},
-		"pass https://github.com/<owner>/<repo>/pull/<n>":          nil,
-		"https://dev.azure.com/{org} and https://$HOST/x":          nil,
-		"https://a.example/%[5]s/install.sh":                       nil,
-		"https://a.example/%s and https://a.example/%d.sh":         nil,
-		"https://a.example/a%20page":                               {"https://a.example/a%20page"},
-		"sh -c \"$(curl -L https://a.example/install.sh)\" | bash": {"https://a.example/install.sh"},
+		"see [the guide](https://a.dev/guide).":                {"https://a.dev/guide"},
+		"| `curl -fsSL https://a.dev/i.sh \\| sh` |":           {"https://a.dev/i.sh"},
+		"<https://a.dev/x>, https://b.dev/y#part.":             {"https://a.dev/x", "https://b.dev/y"},
+		"pass https://github.com/<owner>/<repo>/pull/<n>":      nil,
+		"https://dev.azure.com/{org} and https://$HOST/x":      nil,
+		"https://a.dev/%[5]s/install.sh":                       nil,
+		"https://a.dev/%s and https://a.dev/%d.sh":             nil,
+		`https://github\.com/x and https://(?:[a-z]+)`:         nil,
+		"https://github.com/acme/app and http://localhost/x":   nil,
+		"https://a.dev/a%20page":                               {"https://a.dev/a%20page"},
+		"sh -c \"$(curl -L https://a.dev/install.sh)\" | bash": {"https://a.dev/install.sh"},
 	} {
 		if got := named(text); !slices.Equal(got, want) {
 			t.Errorf("%q names %q, want %q", text, got, want)
@@ -164,16 +206,18 @@ func TestAddressesInText(t *testing.T) {
 func TestAddressesInGoStrings(t *testing.T) {
 	t.Parallel()
 	for src, want := range map[string][]string{
-		`"https://a.example/" + "one"`:        {"https://a.example/one"},
-		`"https://a.example/" + version`:      nil,
-		`version + " at https://a.example/x"`: {"https://a.example/x"},
+		`"https://a.dev/" + "one"`:         {"https://a.dev/one"},
+		`"https://a.dev/" + version`:       nil,
+		`version + " at https://a.dev/x"`:  {"https://a.dev/x"},
+		`"see " + link("https://a.dev/x")`: {"https://a.dev/x"},
 	} {
 		expr, err := parser.ParseExpr(src)
 		if err != nil {
 			t.Fatal(err)
 		}
-		text, ok := constantText(expr)
-		if got := named(text); !ok || !slices.Equal(got, want) {
+		c := &collector{places: map[string][]string{}}
+		c.goFile(expr, "here")
+		if got := slices.Sorted(maps.Keys(c.places)); !slices.Equal(got, want) {
 			t.Errorf("%s names %q, want %q", src, got, want)
 		}
 	}
@@ -204,7 +248,7 @@ func shipped(t *testing.T) map[string][]string {
 func TestInstallCommandsNameTheReleaseAssets(t *testing.T) {
 	t.Parallel()
 	places := shipped(t)
-	for url, want := range map[string][]string{
+	for address, want := range map[string][]string{
 		"https://github.com/stainless-code/verdict/releases/latest/download/install.sh": {
 			"README.md", "procedure/PROCEDURE.md", "skills/verdict/scripts/verdict", "internal/core/upgrade/service.go",
 		},
@@ -215,10 +259,45 @@ func TestInstallCommandsNameTheReleaseAssets(t *testing.T) {
 			"verdict init --ci github", "verdict init --ci forgejo", "verdict init --ci gitlab", "the agent catalog (claude)",
 		},
 	} {
-		if !slices.Equal(places[url], want) {
-			t.Errorf("%s is printed by %q, want %q", url, places[url], want)
+		missing := slices.DeleteFunc(want, func(place string) bool { return slices.Contains(places[address], place) })
+		if len(missing) > 0 || want == nil && len(places[address]) > 0 {
+			t.Errorf("%s is printed by %q, missing %q", address, places[address], missing)
 		}
 	}
+}
+
+// Each of these held a dead address in a trial and nobody noticed.
+func TestEveryPlaceThatPrintsAnAddressIsRead(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	places := []string{
+		"CONTRIBUTING.md", "install.sh", "docs/manual.md", "schemas/README.md", "clients/new/README.md",
+		"apps/docs/content/01-docs/page.mdx",
+	}
+	for _, name := range textRoots {
+		places = append(places, strings.NewReplacer("*", "any").Replace(name))
+	}
+	for i, place := range places {
+		if filepath.Ext(place) == "" {
+			places[i] = place + "/any.txt"
+		}
+		testkit.WriteFile(t, filepath.Join(root, filepath.FromSlash(places[i])), "https://a.dev/"+places[i])
+	}
+	read := readText(t, root)
+	for _, place := range places {
+		if len(read["https://a.dev/"+place]) == 0 {
+			t.Errorf("the address in %s is not read", place)
+		}
+	}
+}
+
+func readText(t *testing.T, root string) map[string][]string {
+	t.Helper()
+	c := &collector{places: map[string][]string{}}
+	if err := c.text(root); err != nil {
+		t.Fatal(err)
+	}
+	return c.places
 }
 
 func TestEveryExceptionIsStillPrinted(t *testing.T) {
@@ -231,9 +310,9 @@ func TestEveryExceptionIsStillPrinted(t *testing.T) {
 	if err := c.binary(t.Context(), root); err != nil {
 		t.Fatal(err)
 	}
-	for url := range notAsked {
-		if len(c.places[url]) == 0 {
-			t.Errorf("notAsked excuses %s, which nothing prints any more", url)
+	for address := range notAsked {
+		if len(c.places[address]) == 0 {
+			t.Errorf("notAsked excuses %s, which nothing prints any more", address)
 		}
 	}
 }

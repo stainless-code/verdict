@@ -2,7 +2,9 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"context"
+	"errors"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -34,15 +36,29 @@ const (
 // hole stands for the part of a string that is known only at run time.
 const hole = "\x00"
 
-// textRoots hold the prose that ships: the README, which is also the npm
-// page, the clients' own pages, the Procedure, the skill and the npm shim.
+var errNoText = errors.New("no such text any more")
+
+// textRoots hold the prose people read or run: the README, which is also the
+// npm page, the clients' own pages, the docs and their site, the installers,
+// the schemas, the Procedure, the skill and the npm shim. A pattern takes in
+// what is added later.
 var textRoots = []string{
-	"README.md",
+	"*.md",
+	"*.sh",
+	"*.ps1",
 	"package.json",
-	"clients/ts/README.md",
-	"clients/vscode/README.md",
-	"clients/zed/README.md",
+	"clients/*/README.md",
+	"clients/*/package.json",
+	"docs",
+	"apps/docs/*.ts",
+	"apps/docs/components",
+	"apps/docs/content",
+	"apps/docs/pages",
+	"apps/docs/public",
+	"apps/docs/sources",
+	"examples",
 	"procedure",
+	"schemas",
 	"skills/verdict",
 	"scripts/npm-shim",
 }
@@ -52,30 +68,40 @@ const (
 	metadataExample = "the cloud metadata address, in a rule about it"
 	citationPattern = "a citation pattern that SOURCES.md spells out"
 	apiBase         = "a base that a program completes"
+	signer          = "a name in a release's signature, which cosign compares"
 )
 
 // notAsked are the addresses in that text that lead nowhere on purpose, or
 // that only a program completes. TestEveryExceptionIsStillPrinted drops an
 // entry once nothing prints it.
 var notAsked = map[string]string{
-	"http://169.254.169.254/":                          metadataExample,
-	"http://host/x":                                    exampleHost,
-	"https://host":                                     exampleHost,
-	"https://host/path":                                exampleHost,
-	"https://github.com/owner/repo/pull/123":           "an example pull request",
-	"https://api-security.owasp.org/editions/2023/en/": citationPattern,
-	"https://cheatsheetseries.owasp.org/cheatsheets/P_Cheat_Sheet.html":        citationPattern,
-	"https://cwe.mitre.org/data/definitions/N.html":                            citationPattern,
-	"https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/P.html": citationPattern,
-	"https://docs.python.org/3/library/P.html":                                 citationPattern,
-	"https://github.com/P":                                        citationPattern,
-	"https://go.dev/doc/P":                                        citationPattern,
-	"https://nodejs.org/api/P.html":                               citationPattern,
-	"https://pkg.go.dev/P":                                        citationPattern,
-	"https://www.rfc-editor.org/rfc/rfcN.html":                    citationPattern,
-	"https://github.com/stainless-code/verdict/releases/download": apiBase,
-	"https://api.bitbucket.org/2.0":                               apiBase,
+	"http://169.254.169.254/": metadataExample,
+	"http://host/x":           exampleHost,
+	"https://host":            exampleHost,
+	"https://host/path":       exampleHost,
+	"https://api-security.owasp.org/editions/2023/en/":                                        citationPattern,
+	"https://cheatsheetseries.owasp.org/cheatsheets/P_Cheat_Sheet.html":                       citationPattern,
+	"https://cwe.mitre.org/data/definitions/N.html":                                           citationPattern,
+	"https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/P.html":                citationPattern,
+	"https://docs.python.org/3/library/P.html":                                                citationPattern,
+	"https://github.com/P":                                                                    citationPattern,
+	"https://go.dev/doc/P":                                                                    citationPattern,
+	"https://nodejs.org/api/P.html":                                                           citationPattern,
+	"https://pkg.go.dev/P":                                                                    citationPattern,
+	"https://www.rfc-editor.org/rfc/rfcN.html":                                                citationPattern,
+	"https://github.com/stainless-code/verdict/releases/download":                             apiBase,
+	"https://api.bitbucket.org/2.0":                                                           apiBase,
+	"https://token.actions.githubusercontent.com":                                             signer,
+	"https://github.com/stainless-code/verdict/.github/workflows/release.yml@refs/heads/main": signer,
 }
+
+// exampleAddress matches the hosts set aside for examples (RFC 2606 and 6761)
+// and the owners our own examples use.
+var exampleAddress = regexp.MustCompile(
+	`^https?://(([^/]*\.)?(example|invalid|test)(:\d+)?|([^/]*\.)?example\.(com|org|net)|localhost|github\.com/(acme|owner))(/|$)`)
+
+// history is the changelog, which keeps the addresses of its day.
+const history = "CHANGELOG.md"
 
 // formatVerb is what a printed template leaves to fill in, unlike the `%20` of
 // an escaped address.
@@ -128,8 +154,8 @@ func (c *collector) add(text, place string) {
 // reports false for a pattern such as `https://github.com/<owner>`, which
 // names no page.
 func wholeAddress(match, rest string) (string, bool) {
-	if strings.HasPrefix(rest, "<") || strings.HasPrefix(rest, hole) || strings.ContainsAny(match, "{$*…") ||
-		formatVerb.MatchString(match) {
+	if slices.ContainsFunc([]string{"<", hole, `\.`}, func(open string) bool { return strings.HasPrefix(rest, open) }) ||
+		strings.ContainsAny(match, "{$*…[(") || formatVerb.MatchString(match) || exampleAddress.MatchString(match) {
 		return "", false
 	}
 	match, _, _ = strings.Cut(match, "#")
@@ -139,18 +165,28 @@ func wholeAddress(match, rest string) (string, bool) {
 }
 
 func (c *collector) text(root string) error {
-	var paths []string
 	for _, name := range textRoots {
-		below, err := proseFiles(filepath.Join(root, filepath.FromSlash(name)))
+		matches, err := filepath.Glob(filepath.Join(root, filepath.FromSlash(name)))
+		if len(matches) == 0 {
+			err = cmp.Or(err, errNoText)
+		}
+		for _, match := range matches {
+			err = cmp.Or(err, c.textBelow(root, match))
+		}
 		if err != nil {
-			return err
+			return jq.Sealed("read "+name, err)
 		}
-		paths = append(paths, below...)
 	}
-	for _, path := range paths {
-		if err := c.textFile(root, path); err != nil {
-			return err
-		}
+	return nil
+}
+
+func (c *collector) textBelow(root, path string) error {
+	files, err := proseFiles(path)
+	for _, file := range files {
+		err = cmp.Or(err, c.textFile(root, file))
+	}
+	if err != nil {
+		return jq.Sealed("read "+path, err)
 	}
 	return nil
 }
@@ -165,7 +201,7 @@ func proseFiles(path string) ([]string, error) {
 			return err
 		case entry.IsDir() && entry.Name() == "evals":
 			return filepath.SkipDir
-		case entry.Type().IsRegular():
+		case entry.Type().IsRegular() && entry.Name() != history:
 			out = append(out, path)
 		}
 		return nil
@@ -244,8 +280,8 @@ func (c *collector) goPackage(dir, rel string) error {
 	return nil
 }
 
-func (c *collector) goFile(file *ast.File, place string) {
-	ast.Inspect(file, func(node ast.Node) bool {
+func (c *collector) goFile(node ast.Node, place string) {
+	ast.Inspect(node, func(node ast.Node) bool {
 		expr, ok := node.(ast.Expr)
 		if !ok {
 			return true
@@ -255,8 +291,29 @@ func (c *collector) goFile(file *ast.File, place string) {
 			return true
 		}
 		c.add(text, place)
+		for _, part := range unknownParts(expr) {
+			c.goFile(part, place)
+		}
 		return false
 	})
+}
+
+// unknownParts are the operands of a sum that constantText marks with a hole.
+// A call among them may hold an address of its own.
+func unknownParts(expr ast.Expr) []ast.Expr {
+	sum, ok := expr.(*ast.BinaryExpr)
+	if !ok {
+		return nil
+	}
+	var parts []ast.Expr
+	for _, side := range []ast.Expr{sum.X, sum.Y} {
+		if _, known := constantText(side); !known {
+			parts = append(parts, side)
+			continue
+		}
+		parts = append(parts, unknownParts(side)...)
+	}
+	return parts
 }
 
 // constantText joins the literals of one string expression and marks what is

@@ -805,9 +805,8 @@ jobs:
           cargo build --locked --release --target wasm32-wasip2
 
   addresses:
+    # A change to the docs site alone adds addresses too, so no fast path here.
     name: 🔗 Printed addresses
-    needs: changes
-    if: needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -821,9 +820,10 @@ jobs:
         with:
           go-version-file: go.mod
 
-      # Another project's outage must not block a pull request here, so an
-      # address of theirs fails the nightly run and a manual one only.
-      - name: Ask for every address the README, the Procedure and the binary print
+      # An outage must not block a pull request here, so one fails only when an
+      # address of ours is gone. The nightly run and a manual one fail on any
+      # address without an answer.
+      - name: Ask for every address the docs, the Procedure and the binary print
         shell: bash
         env:
           EVENT: ${{ github.event_name }}
