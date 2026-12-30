@@ -442,6 +442,17 @@ func ResolvePath(path string) (string, error) {
 	return resolved, err
 }
 
+// Traversed follows path to its end and lists every directory a name was looked
+// up in on the way, those of its links included. Who can write none of them
+// cannot lead path elsewhere.
+func Traversed(path string) (looked []string, end string, err error) {
+	end, walked, err := walk(path)
+	if err != nil {
+		return nil, "", err
+	}
+	return CleanUnique(walked.looked), end, nil
+}
+
 func walk(path string) (string, *realWalk, error) {
 	if err := Representable(path); err != nil {
 		return "", nil, err

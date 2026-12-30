@@ -6048,6 +6048,11 @@ In verdict's sandbox, a linked `CLAUDE_CONFIG_DIR`, `CODEX_HOME`,
 `XDG_DATA_HOME`, `XDG_STATE_HOME`, `XDG_CONFIG_HOME`, or `XDG_CACHE_HOME`
 value is refused first, as `review-sandbox-unavailable`; claude's state is
 never seeded, so a linked `~/.claude` has no seed refusal and gets this one.
+A single linked file or directory inside it, such as a `CLAUDE.md` or `skills`
+that comes from your dotfiles, is fine: the review reads it where the link leads,
+if the sandbox shows that place, and can write neither the link nor its target.
+On Linux a link by way of a path the review may write (`~/.claude/debug`)
+refuses, as `review-sandbox-unavailable`.
 Everything the launch writes in its throwaway home goes with it, including a
 token it refreshes:
 

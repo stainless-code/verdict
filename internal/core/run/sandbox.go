@@ -1142,7 +1142,7 @@ func bwrapReviewArgv(writable []string, bin string, box *reviewBox) ([]string, e
 		return nil, err
 	}
 	argv = append(append(argv, binary...), binds(hostsandbox.Bind, state)...)
-	settings, err := box.readOnlyBinds(view, existingState(box.readOnly))
+	settings, err := box.settingsBinds(view, hidden, slices.Concat(writable, state))
 	if err != nil {
 		return nil, err
 	}
@@ -1159,6 +1159,52 @@ func bwrapReviewArgv(writable []string, bin string, box *reviewBox) ([]string, e
 	}
 	argv = append(argv, pairs("--remount-ro", hidden)...)
 	return slices.Concat(argv, bwrapReviewTail, relay), nil
+}
+
+func (b *reviewBox) settingsBinds(view *hostsandbox.View, hidden, writable []string) ([]string, error) {
+	kept, err := unlinkedState(existingState(b.readOnly), hidden, writable)
+	if err != nil {
+		return nil, err
+	}
+	return b.readOnlyBinds(view, kept)
+}
+
+// unlinkedState drops the read-only paths that are links: bwrap mounts over no
+// link, and needs to over none of these. The view shows a link and where it
+// leads read-only already, or not at all when that is hidden. A link that could
+// be led elsewhere, or whose target could change, is refused. In a hidden root
+// nothing shows the link itself, so its content is still bound there under its
+// name.
+func unlinkedState(paths, hidden, writable []string) ([]string, error) {
+	writable = hostsandbox.ExpandRealpaths(writable)
+	var kept []string
+	for _, path := range paths {
+		if mode, ok := lstatMode(path); !ok || mode&fs.ModeSymlink == 0 || inside(path, hidden) {
+			kept = append(kept, path)
+			continue
+		}
+		if err := linkOutOfReach(path, writable); err != nil {
+			return nil, err
+		}
+	}
+	return kept, nil
+}
+
+// linkOutOfReach refuses a link that is, passes, leads into, or leads to a
+// directory around a path the review may write.
+func linkOutOfReach(link string, writable []string) error {
+	passed, end, err := hostsandbox.Traversed(link)
+	if err != nil {
+		return err //nolint:wrapcheck // the walk names the link and what to do
+	}
+	for _, path := range writable {
+		if hostsandbox.Within(path, end) ||
+			slices.ContainsFunc(passed, func(at string) bool { return hostsandbox.Within(at, path) }) {
+			return jq.NewErrf("%s is a link by way of %s, which the review may write, so a review could change what "+
+				"your later sessions load; point the link elsewhere, or replace it with a copy", link, path)
+		}
+	}
+	return nil
 }
 
 func writableExposure(view *hostsandbox.View, writable []string) error {
