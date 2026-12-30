@@ -2326,7 +2326,7 @@ saves tokens, never merges.
 gates on CI state, this gates on findings. Machine exits mirror the ready
 gate — 0 no open findings at-or-above tier, 1 findings at-or-above tier,
 2 usage, 3 tool error (missing/corrupt store). The tier is a severity name
-(`critical`/`important`/`informational`; untagged findings never meet a tier)
+(`critical`/`important`/`informational`; a finding without a severity counts as `important`)
 and only `open` findings count — dispositioned states stay human.
 
 ```bash
@@ -2599,8 +2599,8 @@ esac
 ```
 
 At least one dimension is required: `--max-severity critical|important|
-informational` (open findings at-or-above the tier; untagged findings never
-meet a tier; `--category <cat>` narrows it to one finding kind and gates
+informational` (open findings at-or-above the tier; a finding whose severity the
+review left out counts as `important`; `--category <cat>` narrows it to one finding kind and gates
 nothing without a tier), `--require-head` (a completed post for the fetched
 HEAD, the record `post.json` stores), `--max-risk low|medium|high|critical`
 (the reported change-risk band: `risk` passes at or under the level, fails when
@@ -3863,8 +3863,9 @@ withholds approval. A finding the evidence pass did not verify — `unverified`,
 stored `unchecked`, or no `verification` record at all — never gates,
 and a gating finding that carries no verified quote leaves an insufficient
 decision instead of a clean one, so a review is never approved on a quote
-nothing checked. `block_clauses` and `gate --max-severity` refine that default when
-configured, and a `violated` or `unmet` `spec_checks[]` entry also withholds
+nothing checked. A finding without a severity counts as `important` in every one
+of these decisions, in `block_clauses` and in the floor of `--max-risk` too.
+`block_clauses` and `gate --max-severity` refine that default when configured, and a `violated` or `unmet` `spec_checks[]` entry also withholds
 approval. The
 approval decision reads the full stored finding set, so a block clause naming
 an unverified finding is refused rather than dropped; the `compliance` gate

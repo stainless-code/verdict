@@ -95,13 +95,18 @@ func TestCheckComplianceRenameOldPath(t *testing.T) {
 	}
 }
 
+// A clause may not pass a finding because nobody said how bad it is.
 func TestCheckComplianceUnknownSeverity(t *testing.T) {
-	res, root := complianceFixture()
-	blocked := CheckCompliance(res, root, []FindingView{
-		{Path: "pay/core.go", Category: "security", Severity: "mystery", Status: "open"},
-	})
-	if len(blocked) != 0 {
-		t.Fatalf("blocked = %+v, want none for unknown severity", blocked)
+	for threshold, want := range map[string]int{"informational": 2, "important": 2, "critical": 0} {
+		res, root := complianceFixture()
+		res.Files[0].Requirements.Clauses[0].Clause.Threshold = threshold
+		blocked := CheckCompliance(res, root, []FindingView{
+			{Path: "pay/core.go", Category: "security", Status: "open"},
+			{Path: "pay/core.go", Category: "security", Severity: "mystery", Status: "open"},
+		})
+		if len(blocked) != want {
+			t.Errorf("a clause from %s blocks %d findings without a known severity, want %d", threshold, len(blocked), want)
+		}
 	}
 }
 

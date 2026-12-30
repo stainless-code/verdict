@@ -348,7 +348,7 @@ func (s *Execution) blockingGap(findings []any) {
 	for _, finding := range findings {
 		sig := jq.StrOf(readcommon.FieldOf(finding, fieldSig))
 		status := readcommon.StatusOf(finding)
-		blockingTier := core.TierRank(readcommon.FieldOf(finding, fieldSeverity)) <= core.TierRank("important")
+		blockingTier := core.GateRank(readcommon.FieldOf(finding, fieldSeverity)) <= core.TierRank("important")
 		if (status == "" || status == readcommon.StatusOpen) && !s.Eligible[sig] && blockingTier {
 			s.BlockingGap = "blocking cross check missing, unverified or contested"
 		}

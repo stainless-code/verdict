@@ -41,9 +41,10 @@ case "$REASON" in
 esac
 jq -n --arg reason "$REASON" --arg status "$status" '
   {schema_version: "1", summary: "Read.",
-   findings: (if $reason | IN("finding", "unconfirmed", "misquoted", "dismissed", "minor") then
+   findings: (if $reason | IN("unrated", "finding", "unconfirmed", "misquoted", "dismissed", "minor") then
      [{path: "notes.txt", line: 2, side: "RIGHT", severity: (if $reason == "minor" then "informational" else "important" end), confidence: "high", rigor: "walked",
-       claim: "This line is wrong.", quote: (if $reason == "misquoted" then "another line" else "new line" end)}] else [] end),
+       claim: "This line is wrong.", quote: (if $reason == "misquoted" then "another line" else "new line" end)}
+      | if $reason == "unrated" then del(.severity) else . end] else [] end),
    spec_checks: (if $reason | IN("no-issue", "ungraded") then [] else [{item: "The line is new", status: $status}
      + (if $status == "unmet" then {note: "Nothing does it."} else {evidence: {path: "notes.txt", line: 2, quote: "new line"}} end)] end),
    receipts: (if $reason == "unread" then [] else [{hunk: "notes.txt\tNEW\t1\t3", quote: "new line"}] end)}
@@ -128,7 +129,7 @@ row() { # reason finders: prints "<path> <verb> yes|no" lines
   done
 }
 
-ROWS="clean:1 clean:2 no-issue:1 no-issue:2 minor:1 minor:2 dismissed:1 dismissed:2 violated:1 violated:2 unmet:1 unmet:2 split:2 finding:1 finding:2
+ROWS="unrated:1 unrated:2 clean:1 clean:2 no-issue:1 no-issue:2 minor:1 minor:2 dismissed:1 dismissed:2 violated:1 violated:2 unmet:1 unmet:2 split:2 finding:1 finding:2
 unconfirmed:2 misquoted:1 misquoted:2 unread:1 unread:2 ungraded:1 ungraded:2 uncovered:1 uncovered:2 interrupted:2 old-receipt:1 old-receipt:2 strange-result:1 strange-result:2"
 for spec in $ROWS; do
   while [ "$(jobs -pr | wc -l)" -ge 4 ]; do sleep 0.05; done
@@ -139,7 +140,7 @@ cd "$ROOT"
 # The rows above as one line each. A new way to say yes changes a line.
 # `ready --check` answers "may a review start?", and after every no here one may:
 # only a new review clears it. Whether the change can merge is what gate says.
-expected() { # reason
+expected() { # reason reviewers
   local approve=no
   case "$1" in
     clean | no-issue) echo "approve post--approve yes|$(answers yes yes yes)"; return ;;
@@ -147,6 +148,14 @@ expected() { # reason
     minor) echo "approve post--approve no|$(answers yes yes no)"; return ;;
     # Posted before anybody dismissed the finding, so that approval is a no.
     dismissed) echo "approve post--approve no|$(answers yes yes yes)"; return ;;
+    # `run` and `record` refuse a finding without a severity, `post` takes it and
+    # it counts as important. Nothing recorded: `ready` speaks of a change nobody
+    # reviewed yet.
+    unrated)
+      if [ "$2" = 1 ]; then
+        echo "approve post--approve no|record gate no|record ready yes|record ready--check yes|record post--approve no|post gate no|post ready no|post ready--check yes|both gate no|both ready no|both ready--check yes"
+        return
+      fi ;;
     # Only the receipt is strange here. The review `post` reads says met.
     strange-result) approve=yes ;;
   esac
@@ -157,7 +166,7 @@ answers() { # gate-and-ready ready--check post--approve
 }
 for spec in $ROWS; do
   reviewers="${spec#*:} reviewer(s)"
-  assert_eq "${spec%:*}, $reviewers" "$(expected "${spec%:*}")" "$(paste -sd'|' "$ROOT/rows/$spec")"
+  assert_eq "${spec%:*}, $reviewers" "$(expected "${spec%:*}" "${spec#*:}")" "$(paste -sd'|' "$ROOT/rows/$spec")"
 done
 
 # Forcing past an open point is allowed, and says so where people read it.

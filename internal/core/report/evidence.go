@@ -190,7 +190,7 @@ func gatePendingCross(st *state) int {
 	for _, entry := range readcommon.VisibleFindings(st.entries) {
 		if readcommon.StatusOf(entry) == statusOpen &&
 			(st.flags.Category == "" || core.CategoryOf(entry) == st.flags.Category) &&
-			core.TierRank(readcommon.FieldOf(entry, "severity")) <= threshold &&
+			core.GateRank(readcommon.FieldOf(entry, "severity")) <= threshold &&
 			!approval.CrossEligible(entry) {
 			pending++
 		}

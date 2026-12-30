@@ -287,10 +287,10 @@ func accumulateEntry(in *core.RiskInputs, e any) {
 }
 
 func countOpenSeverity(in *core.RiskInputs, e any) {
-	switch readcommon.FieldOf(e, "severity") {
-	case LevelCritical:
+	switch core.GateRank(readcommon.FieldOf(e, "severity")) {
+	case core.TierRank(LevelCritical):
 		in.OpenCritical++
-	case "important":
+	case core.TierRank("important"):
 		in.OpenImportant++
 	}
 }

@@ -36,6 +36,16 @@ func TierRank(v any) int {
 	return len(TierValues)
 }
 
+// GateRank is TierRank for a decision about a merge: a finding whose severity
+// is absent or unknown counts as important. A reviewer who left it out said
+// nothing about the finding being harmless.
+func GateRank(v any) int {
+	if rank := TierRank(v); rank < len(TierValues) {
+		return rank
+	}
+	return TierRank("important")
+}
+
 func entryField(entry any, key string) any {
 	m, ok := entry.(*jq.Obj)
 	if !ok || m == nil {

@@ -44,3 +44,17 @@ func TestTierRankOrdersThePublishedList(t *testing.T) {
 		t.Errorf("TierRank(false) = %d, want 3", got)
 	}
 }
+
+func TestGateRankCountsNoSeverityAsImportant(t *testing.T) {
+	t.Parallel()
+	for _, value := range []any{nil, false, "", "blocker", 7} {
+		if got := core.GateRank(value); got != core.TierRank("important") {
+			t.Errorf("GateRank(%v) = %d, want the rank of important", value, got)
+		}
+	}
+	for _, value := range core.TierValues {
+		if got := core.GateRank(value); got != core.TierRank(value) {
+			t.Errorf("GateRank(%q) = %d, want %d", value, got, core.TierRank(value))
+		}
+	}
+}

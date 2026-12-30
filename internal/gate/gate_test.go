@@ -115,8 +115,14 @@ func TestGateExitTable(t *testing.T) {
 			},
 		},
 		{
-			name: "untagged-never-meets-a-tier", store: "[" + openFinding(gateSigImp, "null") + "]",
-			args: []string{"--max-severity", "informational", "--live", "skip", "--coverage", "warn"},
+			name: "no-severity-counts-as-important", store: "[" + openFinding(gateSigImp, "null") + "]",
+			args: []string{"--max-severity", "important", "--live", "skip", "--coverage", "warn"},
+			want: cli.ExitRefused,
+			subs: []string{"gate: findings     fail  1 open finding(s) at-or-above important"},
+		},
+		{
+			name: "no-severity-is-not-critical", store: "[" + openFinding(gateSigImp, "null") + "]",
+			args: []string{"--max-severity", "critical", "--live", "skip", "--coverage", "warn"},
 			want: cli.ExitOK,
 			subs: []string{"gate: PASS"},
 		},

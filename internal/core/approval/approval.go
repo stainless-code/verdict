@@ -248,7 +248,7 @@ func blocks(obj *jq.Obj, limit int, category string) bool {
 		return false
 	}
 	severity, _ := obj.Get("severity")
-	return core.TierRank(severity) <= limit
+	return core.GateRank(severity) <= limit
 }
 
 func clauseSigs(comp *config.ReadCompliance, entries []any, gating, unbacked *[]string) ([]string, bool) {

@@ -854,7 +854,7 @@ func tierHit(e any, threshold int, category string) bool {
 	if category != "" && core.CategoryOf(e) != category {
 		return false
 	}
-	if core.TierRank(readcommon.FieldOf(e, "severity")) > threshold {
+	if core.GateRank(readcommon.FieldOf(e, "severity")) > threshold {
 		return false
 	}
 	if approval.QuoteStatus(e) == "unverified" || !approval.CrossEligible(e) {

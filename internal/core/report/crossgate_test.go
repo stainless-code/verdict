@@ -495,7 +495,14 @@ func runCross(t *testing.T) *reportcore.Response {
 }
 
 func TestCrossGateFailsStrippedCrossAfterRecordedExecution(t *testing.T) {
-	recordedBundle(t, crossEntryJSON("important", ""))
+	for _, severity := range []string{"important", ""} {
+		t.Run("severity "+severity, func(t *testing.T) { requireStrippedCrossFails(t, severity) })
+	}
+}
+
+func requireStrippedCrossFails(t *testing.T, severity string) {
+	t.Helper()
+	recordedBundle(t, crossEntryJSON(severity, ""))
 	resp := runCross(t)
 	if !resp.GateFailed {
 		t.Fatal("GateFailed = false, want true for an unresolvable cross check")

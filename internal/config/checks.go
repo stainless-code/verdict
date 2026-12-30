@@ -33,14 +33,10 @@ func severityRank(severity string) int {
 }
 
 // AtOrAboveThreshold reports whether a finding severity meets a clause
-// threshold rank. Unknown severities never block: the record checker
-// owns the severity vocabulary, and compliance must not invent ranks.
+// threshold. A severity that is absent or unknown counts as important, as in
+// every other decision about a merge.
 func AtOrAboveThreshold(severity, threshold string) bool {
-	rank := severityRank(severity)
-	if rank == 0 {
-		return false
-	}
-	return rank >= severityRank(threshold)
+	return core.GateRank(severity) <= core.TierRank(threshold)
 }
 
 // FindingView is the minimal finding shape compliance evaluates: the sig
