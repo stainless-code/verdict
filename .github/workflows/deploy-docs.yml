@@ -130,6 +130,10 @@ jobs:
           } >> "$GITHUB_OUTPUT"
           sha256sum "$DEST/install.sh" "$DEST/install.ps1"
 
+      - name: Write down which commit this is
+        if: steps.gate.outputs.release != 'false'
+        run: git rev-parse HEAD > apps/docs/dist/commit.txt
+
       # Same convention as lossless: the FTP user lands in the subsite
       # directory, so server-dir stays ./ — the account behind FTP_HOST
       # must be rooted at /verdict/, not the domain root.
@@ -150,7 +154,7 @@ jobs:
             **/.git*/**
             **/node_modules/**
 
-      - name: Verify live site serves this release
+      - name: Verify that the live site is this commit
         if: steps.gate.outputs.release != 'false'
         env:
           INSTALLERS_PUBLISHED: ${{ steps.installers.outputs.published }}
@@ -175,16 +179,13 @@ jobs:
               echo "$NAME: live copy matches the release asset ($WANT)"
             done
           fi
-          TAGS="$(git tag --points-at HEAD)"
-          if [ -z "$TAGS" ]; then
-            curl -sSfL -o /dev/null "$SITE/"
-          else
-            for TAG in $TAGS; do
-              ATTEMPT=0
-              until PAGE="$(curl -sSL "$SITE/changelog")" && grep -qF "$TAG" <<<"$PAGE"; do
-                ATTEMPT=$((ATTEMPT + 1))
-                if [ "$ATTEMPT" -ge 3 ]; then exit 1; fi
-                sleep 30
-              done
-            done
-          fi
+          # Only this deploy can serve this commit.
+          COMMIT="$(git rev-parse HEAD)"
+          curl -sSfL -o /dev/null "$SITE/"
+          for _ in 1 2 3; do
+            LIVE="$(curl -sSfL "$SITE/commit.txt?$COMMIT" || true)"
+            if [ "$LIVE" = "$COMMIT" ]; then exit 0; fi
+            sleep 30
+          done
+          echo "::error::$SITE/commit.txt isn't $COMMIT" >&2
+          exit 1

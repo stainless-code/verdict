@@ -738,7 +738,7 @@ jobs:
         working-directory: apps/docs
         run: |
           go mod download
-          bun test ../examples
+          bun run test
           bun run check:scenes
           bun run check:commands
 
