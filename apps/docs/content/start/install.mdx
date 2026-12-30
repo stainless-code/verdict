@@ -5,6 +5,98 @@ seo:
 description: Install Verdict with npm, Homebrew or a script. What a review needs on macOS, Linux and Windows, and how to check a download.
 ---
 
-{/* stub */}
+{/* not run: installs */}
 
-This page isn’t written yet.
+```sh
+npm i -g @stainless-code/verdict
+```
+
+`pnpm`, `bun` and `yarn` install it as well. Without Node, use Homebrew:
+
+{/* not run: installs */}
+
+```sh
+brew install stainless-code/tap/verdict
+```
+
+Or the installer, on macOS and Linux:
+
+{/* not run: installs */}
+
+```sh
+curl -fsSL https://github.com/stainless-code/verdict/releases/latest/download/install.sh | sh
+```
+
+And on Windows, in PowerShell:
+
+{/* not run: installs */}
+
+```powershell
+irm https://github.com/stainless-code/verdict/releases/latest/download/install.ps1 | iex
+```
+
+Then look whether it is there:
+
+{/* shop: clean */}
+
+```sh
+verdict --version
+```
+
+```text
+0.9.1
+```
+
+## What does a review need?
+
+Verdict itself is one program and needs nothing else. A review also needs your agent, and a sandbox around it:
+
+| Your system | The sandbox | What you do |
+| --- | --- | --- |
+| macOS | Part of the system | Nothing |
+| Linux | `bubblewrap` | Install it, see below |
+| Windows | There is none | Give your consent for each review: `--allow-unsandboxed-review` |
+
+With that consent, your agent can read and write everything that you can. On Windows, a review in WSL is the safer way, because that is Linux. Codex brings a sandbox of its own, but [it needs another consent](/agents/codex).
+
+### Linux
+
+{/* not run: installs */}
+
+```sh
+sudo apt install bubblewrap
+```
+
+On Ubuntu 24.04 and later, the system also has to allow it:
+
+{/* not run: system */}
+
+```sh
+sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+```
+
+This lifts a protection of the whole system until the next start. On your own computer, a rule for `bwrap` alone is better: Ubuntu calls that an AppArmor profile.
+
+### Your code host
+
+For pull requests, Verdict uses the tool or the token of your code host. `verdict doctor` tells you whether that works. [Where does your code live?](/hosts) has the login for each one.
+
+## Can I check the download?
+
+Every release has a list of checksums, signed with [cosign](https://docs.sigstore.dev/cosign/system_config/installation/). The installer always compares the checksum. When `cosign` is there, it checks the signature as well. This makes the signature a must:
+
+{/* not run: installs */}
+
+```sh
+curl -fsSL https://github.com/stainless-code/verdict/releases/latest/download/install.sh | VERDICT_REQUIRE_SIGNATURE=1 sh
+```
+
+## Update and remove
+
+```sh
+verdict upgrade --dry-run
+```
+
+`verdict upgrade` uses whatever you installed Verdict with, and `--dry-run` says first what it would do. Verdict never looks for updates by itself. To remove it, use the same tool, for example `npm uninstall -g @stainless-code/verdict`. For the installer, that is `verdict uninstall --remove-path`.
+
+The reviews themselves are in the folder `.verdict/state` of each repository. Delete it, and they are gone.

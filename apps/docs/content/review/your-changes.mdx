@@ -5,6 +5,95 @@ seo:
 description: Review what you staged, a branch, a range of commits or whole files, before anybody else sees it. Nothing is posted and no code host is needed.
 ---
 
-{/* stub */}
+{/* shop: change */}
 
-This page isn’t written yet.
+```sh
+git add cart.js
+verdict fetch-local acme/shop coupon --staged
+verdict run acme/shop local-coupon --agent claude
+verdict record acme/shop local-coupon
+verdict gate acme/shop local-coupon --max-severity important
+```
+
+```text
+…
+gate: findings     fail  1 open finding(s) at-or-above important
+…
+gate: FAIL (1 fail, 3 pass, 1 skip)
+…
+```
+
+`acme/shop` stands for your repository, and `coupon` is a name that you choose. All of it stays in the folder `.verdict/state/local-coupon`. Nothing goes to a code host, and no command can post this review.
+
+[Your first review](/start/quickstart) goes through the same steps more slowly.
+
+## Which changes?
+
+Say it when you fetch. Everything after that stays the same.
+
+| You want to review | Add |
+| --- | --- |
+| What is staged | `--staged` |
+| Everything that isn’t committed | Nothing |
+| Your branch, compared with `main` | `--base main` |
+| A few commits | `--range v1.2.0..HEAD` |
+| A stash | `--stash`, or `--stash 2` for an older one |
+| Whole files, without any change | `--scan src/cart` |
+| Only some of it | `-- src/cart` at the end |
+
+A file that Git doesn’t know yet is left out. `git add` it first, and use `--staged`.
+
+## What will my agent see?
+
+Look at the list before you spend anything:
+
+```sh
+printf 'KEY=1\n' > .env
+git add .env
+verdict fetch-local acme/shop coupon --staged --preview
+```
+
+```text
+…
+preview: 1 included, 1 excluded (318 bytes reviewed, 115 excluded)
+  include cart.js (source, 318 bytes)
+  exclude .env (default:secret, .env, secret-builtin, 115 bytes)
+…
+no bundle written: preview stops before the bundle directory
+```
+
+Files with secrets never get into a review, also when you stage them. [Leave files out](/rules/leave-out) shows how to add your own.
+
+## I have an issue for this
+
+Give it along, and [each of its points gets an answer](/rules/issue-or-spec):
+
+```sh
+verdict fetch-local acme/shop coupon --staged --spec issue.md
+```
+
+## Take it to the pull request
+
+When you open a pull request for the same change, your findings can come along. You don’t have to pay for the review again:
+
+{/* shop: pull-request */}
+
+```sh
+git switch -q coupon
+verdict fetch-local acme/shop coupon --base main
+verdict run acme/shop local-coupon --agent claude
+verdict record acme/shop local-coupon
+verdict fetch acme/shop 12
+verdict adopt acme/shop 12 --from local-coupon
+```
+
+```text
+…
+» adopted 1 findings from .verdict/state/local-coupon (open: 1) — post to publish, calibrate to settle
+```
+
+From there, [post it like any other review](/review/pull-request#post-it).
+
+## Before every commit
+
+A review takes minutes, so it doesn’t belong into a commit hook. The answer does: `gate` reads what is there and starts no agent. A hook that runs `verdict gate` stops a push when the last review said no.

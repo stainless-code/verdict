@@ -5,6 +5,86 @@ seo:
 description: Review every pull request on your own runner with your own key, and let the answer pass or fail the build. For GitHub, GitLab and Forgejo.
 ---
 
-{/* stub */}
+Verdict writes the file for your CI. It then runs on your own runner, with your own key, and its answer passes or fails the build.
 
-This page isn’t written yet.
+{/* shop: clean */}
+
+```sh
+verdict init --ci github --agent claude --yes
+```
+
+```text
+…
+wrote: .verdict/config.json
+wrote: .verdict/kb.jsonl
+wrote: .verdict/.gitignore
+wrote: .github/workflows/verdict-review.yml
+…
+next: commit .github/workflows/verdict-review.yml with .verdict/, set the repository variable VERDICT_VERSION to a release with run --agent, then open a pull request
+```
+
+The folder `.verdict` holds [the rules for your repository](/rules/settings). Commit it together with the file.
+
+## Three things that only you can do
+
+1. **The key of your model.** Store it as a secret of the repository, under the name `ANTHROPIC_API_KEY`. With `--key-secret NAME` you choose another name.
+2. **The version of Verdict.** Create the repository variable `VERDICT_VERSION`, for example with `v0.9.1`. So an update comes when you want it.
+3. **Your agent, and a sandbox for it.** The runner has to have both. When your file has no step for them, add this one before the step “Agent review”:
+
+{/* not run: installs */}
+
+```yaml title=".github/workflows/verdict-review.yml"
+- name: Install the agent and the sandbox
+  run: |
+    npm install -g @anthropic-ai/claude-code
+    sudo apt-get update && sudo apt-get install -y bubblewrap
+    sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+```
+
+The last line lets `bubblewrap` build its sandbox on Ubuntu. The runner is thrown away afterwards, so this does no harm there.
+
+Then open a pull request, and look at the run.
+
+## Let it stop a merge
+
+In the rules for your branch on GitHub, require the check “review + merge gate”. The file asks for this:
+
+{/* not run: account */}
+
+```sh
+verdict gate "$VERDICT_REPOSITORY" "$VERDICT_PR" --max-severity critical --require-head --live auto
+```
+
+Only a critical finding stops the merge here. Change that line for [another rule](/rules). Start gently: a check that is wrong too often is soon ignored.
+
+## What happens in each run?
+
+1. It fetches the pull request and its comments.
+2. It asks [whether it is worth a review](/guides/wait-for-checks). A draft or a conflict ends the run here with a no, before your agent costs anything.
+3. Your agent reviews. It doesn’t get the token of GitHub, only the key of its model.
+4. Verdict posts one review.
+5. The gate answers.
+
+Pushing again cancels the run that is under way.
+
+## Pull requests from forks
+
+They are skipped, because GitHub gives them no secrets. A skipped check counts as passed. So look at them yourself: [A change from a stranger](/review/from-strangers).
+
+## Ask for another review
+
+With `--comment-trigger`, a comment with the text `/verdict` starts another review. Only people who can write to the repository can do that. GitHub needs the file on your main branch first.
+
+## GitLab and Forgejo
+
+| | GitLab | Forgejo |
+| --- | --- | --- |
+| Command | `verdict init --ci gitlab` | `verdict init --ci forgejo` |
+| The file | `.gitlab/ci/verdict-review.yml` | `.forgejo/workflows/verdict-review.yml` |
+| The token | A project access token with the scope `api`, as the variable `GITLAB_TOKEN` | The one of the runner, nothing to do |
+| Also on the runner | `glab`, `bash`, `curl`, `tar` | `cosign`, or `require-signature: 'false'` |
+| What to require | The job `verdict-review` | The check “review + merge gate” |
+
+Your key, the version, the agent and the sandbox are the same as above. If you already have a `.gitlab-ci.yml`, Verdict leaves it alone and prints the lines to add.
+
+On GitHub, there is also [an action](/reference/action), if you want to build the steps yourself. For another CI, use the same commands: `fetch`, `run`, `post` and `gate`.

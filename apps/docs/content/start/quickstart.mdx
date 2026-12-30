@@ -72,7 +72,7 @@ verdict record acme/shop local-coupon
 2. `run` starts your agent twice, and neither knows of the other. Then each one checks what the other found.
 3. `record` compares every quoted line with your change, and writes down what holds.
 
-All of it stays on your computer, in `.verdict/state`. Add that folder to your `.gitignore`. Your agent talks to its model as always, and [that is what a review costs](/guides/cost).
+The review stays on your computer, in `.verdict/state`, and Git ignores that folder. Your agent sends the change to its model, as always, and [that is what a review costs](/guides/cost).
 
 ## Can this merge?
 

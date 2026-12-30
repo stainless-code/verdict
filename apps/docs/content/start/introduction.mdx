@@ -5,6 +5,46 @@ seo:
 description: Your coding agent reviews a change, Verdict checks what it wrote, and one command tells you whether it can merge. What it does, and what it can't know.
 ---
 
-{/* stub */}
+A coding agent can review code. But it can also say that it read a file which it only skimmed, or quote a line that doesn’t exist. Verdict sits between your agent and your merge button, and checks.
 
-This page isn’t written yet.
+1. Verdict puts a change into a folder: your own work, or a pull request.
+2. Your agent reads it, on your computer, and writes down what it found.
+3. Verdict compares that with the change. Is the quoted line there? Was every part read?
+4. `verdict gate` answers: yes or no, with the reasons.
+
+This is a no. The agent reported a bug in line 4, and quoted the line. But the file has no such line:
+
+{/* shop: made-up */}
+
+```text
+…
+gate: evidence     fail  evidence checks insufficient (1 quote gap(s), 1 hunk without receipt) [review-insufficient]
+gate: FAIL (1 fail, 3 pass, 1 skip)
+…
+try: fix the evidence gaps in review.json and re-run record, then re-run gate
+```
+
+[Your first review](/start/quickstart) takes one command to try, and four for the real thing.
+
+## What do you choose?
+
+Four things, and none of them depends on the others:
+
+| You choose | For example |
+| --- | --- |
+| [What you review](/review) | Your own changes, a pull request, every pull request |
+| [Your agent](/agents) | Claude Code, OpenCode, pi, Codex |
+| [Your code host](/hosts) | GitHub, GitLab, Forgejo, Bitbucket, Azure DevOps, or none |
+| [What stops a merge](/rules) | An important finding, an unread line, an open comment |
+
+## What can’t it know?
+
+- **Whether a finding is right.** Verdict proves that the line is there and that the change was read. [What counts as proof](/concepts/evidence) says what that is worth.
+- **Whether your agent found everything.** Nobody has measured that on enough changes. [What has been measured](/concepts/measured) has the numbers there are.
+- **Whether you should merge.** Verdict never merges. That stays your decision.
+
+## Where does it run, and what does it cost?
+
+On your computer, or on your own CI runner. On a Mac it works as it is. On Linux it needs `bubblewrap`. On Windows there is no sandbox for the reviewing agent, so a review there needs your consent.
+
+Verdict is free, under the MIT licence, without an account or a server. Your agent uses your own subscription or key, and [that is what a review costs](/guides/cost). The agent sends the change to the provider of its model, as it does with everything it reads.

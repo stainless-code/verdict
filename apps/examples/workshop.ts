@@ -12,6 +12,7 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -20,7 +21,9 @@ import { join } from "node:path";
 import { verdict } from "./released";
 
 const HERE = import.meta.dirname;
+/** Whoever calls one of these ends the run. */
 const HOSTS = ["gh", "glab", "cafe", "az", "curl"];
+const PULL_REQUEST = 12;
 export const REPO = "acme/shop";
 
 /** What the shop looks like when a page starts. */
@@ -29,6 +32,16 @@ export const SITUATIONS = [
   "clean",
   /** `cart.js` takes a coupon, and isn't staged. */
   "change",
+  /** Mira has opened pull request 12, and `gh` is a program that knows only this one. */
+  "pull-request",
+  /** The same one, fetched, reviewed and recorded. */
+  "reviewed",
+  /** The review is on the pull request. */
+  "posted",
+  /** Mira has answered the comment. */
+  "answered",
+  /** Mira has pushed a second commit, which fixes it. */
+  "pushed",
 ] as const;
 
 /** Reviews of the change, each recorded and ready for the gate. */
@@ -43,6 +56,8 @@ export const REVIEWS = [
 
 type Situation = (typeof SITUATIONS)[number];
 export type Review = (typeof REVIEWS)[number];
+
+const HAS_PULL_REQUEST: readonly string[] = SITUATIONS.slice(2);
 
 const isReview = (name: string): name is Review =>
   (REVIEWS as readonly string[]).includes(name);
@@ -64,6 +79,23 @@ export interface Workshop {
   close: () => void;
 }
 
+/** Mira asks something below the first comment. */
+function answer(file: string): void {
+  const host = JSON.parse(readFileSync(file, "utf8"));
+  const [thread] = host.threads;
+  thread.comments.nodes.push({
+    ...thread.comments.nodes[0],
+    id: "PRRC_600",
+    databaseId: 600,
+    author: { __typename: "User", login: "mira" },
+    body: "Isn’t a coupon always there? The form sends one.",
+    createdAt: "2026-12-30T11:00:00Z",
+    viewerDidAuthor: false,
+  });
+  thread.comments.totalCount = 2;
+  writeFileSync(file, JSON.stringify(host));
+}
+
 /** Opens the shop in a situation, or with a review that is recorded as `local-work`. */
 export async function openWorkshop(name: string): Promise<Workshop> {
   if (!isReview(name) && !isSituation(name)) {
@@ -78,7 +110,7 @@ export async function openWorkshop(name: string): Promise<Workshop> {
 
   copyFileSync(verdict(), join(bin, "verdict"));
   copyFileSync(join(HERE, "agent.py"), join(bin, "claude"));
-  for (const review of ["real.json", "fixed.json"]) {
+  for (const review of ["real.json", "fixed.json", "done.json"]) {
     copyFileSync(join(HERE, "reviews", review), join(bin, review));
   }
   for (const host of HOSTS) {
@@ -87,6 +119,7 @@ export async function openWorkshop(name: string): Promise<Workshop> {
       `#!/bin/sh\necho "${host} was called: $*" >> "${calls}"\nexit 97\n`,
     );
   }
+  symlinkSync(Bun.which("node")!, join(bin, "node"));
   for (const program of ["verdict", "claude", ...HOSTS]) {
     chmodSync(join(bin, program), 0o755);
   }
@@ -126,12 +159,57 @@ export async function openWorkshop(name: string): Promise<Workshop> {
     copyFileSync(join(HERE, `shop/${version}/cart.js`), join(shop, "cart.js"));
 
   take("before");
+  copyFileSync(
+    join(HERE, "shop/before/cart.test.js"),
+    join(shop, "cart.test.js"),
+  );
   write("package.json", '{ "name": "shop", "type": "module" }\n');
   copyFileSync(join(HERE, "shop/issue.md"), join(shop, "issue.md"));
   await must(
     "git init -q -b main && git add . && git commit -qm 'Open the shop'",
   );
-  if (name !== "clean") take(isReview(name) ? changeOf(name) : "change");
+  if (HAS_PULL_REQUEST.includes(name)) {
+    copyFileSync(join(HERE, "github.py"), join(bin, "gh"));
+    chmodSync(join(bin, "gh"), 0o755);
+    writeFileSync(
+      join(root, "github.json"),
+      JSON.stringify({
+        number: PULL_REQUEST,
+        body: "A coupon takes its amount off the total. Tried in the shop with a coupon of 5.",
+        draft: false,
+        checks: [{ name: "lint", bucket: "pass" }],
+        reviews: [],
+        threads: [],
+        comments: 500,
+      }),
+    );
+    await must("git remote add origin https://github.com/acme/shop.git");
+    await must("git switch -q -c coupon");
+    take("change");
+    await must("git commit -qam 'Take a coupon off the total'");
+    await must("git switch -q main");
+    const at = SITUATIONS.indexOf(name as Situation);
+    const isPast = (other: Situation): boolean =>
+      at >= SITUATIONS.indexOf(other);
+    if (isPast("reviewed")) {
+      await must(`verdict fetch ${REPO} ${PULL_REQUEST}`);
+      write(
+        `.verdict/state/${PULL_REQUEST}/review.json`,
+        readFileSync(join(HERE, "reviews/real.json"), "utf8"),
+      );
+      await must(`verdict record ${REPO} ${PULL_REQUEST}`);
+    }
+    if (isPast("posted")) await must(`verdict post ${REPO} ${PULL_REQUEST}`);
+    if (name === "answered") answer(join(root, "github.json"));
+    if (name === "pushed") {
+      await must("git switch -q coupon");
+      take("done");
+      await must("git commit -qam 'Stop at zero, with or without a coupon'");
+      await must("git switch -q main");
+    }
+  } else if (name !== "clean") {
+    take(isReview(name) ? changeOf(name) : "change");
+  }
   if (isReview(name)) {
     const issue = name === "not-asked" ? " --spec issue.md" : "";
     await must("git add cart.js");

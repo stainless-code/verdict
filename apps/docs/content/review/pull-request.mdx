@@ -5,6 +5,100 @@ seo:
 description: Fetch a pull request, let your agent review it, look at the result, and post it as one review when you are happy with it.
 ---
 
-{/* stub */}
+You need [Verdict](/start/install), an agent, and the login for your code host. This page uses GitHub and its tool `gh`, and [the others](/hosts) work the same way.
 
-This page isn’t written yet.
+## Fetch and review it
+
+{/* shop: pull-request */}
+
+```sh
+verdict fetch acme/shop 12
+verdict run acme/shop 12 --agent claude
+verdict record acme/shop 12
+```
+
+```text
+…
+» findings: 1 sigs -> .verdict/state/12/findings.json
+  6a0a0aed  open  true  cart.js
+…
+```
+
+You don’t have to check out the branch. `fetch` gets the change, its comments, and the GitHub issue that it closes. `run` lets your agent review it, and `record` compares what it wrote with the change. Nobody else sees any of this.
+
+## Read it first
+
+```sh
+verdict report acme/shop 12
+verdict show acme/shop 12 --sig 6a0a0aed
+```
+
+```text
+…
+1. [open] cart.js:6 (6a0a0aed)
+…
+  "body": "Without a coupon this throws, so every normal cart fails.",
+…
+  "severity": "important",
+…
+  "status": "open",
+…
+```
+
+`report` lists the findings, and `show` has everything about one of them. Its short name comes from the list. Is one wrong? [Say so, with a reason](/guides/sort-findings), and it isn’t posted as open.
+
+## Post it
+
+Look at what would be posted:
+
+```sh
+verdict post acme/shop 12 --dry-run
+```
+
+```text
+…
+» event=COMMENT inline=1 embedded=0 resolved_count=0
+dry-run: payload NOT posted. body chars: 1442, payload comment keys: path,line,body
+…
+```
+
+And then post it:
+
+```sh
+verdict post acme/shop 12
+```
+
+```text
+…
+» event=COMMENT inline=1 embedded=0 resolved_count=0
+…
+```
+
+Posting is the only step that other people see, so it never happens by itself. Your review arrives as a comment, with one remark at each line. It neither approves nor blocks, until you [say that it should](/guides/approve).
+
+## What does the author see?
+
+- **One review.** Its text has the decision and a list of the findings, and each finding is also a comment at its line. On GitLab and Azure DevOps, each comment is a thread of its own. A very long text is split, and the rest follows.
+- **Where it came from.** A line at the end names Verdict and what went into the review. `--no-footer` leaves it out.
+- **Nothing twice.** Post the same review again, and Verdict refuses.
+
+A finding whose line isn’t part of the change goes into the text of the review. When somebody pushes while you review, Verdict warns you and says so in the review.
+
+## Can it merge?
+
+```sh
+verdict gate acme/shop 12 --max-severity important --require-head
+```
+
+```text
+gate: findings     fail  1 open finding(s) at-or-above important
+gate: head         pass  HEAD 03e9ef7 reviewed (post matches fetch)
+gate: coverage     pass  100% of full hunk spans, both sides and context attested (7/7 lines)
+gate: live_threads pass  1 live open thread(s) vs 1 local open finding(s)
+gate: spec         pass  no violated spec check
+gate: evidence     pass  evidence checks satisfied (1 quotes verified, 0/1 hunks receipted, 0/0 spec items checked)
+gate: FAIL (1 fail, 5 pass)
+try: address or triage the open findings, then re-run gate
+```
+
+`--require-head` wants a posted review of the newest commit. [What stops a merge?](/rules) explains each line.

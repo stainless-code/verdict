@@ -5,6 +5,58 @@ seo:
 description: Your own changes, one pull request, every pull request in CI, only the new commits, or a change from a stranger. Pick one and follow it.
 ---
 
-{/* stub */}
+| You have | Start with |
+| --- | --- |
+| [Changes that nobody has seen](/review/your-changes) | `verdict fetch-local acme/shop work --staged` |
+| [A pull request to look at](/review/pull-request) | `verdict fetch acme/shop 12` |
+| [A team that wants it every time](/review/every-pull-request) | `verdict init --ci github` |
+| [A review, and somebody pushed again](/review/new-commits) | `verdict fetch acme/shop 12 --since 1a2b3c4` |
+| [A change that is too large](/review/large-changes) | `verdict fetch acme/shop 12 --chunk` |
+| [Code from somebody you don’t know](/review/from-strangers) | The same, with care |
 
-This page isn’t written yet.
+They all go on with the same three commands: `run`, `record` and `gate`.
+
+{/* shop: pull-request */}
+
+```sh
+verdict fetch acme/shop 12
+verdict run acme/shop 12 --agent claude
+verdict record acme/shop 12
+verdict gate acme/shop 12 --max-severity important
+```
+
+```text
+…
+gate: findings     fail  1 open finding(s) at-or-above important
+…
+gate: FAIL (1 fail, 4 pass)
+…
+```
+
+## Only a quick look?
+
+`verdict demo` reviews what you have open. With the address of a public pull request on GitHub, it reviews that one. It starts your agent once, prints the review, and leaves nothing behind.
+
+{/* not run: account */}
+
+```sh
+verdict demo https://github.com/acme/shop/pull/12
+```
+
+## How do I name a pull request?
+
+`acme/shop 12` works everywhere. So does the address of the pull request, and then Verdict knows the code host as well. Inside its branch, you can leave both out: Verdict looks for the open pull request of that branch, and says which one it took.
+
+{/* shop: pull-request */}
+
+```sh
+git switch -q coupon
+verdict fetch
+```
+
+```text
+target: acme/shop#12 (github, from github.com for branch "coupon")
+…
+done: .verdict/state/12/PR.json .verdict/state/12/full.diff .verdict/state/12/toc.txt .verdict/state/12/roles.txt (1 files)
+…
+```

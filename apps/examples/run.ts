@@ -1,17 +1,18 @@
 /**
  * Runs the commands of every page of the docs, and compares what they print with what the
  * page says. With the path of a page, it runs only that one; with `--show`, it prints
- * everything, to copy it into the page.
+ * everything. With `--write`, it fills the blocks that hold a question mark.
  */
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { difference, stepsOf } from "./pages";
+import { difference, excerpt, stepsOf } from "./pages";
 import { openWorkshop } from "./workshop";
 import type { Workshop } from "./workshop";
 
 const content = join(import.meta.dirname, "../docs/content");
 const show = process.argv.includes("--show");
+const write = process.argv.includes("--write");
 const asked = process.argv.slice(2).filter((word) => !word.startsWith("--"));
 
 interface Report {
@@ -48,6 +49,17 @@ async function tryPage(file: string): Promise<Report> {
             `"${step.command}" ends with ${exit}: ${output}`,
           );
         }
+        continue;
+      }
+      if (write && step.printed.startsWith("?")) {
+        const path = join(content, file);
+        const block = (text: string): string => `\`\`\`text\n${text}\n\`\`\``;
+        writeFileSync(
+          path,
+          readFileSync(path, "utf8").replace(block(step.printed), () =>
+            block(excerpt(step.printed!, output)),
+          ),
+        );
         continue;
       }
       const line = difference(step.printed, output);

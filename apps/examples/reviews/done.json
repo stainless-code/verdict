@@ -1,0 +1,17 @@
+{
+  "schema_version": "1",
+  "summary": "Works without a coupon, and the total stops at zero.",
+  "findings": [],
+  "receipts": [
+    {
+      "hunk": "cart.js\tNEW\t1\t7",
+      "quote": "return Math.max(0, sum - (coupon?.amount ?? 0));"
+    }
+  ],
+  "coverage": [
+    {
+      "file": "cart.js",
+      "ranges": "all"
+    }
+  ]
+}

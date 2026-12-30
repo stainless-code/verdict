@@ -24,8 +24,10 @@
   body
   pre:is(
     [data-language="sh"],
+    [data-language="powershell"],
     [data-language="text"],
     [data-blume-language="sh"],
+    [data-blume-language="powershell"],
     [data-blume-language="text"]
   ) {
   &,

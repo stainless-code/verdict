@@ -8,6 +8,9 @@
  *     ```text                  is what the block before it printed. `…` on a line of its
  *                              own stands for lines that are left out. Right after a
  *                              situation, it is what the gate says about it
+ *     ```text                  with `?` in it is filled by `run.ts --write`, and with
+ *     ? gate:|exit             `? pattern` only by the lines that match
+ *     {/* help *\/}            a generated part, up to {/* end *\/}
  *     {/* not run: posts *\/}  the next block isn't run, for one of four reasons
  */
 export const REASONS = ["account", "installs", "system", "posts"] as const;
@@ -25,7 +28,11 @@ export type Step =
 const PART =
   /\{\/\* (shop|not run): ([^*]+?) \*\/\}|^( *)```(\w+)([^\n]*)\n([\s\S]*?)^\3```$/gmu;
 
-export function stepsOf(page: string): Step[] {
+export function stepsOf(source: string): Step[] {
+  const page = source.replaceAll(
+    /\{\/\* help \*\/\}[\s\S]*?\{\/\* end \*\/\}/gu,
+    "",
+  );
   const steps: Step[] = [];
   let reason: string | undefined;
   for (const match of page.matchAll(PART)) {
@@ -68,6 +75,19 @@ export function stepsOf(page: string): Step[] {
     }
   }
   return steps;
+}
+
+/** What a block that starts with `?` asks for: all lines, or the ones that match. */
+export function excerpt(wish: string, output: string): string {
+  const pattern = wish.replace(/^\?\s*/u, "");
+  if (!pattern) return output;
+  const wanted = new RegExp(pattern, "u");
+  const kept: string[] = [];
+  for (const line of output.split("\n")) {
+    if (wanted.test(line)) kept.push(line.trimEnd());
+    else if (kept.at(-1) !== "…") kept.push("…");
+  }
+  return kept.join("\n");
 }
 
 /** Times, ids and folders are different in every run. */

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { difference, GATE, stepsOf } from "./pages";
+import { difference, excerpt, GATE, stepsOf } from "./pages";
 
 test("a page is a story of files and commands", () => {
   const page = [
@@ -40,4 +40,11 @@ test("a line that wasn't printed is found", () => {
   expect(difference("…\ntwo hundred\n…", output)).toBe("two hundred");
   expect(difference("one\nthree", output)).toBe("three");
   expect(difference("one", output)).toContain("more:");
+});
+
+test("a question mark asks for all lines, or for some", () => {
+  expect(excerpt("?", "one\ntwo")).toBe("one\ntwo");
+  expect(excerpt("? two|four", "one\ntwo\nthree\nfour\nfive")).toBe(
+    "…\ntwo\n…\nfour\n…",
+  );
 });

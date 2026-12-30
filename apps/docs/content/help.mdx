@@ -5,6 +5,76 @@ seo:
 description: Why the review refuses to start, why the gate says no although nothing was found, why nothing was posted, and other questions with short answers.
 ---
 
-{/* stub */}
+The message of Verdict ends with a line that starts with `try:`. That is often all you need. Every message also has a code, and [all errors](/reference/errors) has a paragraph for each.
 
-This page isn’t written yet.
+`verdict doctor` checks the login for your code host.
+
+## The review doesn’t start
+
+### “bubblewrap (bwrap) is not on PATH” or `review-sandbox-unavailable`
+
+Your agent only starts inside a sandbox, and there is none. On Linux, [install `bubblewrap`](/start/install#linux) and allow it. In a container, it also needs the right to create namespaces. Windows has no such sandbox: use WSL, or give your consent with `--allow-unsandboxed-review`.
+
+On Linux, this also comes for an agent that isn’t tested there. [Which agent reviews?](/agents) lists the ones that are.
+
+### “gives its model a shell” or `agent-has-shell`
+
+This agent can run commands, and Verdict has no safe way to forbid it. A pull request could talk it into something. Take another agent, or accept the risk with `--allow-agent-shell`. [Verdict with Codex](/agents/codex) explains what that means.
+
+### “is not installed” or `agent-missing`
+
+Verdict starts your agent by its name, so that has to work in your terminal too. The message has the command to install it.
+
+### “exceeds its cap 512000 bytes” or `diff-too-large`
+
+[A very large change](/review/large-changes) has three ways out.
+
+## The gate says no
+
+### Nothing was found. Why not yes?
+
+Because nothing shows that your agent read the change. An empty review has to quote a line from each part of it. Run the review again. If it stays like that, a stronger model often helps. [What stops a merge?](/rules#nothing-proves-it) shows such an answer.
+
+### I fixed it, and the finding is still open
+
+Verdict doesn’t close a finding because nobody mentions it any more. [Prove the fix](/guides/prove-a-fix), or [mark it as fixed](/guides/sort-findings). For your own changes, review them under another name: then the answer is only about the code as it is.
+
+### It says `unknown`
+
+Something couldn’t be checked, and that counts as no. The end of the line says what is missing.
+
+## Nothing was posted
+
+### “local bundles record + report, they never post”
+
+A review of your own changes stays with you. When the pull request exists, [take the findings along](/review/your-changes#take-it-to-the-pull-request).
+
+### I asked for an approval, and it’s a comment
+
+An approval needs `--bind`, and no open finding. You also can’t approve your own pull request. [Approve or ask for changes](/guides/approve) has the rules.
+
+### “refusing APPROVE with 1 open”
+
+[Sort the findings](/guides/sort-findings) first. Each one needs a fix or a reason.
+
+## Other questions
+
+### What does it cost?
+
+Verdict costs nothing. Your agent uses its model up to four times for one review: twice to look, twice to check. [What does a review cost?](/guides/cost) shows how to see it and how to limit it.
+
+### Does Verdict see my code?
+
+Verdict runs on your computer and has no server. Your agent sends what it reads to the provider of its model. Secrets are left out before that. [What the agent can reach](/concepts/sandbox) has the details.
+
+### Can I use a local model?
+
+Yes, with an agent that can. [Verdict with pi](/agents/pi) shows it with Ollama.
+
+### Are the reviews any good?
+
+That depends on your agent and its model. Verdict makes sure that a finding is about real code and that nothing was skipped. [What has been measured](/concepts/measured) is honest about the rest.
+
+### Something is broken
+
+Look at [the issues](https://github.com/stainless-code/verdict/issues), and open one if yours isn’t there. For a security problem, use [a private report](https://github.com/stainless-code/verdict/security/advisories/new).
