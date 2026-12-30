@@ -3818,9 +3818,16 @@ with `--live strict` (or accept the loudly-skipped local verdict with
 `doctor` preflights one code host with no repo/PR args and no writes: the
 host CLI, its auth, and `storage-writable` hard-fail the run (exit 1);
 `token-scopes`, `git`, and `api-reachable` warn only and never fail it.
+Two more warnings cover what `run` needs, on every host: `agent-cli` says which
+agents are on `PATH`, and `review-sandbox` starts the operating system's sandbox
+once around `true`. Each names the command that helps on this machine: the
+agent's installer; the package manager's bubblewrap command, or what opens user
+namespaces to it, on Linux; a plain terminal on macOS; WSL on Windows,
+which has no sandbox for a review. A third, `ci-workflow`, appears only for a CI
+file that an older `init --ci` wrote without the step that prepares the sandbox.
 `--provider github|gitlab|gitcafe|forgejo|bitbucket|azure` takes the same enum
 and the same `bad-provider` refusal as `fetch --provider`, and defaults to
-`github`, so a bare `doctor` keeps its GitHub rows byte for byte. Each host
+`github`, so a bare `doctor` checks GitHub. Each host
 reads through its own CLI — `gh`, `glab`, `cafe` — and `forgejo`, `bitbucket`,
 and `azure` check the tool their fetch path shells (`curl`, `curl`, `az`) plus
 the credential variables that path reads (`FORGEJO_HOST`+`FORGEJO_TOKEN`;
@@ -6288,8 +6295,9 @@ open network and your credential files. Only `codex`, off Linux, keeps its
 own sandbox there (above) and still runs, warned that its reads are not
 confined. A `bwrap` that is installed but does not pass its probe refuses the
 same way, whether the probe fails, cannot start, or does not finish in time
-(Ubuntu 24.04 restricts the unprivileged user namespaces `bwrap` needs unless
-`kernel.apparmor_restrict_unprivileged_userns=0`). The refusal names what
+(Ubuntu 24.04 restricts the unprivileged user namespaces `bwrap` needs until its
+own AppArmor profile for it, `bwrap-userns-restrict`, is loaded: `verdict doctor`
+prints the command). The refusal names what
 fixes the host: on Linux, installing `bubblewrap` and allowing user and network
 namespaces; on macOS, the Seatbelt probe's own failure, with what to check
 (`/usr/bin/sandbox-exec` present and runnable, and verdict not already inside

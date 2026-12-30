@@ -100,9 +100,9 @@ leaked="$(grep -n 'secrets\.' "$WF" \
   | grep -v -E '^[0-9]+:          [A-Z_][A-Z0-9_]*: \$\{\{ secrets\.[A-Z_][A-Z0-9_]* \}\}$' || true)"
 assert_eq "every secret stays an env assignment" "" "$leaked"
 
-assert_eq "the workflow carries nine inline steps" "9" "$(grep -c '^      - name: ' "$WF")"
+assert_eq "the workflow carries ten inline steps" "10" "$(grep -c '^      - name: ' "$WF")"
 assert_eq "the steps run in the reviewed order" \
-  "Checkout|Install verdict|Install the review skill|Fetch the PR bundle|Readiness pre-check (saves agent spend)|Agent review (verdict run --agent, your agent + your key)|Post the review|Review summary (advisory, never gates)|Merge gate (findings + freshness + coverage + live threads)" \
+  "Checkout|Install verdict|Install the review skill|Prepare the review sandbox (Linux runners)|Fetch the PR bundle|Readiness pre-check (saves agent spend)|Agent review (verdict run --agent, your agent + your key)|Post the review|Review summary (advisory, never gates)|Merge gate (findings + freshness + coverage + live threads)" \
   "$(grep '^      - name: ' "$WF" | sed 's/^      - name: //' | paste -sd'|' -)"
 assert_eq "the pipeline posts before it gates" "skill install|fetch|ready|run|post|report|gate" \
   "$(grep -oE '^          verdict [a-z]+( install)?' "$WF" | sed 's/^          verdict //' | paste -sd'|' -)"
@@ -123,7 +123,7 @@ for block in "$BLOCKS"/run-*.sh; do
   if grep -q 'secrets\.' "$block"; then problems="$problems secret:$(basename "$block")"; fi
   if grep -qF '${{' "$block"; then problems="$problems expression:$(basename "$block")"; fi
 done
-assert_eq "seven run blocks were extracted" "7" "$blocks"
+assert_eq "eight run blocks were extracted" "8" "$blocks"
 assert_eq "every run block parses, checks, and interpolates nothing" "" "$problems"
 if [ -s "$SC_LOG" ]; then
   bad "shellcheck reported on the generated run blocks: $(head -20 "$SC_LOG" | tr '\n' ' ')"

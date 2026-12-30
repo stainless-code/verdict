@@ -98,14 +98,6 @@ var seatbeltTempRoots = []string{"/tmp", "/private/tmp", "/var/tmp", "/private/v
 
 var bwrapHiddenRoots = []string{"/tmp", "/var/tmp", "/run", "/var/run"}
 
-// No capability: a verdict run as root would hand it on to undo these mounts.
-var (
-	bwrapReviewHead   = []string{hostsandbox.ROBind, "/", "/"}
-	bwrapReviewSpaces = []string{"--dev", "/dev", "--proc", "/proc", "--unshare-pid", hostsandbox.CapDrop, "ALL"}
-)
-
-const bwrapOwnNetwork = "--unshare-net"
-
 var bwrapOwnSpaces = []string{"/dev", "/proc"}
 
 const placeholderView = "{host-view}"
@@ -401,7 +393,7 @@ func (st *state) noBox(def *agentcatalog.Launch, owned bool, why string) *core.R
 func sandboxRemedy(goos string) string {
 	switch goos {
 	case goosLinux:
-		return "install bubblewrap and let it create user and network namespaces"
+		return "install bubblewrap and let it create user and network namespaces (verdict doctor names the command)"
 	case "darwin":
 		return "fix the Seatbelt failure above: check that " + hostsandbox.SandboxExecPath +
 			" exists and runs, and that verdict is not already inside another sandbox"
@@ -711,7 +703,7 @@ func (st *state) missingPart(ctx context.Context, box *reviewBox, dir string, en
 	if err != nil {
 		return "", ""
 	}
-	argv := slices.Concat([]string{box.runner}, bwrapReviewHead, mounts, bwrapReviewSpaces, []string{"true"})
+	argv := slices.Concat([]string{box.runner}, hostsandbox.ReviewHead(), mounts, hostsandbox.ReviewSpaces(), []string{"true"})
 	ctx, cancel := context.WithTimeout(ctx, reviewProbeTimeout)
 	defer cancel()
 	runs := func(argv []string, files []*os.File) bool {
@@ -1127,7 +1119,7 @@ func bwrapReviewArgv(writable []string, bin string, box *reviewBox) ([]string, e
 	if err != nil {
 		return nil, err
 	}
-	argv := slices.Concat(bwrapReviewHead, mounts, bwrapReviewSpaces, []string{bwrapOwnNetwork},
+	argv := slices.Concat(hostsandbox.ReviewHead(), mounts, hostsandbox.ReviewSpaces(), []string{hostsandbox.ReviewNetwork},
 		pairs(hostsandbox.Tmpfs, hidden))
 	if resolver, ok := hiddenResolver(hidden); ok {
 		argv = append(argv, hostsandbox.ROBind, resolver, resolver)

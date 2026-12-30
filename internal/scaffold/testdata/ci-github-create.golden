@@ -76,6 +76,52 @@ jobs:
         run: |
           verdict skill install --agent "$VERDICT_AGENT"
 
+      - name: Prepare the review sandbox (Linux runners)
+        shell: bash
+        run: |
+          # On Linux the agent runs inside bubblewrap, and verdict refuses the review
+          # where it cannot. This asks for the sandbox a review gets. macOS brings its own.
+          sandbox_works() {
+            bwrap --ro-bind / / --dev /dev --proc /proc --unshare-pid --cap-drop ALL --unshare-net true
+          }
+          # Ubuntu 24.04 lets a program make namespaces only under an AppArmor profile that
+          # allows it. This loads Ubuntu's own profile for bubblewrap until the machine
+          # restarts. The restriction stays on for every other program.
+          restricted() {
+            [ "$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null)" = 1 ]
+          }
+          in_container() {
+            [ ! -d /run/systemd/system ] || ! command -v systemd-detect-virt >/dev/null || systemd-detect-virt --container --quiet
+          }
+          allow_bubblewrap() {
+            profile="$(mktemp -d)" || return 1
+            (cd "$profile" && apt-get download -qq apparmor-profiles && dpkg-deb -x apparmor-profiles_*.deb . &&
+              $sudo apparmor_parser -r usr/share/apparmor/extra-profiles/bwrap-userns-restrict) || lacks="$profile_failed"
+            rm -rf "$profile"
+          }
+          if [ "$(uname -s)" = Linux ] && ! sandbox_works 2>/dev/null; then
+            sudo=""
+            if [ "$(id -u)" != 0 ]; then sudo="sudo -n"; fi
+            lacks="a bubblewrap that may make namespaces"
+            profile_failed="Ubuntu's AppArmor profile for bubblewrap, and this job could not load it"
+            if ! command -v apt-get >/dev/null; then
+              command -v bwrap >/dev/null || lacks="the bubblewrap package, which this step installs with apt-get alone"
+            else
+              $sudo apt-get update -qq || true
+              command -v bwrap >/dev/null || $sudo apt-get install -y -qq bubblewrap >/dev/null ||
+                lacks="the bubblewrap package, and this job could not install it"
+              if command -v bwrap >/dev/null && ! sandbox_works 2>/dev/null && restricted && ! in_container; then
+                allow_bubblewrap
+              fi
+            fi
+            if ! sandbox_works; then
+              echo "No review can start: this runner lacks $lacks." \
+                "Either prepare the runner once, or run this job on a virtual machine, such as a GitHub-hosted runner." \
+                "How: https://github.com/stainless-code/verdict/blob/main/docs/ci-recipe.md#the-review-sandbox-on-a-runner" >&2
+              false
+            fi
+          fi
+
       - name: Fetch the PR bundle
         env:
           VERDICT_REPOSITORY: ${{ github.repository }}
@@ -207,6 +253,52 @@ jobs:
         shell: bash
         run: |
           verdict skill install --agent "$VERDICT_AGENT"
+
+      - name: Prepare the review sandbox (Linux runners)
+        shell: bash
+        run: |
+          # On Linux the agent runs inside bubblewrap, and verdict refuses the review
+          # where it cannot. This asks for the sandbox a review gets. macOS brings its own.
+          sandbox_works() {
+            bwrap --ro-bind / / --dev /dev --proc /proc --unshare-pid --cap-drop ALL --unshare-net true
+          }
+          # Ubuntu 24.04 lets a program make namespaces only under an AppArmor profile that
+          # allows it. This loads Ubuntu's own profile for bubblewrap until the machine
+          # restarts. The restriction stays on for every other program.
+          restricted() {
+            [ "$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null)" = 1 ]
+          }
+          in_container() {
+            [ ! -d /run/systemd/system ] || ! command -v systemd-detect-virt >/dev/null || systemd-detect-virt --container --quiet
+          }
+          allow_bubblewrap() {
+            profile="$(mktemp -d)" || return 1
+            (cd "$profile" && apt-get download -qq apparmor-profiles && dpkg-deb -x apparmor-profiles_*.deb . &&
+              $sudo apparmor_parser -r usr/share/apparmor/extra-profiles/bwrap-userns-restrict) || lacks="$profile_failed"
+            rm -rf "$profile"
+          }
+          if [ "$(uname -s)" = Linux ] && ! sandbox_works 2>/dev/null; then
+            sudo=""
+            if [ "$(id -u)" != 0 ]; then sudo="sudo -n"; fi
+            lacks="a bubblewrap that may make namespaces"
+            profile_failed="Ubuntu's AppArmor profile for bubblewrap, and this job could not load it"
+            if ! command -v apt-get >/dev/null; then
+              command -v bwrap >/dev/null || lacks="the bubblewrap package, which this step installs with apt-get alone"
+            else
+              $sudo apt-get update -qq || true
+              command -v bwrap >/dev/null || $sudo apt-get install -y -qq bubblewrap >/dev/null ||
+                lacks="the bubblewrap package, and this job could not install it"
+              if command -v bwrap >/dev/null && ! sandbox_works 2>/dev/null && restricted && ! in_container; then
+                allow_bubblewrap
+              fi
+            fi
+            if ! sandbox_works; then
+              echo "No review can start: this runner lacks $lacks." \
+                "Either prepare the runner once, or run this job on a virtual machine, such as a GitHub-hosted runner." \
+                "How: https://github.com/stainless-code/verdict/blob/main/docs/ci-recipe.md#the-review-sandbox-on-a-runner" >&2
+              false
+            fi
+          fi
 
       - name: Fetch the PR bundle
         env:

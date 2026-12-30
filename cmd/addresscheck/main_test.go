@@ -256,7 +256,7 @@ func TestInstallCommandsNameTheReleaseAssets(t *testing.T) {
 		"https://stainless-code.com/verdict/install.sh":                                  nil,
 		"https://stainless-code.com/verdict/install.ps1":                                 nil,
 		"https://claude.ai/install.sh": {
-			"verdict init --ci github", "verdict init --ci forgejo", "verdict init --ci gitlab", "the agent catalog (claude)",
+			"internal/core/doctor/machine.go", "verdict init --ci github", "verdict init --ci forgejo", "verdict init --ci gitlab", "the agent catalog (claude)",
 		},
 	} {
 		missing := slices.DeleteFunc(want, func(place string) bool { return slices.Contains(places[address], place) })

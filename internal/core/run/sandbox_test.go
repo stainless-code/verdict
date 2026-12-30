@@ -90,7 +90,7 @@ func TestReviewWithoutSandboxRefusesEveryAgent(t *testing.T) {
 }
 
 var remedyByGOOS = map[string]string{
-	"linux": "install bubblewrap and let it create user and network namespaces",
+	"linux": "install bubblewrap and let it create user and network namespaces (verdict doctor names the command)",
 	"darwin": "fix the Seatbelt failure above: check that /usr/bin/sandbox-exec exists and runs, and that " +
 		"verdict is not already inside another sandbox",
 	"windows": "no review sandbox exists on windows; review on macOS or Linux",
@@ -99,7 +99,7 @@ var remedyByGOOS = map[string]string{
 func TestSandboxRemedyNamesWhatFixesTheHost(t *testing.T) {
 	t.Parallel()
 	for goos, want := range map[string]string{
-		"linux": "install bubblewrap and let it create user and network namespaces",
+		"linux": "install bubblewrap and let it create user and network namespaces (verdict doctor names the command)",
 		"darwin": "fix the Seatbelt failure above: check that /usr/bin/sandbox-exec exists and runs, and that " +
 			"verdict is not already inside another sandbox",
 		"windows": "no review sandbox exists on windows; review on macOS or Linux",

@@ -193,6 +193,7 @@ func (st *state) examine(ctx context.Context) {
 		probe(ctx, st)
 	}
 	st.checkStorage()
+	st.checkLaunch(st.machine(ctx))
 }
 
 func (st *state) add(name, severity string, ok bool, detail string) {

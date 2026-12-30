@@ -222,7 +222,8 @@ Inputs are `version` (default `latest`) and `require-signature` (default `true`)
 ### The runner is your CI
 
 The first-party [GitHub Action](action.yml) runs the review and merge gate
-on your runner with the keys you pass. Copy [the workflow](examples/verdict-review.yml),
+on your runner with the keys you pass. Copy [the workflow](examples/verdict-review.yml)
+with its sandbox step (a Linux runner needs `bubblewrap`, [why](docs/ci-recipe.md#the-review-sandbox-on-a-runner)),
 install your agent CLI before the Action, and keep checkout `fetch-depth: 0` and
 `persist-credentials: false`. Give the job `contents: read` and
 `pull-requests: write`, then require its `review + merge gate` check in branch protection.
