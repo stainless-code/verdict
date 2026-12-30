@@ -21,7 +21,7 @@ func (st *state) settleTooling(def *agentcatalog.Launch) *core.RefusalError {
 	if st.req.Print {
 		return nil
 	}
-	if _, err := toolingEnv(st.childEnv(), def); err != nil {
+	if _, err := toolingEnv(st.childEnv(), def, ""); err != nil {
 		return st.refuseTooling(def, "cannot have its tooling turned off: "+err.Error())
 	}
 	why := def.Tooling.Refusal()
@@ -46,19 +46,19 @@ func (st *state) refuseTooling(def *agentcatalog.Launch, why string) *core.Refus
 		def.Name, why, st.alsoHasShell(def)))
 }
 
-func toolingEnv(env []string, def *agentcatalog.Launch) ([]string, error) {
+func toolingEnv(env []string, def *agentcatalog.Launch, answer string) ([]string, error) {
 	out := slices.Clone(def.Tooling.Env)
 	name := cmp.Or(def.Tooling.ConfigVar, def.Shell.ConfigVar)
 	if name == "" {
 		return out, nil
 	}
-	have := envValue(env, name, runtime.GOOS == "windows")
+	have := envValue(env, name, runtime.GOOS == goosWindows)
 	value, err := settingsOff(have, def.Tooling.ConfigFalse)
 	if err == nil && def.Shell.ConfigVar != "" {
 		if err := ownedWhole(have, name, def.Name, def.Shell.SkipsWhole); err != nil {
 			return nil, err
 		}
-		value, err = settingsOver(value, def.Shell.LaunchConfig())
+		value, err = settingsOver(value, def.Shell.LaunchConfig(answer))
 	}
 	if err != nil {
 		return nil, jq.NewErrf("%s must be a JSON object for a review to turn off %s in it (%v)",

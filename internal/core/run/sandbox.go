@@ -42,7 +42,10 @@ const (
 
 const mechanismNone = "none"
 
-const placeholderSnapshot = "{snapshot}"
+const (
+	placeholderSnapshot = "{snapshot}"
+	placeholderAnswer   = "{answer}"
+)
 
 const (
 	reviewProbeTimeout = 15 * time.Second
@@ -132,11 +135,17 @@ type reviewBox struct {
 	shellFileLogins []statePath
 	written         []string
 	homes           []string
-	abridged        bool
-	operator        bool
-	shellKeychain   bool
-	rules           hostsandbox.Rules
-	serverPort      int
+	// answers are the only directories of its snapshot a launch may write.
+	// Empty leaves it the whole snapshot.
+	answers       []string
+	abridged      bool
+	operator      bool
+	shellKeychain bool
+	// treeOpen is a launch that has its own tools back (--allow-shell), and
+	// writes the snapshot as its commands need.
+	treeOpen   bool
+	rules      hostsandbox.Rules
+	serverPort int
 }
 
 type statePath struct {
@@ -168,6 +177,11 @@ func (b *reviewBox) data(render bool) *core.RunSandbox {
 	if render {
 		shown := *b
 		shown.abridged = true
+		if !shown.treeOpen {
+			shown.answers = []string{
+				filepath.Join(placeholderSnapshot, placeholderAnswer), filepath.Join(placeholderSnapshot, privateTmp),
+			}
+		}
 		if wrapper, err := shown.prefix([]string{placeholderSnapshot}, "", false); err == nil {
 			out.Wrapper = wrapper
 		}
@@ -352,8 +366,8 @@ func (st *state) bareBox(def *agentcatalog.Launch, owned bool) bool {
 	case st.req.AllowUnsandboxedReview:
 		st.box = &reviewBox{posture: postureUnsandboxed}
 		st.boxWarn(core.Msgf("%s: %s reviews without verdict's OS sandbox — a prompt-injected diff can make it "+
-			"write anywhere you can and read your credentials (~/.ssh, ~/.aws, gh tokens) into review text "+
-			"verdict may post", flagAllowUnsandboxed, def.Name))
+			"write anywhere you can, so also run commands, and read your credentials (~/.ssh, ~/.aws, gh tokens) "+
+			"into review text verdict may post", flagAllowUnsandboxed, def.Name))
 		return true
 	}
 	return false
@@ -405,8 +419,8 @@ func optOutEffect(def *agentcatalog.Launch, owned bool) string {
 	if len(def.BoxedArgs) > 0 && !owned && runtime.GOOS == goosLinux {
 		return "to review in its own sandbox instead (its commands can then read your credentials)"
 	}
-	return "to review without the sandbox (a prompt-injected diff could then write anywhere you can and read " +
-		"your credentials)"
+	return "to review without the sandbox (a prompt-injected diff could then write anywhere you can, so also run " +
+		"commands, and read your credentials)"
 }
 
 func (st *state) boxWarn(msg string) {
@@ -427,7 +441,7 @@ func (st *state) warnStateless(def *agentcatalog.Launch) {
 	case st.req.UnsandboxedOptOut:
 		remedy = "pass " + flagAllowUnsandboxed + " to review without the sandbox"
 	}
-	st.boxWarn(core.Msgf("%s declares no state paths: in the review sandbox it can write only its review snapshot "+
+	st.boxWarn(core.Msgf("%s declares no state paths: in the review sandbox it can write only its answer "+
 		"and a private TMPDIR, so it cannot save its own login or sessions; if it fails for that, %s",
 		def.Name, remedy))
 }
@@ -450,6 +464,7 @@ func (st *state) buildBox(ctx context.Context, def *agentcatalog.Launch) (*revie
 	if err != nil {
 		return nil, "", err
 	}
+	box.treeOpen = st.req.AllowShell
 	root, reviewer := st.workDir(), ownLogins(def)
 	box.table = func() ([]string, error) { return in.ReviewLocations(reviewer, root, true) }
 	if _, err := box.prefix([]string{filepath.Join(os.TempDir(), contenttree.SnapshotPrefix+"plan")}, "", false); err != nil {
@@ -948,7 +963,7 @@ func seatbeltReviewProfile(writable []string, bin string, box *reviewBox) (strin
 	b.WriteString(seatbeltLoopbackRules(box))
 	steps := []func() error{
 		func() error { return seatbeltReadDenials(&b, writable) },
-		func() error { return hostsandbox.WriteRules(&b, "allow", writable) },
+		func() error { return seatbeltSnapshotRules(&b, writable, box.answers) },
 		func() error { return seatbeltBinaryRead(&b, bin, writable) },
 		func() error { return seatbeltAncestors(&b, writable, bin) },
 		func() error {
@@ -966,6 +981,20 @@ func seatbeltReviewProfile(writable []string, bin string, box *reviewBox) (strin
 		}
 	}
 	return b.String(), nil
+}
+
+func seatbeltSnapshotRules(b *strings.Builder, snapshot, answers []string) error {
+	if len(answers) == 0 {
+		return hostsandbox.WriteRules(b, "allow", snapshot) //nolint:wrapcheck // the shared builder's message is the refusal's reason
+	}
+	if err := hostsandbox.ReadRules(b, snapshot); err != nil {
+		return err //nolint:wrapcheck // as above
+	}
+	open := make([]statePath, 0, len(answers))
+	for _, dir := range answers {
+		open = append(open, statePath{path: dir})
+	}
+	return seatbeltStateRules(b, open, true)
 }
 
 func seatbeltReadDenials(b *strings.Builder, writable []string) error {
@@ -1124,7 +1153,7 @@ func bwrapReviewArgv(writable []string, bin string, box *reviewBox) ([]string, e
 	if resolver, ok := hiddenResolver(hidden); ok {
 		argv = append(argv, hostsandbox.ROBind, resolver, resolver)
 	}
-	argv = append(argv, binds(hostsandbox.Bind, writable)...)
+	argv = append(argv, box.snapshotBinds(writable)...)
 	binary, err := box.readOnlyBinds(view, hiddenBinary(bin, hidden, writable))
 	if err != nil {
 		return nil, err
@@ -1197,6 +1226,13 @@ func linkOutOfReach(link string, writable []string) error {
 		}
 	}
 	return nil
+}
+
+func (b *reviewBox) snapshotBinds(snapshot []string) []string {
+	if len(b.answers) == 0 {
+		return binds(hostsandbox.Bind, snapshot)
+	}
+	return append(binds(hostsandbox.ROBind, snapshot), binds(hostsandbox.Bind, b.answers)...)
 }
 
 func writableExposure(view *hostsandbox.View, writable []string) error {

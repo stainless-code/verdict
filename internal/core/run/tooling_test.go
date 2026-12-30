@@ -1,6 +1,7 @@
 package run
 
 import (
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -15,7 +16,7 @@ func optIn(req *core.RunRequest) {
 	req.AllowAgentShell = true
 }
 
-const openCodeAgent = `"agent":{"verdict-review":{"mode":"primary","permission":{"*":"deny","edit":"allow","glob":"allow","grep":"allow","list":"allow","read":{"*":"allow","*.env":"deny","*.env.*":"deny","*.env.example":"allow"},"skill":"allow"}}},` +
+const openCodeAgent = `"agent":{"verdict-review":{"mode":"primary","permission":{"*":"deny","edit":{"*":"deny",".verdict/state/42/*":"allow"},"glob":"allow","grep":"allow","list":"allow","read":{"*":"allow","*.env":"deny","*.env.*":"deny","*.env.example":"allow"},"skill":"allow"}}},` +
 	`"default_agent":"verdict-review"`
 
 func TestReviewTurnsAgentToolingOff(t *testing.T) {
@@ -38,10 +39,10 @@ func TestReviewTurnsAgentToolingOff(t *testing.T) {
 			want: `OPENCODE_CONFIG_CONTENT={` + openCodeAgent + `,"formatter":false,"lsp":false}`,
 		},
 		{
-			name: "kilo, which takes no value of yours", agent: "kilo", match: "--cloud-fork",
+			name: "kilo, which takes no value of yours", agent: "kilo", match: "(primary)",
 			have: "KILO_CONFIG_CONTENT=",
 			want: `KILO_CONFIG_CONTENT={"agent":{"verdict-review":{"mode":"primary","permission":` +
-				`{"*":"deny","edit":"allow","glob":"allow","grep":"allow","list":"allow","read":{"*":"allow","*.env":"deny","*.env.*":"deny","*.env.example":"allow"},"skill":"allow"}}},"default_agent":"verdict-review",` +
+				`{"*":"deny","edit":{"*":"deny",".verdict/state/42/*":"allow"},"glob":"allow","grep":"allow","list":"allow","read":{"*":"allow","*.env":"deny","*.env.*":"deny","*.env.example":"allow"},"skill":"allow"}}},"default_agent":"verdict-review",` +
 				`"formatter":false,"lsp":false}`,
 		},
 		{
@@ -55,7 +56,9 @@ func TestReviewTurnsAgentToolingOff(t *testing.T) {
 			agent := toolingRun(t, tc.agent, tc.match, tc.have, false)
 			assertEnvScrubbed(t, tc.agent+"'s launch", unnamed(agent.launches()[0].Env), []string{tc.want})
 			if tc.match != "" {
-				assertEnvScrubbed(t, tc.agent+"'s probe", unnamed(agent.probeEnv), []string{tc.want})
+				// A probe has no answer of its own to write.
+				probed := strings.ReplaceAll(tc.want, ".verdict/state/42/*", ".verdict/state/*")
+				assertEnvScrubbed(t, tc.agent+"'s probe", unnamed(agent.probeEnv), []string{probed})
 			}
 		})
 	}
@@ -72,7 +75,7 @@ func TestAllowShellLeavesAgentToolingAlone(t *testing.T) {
 			t.Parallel()
 			match := ""
 			if agent == "kilo" {
-				match = "--cloud-fork"
+				match = "(primary)"
 			}
 			ran := toolingRun(t, agent, match, have, true)
 			assertEnvScrubbed(t, agent+"'s launch", ran.launches()[0].Env, []string{have})
@@ -249,4 +252,51 @@ func optInRun(t *testing.T, name string, shell, printOnly bool) (*core.RefusalEr
 	req.Agent, req.AllowShell, req.Print = name, shell, printOnly
 	_, ref := WithAgents(t.Context(), req, []config.PersonalAgent{operatorDef("local")})
 	return ref, agent
+}
+
+// An MCP server of the operator's own can bring back any tool that a review
+// leaves out.
+func TestReviewStartsNoneOfYourMCPServers(t *testing.T) {
+	t.Parallel()
+	const two = `{"model":"m","mcpServers":{"web":{"command":"x"},"a b":{"url":"y"}}}`
+	for name, tc := range map[string]struct {
+		settings, want string
+		shell          bool
+	}{
+		"both are off":     {settings: two, want: `--mcp-config={"mcpServers":{"a b":{"disable":true},"web":{"disable":true}}} --tools=`},
+		"none to turn off": {settings: `{"model":"m"}`},
+		"no settings":      {},
+		"--allow-shell":    {settings: two, shell: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			argv, ref := neovateArgv(t, tc.settings, tc.shell)
+			if ref != nil || !strings.Contains(argv, tc.want) || (tc.want == "") == strings.Contains(argv, "--mcp-config") {
+				t.Errorf("argv = %q (%v), want %q", argv, ref, tc.want)
+			}
+		})
+	}
+}
+
+func TestReviewRefusesMCPSettingsItCannotRead(t *testing.T) {
+	t.Parallel()
+	if _, ref := neovateArgv(t, "{", false); ref == nil || ref.Code != "agent-runs-code" {
+		t.Errorf("refusal = %v, want agent-runs-code", ref)
+	}
+}
+
+func neovateArgv(t *testing.T, settings string, shell bool) (string, *core.RefusalError) {
+	t.Helper()
+	agent := &probingAgent{match: "--tools <json>"}
+	agent.act = func(cmd *core.Command) { inView(t, cmd, viewReview, reviewDoc) }
+	req, home := request(confinedRoot(t), agent), t.TempDir()
+	req.Agent, req.AllowShell = "neovate", shell
+	req.Environ = append(req.Environ, "HOME="+home, "USERPROFILE="+home)
+	if settings != "" {
+		writeUnder(t, home, filepath.Join(".neovate", "config.json"), settings)
+	}
+	if _, ref := Run(t.Context(), req); ref != nil {
+		return "", ref
+	}
+	return strings.Join(agent.launches()[0].Argv, " "), nil
 }

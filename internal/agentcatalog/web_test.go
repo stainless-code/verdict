@@ -59,7 +59,7 @@ func TestAnUndeclaredWebToolIsNoAnswer(t *testing.T) {
 // first, because the last match wins.
 func TestSettingsAllowReadingAndEditingAlone(t *testing.T) {
 	t.Parallel()
-	const want = `{"*":"deny","edit":"allow","glob":"allow","grep":"allow","list":"allow",` +
+	const want = `{"*":"deny","edit":{"*":"deny","{answer}/*":"allow"},"glob":"allow","grep":"allow","list":"allow",` +
 		`"read":{"*":"allow","*.env":"deny","*.env.*":"deny","*.env.example":"allow"},"skill":"allow"}`
 	for _, name := range []string{"kilo", "opencode"} {
 		row, _ := Lookup(name)

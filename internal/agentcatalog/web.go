@@ -13,6 +13,18 @@ type Web struct {
 	None bool
 }
 
+// MCPOff turns off the MCP servers of the operator's own settings, one by one,
+// for a CLI that has no switch for all of them: Flag takes their names from
+// File, below the home directory.
+type MCPOff struct {
+	File     string
+	Flag     string
+	Citation string
+}
+
+// grokTools are the only tools of its own that grok offers a review.
+const grokTools = "--tools=read_file,list_dir,grep,search_replace,write,todo_write"
+
 // Reach says how a review's model could still reach the web by itself,
 // to follow the CLI's name, and "" when it cannot. A shell reaches it
 // whatever else is denied, so such a row answers through

@@ -438,6 +438,7 @@ type view struct {
 	cwd     string
 	tmp     string
 	bundle  string
+	answer  string
 	rel     string
 	dropped []string
 	masked  maskedConfig
@@ -516,6 +517,57 @@ func (v *view) pinBundle() error {
 	return nil
 }
 
+// shutUnless leaves the agent nothing of its copy to write but the answer's
+// folder and its TMPDIR, unless open. The review sandbox mounts the copy
+// read-only too; where there is none, this is all that holds an agent whose CLI
+// has no rule for paths.
+func (v *view) shutUnless(open bool) error {
+	if open {
+		return nil
+	}
+	dirs := []string{v.wrapper, v.cwd}
+	err := walkRel(v.cwd, func(p, rel string, d fs.DirEntry) error {
+		switch {
+		case p == v.answer:
+			return filepath.SkipDir
+		case d.IsDir():
+			dirs = append(dirs, p)
+			return nil
+		}
+		return v.shutFile(p, rel, d)
+	})
+	for i := len(dirs) - 1; i >= 0 && err == nil; i-- {
+		err = os.Chmod(dirs[i], readOnlyDirMode)
+	}
+	if err != nil {
+		return jq.Sealed("make the review copy read-only", err)
+	}
+	return nil
+}
+
+func (v *view) shutFile(p, rel string, d fs.DirEntry) error {
+	info, err := d.Info()
+	if err != nil {
+		return err //nolint:wrapcheck // sealed by shutUnless
+	}
+	if err := os.Chmod(p, info.Mode().Perm()&^writeBits); err != nil {
+		return err //nolint:wrapcheck // likewise
+	}
+	shut, err := os.Lstat(p)
+	if err != nil {
+		return err //nolint:wrapcheck // likewise
+	}
+	stamps := v.tree
+	if inBundle, ok := strings.CutPrefix(rel, v.rel+slash); ok {
+		rel, stamps = inBundle, v.seed
+	}
+	if was, ok := stamps[rel]; ok {
+		was.mode = shut.Mode()
+		stamps[rel] = was
+	}
+	return nil
+}
+
 func (v *view) replaced() string {
 	for _, p := range v.pins {
 		now, err := os.Lstat(p.path)
@@ -581,6 +633,10 @@ func (v *view) fill(tree, bundle, own string, expect expectation) error {
 	}
 	if err := v.copyBundle(bundle, own, expect, budget); err != nil {
 		return err
+	}
+	v.answer = filepath.Join(v.bundle, filepath.FromSlash(own))
+	if err := storepath.MkdirAll(v.answer, viewDirMode); err != nil {
+		return jq.Sealed(opCreate+v.answer, err)
 	}
 	v.masked = v.masked.sorted()
 	return nil
@@ -814,11 +870,20 @@ func (v *view) env(env []string, def *agentcatalog.Launch) ([]string, error) {
 	}
 	out = append(out, "PWD="+v.cwd, "TMPDIR="+v.tmp, "TMP="+v.tmp, "TEMP="+v.tmp)
 	out = stripSocketEnv(out)
-	off, err := toolingEnv(out, def)
+	off, err := toolingEnv(out, def, v.answerRel())
 	if err != nil {
 		return nil, err
 	}
 	return hostsandbox.OverrideEnv(out, slices.Concat(tempEnv(def, v.tmp), def.ReviewEnv, off)), nil
+}
+
+// answerRel is the answer's folder as the agent names it. A probe has none.
+func (v *view) answerRel() string {
+	rel, err := filepath.Rel(v.cwd, v.answer)
+	if v.answer == "" || err != nil {
+		return stateRel
+	}
+	return filepath.ToSlash(rel)
 }
 
 func dropsEnv(name string) bool {
@@ -1126,6 +1191,9 @@ func (st *state) spawnReview(ctx context.Context, args *launchArgs, argv []strin
 		return nil, st.viewFailure(ctx, err)
 	}
 	defer v.closeRoot()
+	if err := v.shutUnless(st.req.AllowShell); err != nil {
+		return nil, st.viewFailure(ctx, errors.Join(err, v.discard()))
+	}
 	st.warnDropped(v.dropped)
 	st.warnMasked(v.masked.paths)
 	res, err := st.spawnBoxed(ctx, args, maskedNote(argv, v.masked.entries), tap, v)
@@ -1180,6 +1248,14 @@ func (st *state) spawnBare(ctx context.Context, args *launchArgs, argv []string,
 	return st.spawnAt(ctx, args.bin, argv, args.timeout, tap, cwd, env, false)
 }
 
+// answers are the folders of the copy that stay writable, none for all of it.
+func (v *view) answers(treeOpen bool) []string {
+	if treeOpen {
+		return nil
+	}
+	return []string{v.answer, v.tmp}
+}
+
 func (st *state) spawnHeld(ctx context.Context, args *launchArgs, argv []string, tap *agentusage.Tap, v *view,
 	box *reviewBox, env []string,
 ) (*core.Result, error) {
@@ -1198,6 +1274,7 @@ func (st *state) spawnHeld(ctx context.Context, args *launchArgs, argv []string,
 			own.serverPort = port
 			inner = attachArgv(&args.def, inner, port)
 		}
+		own.answers = v.answers(own.treeOpen)
 		return own.wrap(v.wrapper, args.bin, inner)
 	})
 	if err != nil {

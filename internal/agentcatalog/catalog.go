@@ -64,29 +64,34 @@ type ServerAttach struct {
 
 // Launch describes one non-interactive invocation.
 type Launch struct {
-	Shell                 Shell
-	BoxedArgs             []string
-	Usage                 *Usage
-	Project               ProjectConfig
-	Tooling               Tooling
-	Web                   Web
-	ProxySetting          *SeedKey
-	KeyEnvCitation        string
-	Citation              string
-	Name                  string
-	Binary                string
-	Install               string
-	ModelFlag             string
-	ModelAliasCitation    string
-	PromptFlag            string
-	Source                string
-	PermissionHint        string
-	KeyEnv                string
-	KeychainLoginEnv      string
-	PermissionCitation    string
-	SandboxSignIn         SignInVerification
-	LaunchWarning         string
-	ProbeMatch            string
+	Shell              Shell
+	BoxedArgs          []string
+	Usage              *Usage
+	Project            ProjectConfig
+	Tooling            Tooling
+	Web                Web
+	MCPOff             MCPOff
+	ProxySetting       *SeedKey
+	KeyEnvCitation     string
+	Citation           string
+	Name               string
+	Binary             string
+	Install            string
+	ModelFlag          string
+	ModelAliasCitation string
+	PromptFlag         string
+	Source             string
+	PermissionHint     string
+	KeyEnv             string
+	KeychainLoginEnv   string
+	PermissionCitation string
+	SandboxSignIn      SignInVerification
+	LaunchWarning      string
+	ProbeMatch         string
+	// ProbeAgent, a source, asks the probe's output for the launch's own agent
+	// instead of ProbeMatch: a CLI that does not know that agent goes on under
+	// its default one.
+	ProbeAgent            string
 	DiscoveryCitation     string
 	ResumeCitation        string
 	EditCitation          string
@@ -296,6 +301,7 @@ const (
 
 const (
 	flagTools           = "--tools"
+	flagMCPConfig       = "--mcp-config"
 	flagDisallowedTools = "--disallowed-tools"
 	flagExcludeTools    = "--exclude-tools"
 	toolBash            = "Bash"
@@ -783,7 +789,12 @@ var catalog = []Agent{
 			DiscoveryArgs:       []string{flagExclude, toolBash, flagExclude, "Fetch"},
 			DiscoveryCitation:   "https://github.com/continuedev/continue/tree/main/extensions/cli/src",
 			DiscoveryOwnedFlags: []string{flagExclude, "--auto", "--beta-subagent-tool"},
-			Tooling:             startsNone("https://github.com/continuedev/continue/tree/main/extensions/cli/src"),
+			// A headless run starts every server of config.yaml, and no argument or
+			// variable stops one. Its tools go by the servers' own names, so no
+			// --exclude pattern covers them.
+			Tooling: startsUnstoppably(
+				"https://github.com/continuedev/continue/blob/main/extensions/cli/src/services/MCPService.ts",
+				"the MCP servers you configure"),
 			Project: ProjectConfig{
 				Paths:    []string{".continue", ".continuerc.json", ".continueignore", configClaude},
 				Citation: "https://github.com/continuedev/continue/blob/main/extensions/cli/src/hooks/hookConfig.ts",
@@ -1150,14 +1161,18 @@ var catalog = []Agent{
 		Launch: &Launch{
 			Shell: noShell("https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-tools/src/permission_access.rs"),
 			Web: webDenied("https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-pager/src/app/cli.rs",
-				"--disable-web-search"),
+				grokTools),
 			// A deny rule wins in every permission mode, and Monitor is Bash access.
 			// A bare Agent entry blocks every subagent (--no-subagents is not read
 			// by a headless run):
 			// https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-pager/docs/user-guide/14-headless-mode.md
-			DiscoveryArgs:       []string{"--deny=Bash", "--disallowed-tools=Agent", "--disable-web-search"},
+			// Without the list it also offers tools that take an address and pass
+			// it to the provider, such as image_to_video.
+			DiscoveryArgs: []string{
+				"--deny=Bash", "--disallowed-tools=Agent", "--disable-web-search", grokTools,
+			},
 			DiscoveryCitation:   "https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-tools/src/permission_access.rs",
-			DiscoveryOwnedFlags: []string{"--deny", "--disallowed-tools"},
+			DiscoveryOwnedFlags: []string{"--deny", "--disallowed-tools", flagTools},
 			Tooling: startsUnstoppably(
 				"https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-pager/docs/user-guide/05-configuration.md",
 				"the language servers you or its trusted plugins configure"),
@@ -1275,7 +1290,8 @@ var catalog = []Agent{
 			Citation: "https://github.com/Kilo-Org/kilocode/blob/main/packages/opencode/src/cli/cmd/run.ts",
 			Binary:   "kilo", ModelFlag: modelFlag,
 			Args:      []string{argsRun},
-			ProbeArgs: []string{argsRun, argsHelp}, ProbeMatch: "--cloud-fork",
+			ProbeArgs: []string{"agent", "list"}, ProbeMatch: "(primary)",
+			ProbeAgent: "https://github.com/Kilo-Org/kilocode/blob/main/packages/opencode/src/cli/cmd/run.ts",
 			// KILO_NO_DAEMON: `run` hands the review to a running daemon, which
 			// read none of this launch's environment:
 			// https://github.com/Kilo-Org/kilocode/blob/main/packages/opencode/src/kilocode/daemon/client.ts
@@ -1409,14 +1425,20 @@ var catalog = []Agent{
 			Web:                 webDenied("https://github.com/neovateai/neovate-code/blob/master/src/tools/fetch.ts", `"fetch":false`),
 			DiscoveryArgs:       []string{`--tools={"bash":false,"bash_output":false,"kill_bash":false,"fetch":false}`},
 			DiscoveryCitation:   "https://github.com/neovateai/neovate-code/blob/master/src/tool.ts",
-			DiscoveryOwnedFlags: []string{flagTools},
-			Tooling:             startsNone("https://github.com/neovateai/neovate-code/tree/master/src"),
+			DiscoveryOwnedFlags: []string{flagTools, flagMCPConfig},
+			MCPOff: MCPOff{
+				File: ".neovate/config.json", Flag: flagMCPConfig,
+				Citation: "https://github.com/neovateai/neovate-code/blob/master/src/context.ts",
+			},
+			Tooling: startsNone("https://github.com/neovateai/neovate-code/tree/master/src"),
 			Project: ProjectConfig{
 				Paths: []string{".neovate"}, Citation: "https://github.com/neovateai/neovate-code/blob/master/src/paths.ts",
 			},
 			Citation: "https://github.com/neovateai/neovate-code/blob/master/src/index.ts",
 			Binary:   "neovate", ModelFlag: modelFlag,
-			Args:    []string{"-q"},
+			Args: []string{"-q"},
+			// Before 0.19.0 it takes --tools without a word and offers every tool.
+			ProbeArgs: []string{argsHelp}, ProbeMatch: "--tools <json>",
 			Install: "npm install -g @neovate/code",
 		},
 	},

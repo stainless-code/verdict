@@ -52,11 +52,6 @@ var probeIdentityCases = []probeIdentityCase{
 		clashHelp: "Usage: grok match <version>\n  -e, --expression <regex>",
 		ownHelp:   "Usage: grok [options]\n  --prompt-json <JSON>  supply the prompt as JSON",
 	},
-	{
-		name: "kilo", probeArgs: []string{"run", "--help"}, match: "--cloud-fork",
-		clashHelp: "Usage: kilo run <version>\n  -v, --verbose  show editor details",
-		ownHelp:   "Usage: kilo run [options]\n  --cloud-fork  fetch session from cloud and continue locally (use with --session)",
-	},
 }
 
 func TestClashingBinaryNeedsDocumentedFlag(t *testing.T) {
@@ -275,3 +270,44 @@ func assertProbeCaptureRefusal(t *testing.T, ref *core.RefusalError, err error) 
 }
 
 func (s stubCommander) SimulatesProcesses() bool { return !core.StartsHostProcesses(s.inner) }
+
+// listsAgents is a kilo that lists the agents of its settings, as `agent list`
+// does, and reviews.
+const listsAgents = "#!/bin/sh\ncase \"$1 $2\" in 'agent list')\n" +
+	"  printf '%s' \"$KILO_CONFIG_CONTENT\" | sed 's/.*\"default_agent\":\"\\([^\"]*\\)\".*/\\1 (primary)/'; "
+
+const kiloReviews = "\nesac\nprintf '%s' '" + reviewDoc + "' > .verdict/state/42/review.json\n"
+
+// kilo falls back to its default agent, which has every tool, when it does not
+// know the one it is told to run.
+func TestKiloReviewsOnlyAsTheReviewsAgent(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		script string
+		budget time.Duration
+		runs   bool
+	}{
+		"it knows the agent":                     {script: listsAgents + "exit 0 ;;" + kiloReviews, budget: fixtureProbeBudget, runs: true},
+		"it knows the agent and does not exit":   {script: listsAgents + "exec sleep 60 ;;" + kiloReviews, budget: 2 * time.Second, runs: true},
+		"it lists other agents":                  {script: "#!/bin/sh\ncase \"$1\" in agent) echo 'code (primary)'; exit 0 ;;" + kiloReviews, budget: fixtureProbeBudget},
+		"it has no such command, or is not kilo": {script: "#!/bin/sh\ncase \"$1\" in agent) exit 1 ;;" + kiloReviews, budget: fixtureProbeBudget},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			requireKilo(t, tc.script, tc.budget, tc.runs)
+		})
+	}
+}
+
+func requireKilo(t *testing.T, script string, budget time.Duration, runs bool) {
+	t.Helper()
+	root := fixtureRoot(t)
+	_, ref := runWithProbeBudget(t, root, "kilo", plantStub(t, "kilo", script), budget)
+	_, err := os.Stat(filepath.Join(bundleDir(root), reviewFile))
+	if runs != (ref == nil) || runs != (err == nil) {
+		t.Fatalf("refusal = %v, review = %v; want a review: %t", ref, err, runs)
+	}
+	if ref != nil && ref.Code != "agent-mismatch" {
+		t.Errorf("code = %s, want agent-mismatch", ref.Code)
+	}
+}

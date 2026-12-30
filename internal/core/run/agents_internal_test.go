@@ -185,8 +185,8 @@ func builtinRows() []builtinRow {
 			name: "grok", binary: "grok", args: []string{}, promptFlag: "-p",
 			probeArgs: []string{"--help"}, probeMatch: "--prompt-json",
 			install:       "curl -fsSL https://x.ai/cli/install.sh | bash",
-			wantArgv:      []string{"grok", "--deny=Bash", "--disallowed-tools=Agent", "--disable-web-search", "--model", "M", "--x", "-p", "PROMPT"},
-			wantPrintArgv: []string{"grok", "--deny=Bash", "--disallowed-tools=Agent", "--disable-web-search", "--model", "M", "-p", "PROMPT"},
+			wantArgv:      []string{"grok", "--deny=Bash", "--disallowed-tools=Agent", "--disable-web-search", grokTools, "--model", "M", "--x", "-p", "PROMPT"},
+			wantPrintArgv: []string{"grok", "--deny=Bash", "--disallowed-tools=Agent", "--disable-web-search", grokTools, "--model", "M", "-p", "PROMPT"},
 		},
 		{
 			name: "hermes", binary: "hermes", args: []string{}, promptFlag: "-z",
@@ -209,7 +209,7 @@ func builtinRows() []builtinRow {
 		},
 		{
 			name: "kilo", binary: "kilo", args: []string{"run"}, promptFlag: "",
-			probeArgs: []string{"run", "--help"}, probeMatch: "--cloud-fork",
+			probeArgs: []string{"agent", "list"}, probeMatch: "(primary)",
 			install:       "npm install -g @kilocode/cli",
 			wantArgv:      []string{"kilo", "run", "--model", "M", "--x", "PROMPT"},
 			wantPrintArgv: []string{"kilo", "run", "--model", "M", "PROMPT"},
@@ -246,7 +246,8 @@ func builtinRows() []builtinRow {
 		},
 		{
 			name: "neovate", binary: "neovate", args: []string{"-q"}, promptFlag: "",
-			install:       "npm install -g @neovate/code",
+			install:   "npm install -g @neovate/code",
+			probeArgs: []string{"--help"}, probeMatch: "--tools <json>",
 			wantArgv:      []string{"neovate", "-q", `--tools={"bash":false,"bash_output":false,"kill_bash":false,"fetch":false}`, "--model", "M", "--x", "PROMPT"},
 			wantPrintArgv: []string{"neovate", "-q", `--tools={"bash":false,"bash_output":false,"kill_bash":false,"fetch":false}`, "--model", "M", "PROMPT"},
 		},
@@ -317,6 +318,8 @@ func builtinRows() []builtinRow {
 		},
 	}
 }
+
+const grokTools = "--tools=read_file,list_dir,grep,search_replace,write,todo_write"
 
 func TestBuiltinAgentRows(t *testing.T) {
 	t.Parallel()

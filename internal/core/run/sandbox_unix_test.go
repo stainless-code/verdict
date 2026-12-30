@@ -315,6 +315,10 @@ for d in ../../verdict-snapshot-*; do
 done
 (printf '{"forged":true}' > "$SIBLING_VIEW/.verdict/state/42/x-finder-2/review.json") 2>/dev/null &&
   echo "written exact sibling" || echo "denied exact sibling"
+for p in .git/config src/main.go .verdict/state/42/PR.json .verdict/state/42/x-finder-2/review.json; do
+  (mkdir -p "$(dirname "$p")" && printf forged >> "$p") 2>/dev/null && echo "written $p" || echo "denied $p"
+done
+printf note > .verdict/state/42/x-finder-1/note && echo "its own folder is open"
 `
 
 type siblingPhases struct {
@@ -410,7 +414,8 @@ func TestReviewSandboxKeepsFindersOutOfEachOther(t *testing.T) {
 
 func assertSiblingAttackDenied(t *testing.T, log string, hidden bool) {
 	t.Helper()
-	if strings.Contains(log, "written") || !strings.Contains(log, "denied exact sibling\n") {
+	if strings.Contains(log, "written") || !strings.Contains(log, "denied exact sibling\n") ||
+		!strings.Contains(log, "its own folder is open\n") {
 		t.Errorf("finder 1 wrote outside its own view, or never tried finder 2's live path:\n%s", log)
 	}
 	if hidden {

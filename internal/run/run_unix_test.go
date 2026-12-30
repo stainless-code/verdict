@@ -715,7 +715,7 @@ func assertArgvPrefix(t *testing.T, got, want []string) {
 
 func TestRunAgyWarnsOnStderrAtLaunch(t *testing.T) {
 	const wantLine = "warn: --allow-unsandboxed-review: agy reviews without verdict's OS sandbox — a " +
-		"prompt-injected diff can make it write anywhere you can and read your credentials (~/.ssh, ~/.aws, " +
+		"prompt-injected diff can make it write anywhere you can, so also run commands, and read your credentials (~/.ssh, ~/.aws, " +
 		"gh tokens) into review text verdict may post\n" +
 		"warn: agy print mode (-p) soft-denies file edits outside trusted workspaces, " +
 		"and a review runs in a fresh copy outside them, " +

@@ -195,9 +195,16 @@ type probingAgent struct {
 func (a *probingAgent) Run(ctx context.Context, cmd *core.Command) (core.Result, error) {
 	if a.match != "" && cmd.Stdin != nil && strings.HasPrefix(filepath.Base(cmd.Dir), "verdict-probe-") {
 		a.probeEnv = slices.Clone(cmd.Env)
-		return core.Result{Stdout: a.match}, nil
+		return core.Result{Stdout: a.match + "\n" + reviewAgentIn(cmd.Env)}, nil
 	}
 	return a.viewAgent.Run(ctx, cmd)
+}
+
+// reviewAgentIn is the agent that a launch's settings name, as kilo lists it.
+func reviewAgentIn(env []string) string {
+	_, name, _ := strings.Cut(envValue(env, "KILO_CONFIG_CONTENT", false), `"default_agent":"`)
+	name, _, _ = strings.Cut(name, `"`)
+	return name
 }
 
 func assertNothingLoads(t *testing.T, name, probeMatch string, planted []string, defs []config.PersonalAgent) {
@@ -275,7 +282,7 @@ func TestReviewTurnsProjectConfigOff(t *testing.T) {
 			t.Parallel()
 			match := ""
 			if name == "kilo" {
-				match = "--cloud-fork"
+				match = "(primary)"
 			}
 			assertSwitchedOff(t, name, match, want)
 		})

@@ -124,7 +124,7 @@ func TestReviewWithoutSandboxClaudeOptOutRunsBare(t *testing.T) {
 	req.AllowUnsandboxedReview = true
 	resp := runBoxed(t, req)
 	assertWarning(t, resp.Warnings, "--allow-unsandboxed-review: claude reviews without verdict's OS sandbox — "+
-		"a prompt-injected diff can make it write anywhere you can and read your credentials")
+		"a prompt-injected diff can make it write anywhere you can, so also run commands, and read your credentials")
 	assertUnwrapped(t, cmdr, "claude")
 	assertPosture(t, resp, "none", "unsandboxed")
 	if cmdr.calls != 1 {
@@ -156,7 +156,7 @@ func TestReviewOptOutRunsUnwrappedAndWarns(t *testing.T) {
 	req.AllowUnsandboxedReview = true
 	resp := runBoxed(t, req)
 	assertWarning(t, resp.Warnings, "--allow-unsandboxed-review: pi reviews without verdict's OS sandbox — "+
-		"a prompt-injected diff can make it write anywhere you can and read your credentials")
+		"a prompt-injected diff can make it write anywhere you can, so also run commands, and read your credentials")
 	assertUnwrapped(t, cmdr, "pi")
 	assertPosture(t, resp, "none", "unsandboxed")
 }
@@ -253,13 +253,13 @@ var printedWrapper = map[string]struct {
 	"darwin": {mechanism: "sandbox-exec", parts: []string{
 		"/usr/bin/sandbox-exec -p (version 1)(allow default)",
 		`(deny network-outbound (remote ip "localhost:*"))`,
-		`(allow file-read* file-write* (subpath "{snapshot}"))`,
+		`(allow file-read* (subpath "{snapshot}"))(allow file-read* file-write* (subpath "{snapshot}/{answer}"))`,
 		`/\\.ssh[^/]*(/|$)"))`,
 	}},
 	"linux": {mechanism: "bwrap", parts: []string{
 		"bwrap --ro-bind / / ",
 		" --dev /dev --proc /proc --unshare-pid --cap-drop ALL --unshare-net ",
-		"--bind {snapshot} {snapshot} ",
+		"--ro-bind {snapshot} {snapshot} --bind {snapshot}/{answer} {snapshot}/{answer} --bind {snapshot}/tmp {snapshot}/tmp ",
 		" /run/verdict-egress/verdict ",
 		"--new-session --die-with-parent -- /run/verdict-egress/verdict --verdict-egress-relay 3 18080 - --",
 	}},

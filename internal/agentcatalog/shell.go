@@ -38,12 +38,14 @@ func (s *Shell) NameAgent(id string) {
 	}
 }
 
-// LaunchConfig is Config with the agent under the launch's name.
-func (s *Shell) LaunchConfig() string {
+// LaunchConfig is Config with the agent under the launch's name, which may
+// write below answer alone, a path of the review copy.
+func (s *Shell) LaunchConfig(answer string) string {
+	config := strings.ReplaceAll(s.Config, placeholderAnswer, answer)
 	if s.Agent == "" {
-		return s.Config
+		return config
 	}
-	return strings.ReplaceAll(s.Config, strconv.Quote(reviewAgentName), strconv.Quote(s.Agent))
+	return strings.ReplaceAll(config, strconv.Quote(reviewAgentName), strconv.Quote(s.Agent))
 }
 
 // AgentArgs selects the agent on the command line, which no settings file's
@@ -74,7 +76,11 @@ func openShell(citation string) Shell { return Shell{Posture: ShellUnrestricted,
 
 func boundedShell(citation string) Shell { return Shell{Posture: ShellConfined, Citation: citation} }
 
-const reviewAgentName = "verdict-review"
+const (
+	reviewAgentName = "verdict-review"
+	// placeholderAnswer stands for the folder a launch writes its answer to.
+	placeholderAnswer = "{answer}"
+)
 
 // readAndEdit is the permission set of opencode and its fork kilo. It
 // names what a review needs and denies the rest, because the rest
@@ -82,8 +88,8 @@ const reviewAgentName = "verdict-review"
 // 2.6.7 offers `execute`, which fetches any address and starts a session
 // under an agent that has a shell. The last match wins, so the order is
 // part of the meaning. An .env file stays unread, which is the CLIs' own
-// default for a run nobody watches.
-const readAndEdit = `{"*":"deny","edit":"allow","glob":"allow","grep":"allow","list":"allow",` +
+// default for a run nobody watches. It writes its answer and nothing else.
+const readAndEdit = `{"*":"deny","edit":{"*":"deny","` + placeholderAnswer + `/*":"allow"},"glob":"allow","grep":"allow","list":"allow",` +
 	`"read":{"*":"allow","*.env":"deny","*.env.*":"deny","*.env.example":"allow"},"skill":"allow"}`
 
 func noShellAgent(citation, variable string) Shell {

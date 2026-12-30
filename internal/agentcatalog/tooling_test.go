@@ -11,10 +11,10 @@ import (
 var (
 	toolingSwitched = []string{"claude", "kilo", "opencode", "qwen"}
 	toolingNone     = []string{
-		"cline", "codex", "continue", "dcode", "dexto", "forge", "gemini", "goose", "jazz", "kimi", "kiro", "kode",
+		"cline", "codex", "dcode", "dexto", "forge", "gemini", "goose", "jazz", "kimi", "kiro", "kode",
 		"mcode", "neovate", "pi", "vibe", "zcode",
 	}
-	toolingUnstoppable = []string{"autohand", "copilot", "crush", "grok", "hermes", "kimchi", "openclaw"}
+	toolingUnstoppable = []string{"autohand", "continue", "copilot", "crush", "grok", "hermes", "kimchi", "openclaw"}
 	toolingUnknown     = []string{
 		"adal", "agy", "amp", "auggie", "bob", "codearts", "codebuddy", "commandcode", "cortex", "cursor", "devin",
 		"droid", "fx", "junie", "pa", "qoder", "qodercn", "rovodev",
