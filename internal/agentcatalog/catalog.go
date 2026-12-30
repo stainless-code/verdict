@@ -1021,7 +1021,7 @@ var catalog = []Agent{
 			Citation: "https://github.com/tailcallhq/forgecode/blob/main/crates/forge_main/src/cli.rs",
 			Binary:   "forge", PromptFlag: "-p",
 			ProbeArgs: []string{argsHelp}, ProbeMatch: "--conversation-id",
-			Install: "curl -fsSL https://forgecode.dev/cli | sh",
+			Install: "npm install -g forgecode",
 		},
 	},
 	{

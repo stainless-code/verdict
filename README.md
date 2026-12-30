@@ -54,13 +54,13 @@ a day after a new one ships, so pin the exact version or add
 macOS and Linux:
 
 ```bash
-curl -fsSL https://stainless-code.com/verdict/install.sh | sh
+curl -fsSL https://github.com/stainless-code/verdict/releases/latest/download/install.sh | sh
 ```
 
 Windows (PowerShell):
 
 ```powershell
-irm https://stainless-code.com/verdict/install.ps1 | iex
+irm https://github.com/stainless-code/verdict/releases/latest/download/install.ps1 | iex
 ```
 
 </details>
@@ -130,16 +130,14 @@ verdict record owner/repo local-work               # validate anchors, save the 
 | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Try it once                | `npx @stainless-code/verdict demo <pr-url>` or `bunx @stainless-code/verdict demo <pr-url>`                                                       |
 | Pin a version (npm)        | `npm i -g @stainless-code/verdict@X.Y.Z`                                                                                                          |
-| Pin a version (shell)      | `curl -fsSL https://stainless-code.com/verdict/install.sh \| VERDICT_VERSION=vX.Y.Z sh`                                                           |
-| Pin a version (PowerShell) | `$env:VERDICT_VERSION = 'vX.Y.Z'; irm https://stainless-code.com/verdict/install.ps1 \| iex`                                                      |
+| Pin a version (shell)      | `curl -fsSL https://github.com/stainless-code/verdict/releases/latest/download/install.sh \| VERDICT_VERSION=vX.Y.Z sh`                           |
+| Pin a version (PowerShell) | `$env:VERDICT_VERSION = 'vX.Y.Z'; irm https://github.com/stainless-code/verdict/releases/latest/download/install.ps1 \| iex`                      |
 | Update                     | `verdict upgrade` (add `--dry-run` to preview)                                                                                                    |
 | Uninstall                  | `verdict uninstall --remove-path`, or the owning manager: `npm uninstall -g @stainless-code/verdict`, `brew uninstall stainless-code/tap/verdict` |
 
 The shell installer puts `verdict` in `~/.verdict/bin`. `VERDICT_INSTALL` picks another directory. It adds that directory to your PATH only if it is missing. `--no-modify-path` skips the edit.
 
 `verdict upgrade` detects how you installed and runs the matching update. It never runs in the background.
-
-If the docs site is down, both installers are also release assets: `https://github.com/stainless-code/verdict/releases/latest/download/install.sh` and `install.ps1`.
 
 ### Verify the download
 
@@ -151,7 +149,7 @@ Releases are built from tagged commits, and each release publishes `commit.txt` 
 - **MCP.** `verdict mcp` serves the review verbs as tools over stdio. `verdict mcp config --agent claude` prints the config entry, and `--write` merges it into the file. It supports `claude`, `cursor`, and `codex`. See the [manual](docs/manual.md#mcp-server-stdio).
 - **Go SDK.** [`pkg/verdict`](pkg/verdict) runs the verbs in-process for Go programs, with typed requests and responses — no `verdict` subprocess, no `--json` parsing.
 - **TypeScript client.** `import { createClient } from "@stainless-code/verdict/client"`. It ships in the npm package. See [`clients/ts`](clients/ts/README.md).
-- **Other languages.** Every `--json` envelope and store file has a JSON Schema in [`schemas/`](schemas). The [Build a client guide](https://stainless-code.com/verdict/build-a-client) covers exit codes and codegen, with a tested [Python example](examples/python-client/).
+- **Other languages.** Every `--json` envelope and store file has a JSON Schema in [`schemas/`](schemas). The [Build a client guide](https://stainless-code.com/verdict/docs/build-a-client) covers exit codes and codegen, with a tested [Python example](examples/python-client/).
 
 ## Hosts
 

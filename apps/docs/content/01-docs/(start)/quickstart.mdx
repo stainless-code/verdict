@@ -35,7 +35,7 @@ verdict demo                                          # your own working tree
 
     The install scripts take `VERDICT_VERSION=vX.Y.Z` to pin a version — on the
     script half of the pipe:
-    `curl -fsSL https://stainless-code.com/verdict/install.sh | VERDICT_VERSION=vX.Y.Z sh`
+    `curl -fsSL https://github.com/stainless-code/verdict/releases/latest/download/install.sh | VERDICT_VERSION=vX.Y.Z sh`
     (Windows: `-Version vX.Y.Z`). Both verify the archive's SHA-256 and, with
     `cosign`, the release signature, and install to
     `~/.verdict/bin` with no root rights. Update later with `verdict upgrade`;
