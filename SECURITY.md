@@ -606,8 +606,8 @@ Production inherits the operator's, tests never do — both are deliberate.
 
 ## Ground rules
 
-No auto-updater phones home by design, and `GH_TOKEN` never leaves
-the operator's machine — please do not test with tokens or private data
+No auto-updater phones home by design, and `GH_TOKEN` goes
+to GitHub only — please do not test with tokens or private data
 you do not own, and do not probe live infrastructure beyond a minimal
 proof of concept. Local file scope: `verdict` opens only files it is
 explicitly handed (bundle inputs, `VERDICT_USAGE`, settings, stores it
