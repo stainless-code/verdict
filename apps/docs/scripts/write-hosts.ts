@@ -47,7 +47,7 @@ for (const [field] of CAN) {
 const row = (cells: readonly string[]): string => `| ${cells.join(" | ")} |`;
 const text = [
   row([
-    "",
+    "What",
     ...HOSTS.map(([, name, page]) =>
       page ? `[${name}](/hosts/${page})` : name,
     ),
