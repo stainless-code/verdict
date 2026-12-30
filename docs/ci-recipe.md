@@ -161,8 +161,7 @@ job and the machine:
 | as it comes, as root or as a user                                                 | no                                                   |                                                          |
 | as a user that is not root, with seccomp, AppArmor and the masked paths taken off | yes, on Ubuntu 24.04 with the profile on the machine | the job may use every system call and see all of `/proc` |
 | as root, the same way                                                             | no                                                   |                                                          |
-| as root with `SYS_ADMIN` and `NET_ADMIN`                                          | yes, not on Ubuntu 24.04                             | the job can change mounts and networks                   |
-| privileged                                                                        | yes                                                  | the job can do whatever root on the machine can          |
+| privileged, as root                                                               | yes                                                  | the job can do whatever root on the machine can          |
 
 For Docker and Podman the second row is `--user <name> --security-opt
 seccomp=unconfined --security-opt apparmor=unconfined`, and `--security-opt
