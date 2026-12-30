@@ -59,6 +59,22 @@ func TestBlockingLinesStopAtTen(t *testing.T) {
 	}
 }
 
+// Only ten are shown, so the one that matters most must not be the eleventh.
+func TestBlockingLinesStartWithTheWorst(t *testing.T) {
+	entries := make([]any, 0, 13)
+	for range 11 {
+		entries = append(entries, finding("aaaa1111", "important", "Usual."))
+	}
+	entries = append(entries, finding("bbbb2222", "", "Nobody graded it."), finding("cccc3333", "critical", "Worst."))
+	got := readcommon.BlockingLines(entries, "acme/app", "local-x")
+	if !strings.Contains(got[0], "cccc3333") || !strings.Contains(got[1], "aaaa1111") {
+		t.Errorf("lines start with\n%s\n%s", got[0], got[1])
+	}
+	if readcommon.FieldOf(entries[12], "sig") != "cccc3333" {
+		t.Error("the caller's own order changed")
+	}
+}
+
 func TestDismissLineNamesTheOneFinding(t *testing.T) {
 	t.Parallel()
 	one := []any{finding("85e38a8f", "important", "It is wrong.")}

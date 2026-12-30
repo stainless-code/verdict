@@ -215,3 +215,32 @@ func checkNoControls(t *testing.T, got, kept string) {
 		}
 	}
 }
+
+// GitHub's runner takes ##[name] for a command anywhere in a line, and Azure
+// Pipelines ##vso[name].
+func TestInertWriterBreaksRunnerCommands(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		writes []string
+		want   string
+	}{
+		{[]string{"critical  a.js:3  see ##[add-mask]abc ##[error]x\n"}, "critical  a.js:3  see ## [add-mask]abc ## [error]x\n"},
+		{[]string{"##vso[task.setvariable]x ##VSO[task.x]"}, "## vso[task.setvariable]x ## VSO[task.x]"},
+		{[]string{"a ##", "[error]x"}, "a ## [error]x"},
+		{[]string{"a #", "#", "[error]x"}, "a ## [error]x"},
+		{[]string{"###[error]x #[link] ## Heading #1\n"}, "### [error]x #[link] ## Heading #1\n"},
+		{[]string{"##\x1b[error]x"}, "## [error]x"},
+		{[]string{"##\n", "[x]"}, "##\n[x]"},
+	} {
+		var buf bytes.Buffer
+		w := NewInertWriter(&buf)
+		for _, part := range c.writes {
+			if n, err := w.Write([]byte(part)); err != nil || n != len(part) {
+				t.Fatalf("Write(%q) = %d, %v", part, n, err)
+			}
+		}
+		if buf.String() != c.want {
+			t.Errorf("%q becomes %q, want %q", c.writes, buf.String(), c.want)
+		}
+	}
+}

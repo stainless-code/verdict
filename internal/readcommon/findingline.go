@@ -2,6 +2,7 @@ package readcommon
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -51,14 +52,23 @@ func endsSentence(word, next string) bool {
 	return strings.LastIndexAny(bare, ".!?") == len(bare)-1 && !unicode.IsLower([]rune(next)[0])
 }
 
-// BlockingLines lists the findings behind a no.
+// WorstFirst orders findings by severity and keeps the order within one.
+func WorstFirst(entries []any) []any {
+	sorted := slices.Clone(entries)
+	slices.SortStableFunc(sorted, func(a, b any) int {
+		return core.GateRank(FieldOf(a, "severity")) - core.GateRank(FieldOf(b, "severity"))
+	})
+	return sorted
+}
+
+// BlockingLines lists the findings behind a no, the worst first.
 func BlockingLines(entries []any, repo, pr string) []string {
 	if len(entries) == 0 {
 		return nil
 	}
 	target := shellquote.Arg(repo) + " " + shellquote.Arg(pr)
 	lines := make([]string, 0, len(entries)+1)
-	for _, entry := range entries[:min(len(entries), maxBlockingLines)] {
+	for _, entry := range WorstFirst(entries)[:min(len(entries), maxBlockingLines)] {
 		lines = append(lines, "  "+FindingLine(entry))
 	}
 	if more := len(entries) - maxBlockingLines; more > 0 {

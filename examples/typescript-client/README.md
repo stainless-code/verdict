@@ -133,7 +133,7 @@ gate acme/app local-demo --max-severity important --live skip --coverage warn
   findings            {"id":"findings","status":"fail","detail":"1 open finding(s) at-or-above important: app/handler.go:5 (ecd88617)","count":1}
   spec                {"id":"spec","status":"pass","detail":"no violated spec check","count":0}
   evidence            {"id":"evidence","status":"pass","detail":"evidence checks satisfied (1 quotes verified, 1/1 hunks receipted, 0/0 spec items checked)","count":0}
-  next                address or triage the open findings: fix, review the fix (fetch, run, record), then close it with verdict triage acme/app local-demo --sig ecd88617 --status addressed --rationale "<why>" — a fix alone closes nothing
+  next                address or triage the open findings: fix, review the fix (fetch, run, record), then close it with verdict triage acme/app local-demo --sig ecd88617 --status addressed --rationale "<why>" (or --status false-positive when it is no real problem) — a fix alone closes nothing
 ok: gate fails on one open finding at the important tier
 gate acme/app local-demo --max-severity critical --live skip --coverage warn
   passed              true

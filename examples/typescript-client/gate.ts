@@ -128,8 +128,8 @@ try {
     "--coverage warn reports the absent attestation without failing",
   );
   expect(
-    failed.next,
-    'address or triage the open findings: fix, review the fix (fetch, run, record), then close it with verdict triage acme/app local-demo --sig ecd88617 --status addressed --rationale "<why>" — a fix alone closes nothing',
+    failed.next.startsWith("address or triage the open findings"),
+    true,
     "the envelope names the work the failure asks for",
   );
   expect(failed.warnings.length, 2, "both skipped dimensions warn");

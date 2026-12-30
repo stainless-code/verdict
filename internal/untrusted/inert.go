@@ -36,11 +36,13 @@ func Inert(s string) string {
 // InertWriter applies Inert to every write before it reaches w, so a
 // diagnostic stream stays plain text whoever writes to it: a warning, a gate
 // check line quoting a spec item, a split candidate naming a diff path, or a
-// line a future caller adds.
+// line a future caller adds. It also breaks a CI runner's command in the
+// middle of a line; see [InertWriter.breakCommands].
 type InertWriter struct {
 	w           io.Writer
 	passThrough func() bool
 	tail        []byte
+	hashes      int
 	mu          sync.Mutex
 }
 
@@ -62,8 +64,8 @@ func NewInertWriterUnless(w io.Writer, machine func() bool) *InertWriter {
 	return &InertWriter{w: w, passThrough: machine}
 }
 
-// Write folds p and writes it, reporting len(p) on success: a fold only
-// shortens a multi-byte control to one space, and the caller wrote p. A rune
+// Write folds p and writes it, reporting len(p) on success, whatever the fold
+// and the break made of it: the caller wrote p. A rune
 // whose first bytes end p waits in the writer until the next write (or
 // [InertWriter.Flush]) completes it, because U+202E cut in two would pass
 // both halves unfolded.
@@ -83,7 +85,31 @@ func (iw *InertWriter) Write(p []byte) (int, error) {
 		data = data[:cut]
 	}
 	out, _ := fold(data)
-	return iw.send(out, len(p))
+	return iw.send(iw.breakCommands(out), len(p))
+}
+
+// breakCommands puts a space into `##[` and `##vso[`. GitHub's runner and Azure
+// Pipelines take those for a command anywhere in a line, so quoted text could
+// set a variable or hide words of the log. The two hashes may have come with
+// an earlier write.
+func (iw *InertWriter) breakCommands(p []byte) []byte {
+	var out []byte
+	kept := 0
+	for i, b := range p {
+		if b == '#' {
+			iw.hashes++
+			continue
+		}
+		if iw.hashes >= 2 && (b == '[' || b == 'v' || b == 'V') {
+			out = append(append(out, p[kept:i]...), ' ')
+			kept = i
+		}
+		iw.hashes = 0
+	}
+	if out == nil {
+		return p
+	}
+	return append(out, p[kept:]...)
 }
 
 func (iw *InertWriter) send(out []byte, n int) (int, error) {

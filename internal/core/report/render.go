@@ -783,14 +783,14 @@ func pendingDetail(comp *config.ReadCompliance, head string) string {
 	return detail + " — unknown, never a pass"
 }
 
-// nameTheWay fills in what closes the first finding that keeps the gate shut.
+// nameTheWay fills in what closes the worst finding that keeps the gate shut.
 func nameTheWay(st *state, gate *core.ReportGate) {
 	if st.flags.Check == "" {
 		return
 	}
-	first := blockingFindings(st)
+	first := readcommon.WorstFirst(blockingFindings(st))
 	if len(first) == 0 {
-		first = unsettledFindings(st)
+		first = readcommon.WorstFirst(unsettledFindings(st))
 		gate.Contested = len(first) > 0 && approval.QuoteStatus(first[0]) != quoteStatusUnverified
 	}
 	if len(first) > 0 {
