@@ -7,7 +7,7 @@ while IFS= read -r path; do
   [ -n "$path" ] || continue
   seen=true
   case "$path" in
-    apps/docs/* | .changeset/* | CHANGELOG.md | .github/ISSUE_TEMPLATE/*) ;;
+    apps/docs/* | apps/examples/* | .changeset/* | CHANGELOG.md | .github/ISSUE_TEMPLATE/*) ;;
     *) full=true ;;
   esac
 done
