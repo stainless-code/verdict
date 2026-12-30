@@ -14,12 +14,17 @@ type HintRule struct {
 	codes  []string
 }
 
-// ManualURL is the operator manual, for a message that points a person at one
-// of its sections.
-const ManualURL = "https://github.com/stainless-code/verdict/blob/main/docs/manual.md"
-
-// ProcessEnvironmentsURL says why macOS cannot hide them and what helps.
-const ProcessEnvironmentsURL = ManualURL + "#other-processes-environments-on-macos"
+// The sandbox messages link a page of their own: GitHub shows no file as large
+// as the manual, so no link into it opens.
+const (
+	sandboxLimitsURL = "https://github.com/stainless-code/verdict/blob/main/docs/sandbox-limits.md"
+	// ProcessEnvironmentsURL says why macOS cannot hide them and what helps.
+	ProcessEnvironmentsURL = sandboxLimitsURL + "#macos-other-processes-environments"
+	// NetworkOnlyURL says what a sandbox that only removes the network shows.
+	NetworkOnlyURL = sandboxLimitsURL + "#linux-a-sandbox-that-only-removes-the-network"
+	// RunnerSandboxURL says what a review on a CI runner needs.
+	RunnerSandboxURL = sandboxLimitsURL + "#linux-what-a-review-on-a-ci-runner-needs"
+)
 
 type verbLines struct {
 	backtest string

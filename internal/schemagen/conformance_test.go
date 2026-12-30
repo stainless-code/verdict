@@ -66,7 +66,7 @@ func TestRuntimeGateOutputValidates(t *testing.T) {
 	if !reflect.DeepEqual(modeled, *resp.Gate) {
 		t.Errorf("gate = %+v, want %+v", modeled, *resp.Gate)
 	}
-	if head := headDimension(modeled); head == nil || head.Status != "pass" {
+	if head := headDimension(&modeled); head == nil || head.Status != "pass" {
 		t.Errorf("head dimension = %+v, want a pass for the matching post", head)
 	}
 	if reportKeys(t, []byte(resp.Data.Wire().MarshalCompact()))["gate"] {
@@ -74,7 +74,7 @@ func TestRuntimeGateOutputValidates(t *testing.T) {
 	}
 }
 
-func headDimension(gate ReportGate) *core.GateDimension {
+func headDimension(gate *ReportGate) *core.GateDimension {
 	for i := range gate.Dimensions {
 		if gate.Dimensions[i].ID == "head" {
 			return &gate.Dimensions[i]

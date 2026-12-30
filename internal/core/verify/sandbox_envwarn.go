@@ -51,7 +51,7 @@ func exposedSecretsWarning(mechanism string, environ []string) string {
 	address := core.ProcessEnvironmentsURL
 	if mechanism == sandboxMechanismUnshareNet {
 		why = "the network-only sandbox leaves the host /proc readable to the command"
-		address = core.ManualURL + "#hostile-pr-sandbox-recipe"
+		address = core.NetworkOnlyURL
 	}
 	return why + ", and verdict's own environment carries " + names +
 		" — unset them before verifying a hostile PR, or run the bwrap recipe in a Linux VM " +

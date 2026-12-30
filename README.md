@@ -12,7 +12,7 @@ Verdict splits code review into steps your agent runs on your machine: fetch, re
 - **The PR against its intent.** `fetch` pulls a linked GitHub issue into the bundle as a spec source, so the review checks the change against the intent the pull request claims.
 - **Guarded posting.** Anchors are validated before posting. One bad anchor never fails a post. Stale-SHA and duplicate-post guards refuse to post over a moved head or a repeat.
 - **Any model, any agent.** The agent you run is the review model; verdict pins no models. `verdict run --agent <name>` launches two isolated whole-diff finders with opposite-finder cross-checks across 46 built-in agent CLIs — `--finders 1` restores the single-finder workflow, `--rounds N` caps repairs per finder, `--budget auto` sizes the depth from the diff — and `settings.json` adds your own. No daemon, queue, scheduler, webhook, or model selection.
-- **Try it with no setup.** `verdict demo` reviews a public pull request URL or your own working tree with zero configuration, writes nothing in your repository, and cannot post; `fetch-local` bundles your working tree and never posts either.
+- **Try it with no setup.** `verdict demo` reviews a public pull request URL or your own working tree with zero configuration, changes no file in your repository, and cannot post; `fetch-local` bundles your working tree and never posts either.
 - **CI in one command.** `verdict init --ci github|forgejo|gitlab` writes the every-PR workflow: `fetch`, `run --agent`, `post`, advisory `report`, composed `gate` — with `ready --check` first on GitHub, Forgejo, and GitLab.
 - **Machine-readable.** Review verbs print one `--json` envelope. `report` also exports SARIF for scanners and CI.
 

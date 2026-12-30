@@ -124,6 +124,9 @@ func coverageIdentity(st *state) string {
 
 func gateCoverageCheck(st *state) core.GateDimension {
 	status, detail, count := coverageVerdict(st, readStoredCoverage(st.dir, coverageIdentity(st)))
+	if note := readcommon.UntrackedNote(st.dir); note != "" {
+		detail += "; " + note
+	}
 	if status == dimFail || status == dimUnknown {
 		return coveragePosture(st, status, detail, count)
 	}

@@ -116,6 +116,9 @@ func gateLines(gate *core.ReportGate) []string {
 		lines = append(lines, fmt.Sprintf("gate: %-*s %s  %s", idWidth, dim.ID, dim.Status, untrusted.Line(dim.Detail)))
 	}
 	verdict := "gate: PASS"
+	if gate.Unreviewed != "" {
+		verdict += ", but " + untrusted.Line(gate.Unreviewed)
+	}
 	if !gate.Passed {
 		verdict = "gate: FAIL (" + gateTally(gate) + ")"
 	}

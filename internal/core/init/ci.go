@@ -455,7 +455,7 @@ func permissionComment(opts *renderOptions, indent string) string {
 			indent + "# permission flag; the runner needs bubblewrap, and where AppArmor restricts\n" +
 			indent + "# unprivileged user namespaces (as on ubuntu-latest) the sysctl\n" +
 			indent + "# kernel.apparmor_restrict_unprivileged_userns=0:\n" +
-			indent + "# https://github.com/stainless-code/verdict/blob/main/docs/manual.md#review-sandbox\n"
+			indent + "# " + core.RunnerSandboxURL + newlineStr
 	case opts.reviewGrant != "":
 		return indent + "# verdict adds only a write scoped to the review bundle (" + opts.reviewGrant + ");\n" +
 			indent + "# this agent's broader documented flag, " + hint + ", stays yours to append inside agent_args.\n"

@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"hash/fnv"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -46,6 +47,24 @@ func gateBundle(t *testing.T, findings string) Request {
 			`"receipts":{"total":0,"covered":0,"exempt":0,"complete":true},`+
 			`"spec":{"total":0,"covered":0,"min":80,"met":true},"insufficient":false}}`)
 	return Request{Repo: "acme/app", Pr: "5101"}
+}
+
+// A yes over files nobody reviewed says so in the same line.
+func TestAPassNamesTheFilesNobodyReviewed(t *testing.T) {
+	const note = "2 untracked files were not reviewed: a.txt, b.txt"
+	req := gateBundle(t, "[]")
+	writeGateFile(t, ".verdict/state/5101/source.json", `{"untracked":{"total":2,"paths":["a.txt","b.txt"]}}`)
+	for _, mode := range []struct{ flag, want string }{
+		{"", "gate: PASS, but " + note + "\n"},
+		{"--json", "; " + note},
+	} {
+		var out bytes.Buffer
+		r := &cli.Runner{Out: &out, Human: &out, Diag: io.Discard, Now: gateNow, JSONMode: mode.flag != ""}
+		args := []string{"--max-severity", "important", "--live", "skip", "--coverage", "warn"}
+		if code := Run(t.Context(), r, args, req); code != cli.ExitOK || !strings.Contains(out.String(), mode.want) {
+			t.Errorf("gate %s exits %d and says\n%s\nwant %q", mode.flag, code, out.String(), mode.want)
+		}
+	}
 }
 
 func writeGateFile(t *testing.T, path, content string) {

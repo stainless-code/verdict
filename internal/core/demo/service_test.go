@@ -349,12 +349,25 @@ func assertLocalMode(t *testing.T, results map[string]core.Result, wantRange, wa
 	}
 }
 
+const untrackedArgv = "git\x00ls-files\x00--others\x00--exclude-standard\x00--full-name\x00:/"
+
+// Nobody stages what verdict itself keeps.
+func TestLocalModeNeverCountsVerdictsOwnFiles(t *testing.T) {
+	t.Parallel()
+	env := newDemoEnv(t, "", "claude", "claude")
+	env.req.Checkout = t.TempDir()
+	env.cmdr.results = map[string]core.Result{untrackedArgv: {Stdout: ".verdict/.gitignore\n.verdict/config.json\n"}}
+	if hasUntracked(t.Context(), env.req) {
+		t.Error("verdict's own files count as untracked work")
+	}
+}
+
 func TestLocalModeWarnsAboutUntrackedFiles(t *testing.T) {
 	t.Parallel()
 	clean := map[string]core.Result{
 		"git\x00-c\x00diff.autoRefreshIndex=false\x00diff\x00--quiet\x00HEAD": {},
 		"git\x00rev-parse\x00--verify\x00HEAD~1^{commit}":                     {},
-		"git\x00ls-files\x00--others\x00--exclude-standard":                   {Stdout: "draft.md\n"},
+		untrackedArgv: {Stdout: "draft.md\n"},
 	}
 	env := newDemoEnv(t, "", "claude", "claude")
 	env.req.Checkout = t.TempDir()
@@ -367,9 +380,9 @@ func TestLocalModeWarnsAboutUntrackedFiles(t *testing.T) {
 	quiet := newDemoEnv(t, "", "claude", "claude")
 	quiet.req.Checkout = t.TempDir()
 	quiet.cmdr.results = map[string]core.Result{
-		"git\x00-c\x00diff.autoRefreshIndex=false\x00diff\x00--quiet\x00HEAD": {},
-		"git\x00rev-parse\x00--verify\x00HEAD~1^{commit}":                     {},
-		"git\x00ls-files\x00--others\x00--exclude-standard":                   {},
+		"git\x00-c\x00diff.autoRefreshIndex=false\x00diff\x00--quiet\x00HEAD":    {},
+		"git\x00rev-parse\x00--verify\x00HEAD~1^{commit}":                        {},
+		"git\x00ls-files\x00--others\x00--exclude-standard\x00--full-name\x00:/": {},
 	}
 	if _, ref := localMode(t.Context(), quiet.req); ref != nil {
 		t.Fatalf("localMode refused: %v", ref)

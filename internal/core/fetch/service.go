@@ -383,10 +383,10 @@ type session struct {
 	packFS         fs.FS
 	retryAt        string
 	privacy        config.PrivacyView
+	untracked      []string // the files the bundle leaves out
 	JSONMode       bool
 	// throwaway marks a bundle outside the checkout it reviews, as demo makes
-	// one. No VERIFIED claim ever lands there, and naming its content would
-	// write objects into the operator's repository.
+	// one. No VERIFIED claim ever lands there, so its content needs no name.
 	throwaway bool
 }
 

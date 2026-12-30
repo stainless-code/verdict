@@ -25,6 +25,7 @@ publishing a page adds a route in `apps/docs/sources/`, not a second copy.
 - [CI and test rules](ci-and-tests.md): the skip-token ban on commit messages, and the rules that keep the suite deterministic.
 - [CI recipe](ci-recipe.md): the copy-paste workflow that runs fetch, review, gate and post on your own runner.
 - [Contributing packs](contributing-packs.md): language packs, offline eval fixtures, and host adapters, with the verification checklist for each.
+- [Sandbox limits](sandbox-limits.md): the short page Verdict's own sandbox messages link to. GitHub does not show the manual, which is too large.
 - [Typed configuration](config.md): strict parsing, cascading defaults, scoped plans, captured provenance, and configuration explain/preview.
 - [Exclusions and withholding](exclusions.md): trusted ignore patterns, byte receipts, finding suppression, severity floors, and quiet reports.
 - [Glossary](glossary.md): the vocabulary the help, prompts and reports use, grouped by where you meet it.

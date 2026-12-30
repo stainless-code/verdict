@@ -15,7 +15,8 @@ func usageText() string {
 		"    one review, zero setup: a public GitHub pull request by URL (gh when signed in for\n" +
 		"    github.com, the anonymous API otherwise) or your own working tree when the argument\n" +
 		"    is omitted. Every artifact lands in one disposable temp directory, removed on exit\n" +
-		"    unless --keep, so nothing is written in your repository. The first installed agent\n" +
+		"    unless --keep, so no file of your checkout changes. The agent reads a snapshot, for which\n" +
+		"    git keeps a few objects in .git until its next clean-up. The first installed agent\n" +
 		"    CLI on PATH is used with a single finder; --agent names one instead. --timeout\n" +
 		"    gives Git snapshot setup and each agent launch separate budgets (default 300s). It records the\n" +
 		"    review and prints it — posting is structurally out of reach. --allow-agent-tooling and\n" +

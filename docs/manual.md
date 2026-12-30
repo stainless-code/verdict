@@ -150,7 +150,9 @@ re-fetch to pin it.
 
 `verdict demo [<public-github-pr-url>] [--agent <name>] [--keep] [--timeout <secs>]
 [--allow-agent-tooling] [--allow-agent-shell] [--json]` reviews one change with
-no setup: it writes nothing in your repository and it cannot post.
+no setup: it changes no file of your checkout and it cannot post. The agent reads
+a snapshot of the checkout, for which git keeps a few unreferenced objects in
+`.git` until its next clean-up.
 `--allow-agent-tooling` accepts an agent that may start [tooling of its
 own](#tooling-an-agent-starts-by-itself) and `--allow-agent-shell` one [whose
 model has a shell](#what-a-review-agents-model-can-run). `demo` never picks such
@@ -7799,7 +7801,8 @@ bundle from the worktree instead of the API:
 
 Flags are mutually exclusive (one diff source per bundle); an empty diff,
 including a paths filter that matches nothing, exits 0 with an `empty diff (0 bytes)` warning and the bundle kept: the review proceeds on the empty diff.
-The default worktree diff (`git diff HEAD`, or the same diff against the empty tree in a repository with no commit yet, where the anchor is the empty tree's id) omits untracked files and warns to stage or commit;
+The default worktree diff (`git diff HEAD`, or the same diff against the empty tree in a repository with no commit yet, where the anchor is the empty tree's id) omits untracked files, names them for the whole repository wherever you run it, and warns to stage or commit;
+`source.json` keeps their names (`untracked`: `total` and the first 20 `paths`), and a passing `gate` says in its verdict line how many files were not reviewed;
 `--staged` includes them after `git add`; binary or mode-only changes are
 skipped with a warning and anchors stay unchecked. Writes `.verdict/state/local-<name>/` (`source.json`, `full.diff`,
 `toc.txt`, `roles.txt`) — `source.json` stands in for `PR.json` (kind, base/head

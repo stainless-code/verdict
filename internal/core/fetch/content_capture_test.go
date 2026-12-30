@@ -226,11 +226,11 @@ func TestStagedBundleIsTheNamedContent(t *testing.T) {
 
 func TestStagedRefs(t *testing.T) {
 	cases := []struct {
-		mode localMode
 		want []string
+		mode localMode
 	}{
-		{localMode{baseSHA: "base", headSHA: "tree"}, []string{"base", "tree"}},
-		{localMode{emptyTree: "empty", headSHA: "tree"}, []string{"empty", "tree"}},
+		{[]string{"base", "tree"}, localMode{baseSHA: "base", headSHA: "tree"}},
+		{[]string{"empty", "tree"}, localMode{emptyTree: "empty", headSHA: "tree"}},
 	}
 	for _, tc := range cases {
 		if got := tc.mode.stagedRefs(); !slices.Equal(got, tc.want) {
@@ -419,15 +419,13 @@ func TestAReviewBeforeTheFirstCommitSaysWhatIsMissing(t *testing.T) {
 	requireNoCommitRefusal(t, true)
 }
 
-// demo keeps its bundle outside the checkout: nothing to warn about, and no
-// object written into the operator's repository.
+// demo keeps its bundle outside the checkout: nothing to warn about.
 func TestAThrowawayBundleNamesNoContent(t *testing.T) {
 	git, app := scratchRepo(t)
 	mustWrite(t, app, "one\n")
 	requireGit(t, git, "add", "app.txt")
 	requireGit(t, git, "commit", "-q", "-m", "base")
 	mustWrite(t, app, "two\n")
-	before := requireGit(t, git, "count-objects")
 	var human, diag bytes.Buffer
 	var streamed []string
 	req := worktreeReq(nil, &human, &diag, &streamed)
@@ -440,7 +438,37 @@ func TestAThrowawayBundleNamesNoContent(t *testing.T) {
 	if text := strings.Join(append(streamed, resp.Warnings...), "\n"); strings.Contains(text, "could not name") {
 		t.Errorf("warnings = %s", text)
 	}
-	if after := requireGit(t, git, "count-objects"); after != before {
-		t.Errorf("objects went from %q to %q", before, after)
+}
+
+func TestAFetchFromASubfolderNamesEveryUntrackedFile(t *testing.T) {
+	git, app := scratchRepo(t)
+	root := filepath.Dir(app)
+	mustWrite(t, app, "one\n")
+	requireGit(t, git, "add", "app.txt")
+	requireGit(t, git, "commit", "-q", "-m", "base")
+	mustWrite(t, app, "two\n")
+	mustWrite(t, filepath.Join(root, "root-new.txt"), "new\n")
+	if err := os.MkdirAll(filepath.Join(root, "pkg", ".verdict"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	mustWrite(t, filepath.Join(root, "pkg", "new.txt"), "new\n")
+	mustWrite(t, filepath.Join(root, "pkg", ".verdict", "config.json"), "{}\n")
+	t.Chdir(filepath.Join(root, "pkg"))
+	var human, diag bytes.Buffer
+	var streamed []string
+	req := worktreeReq(nil, &human, &diag, &streamed)
+	req.Commander, req.RepoRoot = coreexec.Runner{}, root
+	req.Flags = LocalFlags{HeadControls: true}
+	resp, err := RunLocal(t.Context(), req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const want = "untracked files excluded from bundle (2): pkg/new.txt root-new.txt (stage or commit to include)"
+	if !slices.Contains(resp.Warnings, want) {
+		t.Errorf("warnings = %q, want %q", resp.Warnings, want)
+	}
+	if got := readcommon.UntrackedNote(filepath.Join(root, ".verdict", "state", "local-mine")); got !=
+		"2 untracked files were not reviewed: pkg/new.txt, root-new.txt" {
+		t.Errorf("source.json keeps %q", got)
 	}
 }

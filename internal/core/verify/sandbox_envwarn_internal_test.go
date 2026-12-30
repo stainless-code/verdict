@@ -91,8 +91,8 @@ func TestExposedSecretsWarningScrubsANameThatIsAnotherSecret(t *testing.T) {
 func TestExposedSecretsWarningSection(t *testing.T) {
 	environ := []string{"GH_TOKEN=ghp_0123456789abcdef"}
 	for mechanism, section := range map[string]string{
-		sandboxMechanismSandboxExec: "(https://github.com/stainless-code/verdict/blob/main/docs/manual.md#other-processes-environments-on-macos)",
-		sandboxMechanismUnshareNet:  "(https://github.com/stainless-code/verdict/blob/main/docs/manual.md#hostile-pr-sandbox-recipe)",
+		sandboxMechanismSandboxExec: "(https://github.com/stainless-code/verdict/blob/main/docs/sandbox-limits.md#macos-other-processes-environments)",
+		sandboxMechanismUnshareNet:  "(https://github.com/stainless-code/verdict/blob/main/docs/sandbox-limits.md#linux-a-sandbox-that-only-removes-the-network)",
 	} {
 		if got := exposedSecretsWarning(mechanism, environ); !strings.HasSuffix(got, section) {
 			t.Errorf("%s warning = %q, want it to end %q", mechanism, got, section)

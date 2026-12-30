@@ -259,6 +259,9 @@ type ReportGate struct { //nolint:govet // published wire order: passed before d
 	Resume     bool            `json:"-"`
 	Restart    string          `json:"-"`
 	Blocked    string          `json:"-"`
+	// Unreviewed says which untracked files the review did not see. The
+	// coverage dimension carries it too.
+	Unreviewed string `json:"-"`
 }
 
 // GateDimension is one gate dimension's verdict.
