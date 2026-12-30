@@ -57,10 +57,10 @@ export function stepsOf(source: string): Step[] {
     if (reason !== undefined) {
       steps.push({ kind: "skipped", reason, command: text });
       reason = undefined;
-    } else if (language === "sh") {
-      steps.push({ kind: "run", command: text });
     } else if (file) {
       steps.push({ kind: "file", name: file, text: `${text}\n` });
+    } else if (language === "sh") {
+      steps.push({ kind: "run", command: text });
     } else if (language === "text") {
       if (last?.kind === "run") last.printed = text;
       else if (last?.kind === "shop") {

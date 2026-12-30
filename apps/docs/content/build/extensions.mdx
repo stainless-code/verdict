@@ -5,6 +5,116 @@ seo:
 description: Let a program of yours point the reviewer at places worth a look. It runs in a sandbox, and only when you list it with its checksum.
 ---
 
-{/* stub */}
+A program of yours can show your agent where to look: a linter for your own rules, or a scanner that writes no SARIF. Verdict runs it in a sandbox, and passes on what it found.
 
-This page isn’t written yet.
+What it says is a hint and never a finding. It can’t stop a merge, and an empty answer doesn’t mean that all is well. For results that should count, [import SARIF](/guides/other-scanners).
+
+## The program
+
+It reads two lines of JSON and writes two. This one points at every `TODO` in a change:
+
+{/* shop: change */}
+
+```py title="verdict-evidence-todo"
+#!/usr/bin/python3
+import json
+import pathlib
+import sys
+
+NAME = "todo"
+hello = json.loads(sys.stdin.readline())
+
+
+def say(message):
+    print(json.dumps(message), flush=True)
+
+
+if "1" not in hello["protocol_versions"]:
+    say({"type": "error", "code": "unsupported-protocol", "message": "speaks version 1"})
+    sys.exit(0)
+say(
+    {
+        "type": "hello",
+        "protocol_version": "1",
+        "kind": "evidence",
+        "name": NAME,
+        "version": "todo 1.0.0",
+        "methods": ["scan"],
+    }
+)
+
+line = sys.stdin.readline()
+if not line:
+    sys.exit(0)
+request = json.loads(line)
+if request["method"] != "scan":
+    say({"type": "error", "code": "unknown-method", "message": "knows only scan"})
+    sys.exit(0)
+
+view = pathlib.Path(request["params"]["view"])
+candidates, missing = [], []
+for changed in request["params"]["changed"]:
+    file = view / changed["path"]
+    if not file.is_file():
+        missing.append(changed["path"])
+        continue
+    for number, text in enumerate(file.read_text(errors="replace").splitlines(), 1):
+        if "TODO" in text:
+            candidates.append(
+                {
+                    "rule_id": "todo",
+                    "path": changed["path"],
+                    "line": number,
+                    "severity": "informational",
+                    "message": "Somebody left a TODO here.",
+                }
+            )
+result = {"type": "result", "status": "complete", "candidates": candidates}
+if missing:
+    result.update(status="incomplete", reason=f"not there: {missing[0]}")
+say(result)
+```
+
+`incomplete` is the honest answer when it couldn’t see everything.
+
+## Allow it
+
+Only you can, in your own settings, with its place and its checksum. A repository can’t bring a program along:
+
+{/* not run: system */}
+
+```json title="~/.config/verdict/settings.json"
+{
+  "extensions": {
+    "todo": {
+      "kind": "evidence",
+      "path": "/home/ada/bin/verdict-evidence-todo",
+      "sha256": "the result of shasum -a 256 verdict-evidence-todo"
+    }
+  }
+}
+```
+
+Its file has to be called `verdict-evidence-` and its name. When the file changes, its checksum doesn’t fit any more, and Verdict refuses until you change that too.
+
+## Test and use it
+
+{/* not run: system */}
+
+```sh
+verdict extension test todo
+verdict fetch acme/shop 12 --evidence todo
+```
+
+The test tries eight situations, such as strange file names and a file that is missing. After the second command, your agent finds the hints in its folder.
+
+## What can it reach?
+
+- **It has no network**, and can’t start anything that stays.
+- **It sees a copy** of the change and the repository, without the files that a review leaves out.
+- **It can’t read** your keys, but other files of your account. So only allow what you would run yourself.
+- **It gets** five minutes, two minutes of computing time and 2 GB of memory. The entry can set other limits.
+
+It has to be one file. What it would load from beside itself isn’t there.
+
+[The whole protocol](https://github.com/stainless-code/verdict/blob/main/docs/extensions.md) has every field and every limit.

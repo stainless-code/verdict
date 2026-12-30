@@ -5,6 +5,90 @@ seo:
 description: Every review command can answer in JSON with the same nine fields. Four exit codes, and the one case where a failed gate isn’t an error.
 ---
 
-{/* stub */}
+Add `--json`, and a command prints exactly one JSON object. Everything meant for people goes to the error output.
 
-This page isn’t written yet.
+{/* shop: real */}
+
+```sh
+verdict gate acme/shop local-work --max-severity important --json 2>/dev/null
+```
+
+```text
+{
+…
+  "verb": "gate",
+…
+  "next": "address or triage the open findings",
+…
+    "passed": false,
+…
+  "error": null
+}
+```
+
+## The nine fields
+
+| Field | It holds |
+| --- | --- |
+| `schema_version` | `"1"`. Stop when it is something else |
+| `verb` | The command |
+| `repo`, `pr` | What it is about. `pr` is `null` for your own changes |
+| `at` | When |
+| `next` | What to do next, as a sentence |
+| `warnings` | A list of sentences |
+| `data` | The answer. Each command has its own shape |
+| `error` | `null`, or a `code` and a `message` |
+
+## Exit codes
+
+| Code | It means | `data` | `error` |
+| --- | --- | --- | --- |
+| 0 | It worked, or the answer is yes | The answer | `null` |
+| 1 | `gate` or another check says no | The answer | `null` |
+| 1 | Any other command was refused | `null` | Why |
+| 2 | The command is wrong | Often nothing is printed | |
+| 3 | `gate` couldn’t answer, something broke, or you stopped it | `null` | Why, if it can say |
+
+So look at `error` first. A gate that says no isn’t an error: `error` is `null`, and `data.passed` is `false`.
+
+## A script
+
+This prints why a review can’t merge. It needs `jq`:
+
+```sh title="why-not.sh"
+#!/bin/sh
+answer=$(verdict gate "$1" "$2" --max-severity important --json 2>/dev/null)
+code=$(printf '%s' "$answer" | jq -r '.error.code // empty')
+if [ -n "$code" ]; then
+  echo "nobody can say: $code" >&2
+  exit 3
+fi
+printf '%s' "$answer" |
+  jq -r '.data.dimensions[] | select(.status == "fail" or .status == "unknown") | .id + ": " + .detail'
+```
+
+```sh
+sh why-not.sh acme/shop local-work
+```
+
+```text
+findings: 1 open finding(s) at-or-above important
+```
+
+And with a review that doesn’t exist:
+
+```sh
+sh why-not.sh acme/shop local-nothing || echo "exit $?"
+```
+
+```text
+nobody can say: missing-findings
+exit 3
+```
+
+## Good to know
+
+- **Compare codes, not messages.** The text of a message can change. [All errors](/reference/errors) has every code.
+- **Ignore what you don’t know.** A later version can add fields.
+- **Each command has a schema.** [Files and schemas](/reference/schemas) says where it is.
+- `serve`, `mcp`, `lsp` and `acp` speak a protocol of their own instead.

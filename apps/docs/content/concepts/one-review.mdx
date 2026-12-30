@@ -5,6 +5,42 @@ seo:
 description: "From a change to an answer: fetch, two reviewers, a check of every quote, your rules, one answer. Who does what, and where you come in."
 ---
 
-{/* stub */}
+A review has five steps. Your agent does one of them.
 
-This page isn’t written yet.
+| Step | Who does it | What happens |
+| --- | --- | --- |
+| 1. `fetch` | Verdict | Puts the change into a folder, leaves out secrets, and adds your rules and the issue |
+| 2. `run` | Your agent | Two reviewers read all of it, apart from each other. Then each one checks what the other found |
+| 3. `record` | Verdict | Looks up every quoted line, and counts what was read. A finding gets a name and a status |
+| 4. `gate` | Verdict | Compares the result with your rules, and says yes or no |
+| 5. `post` | You | Sends it to the pull request, if you want that |
+
+Each step leaves files behind, and the next one reads them. So you can stop anywhere, look at everything, and go on later.
+
+## Fetch
+
+Verdict writes down which commit it is, and what the lines are. Everything after that is compared with this copy, not with whatever is there a minute later. The rules come from the branch that the change goes into, and not from the change.
+
+## Run
+
+Your agent starts in a copy of your repository, inside [a sandbox](/concepts/sandbox). It gets a task and the folder, and writes one file with its findings. What it says besides that is ignored.
+
+Verdict checks this file at once. Is a quote wrong or a part missing, your agent gets a list of what to correct, and a second try. After that, what is still wrong stays wrong and counts against the review.
+
+## Record
+
+The findings of both reviewers are put together. The same finding from two reviewers is one. When a finding was there in an earlier review, it keeps its name and its history, even if the code has moved.
+
+## Gate
+
+This is a comparison of files and needs no model. That is why it is quick, costs nothing, and gives the same answer for the same review. [What stops a merge?](/rules) has every check.
+
+## Post
+
+Nothing before this step is seen by anybody else. Verdict posts one review, as a comment, unless you ask for more.
+
+## Where do I come in?
+
+- **Before:** you choose the agent, and what stops a merge.
+- **In between:** you [sort the findings](/guides/sort-findings). Your agent can’t.
+- **At the end:** you post, approve and merge. Verdict never merges.

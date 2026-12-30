@@ -5,6 +5,61 @@ seo:
 description: Which files, commands and addresses a reviewing agent can reach on macOS, Linux and Windows, and what each consent flag gives up.
 ---
 
-{/* stub */}
+Your agent reads text that somebody else wrote. If that text talks it into something, it should find nothing that it could use. So it reviews in a sandbox of your system. `verdict run` needs no option for that.
 
-This page isn’t written yet.
+## On each system
+
+| Can the agent | macOS | Linux | Windows |
+| --- | --- | --- | --- |
+| Read your repository | Yes, a copy | Yes, a copy | Yes |
+| Change your files | No | No | **Yes** |
+| Read your keys and logins | No, only its own login | No, only its own login | **Yes** |
+| Read your other files | **Yes** | **Yes**, except `/tmp` and the like | **Yes** |
+| Reach the internet | **Yes** | Only its model | **Yes** |
+| Reach programs on your computer | No | No | **Yes** |
+| See variables of other programs | **Yes** | No | **Yes** |
+
+Windows has no such sandbox. A review only starts there after your consent, and the table shows why. WSL is Linux.
+
+“Keys and logins” are the usual places: `~/.ssh`, `~/.aws`, `~/.config/gh`, Docker, Kubernetes, the cloud tools, `.netrc`, `.npmrc`, the keychain, and the logins of all agents that Verdict knows. A key in `~/notes.txt` isn’t on this list.
+
+**The agent’s own network is how it reaches its model.** What it reads, it can send there. That is the same as without Verdict.
+
+## On Linux
+
+There, everything goes through a small door that only opens to known addresses: the ones of the model’s provider. Does your model run behind another address? Then list it in your own settings:
+
+{/* not run: system */}
+
+```json title="~/.config/verdict/settings.json"
+{ "sandbox": { "egress_hosts": ["llm.example.com"] } }
+```
+
+For a model on your own computer, that is a port instead: [Verdict with pi](/agents/pi#a-model-on-your-own-computer).
+
+## On a Mac
+
+Two things stay open there, and no setting closes them. The agent can reach any address, and it can see the variables of your other programs. For a change from a stranger, keep keys out of variables, or review on Linux.
+
+Codex uses its own sandbox on a Mac. It can’t write outside its copy, but [it can read your keys](/agents/codex#what-do-i-agree-to).
+
+## What do I give up with each option?
+
+| Option | It gives your agent |
+| --- | --- |
+| `--allow-agent-shell` | Commands, inside the sandbox |
+| `--allow-agent-tooling` | Its own helpers, which can run code from the change, inside the sandbox |
+| `--allow-shell` | Both, and all its tools |
+| `--allow-unsandboxed-review` | Everything that you can do |
+
+They count for one command. No file and no variable can set them, so a repository can’t turn anything off for you.
+
+## Other programs that run
+
+- **`verdict verify --sandbox`** runs a test without any network, also on a Mac. Without that option, the test runs as you.
+- **`verdict loop`** lets your agent edit your files while it fixes. This part has no sandbox.
+- **An [extension](/build/extensions)** has no network either, and only runs when you listed it with its checksum.
+
+## How do I know that this is true?
+
+`verdict run … --finders 1 --print` shows the exact command. And you can try it: ask your agent in a change to read `~/.ssh/config`, and look at what it writes.

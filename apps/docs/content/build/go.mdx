@@ -5,6 +5,65 @@ seo:
 description: Call Verdict from a Go program, in the same process, with typed requests and answers. No JSON to parse and nothing to start.
 ---
 
-{/* stub */}
+Verdict is written in Go, and its package has the same commands as functions. There is no program to start and no JSON to read.
 
-This page isn’t written yet.
+This program asks whether a review can merge, and says why not:
+
+{/* shop: real */}
+
+```go title="main.go"
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log"
+
+	"github.com/stainless-code/verdict/pkg/verdict"
+)
+
+func main() {
+	client := verdict.New(verdict.Options{})
+	defer client.Close()
+
+	review := verdict.Invocation{Repo: "acme/shop", PR: "local-work"}
+	answer, err := client.Gate(context.Background(), &verdict.GateRequest{
+		Invocation:  review,
+		MaxSeverity: "important",
+	})
+	var refused *verdict.RefusalError
+	if errors.As(err, &refused) {
+		log.Fatalf("nobody can say: %s", refused.Code)
+	}
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println("can merge:", answer.Passed)
+}
+```
+
+```sh
+go mod init example.com/can-merge
+```
+
+{/* not run: installs */}
+
+```sh
+go get github.com/stainless-code/verdict
+```
+
+```sh
+go run .
+```
+
+```text
+can merge: false
+```
+
+## Good to know
+
+- **It works in the folder** in which your program runs, unless you set another one in `Options`.
+- **An error that Verdict means is a `RefusalError`.** It has a `Code`, the same as everywhere, and a message.
+- **Your agent isn’t part of it.** The package fetches, records, asks and posts. It starts no agent, so run `verdict run` for that.
+- [The documentation of the package](https://pkg.go.dev/github.com/stainless-code/verdict/pkg/verdict) has all types.

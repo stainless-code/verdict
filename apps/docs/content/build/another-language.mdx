@@ -5,6 +5,71 @@ seo:
 description: Generate types from the schemas and call the program from any language. With a small client in Python that you can copy.
 ---
 
-{/* stub */}
+Start the program with `--json`, read one object, and look at the exit code. This is a whole client in Python:
 
-This page isn’t written yet.
+{/* shop: real */}
+
+```py title="verdict.py"
+import json
+import subprocess
+
+
+class Refused(Exception):
+    """Verdict couldn't answer. `code` says why."""
+
+    def __init__(self, error):
+        self.code = error["code"]
+        super().__init__(error["message"])
+
+
+def verdict(command, *args):
+    """The answer of a command. A gate that says no is an answer too."""
+    done = subprocess.run(
+        ["verdict", command, *args, "--json"], capture_output=True, text=True, timeout=300
+    )
+    if done.returncode not in (0, 1):
+        raise RuntimeError(done.stderr or done.stdout)
+    envelope = json.loads(done.stdout)
+    if envelope["schema_version"] != "1":
+        raise RuntimeError("this version of Verdict speaks another language")
+    if envelope["error"]:
+        raise Refused(envelope["error"])
+    return envelope["data"]
+```
+
+And a program that uses it:
+
+```py title="can_merge.py"
+from verdict import Refused, verdict
+
+answer = verdict("gate", "acme/shop", "local-work", "--max-severity", "important")
+print("Yes." if answer["passed"] else "No.")
+for check in answer["dimensions"]:
+    if check["status"] in ("fail", "unknown"):
+        print(f"{check['id']}: {check['detail']}")
+
+try:
+    verdict("report", "acme/shop", "local-nothing")
+except Refused as refused:
+    print(f"Nobody can say: {refused.code}")
+```
+
+```sh
+python3 can_merge.py
+```
+
+```text
+No.
+findings: 1 open finding(s) at-or-above important
+Nobody can say: missing-findings
+```
+
+## With types
+
+Every shape has a JSON schema, and most languages have a tool that makes types from one. The schema for the answers is `envelope.schema.json`, with a part for each command: [Files and schemas](/reference/schemas).
+
+## Good to know
+
+- **Name every argument on its own**, and start no shell. A name of a branch or a file can contain anything.
+- **Set a time limit**, and give `verdict run` a long one.
+- **Run it in the repository**, or set the folder when you start it.

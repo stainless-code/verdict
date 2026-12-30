@@ -5,6 +5,74 @@ seo:
 description: Every quote is compared with the change, and silence has to show that it read. What that proves, and what still needs a person.
 ---
 
-{/* stub */}
+Models are good at sounding right. So Verdict doesn’t judge how a review sounds. It asks for something that it can look up.
 
-This page isn’t written yet.
+## A finding needs a line
+
+Every finding has to quote the line that it is about. Verdict looks for this line in the change, letter by letter:
+
+{/* shop: made-up */}
+
+```text
+…
+gate: evidence     fail  evidence checks insufficient (1 quote gap(s), 1 hunk without receipt) [review-insufficient]
+…
+try: fix the evidence gaps in review.json and re-run record, then re-run gate
+```
+
+“1 quote gap” is a quote that isn’t in the file. Such a finding stays visible, but it stops no merge, and the review doesn’t count as done.
+
+## “Looks good” needs a line too
+
+This is the more important half. “I found nothing” is what a good review of good code says. It is also what an agent says that has read nothing. So an agent without a serious finding has to quote one line from every changed part.
+
+{/* shop: looks-good */}
+
+```text
+…
+gate: evidence     fail  evidence checks insufficient (1 hunk without receipt) [review-insufficient]
+…
+try: fix the evidence gaps in review.json and re-run record, then re-run gate
+```
+
+And it has to say which lines it read. This one claims four of seven:
+
+{/* shop: half-read */}
+
+```text
+…
+gate: coverage     fail  1 unattested range(s) at 57% of full hunk spans, both sides and context (4/7 lines)
+…
+try: attest the unattested ranges in review.json (coverage[], or every chunk in chunks[] when the bundle is chunked), then re-record or re-post, then re-run gate
+```
+
+## What does that prove?
+
+| Verdict has shown | Verdict hasn’t shown |
+| --- | --- |
+| The line exists, exactly like that | That the line is wrong |
+| Your agent was in every part of the change | That it understood it |
+| A second reviewer agreed | That both are right |
+| [The test passed](/guides/prove-a-fix) on exactly this code | That the test checks the right thing |
+
+In short: it proves that somebody looked, and where. Whether they are right is up to you.
+
+## How sure is a finding?
+
+Each finding has a word for how far your agent went:
+
+| Word | Your agent says that it |
+| --- | --- |
+| `said` | Only suspects it |
+| `pointed` | Can name the line |
+| `walked` | Followed the code step by step |
+| `ran` | Ran something |
+| `reproduced` | Made the bug happen, and left the steps |
+
+**These words come from your agent.** Verdict checks the quote, not the word. A finding that says nothing counts as `said`. For `reproduced`, Verdict keeps the steps when there are some, and warns when there are none. It never runs them.
+
+You can ask for more than a suspicion: `rigor_policy` in [the rules for your repository](/rules/settings) sets the least that a finding needs for its weight.
+
+## Can an agent cheat?
+
+It can claim that it read a line, and not have thought about it. It can’t invent a line, skip a part without a trace, or mark a finding as fixed. Every step is a file that you can open: [What Verdict writes down](/concepts/files).

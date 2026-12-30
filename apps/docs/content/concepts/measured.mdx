@@ -5,6 +5,50 @@ seo:
 description: What has been measured about Verdict, on how many changes, when, and with which models, and what nobody has measured yet.
 ---
 
-{/* stub */}
+Verdict counts and compares. Whether a review is any good depends on your agent and its model, and there are only a few numbers about that. Here they are, with what they don’t say.
 
-This page isn’t written yet.
+## Two changes, two small models
+
+On 2026-11-19, two small models reviewed two changes from Verdict’s own repository. The bugs in them were known beforehand. Each change was reviewed eight times.
+
+| | Known bugs | Found on average | Best run | Worst run | Found by at least one run |
+| --- | --- | --- | --- | --- | --- |
+| Change 1 | 5 | 73 % | 4 of 5 | 1 of 5 | 5 of 5 |
+| Change 2 | 6 | 19 % | 2 of 6 | 0 of 6 | 2 of 6 |
+
+The models were `hy4-flash` and DeepSeek V4.1 Flash, both started by pi.
+
+What you can take from this:
+
+- **It varies a lot.** The same model on the same code found four bugs in one run and one in another.
+- **It depends on the change.** In the second one, even the best run missed four of six.
+- **A second run helps.** Together, they found more than any one alone. That is why two reviewers are the default.
+- **An empty review proves little.** In the worst run, none of six bugs was found.
+
+All 46 serious findings quoted a real line. That is no surprise: Verdict sends a wrong quote back before it counts.
+
+## What nobody has measured
+
+- How often a review reports something that isn’t wrong.
+- Whether a good change gets its yes. There was none among these.
+- Large models. Both of these were small.
+- Verdict next to other reviewers, on the same changes.
+- Code from other repositories and in other languages.
+
+There are 50 more cases in the repository, 32 of them with real bugs, and no result for them yet. When there is one, it will be here, whatever it says.
+
+## Repeat it
+
+The recorded reviews are in the repository, so this costs nothing:
+
+{/* not run: account */}
+
+```sh
+git clone https://github.com/stainless-code/verdict
+cd verdict
+verdict backtest fixtures --recordings bench/quality/results/2026-11-20
+```
+
+## Measure it on your code
+
+That tells you more than any table here: [Was the review right?](/guides/was-it-right)

@@ -5,6 +5,23 @@ seo:
 description: "Five ways to use Verdict from your own code: a script, TypeScript, Go, another language, or MCP. Which one fits, and what they share."
 ---
 
-{/* stub */}
+Everything that Verdict can do on the command line, a program can do as well. Which way fits yours?
 
-This page isn’t written yet.
+| You have | Use | It starts Verdict |
+| --- | --- | --- |
+| A script, or a step in CI | [`--json` and exit codes](/build/json) | Yes |
+| Node or Bun | [The TypeScript client](/build/typescript) | Yes |
+| Go | [The Go package](/build/go) | No, it is in your program |
+| Python or anything else | [A few lines of your own](/build/another-language) | Yes |
+| A coding agent | [The skill or MCP](/agents/run-verdict) | Yes |
+
+They all give the same answers with the same names, because it is the same program behind them.
+
+Two more ways put something into Verdict: [rules that you share](/build/rule-packs) and [programs that give hints](/build/extensions).
+
+## What all of them share
+
+- **They work in a repository.** Start them in its folder. The reviews are in `.verdict/state`.
+- **Posting is a call of its own.** Nothing else on this page writes to a code host.
+- **A no is an answer, not an error.** Only a question that Verdict can’t answer is an error.
+- **They can change** before version 1.0. Name an exact version, and read [what to change](/reference/updating) before you take another one.

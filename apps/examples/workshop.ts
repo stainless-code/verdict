@@ -58,6 +58,19 @@ export const REVIEWS = [
   "fixed",
 ] as const;
 
+/** Where Go keeps what it has built, so that a program on a page starts quickly. */
+const GO = Object.fromEntries(
+  Bun.which("go")
+    ? ["GOCACHE", "GOMODCACHE", "GOVERSION"].map((name) => [
+        name,
+        Bun.spawnSync(["go", "env", name]).stdout.toString().trim(),
+      ])
+    : [],
+);
+if (GO.GOCACHE) GO.GOPROXY = "off";
+const goVersion = GO.GOVERSION?.replace("go", "");
+delete GO.GOVERSION;
+
 type Situation = (typeof SITUATIONS)[number];
 export type Review = (typeof REVIEWS)[number];
 
@@ -150,11 +163,22 @@ export async function openWorkshop(name: string): Promise<Workshop> {
     );
   }
   symlinkSync(Bun.which("node")!, join(bin, "node"));
+  // For the programs on the pages below `/build`: the package as npm installs it, and the
+  // Go module of this repository.
+  symlinkSync(join(HERE, "../docs/node_modules"), join(root, "node_modules"));
+  if (goVersion) {
+    symlinkSync(Bun.which("go")!, join(bin, "go"));
+    writeFileSync(
+      join(root, "go.work"),
+      `go ${goVersion}\nuse ./shop\nuse ${join(HERE, "../..")}\n`,
+    );
+  }
   for (const program of ["verdict", ...AGENTS, ...HOSTS]) {
     chmodSync(join(bin, program), 0o755);
   }
 
   const env = {
+    ...GO,
     HOME: home,
     LANG: "en_US.UTF-8",
     NO_COLOR: "1",
