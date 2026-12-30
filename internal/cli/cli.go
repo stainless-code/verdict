@@ -86,6 +86,9 @@ func (r *Runner) Warn(msg string) {
 	r.markWarningWritten(msg)
 }
 
+// printsCode names the verbs whose output an agent or a person takes code from.
+func printsCode(cmd string) bool { return cmd == "fix" || cmd == "show" }
+
 // NewRunner builds one invocation's runner over the process streams. The
 // diagnostic stream is wrapped in an untrusted.InertWriter, so every write to
 // it — a warning, a refusal, a gate check line quoting a spec item, a split
@@ -102,6 +105,9 @@ func NewRunner(cmd, repo, pr string, out, diag io.Writer, getenv func(string) st
 		EnvReviewColorMode: getenv("REVIEW_COLOR_MODE"),
 	}
 	stdout := untrusted.NewInertWriterUnless(out, func() bool { return r.JSONMode })
+	if printsCode(cmd) && getenv("GITHUB_ACTIONS") == "" && getenv("TF_BUILD") == "" {
+		stdout.KeepCode()
+	}
 	r.Out, r.Human = stdout, stdout
 	r.inert = []*untrusted.InertWriter{stdout, stderr}
 	return r
@@ -118,7 +124,7 @@ func (r *Runner) Flush() {
 func (r *Runner) writeWarning(msg string) {
 	msg = untrusted.Line(msg)
 	if r.Effective.Color == colorAlways {
-		fmt.Fprintf(untrusted.Raw(r.Diag), "\033[33mwarn: %s\033[0m\n", msg)
+		fmt.Fprintf(untrusted.Raw(r.Diag), "\033[33mwarn: %s\033[0m\n", untrusted.BreakCommands(msg))
 	} else {
 		fmt.Fprintf(r.Diag, "warn: %s\n", msg)
 	}
@@ -211,7 +217,7 @@ func (r *Runner) WriteRentry() {
 func (r *Runner) writeErrorLine(msg string) {
 	msg = untrusted.Inert(msg)
 	if r.Effective.Color == colorAlways {
-		fmt.Fprintf(untrusted.Raw(r.Diag), "\033[31merror: %s\033[0m\n", msg)
+		fmt.Fprintf(untrusted.Raw(r.Diag), "\033[31merror: %s\033[0m\n", untrusted.BreakCommands(msg))
 		return
 	}
 	fmt.Fprintf(r.Diag, "error: %s\n", msg)

@@ -42,7 +42,8 @@ type InertWriter struct {
 	w           io.Writer
 	passThrough func() bool
 	tail        []byte
-	hashes      int
+	last        []byte
+	keepCode    bool
 	mu          sync.Mutex
 }
 
@@ -55,11 +56,11 @@ func NewInertWriter(w io.Writer) *InertWriter {
 }
 
 // NewInertWriterUnless wraps w like [NewInertWriter] but consults machine on
-// every write and passes the bytes through untouched while it reports true.
-// The runner's stdout uses it: the same stream carries human text, which
-// must be inert, and one JSON envelope under --json, which must stay
-// byte-identical. Asking at write time keeps the answer right however late
-// the output mode settles.
+// every write and folds nothing while it reports true. The runner's stdout
+// uses it: the same stream carries human text, which must be inert, and one
+// JSON envelope under --json, which must keep every value. Only the bracket of
+// a runner's command is written as its JSON escape there. Asking at write time
+// keeps the answer right however late the output mode settles.
 func NewInertWriterUnless(w io.Writer, machine func() bool) *InertWriter {
 	return &InertWriter{w: w, passThrough: machine}
 }
@@ -78,38 +79,57 @@ func (iw *InertWriter) Write(p []byte) (int, error) {
 		iw.tail = nil
 	}
 	if iw.passThrough != nil && iw.passThrough() {
-		return iw.send(data, len(p))
+		return iw.send(iw.breakCommands(data, jsonBracket), len(p))
 	}
 	if cut := incompleteTail(data); cut < len(data) {
 		iw.tail = bytes.Clone(data[cut:])
 		data = data[:cut]
 	}
 	out, _ := fold(data)
-	return iw.send(iw.breakCommands(out), len(p))
+	if !iw.keepCode {
+		out = iw.breakCommands(out, spacedBracket)
+	}
+	return iw.send(out, len(p))
 }
 
-// breakCommands puts a space into `##[` and `##vso[`. GitHub's runner and Azure
-// Pipelines take those for a command anywhere in a line, so quoted text could
-// set a variable or hide words of the log. The two hashes may have come with
-// an earlier write.
-func (iw *InertWriter) breakCommands(p []byte) []byte {
-	var out []byte
-	kept := 0
-	for i, b := range p {
-		if b == '#' {
-			iw.hashes++
+// KeepCode leaves `##[` as it is in text a person or an agent copies code from:
+// `${x##[0-9]}` is plain bash. Machine output is still escaped.
+func (iw *InertWriter) KeepCode() { iw.keepCode = true }
+
+// opensCommand reports whether a bracket after before opens a command.
+func opensCommand(before []byte) bool {
+	return bytes.HasSuffix(before, []byte(azureCommand[:2])) ||
+		len(before) >= len(azureCommand) && bytes.EqualFold(before[len(before)-len(azureCommand):], []byte(azureCommand))
+}
+
+// breakCommands puts with in the place of the bracket of `##[` and `##vso[`.
+// GitHub's runner and Azure Pipelines take those for a command anywhere in a
+// line, so quoted text could set a variable or hide words of the log. The start
+// of one may have come with an earlier write.
+func (iw *InertWriter) breakCommands(p []byte, with string) []byte {
+	seen := slices.Concat(iw.last, p)
+	out := make([]byte, 0, len(p))
+	for i := len(iw.last); i < len(seen); i++ {
+		if seen[i] == '[' && opensCommand(seen[:i]) {
+			out = append(out, with...)
 			continue
 		}
-		if iw.hashes >= 2 && (b == '[' || b == 'v' || b == 'V') {
-			out = append(append(out, p[kept:i]...), ' ')
-			kept = i
-		}
-		iw.hashes = 0
+		out = append(out, seen[i])
 	}
-	if out == nil {
-		return p
-	}
-	return append(out, p[kept:]...)
+	iw.last = seen[max(0, len(seen)-len(azureCommand)):]
+	return out
+}
+
+const (
+	azureCommand  = "##vso"
+	spacedBracket = " ["
+	jsonBracket   = `\u005b`
+)
+
+// BreakCommands is what the writer does to `##[` and `##vso[`, for a line that
+// goes around it.
+func BreakCommands(s string) string {
+	return string((&InertWriter{}).breakCommands([]byte(s), spacedBracket))
 }
 
 func (iw *InertWriter) send(out []byte, n int) (int, error) {
