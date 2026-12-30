@@ -106,9 +106,9 @@ func (a *asker) one(ctx context.Context, addr address) result {
 }
 
 // docsPage names the page of the docs site that an address leads to.
-func docsPage(url string) (string, bool) {
-	url, _, _ = strings.Cut(url, "?")
-	page, ok := strings.CutPrefix(url, ownDocs)
+func docsPage(address string) (string, bool) {
+	address, _, _ = strings.Cut(address, "?")
+	page, ok := strings.CutPrefix(address, ownDocs)
 	return page, ok && (page == "" || page[0] == '/')
 }
 

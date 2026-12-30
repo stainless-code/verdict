@@ -252,6 +252,8 @@ func TestAddressesInText(t *testing.T) {
 		"https://a.dev/%s and https://a.dev/%d.sh":             nil,
 		`https://github\.com/x and https://(?:[a-z]+)`:         nil,
 		"https://github.com/acme/app and http://localhost/x":   nil,
+		"https://github.com/OWNER/REPO/pull/12":                nil,
+		"http://localhost:11434/v1":                            nil,
 		"https://a.dev/a%20page":                               {"https://a.dev/a%20page"},
 		"sh -c \"$(curl -L https://a.dev/install.sh)\" | bash": {"https://a.dev/install.sh"},
 	} {
