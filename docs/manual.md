@@ -10793,11 +10793,13 @@ And one rule says which finding is which:
   stay.
 
 The order is: fix, review the fix (`fetch`, `run`, `record`), then close. A
-decision is about the code that the review recorded last did read, and about no
-other. `triage` warns when the checkout has moved on since, or when a newer fetch
-has no recorded review yet: the next `record` opens the finding again if that code
-changed. `addressed` opens again when its file is edited later, so close findings
-after the last push.
+decision is about the code that was in the bundle at the last `record`, and
+about no other. That is what the review read, unless you record an old
+`review.json` after a new `fetch`: run the review again before you decide.
+`triage` warns when the checkout has moved on since, or when a newer fetch has
+no recorded review yet: the next `record` opens the finding again if that code
+changed. `addressed` opens again when its file is edited later, so close
+findings after the last push.
 
 When the finding's lines were changed or deleted, and no later review reported it,
 there are no lines left to decide about. The decision then counts for the file as
@@ -10811,7 +10813,9 @@ it: `state` (the reviewed commit, or `state:<digest>` for uncommitted work),
 whether the finding's lines were there. A decision's event keeps a copy. So
 committing the fix keeps an `addressed`, and so does a new base that leaves the
 file alone. One changed byte opens it, whether the change or the base brought it.
-A finding on a deleted line is about the file as the change leaves it.
+On a deleted line, `addressed` is about the file as the change leaves it. Every
+other decision there is about the deleted line itself and stays while the base has
+it.
 
 A finding's `place` carries its line, how many lines it is about, a digest of
 those lines, and digests of the code above and below them. `record` looks for the

@@ -14,6 +14,7 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 	"github.com/stainless-code/verdict/internal/noblock"
 	"github.com/stainless-code/verdict/internal/readcommon"
+	"github.com/stainless-code/verdict/internal/reviewstate"
 	"github.com/stainless-code/verdict/internal/sig"
 )
 
@@ -280,12 +281,20 @@ func pairOff(taken map[sig.Row]*jq.Obj, free []*jq.Obj, rows []sig.Row, repeats 
 	return free
 }
 
-func sameWords(m *jq.Obj, words string) bool {
+func sameWords(m *jq.Obj, words string) bool { return entrySig(m) == words || wordsNow(m) == words }
+
+// wordsNow is what a report about the finding's file is named, which a rename
+// changes.
+func wordsNow(m *jq.Obj) string {
 	part := func(key string) string { return sigKeyPart(readcommon.FieldOf(m, key)) }
-	return entrySig(m) == words || words == sig.Finding(part(fieldPath), part("heading"), part(fieldBody))
+	return sig.Finding(part(fieldPath), part("heading"), part(fieldBody))
 }
 
 func (st *state) sameLines(m *jq.Obj, row sig.Row) bool {
+	path := jq.StrOf(readcommon.FieldOf(m, fieldPath))
+	if st.code.file(path) == reviewstate.NoFile && wordsNow(m) != row.Words {
+		return false // the file is gone, and this is about another one
+	}
 	at := rowOf(m)
 	return at.Side == row.Side && at.Line == row.Line && (st.found[m] || row.Line == 0)
 }

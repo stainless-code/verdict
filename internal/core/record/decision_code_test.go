@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"testing"
 
@@ -61,6 +62,97 @@ func reviewAfterEdit(t *testing.T, path string) {
 	recordRule(t, nil, nil)
 }
 
+// A file can leave under one name and come back under another. What was decided
+// about the lines it had is no decision about the ones it comes back with.
+func TestADecisionDoesNotComeBackWithARenamedFile(t *testing.T) {
+	const danger = "one\ntwo\nthree\ndanger()\nfour\nfive\nsix\n"
+	finding := ruleFinding(closedRow, 4, "important")
+	changed := strings.Replace(danger, "danger()", "danger(1)", 1)
+	renamed := func(t *testing.T, before func()) {
+		t.Helper()
+		startCommits(t, strings.Replace(danger, "danger()\n", "", 1), danger)
+		reviewCommit(t, finding)
+		before()
+		ruleGit(t, "mv", closedRow, "c.txt")
+		reviewCommit(t)
+	}
+	for _, status := range []string{"false-positive", "addressed"} {
+		t.Run(status+", renamed back", func(t *testing.T) {
+			renamed(t, func() { closeBy(t, status, finding) })
+			ruleGit(t, "mv", "c.txt", closedRow)
+			testkit.WriteFile(t, closedRow, changed)
+			reviewCommit(t)
+			requireOpen(t)
+			reviewCommit(t, finding)
+			requireOpen(t)
+		})
+		t.Run(status+" while it was gone", func(t *testing.T) {
+			renamed(t, func() {})
+			ruleGit(t, "rm", "-q", "c.txt")
+			reviewCommit(t)
+			closeBy(t, status, finding)
+			testkit.WriteFile(t, closedRow, changed)
+			reviewCommit(t, finding)
+			requireOpen(t)
+		})
+	}
+}
+
+// While a file stays deleted, a decision about it stands: one that the change
+// deletes, and one that the branch added and took away again.
+func TestADecisionAboutADeletedFileStays(t *testing.T) {
+	for _, status := range []string{"wont-fix", "addressed"} {
+		t.Run(status+", deleted by the change", func(t *testing.T) {
+			startCommits(t, "one\ncheck()\n", "one\n")
+			ruleGit(t, "rm", "-qf", closedRow)
+			finding := sideFinding(closedRow, sideOld, 2, "important")
+			reviewCommit(t, finding)
+			closeBy(t, status, finding)
+			stayClosed(t, finding)
+		})
+		t.Run(status+", added and deleted on the branch", func(t *testing.T) {
+			startCommits(t, "one\n", "two\n")
+			testkit.WriteFile(t, "new.txt", "one\ndanger()\n")
+			finding := ruleFinding("new.txt", 2, "important")
+			reviewCommit(t, finding)
+			ruleGit(t, "rm", "-qf", "new.txt")
+			reviewCommit(t)
+			closeBy(t, status, finding)
+			stayClosed(t)
+		})
+	}
+}
+
+func stayClosed(t *testing.T, findings ...string) {
+	t.Helper()
+	for _, text := range []string{"three\n", "four\n"} {
+		testkit.WriteFile(t, otherRow, text)
+		reviewCommit(t, findings...)
+		if anyOpen(t) {
+			t.Fatalf("open again: %v", storeEntries(t, ruleSlug))
+		}
+	}
+}
+
+func reviewCommit(t *testing.T, findings ...string) {
+	t.Helper()
+	commitAll(t)
+	fetchRule(t, "main")
+	recordRule(t, findings, nil)
+}
+
+func requireOpen(t *testing.T) {
+	t.Helper()
+	if !anyOpen(t) {
+		t.Errorf("nothing is open: %v", storeEntries(t, ruleSlug))
+	}
+}
+
+func anyOpen(t *testing.T) bool {
+	t.Helper()
+	return slices.ContainsFunc(storeEntries(t, ruleSlug), func(e map[string]any) bool { return e["status"] == "open" })
+}
+
 func startCommits(t *testing.T, before, after string) {
 	t.Helper()
 	t.Chdir(t.TempDir())
@@ -75,7 +167,7 @@ func startCommits(t *testing.T, before, after string) {
 
 func commitAll(t *testing.T) {
 	t.Helper()
-	ruleGit(t, "add", "-A", "--", "*.txt")
+	ruleGit(t, "add", "-A", "--", ".", ":!.verdict")
 	ruleGit(t, "commit", "-q", "--allow-empty", "-m", "work")
 }
 

@@ -86,7 +86,8 @@ func (st *state) sameFile(decision *readcommon.Decision, path string) bool {
 	if now == "" || decision.File == now {
 		return now != ""
 	}
-	return st.code.inCommit != nil && st.code.inCommit(decision.State, path) == now
+	// Gone now, and not there then under this name, can be a file that was renamed.
+	return now != reviewstate.NoFile && st.code.inCommit != nil && st.code.inCommit(decision.State, path) == now
 }
 
 // oldDecisionMoved is codeMoved for a decision that an older version made,
