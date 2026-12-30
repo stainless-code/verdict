@@ -2,9 +2,7 @@ package readcommon
 
 import (
 	"encoding/json"
-	"errors"
 	"io"
-	"io/fs"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -34,18 +32,6 @@ func ContextEntries(dir string) []ContextEntry {
 		return nil
 	}
 	return rows
-}
-
-// HasSpec reports a bundle with a specification. Without one, no point can be
-// met or missed, whatever a review says about points of its own. A list of
-// sources that cannot be read may name one.
-func HasSpec(dir string) bool {
-	entries := ContextEntries(dir)
-	if len(entries) == 0 {
-		raw, err := noblock.ReadFile(filepath.Join(dir, "context.json"))
-		return err == nil && strings.TrimSpace(string(raw)) != "[]" || err != nil && !errors.Is(err, fs.ErrNotExist)
-	}
-	return slices.ContainsFunc(entries, func(entry ContextEntry) bool { return entry.Role == "spec" })
 }
 
 // ContextBlock is one source of the context text with its place in the file.

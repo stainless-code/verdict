@@ -69,8 +69,6 @@ type CheckInput struct {
 	ChunkManifest   string
 	Verification    []byte
 	HasVerification bool
-	// NoSpec is a bundle without a spec, whose review has no points to grade.
-	NoSpec bool
 }
 
 // Problem is one CheckReview finding.
@@ -153,7 +151,6 @@ func CheckReviewInput(review []byte, in CheckInput) CheckResult {
 		hasChunks:       in.ChunkNames != nil,
 		verification:    in.Verification,
 		hasVerification: in.HasVerification,
-		noSpec:          in.NoSpec,
 	}
 	if problem := invalidJSON(review); problem != nil {
 		c.add(*problem)
@@ -190,7 +187,6 @@ type checker struct {
 	moved           int
 	hasChunks       bool
 	hasVerification bool
-	noSpec          bool
 }
 
 func (c *checker) result() *CheckResult {
@@ -407,12 +403,6 @@ func (c *checker) checkFindings(v any) {
 }
 
 func (c *checker) checkSpecChecks(v any) {
-	if c.noSpec {
-		if len(jq.Elements(v)) > 0 {
-			c.add(c.problem("$.spec_checks", core.ProblemCodeUnknownField, core.ProblemLevelWarning, msgMadeUpSpec, "remove it"))
-		}
-		return
-	}
 	items, ok := v.([]any)
 	if !ok {
 		c.wrongType("$.spec_checks", "spec_checks must be an array", "write an array of spec check objects", []any{})
@@ -574,7 +564,8 @@ func (c *checker) requireKeys(base string, m *jq.Obj, keys []string) {
 		}
 		fix, example := prefixWrite+key, any(exampleEllipsis)
 		if key == fieldEvidence {
-			// One name says too little about an object, and a repair round costs.
+			// The prompt of a bundle without a spec never shows this shape, so
+			// the first repair has to.
 			fix, example = writeEvidence, evidenceExample()
 		}
 		c.missing(base+pathDot+key, prefixMissing+key, fix, example)

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	skillfs "github.com/stainless-code/verdict"
@@ -52,10 +53,21 @@ func finderSections(dir string) []string {
 			files = append(files, section.name)
 		}
 	}
-	if readcommon.HasSpec(dir) {
+	if finderHasSpec(dir) {
 		files = append(files, "spec.md")
 	}
 	return files
+}
+
+// finderHasSpec decides what a finder is asked, not what its answer counts for.
+// Sources without a readable list of their roles may hold a spec.
+func finderHasSpec(dir string) bool {
+	entries := readcommon.ContextEntries(dir)
+	if len(entries) == 0 {
+		info, err := os.Stat(filepath.Join(dir, "context.txt"))
+		return err == nil && info.Size() > 0
+	}
+	return slices.ContainsFunc(entries, func(entry readcommon.ContextEntry) bool { return entry.Role == "spec" })
 }
 
 func finderCheckInstructions(text string) string {

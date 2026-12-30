@@ -51,7 +51,6 @@ const (
 	msgSpecNotInDiff         = "spec check for %q cites %s, which is not a path in full.diff"
 	msgSpecAmbiguous         = "spec check for %q cites %s, which matches more than one path in full.diff"
 	msgSpecMismatch          = "spec check for %q cites %s:%d, but the quote does not match full.diff"
-	msgMadeUpSpec            = "review.json has spec_checks, but this change has no spec, so they count for nothing"
 	msgSpecNoEvidenceAllowed = "spec check for %q is %s, which has no diff line to quote, so it must carry no evidence"
 
 	fixQuoteMismatch  = "copy an exact line from that hunk of full.diff, or delete the finding"
@@ -74,9 +73,6 @@ func (st *state) checkBundleEvidence() *evidencePass {
 			st.warn(quote.Translation)
 		}
 	}
-	if pass.madeUpSpec {
-		st.warn(msgMadeUpSpec)
-	}
 	return pass
 }
 
@@ -87,7 +83,6 @@ type evidenceOutcome struct {
 
 func collectEvidence(dir string, review *jq.Obj, diagrams bool) *evidencePass {
 	pass := newEvidencePass(dir, review)
-	pass.dropMadeUpSpec()
 	pass.classifyGating()
 	pass.checkQuotes()
 	pass.checkReceipts()
@@ -96,15 +91,6 @@ func collectEvidence(dir string, review *jq.Obj, diagrams bool) *evidencePass {
 		pass.checkDiagram()
 	}
 	return pass
-}
-
-// dropMadeUpSpec takes the spec checks out of a review of a change that has no
-// spec: they grade points that nobody asked for.
-func (p *evidencePass) dropMadeUpSpec() {
-	if len(reviewdoc.SpecChecks(p.review)) > 0 && !readcommon.HasSpec(p.dir) {
-		p.review.Delete(problemSpecChecks)
-		p.madeUpSpec = true
-	}
 }
 
 func (p *evidencePass) addExecutionProblem(execution *panelcore.Execution) {
@@ -150,8 +136,6 @@ type evidencePass struct {
 	receipts  evidence.ReceiptCoverage
 	drift     bool
 	unkeyable bool
-	// madeUpSpec is a review that graded points although there is no spec.
-	madeUpSpec bool
 }
 
 func newEvidencePass(dir string, review *jq.Obj) *evidencePass {

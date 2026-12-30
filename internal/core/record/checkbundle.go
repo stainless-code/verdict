@@ -39,7 +39,6 @@ func checkPhase(dir string, normalized []byte, repairs []Problem, discovery bool
 		Diff:          string(diff),
 		ExcludedPaths: st.excludedPaths(),
 		HeadSHA:       bundleCheckHead(dir),
-		NoSpec:        !readcommon.HasSpec(dir),
 	}
 	in.ChunkNames, in.ChunkManifest = chunkCheckNames(dir)
 	if verification, ok := ReadOptional(dir + "/verification.json"); ok {

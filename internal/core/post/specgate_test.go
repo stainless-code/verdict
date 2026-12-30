@@ -16,12 +16,41 @@ const twoOpenPoints = `{"schema_version":"1","body":"Read it.","approved":true,"
 	`"spec_checks":[{"item":"The line is new","status":"violated","evidence":{"path":"notes.txt","line":2,"quote":"new line"}},` +
 	`{"item":"The end is gone","status":"unmet","note":"It is still there."}]}`
 
+// The review says what is not met. That a later fetch had no issue, or that the
+// list of sources is damaged, takes nothing of it back.
+func TestAnOpenPointStaysOneWhateverTheListOfSourcesSays(t *testing.T) {
+	for name, list := range map[string]string{
+		"none": "", "empty file": "\n", "empty list": "[]", "nameless": "[{}]", "null": "null", "an object": "{}",
+		"cut": `[{"source":"issue-1"`, "another role": `[{"source":"issue-1","role":"context"}]`,
+		"another spelling": `[{"source":"issue-1","role":"Spec"}]`, "the spec": `[{"source":"issue-1","role":"spec"}]`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			if ref := approveWithSources(t, list); ref == nil || ref.Code != codeApproveBlocked {
+				t.Errorf("refusal = %+v, want approve-blocked", ref)
+			}
+		})
+	}
+}
+
+func approveWithSources(t *testing.T, list string) *core.RefusalError {
+	t.Helper()
+	t.Chdir(t.TempDir())
+	postBundle(t, twoOpenPoints)
+	if list != "" {
+		testkit.WriteFile(t, ".verdict/state/7/context.json", list)
+	}
+	cmdr := postCommander(t)
+	cmdr.out["gh\x00api\x00user\x00--jq\x00.login"] = scriptResult{stdout: "reviewer-bot\n"}
+	var warnings, human []string
+	_, ref := Run(t.Context(), postTestReq(cmdr, Flags{
+		Approve: "true", ReviewFile: ".verdict/state/7/review.json", Bind: true,
+	}, &warnings, &human))
+	return ref
+}
+
 func TestAForcedApprovalNamesEveryOpenPoint(t *testing.T) {
 	t.Chdir(t.TempDir())
 	postBundle(t, twoOpenPoints)
-	testkit.WriteFile(t, ".verdict/state/7/context.json", `[{"source":"issue.md","role":"spec"}]`)
-	testkit.WriteFile(t, ".verdict/state/7/context.txt",
-		"<<<UNTRUSTED nonce=abc123 source=context>>>\nissue.md\n- The line is new\n- The end is gone\n<<<END UNTRUSTED nonce=abc123>>>\n")
 	cmdr := postCommander(t)
 	cmdr.out["gh\x00api\x00user\x00--jq\x00.login"] = scriptResult{stdout: "reviewer-bot\n"}
 	var warnings, human []string

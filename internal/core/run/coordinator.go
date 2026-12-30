@@ -346,9 +346,6 @@ func (c *coordinator) deriveUnion() *core.RefusalError {
 	if unionErr != nil {
 		return c.st.refuse(codeBadFlags, unionErr.Error())
 	}
-	if !readcommon.HasSpec(c.dir) {
-		c.review.Set(unionSpecChecks, []any{})
-	}
 	head := readcommon.OpenBundle(c.dir).Reviewed()
 	c.plan.Set("schema_version", "2")
 	c.plan.Set("execution_id", c.id)

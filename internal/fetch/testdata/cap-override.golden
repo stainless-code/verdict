@@ -356,15 +356,15 @@ rather than becoming ground truth.
 --- file C/.verdict/state/4703/provenance.json ---
 {
   "schema_version": "1",
-  "run_id": "7b988c1acbb8aaea854d102ddf66edfd3c7831f337f2ab274f732c52fda95489",
-  "prompts_hash": "276c7196b53a5ca5bc190eef41d4661c958729cfd6da2c3ca247d30052d709f7",
+  "run_id": "a4b17373ea76d8afe6d0ab81efdab29ccd7fbbd24cb8abad4f2947533115d039",
+  "prompts_hash": "364c9e919e415737ddc1e048cedddcb8a8d8650ad23f37fbf88075e20ddb5f92",
   "inputs": [
     {
       "kind": "prompt",
       "name": "PROCEDURE.md",
       "status": "included",
-      "sha256": "5884bc8691dc6b461e88c12d664e15a093c1aa3c3620b731388e7d645edced13",
-      "bytes": 13979
+      "sha256": "55ab9e972da9b08cdd153b5dd83adc1c0de941270187271d22a6b0dee4207baf",
+      "bytes": 14100
     },
     {
       "kind": "prompt",

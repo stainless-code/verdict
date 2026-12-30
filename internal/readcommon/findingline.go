@@ -20,7 +20,7 @@ const (
 // FindingLine is one finding for a person: how bad it is, where it is, its
 // first sentence, and the id every command takes.
 func FindingLine(entry any) string {
-	severity := jq.StrOf(FieldOf(entry, "severity"))
+	severity := jq.StrOf(FieldOf(entry, keySeverity))
 	if severity == "" {
 		severity = "no severity"
 	}
@@ -52,11 +52,13 @@ func endsSentence(word, next string) bool {
 	return strings.LastIndexAny(bare, ".!?") == len(bare)-1 && !unicode.IsLower([]rune(next)[0])
 }
 
+const keySeverity = "severity"
+
 // WorstFirst orders findings by severity and keeps the order within one.
 func WorstFirst(entries []any) []any {
 	sorted := slices.Clone(entries)
 	slices.SortStableFunc(sorted, func(a, b any) int {
-		return core.GateRank(FieldOf(a, "severity")) - core.GateRank(FieldOf(b, "severity"))
+		return core.GateRank(FieldOf(a, keySeverity)) - core.GateRank(FieldOf(b, keySeverity))
 	})
 	return sorted
 }
@@ -92,7 +94,7 @@ func DismissLine(entries []any, repo, pr string) string {
 func OpenAtOrAbove(entries []any, tier string) []any {
 	var out []any
 	for _, entry := range VisibleFindings(entries) {
-		if StatusOf(entry) == StatusOpen && core.GateRank(FieldOf(entry, "severity")) <= core.TierRank(tier) {
+		if StatusOf(entry) == StatusOpen && core.GateRank(FieldOf(entry, keySeverity)) <= core.TierRank(tier) {
 			out = append(out, entry)
 		}
 	}

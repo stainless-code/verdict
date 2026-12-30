@@ -806,9 +806,6 @@ func checkerValues(values []string) []any {
 
 func (s *Execution) specGap(review *jq.Obj) {
 	rows, _ := review.Get("spec_checks")
-	if !readcommon.HasSpec(s.dir) {
-		return
-	}
 	for _, row := range jq.Elements(rows) {
 		sig := jq.StrOf(readcommon.FieldOf(row, "finding_sig"))
 		if readcommon.FieldOf(row, fieldStatus) == "violated" && !s.Eligible[sig] {

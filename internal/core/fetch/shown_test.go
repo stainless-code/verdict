@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stainless-code/verdict/internal/core"
 	coreexec "github.com/stainless-code/verdict/internal/core/exec"
@@ -298,6 +299,10 @@ func TestAStagedReviewReadsTheStagedAttributes(t *testing.T) {
 	mustWrite(t, "a.big", twoLines+evilLine)
 	gitSteps(t, git, []string{"add", "-A"})
 	mustWrite(t, ".gitattributes", "")
+	// Git looks at a file again only when its time changed, not its attributes.
+	if err := os.Chtimes("a.big", time.Time{}, time.Now().Add(-time.Hour)); err != nil {
+		t.Fatal(err)
+	}
 	said, bundle := fetchSaying(t, &LocalFlags{Staged: true})
 	if diff := mustRead(t, filepath.Join(bundle, "full.diff")); strings.Contains(diff, evilLine) || !strings.Contains(said, notShown) {
 		t.Errorf("the fetch says %q of\n%s", said, diff)
