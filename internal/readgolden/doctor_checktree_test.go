@@ -4,8 +4,10 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"testing"
 
+	"github.com/stainless-code/verdict/internal/golden"
 	"github.com/stainless-code/verdict/internal/testenv"
 )
 
@@ -13,15 +15,35 @@ import (
 // (every gh read fails). Pure read: every leg carries the no-write proof.
 func TestDoctorGolden(t *testing.T) {
 	t.Parallel()
-
-	empty := func(t *testing.T, _, _ string) {
-		t.Helper()
+	for name, flags := range map[string][]string{"doctor/human": nil, "doctor/json": {"--json"}} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			leg := golden.Case{Name: name, Args: splitBare("doctor", flags...), Scrub: scrubLaunchRows, ReadOnly: true}
+			leg.Run(t, harness)
+		})
 	}
-	goArgs := splitBare("doctor")
-	goldenRead(t, "doctor/human", empty, nil, nil, goArgs...)
+}
 
-	goArgs = splitBare("doctor", "--json")
-	goldenRead(t, "doctor/json", empty, nil, nil, goArgs...)
+var launchRowScrubs = []struct {
+	found *regexp.Regexp
+	text  string
+}{
+	{regexp.MustCompile(`(?m)^(?:ok  |WARN) (agent-cli|review-sandbox) — .*$`), "<host> $1"},
+	{regexp.MustCompile(`\d+ ok, \d+ warn`), "<host> ok, <host> warn"},
+	{
+		regexp.MustCompile(`("name": "(?:agent-cli|review-sandbox)",\s+"severity": "warn",\s+"ok": )\w+(,\s+"detail": ).*`),
+		`${1}true$2"<host>"`,
+	},
+	{regexp.MustCompile(`,?\s+"(?:agent-cli|review-sandbox): .*"`), ""},
+}
+
+// scrubLaunchRows blanks what doctor says of the agents and the sandbox of the
+// machine the test runs on. internal/core/doctor pins those words per host.
+func scrubLaunchRows(text string) string {
+	for _, scrub := range launchRowScrubs {
+		text = scrub.found.ReplaceAllString(text, scrub.text)
+	}
+	return text
 }
 
 // gitRun runs git in dir with the harness's pinned configuration.

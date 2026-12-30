@@ -2,6 +2,7 @@ package doctorcore
 
 import (
 	"context"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -21,9 +22,13 @@ func (c *commander) Run(_ context.Context, cmd *core.Command) (core.Result, erro
 	return core.Result{ExitCode: 1}, nil
 }
 
+// argvLines leaves the sandbox probe out: which one runs is the host's.
 func (c *commander) argvLines() []string {
 	lines := make([]string, 0, len(c.argvs))
 	for _, argv := range c.argvs {
+		if name := filepath.Base(argv[0]); name == "bwrap" || name == "sandbox-exec" {
+			continue
+		}
 		lines = append(lines, strings.Join(argv, " "))
 	}
 	return lines
@@ -62,12 +67,12 @@ func findCheck(t *testing.T, checks []Check, name string) Check {
 func TestHostRowTables(t *testing.T) {
 	t.Parallel()
 	want := map[string][]string{
-		"github":    {"gh-cli", "gh-auth", "token-scopes", "git", "api-reachable", "storage-writable"},
-		"gitlab":    {"glab-cli", "glab-auth", "git", "api-reachable", "storage-writable"},
-		"gitcafe":   {"cafe-cli", "git", "storage-writable"},
-		"forgejo":   {"curl", "forgejo-auth", "git", "storage-writable"},
-		"bitbucket": {"curl", "bitbucket-auth", "git", "storage-writable"},
-		"azure":     {"az", "azure-auth", "git", "storage-writable"},
+		"github":    {"gh-cli", "gh-auth", "token-scopes", "git", "api-reachable", "storage-writable", "agent-cli", "review-sandbox"},
+		"gitlab":    {"glab-cli", "glab-auth", "git", "api-reachable", "storage-writable", "agent-cli", "review-sandbox"},
+		"gitcafe":   {"cafe-cli", "git", "storage-writable", "agent-cli", "review-sandbox"},
+		"forgejo":   {"curl", "forgejo-auth", "git", "storage-writable", "agent-cli", "review-sandbox"},
+		"bitbucket": {"curl", "bitbucket-auth", "git", "storage-writable", "agent-cli", "review-sandbox"},
+		"azure":     {"az", "azure-auth", "git", "storage-writable", "agent-cli", "review-sandbox"},
 	}
 	for provider, names := range want {
 		t.Run(provider, func(t *testing.T) {
@@ -83,7 +88,7 @@ func TestHostRowTables(t *testing.T) {
 func TestDefaultProviderIsGitHub(t *testing.T) {
 	t.Parallel()
 	got := rowNames(runDoctor(t, "", nil, &commander{}))
-	want := []string{"gh-cli", "gh-auth", "token-scopes", "git", "api-reachable", "storage-writable"}
+	want := []string{"gh-cli", "gh-auth", "token-scopes", "git", "api-reachable", "storage-writable", "agent-cli", "review-sandbox"}
 	if strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Errorf("default rows = %v, want %v", got, want)
 	}
@@ -259,7 +264,7 @@ func TestDoctorWithoutCommanderDefaultsToGitHub(t *testing.T) {
 	if ref != nil {
 		t.Fatal(ref)
 	}
-	if got := strings.Join(rowNames(resp.Data.Checks), ","); got != "gh-cli,gh-auth,token-scopes,git,api-reachable,storage-writable" {
+	if got := strings.Join(rowNames(resp.Data.Checks), ","); got != "gh-cli,gh-auth,token-scopes,git,api-reachable,storage-writable,agent-cli,review-sandbox" {
 		t.Fatalf("default provider checks = %q", got)
 	}
 }

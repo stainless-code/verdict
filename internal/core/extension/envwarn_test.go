@@ -47,7 +47,7 @@ func TestKitWarnsThatProcessEnvironmentsAreReadable(t *testing.T) {
 	if runtime.GOOS == "darwin" {
 		want = []string{"sandbox-exec cannot hide other processes' environments from an extension " +
 			"(macOS kern.procargs2), and verdict's own environment carries GH_TOKEN — unset them, or run it " +
-			"in a Linux VM (docs/manual.md, Other processes' environments on macOS)"}
+			"in a Linux VM (https://github.com/stainless-code/verdict/blob/main/docs/sandbox-limits.md#macos-other-processes-environments)"}
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("warnings = %q, want %q", []string(got), want)

@@ -832,6 +832,45 @@ jobs:
           case "$EVENT" in schedule | workflow_dispatch) strict=(-strict) ;; esac
           go run ./cmd/addresscheck "${strict[@]}"
 
+  generated-workflow:
+    name: 🏃 Generated workflow (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.full == 'true'
+    # ubuntu-latest ships a working bubblewrap since it is 26.04. The 24.04
+    # image ships none, so there the generated step has to prove itself.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            bare: "0"
+          - os: ubuntu-24.04
+            bare: "1"
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      # This lane installs no bubblewrap and loads no AppArmor profile: the file
+      # under test has to do both, and leave the kernel's restriction on. The
+      # agent and the host are stubs.
+      - name: Run what `verdict init --ci github` writes, step by step
+        shell: bash
+        env:
+          EVAL_PREPARE_RUNNER: "1"
+          EVAL_RUNNER_IS_BARE: ${{ matrix.bare }}
+        run: |
+          make build
+          ./evals/one.sh run-generated-workflow
+
   audit:
     name: 🛡 Audit
     runs-on: ubuntu-latest
@@ -956,7 +995,7 @@ jobs:
     # ADVISORY_JOBS are reported but never block: a schedule-only lane reports
     # `skipped` on a pull request, and a skip is not a pass.
     env:
-      REQUIRED_JOBS: changes format lint installer installers installers-macos installers-windows go go-macos go-windows cross evals evals-macos docs ts-client vscode zed addresses audit release-dry-run
+      REQUIRED_JOBS: changes format lint installer installers installers-macos installers-windows go go-macos go-windows cross evals evals-macos docs ts-client vscode zed addresses generated-workflow audit release-dry-run
       MACOS_JOBS: installers-macos go-macos evals-macos
       MACOS_ADVISORY_EVENTS: push workflow_dispatch
       ADVISORY_JOBS: fuzz bench
@@ -980,6 +1019,7 @@ jobs:
         vscode,
         zed,
         addresses,
+        generated-workflow,
         audit,
         release-dry-run,
         fuzz,

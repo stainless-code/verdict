@@ -321,6 +321,11 @@ func TestSettlementIgnoresASwappedStateDirectory(t *testing.T) {
 func swapState(t *testing.T, cwd, outside string) {
 	t.Helper()
 	state := filepath.Join(cwd, ".verdict", "state")
+	for _, dir := range []string{filepath.Dir(state), state} {
+		if err := os.Chmod(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if err := os.Rename(state, state+".orig"); err != nil {
 		t.Fatal(err)
 	}

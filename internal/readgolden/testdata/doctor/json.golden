@@ -48,6 +48,18 @@ exit: 1
         "severity": "fail",
         "ok": true,
         "detail": "cwd writable — .verdict/state/ created on first fetch"
+      },
+      {
+        "name": "agent-cli",
+        "severity": "warn",
+        "ok": true,
+        "detail": "<host>"
+      },
+      {
+        "name": "review-sandbox",
+        "severity": "warn",
+        "ok": true,
+        "detail": "<host>"
       }
     ]
   },
@@ -60,4 +72,6 @@ ok   token-scopes — no scopes header — fine-grained token, scopes proven at 
 ok   git — check-tree/verify available
 WARN api-reachable — cannot reach api.github.com with this token
 ok   storage-writable — cwd writable — .verdict/state/ created on first fetch
+<host> agent-cli
+<host> review-sandbox
 --- files ---

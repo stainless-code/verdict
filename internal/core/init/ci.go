@@ -7,6 +7,7 @@ import (
 
 	"github.com/stainless-code/verdict/internal/agentcatalog"
 	"github.com/stainless-code/verdict/internal/core"
+	"github.com/stainless-code/verdict/internal/hostsandbox"
 )
 
 const (
@@ -21,6 +22,13 @@ const (
 )
 
 var keySecretName = regexp.MustCompile(`^[A-Z_][A-Z0-9_]*$`)
+
+// The hosts init --ci writes a file for.
+const (
+	hostGitHub  = "github"
+	hostGitLab  = "gitlab"
+	hostForgejo = "forgejo"
+)
 
 type ciProvider struct { //nolint:govet // the registry's field order documents the design; alignment is irrelevant
 	name         string
@@ -128,7 +136,7 @@ func githubProvider() *ciProvider {
 	}
 	vars.readyStep = readinessStep(vars)
 	return &ciProvider{
-		name:         "github",
+		name:         hostGitHub,
 		dirs:         []string{".github", ".github/workflows"},
 		base:         workflowBase,
 		vars:         vars,
@@ -165,7 +173,7 @@ func forgejoProvider() *ciProvider {
 	}
 	vars.readyStep = readinessStep(vars)
 	return &ciProvider{
-		name:         "forgejo",
+		name:         hostForgejo,
 		dirs:         []string{".forgejo", ".forgejo/workflows"},
 		base:         workflowBase,
 		subject:      "pull request",
@@ -234,7 +242,7 @@ const gitlabRootTemplate = `
 
 func gitlabProvider() *ciProvider {
 	provider := &ciProvider{
-		name:         "gitlab",
+		name:         hostGitLab,
 		dirs:         []string{".gitlab", ".gitlab/ci"},
 		base:         workflowBase,
 		subject:      "merge request",
@@ -301,6 +309,7 @@ type renderOptions struct {
 	needsTooling  bool
 	needsShell    bool
 	boxed         bool
+	reachesModel  bool
 }
 
 func (st *state) workflowFor() ([]byte, *core.RefusalError) {
@@ -362,7 +371,7 @@ func RenderWorkflowSpec(spec WorkflowSpec) ([]byte, *core.RefusalError) {
 		}
 	}
 	if spec.CommentTrigger {
-		if provider.name != "github" {
+		if provider.name != hostGitHub {
 			return nil, &core.RefusalError{
 				Code: codeBadSettings,
 				Message: "--comment-trigger needs --ci github: the /verdict trigger is a " +
@@ -414,6 +423,7 @@ func wiredOptions(agent, keySecret string) (renderOptions, *core.RefusalError) {
 		needsTooling:  row.Launch.Tooling.Refusal() != "",
 		needsShell:    row.Launch.Shell.Refusal() != "",
 		boxed:         len(row.Launch.BoxedArgs) > 0,
+		reachesModel:  len(row.Launch.EgressHosts) > 0,
 		install:       row.Launch.Install,
 	}, nil
 }
@@ -466,7 +476,7 @@ func optInHint(opts *renderOptions, indent string) string {
 }
 
 func runnerHint(opts *renderOptions, indent string) string {
-	hint := fmt.Sprintf("%[1]s# Install %[2]s on the runner before this step: verdict installs\n"+
+	hint := linuxHint(opts, indent) + fmt.Sprintf("%[1]s# Install %[2]s on the runner before this step: verdict installs\n"+
 		"%[1]s# itself and never downloads an agent CLI.\n", indent, opts.agent)
 	if opts.needsTooling || opts.needsShell {
 		hint = optInHint(opts, indent) + hint
@@ -477,14 +487,124 @@ func runnerHint(opts *renderOptions, indent string) string {
 	return hint + indent + "#   " + opts.install + "\n"
 }
 
+// SandboxStepName names the generated step that gets a runner ready for
+// verdict's review sandbox.
+const SandboxStepName = "Prepare the review sandbox (Linux runners)"
+
+// SandboxSetup is that step's body, for a runner of host. action.yml and
+// examples/verdict-review.yml carry the lines for GitHub;
+// internal/archtest/ci_workflow_test.go fails when either drifts. It leaves a
+// runner whose bubblewrap already works as it is, and ends no shell, because
+// GitLab runs every script entry in one. What it loads from AppArmor reaches
+// the whole machine, so a container never loads it: a privileged one would
+// change its host.
+func SandboxSetup(host string) string {
+	return strings.NewReplacer("PROBE", strings.Join(hostsandbox.ReviewProbe(), " "),
+		"CONTAINER_HINT\n", containerHints[host], "VIRTUAL_MACHINE", virtualMachines[host]).Replace(sandboxSetupTemplate)
+}
+
+// What the message offers as the other way on, for each host.
+var virtualMachines = map[string]string{
+	hostGitHub:  "a virtual machine, such as a GitHub-hosted runner",
+	hostGitLab:  "a virtual machine, with a shell executor",
+	hostForgejo: "a virtual machine, with a runner label that ends in :host",
+}
+
+// A default runner of these hosts puts every job into a container that may not
+// make namespaces.
+var containerHints = map[string]string{
+	hostGitLab: "# A Docker executor puts the job into a container, which may not make namespaces. Set\n" +
+		"# privileged = true under [runners.docker] in the runner's config.toml, if the machine\n" +
+		"# runs nothing else: a privileged job can change it.\n",
+	hostForgejo: "# A runner with a docker label puts the job into a container, which may not make\n" +
+		"# namespaces. Set privileged: true under container: in the runner's config, if the\n" +
+		"# machine runs nothing else: a privileged job can change it.\n",
+}
+
+//nolint:dupword // the shell closes two ifs
+const sandboxSetupTemplate = `# On Linux the agent runs inside bubblewrap, and verdict refuses the review
+# where it cannot. This asks for the sandbox a review gets. macOS brings its own.
+CONTAINER_HINT
+sandbox_works() {
+  bwrap PROBE
+}
+# Ubuntu 24.04 lets a program make namespaces only under an AppArmor profile that
+# allows it. This loads Ubuntu's own profile for bubblewrap until the machine
+# restarts. The restriction stays on for every other program.
+restricted() {
+  [ "$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null)" = 1 ]
+}
+in_container() {
+  [ ! -d /run/systemd/system ] || ! command -v systemd-detect-virt >/dev/null || systemd-detect-virt --container --quiet
+}
+allow_bubblewrap() {
+  profile="$(mktemp -d)" || return 1
+  (cd "$profile" && apt-get download -qq apparmor-profiles && dpkg-deb -x apparmor-profiles_*.deb . &&
+    $sudo apparmor_parser -r usr/share/apparmor/extra-profiles/bwrap-userns-restrict) || lacks="$profile_failed"
+  rm -rf "$profile"
+}
+if [ "$(uname -s)" = Linux ] && ! sandbox_works 2>/dev/null; then
+  sudo=""
+  if [ "$(id -u)" != 0 ]; then sudo="sudo -n"; fi
+  lacks="a bubblewrap that may make namespaces"
+  profile_failed="Ubuntu's AppArmor profile for bubblewrap, and this job could not load it"
+  if ! command -v apt-get >/dev/null; then
+    command -v bwrap >/dev/null || lacks="the bubblewrap package, which this step installs with apt-get alone"
+  else
+    $sudo apt-get update -qq || true
+    command -v bwrap >/dev/null || $sudo apt-get install -y -qq bubblewrap >/dev/null ||
+      lacks="the bubblewrap package, and this job could not install it"
+    if command -v bwrap >/dev/null && ! sandbox_works 2>/dev/null && restricted && ! in_container; then
+      allow_bubblewrap
+    fi
+  fi
+  if ! sandbox_works; then
+    echo "No review can start: this runner lacks $lacks." \
+      "Either prepare the runner once, or run this job on VIRTUAL_MACHINE." \
+      "How: https://github.com/stainless-code/verdict/blob/main/docs/ci-recipe.md#the-review-sandbox-on-a-runner" >&2
+    false
+  fi
+fi
+`
+
+func sandboxSetup(host, indent string) string {
+	return strings.TrimSuffix(indent+strings.ReplaceAll(SandboxSetup(host), newlineStr, newlineStr+indent), indent)
+}
+
+func sandboxStep(host string) string {
+	return "      - name: " + SandboxStepName + "\n        shell: bash\n        run: |\n" + sandboxSetup(host, githubRunIndent)
+}
+
+// linuxHint warns where no step can help: on Linux the agent reaches the
+// network only through verdict's proxy, and this one is not verified to.
+func linuxHint(opts *renderOptions, indent string) string {
+	if opts.reachesModel {
+		return ""
+	}
+	return indent + "# On a Linux runner verdict refuses " + opts.agent + ": it is not verified to reach its\n" +
+		indent + "# model from inside the review sandbox. Use a macOS runner, or generate this\n" +
+		indent + "# file for one of these: " + strings.Join(linuxAgents(), ", ") + ".\n"
+}
+
+// linuxAgents are the agents a generated file runs on a Linux runner as it is
+// written: they reach their model there and need no opt-in.
+func linuxAgents() []string {
+	var names []string
+	for _, row := range agentcatalog.All() {
+		if row.Launch != nil && len(row.Launch.EgressHosts) > 0 &&
+			row.Launch.Shell.Refusal() == "" && row.Launch.Tooling.Refusal() == "" {
+			names = append(names, row.Name)
+		}
+	}
+	return names
+}
+
 func permissionComment(opts *renderOptions, indent string) string {
 	hint := opts.permission
 	switch {
 	case opts.boxed:
 		return indent + "# On a Linux runner verdict's review sandbox confines this agent, so it needs no\n" +
-			indent + "# permission flag; the runner needs bubblewrap, and where AppArmor restricts\n" +
-			indent + "# unprivileged user namespaces (as on ubuntu-latest) the sysctl\n" +
-			indent + "# kernel.apparmor_restrict_unprivileged_userns=0:\n" +
+			indent + "# permission flag:\n" +
 			indent + "# " + core.RunnerSandboxURL + newlineStr
 	case opts.reviewGrant != "":
 		return indent + "# verdict adds only a write scoped to the review bundle (" + opts.reviewGrant + ");\n" +
@@ -513,6 +633,7 @@ func renderWorkflow(ci *ciProvider, opts *renderOptions) []byte {
 		ci.vars.readyStep, opts.agent, ci.vars.agentClear, opts.keyEnv, opts.keySecret,
 		runnerHint(opts, githubRunIndent), permissionComment(opts, githubRunIndent),
 		opts.modelFlag, ci.vars.events, ci.vars.concurrencyGroup, ci.vars.concurrencyNote,
+		sandboxStep(ci.name),
 	)
 	return append([]byte(ci.workflowHeader(opts.renew)), body...)
 }
@@ -555,6 +676,7 @@ jobs:
         run: |
           verdict skill install --agent "$%[8]s"
 
+%[25]s
       - name: Fetch the PR bundle
         env:
           VERDICT_REPOSITORY: %[10]s
@@ -607,7 +729,7 @@ func renderGitLabWorkflow(ci *ciProvider, opts *renderOptions) []byte {
 		ci.vars.repository, ci.vars.pr, opts.agent, gitlabVariables(opts),
 		SetupVerdictPin, skillEnv(opts), ci.vars.fetchFlag,
 		runnerHint(opts, gitlabRunIndent), permissionComment(opts, gitlabRunIndent),
-		opts.modelFlag,
+		opts.modelFlag, sandboxSetup(ci.name, gitlabRunIndent),
 	)
 	return append([]byte(ci.workflowHeader(opts.renew)), body...)
 }
@@ -663,6 +785,7 @@ verdict-review:
     - |
       verdict skill install --agent "$%[6]s"
     - |
+%[11]s    - |
       verdict fetch "$VERDICT_REPOSITORY" "$VERDICT_PR"%[7]s
     - |
       verdict ready "$VERDICT_REPOSITORY" "$VERDICT_PR" --check

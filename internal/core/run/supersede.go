@@ -231,7 +231,7 @@ func moveExecutionArtifacts(root *os.Root, staging string) error {
 }
 
 func syncRetirement(root *os.Root, path string) error {
-	if runtime.GOOS == "windows" {
+	if runtime.GOOS == goosWindows {
 		return nil
 	}
 	file, err := root.Open(path)

@@ -43,13 +43,10 @@ Before you verify a pull request you do not trust:
 ## Linux: what a review on a CI runner needs
 
 A review needs `bubblewrap` and permission to make user namespaces. Ubuntu 24.04,
-which `ubuntu-latest` is on GitHub, restricts those. Allow them in a step before the
-review:
-
-```bash
-sudo apt-get install -y bubblewrap
-sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-```
+which `ubuntu-latest` is on GitHub, gives that only to programs whose AppArmor
+profile allows it. The files `verdict init --ci` writes and the GitHub action
+prepare both. For a runner or a workflow of your own, see
+[the review sandbox on a runner](ci-recipe.md#the-review-sandbox-on-a-runner).
 
 Without them the review refuses `review-sandbox-unavailable`
 ([cause and fix](troubleshooting.md#review-sandbox-unavailable)).

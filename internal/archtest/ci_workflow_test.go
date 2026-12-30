@@ -55,6 +55,7 @@ var generatedStepNames = map[string][]string{
 		"Checkout",
 		"Install verdict",
 		"Install the review skill",
+		"Prepare the review sandbox (Linux runners)",
 		"Fetch the PR bundle",
 		"Readiness pre-check (saves agent spend)",
 		"Agent review (verdict run --agent, your agent + your key)",
@@ -66,6 +67,7 @@ var generatedStepNames = map[string][]string{
 		"Checkout",
 		"Install verdict",
 		"Install the review skill",
+		"Prepare the review sandbox (Linux runners)",
 		"Fetch the PR bundle",
 		"Readiness pre-check (saves agent spend)",
 		"Agent review (verdict run --agent, your agent + your key)",
@@ -78,6 +80,7 @@ var generatedStepNames = map[string][]string{
 var generatedPipeline = map[string][]string{
 	"github": {
 		`verdict skill install --agent "$VERDICT_AGENT"`,
+		`$sudo apt-get install -y -qq bubblewrap`,
 		`verdict fetch "$VERDICT_REPOSITORY" "$VERDICT_PR"`,
 		`verdict ready "$VERDICT_REPOSITORY" "$VERDICT_PR" --check`,
 		`verdict run "$VERDICT_REPOSITORY" "$VERDICT_PR" --agent "$VERDICT_AGENT" "${agent_args[@]}"`,
@@ -87,6 +90,7 @@ var generatedPipeline = map[string][]string{
 	},
 	"forgejo": {
 		`verdict skill install --agent "$VERDICT_AGENT"`,
+		`$sudo apt-get install -y -qq bubblewrap`,
 		`verdict fetch "$VERDICT_REPOSITORY" "$VERDICT_PR" --provider forgejo`,
 		`verdict ready "$VERDICT_REPOSITORY" "$VERDICT_PR" --check`,
 		`verdict run "$VERDICT_REPOSITORY" "$VERDICT_PR" --agent "$VERDICT_AGENT" "${agent_args[@]}"`,
@@ -98,6 +102,7 @@ var generatedPipeline = map[string][]string{
 		`curl -fsSL "https://raw.githubusercontent.com/stainless-code/verdict/` +
 			initcore.SetupVerdictPin + `/install.sh" \`,
 		`verdict skill install --agent "$VERDICT_AGENT"`,
+		`$sudo apt-get install -y -qq bubblewrap`,
 		`verdict fetch "$VERDICT_REPOSITORY" "$VERDICT_PR" --provider gitlab`,
 		`verdict ready "$VERDICT_REPOSITORY" "$VERDICT_PR" --check`,
 		`verdict run "$VERDICT_REPOSITORY" "$VERDICT_PR" --agent "$VERDICT_AGENT" "${agent_args[@]}"`,
@@ -190,6 +195,25 @@ func TestGeneratedWorkflowPinsMatchShippedActions(t *testing.T) {
 		"        uses: actions/checkout@"+initcore.CheckoutPin+" # "+initcore.CheckoutVersion)
 	assertLineIn(t, "examples/verdict-review.yml", example,
 		"        uses: stainless-code/verdict@"+initcore.SetupVerdictPin+" # "+initcore.SetupVerdictVersion)
+}
+
+// The composite Action and the example carry the generated sandbox step, each
+// at its own indent. The example needs it beside the Action until its pin names
+// a release whose Action has the step.
+func TestShippedWorkflowsPrepareTheSandbox(t *testing.T) {
+	t.Parallel()
+	root := moduleRoot(t)
+	for path, indent := range map[string]string{
+		"action.yml":                  "        ",
+		"examples/verdict-review.yml": "          ",
+	} {
+		body := strings.TrimSuffix(initcore.SandboxSetup("github"), "\n")
+		want := "run: |\n" + indent + strings.ReplaceAll(body, "\n", "\n"+indent) + "\n"
+		src := readRepoFile(t, root, filepath.FromSlash(path))
+		if !strings.Contains(src, "- name: "+initcore.SandboxStepName+"\n") || !strings.Contains(src, want) {
+			t.Errorf("%s does not carry the sandbox step that init --ci writes", path)
+		}
+	}
 }
 
 func assertTriggerConcurrencyRoutes(t *testing.T, workflow string) {

@@ -502,7 +502,7 @@ func assertSpawnGrants(t *testing.T, agent *agentCommander) {
 }
 
 const (
-	reviewDenial = "--disallowedTools=Bash,PowerShell,LSP"
+	reviewDenial = "--disallowedTools=Bash,PowerShell,LSP,WebFetch,WebSearch"
 	fixDenial    = "--disallowedTools=Bash,PowerShell"
 )
 

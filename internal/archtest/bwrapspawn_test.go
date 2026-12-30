@@ -17,9 +17,15 @@ const (
 	testenvDir = "internal/testenv"
 )
 
+// written marks a site that writes the argv into a file and launches nothing.
+const written = ""
+
 var bwrapBuilders = map[string]string{
+	"internal/core/doctor/machine.go: bubblewrap":   "probe",
+	"internal/core/init/ci.go: SandboxSetup":        written,
+	"internal/core/run/sandbox.go: bwrapReviewArgv": "gated",
+	"internal/core/run/sandbox.go: missingPart":     "gated",
 	"internal/core/extension/sandbox.go: mountArgs": "bwrapped",
-	"internal/core/run/sandbox.go: bwrapReviewHead": "gated",
 	"internal/core/verify/sandbox.go: bwrapArgv":    "spawn",
 }
 
@@ -190,12 +196,14 @@ func named() []string { return []string{hostsandbox.BwrapTool, "true"} }
 
 func literal() { _ = exec.Command("bwrap", "true") }
 
+func shared() []string { return append(hostsandbox.ReviewHead(), "true") }
+
 func mentioned(tool string) bool { return tool == hostsandbox.BwrapTool }
 `
 	if err := os.WriteFile(file, []byte(src), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"spawn.go: head", "spawn.go: named", "spawn.go: literal"}
+	want := []string{"spawn.go: head", "spawn.go: named", "spawn.go: literal", "spawn.go: shared"}
 	if got := bwrapSites(parseSource(t, root, file)); !slices.Equal(got, want) {
 		t.Errorf("sites = %q, want %q", got, want)
 	}
@@ -225,8 +233,11 @@ func spellsBwrap(n ast.Node) bool {
 		return slices.ContainsFunc(list.Elts, namesBwrap) || bindsHostRoot(list.Elts)
 	}
 	call, ok := n.(*ast.CallExpr)
-	return ok && slices.Contains([]string{"Command", "CommandContext"}, callName(call.Fun)) &&
-		slices.ContainsFunc(call.Args, namesBwrap)
+	if !ok {
+		return false
+	}
+	return slices.Contains([]string{"ReviewHead", "ReviewProbe"}, callName(call.Fun)) ||
+		slices.Contains([]string{"Command", "CommandContext"}, callName(call.Fun)) && slices.ContainsFunc(call.Args, namesBwrap)
 }
 
 func namesBwrap(e ast.Expr) bool {
@@ -280,6 +291,9 @@ func callsHostsandboxRun(n ast.Node) bool {
 }
 
 func callsTheGate(sources []sourceFile, dir, holder string) bool {
+	if holder == written {
+		return true
+	}
 	return slices.ContainsFunc(sources, func(file sourceFile) bool {
 		return path.Dir(file.name) == dir && slices.ContainsFunc(file.tree.Decls, func(decl ast.Decl) bool {
 			return declName(decl) == holder && (holdsNode(decl, callsNewGate) || holdsNode(decl, callsHostsandboxRun))

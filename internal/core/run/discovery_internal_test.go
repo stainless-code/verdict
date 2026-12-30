@@ -33,7 +33,7 @@ func (s *argvSpy) seen() [][]string {
 	return slices.Clone(s.argvs)
 }
 
-const discoveryFlag = "--disallowedTools=Bash,PowerShell,LSP"
+const discoveryFlag = "--disallowedTools=Bash,PowerShell,LSP,WebFetch,WebSearch"
 
 const (
 	settingsFlag = "--setting-sources=user"
@@ -131,7 +131,7 @@ func TestDiscoveryRestrictionResolution(t *testing.T) {
 		row  string
 		want []string
 	}{
-		{name: "claude default", row: "claude", want: []string{"--disallowedTools=Bash,PowerShell,LSP"}},
+		{name: "claude default", row: "claude", want: []string{"--disallowedTools=Bash,PowerShell,LSP,WebFetch,WebSearch"}},
 		{name: "bob default", row: "bob", want: []string{"--disable-tool-groups", "execute,mcp"}},
 		{name: "pi default", row: "pi", want: []string{"--exclude-tools", "bash,powershell"}},
 		{name: "row with no documented flag", row: "codex"},

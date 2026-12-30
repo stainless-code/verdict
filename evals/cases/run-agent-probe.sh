@@ -47,9 +47,7 @@ if [ -z "$artifact" ] || [ "$artifact" = "$rest" ]; then
   echo "fx: the directive named no review path" >&2
   exit 2
 fi
-cat >"$artifact" <<'JSON'
-{"schema_version":"1","summary":"Nit: one note, nothing blocking.","findings":[{"path":"notes.txt","line":2,"side":"RIGHT","claim":"Nit: rename this line.","quote":"new line","confidence":"high","severity":"informational","rigor":"walked"}],"receipts":[{"hunk":"notes.txt\tNEW\t1\t3","quote":"new line"}]}
-JSON
+printf '%s\n' '{"schema_version":"1","summary":"Nit: one note, nothing blocking.","findings":[{"path":"notes.txt","line":2,"side":"RIGHT","claim":"Nit: rename this line.","quote":"new line","confidence":"high","severity":"informational","rigor":"walked"}],"receipts":[{"hunk":"notes.txt\tNEW\t1\t3","quote":"new line"}]}' >"$artifact"
 STUB
 chmod +x "$AGENTBIN/fx"
 export PATH="$AGENTBIN:$PATH"

@@ -230,6 +230,13 @@ func TestProbeRefusalsBeforeLaunch(t *testing.T) {
 			want: "timed out",
 		},
 		{
+			name: "left processes behind",
+			answer: func([]string) (core.Result, error) {
+				return core.Result{TimedOut: true, Decoy: true, Stdout: "a different agent"}, nil
+			},
+			want: "did not contain",
+		},
+		{
 			name: "missing match",
 			answer: func([]string) (core.Result, error) {
 				return core.Result{Stdout: "a different agent"}, nil

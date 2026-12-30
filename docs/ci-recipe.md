@@ -44,6 +44,8 @@ head, so no fork code runs beside your secrets (see the manual's _Every PR_).
    catalog row declares no skills directory of its own (most rows) installs
    into the shared `~/.agents/skills`: the generated step names `agents` there,
    because naming such an agent is `unknown-agent`.
+   The step after it prepares the review sandbox on a Linux runner
+   ([below](#the-review-sandbox-on-a-runner)).
 3. **Fetch** — `verdict fetch <repo> <pr>` builds `.verdict/state/<pr>/` (PR record,
    `full.diff`, `toc.txt`, `roles.txt`).
 4. **Readiness pre-check** — `verdict ready <repo> <pr> --check` fails fast
@@ -93,6 +95,88 @@ head, so no fork code runs beside your secrets (see the manual's _Every PR_).
    The Action takes the same names as its `max-severity` input (default
    `important`). The input and the new default apply from the release after
    `v0.9.1`.
+
+## The review sandbox on a runner
+
+On Linux the agent runs inside `bubblewrap`, and `verdict run` refuses
+`review-sandbox-unavailable` where that cannot start. Every agent needs it,
+`claude` included. GitHub's `ubuntu-latest` (26.04) ships it ready to use. The
+`ubuntu-24.04` image and most runners of your own do not: the package is
+missing, and Ubuntu 24.04 keeps an unprivileged program from making the user
+namespace that bubblewrap needs. The step **Prepare the review sandbox (Linux runners)** fixes both. The
+files that `verdict init --ci` writes for GitHub, Forgejo and GitLab carry it,
+and so do the Action and the example. A file from an older version does not, and
+`verdict doctor` names it. Print a new one with the flags you made yours with, and
+copy that step into your file:
+
+```sh
+verdict init --ci <host> --agent <name> --print
+```
+
+Do not run `init --ci … --yes` over a file you use: it writes the whole file and
+`.verdict/config.json` new, and your settings in both are gone.
+
+The step first starts the sandbox a review gets, with the same arguments. Where
+that works, it changes nothing. macOS brings its own sandbox. Otherwise it does
+two things, both with `apt-get` and `sudo` that asks for no password:
+
+- It installs `bubblewrap`.
+- On an Ubuntu machine that restricts user namespaces, it loads Ubuntu's own
+  AppArmor profile for bubblewrap (`bwrap-userns-restrict`, taken out of the
+  package `apparmor-profiles`). The profile lasts until the machine restarts.
+  It opens user namespaces for `/usr/bin/bwrap` alone; the restriction stays on
+  for every other program. In a container the step loads nothing, because that
+  would change the machine around it.
+
+A runner that still cannot start the sandbox stops there, before the review
+costs anything. The message says what is missing. You have two ways on:
+
+- **Run the job on a virtual machine**, such as a GitHub-hosted runner, or on a
+  machine of your own without a container around the job.
+- **Prepare the runner once**, as follows.
+
+**A machine of your own.** Install `bubblewrap` with the distribution's package
+manager. On Ubuntu 24.04, add Ubuntu's profile for it too. This takes that one file
+out of its package, and it is there again after a restart:
+
+```sh
+sudo apt-get install -y bubblewrap
+d=$(mktemp -d) &&
+  (cd "$d" && apt-get download apparmor-profiles &&
+    dpkg-deb -x apparmor-profiles_*.deb . &&
+    sudo install -m 644 usr/share/apparmor/extra-profiles/bwrap-userns-restrict /etc/apparmor.d/ &&
+    sudo apparmor_parser -r /etc/apparmor.d/bwrap-userns-restrict); rm -rf "$d"
+```
+
+Do not install the package `apparmor-profiles` for this: it turns on some twenty
+other profiles, for `ping` and `dnsmasq` among others.
+
+**A job in a container**, which is what GitLab's Docker executor and Forgejo's
+runner make of it. Put `bubblewrap` into the image. A container may not make
+namespaces by default, and each way to let it costs some of the wall between the
+job and the machine:
+
+| The container runs                                                                | bubblewrap works                                     | What it costs                                            |
+| --------------------------------------------------------------------------------- | ---------------------------------------------------- | -------------------------------------------------------- |
+| as it comes, as root or as a user                                                 | no                                                   |                                                          |
+| as a user that is not root, with seccomp, AppArmor and the masked paths taken off | yes, on Ubuntu 24.04 with the profile on the machine | the job may use every system call and see all of `/proc` |
+| as root, the same way                                                             | no                                                   |                                                          |
+| privileged, as root                                                               | yes                                                  | the job can do whatever root on the machine can          |
+
+For Docker and Podman the second row is `--user <name> --security-opt
+seccomp=unconfined --security-opt apparmor=unconfined`, and `--security-opt
+systempaths=unconfined` (Docker) or `--security-opt unmask=ALL` (Podman). On GitLab
+set `privileged = true` under `[runners.docker]`, on Forgejo `privileged: true` under
+`container:` in the runner's config. A privileged runner should run nothing else.
+
+Turning the restriction off for the whole machine works as well, until it
+restarts: `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0`. Then every
+program of every user may make user namespaces, which Ubuntu restricts because
+kernel holes are often reached through them. No generated file does it.
+
+`verdict doctor` on the runner names what is missing and the command that
+helps. An agent without a verified way to its model from inside the sandbox
+(`cursor`, for one) refuses on Linux in any case: use a macOS runner for it.
 
 ## Merge gating
 

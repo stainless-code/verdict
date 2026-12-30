@@ -3,12 +3,16 @@
 package run
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -51,6 +55,11 @@ func fakeAgent(mode string) int {
 	switch mode {
 	case "write":
 		return copyReview()
+	case "leave":
+		if code := copyReview(); code != 0 {
+			return code
+		}
+		return leaveBehind(os.Getenv("FAKE_LEFTOVER"))
 	case "diagnostic":
 		fmt.Fprint(os.Stdout, os.Getenv("FAKE_STDOUT"))
 		fmt.Fprint(os.Stderr, os.Getenv("FAKE_STDERR"))
@@ -175,6 +184,18 @@ func copyReview() int {
 	return 0
 }
 
+// leaveBehind starts script and exits without waiting for it.
+func leaveBehind(script string) int {
+	left := exec.CommandContext(context.Background(), "sh", "-c", script)
+	left.Stdout, left.Stderr = os.Stdout, os.Stderr
+	if err := left.Start(); err != nil {
+		fmt.Fprintln(os.Stderr, "fake agent: leave a process:", err)
+		return 94
+	}
+	_ = os.WriteFile(os.Getenv("FAKE_LEFTOVER_PID"), []byte(strconv.Itoa(left.Process.Pid)), 0o600) //nolint:errcheck // the sandbox ends its own
+	return 0
+}
+
 func (f *fixture) writeReviewSrc(t *testing.T) {
 	t.Helper()
 	path := filepath.Join(f.bin, "review-src.json")
@@ -268,7 +289,7 @@ func TestRunLaunchesAndHandsOff(t *testing.T) {
 		t.Fatalf("exit = %d\nstdout: %s\nstderr: %s", code, out, errOut)
 	}
 	for _, want := range []string{
-		"» round 1/2: claude -p --disallowedTools=Bash,PowerShell,LSP --setting-sources=user --strict-mcp-config --permission-mode default --allowedTools=Edit(./.verdict/state/local-work/**/*.json) <prompt>", "» wrote .verdict/state/local-work/review.json",
+		"» round 1/2: claude -p --disallowedTools=Bash,PowerShell,LSP,WebFetch,WebSearch --setting-sources=user --strict-mcp-config --permission-mode default --allowedTools=Edit(./.verdict/state/local-work/**/*.json) <prompt>", "» wrote .verdict/state/local-work/review.json",
 		"» recorded .verdict/state/local-work/launcher.json",
 	} {
 		if !strings.Contains(out, want) {
@@ -349,9 +370,97 @@ func TestRunPrintMatchesTheRealInvocation(t *testing.T) {
 	argv[0] = "claude"
 	assertPrintedMatchesSpawned(t, printed, argv)
 	assertArgvPrefix(t, argv, []string{
-		"claude", "-p", "--disallowedTools=Bash,PowerShell,LSP", "--setting-sources=user", "--strict-mcp-config", "--permission-mode", "default", "--allowedTools=Edit(./.verdict/state/local-work/**/*.json)",
+		"claude", "-p", "--disallowedTools=Bash,PowerShell,LSP,WebFetch,WebSearch", "--setting-sources=user", "--strict-mcp-config", "--permission-mode", "default", "--allowedTools=Edit(./.verdict/state/local-work/**/*.json)",
 		"--model", "opus",
 	})
+}
+
+// codex leaves a git fetch running when it exits. That is no timeout: what the
+// agent left behind is ended, and then its exit code and its review decide.
+func TestAnAgentThatLeavesAProcessBehindHasFinished(t *testing.T) {
+	// Another valid review every time: the same document with one space more.
+	const rewrite = `end=""; while :; do end="$end "; printf '%s%s' "$(cat "$FAKE_REVIEW_SRC")" "$end" >"$FAKE_ARTIFACT.next" &&
+		mv "$FAKE_ARTIFACT.next" "$FAKE_ARTIFACT"; sleep 0.02; done`
+	for _, tc := range []leftoverCase{
+		{name: "a sleeper", script: "exec sleep 60", args: []string{"--allow-unsandboxed-review"}, warned: true},
+		// bwrap ends what is left by itself, sandbox-exec does not.
+		{name: "a sleeper in the sandbox", script: "exec sleep 60", warned: runtime.GOOS == "darwin"},
+		{name: "a writer", script: rewrite, args: []string{"--allow-unsandboxed-review"}, warned: true},
+		{
+			name: "a writer in a session of its own", script: "exec setsid sh -c '" + strings.ReplaceAll(rewrite, "'", `'\''`) + "'",
+			args: []string{"--allow-unsandboxed-review"}, escaped: true,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.escaped {
+				requireSetsid(t)
+			}
+			requireFinished(t, &tc)
+		})
+	}
+}
+
+type leftoverCase struct {
+	name, script string
+	args         []string
+	// escaped leaves the process group of the agent.
+	escaped bool
+	warned  bool
+}
+
+func requireFinished(t *testing.T, tc *leftoverCase) {
+	t.Helper()
+	f := leavingFixture(t, tc.script)
+	code, out, errOut := runVerb(t, f, append([]string{"--agent", "claude", "--timeout", "60"}, tc.args...)...)
+	if code != cli.ExitOK || !strings.Contains(out, "timed_out=false") {
+		t.Fatalf("exit = %d\nstdout: %s\nstderr: %s", code, out, errOut)
+	}
+	if said := strings.Contains(errOut, "claude left processes running when it exited"); said != tc.warned {
+		t.Errorf("warned = %v, want %v:\n%s", said, tc.warned, errOut)
+	}
+	requireUnchangedReview(t, f)
+}
+
+func requireSetsid(t *testing.T) {
+	t.Helper()
+	if _, err := exec.LookPath("setsid"); err != nil {
+		t.Skip("no setsid here")
+	}
+}
+
+func leavingFixture(t *testing.T, script string) *fixture {
+	t.Helper()
+	f := newFixture(t)
+	f.plant(t, "leave")
+	f.writeReviewSrc(t)
+	pidFile := filepath.Join(f.bin, "leftover.pid")
+	t.Setenv("FAKE_LEFTOVER", script)
+	t.Setenv("FAKE_LEFTOVER_PID", pidFile)
+	t.Cleanup(func() { killLeftover(pidFile) })
+	return f
+}
+
+func killLeftover(pidFile string) {
+	raw, err := os.ReadFile(pidFile)
+	if err != nil {
+		return
+	}
+	if pid, err := strconv.Atoi(strings.TrimSpace(string(raw))); err == nil && pid > 1 {
+		_ = syscall.Kill(pid, syscall.SIGKILL) //nolint:errcheck // the run normally ended it
+	}
+}
+
+func requireUnchangedReview(t *testing.T, f *fixture) {
+	t.Helper()
+	judged, err := os.ReadFile(filepath.Join(f.dir, "review.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(300 * time.Millisecond)
+	later, err := os.ReadFile(filepath.Join(f.dir, "review.json"))
+	if err != nil || !bytes.Equal(judged, later) {
+		t.Errorf("the review changed after it was judged (%v): %d bytes, then %d", err, len(judged), len(later))
+	}
 }
 
 func TestRunRefusalsWithFakeBinaries(t *testing.T) {
@@ -605,8 +714,9 @@ func assertArgvPrefix(t *testing.T, got, want []string) {
 }
 
 func TestRunAgyWarnsOnStderrAtLaunch(t *testing.T) {
-	const wantLine = "warn: --allow-unsandboxed-review: agy reviews without verdict's OS sandbox — a " +
-		"prompt-injected diff can make it write anywhere you can and read your credentials (~/.ssh, ~/.aws, " +
+	const wantLine = "warn: --allow-shell: agent 'agy' has all its own tools, and can write its whole review copy\n" +
+		"warn: --allow-unsandboxed-review: agy reviews without verdict's OS sandbox — a " +
+		"prompt-injected diff can make it write anywhere you can, so also run commands, and read your credentials (~/.ssh, ~/.aws, " +
 		"gh tokens) into review text verdict may post\n" +
 		"warn: agy print mode (-p) soft-denies file edits outside trusted workspaces, " +
 		"and a review runs in a fresh copy outside them, " +

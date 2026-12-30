@@ -1,6 +1,7 @@
 package initcore
 
 import (
+	"bytes"
 	"slices"
 	"strings"
 	"testing"
@@ -159,6 +160,9 @@ func TestRenderWorkflowCarriesTheAgentKeyWiring(t *testing.T) {
 				"          AMP_API_KEY: ${{ secrets.AMP_API_KEY }}",
 				"          # This agent has no documented permission flag.",
 				"          #   npm install -g @ampcode/cli",
+				"          # On a Linux runner verdict refuses amp: it is not verified to reach its",
+				"          # model from inside the review sandbox. Use a macOS runner, or generate this",
+				"          # file for one of these: claude, opencode, pi.",
 			},
 		},
 		{
@@ -167,9 +171,7 @@ func TestRenderWorkflowCarriesTheAgentKeyWiring(t *testing.T) {
 			lines: []string{
 				"          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}",
 				"          # On a Linux runner verdict's review sandbox confines this agent, so it needs no",
-				"          # permission flag; the runner needs bubblewrap, and where AppArmor restricts",
-				"          # unprivileged user namespaces (as on ubuntu-latest) the sysctl",
-				"          # kernel.apparmor_restrict_unprivileged_userns=0:",
+				"          # permission flag:",
 				"          # https://github.com/stainless-code/verdict/blob/main/docs/sandbox-limits.md#linux-what-a-review-on-a-ci-runner-needs",
 				"          # codex reviews only on your opt-in, so the line below refuses as written:",
 				"          # --allow-agent-shell lets the pull request talk its model into running",
@@ -428,6 +430,7 @@ func TestForgejoWorkflowCarriesTheProviderContract(t *testing.T) {
 		"Checkout",
 		"Install verdict",
 		"Install the review skill",
+		"Prepare the review sandbox (Linux runners)",
 		"Fetch the PR bundle",
 		"Readiness pre-check (saves agent spend)",
 		"Agent review (verdict run --agent, your agent + your key)",
@@ -657,4 +660,33 @@ func workflowStepNames(workflow string) []string {
 		}
 	}
 	return steps
+}
+
+// A review on a Linux runner refuses without bubblewrap, whichever agent runs,
+// so every host's file prepares it before the first step that costs anything.
+func TestEveryRenderedWorkflowPreparesTheSandbox(t *testing.T) {
+	t.Parallel()
+	for _, ci := range ProviderNames() {
+		for _, agent := range []string{"claude", "codex", "opencode", "amp"} {
+			requireSandboxBeforeFetch(t, ci, agent)
+		}
+	}
+}
+
+func requireSandboxBeforeFetch(t *testing.T, ci, agent string) {
+	t.Helper()
+	body, ref := RenderWorkflow(ci, agent, "MODEL_KEY")
+	if ref != nil {
+		t.Fatalf("render %s for %s: %s", ci, agent, ref.Message)
+	}
+	install := bytes.Index(body, []byte("$sudo apt-get install -y -qq bubblewrap "))
+	check := bytes.Index(body, []byte("if ! sandbox_works; then\n"))
+	fetch := bytes.Index(body, []byte("verdict fetch "))
+	if install < 0 || check < install || fetch < check {
+		t.Errorf("%s for %s: bubblewrap at %d, the check at %d, fetch at %d; want them in that order",
+			ci, agent, install, check, fetch)
+	}
+	if bytes.Contains(body, []byte("sysctl")) {
+		t.Errorf("%s for %s changes a kernel setting of the runner", ci, agent)
+	}
 }

@@ -151,6 +151,10 @@ func (st *state) spawnTapped(ctx context.Context, args *launchArgs, prompt strin
 		tap.Prices(st.prices)
 	}
 	res, err := st.spawnLaunch(ctx, args, argv, tap)
+	if res != nil && ownExit(res) {
+		st.warn(args.def.Name + " left processes running when it exited; verdict ended them and judges what " +
+			args.def.Name + " wrote until then")
+	}
 	if res != nil && tap != nil && !res.StdoutTapped {
 		tap = untapped(tap, res)
 	}
@@ -165,6 +169,18 @@ func (s spawned) streamFailure() (reason, detail string, failed bool) {
 		return "", "", false
 	}
 	return agentusage.Failure(s.tap)
+}
+
+// ownExit takes back the timeout of a program that exited by itself and only
+// left processes behind, which are ended by now. Its exit code is its own, so
+// that and what it wrote decide. One that may still run keeps the timeout: it
+// could go on writing.
+func ownExit(res *core.Result) bool {
+	if !res.Decoy || res.Unended {
+		return false
+	}
+	res.TimedOut = false
+	return true
 }
 
 func (st *state) spawnLaunch(ctx context.Context, args *launchArgs, argv []string, tap *agentusage.Tap) (*core.Result, error) {

@@ -91,19 +91,12 @@ func TestSettingsDenialOwnsTheAgentChoice(t *testing.T) {
 
 func TestSettingsDenialsAreData(t *testing.T) {
 	t.Parallel()
-	for name, want := range map[string]struct{ variable, denied string }{
-		"opencode": {variable: "OPENCODE_CONFIG_CONTENT", denied: `{"bash":"deny","task":"deny"}`},
-		"kilo": {
-			variable: "KILO_CONFIG_CONTENT",
-			denied:   `{"background_process":"deny","bash":"deny","task":"deny"}`,
-		},
-	} {
+	for name, want := range map[string]string{"opencode": "OPENCODE_CONFIG_CONTENT", "kilo": "KILO_CONFIG_CONTENT"} {
 		row, _ := Lookup(name)
 		shell := row.Launch.Shell
-		config := `{"agent":{"verdict-review":{"mode":"primary","permission":` + want.denied +
-			`}},"default_agent":"verdict-review"}`
-		if shell.ConfigVar != want.variable || shell.Config != config {
-			t.Errorf("%s sets %s=%s, want %s=%s", name, shell.ConfigVar, shell.Config, want.variable, config)
+		config := `{"agent":{"verdict-review":{"mode":"primary","permission":` + readAndEdit + `}},"default_agent":"verdict-review"}`
+		if shell.ConfigVar != want || shell.Config != config {
+			t.Errorf("%s sets %s=%s, want %s=%s", name, shell.ConfigVar, shell.Config, want, config)
 		}
 	}
 }

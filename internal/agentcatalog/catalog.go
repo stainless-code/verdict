@@ -64,28 +64,35 @@ type ServerAttach struct {
 
 // Launch describes one non-interactive invocation.
 type Launch struct {
-	Shell                 Shell
-	BoxedArgs             []string
-	Usage                 *Usage
-	Project               ProjectConfig
-	Tooling               Tooling
-	ProxySetting          *SeedKey
-	KeyEnvCitation        string
-	Citation              string
-	Name                  string
-	Binary                string
-	Install               string
-	ModelFlag             string
-	ModelAliasCitation    string
-	PromptFlag            string
-	Source                string
-	PermissionHint        string
-	KeyEnv                string
-	KeychainLoginEnv      string
-	PermissionCitation    string
-	SandboxSignIn         SignInVerification
-	LaunchWarning         string
-	ProbeMatch            string
+	Shell              Shell
+	BoxedArgs          []string
+	OwnBox             OwnBox
+	Usage              *Usage
+	Project            ProjectConfig
+	Tooling            Tooling
+	Web                Web
+	MCPOff             MCPOff
+	ProxySetting       *SeedKey
+	KeyEnvCitation     string
+	Citation           string
+	Name               string
+	Binary             string
+	Install            string
+	ModelFlag          string
+	ModelAliasCitation string
+	PromptFlag         string
+	Source             string
+	PermissionHint     string
+	KeyEnv             string
+	KeychainLoginEnv   string
+	PermissionCitation string
+	SandboxSignIn      SignInVerification
+	LaunchWarning      string
+	ProbeMatch         string
+	// ProbeAgent, a source, asks the probe's output for the launch's own agent
+	// instead of ProbeMatch: a CLI that does not know that agent goes on under
+	// its default one.
+	ProbeAgent            string
 	DiscoveryCitation     string
 	ResumeCitation        string
 	EditCitation          string
@@ -214,7 +221,9 @@ const ReviewDir = "{review-dir}"
 // covers the file. Both are the joined `=` form: `--disallowedTools` takes
 // `<tools...>`, and the separated form would swallow the directive.
 const (
-	claudeShellDenial = "--disallowedTools=Bash,PowerShell,LSP"
+	flagExclude       = "--exclude"
+	codexNoSearch     = "web_search=disabled"
+	claudeShellDenial = "--disallowedTools=Bash,PowerShell,LSP,WebFetch,WebSearch"
 	claudeReviewGrant = "--allowedTools=Edit(" + ReviewDir + "/**/*.json)"
 )
 
@@ -293,6 +302,7 @@ const (
 
 const (
 	flagTools           = "--tools"
+	flagMCPConfig       = "--mcp-config"
 	flagDisallowedTools = "--disallowed-tools"
 	flagExcludeTools    = "--exclude-tools"
 	toolBash            = "Bash"
@@ -455,6 +465,7 @@ var catalog = []Agent{
 		},
 		Launch: &Launch{
 			Shell:   noShell(docBobShell),
+			Web:     webUnknown(docBobShell),
 			Tooling: closedSource("https://bob.ibm.com/docs/shell/getting-started/start-bobshell-non-interactive"),
 			Project: ProjectConfig{
 				Paths:    []string{".bob", ".bobignore"},
@@ -479,6 +490,7 @@ var catalog = []Agent{
 		},
 		Launch: &Launch{
 			Shell: noShell(docClaudeCLI + " ; https://code.claude.com/docs/en/tools-reference.md"),
+			Web:   webDenied("https://code.claude.com/docs/en/tools-reference.md", claudeShellDenial),
 			Tooling: Tooling{
 				Citation: "https://code.claude.com/docs/en/tools-reference.md#lsp-tool-behavior" +
 					" ; https://code.claude.com/docs/en/plugins/code-intelligence.md",
@@ -639,6 +651,7 @@ var catalog = []Agent{
 		},
 		Launch: &Launch{
 			Shell:               noShell("https://www.codebuddy.ai/docs/cli/cli-reference"),
+			Web:                 webDenied("https://www.codebuddy.ai/docs/cli/cli-reference", "--tools=Read,Glob,Grep,Edit,Write"),
 			DiscoveryArgs:       []string{"--tools=Read,Glob,Grep,Edit,Write"},
 			DiscoveryCitation:   "https://www.codebuddy.ai/docs/cli/cli-reference",
 			DiscoveryOwnedFlags: []string{flagTools},
@@ -662,6 +675,7 @@ var catalog = []Agent{
 		},
 		Launch: &Launch{
 			Shell:              boundedShell(docCodexSandbox),
+			Web:                webDenied("https://github.com/openai/codex/blob/main/codex-rs/core/config.schema.json", codexNoSearch),
 			Tooling:            startsNone("https://github.com/openai/codex/tree/main/codex-rs"),
 			Project:            ProjectConfig{Paths: []string{configCodex, configAgents}, Citation: docCodexConfig},
 			Citation:           docCodexReadme,
@@ -680,7 +694,15 @@ var catalog = []Agent{
 			},
 			SnapshotWriteCitation: docCodexConfig,
 			BoxedArgs:             []string{flagSandbox, "danger-full-access"},
-			ReviewArgs:            []string{"--ephemeral"},
+			OwnBox: OwnBox{
+				Mounts: []string{configAgents, ".aws", configCodex},
+				Check: []string{
+					"sandbox", "-c", `sandbox_mode="workspace-write"`, "-c", "sandbox_workspace_write.exclude_slash_tmp=true",
+					"-c", "sandbox_workspace_write.writable_roots=[]", "--", "/bin/sh", "-c", "exit 0",
+				},
+				Citation: "https://github.com/openai/codex/tree/main/codex-rs/linux-sandbox",
+			},
+			ReviewArgs: []string{"--ephemeral", "-c", codexNoSearch},
 			ReviewOwnedFlags: []string{
 				"-C", "--cd", "--worktree", "--approve-for-me", "--dangerously-bypass-hook-trust", "--ephemeral",
 				"--ignore-user-config",
@@ -770,12 +792,18 @@ var catalog = []Agent{
 		},
 		Launch: &Launch{
 			Shell: noShell("https://github.com/continuedev/continue/tree/main/extensions/cli/src"),
+			Web:   webDenied("https://github.com/continuedev/continue/blob/main/extensions/cli/src/tools/fetch.ts", "Fetch"),
 			// --auto restores every excluded tool, and the subagent tool has a
 			// tool set of its own, so both are verdict's.
-			DiscoveryArgs:       []string{"--exclude", toolBash},
+			DiscoveryArgs:       []string{flagExclude, toolBash, flagExclude, "Fetch"},
 			DiscoveryCitation:   "https://github.com/continuedev/continue/tree/main/extensions/cli/src",
-			DiscoveryOwnedFlags: []string{"--exclude", "--auto", "--beta-subagent-tool"},
-			Tooling:             startsNone("https://github.com/continuedev/continue/tree/main/extensions/cli/src"),
+			DiscoveryOwnedFlags: []string{flagExclude, "--auto", "--beta-subagent-tool"},
+			// A headless run starts every server of config.yaml, and no argument or
+			// variable stops one. Its tools go by the servers' own names, so no
+			// --exclude pattern covers them.
+			Tooling: startsUnstoppably(
+				"https://github.com/continuedev/continue/blob/main/extensions/cli/src/services/MCPService.ts",
+				"the MCP servers you configure, and gives their tools to the model"),
 			Project: ProjectConfig{
 				Paths:    []string{".continue", ".continuerc.json", ".continueignore", configClaude},
 				Citation: "https://github.com/continuedev/continue/blob/main/extensions/cli/src/hooks/hookConfig.ts",
@@ -798,6 +826,8 @@ var catalog = []Agent{
 		},
 		Launch: &Launch{
 			Shell: noShell("https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference"),
+			Web: webDenied("https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference",
+				"--available-tools=view,create,edit,apply_patch,grep,glob"),
 			// An allowlist: excluding the shell by name leaves other tools that run
 			// commands. It holds under --allow-all, verified against the agent's CLI.
 			DiscoveryArgs:       []string{"--available-tools=view,create,edit,apply_patch,grep,glob"},
@@ -986,7 +1016,9 @@ var catalog = []Agent{
 			Moved: []LoginVar{{Name: "FACTORY_HOME_OVERRIDE"}},
 		},
 		Launch: &Launch{
-			Shell:               noShell("https://docs.factory.com/droid-cli/cli-reference.md"),
+			Shell: noShell("https://docs.factory.com/droid-cli/cli-reference.md"),
+			Web: webDenied("https://docs.factory.com/droid-cli/cli-reference.md",
+				"--only-tools=Read,LS,Grep,Glob,Create,Edit"),
 			DiscoveryArgs:       []string{"--only-tools=Read,LS,Grep,Glob,Create,Edit"},
 			DiscoveryCitation:   "https://docs.factory.com/droid-cli/cli-reference.md",
 			DiscoveryOwnedFlags: []string{"--only-tools", "--add-tools"},
@@ -1137,16 +1169,23 @@ var catalog = []Agent{
 		},
 		Launch: &Launch{
 			Shell: noShell("https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-tools/src/permission_access.rs"),
+			Web: webDenied("https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-pager/src/app/cli.rs",
+				grokTools),
 			// A deny rule wins in every permission mode, and Monitor is Bash access.
 			// A bare Agent entry blocks every subagent (--no-subagents is not read
 			// by a headless run):
 			// https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-pager/docs/user-guide/14-headless-mode.md
-			DiscoveryArgs:       []string{"--deny=Bash", "--disallowed-tools=Agent"},
+			// Without the list it also offers tools that take an address and pass
+			// it to the provider, such as image_to_video. The list does not cover the
+			// two tools that search and call those of MCP servers.
+			DiscoveryArgs: []string{
+				"--deny=Bash", "--deny=MCPTool", "--disallowed-tools=Agent,search_tool,use_tool", "--disable-web-search", grokTools,
+			},
 			DiscoveryCitation:   "https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-tools/src/permission_access.rs",
-			DiscoveryOwnedFlags: []string{"--deny", "--disallowed-tools"},
+			DiscoveryOwnedFlags: []string{"--deny", "--disallowed-tools", flagTools},
 			Tooling: startsUnstoppably(
 				"https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-pager/docs/user-guide/05-configuration.md",
-				"the language servers you or its trusted plugins configure"),
+				"the MCP servers and language servers you or its trusted plugins configure"),
 			Project: ProjectConfig{
 				Paths:    []string{".grok", ".envrc", configCursor, configClaude, configAgents, configMCP},
 				Citation: "https://docs.grok.com/build/features/hooks.md",
@@ -1239,7 +1278,9 @@ var catalog = []Agent{
 			},
 		},
 		Launch: &Launch{
-			Shell:               kiloShell(),
+			Shell: kiloShell(),
+			Web: webDenied("https://github.com/Kilo-Org/kilocode/blob/main/packages/opencode/src/tool/registry.ts",
+				readAndEdit),
 			DiscoveryOwnedFlags: []string{flagAgentName, "--attach"},
 			Tooling: Tooling{
 				Citation: "https://github.com/Kilo-Org/kilocode/blob/main/packages/opencode/src/config/config.ts" +
@@ -1259,7 +1300,8 @@ var catalog = []Agent{
 			Citation: "https://github.com/Kilo-Org/kilocode/blob/main/packages/opencode/src/cli/cmd/run.ts",
 			Binary:   "kilo", ModelFlag: modelFlag,
 			Args:      []string{argsRun},
-			ProbeArgs: []string{argsRun, argsHelp}, ProbeMatch: "--cloud-fork",
+			ProbeArgs: []string{"agent", "list"}, ProbeMatch: "(primary)",
+			ProbeAgent: "https://github.com/Kilo-Org/kilocode/blob/main/packages/opencode/src/cli/cmd/run.ts",
 			// KILO_NO_DAEMON: `run` hands the review to a running daemon, which
 			// read none of this launch's environment:
 			// https://github.com/Kilo-Org/kilocode/blob/main/packages/opencode/src/kilocode/daemon/client.ts
@@ -1341,6 +1383,8 @@ var catalog = []Agent{
 		},
 		Launch: &Launch{
 			Shell: noShell("https://github.com/shareAI-lab/Kode-CLI/blob/main/apps/cli/src/entrypoints/cli/print/runPrintMode.ts"),
+			Web: webDenied("https://github.com/shareAI-lab/Kode-CLI/blob/main/apps/cli/src/entrypoints/cli/print/runPrintMode.ts",
+				"--tools=Read,Glob,Grep,Edit,Write"),
 			// An allowlist, which holds when permissions are skipped.
 			DiscoveryArgs:       []string{"--tools=Read,Glob,Grep,Edit,Write"},
 			DiscoveryCitation:   "https://github.com/shareAI-lab/Kode-CLI/blob/main/apps/cli/src/entrypoints/cli/print/runPrintMode.ts",
@@ -1388,16 +1432,23 @@ var catalog = []Agent{
 		},
 		Launch: &Launch{
 			Shell:               noShell("https://github.com/neovateai/neovate-code/blob/master/src/tool.ts"),
-			DiscoveryArgs:       []string{`--tools={"bash":false,"bash_output":false,"kill_bash":false}`},
+			Web:                 webDenied("https://github.com/neovateai/neovate-code/blob/master/src/tools/fetch.ts", `"fetch":false`),
+			DiscoveryArgs:       []string{`--tools={"bash":false,"bash_output":false,"kill_bash":false,"fetch":false}`},
 			DiscoveryCitation:   "https://github.com/neovateai/neovate-code/blob/master/src/tool.ts",
-			DiscoveryOwnedFlags: []string{flagTools},
-			Tooling:             startsNone("https://github.com/neovateai/neovate-code/tree/master/src"),
+			DiscoveryOwnedFlags: []string{flagTools, flagMCPConfig},
+			MCPOff: MCPOff{
+				File: ".neovate/config.json", Flag: flagMCPConfig,
+				Citation: "https://github.com/neovateai/neovate-code/blob/master/src/context.ts",
+			},
+			Tooling: startsNone("https://github.com/neovateai/neovate-code/tree/master/src"),
 			Project: ProjectConfig{
 				Paths: []string{".neovate"}, Citation: "https://github.com/neovateai/neovate-code/blob/master/src/paths.ts",
 			},
 			Citation: "https://github.com/neovateai/neovate-code/blob/master/src/index.ts",
 			Binary:   "neovate", ModelFlag: modelFlag,
-			Args:    []string{"-q"},
+			Args: []string{"-q"},
+			// Before 0.19.0 it takes --tools without a word and offers every tool.
+			ProbeArgs: []string{argsHelp}, ProbeMatch: "--tools <json>",
 			Install: "npm install -g @neovate/code",
 		},
 	},
@@ -1449,8 +1500,9 @@ var catalog = []Agent{
 			Moved: []LoginVar{{Name: envXDGData, Root: rootLocalShare}},
 		},
 		Launch: &Launch{
-			Shell: noShellAgent("https://github.com/anomalyco/opencode/blob/v2.4.5/packages/core/src/config.ts",
-				"OPENCODE_CONFIG_CONTENT", `{"bash":"deny","task":"deny"}`),
+			Shell: noShellAgent("https://github.com/anomalyco/opencode/blob/v2.4.5/packages/core/src/config.ts", "OPENCODE_CONFIG_CONTENT"),
+			Web: webDenied("https://github.com/anomalyco/opencode/blob/dev/packages/core/src/v1/config/permission.ts",
+				readAndEdit),
 			DiscoveryOwnedFlags: []string{flagAgentName, flagServer},
 			Tooling: Tooling{
 				Citation: "https://github.com/anomalyco/opencode/blob/v2.4.5/packages/core/src/config.ts" +
@@ -1577,6 +1629,7 @@ var catalog = []Agent{
 		},
 		Launch: &Launch{
 			Shell:    noShell(docPiCLI),
+			Web:      webNone(docPiCLI),
 			Tooling:  startsNone("https://github.com/badlogic/pi-mono/tree/main/packages/coding-agent/src"),
 			Project:  ProjectConfig{Paths: []string{".pi", configAgents}, Citation: docPiCLI},
 			Citation: docPiQuickstart,
@@ -1674,11 +1727,17 @@ var catalog = []Agent{
 		},
 		Launch: &Launch{
 			Shell: noShell("https://github.com/QwenLM/qwen-code/blob/main/packages/cli/src/config/config.ts"),
+			Web: webDenied("https://github.com/QwenLM/qwen-code/blob/main/packages/core/src/tools/tool-names.ts",
+				"web_fetch,web_search"),
 			// An exclusion beats the operator's allow rules and --yolo. The option
 			// takes a list, so another option has to follow it, or it reads the prompt.
-			DiscoveryArgs:       []string{"--exclude-tools=run_shell_command,monitor", "--input-format=text"},
+			// No MCP server but one of that name is allowed, so none is.
+			DiscoveryArgs: []string{
+				"--allowed-mcp-server-names=none-in-a-review",
+				"--exclude-tools=run_shell_command,monitor,web_fetch,web_search", "--input-format=text",
+			},
 			DiscoveryCitation:   "https://github.com/QwenLM/qwen-code/blob/main/packages/cli/src/config/config.ts",
-			DiscoveryOwnedFlags: []string{flagExcludeTools},
+			DiscoveryOwnedFlags: []string{flagExcludeTools, "--allowed-mcp-server-names", flagMCPConfig},
 			Tooling: Tooling{
 				Citation: "https://github.com/QwenLM/qwen-code/blob/main/packages/cli/src/config/lsp-opt-in.ts",
 				Off:      "language servers",
@@ -1732,6 +1791,8 @@ var catalog = []Agent{
 		},
 		Launch: &Launch{
 			Shell: noShell("https://github.com/mistralai/mistral-vibe/blob/main/docs/programmatic-mode.md"),
+			Web: webDenied("https://github.com/mistralai/mistral-vibe/blob/main/docs/programmatic-mode.md",
+				"--enabled-tools=read_file"),
 			// In programmatic mode this allowlist disables every other tool.
 			DiscoveryArgs: []string{
 				"--enabled-tools=read_file", "--enabled-tools=grep", "--enabled-tools=write_file", "--enabled-tools=edit",
@@ -1889,6 +1950,7 @@ func All() []Agent {
 			v.ReviewWriteArgs = slices.Clone(v.ReviewWriteArgs)
 			v.SnapshotWriteArgs = slices.Clone(v.SnapshotWriteArgs)
 			v.BoxedArgs = slices.Clone(v.BoxedArgs)
+			v.OwnBox = OwnBox{Mounts: slices.Clone(v.OwnBox.Mounts), Check: slices.Clone(v.OwnBox.Check), Citation: v.OwnBox.Citation}
 			v.StateWritable = slices.Clone(v.StateWritable)
 			v.StateReadOnly = slices.Clone(v.StateReadOnly)
 			v.StateDirs = slices.Clone(v.StateDirs)

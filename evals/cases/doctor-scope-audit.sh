@@ -40,7 +40,7 @@ if [[ ", $elist," == *", repo,"* || ", $elist," == *", public_repo,"* ]]; then
 else
   good "S1 baseline scopes (repo) are not listed as excess"
 fi
-if jq -e '.warnings[] | contains("token-scopes-excess")' <"$EVAL_OUT" >/dev/null 2>&1 \
+if jq -e '.warnings | any(contains("token-scopes-excess"))' <"$EVAL_OUT" >/dev/null 2>&1 \
   && [ "$(jq -r '.data.checks[] | select(.name == "token-scopes") | "\(.severity)/\(.ok)"' <"$EVAL_OUT" 2>/dev/null || true)" = "warn/true" ]; then
   good "S1 row lands in warnings while token-scopes stays warn/true"
 else

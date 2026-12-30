@@ -40,12 +40,17 @@ type Command struct {
 // status. ExitCode follows the wait convention (128+signo for signaled
 // processes).
 type Result struct {
-	Stdout           string
-	Stderr           string
-	StderrTail       string
-	ExitCode         int
-	TimedOut         bool
-	Decoy            bool
+	Stdout     string
+	Stderr     string
+	StderrTail string
+	ExitCode   int
+	// TimedOut is true past the budget, and with Decoy.
+	TimedOut bool
+	// Decoy marks a command that exited by itself, with ExitCode its own, and
+	// left processes running behind it. They were ended.
+	Decoy bool
+	// Unended marks a Decoy whose processes may still run.
+	Unended          bool
 	StdoutTruncated  bool
 	StderrTruncated  bool
 	StdoutTapped     bool

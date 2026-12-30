@@ -462,7 +462,7 @@ var hintRules = []HintRule{
 		"that a prompt-injected diff can make this one run commands"},
 	{codes: []string{"agent-runs-code"}, hint: "try: pass --agent for one that needs no opt-in (the manual's " +
 		"Review configuration lists them), or pass --allow-agent-tooling to accept " +
-		"that this one may run code from the reviewed tree"},
+		"that this one may run code from the reviewed tree, or use the MCP servers you set up for it"},
 	{codes: []string{"agent-spawn-failed"}, hint: "try: check the binary runs from your shell " +
 		"(permissions, shebang), then re-run"},
 	{

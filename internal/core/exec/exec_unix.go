@@ -71,6 +71,12 @@ func sweepOrphans(cmd *osexec.Cmd) bool {
 	return true
 }
 
+// treeEnded waits until a killed group is gone. A kill is only sent, and a
+// process inside a system call still finishes that call.
+func treeEnded(cmd *osexec.Cmd) bool {
+	return cmd.Process == nil || !groupOutlived(cmd.Process, sweepGrace)
+}
+
 func waitStatusOf(exitErr *osexec.ExitError) (waitStatus, bool) {
 	ws, ok := exitErr.Sys().(syscall.WaitStatus)
 	if !ok {

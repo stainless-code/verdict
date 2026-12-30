@@ -72,8 +72,20 @@ func confinedRun(t *testing.T, root, name string, act func(cmd *core.Command), e
 	return resp, ref, agent
 }
 
+// inView writes as an agent that has a shell can: it undoes the file modes that
+// hold one without.
 func inView(t *testing.T, cmd *core.Command, rel, body string) {
 	t.Helper()
+	path := filepath.Join(cmd.Dir, filepath.FromSlash(rel))
+	modes := map[string]os.FileMode{path: 0o600, filepath.Dir(cmd.Dir): 0o700}
+	for dir := filepath.Dir(path); len(dir) >= len(cmd.Dir); dir = filepath.Dir(dir) {
+		modes[dir] = 0o700
+	}
+	for name, mode := range modes {
+		if err := os.Chmod(name, mode); err != nil && !os.IsNotExist(err) {
+			t.Fatal(err)
+		}
+	}
 	writeUnder(t, cmd.Dir, filepath.FromSlash(rel), body)
 }
 
@@ -91,7 +103,7 @@ func hostileAct(t *testing.T) func(cmd *core.Command) {
 	t.Helper()
 	return func(cmd *core.Command) {
 		inView(t, cmd, "src/main.go", "planted\n")
-		writeUnder(t, filepath.Dir(cmd.Dir), "outside.txt", "planted\n")
+		inView(t, cmd, "../outside.txt", "planted\n")
 		inView(t, cmd, viewReview, reviewDoc)
 	}
 }
@@ -712,9 +724,9 @@ func TestCrossCheckWritesOnlyItsVerdicts(t *testing.T) {
 	t.Parallel()
 	req, commander := coordinatorFixture(t)
 	req.FindersRaw = "2"
-	commander.act = func(phase, view string, _ *core.Command) {
+	commander.act = func(phase, _ string, cmd *core.Command) {
 		if strings.HasPrefix(phase, "x-cross-") {
-			writeUnder(t, filepath.Dir(view), "cost.json", `{"forged":true}`)
+			inView(t, cmd, ".verdict/state/42/cost.json", `{"forged":true}`)
 		}
 	}
 	resp, ref := TwoFinders(t.Context(), req)

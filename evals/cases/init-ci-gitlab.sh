@@ -126,7 +126,7 @@ for block in "$BLOCKS"/run-*.sh; do
   shellcheck -S warning "$block" >>"$SC_LOG" 2>&1 || problems="$problems shellcheck:$(basename "$block")"
   if grep -qF '${{' "$block"; then problems="$problems expression:$(basename "$block")"; fi
 done
-assert_eq "eight script blocks were extracted" "8" "$blocks"
+assert_eq "nine script blocks were extracted" "9" "$blocks"
 assert_eq "every script block parses, checks, and interpolates nothing" "" "$problems"
 if [ -s "$SC_LOG" ]; then
   bad "shellcheck reported on the generated script blocks: $(head -20 "$SC_LOG" | tr '\n' ' ')"

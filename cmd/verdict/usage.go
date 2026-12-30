@@ -119,7 +119,8 @@ func usageText() string {
 		"    pi: --exclude-tools bash,powershell), which leaves file reads and the review.json write. An agent\n" +
 		"    verdict cannot deny a shell, codex among them, or one you define without shell \"none\", refuses\n" +
 		"    agent-has-shell; --allow-agent-shell accepts it and keeps every denial. --allow-shell restores\n" +
-		"    the row's own tools; no flag after '--' drops a denial, and the flag it uses is verdict's on\n" +
+		"    the row's own tools and leaves its review copy writable, which else holds nothing it can write\n" +
+		"    but its answer; no flag after '--' drops a denial, and the flag it uses is verdict's on\n" +
 		"    review launches: passing it is bad-flags. The write boundary is the OS sandbox every review launch\n" +
 		"    runs in (sandbox-exec on macOS, bwrap on Linux): writes reach only its disposable snapshot,\n" +
 		"    a private TMPDIR, and the agent's own state paths, and credential files stay unreadable.\n" +
@@ -133,8 +134,9 @@ func usageText() string {
 		"    Without --allow-shell a review also starts no tooling of the agent's own that runs code from\n" +
 		"    the reviewed tree (language servers, formatters, installs): claude, kilo, opencode and qwen\n" +
 		"    get a switch, and an agent with none, or one nobody can check, or one you define, refuses\n" +
-		"    agent-runs-code; --allow-agent-tooling accepts it and keeps the shell denial. The manual's\n" +
-		"    Review configuration lists each agent.\n" +
+		"    agent-runs-code; --allow-agent-tooling accepts it and keeps the shell denial. For continue it\n" +
+		"    also gives the model the tools of your MCP servers. The manual's Review configuration lists\n" +
+		"    each agent.\n" +
 		"    verify --sandbox is untouched. On Linux the sandbox reaches no unix socket of the host and no\n" +
 		"    kernel keyring (sandbox.review_unix_sockets in your settings opens the sockets), and has a\n" +
 		"    network of its own, left through verdict's HTTPS proxy to the agent's provider hosts, your\n" +

@@ -442,7 +442,12 @@ func TestAThrowawayBundleNamesNoContent(t *testing.T) {
 
 func TestAFetchFromASubfolderNamesEveryUntrackedFile(t *testing.T) {
 	git, app := scratchRepo(t)
-	root := filepath.Dir(app)
+	// macOS keeps its temporary folder behind a link, and the CLI passes git's
+	// own spelling of the root.
+	root, err := filepath.EvalSymlinks(filepath.Dir(app))
+	if err != nil {
+		t.Fatal(err)
+	}
 	mustWrite(t, app, "one\n")
 	requireGit(t, git, "add", "app.txt")
 	requireGit(t, git, "commit", "-q", "-m", "base")

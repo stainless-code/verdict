@@ -25,6 +25,12 @@ Fix: read the recorded tail in `launcher.json`. If the agent declined the conten
 - `drain`: the record is `.verdict/state/<pr>/launcher.json`. Fix the invocation (the agent's own flags go after `--`) and re-run.
 - `demo`: the record survives only with `--keep`, which prints where the bundle stayed. `demo` takes no agent arguments, so fix what the agent CLI reports and re-run.
 
+On macOS, `cannot create temp file for here document: Operation not permitted` in
+the tail means that the agent is a `/bin/sh` or `/bin/bash` script with a
+here-document. That shell writes the text to `/tmp` or to the folder it runs in,
+and a review may write to neither. Run the script with a newer bash, which uses
+`TMPDIR`, or let it write the text with `printf`.
+
 `loop` names the refusal in its stop line and `summary.json`. It also prints
 and records the usage-limit hint when the agent reports a recognized limit.
 `backtest` records the failure as that candidate's row `status`.
@@ -57,9 +63,9 @@ Fix: make the bundle directory writable (or re-fetch the bundle), then re-run `v
 
 ## `agent-runs-code`
 
-Cause: the agent starts tooling of its own that can run code from the reviewed tree (a language server, a formatter, a dependency install) and has no switch for it, nobody can tell what it starts, it is defined in `settings.json`, or the settings variable a switch goes in is not a plain JSON object. Nothing started. [Tooling an agent starts by itself](https://github.com/stainless-code/verdict/blob/main/docs/manual.md#tooling-an-agent-starts-by-itself) lists each agent.
+Cause: the agent starts tooling of its own that can run code from the reviewed tree (a language server, a formatter, a dependency install), or gives its model the tools of your MCP servers, and has no switch for it, nobody can tell what it starts, it is defined in `settings.json`, or the settings variable a switch goes in is not a plain JSON object. Nothing started. [Tooling an agent starts by itself](https://github.com/stainless-code/verdict/blob/main/docs/manual.md#tooling-an-agent-starts-by-itself) lists each agent.
 
-Fix: pass `--agent` for one that needs no opt-in, or pass `--allow-agent-tooling` to `verdict run`, `loop`, `drain`, `demo`, or `backtest replay` to accept that its tooling may run code from the reviewed tree; in the composite Action, set `allow-agent-tooling: true`. For the settings variable, make it a plain JSON object or unset it.
+Fix: pass `--agent` for one that needs no opt-in, or pass `--allow-agent-tooling` to `verdict run`, `loop`, `drain`, `demo`, or `backtest replay` to accept that its tooling may run code from the reviewed tree, or use the MCP servers you set up for it; in the composite Action, set `allow-agent-tooling: true`. For the settings variable, make it a plain JSON object or unset it.
 
 ## `agent-spawn-failed`
 
@@ -75,6 +81,9 @@ refusal names the operation.
 Fix: For a snapshot timeout, check the repository and worktree for a stuck
 Git process, lock files, or large LFS/filter operations. Raise `--timeout`
 if snapshotting the repository legitimately takes longer.
+
+An agent that exits in time and leaves a process running is no timeout: `run` ends
+that process, warns, and judges the agent by its exit code and its review.
 
 If the agent itself timed out, re-run with a larger `--timeout`, or pass
 the agent's faster flags after `--` on verbs that accept agent arguments.

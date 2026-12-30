@@ -520,14 +520,14 @@ func assertLauncherKeys(t *testing.T, rec map[string]any) {
 
 func assertPassThroughArgv(t *testing.T, got []string, shape []any) {
 	t.Helper()
-	assertArgvPrefix(t, got, []string{"claude", "-p", "--disallowedTools=Bash,PowerShell,LSP", settingsFlag, mcpFlag, modeFlag, modeDefault, reviewGrantFlag, "--model", "opus", "--max-turns", "12"})
+	assertArgvPrefix(t, got, []string{"claude", "-p", "--disallowedTools=Bash,PowerShell,LSP,WebFetch,WebSearch", settingsFlag, mcpFlag, modeFlag, modeDefault, reviewGrantFlag, "--model", "opus", "--max-turns", "12"})
 	if !strings.Contains(got[len(got)-1], ".verdict/state/42") {
 		t.Errorf("last argv element %q does not carry the bundle directive", got[len(got)-1])
 	}
 	if shape[len(shape)-1] != promptPlaceholder {
 		t.Errorf("recorded argv tail = %v, want %q", shape[len(shape)-1], promptPlaceholder)
 	}
-	if shape[2] != "--disallowedTools=Bash,PowerShell,LSP" || shape[3] != settingsFlag || shape[4] != mcpFlag || shape[5] != modeFlag ||
+	if shape[2] != "--disallowedTools=Bash,PowerShell,LSP,WebFetch,WebSearch" || shape[3] != settingsFlag || shape[4] != mcpFlag || shape[5] != modeFlag ||
 		shape[6] != modeDefault || shape[7] != reviewGrantFlag || shape[8] != "--model" || shape[9] != "opus" {
 		t.Errorf("recorded argv = %v, want the discovery restriction then the pass-through flags verbatim", shape)
 	}
@@ -1150,9 +1150,9 @@ func assertPrintWroteNothing(t *testing.T, root string) {
 
 func argvParts(kind string) []string {
 	if kind == recipe.StageSynthesize {
-		return []string{"claude", "-p", "--disallowedTools=Bash,PowerShell,LSP", settingsFlag, mcpFlag, modeFlag, modeDefault, reviewGrantFlag, modelFlag, "opus"}
+		return []string{"claude", "-p", "--disallowedTools=Bash,PowerShell,LSP,WebFetch,WebSearch", settingsFlag, mcpFlag, modeFlag, modeDefault, reviewGrantFlag, modelFlag, "opus"}
 	}
-	return []string{"claude", "-p", "--disallowedTools=Bash,PowerShell,LSP", settingsFlag, mcpFlag, modeFlag, modeDefault, reviewGrantFlag}
+	return []string{"claude", "-p", "--disallowedTools=Bash,PowerShell,LSP,WebFetch,WebSearch", settingsFlag, mcpFlag, modeFlag, modeDefault, reviewGrantFlag}
 }
 
 func TestRunPrintRendersOneStage(t *testing.T) {
@@ -1270,7 +1270,7 @@ func TestRunPrintWithoutAStageRendersThePipeline(t *testing.T) {
 	if ref != nil {
 		t.Fatalf("Run refused: %v", ref)
 	}
-	if want := []string{"claude", "-p", "--disallowedTools=Bash,PowerShell,LSP", settingsFlag, mcpFlag, modeFlag, modeDefault, reviewGrantFlag, quickPipelineDirective}; !slices.Equal(resp.Data.Argv, want) {
+	if want := []string{"claude", "-p", "--disallowedTools=Bash,PowerShell,LSP,WebFetch,WebSearch", settingsFlag, mcpFlag, modeFlag, modeDefault, reviewGrantFlag, quickPipelineDirective}; !slices.Equal(resp.Data.Argv, want) {
 		t.Fatalf("argv =\n%q\nwant\n%q", resp.Data.Argv, want)
 	}
 	if _, ok := runData(t, resp)["stage"]; ok {
@@ -1371,7 +1371,7 @@ func TestRunStageKeepsAPassThroughModelAgainstADeclaredNothing(t *testing.T) {
 	if ref != nil {
 		t.Fatalf("Run refused: %v", ref)
 	}
-	want := []string{"claude", "-p", "--disallowedTools=Bash,PowerShell,LSP", settingsFlag, mcpFlag, modeFlag, modeDefault, reviewGrantFlag, "--model", "haiku"}
+	want := []string{"claude", "-p", "--disallowedTools=Bash,PowerShell,LSP,WebFetch,WebSearch", settingsFlag, mcpFlag, modeFlag, modeDefault, reviewGrantFlag, "--model", "haiku"}
 	if len(resp.Data.Argv) != len(want)+1 || !slices.Equal(resp.Data.Argv[:len(want)], want) {
 		t.Fatalf("argv = %q, want %q then the lens directive", resp.Data.Argv, want)
 	}
@@ -1412,6 +1412,9 @@ type warnSpy struct {
 func (*warnSpy) Human(string)      {}
 func (w *warnSpy) Warn(msg string) { w.warns = append(w.warns, msg) }
 func (*warnSpy) Diag(string)       {}
+
+// agyOpen is what every launch with --allow-shell says first.
+const agyOpen = "--allow-shell: agent 'agy' has all its own tools, and can write its whole review copy"
 
 func TestRunAgyEmitsLaunchWarningBeforeSpawn(t *testing.T) {
 	const wantWarning = "agy print mode (-p) soft-denies file edits outside trusted workspaces, and a review runs in a fresh copy outside them, " +
@@ -1455,7 +1458,7 @@ func assertAgyOneShotWarning(t *testing.T, wantWarning string) {
 	if cmdr.calls != 1 {
 		t.Fatalf("calls = %d, want 1", cmdr.calls)
 	}
-	want := []string{wantWarning}
+	want := []string{agyOpen, wantWarning}
 	if !slices.Equal(warnsAtSpawn, want) {
 		t.Errorf("warnings before spawn = %q, want %q", warnsAtSpawn, want)
 	}
@@ -1488,7 +1491,7 @@ func assertAgyRepairLoopWarning(t *testing.T, wantWarning string) {
 	if cmdr.calls != 2 {
 		t.Fatalf("calls = %d, want 2", cmdr.calls)
 	}
-	want := []string{wantWarning}
+	want := []string{agyOpen, wantWarning}
 	if !slices.Equal(spy.warns, want) {
 		t.Errorf("emitted warnings = %q, want %q", spy.warns, want)
 	}
@@ -1511,7 +1514,8 @@ func assertNoLaunchWarning(t *testing.T, agent string, printOnly bool, pass ...s
 	if ref != nil {
 		t.Fatalf("Run refused: %v", ref)
 	}
-	if len(spy.warns) != 0 || len(resp.Warnings) != 0 {
+	other := func(warning string) bool { return warning != agyOpen }
+	if slices.ContainsFunc(spy.warns, other) || slices.ContainsFunc(resp.Warnings, other) {
 		t.Errorf("%s (print=%v) warnings = spy %q resp %q, want none", agent, printOnly, spy.warns, resp.Warnings)
 	}
 }

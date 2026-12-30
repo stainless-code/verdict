@@ -33,6 +33,9 @@ type Case struct {
 	// Omit drops tagged keys the suite itself seeded and does not grade
 	// (a machine-dependent snapshot, never product output).
 	Omit func(key string) bool
+	// Scrub rewrites the rendered text before it is compared, for output that
+	// describes the machine the test runs on.
+	Scrub func(string) string
 	// Name is the golden basename under testdata/ (slashes nest the golden
 	// directory, exactly as they nest the subtest).
 	Name string
@@ -65,10 +68,14 @@ func (c *Case) Run(t *testing.T, h *Harness) Outputs {
 		env = c.envAt(dir)
 	}
 	out := h.Run(t, dir, home, env, c.Args...)
-	Check(t, c.Name, Render(Outputs{
+	text := Render(Outputs{
 		Status: out.Status, Stdout: out.Stdout, Stderr: out.Stderr,
 		Before: c.pinned(out.Before), Files: c.pinned(out.Files),
-	}, []string{dir, home}))
+	}, []string{dir, home})
+	if c.Scrub != nil {
+		text = c.Scrub(text)
+	}
+	Check(t, c.Name, text)
 	if c.ReadOnly {
 		assertNoWrites(t, out.Before, out.Files, c.AllowWrites)
 	}

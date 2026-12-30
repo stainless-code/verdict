@@ -45,7 +45,7 @@ func TestReviewAgentIsOneNoSettingsCanHaveAnEntryFor(t *testing.T) {
 	for _, tc := range []struct{ agent, variable, match, denied, have string }{
 		{
 			agent: "opencode", variable: "OPENCODE_CONFIG_CONTENT",
-			denied: `{"mode":"primary","permission":{"bash":"deny","task":"deny"}}`,
+			denied: `{"mode":"primary","permission":{"*":"deny","edit":{"*":"deny",".verdict/state/42/*":"allow"},"glob":"allow","grep":"allow","list":"allow","read":{"*":"allow","*.env":"deny","*.env.*":"deny","*.env.example":"allow"},"skill":"allow"}}`,
 			have:   `{"agent":` + granting + `,"agents":` + granting + `,"mode":` + granting + `}`,
 		},
 	} {
@@ -111,7 +111,7 @@ func TestReviewRefusesSettingsKiloWouldIgnoreWhole(t *testing.T) {
 func assertKiloRefuses(t *testing.T, have string) {
 	t.Helper()
 	root := confinedRoot(t)
-	agent := &probingAgent{match: "--cloud-fork"}
+	agent := &probingAgent{match: "(primary)"}
 	req := request(root, agent)
 	req.Agent, req.AllowAgentShell, req.AllowAgentTooling = "kilo", true, true
 	req.Environ = append(req.Environ, "KILO_CONFIG_CONTENT="+have)
@@ -137,7 +137,7 @@ func TestOpenCodeKeepsItsOwnPermissionsKey(t *testing.T) {
 func TestReviewLeavesNoRunningServerToAttachTo(t *testing.T) {
 	t.Parallel()
 	assertEmptyStateHome(t, "opencode")
-	env := toolingRun(t, "kilo", "--cloud-fork", "KILO_NO_DAEMON=", false).launches()[0].Env
+	env := toolingRun(t, "kilo", "(primary)", "KILO_NO_DAEMON=", false).launches()[0].Env
 	if got := envValue(env, "KILO_NO_DAEMON", false); got != "1" {
 		t.Errorf("KILO_NO_DAEMON = %q, want 1", got)
 	}
@@ -183,7 +183,7 @@ func TestReviewOwnsTheFlagThatNamesAServer(t *testing.T) {
 func assertPassThroughRefused(t *testing.T, agent, flag string) {
 	t.Helper()
 	root := confinedRoot(t)
-	ran := &probingAgent{match: "--cloud-fork"}
+	ran := &probingAgent{match: "(primary)"}
 	req := request(root, ran)
 	req.Agent, req.PassThrough = agent, []string{flag, "http://127.0.0.1:1"}
 	if _, ref := Run(t.Context(), req); ref == nil || ref.Code != "bad-flags" {

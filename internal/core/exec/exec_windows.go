@@ -366,6 +366,17 @@ func sweepOrphans(cmd *osexec.Cmd) bool {
 	return true
 }
 
+// treeEnded waits until a terminated job holds no process any more.
+func treeEnded(cmd *osexec.Cmd) bool {
+	tr := treeFor(cmd)
+	for deadline := time.Now().Add(sweepGrace); tr != nil && tr.active(); time.Sleep(activePoll) {
+		if time.Now().After(deadline) {
+			return false
+		}
+	}
+	return true
+}
+
 // TrimTail strips trailing CR-LF pairs, as unix's shell-substitution trim does.
 func TrimTail(s string) string {
 	return strings.TrimRight(s, "\r\n")
@@ -418,5 +429,7 @@ type watchdogError string
 func (e watchdogError) Error() string { return string(e) }
 
 const sweepGrace = 2 * time.Second
+
+const activePoll = 25 * time.Millisecond
 
 const waitDelay = 2 * time.Second

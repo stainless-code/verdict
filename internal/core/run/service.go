@@ -55,8 +55,10 @@ const (
 )
 
 const (
-	probeTimeout   = 5 * time.Second
-	probeOutputCap = 64 * 1024
+	probeTimeout = 5 * time.Second
+	// kilo reads its settings and opens its database before it lists its agents.
+	agentListTimeout = 20 * time.Second
+	probeOutputCap   = 64 * 1024
 )
 
 const (
@@ -193,6 +195,12 @@ func (st *state) argsForTarget(def *agentcatalog.Launch, timeout int, target lau
 	}
 	args.bin = bin
 	args.restriction = discoveryRestriction(def, st.req.AllowShell)
+	off, ref := st.mcpOff(def)
+	if ref != nil {
+		return nil, ref
+	}
+	// First, because the option takes a list: the argument after it ends that.
+	args.restriction = append(off, args.restriction...)
 	args.review = reviewArgs(def)
 	if ref := st.refuseLinkedPaths(&target); ref != nil {
 		return nil, ref
@@ -476,7 +484,7 @@ func (st *state) probe(ctx context.Context, args *launchArgs) *core.RefusalError
 			"agent '%s' at %s could not be probed: %v", args.def.Name, args.bin, err))
 	}
 	defer func() { _ = storepath.RemoveAll(dir) }()
-	pctx, cancel := context.WithTimeout(ctx, st.probeBudget())
+	pctx, cancel := context.WithTimeout(ctx, st.probeBudget(&args.def))
 	defer cancel()
 	res, err := commander.Run(pctx, &core.Command{
 		Argv:      append([]string{args.bin}, args.def.ProbeArgs...),
@@ -488,16 +496,23 @@ func (st *state) probe(ctx context.Context, args *launchArgs) *core.RefusalError
 	if ctx.Err() != nil {
 		return st.refuse(codeCanceled, msgCanceled)
 	}
-	out := res.Stdout + res.Stderr
-	if len(out) > probeOutputCap {
-		out = out[:probeOutputCap]
-	}
-	if result := probeFailure(pctx, out, res, err, args.def.ProbeMatch); result != "" {
+	ownExit(&res)
+	if result := probeFailure(pctx, &args.def, res, err); result != "" {
 		return st.refuse(codeAgentMismatch, fmt.Sprintf(
 			"agent '%s' at %s failed its identity probe: %s", args.def.Name, args.bin, result))
 	}
 	args.probe = &launcherProbe{Args: slices.Clone(args.def.ProbeArgs), OK: true}
 	return nil
+}
+
+// probeReads is what a probe looks at, and for. A list of agents can be longer
+// than any help text, and the launch's own may come last.
+func probeReads(def *agentcatalog.Launch, res *core.Result) (out, match string) {
+	out = res.Stdout + res.Stderr
+	if def.ProbeAgent != "" && def.Shell.Agent != "" {
+		return out, def.Shell.Agent
+	}
+	return out[:min(len(out), probeOutputCap)], def.ProbeMatch
 }
 
 func (st *state) probePlace(def *agentcatalog.Launch) (string, []string, error) {
@@ -555,15 +570,22 @@ func ownDir(base, dir string) error {
 	return nil
 }
 
-func (st *state) probeBudget() time.Duration {
+func (st *state) probeBudget(def *agentcatalog.Launch) time.Duration {
 	if st.req.ProbeTimeout > 0 {
 		return st.req.ProbeTimeout
+	}
+	if def.ProbeAgent != "" {
+		return agentListTimeout
 	}
 	return probeTimeout
 }
 
-func probeFailure(pctx context.Context, out string, res core.Result, err error, match string) string {
+func probeFailure(pctx context.Context, def *agentcatalog.Launch, res core.Result, err error) string {
+	out, match := probeReads(def, &res)
 	switch {
+	case def.ProbeAgent != "" && strings.Contains(out, match):
+		// Some versions list their agents and then do not exit.
+		return ""
 	case pctx.Err() != nil || res.TimedOut:
 		return "timed out"
 	case err != nil:
@@ -1073,6 +1095,9 @@ func (st *state) verdict(ctx context.Context, args *launchArgs, spawn spawned, s
 		return ref
 	case res == nil:
 		return st.refuse(codeAgentSpawnFailed, fmt.Sprintf("could not start agent '%s'", args.def.Name))
+	case res.Unended:
+		return st.refuse(codeAgentFailed, args.def.Name+
+			" exited but left processes running that verdict could not end, so what it wrote may still change — end them, then run again")
 	case res.TimedOut:
 		return st.refuse(codeAgentTimeout, fmt.Sprintf(
 			"%s ran past the %ds watchdog and was killed (raise --timeout)",

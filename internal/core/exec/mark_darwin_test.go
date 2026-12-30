@@ -228,8 +228,8 @@ func TestARuledOutNumberIsAskedAboutAgain(t *testing.T) {
 func TestSandboxSweepThatCannotListFails(t *testing.T) {
 	none := Watchdog{table: func(context.Context) ([]processRow, error) { return nil, watchdogError("no listing") }}
 	res, _ := sandboxed(t, none, "daemon", 0)
-	if !res.TimedOut || !res.Decoy {
-		t.Errorf("timedOut %t decoy %t, want a tree left behind", res.TimedOut, res.Decoy)
+	if !res.TimedOut || !res.Decoy || !res.Unended {
+		t.Errorf("timedOut %t decoy %t unended %t, want a tree left behind", res.TimedOut, res.Decoy, res.Unended)
 	}
 }
 

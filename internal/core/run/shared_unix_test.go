@@ -36,7 +36,7 @@ func runBare(t *testing.T, name string, env map[string]string, optOut bool) (*co
 	t.Helper()
 	root := confinedRoot(t)
 	marker := filepath.Join(t.TempDir(), "started")
-	bin := plantStub(t, name, "#!/bin/sh\npwd -P > "+shellLiteral(marker)+"\nprintf '%s\\n' --cloud-fork\n")
+	bin := plantStub(t, name, "#!/bin/sh\npwd -P > "+shellLiteral(marker)+"\nprintf '%s\\n' \"$KILO_CONFIG_CONTENT\"\n")
 	req := request(root, stubCommander{inner: coreexec.Watchdog{}, name: filepath.Base(bin), bin: bin})
 	req.Agent, req.AllowAgentShell = name, true
 	req.LookPath = hostLook(bin)

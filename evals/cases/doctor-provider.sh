@@ -9,8 +9,8 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 FIX="$EVAL_ROOT/evals/fixtures/gitlab"
 MINBIN="$EVAL_SANDBOX/minbin"
 NOGLAB="$EVAL_SANDBOX/noglabbin"
-GITHUB_ROWS="gh-cli,gh-auth,token-scopes,git,api-reachable,storage-writable"
-GITLAB_ROWS="glab-cli,glab-auth,git,api-reachable,storage-writable"
+GITHUB_ROWS="gh-cli,gh-auth,token-scopes,git,api-reachable,storage-writable,agent-cli,review-sandbox"
+GITLAB_ROWS="glab-cli,glab-auth,git,api-reachable,storage-writable,agent-cli,review-sandbox"
 
 hoststub_init glab
 hoststub_prove_dead glab
@@ -21,7 +21,7 @@ hoststub_route glab "api user" "$FIX/glab-user.json"
 export GH_STUB_DOCTOR="repo"
 run_review doctor --json
 assert_exit "default doctor" 0
-assert_json_field "the bare doctor keeps today's rows" "$GITHUB_ROWS" '[.data.checks[].name] | join(",")'
+assert_json_field "the bare doctor lists its rows in order" "$GITHUB_ROWS" '[.data.checks[].name] | join(",")'
 assert_json_field "the bare doctor is healthy" true '.data.healthy'
 assert_json_field "the gh token row reads the stub scopes" "x-oauth-scopes: repo" \
   '.data.checks[] | select(.name == "token-scopes") | .detail'

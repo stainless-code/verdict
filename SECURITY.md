@@ -145,8 +145,8 @@ In scope (highest priority first):
   | A review with the shell denied     | Agents                                                                                                                                                                  |
   | ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
   | sets the agent's switch            | `claude`, `kilo`, `opencode`, `qwen`                                                                                                                                    |
-  | launches: starts nothing by itself | `cline`, `codex`, `continue`, `dcode`, `dexto`, `forge`, `gemini`, `goose`, `jazz`, `kimi`, `kiro`, `kode`, `mcode`, `neovate`, `pi`, `vibe`, `zcode`                   |
-  | refuses: no switch turns it off    | `autohand`, `copilot`, `crush`, `grok`, `hermes`, `kimchi`, `openclaw`                                                                                                  |
+  | launches: starts nothing by itself | `cline`, `codex`, `dcode`, `dexto`, `forge`, `gemini`, `goose`, `jazz`, `kimi`, `kiro`, `kode`, `mcode`, `neovate`, `pi`, `vibe`, `zcode`                               |
+  | refuses: no switch turns it off    | `autohand`, `continue`, `copilot`, `crush`, `grok`, `hermes`, `kimchi`, `openclaw`                                                                                      |
   | refuses: closed source, unverified | `adal`, `agy`, `amp`, `auggie`, `bob`, `codearts`, `codebuddy`, `commandcode`, `cortex`, `cursor`, `devin`, `droid`, `fx`, `junie`, `pa`, `qoder`, `qodercn`, `rovodev` |
 
   The manual's Review configuration gives each agent's switch and source. A
@@ -204,7 +204,8 @@ In scope (highest priority first):
   any wrapper around them — only a test double that declares it simulates
   its processes skips it. On macOS the launch runs under `sandbox-exec` with
   a generated profile; the network stays open so the agent reaches its model
-  API, but it reaches no loopback service by default (below). On Linux it runs
+  API, but it reaches no loopback service by default (below), and the launch
+  leaves the model no tool to search or fetch the web with. On Linux it runs
   under `bwrap` in a network namespace of its own with no route anywhere, and
   holds no capability there, even when verdict runs as root. The
   one way out is a CONNECT proxy verdict runs for that launch, behind a token
@@ -222,7 +223,7 @@ In scope (highest priority first):
   so a row that runs its own sandbox instead — codex on macOS, whose
   `--sandbox workspace-write` the launch hands it — gets no loopback rule from
   verdict at all. A review agent can write only its launch's
-  snapshot directory (its working copy, private `TMPDIR`, and the throwaway
+  answer folder and private `TMPDIR` (which holds the throwaway
   homes opencode, codex and pi get there — `XDG_DATA_HOME`/`XDG_STATE_HOME`,
   `CODEX_HOME`, `PI_CODING_AGENT_DIR` — seeded with no-follow copies of
   their logins and model configuration, a linked or hard-linked source
