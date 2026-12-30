@@ -52,6 +52,20 @@ func ours(url string) bool {
 		strings.HasPrefix(url, ownGitHub) || strings.HasPrefix(url, ownRaw)
 }
 
+// oursFirst asks for our addresses before anyone else's, so a hanging site of
+// another project cannot use up the time ours need.
+func (a *asker) oursFirst(ctx context.Context, found []address) []result {
+	var mine, theirs []address
+	for _, addr := range found {
+		if ours(addr.url) {
+			mine = append(mine, addr)
+		} else {
+			theirs = append(theirs, addr)
+		}
+	}
+	return append(a.all(ctx, mine), a.all(ctx, theirs)...)
+}
+
 // all asks for every address, a few at a time, and keeps their order.
 func (a *asker) all(ctx context.Context, found []address) []result {
 	results := make([]result, len(found))
@@ -71,6 +85,7 @@ func (a *asker) all(ctx context.Context, found []address) []result {
 func (a *asker) one(ctx context.Context, addr address) result {
 	for _, prefix := range ownMain {
 		if rel, ok := strings.CutPrefix(addr.url, prefix); ok {
+			rel, _, _ = strings.Cut(rel, "?")
 			return result{address: addr, problem: a.missingFile(rel)}
 		}
 	}

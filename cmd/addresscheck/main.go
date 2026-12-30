@@ -67,7 +67,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	ctx, cancel := context.WithTimeout(ctx, runTimeout)
 	defer cancel()
 	ask := newAsker(opts.root, defaultTries, defaultPause)
-	return report(stdout, stderr, ask.all(ctx, found), opts.strict)
+	return report(stdout, stderr, ask.oursFirst(ctx, found), opts.strict)
 }
 
 func parseArgs(args []string, stderr io.Writer) (options, error) {

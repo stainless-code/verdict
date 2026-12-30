@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/stainless-code/verdict/internal/agentcatalog"
 	"github.com/stainless-code/verdict/internal/childenv"
@@ -27,6 +28,7 @@ const (
 	catalogPath = modulePath + "/internal/agentcatalog"
 	catalogName = "the agent catalog"
 	renderAgent = "claude"
+	waitDelay   = 10 * time.Second
 )
 
 // hole stands for the part of a string that is known only at run time.
@@ -75,6 +77,10 @@ var notAsked = map[string]string{
 	"https://api.bitbucket.org/2.0":                               apiBase,
 }
 
+// formatVerb is what a printed template leaves to fill in, unlike the `%20` of
+// an escaped address.
+var formatVerb = regexp.MustCompile(`%(\[|[a-zA-Z]($|[^0-9a-fA-F]))`)
+
 var usesLine = regexp.MustCompile(`(?m)^.*uses:.*$`)
 
 var webAddress = regexp.MustCompile("https?://[^\\s\"'`<>|\\\\)\\]}" + hole + "]+")
@@ -122,7 +128,8 @@ func (c *collector) add(text, place string) {
 // reports false for a pattern such as `https://github.com/<owner>`, which
 // names no page.
 func wholeAddress(match, rest string) (string, bool) {
-	if strings.HasPrefix(rest, "<") || strings.HasPrefix(rest, hole) || strings.ContainsAny(match, "{%$*…") {
+	if strings.HasPrefix(rest, "<") || strings.HasPrefix(rest, hole) || strings.ContainsAny(match, "{$*…") ||
+		formatVerb.MatchString(match) {
 		return "", false
 	}
 	match, _, _ = strings.Cut(match, "#")
@@ -206,6 +213,7 @@ func (c *collector) binary(ctx context.Context, root string) error {
 func linkedPackages(ctx context.Context, root string) (string, error) {
 	cmd := exec.CommandContext(ctx, "go", "list", "-deps", "-f", "{{.ImportPath}}\t{{.Dir}}", "./cmd/verdict")
 	cmd.Dir = root
+	cmd.WaitDelay = waitDelay
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	if err := childenv.Apply(cmd); err != nil {

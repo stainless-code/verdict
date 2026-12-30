@@ -89,11 +89,25 @@ func TestAskReadsOwnMainFromTheCheckout(t *testing.T) {
 	a := newAsker(root, 1, 0)
 	a.client.Transport = answers(&calls, 200)
 	got := a.all(t.Context(), []address{
-		{url: "https://github.com/stainless-code/verdict/blob/main/new.md"},
+		{url: "https://github.com/stainless-code/verdict/blob/main/new.md?plain=1"},
 		{url: "https://raw.githubusercontent.com/stainless-code/verdict/main/gone.svg"},
 	})
 	if got[0].problem != "" || got[1].problem != "this checkout has no gone.svg" || calls != 0 {
 		t.Fatalf("got %q and %q after %d requests", got[0].problem, got[1].problem, calls)
+	}
+}
+
+func TestOursAreAskedFirst(t *testing.T) {
+	t.Parallel()
+	var asked []string
+	a := newAsker(t.TempDir(), 1, 0)
+	a.client.Transport = transport(func(req *http.Request) (*http.Response, error) {
+		asked = append(asked, req.URL.Host)
+		return &http.Response{StatusCode: http.StatusOK, Body: http.NoBody, Request: req, Header: http.Header{}}, nil
+	})
+	got := a.oursFirst(t.Context(), []address{{url: "https://a.example/"}, {url: "https://stainless-code.com/"}})
+	if want := []string{"stainless-code.com", "a.example"}; !slices.Equal(asked, want) || len(got) != 2 {
+		t.Fatalf("asked %q for %d results, want %q", asked, len(got), want)
 	}
 }
 
@@ -137,6 +151,8 @@ func TestAddressesInText(t *testing.T) {
 		"pass https://github.com/<owner>/<repo>/pull/<n>":          nil,
 		"https://dev.azure.com/{org} and https://$HOST/x":          nil,
 		"https://a.example/%[5]s/install.sh":                       nil,
+		"https://a.example/%s and https://a.example/%d.sh":         nil,
+		"https://a.example/a%20page":                               {"https://a.example/a%20page"},
 		"sh -c \"$(curl -L https://a.example/install.sh)\" | bash": {"https://a.example/install.sh"},
 	} {
 		if got := named(text); !slices.Equal(got, want) {
