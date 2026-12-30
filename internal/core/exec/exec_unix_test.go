@@ -619,9 +619,9 @@ func TestWatchdogDeadlineAfterTheLeaderExitedIsNotAKill(t *testing.T) {
 	testenv.Until(t, func() bool { return overOrGone(t, leader) })
 	close(ctx)
 	res := awaitResult(t, done)
-	if res.ExitCode != 0 || !res.TimedOut || !res.Decoy {
-		t.Errorf("result = exit %d timedOut %v decoy %v; want exit 0, timedOut true, decoy true",
-			res.ExitCode, res.TimedOut, res.Decoy)
+	if res.ExitCode != 0 || !res.TimedOut || !res.Decoy || res.Unended {
+		t.Errorf("result = exit %d timedOut %v decoy %v unended %v; want exit 0, timedOut and decoy true, unended false",
+			res.ExitCode, res.TimedOut, res.Decoy, res.Unended)
 	}
 	assertPidDead(t, holderFile)
 }

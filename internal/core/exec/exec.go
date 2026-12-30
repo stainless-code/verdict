@@ -55,12 +55,14 @@ func (d Watchdog) Run(ctx context.Context, cmd *core.Command) (core.Result, erro
 	memory := stopMemory()
 	swept, sweepErr := mark.end(context.WithoutCancel(ctx), read)
 	timedOut, decoy = withEscaped(timedOut, decoy, leftRunning(&memory, swept, sweepErr, cmd.MemoryCap > 0))
+	unended := mayStillRun(proc, decoy, &memory, sweepErr)
 	exit := waitExit(proc, owner.collect(child.leader), owner.expired.Load())
 	res := core.Result{
 		Stdout:          out.String(),
 		ExitCode:        exit,
 		TimedOut:        timedOut,
 		Decoy:           decoy,
+		Unended:         unended,
 		StdoutTruncated: out.Truncated(),
 		StdoutTapped:    tapped(cmd),
 		Stopped:         owner.stopped.Load(),
@@ -102,6 +104,11 @@ func measurable(ctx context.Context, capBytes int64, read processReader) error {
 		return watchdogError("the memory cap cannot be enforced: " + err.Error())
 	}
 	return nil
+}
+
+// mayStillRun reports a sweep of a decoy that cannot vouch that all is gone.
+func mayStillRun(proc *osexec.Cmd, decoy bool, memory *memoryReport, sweepErr error) bool {
+	return decoy && (sweepErr != nil || memory.escaped || !treeEnded(proc))
 }
 
 func leftRunning(memory *memoryReport, swept bool, sweepErr error, capped bool) bool {

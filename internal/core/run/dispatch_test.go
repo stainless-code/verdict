@@ -34,20 +34,28 @@ func TestDispatchSpawnsTheDirectiveWithoutTheReviewRestriction(t *testing.T) {
 
 func TestDispatchReportsRunsOwnRefusals(t *testing.T) {
 	t.Parallel()
+	const left = "claude exited but left processes running that verdict could not end, " +
+		"so what it wrote may still change — end them, then run again"
 	cases := []struct {
-		code string
-		msg  string
-		res  core.Result
+		name, code string
+		msg        string
+		res        core.Result
 	}{
-		{res: core.Result{ExitCode: 7}, code: codeAgentFailed, msg: "claude exited 7"},
+		{name: "left processes nobody could end", res: core.Result{TimedOut: true, Decoy: true, Unended: true}, code: codeAgentFailed, msg: left},
 		{
+			name: "failed by itself and left processes", res: core.Result{TimedOut: true, Decoy: true, ExitCode: 7},
+			code: codeAgentFailed, msg: "claude exited 7",
+		},
+		{name: "failed", res: core.Result{ExitCode: 7}, code: codeAgentFailed, msg: "claude exited 7"},
+		{
+			name: "ran out of time",
 			res:  core.Result{TimedOut: true, ExitCode: -1},
 			code: codeAgentTimeout,
 			msg:  "claude ran past the 300s watchdog and was killed (raise --timeout)",
 		},
 	}
 	for _, tc := range cases {
-		t.Run(tc.code, func(t *testing.T) {
+		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			out, ref := Dispatch(t.Context(), request(t.TempDir(), &scripted{res: tc.res}), nil, "fix")
 			ran := out.Ran
@@ -55,6 +63,18 @@ func TestDispatchReportsRunsOwnRefusals(t *testing.T) {
 				t.Fatalf("ref = %v ran=%v, want %s %q from a process that started", ref, ran, tc.code, tc.msg)
 			}
 		})
+	}
+}
+
+func TestDispatchOverALeftProcessSaysSo(t *testing.T) {
+	t.Parallel()
+	req := request(t.TempDir(), &scripted{res: core.Result{TimedOut: true, Decoy: true}})
+	var said collector
+	req.Progress = &said
+	_, ref := Dispatch(t.Context(), req, nil, "fix")
+	const want = "claude left processes running when it exited; verdict ended them and judges what claude wrote until then"
+	if ref != nil || !slices.Contains(said.warns, want) {
+		t.Errorf("ref = %v, warnings = %q; want a finished run that warns", ref, said.warns)
 	}
 }
 
