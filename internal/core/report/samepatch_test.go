@@ -91,7 +91,7 @@ func TestRunReportCompletenessDifferentPatch(t *testing.T) {
 func TestRunReportCompletenessLegacyWarns(t *testing.T) {
 	req := withIdentityCommander(fixture(t, "[]"))
 	writeFile(t, ".verdict/state/5101/post.json",
-		`{"schema_version":"1","review":{"id":1},"head":"`+storeHeadSHA+`","posted_at":"2026-01-01T00:00:00Z"}`)
+		`{"schema_version":"1","review":{"id":1},"head":"`+storeHeadSHA+`","posted_at":"2026-01-01T00:00:00Z",`+passingEvidence()+`}`)
 	resp, ref := reportcore.Run(context.Background(), &reportcore.Request{
 		ReadRequest: req,
 		Flags:       reportcore.Flags{Completeness: true},

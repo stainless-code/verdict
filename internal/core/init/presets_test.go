@@ -3,7 +3,6 @@ package initcore
 import (
 	"encoding/json"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -13,18 +12,17 @@ import (
 
 var pinned = map[string]bool{"chill": false, "standard": true, "strict": true}
 
-func writtenConfig(t *testing.T, name string) (panel []string, budget float64) {
+func writtenPanel(t *testing.T, name string) []string {
 	t.Helper()
 	var cfg struct {
 		Defaults struct {
-			Panel     []string `json:"panel"`
-			BudgetUSD float64  `json:"budget_usd"`
+			Panel []string `json:"panel"`
 		} `json:"defaults"`
 	}
 	if err := json.Unmarshal([]byte(presetFiles(presets[name])[configName]), &cfg); err != nil {
 		t.Fatalf("%s: init wrote invalid config.json: %v", name, err)
 	}
-	return cfg.Defaults.Panel, cfg.Defaults.BudgetUSD
+	return cfg.Defaults.Panel
 }
 
 func TestEveryPresetIsClassified(t *testing.T) {
@@ -52,7 +50,7 @@ func TestPresetRostersPassPanelValidation(t *testing.T) {
 
 func checkPresetRoster(t *testing.T, name string) {
 	t.Helper()
-	roster, _ := writtenConfig(t, name)
+	roster := writtenPanel(t, name)
 	if got := len(roster) > 0; got != pinned[name] {
 		t.Fatalf("%s wrote roster %v; documented as pinned=%v", name, roster, pinned[name])
 	}
@@ -66,22 +64,5 @@ func requirePanelAccepts(t *testing.T, name string, roster []string) {
 	_, _, _, err := panelcore.Plan("bundle", "head", "now", strings.Join(roster, "\n")+"\n", "prompt", jq.NewObj())
 	if err != nil {
 		t.Fatalf("panel refuses the %s roster %v: %v", name, roster, err)
-	}
-}
-
-func TestPresetBudgetGrowsWithStrictness(t *testing.T) {
-	t.Parallel()
-	var got []string
-	last := -1.0
-	for _, name := range []string{"chill", "standard", "strict"} {
-		_, budget := writtenConfig(t, name)
-		if budget <= last {
-			t.Errorf("%s budget %v does not exceed the previous preset's %v", name, budget, last)
-		}
-		last = budget
-		got = append(got, strconv.FormatFloat(budget, 'f', 2, 64))
-	}
-	if want := "0.10 0.50 2.00"; strings.Join(got, " ") != want {
-		t.Errorf("budgets = %v; want %s", got, want)
 	}
 }

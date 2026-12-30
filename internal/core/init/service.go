@@ -2,8 +2,8 @@
 // scaffolder that writes the typed `.verdict/config.json` with style
 // presets beside the `.verdict/kb.jsonl` starter and the tracked-shape
 // `.verdict/.gitignore`, then runs check-tree validation. With `--ci` it also
-// writes the every-PR workflow. Existing files need --yes/--force before
-// overwrite; machine mode never prompts.
+// writes the every-PR workflow. A file that exists only gains what it lacks;
+// replacing one takes --force. Machine mode never prompts.
 package initcore
 
 import (
@@ -26,6 +26,7 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 	"github.com/stainless-code/verdict/internal/gitcmd"
 	"github.com/stainless-code/verdict/internal/jq"
+	"github.com/stainless-code/verdict/internal/kb"
 	"github.com/stainless-code/verdict/internal/readcommon"
 	"github.com/stainless-code/verdict/internal/storepath"
 )
@@ -33,10 +34,12 @@ import (
 const (
 	codeInitFailed   = "init-failed"
 	codeBadSettings  = "bad-settings"
+	codeBadConfig    = "bad-config"
 	codeBadBudget    = "bad-budget"
 	codeBadPreset    = "bad-preset"
 	codeUnknownAgent = "unknown-agent"
-	// CodeNeedsConfirm is the refusal for an overwrite that needs --yes.
+	// CodeNeedsConfirm is the refusal for a change to existing files that
+	// nobody confirmed.
 	CodeNeedsConfirm   = "needs-confirm"
 	reviewDotName      = ".verdict"
 	newlineStr         = "\n"
@@ -50,16 +53,20 @@ const (
 	statusKeep         = "keep"
 	statusOverwrite    = "overwrite"
 	statusPresent      = "present"
+	ciGitHub           = "github"
 )
 
 // Request carries the resolved init invocation.
 type Request struct { //nolint:govet // the transport contract keeps its field order
 	core.ReadRequest
-	Preset      string `enum:"chill|standard|strict"`
-	CI          string `enum:"github|forgejo|gitlab"`
-	Agent       string
-	KeySecret   string
+	Preset    string `enum:"chill|standard|strict"`
+	CI        string `enum:"github|forgejo|gitlab"`
+	Agent     string
+	KeySecret string
+	// Yes answers the question, Force replaces: the CI file on a --ci run, the
+	// .verdict files otherwise.
 	Yes         bool
+	Force       bool
 	Interactive bool
 	Print       bool
 	// CommentTrigger adds the opt-in `/verdict` comment re-run to a GitHub
@@ -85,7 +92,6 @@ type Response struct {
 // on a --ci run.
 type Data struct {
 	Preset         string
-	BudgetUSD      string
 	KBMinJudged    jq.Number
 	KBMaxFPRate    jq.Number
 	CI             string
@@ -104,7 +110,6 @@ type Data struct {
 func (d *Data) Wire() *jq.Obj {
 	out := jq.NewObj(
 		"preset", d.Preset,
-		"budget_usd", d.BudgetUSD,
 		"kb_min_judged", d.KBMinJudged,
 		"kb_max_fp_rate", d.KBMaxFPRate,
 		"files", fileValues(d.Files),
@@ -150,6 +155,8 @@ type state struct { //nolint:govet // init service state is allocated once per i
 	ci        *ciProvider
 	rootBody  []byte
 	rootState string
+	wfLost    []string
+	wfKeep    string
 	warnings  []string
 	at        string
 	next      string
@@ -202,16 +209,15 @@ func (st *state) response() *Response {
 }
 
 type presetVals struct {
-	budget string
 	kbMin  string
 	kbRate string
 	panel  string
 }
 
 var presets = map[string]presetVals{
-	"chill":    {budget: "0.10", kbMin: "10", kbRate: "0.7", panel: ""},
-	"standard": {budget: "0.50", kbMin: "5", kbRate: "0.5", panel: "lead\nlens-1"},
-	"strict":   {budget: "2.00", kbMin: "3", kbRate: "0.3", panel: "lead\nlens-1\nlens-2"},
+	"chill":    {kbMin: "10", kbRate: "0.7", panel: ""},
+	"standard": {kbMin: "5", kbRate: "0.5", panel: "lead\nlens-1"},
+	"strict":   {kbMin: "3", kbRate: "0.3", panel: "lead\nlens-1\nlens-2"},
 }
 
 // PresetValues lists every --preset value in the order the hints print them.
@@ -224,9 +230,12 @@ func PresetValues() []string {
 	return names
 }
 
-const configName = "config.json"
+const (
+	configName = "config.json"
+	rulesName  = "kb.jsonl"
+)
 
-var targets = []string{configName, "kb.jsonl", gitignoreName}
+var targets = []string{configName, rulesName, gitignoreName}
 
 func (st *state) reviewDot() string {
 	return filepath.Join(st.req.RepoRootPath(), reviewDotName)
@@ -293,12 +302,15 @@ func (st *state) writeScaffold(ctx context.Context, vals presetVals, workflow []
 	if st.req.Commander != nil {
 		st.share = proposedShares(ctx, contenttree.Git{Cmdr: st.req.Commander, Root: st.req.RepoRootPath()})
 	}
-	wants := presetFiles(vals, st.share...)
-	wfStatus, statuses, needOverwrite, ref := st.planWrites(wants, workflow)
+	controls, ref := st.controlsFor(vals)
 	if ref != nil {
 		return ref
 	}
-	code, done, ref := st.writeScaffoldFiles(wants, workflow, wfStatus, needOverwrite)
+	wfStatus, ref := st.planWrites(controls, workflow)
+	if ref != nil {
+		return ref
+	}
+	code, done, ref := st.writeScaffoldFiles(controls, workflow, wfStatus)
 	if ref != nil {
 		return ref
 	}
@@ -307,32 +319,31 @@ func (st *state) writeScaffold(ctx context.Context, vals presetVals, workflow []
 		return nil
 	}
 	treeClean := st.reportTree(ctx)
-	st.reportNext(vals, statuses, treeClean, workflow, wfStatus)
+	st.reportNext(vals, controls, treeClean, workflow, wfStatus)
 	return nil
 }
 
-func (st *state) planWrites(wants map[string]string, workflow []byte) (string, []string, bool, *core.RefusalError) {
+func (st *state) planWrites(controls []control, workflow []byte) (string, *core.RefusalError) {
 	wfStatus, ref := st.workflowStatus(workflow)
 	if ref != nil {
-		return "", nil, false, ref
+		return "", ref
 	}
 	if ref := st.planRootStatus(); ref != nil {
-		return "", nil, false, ref
+		return "", ref
 	}
-	statuses, needOverwrite := st.collectStatuses(wants)
-	st.previewScaffold(wants, workflow, wfStatus)
-	return wfStatus, statuses, needOverwrite, nil
+	st.previewScaffold(controls, workflow, wfStatus)
+	return wfStatus, nil
 }
 
-func (st *state) writeScaffoldFiles(
-	wants map[string]string, workflow []byte, wfStatus string, needOverwrite bool,
-) (int, bool, *core.RefusalError) {
-	code, done, ref := st.writeWithConfirm(wants, needOverwrite || wfStatus == statusOverwrite)
+func (st *state) writeScaffoldFiles(controls []control, workflow []byte, wfStatus string) (int, bool, *core.RefusalError) {
+	code, done, ref := st.writeWithConfirm(controls, wfStatus)
 	if ref != nil || done {
 		return code, done, ref
 	}
-	if ref := st.validateScaffold(); ref != nil {
-		return 0, false, ref
+	if len(controls) > 0 {
+		if ref := st.validateScaffold(); ref != nil {
+			return 0, false, ref
+		}
 	}
 	if ref := st.publishWorkflowIfAny(workflow, wfStatus); ref != nil {
 		return 0, false, ref
@@ -416,6 +427,11 @@ func (st *state) workflowFileStatus(parent *os.Root, workflow []byte) (string, *
 	if bytes.Equal(cur, workflow) {
 		return statusKeep, nil
 	}
+	if !st.req.Force {
+		return statusPresent, nil
+	}
+	st.wfLost = lostLines(cur, workflow)
+	st.wfKeep = st.keepHint()
 	return statusOverwrite, nil
 }
 
@@ -433,8 +449,12 @@ func (st *state) readConfinedWorkflow(parent *os.Root) ([]byte, *core.RefusalErr
 }
 
 func (st *state) writeWorkflow(workflow []byte, status string) *core.RefusalError {
-	if status == statusKeep {
+	switch status {
+	case statusKeep:
 		st.humanf("keep: %s (already up to date)\n", st.ci.path())
+		return nil
+	case statusPresent:
+		st.warn(st.ci.path() + " is left alone: it is not what this version writes. " + st.replaceHint())
 		return nil
 	}
 	parent, base, ref := st.workflowParent()
@@ -586,10 +606,9 @@ func (st *state) printWorkflow(vals presetVals, workflow []byte) {
 		st.printRendered(workflow)
 	}
 	st.at = st.req.TimeUTC()
-	st.next = "write it with: " + st.writeCommand()
+	st.next = "write it with: " + st.spec().command() + st.forceNeeded(workflow)
 	st.data = &Data{
 		Preset:       st.req.Preset,
-		BudgetUSD:    vals.budget,
 		KBMinJudged:  jq.Number(vals.kbMin),
 		KBMaxFPRate:  jq.Number(vals.kbRate),
 		CI:           st.req.CI,
@@ -621,39 +640,76 @@ func (st *state) printBytes(body []byte) {
 	st.humanf(humanRaw, body)
 }
 
-func (st *state) writeCommand() string {
-	out := "verdict init --ci " + st.req.CI
-	if st.req.Agent != "" && st.req.Agent != defaultAgent {
-		out += " --agent " + st.req.Agent
+// forceNeeded adds --force to the command that writes the printed file when
+// another one is in its place, and says how to keep what that one runs.
+func (st *state) forceNeeded(workflow []byte) string {
+	cur := st.currentWorkflow()
+	if cur == "" || cur == string(workflow) {
+		return ""
 	}
-	if st.req.KeySecret != "" {
-		out += " --key-secret " + st.req.KeySecret
+	if keep := st.keepHint(); keep != "" {
+		st.warn(keep)
 	}
-	if st.req.CommentTrigger {
-		out += " --comment-trigger"
-	}
-	return out
+	return forceFlag
 }
 
-func (st *state) writeWithConfirm(wants map[string]string, needOverwrite bool) (int, bool, *core.RefusalError) {
-	if code, stop, ref := st.confirmGate(needOverwrite); stop {
+// replaceHint is the way from a CI file that stays to the one of this version.
+func (st *state) replaceHint() string {
+	hint := st.spec().command() + " " + flagPrint + " prints the new one and writes nothing, --force replaces yours with it"
+	if keep := st.keepHint(); keep != "" {
+		hint += "; " + keep
+	}
+	return hint
+}
+
+func (st *state) writeWithConfirm(controls []control, wfStatus string) (int, bool, *core.RefusalError) {
+	if code, stop, ref := st.confirmGate(controls, wfStatus); stop {
 		return code, true, ref
 	}
 	if ref := st.createStateDir(); ref != nil {
 		return 0, true, ref
 	}
-	if ref := st.writeControls(wants); ref != nil {
+	if ref := st.writeControls(controls); ref != nil {
 		return 0, true, ref
 	}
 	return 0, false, nil
 }
 
-func (st *state) confirmGate(needOverwrite bool) (int, bool, *core.RefusalError) {
-	if !needOverwrite || st.req.Yes {
+func (st *state) confirmGate(controls []control, wfStatus string) (int, bool, *core.RefusalError) {
+	touches := wfStatus == statusOverwrite || slices.ContainsFunc(controls, func(c control) bool {
+		return c.status == statusAdd || c.status == statusOverwrite
+	})
+	switch {
+	case st.req.Yes, !touches && wfStatus != statusPresent:
+		return 0, false, nil
+	case st.req.Interactive:
+		if !touches {
+			return 0, false, nil
+		}
+		code := st.confirm()
+		return code, code != 0, nil
+	case st.req.Force:
 		return 0, false, nil
 	}
-	code, ref := st.confirmOverwrite()
-	return code, ref != nil || code != 0, ref
+	return 0, true, st.unconfirmed(controls, wfStatus)
+}
+
+func (st *state) unconfirmed(controls []control, wfStatus string) *core.RefusalError {
+	if len(controls) == 0 {
+		return st.refuse(CodeNeedsConfirm, "init changed nothing: "+st.ci.path()+" is not what this version writes. "+st.replaceHint())
+	}
+	msg := withYes + st.planned(controls, wfStatus) + ", and loses nothing"
+	if wfStatus == statusPresent {
+		msg += "; " + st.replaceHint()
+	}
+	return st.refuse(CodeNeedsConfirm, msg)
+}
+
+const withYes = "init changed nothing. With --yes it "
+
+// YesHelps reports a needs-confirm refusal that --yes gets past with a change.
+func YesHelps(ref *core.RefusalError) bool {
+	return ref.Code == CodeNeedsConfirm && strings.HasPrefix(ref.Message, withYes)
 }
 
 func (st *state) createStateDir() *core.RefusalError {
@@ -673,34 +729,19 @@ func (st *state) resolvePreset() (presetVals, *core.RefusalError) {
 	return vals, nil
 }
 
-func (st *state) collectStatuses(wants map[string]string) ([]string, bool) {
-	statuses := make([]string, 0, len(targets))
-	needOverwrite := false
-	for _, t := range targets {
-		status := st.targetStatus(t, wants[t])
-		statuses = append(statuses, t+":"+status)
-		if status == statusOverwrite {
-			needOverwrite = true
-		}
-	}
-	return statuses, needOverwrite
-}
-
-func (st *state) previewScaffold(wants map[string]string, workflow []byte, wfStatus string) {
+func (st *state) previewScaffold(controls []control, workflow []byte, wfStatus string) {
 	st.humanf("init: preset %s (chill: unpinned/10/0.7, standard: "+
 		"lead+1 lens/5/0.5, strict: lead+2 lenses/3/0.3)\n", st.req.Preset)
-	for _, t := range targets {
-		st.humanf("--- .verdict/%s (%s) ---\n", t, st.targetStatus(t, wants[t]))
-		st.humanf("%s\n", wants[t])
+	for i := range controls {
+		st.previewControl(&controls[i])
 	}
-	if len(st.share) > 0 {
+	if len(st.share) > 0 && len(controls) > 0 && controls[0].status != statusAdd && controls[0].status != statusKeep {
 		st.humanf("verify.share: %s (from the lockfile here) — verify reuses the installed directory instead of "+
 			"installing on every run, but a stub planted there could make a command pass (only --sandbox makes "+
 			"it read-only); delete the entry for a clean CI-like snapshot\n", strings.Join(st.share, ", "))
 	}
 	if workflow != nil {
-		st.humanf("--- %s (%s) ---\n", st.ci.path(), wfStatus)
-		st.humanf(humanRaw, workflow)
+		st.previewWorkflow(workflow, wfStatus)
 	}
 	if st.rootBody != nil {
 		st.humanf("--- %s (%s) ---\n", st.ci.root.name, st.rootState)
@@ -708,19 +749,27 @@ func (st *state) previewScaffold(wants map[string]string, workflow []byte, wfSta
 	}
 }
 
-func (st *state) confirmOverwrite() (int, *core.RefusalError) {
-	if !st.req.Interactive {
-		return 0, st.refuse(CodeNeedsConfirm,
-			"init refuses to overwrite existing files without "+
-				"confirm (re-run with --yes after reviewing the preview above)")
+func (st *state) previewWorkflow(workflow []byte, status string) {
+	st.humanf("--- %s (%s) ---\n", st.ci.path(), status)
+	switch status {
+	case statusKeep, statusPresent:
+		return
+	case statusOverwrite:
+		st.showLost(st.ci.path(), st.wfLost)
+		if st.wfKeep != "" {
+			st.warn(st.wfKeep)
+		}
 	}
+	st.humanf(humanRaw, workflow)
+}
+
+func (st *state) confirm() int {
 	st.diagf("Proceed? [y/N] ")
-	if !isYes(st.readAnswer()) {
-		st.diagf("init: aborted (re-run with --yes to overwrite " +
-			"after reviewing the preview)\n")
-		return 1, nil
+	if isYes(st.readAnswer()) {
+		return 0
 	}
-	return 0, nil
+	st.diagf("init: aborted, nothing changed\n")
+	return 1
 }
 
 func (st *state) readAnswer() string {
@@ -739,34 +788,38 @@ func isYes(ans string) bool {
 	}
 }
 
-func (st *state) writeControls(wants map[string]string) *core.RefusalError {
-	for _, t := range targets {
-		if st.isCurrent(t, wants[t]) {
-			st.humanf("keep: .verdict/%s (already up to date)\n", t)
+func (st *state) writeControls(controls []control) *core.RefusalError {
+	for i := range controls {
+		c := &controls[i]
+		if c.status == statusKeep {
+			st.humanf("keep: .verdict/%s (already up to date)\n", c.name)
 			continue
 		}
-		if ref := st.writeControl(t, wants[t]); ref != nil {
+		if ref := st.writeControl(c); ref != nil {
 			return ref
 		}
 	}
 	return nil
 }
 
-func (st *state) writeControl(name, body string) *core.RefusalError {
-	if name != configName {
-		body += newlineStr
+func (st *state) writeControl(c *control) *core.RefusalError {
+	if err := st.storeControl(c); err != nil || !readcommon.IsFile(st.reviewPath(c.name)) {
+		return st.cannotWriteControl(c.name)
 	}
-	if err := atomic.WriteFile(st.reviewPath(name), []byte(body)); err != nil {
-		return st.cannotWriteControl(name)
+	if c.status == statusAdd {
+		st.humanf("added to .verdict/%s: %s\n", c.name, strings.Join(c.added, ", "))
+		return nil
 	}
-	if !readcommon.IsFile(st.reviewPath(name)) {
-		return st.cannotWriteControl(name)
-	}
-	st.humanf("wrote: .verdict/%s\n", name)
+	st.humanf("wrote: .verdict/%s\n", c.name)
 	return nil
 }
 
-func (st *state) isCurrent(t, want string) bool { return st.targetStatus(t, want) == statusKeep }
+func (st *state) storeControl(c *control) error {
+	if c.name == rulesName && c.status == statusAdd {
+		return kb.AppendRow(st.req.RepoRootPath(), c.tail) //nolint:wrapcheck // the caller names the file
+	}
+	return atomic.WriteFile(st.reviewPath(c.name), []byte(c.body))
+}
 
 func (st *state) cannotWriteControl(t string) *core.RefusalError {
 	return st.refuse(codeInitFailed,
@@ -785,18 +838,20 @@ func (st *state) reportTree(ctx context.Context) bool {
 	return treeClean
 }
 
-func (st *state) reportNext(vals presetVals, statuses []string, treeClean bool, workflow []byte, wfStatus string) {
-	next := "pin real panel slugs in .verdict/config.json, " +
-		"tune defaults.budget_usd, then fetch"
+func (st *state) reportNext(vals presetVals, controls []control, treeClean bool, workflow []byte, wfStatus string) {
+	next := "pin real panel slugs in .verdict/config.json, then fetch"
 	if workflow != nil {
-		next = st.workflowNext()
+		next = st.workflowNext(len(controls) > 0)
 	}
 	st.humanf("next: %s\n", next)
 	st.at = st.req.TimeUTC()
 	st.next = next
+	statuses := make([]string, 0, len(controls))
+	for i := range controls {
+		statuses = append(statuses, controls[i].name+":"+controls[i].status)
+	}
 	st.data = &Data{
 		Preset:         st.req.Preset,
-		BudgetUSD:      vals.budget,
 		KBMinJudged:    jq.Number(vals.kbMin),
 		KBMaxFPRate:    jq.Number(vals.kbRate),
 		Files:          statuses,
@@ -814,15 +869,18 @@ func (st *state) reportNext(vals presetVals, statuses []string, treeClean bool, 
 	}
 }
 
-func (st *state) workflowNext() string {
-	commit := "commit " + st.ci.path()
+func (st *state) workflowNext(controls bool) string {
+	commit, with := "commit "+st.ci.path(), ""
+	if controls {
+		with = " with .verdict/"
+	}
 	switch {
 	case st.rootBody == nil:
-		commit += " with .verdict/"
+		commit += with
 	case st.rootState == statusPresent:
-		commit += " with .verdict/, add the include to " + st.ci.root.name + " yourself"
+		commit += with + ", add the include to " + st.ci.root.name + " yourself"
 	default:
-		commit += " and " + st.ci.root.name + " with .verdict/"
+		commit += " and " + st.ci.root.name + with
 	}
 	return commit + ", set the " + st.ci.variableStore() + " VERDICT_VERSION to a release with " +
 		"run --agent, then open a " + st.ci.prNoun()
@@ -831,44 +889,51 @@ func (st *state) workflowNext() string {
 func presetFiles(vals presetVals, share ...string) map[string]string {
 	return map[string]string{
 		configName:    presetConfig(vals, share),
-		"kb.jsonl":    kbStarter(),
+		rulesName:     kbStarter(),
 		gitignoreName: gitignoreBody,
 	}
 }
 
 func presetConfig(vals presetVals, share []string) string {
 	var sb strings.Builder
-	sb.WriteString("{\n  \"schema_version\": \"1\",\n  \"defaults\": {\n")
-	panel := presetPanel(vals.panel)
-	if panel != "" {
-		sb.WriteString(panel)
-	}
-	sb.WriteString("    \"budget_usd\": " + vals.budget + ",\n")
-	sb.WriteString("    \"kb_policy\": {\n")
-	sb.WriteString("      \"min_judged\": " + vals.kbMin + ",\n")
-	sb.WriteString("      \"max_fp_rate\": " + vals.kbRate + "\n")
-	sb.WriteString("    }\n  }")
+	sb.WriteString("{\n  \"schema_version\": \"1\",\n  \"defaults\": " + presetDefaults(vals))
 	if len(share) > 0 {
-		quoted := make([]string, 0, len(share))
-		for _, dir := range share {
-			quoted = append(quoted, strconv.Quote(dir))
-		}
-		sb.WriteString(",\n  \"verify\": {\n    \"share\": [" + strings.Join(quoted, ", ") + "]\n  }")
+		sb.WriteString(",\n  \"verify\": {\n    \"share\": " + quotedList(share) + "\n  }")
 	}
 	sb.WriteString("\n}")
 	return sb.String()
 }
 
-func presetPanel(body string) string {
-	if body == "" {
-		return ""
+func presetDefaults(vals presetVals) string {
+	return settingsText(defaultSettings(vals), "    ")
+}
+
+func defaultSettings(vals presetVals) []setting {
+	policy := setting{keyKBPolicy, settingsText(policySettings(vals), "      ")}
+	if vals.panel == "" {
+		return []setting{policy}
 	}
-	slugs := strings.Split(body, "\n")
-	quoted := make([]string, 0, len(slugs))
-	for _, slug := range slugs {
-		quoted = append(quoted, strconv.Quote(slug))
+	return []setting{{"panel", quotedList(strings.Split(vals.panel, newlineStr))}, policy}
+}
+
+func policySettings(vals presetVals) []setting {
+	return []setting{{"min_judged", vals.kbMin}, {"max_fp_rate", vals.kbRate}}
+}
+
+func settingsText(settings []setting, indent string) string {
+	lines := make([]string, 0, len(settings))
+	for _, s := range settings {
+		lines = append(lines, indent+strconv.Quote(s.key)+": "+s.text)
 	}
-	return "    \"panel\": [" + strings.Join(quoted, ", ") + "],\n"
+	return "{\n" + strings.Join(lines, ",\n") + newlineStr + indent[2:] + "}"
+}
+
+func quotedList(items []string) string {
+	quoted := make([]string, 0, len(items))
+	for _, item := range items {
+		quoted = append(quoted, strconv.Quote(item))
+	}
+	return "[" + strings.Join(quoted, ", ") + "]"
 }
 
 const gitignoreName = ".gitignore"
@@ -888,29 +953,14 @@ func kbStarter() string {
 	return first + newlineStr + second
 }
 
-func (st *state) targetStatus(t, want string) string {
-	cur, err := os.ReadFile(st.reviewPath(t))
-	if err != nil {
-		return statusCreate
-	}
-	if string(cur) == want+newlineStr || string(cur) == want {
-		return statusKeep
-	}
-	return statusOverwrite
-}
-
 func (st *state) validateScaffold() *core.RefusalError {
 	raw, err := os.ReadFile(st.reviewPath(configName))
 	if err != nil {
 		return &core.RefusalError{Code: codeInitFailed, Message: "scaffolded .verdict/config.json is unreadable after write"}
 	}
-	cfg, ref := config.Parse(raw)
-	if ref != nil {
+	if _, ref := config.Parse(raw); ref != nil {
 		return &core.RefusalError{Code: codeBadBudget, Message: core.Msgf(
 			"scaffolded .verdict/config.json does not validate: %s", ref.Message)}
-	}
-	if cfg.Defaults == nil || cfg.Defaults.BudgetUSD == nil {
-		return &core.RefusalError{Code: codeBadBudget, Message: "scaffolded .verdict/config.json carries no defaults.budget_usd"}
 	}
 	return st.checkKB()
 }

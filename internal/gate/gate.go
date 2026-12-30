@@ -7,11 +7,13 @@ package gate
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/stainless-code/verdict/internal/cli"
 	"github.com/stainless-code/verdict/internal/core"
 	coreexec "github.com/stainless-code/verdict/internal/core/exec"
+	panelcore "github.com/stainless-code/verdict/internal/core/panel"
 	reportcore "github.com/stainless-code/verdict/internal/core/report"
 	"github.com/stainless-code/verdict/internal/core/risk"
 	"github.com/stainless-code/verdict/internal/readcommon"
@@ -50,7 +52,6 @@ const (
 		"chunk in chunks[] when the bundle is chunked), then re-record or re-post"
 	actionRisk        = "resolve the open findings that raise the reported risk, or re-record a lower risk claim"
 	actionRiskUnknown = "record a risk claim in review.json (risk: low|medium|high|critical), then re-record"
-	actionSpec        = "satisfy or correct the violated spec check in review.json, then re-record"
 )
 
 // DefaultLive is the --live posture a gate run starts from.
@@ -116,6 +117,9 @@ func gateLines(gate *core.ReportGate) []string {
 		lines = append(lines, fmt.Sprintf("gate: %-*s %s  %s", idWidth, dim.ID, dim.Status, untrusted.Line(dim.Detail)))
 	}
 	verdict := "gate: PASS"
+	if gate.Unreviewed != "" {
+		verdict += ", but " + untrusted.Line(gate.Unreviewed)
+	}
 	if !gate.Passed {
 		verdict = "gate: FAIL (" + gateTally(gate) + ")"
 	}
@@ -172,10 +176,10 @@ func gateActions(gate *core.ReportGate) []string {
 		actions = append(actions, action)
 	}
 	for _, dim := range gate.Dimensions {
-		if resumeCovers(gate, dim) {
+		if coveredElsewhere(gate, dim) {
 			continue
 		}
-		if action := gateAction(dim); action != "" {
+		if action := gateAction(gate, dim); action != "" && !slices.Contains(actions, action) {
 			actions = append(actions, action)
 		}
 	}
@@ -195,11 +199,23 @@ func stoppedAction(gate *core.ReportGate) string {
 	return ""
 }
 
-func resumeCovers(gate *core.ReportGate, dim core.GateDimension) bool {
-	return stoppedAction(gate) != "" && (dim.ID == idFindings || dim.ID == idEvidence)
+// coveredElsewhere reports a dimension whose failure another action repairs.
+func coveredElsewhere(gate *core.ReportGate, dim core.GateDimension) bool {
+	switch dim.ID {
+	case idFindings:
+		return stoppedAction(gate) != ""
+	case idSpec:
+		return stoppedAction(gate) != "" && dim.Status == statusUnknown
+	case idEvidence:
+		return stoppedAction(gate) != "" || gate.EvidenceIsSpec
+	}
+	return false
 }
 
-func gateAction(dim core.GateDimension) string {
+func gateAction(gate *core.ReportGate, dim core.GateDimension) string {
+	if try := gate.Try[dim.ID]; try != "" && dim.Status == statusUnknown {
+		return try
+	}
 	action, ok := gateActionsByID[dim.ID]
 	if !ok {
 		return ""
@@ -251,10 +267,13 @@ var gateActionsByID = map[string]func(status string) string{
 		return ""
 	},
 	idSpec: func(status string) string {
-		if status == statusPass {
+		switch status {
+		case statusPass:
 			return ""
+		case statusUnknown:
+			return panelcore.SpecSplit
 		}
-		return actionSpec
+		return panelcore.SpecFix
 	},
 	idRisk: func(status string) string {
 		switch status {

@@ -59,7 +59,7 @@ func TestRunLocalWorktreeDirty(t *testing.T) {
 			"git\x00-C\x00" + wt + "\x00diff\x00" + worktreeTestHead + "\x00" + worktreeTestStash: {stdout: worktreeTestDiff},
 			"git\x00-C\x00" + wt + "\x00diff\x00--no-renames\x00--name-only\x00" + worktreeTestHead + "\x00" + worktreeTestStash: {stdout: "a.txt\n"},
 			"git\x00-C\x00" + wt + "\x00diff\x00--numstat\x00" + worktreeTestHead + "\x00" + worktreeTestStash:                   {stdout: "1\t1\ta.txt\n"},
-			"git\x00ls-files\x00--others\x00--exclude-standard":                                                                  {stdout: ""},
+			"git\x00ls-files\x00--others\x00--exclude-standard\x00--full-name\x00:/":                                             {stdout: ""},
 			"git\x00worktree\x00remove\x00--force\x00" + wt:                                                                      {stdout: ""},
 		},
 	}
@@ -94,14 +94,14 @@ func TestRunLocalWorktreeSkipClean(t *testing.T) {
 	cmdr := &scriptCommander{
 		t: t,
 		out: map[string]scriptResult{
-			"git\x00rev-parse\x00--is-inside-work-tree":          {stdout: "true\n"},
-			"git\x00branch\x00--show-current":                    {stdout: "main\n"},
-			"git\x00rev-parse\x00HEAD":                           {stdout: worktreeTestHead + "\n"},
-			"git\x00stash\x00create":                             {stdout: ""},
-			"git\x00diff\x00HEAD":                                {stdout: ""},
-			"git\x00diff\x00--no-renames\x00--name-only\x00HEAD": {stdout: ""},
-			"git\x00diff\x00--numstat\x00HEAD":                   {stdout: ""},
-			"git\x00ls-files\x00--others\x00--exclude-standard":  {stdout: ""},
+			"git\x00rev-parse\x00--is-inside-work-tree":                              {stdout: "true\n"},
+			"git\x00branch\x00--show-current":                                        {stdout: "main\n"},
+			"git\x00rev-parse\x00HEAD":                                               {stdout: worktreeTestHead + "\n"},
+			"git\x00stash\x00create":                                                 {stdout: ""},
+			"git\x00diff\x00HEAD":                                                    {stdout: ""},
+			"git\x00diff\x00--no-renames\x00--name-only\x00HEAD":                     {stdout: ""},
+			"git\x00diff\x00--numstat\x00HEAD":                                       {stdout: ""},
+			"git\x00ls-files\x00--others\x00--exclude-standard\x00--full-name\x00:/": {stdout: ""},
 		},
 	}
 	scriptEmptyBasePolicy(cmdr, worktreeTestHead)
@@ -119,14 +119,14 @@ func TestRunLocalWorktreeSkipClean(t *testing.T) {
 func TestRunLocalUnnameableContentStillBundles(t *testing.T) {
 	t.Chdir(t.TempDir())
 	cmdr := scriptCommander{t: t, untreeable: true, out: map[string]scriptResult{
-		"git\x00rev-parse\x00--is-inside-work-tree":          {stdout: "true\n"},
-		"git\x00branch\x00--show-current":                    {stdout: "main\n"},
-		"git\x00rev-parse\x00HEAD":                           {stdout: worktreeTestHead + "\n"},
-		"git\x00stash\x00create":                             {stdout: ""},
-		"git\x00diff\x00HEAD":                                {stdout: ""},
-		"git\x00diff\x00--no-renames\x00--name-only\x00HEAD": {stdout: ""},
-		"git\x00diff\x00--numstat\x00HEAD":                   {stdout: ""},
-		"git\x00ls-files\x00--others\x00--exclude-standard":  {stdout: ""},
+		"git\x00rev-parse\x00--is-inside-work-tree":                              {stdout: "true\n"},
+		"git\x00branch\x00--show-current":                                        {stdout: "main\n"},
+		"git\x00rev-parse\x00HEAD":                                               {stdout: worktreeTestHead + "\n"},
+		"git\x00stash\x00create":                                                 {stdout: ""},
+		"git\x00diff\x00HEAD":                                                    {stdout: ""},
+		"git\x00diff\x00--no-renames\x00--name-only\x00HEAD":                     {stdout: ""},
+		"git\x00diff\x00--numstat\x00HEAD":                                       {stdout: ""},
+		"git\x00ls-files\x00--others\x00--exclude-standard\x00--full-name\x00:/": {stdout: ""},
 	}}
 	scriptEmptyBasePolicy(&cmdr, worktreeTestHead)
 	requireNoContentTree(t, &cmdr, "could not name the reviewed content (git ls-files exited 128: fatal: unable to read nested/data")
@@ -140,15 +140,15 @@ func TestRunLocalUnbornWorktreeReadsTheEmptyTree(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Chdir(t.TempDir())
 			cmdr := scriptCommander{t: t, untreeable: true, out: map[string]scriptResult{
-				"git\x00rev-parse\x00--is-inside-work-tree":              {stdout: "true\n"},
-				"git\x00branch\x00--show-current":                        {stdout: "main\n"},
-				"git\x00rev-parse\x00HEAD":                               {fail: true},
-				"git\x00hash-object\x00-t\x00tree\x00--stdin":            {stdout: empty + "\n"},
-				"git\x00stash\x00create":                                 {fail: true},
-				"git\x00diff\x00" + empty:                                {stdout: worktreeTestDiff},
-				"git\x00diff\x00--no-renames\x00--name-only\x00" + empty: {stdout: "a.txt\n"},
-				"git\x00diff\x00--numstat\x00" + empty:                   {stdout: "1\t1\ta.txt\n"},
-				"git\x00ls-files\x00--others\x00--exclude-standard":      {stdout: ""},
+				"git\x00rev-parse\x00--is-inside-work-tree":                              {stdout: "true\n"},
+				"git\x00branch\x00--show-current":                                        {stdout: "main\n"},
+				"git\x00rev-parse\x00HEAD":                                               {fail: true},
+				"git\x00hash-object\x00-t\x00tree\x00--stdin":                            {stdout: empty + "\n"},
+				"git\x00stash\x00create":                                                 {fail: true},
+				"git\x00diff\x00" + empty:                                                {stdout: worktreeTestDiff},
+				"git\x00diff\x00--no-renames\x00--name-only\x00" + empty:                 {stdout: "a.txt\n"},
+				"git\x00diff\x00--numstat\x00" + empty:                                   {stdout: "1\t1\ta.txt\n"},
+				"git\x00ls-files\x00--others\x00--exclude-standard\x00--full-name\x00:/": {stdout: ""},
 			}}
 			requireNoContentTree(t, &cmdr, "could not name the reviewed content")
 			raw, err := os.ReadFile(".verdict/state/local-mine/full.diff")
@@ -195,7 +195,7 @@ func TestRunLocalWorktreeRange(t *testing.T) {
 			"git\x00-C\x00" + wt + "\x00diff\x00" + base + "\x00" + head:                                {stdout: worktreeTestDiff},
 			"git\x00-C\x00" + wt + "\x00diff\x00--no-renames\x00--name-only\x00" + base + "\x00" + head: {stdout: "a.txt\n"},
 			"git\x00-C\x00" + wt + "\x00diff\x00--numstat\x00" + base + "\x00" + head:                   {stdout: "1\t1\ta.txt\n"},
-			"git\x00ls-files\x00--others\x00--exclude-standard":                                         {stdout: ""},
+			"git\x00ls-files\x00--others\x00--exclude-standard\x00--full-name\x00:/":                    {stdout: ""},
 			"git\x00worktree\x00remove\x00--force\x00" + wt:                                             {stdout: ""},
 		},
 	}
@@ -254,7 +254,7 @@ func TestRunLocalWorktreeStaged(t *testing.T) {
 			"git\x00-C\x00" + wt + "\x00diff\x00" + worktreeTestHead + "\x00" + synth:                                {stdout: worktreeTestDiff},
 			"git\x00-C\x00" + wt + "\x00diff\x00--no-renames\x00--name-only\x00" + worktreeTestHead + "\x00" + synth: {stdout: "a.txt\n"},
 			"git\x00-C\x00" + wt + "\x00diff\x00--numstat\x00" + worktreeTestHead + "\x00" + synth:                   {stdout: "1\t1\ta.txt\n"},
-			"git\x00ls-files\x00--others\x00--exclude-standard":                                                      {stdout: ""},
+			"git\x00ls-files\x00--others\x00--exclude-standard\x00--full-name\x00:/":                                 {stdout: ""},
 			"git\x00worktree\x00remove\x00--force\x00" + wt:                                                          {stdout: ""},
 		},
 	}

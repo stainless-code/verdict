@@ -1009,7 +1009,11 @@ rather than becoming ground truth.
   "deletions": 1,
   "tool_version": "VERSION",
   "model": null,
-  "created_at": "0000-00-00T00:00:00Z"
+  "created_at": "0000-00-00T00:00:00Z",
+  "untracked": {
+    "total": 1,
+    "paths": ["new1.txt"]
+  }
 }
 --- file C/.verdict/state/local-demo/store.json ---
 {

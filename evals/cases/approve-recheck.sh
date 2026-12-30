@@ -57,7 +57,7 @@ set_mode() { printf '%s' "$1" > "$EVAL_SANDBOX/recheck-mode"; }
 mk_clean() { # $1 = pr — clean bundle carrying an approving review
   eval_mk_bundle "$1"
   eval_write_review "$1" <<'EOF'
-{"schema_version":"1","body":"> ✅ Ship it.","approved":true,"comments":[]}
+{"schema_version":"1","body":"> ✅ Ship it.","approved":true,"coverage":[{"file":"notes.txt","ranges":"all"}],"comments":[]}
 EOF
 }
 

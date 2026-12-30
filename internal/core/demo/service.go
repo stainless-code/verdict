@@ -20,6 +20,7 @@ import (
 	"github.com/stainless-code/verdict/internal/core/reviewflow"
 	runcore "github.com/stainless-code/verdict/internal/core/run"
 	"github.com/stainless-code/verdict/internal/gitcmd"
+	"github.com/stainless-code/verdict/internal/readcommon"
 	"github.com/stainless-code/verdict/internal/storepath"
 )
 
@@ -405,8 +406,8 @@ func localMode(ctx context.Context, req *Request) (fetchcore.LocalFlags, *core.R
 }
 
 func hasUntracked(ctx context.Context, req *Request) bool {
-	res, err := runGit(ctx, req, "ls-files", "--others", "--exclude-standard")
-	return err == nil && res.ExitCode == 0 && strings.TrimSpace(res.Stdout) != ""
+	res, err := runGit(ctx, req, readcommon.UntrackedArgs...)
+	return err == nil && res.ExitCode == 0 && len(readcommon.UntrackedPaths(res.Stdout)) > 0
 }
 
 func gitDirty(ctx context.Context, req *Request) (bool, *core.RefusalError) {
@@ -423,11 +424,20 @@ func gitDirty(ctx context.Context, req *Request) (bool, *core.RefusalError) {
 	case 1:
 		return true, nil
 	default:
+		if unborn(ctx, req) {
+			return false, core.NoCommitRefusal(codeFetchFailed)
+		}
 		return false, &core.RefusalError{
 			Code:    codeFetchFailed,
 			Message: core.Msgf("could not read the working tree: %s", headText(res.Stderr)),
 		}
 	}
+}
+
+// unborn reports a repository whose branch holds no commit yet.
+func unborn(ctx context.Context, req *Request) bool {
+	res, err := runGit(ctx, req, "rev-parse", "--verify", "-q", "HEAD")
+	return err == nil && res.ExitCode == 1 && strings.TrimSpace(res.Stdout) == ""
 }
 
 func hasParentCommit(ctx context.Context, req *Request) (bool, *core.RefusalError) {

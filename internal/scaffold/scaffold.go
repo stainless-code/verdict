@@ -21,7 +21,7 @@ import (
 // Run executes
 // `init [--preset <chill|standard|strict>] [--ci github|forgejo|gitlab
 // [--agent <name>] [--key-secret <NAME>] [--print] [--comment-trigger]]
-// [--yes] [--json]`, returning the process exit code.
+// [--yes] [--force] [--json]`, returning the process exit code.
 func Run(ctx context.Context, r *cli.Runner, args []string, req readcommon.Request) int {
 	return run(ctx, r, args, &req, nil)
 }
@@ -42,7 +42,7 @@ func runResolved(ctx context.Context, r *cli.Runner, req *readcommon.Request, pi
 	if code, done := revalidate(r, &flags); done {
 		return code
 	}
-	r.Rentry = flags.rentry(flags.yes, r.JSONMode)
+	r.Rentry = flags.rentry(r.JSONMode)
 	if code, done := r.Canceled(ctx, "init"); done {
 		return code
 	}
@@ -53,7 +53,12 @@ func runService(ctx context.Context, r *cli.Runner, req *readcommon.Request, fla
 	resp, ref := initcore.Run(ctx, initRequest(r, req, flags))
 	if ref != nil {
 		if ref.Code == initcore.CodeNeedsConfirm {
-			r.Rentry = flags.rentry(true, r.JSONMode)
+			if initcore.YesHelps(ref) {
+				flags.yes = true
+			} else {
+				flags.print = true
+			}
+			r.Rentry = flags.rentry(r.JSONMode)
 		}
 		return r.RefuseTyped(ref)
 	}
@@ -80,6 +85,7 @@ func initRequest(r *cli.Runner, req *readcommon.Request, f flags) *initcore.Requ
 		Agent:          f.agent,
 		KeySecret:      f.keySecret,
 		Yes:            f.yes,
+		Force:          f.force,
 		Interactive:    !r.JSONMode && cli.IsTerminal(os.Stdin),
 		Print:          f.print,
 		CommentTrigger: f.commentTrigger,
@@ -107,35 +113,36 @@ type flags struct {
 	agent          string
 	keySecret      string
 	yes            bool
+	force          bool
 	print          bool
 	commentTrigger bool
 	given          bool
 }
 
-func (f flags) rentry(confirm, machine bool) string {
-	out := "verdict init --preset " + f.preset
-	if f.ci != "" {
-		out += " --ci " + f.ci
+func (f flags) rentry(machine bool) string {
+	argv := []string{"verdict init", flagPreset, f.preset}
+	for _, given := range []struct{ name, value string }{
+		{flagCI, f.ci}, {flagAgent, f.agent}, {flagKeySecret, f.keySecret},
+	} {
+		if given.value != "" {
+			argv = append(argv, given.name, given.value)
+		}
 	}
-	if f.agent != "" {
-		out += " --agent " + f.agent
+	for _, given := range []struct {
+		name string
+		on   bool
+	}{
+		{flagCommentTrigger, f.commentTrigger},
+		{flagPrint, f.print},
+		{flagYes, f.yes},
+		{flagForce, f.force},
+		{"--json", machine},
+	} {
+		if given.on {
+			argv = append(argv, given.name)
+		}
 	}
-	if f.keySecret != "" {
-		out += " --key-secret " + f.keySecret
-	}
-	if f.commentTrigger {
-		out += " " + flagCommentTrigger
-	}
-	if f.print {
-		out += " --print"
-	}
-	if confirm {
-		out += " --yes"
-	}
-	if machine {
-		out += " --json"
-	}
-	return out
+	return strings.Join(argv, " ")
 }
 
 const (
@@ -196,8 +203,10 @@ func parseOne(args []string, i int, f *flags) (int, *cli.UsageError, bool) {
 		f.print = true
 	case flagCommentTrigger:
 		f.commentTrigger = true
-	case flagYes, "-y", flagForce:
+	case flagYes, "-y":
 		f.yes = true
+	case flagForce:
+		f.force = true
 	default:
 		if name, value, ok := strings.Cut(a, "="); ok {
 			if u, known := equalFlag(name, value, f); known {
@@ -268,9 +277,6 @@ func scopedFlagError(f *flags) *cli.UsageError {
 	if f.commentTrigger && f.ci != providerGithub {
 		return &cli.UsageError{Message: flagCommentTrigger + " needs --ci github: " +
 			"the /verdict trigger is a GitHub issue comment"}
-	}
-	if f.agent == "" {
-		f.agent = defaultAgentName
 	}
 	return nil
 }

@@ -93,6 +93,9 @@ if [ "$EVAL_STATUS" -eq 0 ] && [ -f "$EVAL_SANDBOX/np-repo/.verdict/kb.jsonl" ];
 else
   bad "seed exits $EVAL_STATUS"
 fi
+# One starter rule is missing now, so every later init has something to add.
+head -1 "$EVAL_SANDBOX/np-repo/.verdict/kb.jsonl" >"$EVAL_SANDBOX/one-rule.jsonl"
+mv "$EVAL_SANDBOX/one-rule.jsonl" "$EVAL_SANDBOX/np-repo/.verdict/kb.jsonl"
 seed_sums="$(shasum "$EVAL_SANDBOX"/np-repo/.verdict/config.json "$EVAL_SANDBOX"/np-repo/.verdict/kb.jsonl)"
 
 WD_DIR="$EVAL_SANDBOX"
@@ -132,7 +135,7 @@ WD_DIR="$EVAL_SANDBOX/np-repo"
 watchdog_review "$LIMIT" "/dev/null" -- init --preset chill
 hung_ok "init overwrite with stdin at /dev/null"
 if [ "$EVAL_STATUS" -eq 1 ] \
-  && grep -q "without confirm" "$EVAL_ERR" \
+  && grep -q "init changed nothing" "$EVAL_ERR" \
   && grep -q "try:" "$EVAL_ERR"; then
   good "overwrite without --yes refuses needs-confirm at exit 1 with a try: hint"
 else

@@ -204,9 +204,9 @@ cp "$REFUSE/$WF_REL" "$EVAL_SANDBOX/ci-gitlab-stale-copy.yml"
 ci_init "$REFUSE" init --ci gitlab
 assert_exit "an existing pipeline refuses without a flag" 1
 assert_stream_nogrep "the refusal never writes an envelope" "$EVAL_OUT" '"verb": "init"'
-assert_file_grep "the refusal names the missing confirm" "$EVAL_ERR" 'without confirm'
+assert_file_grep "the refusal names the missing confirm" "$EVAL_ERR" 'init changed nothing. With --yes it '
 assert_file_grep "the re-enter line carries the provider and the confirm" "$EVAL_ERR" \
-  '^re-enter: verdict init --preset standard --ci gitlab --agent claude --yes$'
+  '^re-enter: verdict init --preset standard --ci gitlab --yes$'
 assert_file_eq "the refused pipeline is untouched" "$EVAL_SANDBOX/ci-gitlab-stale-copy.yml" "$REFUSE/$WF_REL"
 assert_eq "the pipeline refusal exits 1" "1" "$EVAL_STATUS"
 if [ ! -e "$REFUSE/.verdict" ] && [ ! -e "$REFUSE/$ROOT_REL" ]; then

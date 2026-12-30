@@ -13,15 +13,18 @@ import (
 )
 
 const (
-	msgCoverageWarn   = "coverage: %d%% of " + coverage.Basis + " attested (%d/%d; %d file(s) with gaps)"
-	msgCoverageLine   = "> ⚠️ coverage: %d%% of changed lines attested (unattested: %s)"
-	msgCoverageAbsent = "coverage-incomplete: no coverage[] attestation in review.json on a non-chunked bundle"
-	msgCoverageGap    = "coverage-incomplete: %d%% of " + msgCoverageBasis + " attested (%d/%d); unattested: %s"
-	msgChunksAbsent   = "coverage-incomplete: no chunks[] attestation in review.json on a chunked bundle (%d chunk(s))"
-	msgCoverageBasis  = coverage.Basis
-	msgCoverageMore   = " +%d more"
-	lineGapCap        = 3
-	msgGapCap         = 5
+	msgCoverageWarn    = "coverage: %d%% of " + coverage.Basis + " attested (%d/%d; %d file(s) with gaps)"
+	msgCoverageLine    = "> ⚠️ coverage: %d%% of changed lines attested (unattested: %s)"
+	msgCoverageAbsent  = "coverage-incomplete: no coverage[] attestation in review.json on a non-chunked bundle"
+	msgCoverageGap     = "coverage-incomplete: %d%% of " + msgCoverageBasis + " attested (%d/%d); unattested: %s"
+	msgChunksAbsent    = "coverage-incomplete: no chunks[] attestation in review.json on a chunked bundle (%d chunk(s))"
+	msgNoCoverage      = "review.json has no \"coverage\""
+	msgNothingMeasured = "review.json has no \"coverage\"; nothing here has lines to measure, so say that with \"coverage\": []"
+	msgNoChunks        = "review.json names none of the %d chunk(s) in \"chunks\""
+	msgCoverageBasis   = coverage.Basis
+	msgCoverageMore    = " +%d more"
+	lineGapCap         = 3
+	msgGapCap          = 5
 )
 
 func (st *state) evaluateCoverage() error {
@@ -78,11 +81,31 @@ func CoverageGate(dir string, review []byte) *core.RefusalError {
 	return nil
 }
 
+// MissingCoverage says what keeps an approval from the yes the gate would give,
+// empty when nothing does.
+func MissingCoverage(sum *coverage.Summary) string {
+	chunked := sum != nil && sum.Chunked
+	got := coverage.Grade(chunked, sum.Receipt(), sum.ChunkReceipt())
+	switch {
+	case got.Status == coverage.GradePass:
+		return ""
+	case chunked && sum.ChunksAttested == 0:
+		return fmt.Sprintf(msgNoChunks, sum.Chunks)
+	case chunked:
+		return got.Detail
+	case got.Status == coverage.GradeUnknown && (sum == nil || sum.Total == 0):
+		return msgNothingMeasured
+	case got.Status == coverage.GradeUnknown:
+		return msgNoCoverage
+	}
+	return strings.TrimPrefix(coverageGapMessage(sum), coverage.CodeIncomplete+": ")
+}
+
 func chunkGate(sum *coverage.Summary) *core.RefusalError {
 	if sum.Chunks == 0 || sum.ChunksAttested > 0 {
 		return nil
 	}
-	return &core.RefusalError{Code: coverage.CodeIncomplete, Message: core.Msgf(msgChunksAbsent, sum.Chunks)}
+	return &core.RefusalError{Code: coverage.CodeIncomplete, Message: core.Msgf(msgChunksAbsent, sum.Chunks), ChunksMissing: true}
 }
 
 func (st *state) coverageGate(sum *coverage.Summary) error {

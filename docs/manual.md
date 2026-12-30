@@ -150,7 +150,9 @@ re-fetch to pin it.
 
 `verdict demo [<public-github-pr-url>] [--agent <name>] [--keep] [--timeout <secs>]
 [--allow-agent-tooling] [--allow-agent-shell] [--json]` reviews one change with
-no setup: it writes nothing in your repository and it cannot post.
+no setup: it changes no file of your checkout and it cannot post. The agent reads
+a snapshot of the checkout, for which git keeps a few unreferenced objects in
+`.git` until its next clean-up.
 `--allow-agent-tooling` accepts an agent that may start [tooling of its
 own](#tooling-an-agent-starts-by-itself) and `--allow-agent-shell` one [whose
 model has a shell](#what-a-review-agents-model-can-run). `demo` never picks such
@@ -265,7 +267,13 @@ field), rationale for terminal states, and append-only `history`.
 Incremental runs dedup by sig — recorded findings are not re-reported unless the delta changes them. Before posting, `post`
 prints a fail-closed preflight block (body verdict, anchor counts, finding counts, hunk index).
 Binding verdicts need `--bind` (else downgraded to `COMMENT`); `APPROVE` is refused while
-`open` + `deferred` findings stand (`--force` overrides). On the binding `APPROVE`
+`open` + `deferred` findings stand, while the review calls a point of the issue
+not met, or while its coverage is not complete (`coverage-incomplete`, the same
+question `gate` asks). `--force` overrides, and the posted text and `forced[]`
+in `post.json` then name what was open. It does not get past
+`review-insufficient`. With two reviewers, a point one of them calls violated is
+that too, unless a confirmed finding backs it: change the code or correct the
+point, then review again. On the binding `APPROVE`
 path only, `post` re-lists live unresolved threads before resolving the verdict
 and refuses `APPROVE` when more threads are open live than the store holds open
 (`approve-blocked`, naming the counts — fetch + triage the unknowns, or re-run
@@ -1724,21 +1732,24 @@ missing or stale receipt as required work without executing anything.
 
 `ready` reports live blockers, each with a recovery action:
 
-| Kind                  | Blocker                                                                                |
-| --------------------- | -------------------------------------------------------------------------------------- |
-| `wait-timeout`        | The bounded build wait expired; readiness remains false.                               |
-| `ci-failing`          | N failing checks (the failing names are listed).                                       |
-| `signal-unknown`      | The CI checks could not be read, so they are not known to pass.                        |
-| `threads-open`        | N unresolved review threads.                                                           |
-| `draft`               | The PR is still a draft.                                                               |
-| `conflict`            | `mergeable=CONFLICTING` or `mergeStateStatus=DIRTY`.                                   |
-| `description-thin`    | The description is under ~50 chars.                                                    |
-| `compliance`          | A stored finding violates an applicable block clause.                                  |
-| `compliance-conflict` | A required review withholds a reviewed path by an exclusion rule.                      |
-| `compliance-unknown`  | Captured provenance does not verify, so compliance is unproven.                        |
-| `store-unreadable`    | The findings store exists but cannot be read, so compliance is unproven.               |
-| `profile-work`        | A deep group lacks a current receipt, or a capped group lacks usable lens attestation. |
-| `compliance-pending`  | A required check has no passing observation for the saved head.                        |
+| Kind                  | Blocker                                                                                                     |
+| --------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `wait-timeout`        | The bounded build wait expired; readiness remains false.                                                    |
+| `ci-failing`          | N failing checks (the failing names are listed).                                                            |
+| `signal-unknown`      | The CI checks could not be read, so they are not known to pass.                                             |
+| `threads-open`        | N unresolved review threads.                                                                                |
+| `draft`               | The PR is still a draft.                                                                                    |
+| `conflict`            | `mergeable=CONFLICTING` or `mergeStateStatus=DIRTY`.                                                        |
+| `description-thin`    | The description is under ~50 chars.                                                                         |
+| `compliance`          | A stored finding violates an applicable block clause.                                                       |
+| `compliance-conflict` | A required review withholds a reviewed path by an exclusion rule.                                           |
+| `compliance-unknown`  | Captured provenance does not verify, so compliance is unproven.                                             |
+| `store-unreadable`    | The findings store exists but cannot be read, so compliance is unproven.                                    |
+| `profile-work`        | A deep group lacks a current receipt, or a capped group lacks usable lens attestation.                      |
+| `compliance-pending`  | A required check has no passing observation for the saved head.                                             |
+| `findings-open`       | The review of this head holds open findings at `important` or above.                                        |
+| `spec-not-met`        | The review of this head calls a point of the issue not met, or its reviewers disagree.                      |
+| `review-insufficient` | The review of this head carries no yes: evidence, coverage or a reviewer is missing, or nobody can read it. |
 
 A bundle with no `findings.json` yet has not been reviewed: that is no stored
 finding, not a blocker. A store that exists but is corrupt, oversized, or
@@ -1747,20 +1758,30 @@ refusal. `record` and `post` refuse the same store, so a review cannot clear it:
 restore or remove the file. That check needs captured run state: a bundle
 without it carries no policy to hold the store against, so re-fetch it.
 
+Once a review covers exactly the fetched head, `ready` asks what `gate` asks and
+blocks on every no of its findings, points, evidence and coverage. It always
+uses `important`, the default of an approval: a `gate` run with another
+`--max-severity` can answer differently. A review of an older head is no answer:
+the change has to be reviewed again. A stored review nobody can read (a
+`post.json` or `record.json` cut in half, a missing `findings.json`) is a no.
+
 The recommendation follows the blockers: `wait` for a draft, an expired build
 wait, or a PR that is not open; `review` when nothing blocks, or only the
 review side's own blockers do (`profile-work`, `compliance-pending`,
-`review-insufficient`, `compliance-unknown`, `compliance-conflict`);
+`review-insufficient`, `compliance-unknown`, `compliance-conflict`,
+`findings-open`, `spec-not-met`);
 `nudge-author` when a blocker the author can clear remains; and otherwise `wait`,
 because `signal-unknown` and `store-unreadable` are nobody's to fix by pushing
 or by reviewing.
 
 `ready` stays advisory (exit 0); `ready --check` turns the recommendation into
 the machine exits: 0 when it is `review`, 1 when it is `wait` or `nudge-author`,
-2 usage, 3 tool error. The gate guards the review, so a blocker only the review
-can clear (a required check it has yet to record, work it still owes) exits 0;
+2 usage, 3 tool error. It answers "may a review start?", so a blocker only a
+review can clear (a required check it has yet to record, work it still owes, a
+finding or a point the last review left open) exits 0;
 the `ready` field and the blocker list still say the pull request is not fully
-ready. A check that is still running does not block (`ready` exits 0); add
+ready. So exit 0 means that a new review can start, never that the change can
+merge: `gate` answers that. A check that is still running does not block (`ready` exits 0); add
 `--wait-for build --timeout <duration>` to wait for it. A `mergeable: UNKNOWN` warning does not block
 either: the conflict reads as absent, so re-run `ready` if the warning persists.
 
@@ -1967,14 +1988,18 @@ nor the line, so its rendered body is unchanged.
 
 `gate` reads the stored receipt by default: a gated HEAD with no receipt, one
 carrying no `coverage[]` attestation, or one measuring under 100%, fails the
-merge gate (`--coverage warn` reports the same shortfall without failing). That is the only place the requirement is on
-by default — `post` and `record` keep the warning posture below.
+merge gate (`--coverage warn` reports the same shortfall without failing). A
+binding `post --approve` asks the same of the review it posts and refuses
+`coverage-incomplete`, also when the change has no lines to measure and the
+review does not say so with `coverage: []`; `--force` approves anyway, and the
+posted text and `forced[]` in `post.json` say so. Every other `post`, and `record`, keep the
+warning posture below.
 
 `--require-coverage` on `post` and `record` turns absence or a gap into a
 `coverage-incomplete` refusal that names the unattested ranges; on a chunked
 bundle a `chunks[]` that names no chunk (absent, `false`, or empty) refuses the
 same way, the shortfall `gate` grades as unknown. `--force` does
-not bypass it: this is a read receipt, not a security boundary, but a require
+not bypass the flag: this is a read receipt, not a security boundary, but a require
 flag a force flag can ignore is not a contract. The refusal is raised before
 any store write, so a refused run leaves the prior `findings.json` untouched —
 including `post --dry-run`, which refuses identically and writes no dry-run
@@ -2301,7 +2326,7 @@ saves tokens, never merges.
 gates on CI state, this gates on findings. Machine exits mirror the ready
 gate — 0 no open findings at-or-above tier, 1 findings at-or-above tier,
 2 usage, 3 tool error (missing/corrupt store). The tier is a severity name
-(`critical`/`important`/`informational`; untagged findings never meet a tier)
+(`critical`/`important`/`informational`; a finding without a severity counts as `important`)
 and only `open` findings count — dispositioned states stay human.
 
 ```bash
@@ -2556,8 +2581,8 @@ usage errors, and exit `3` for bundle/store tool errors.
 
 ### `gate`: one composed exit code for CI
 
-`gate` is the only verb that gates on a bundle's findings: `ready --check`
-answers the CI-state question, and `gate` asks every other gating question in
+`gate` is the only verb that says whether a change can merge: `ready --check`
+says whether a review can start, and `gate` asks every other gating question in
 one call and returns one CI exit code — the verb a pipeline step uses when it
 wants "is this PR shippable" without composing the checks and their error
 branches itself. `report` is the advisory read; its former gating flags are
@@ -2574,8 +2599,8 @@ esac
 ```
 
 At least one dimension is required: `--max-severity critical|important|
-informational` (open findings at-or-above the tier; untagged findings never
-meet a tier; `--category <cat>` narrows it to one finding kind and gates
+informational` (open findings at-or-above the tier; a finding whose severity the
+review left out counts as `important`; `--category <cat>` narrows it to one finding kind and gates
 nothing without a tier), `--require-head` (a completed post for the fetched
 HEAD, the record `post.json` stores), `--max-risk low|medium|high|critical`
 (the reported change-risk band: `risk` passes at or under the level, fails when
@@ -2591,8 +2616,16 @@ any spec check the stored record graded `violated` or `unmet`
 (`gate: spec fail  violated spec check: <item>` or
 `unmet spec check: <item>`, the count tallying every failed
 item and the detail naming the first) and passes on `met`, `n/a`, or no spec
-checks at all: the
-
+checks at all. When the two reviewers of one execution grade an item
+differently, or the execution did not finish, `spec` reads `unknown` and the
+detail says which of the two it is and names the item. `report` lists every
+item with its result under `points of the issue`, also the ones nobody graded.
+A receipt an older verdict wrote without the items reads `unknown`, and so does
+a review that graded none of them. Every dimension judges one review, the newer
+of `record.json` and `post.json` for this head, so a review that was only posted
+counts too. What that review leaves out, such as its coverage, is never taken
+from the older one, and a file nobody can read is a no until `record` or `post`
+writes it again. The
 derived approval withholds on a violation, so a gate passing over one would
 certify a review the decision refuses. `evidence` `pass`
 needs the current head's evidence receipt with `insufficient: false` and, under
@@ -3830,8 +3863,9 @@ withholds approval. A finding the evidence pass did not verify — `unverified`,
 stored `unchecked`, or no `verification` record at all — never gates,
 and a gating finding that carries no verified quote leaves an insufficient
 decision instead of a clean one, so a review is never approved on a quote
-nothing checked. `block_clauses` and `gate --max-severity` refine that default when
-configured, and a `violated` or `unmet` `spec_checks[]` entry also withholds
+nothing checked. A finding without a severity counts as `important` in every one
+of these decisions, in `block_clauses` and in the floor of `--max-risk` too.
+`block_clauses` and `gate --max-severity` refine that default when configured, and a `violated` or `unmet` `spec_checks[]` entry also withholds
 approval. The
 approval decision reads the full stored finding set, so a block clause naming
 an unverified finding is refused rather than dropped; the `compliance` gate
@@ -4073,7 +4107,8 @@ the session token and CSRF token never carry a write over a network, and
 `0`, the kernel assigns one), `--token <s>` (default: a fresh 128-bit token per
 start; the flag warns it is visible in `ps` and shell history), `--check
 <tier>` (the severity the gate on the bundle page stops from; default `important`,
-and the page names it in the gate's `findings` row),
+and the page names it in the gate's `findings` row;
+it asks for the coverage as `gate` does and leaves out the live threads),
 `--max-bundles <n>` (default 500), `--interval <duration>` (default `1s`, minimum
 `100ms`), `--sweep <duration>` (default `30s`, at least `--interval`),
 `--no-watch` (disable polling and remove `/v1/events`), `--read-only`
@@ -4427,7 +4462,8 @@ verdict dashboard [<owner/repo>] [--root <dir>] [--once] [--tab <name>]
   bundle's repository is unknown (it might be this one).
 - `--check <tier>` is the severity the gate in the Detail and Compare tabs stops
   from (default `important`), as for `gate --max-severity`. The Detail tab names
-  it next to PASS or FAIL.
+  it next to PASS or FAIL. Like `gate`, they ask for the coverage too. Only the
+  live threads are left out.
 
 **Tabs.** Each tab is one read from the layer; a tab whose read refuses shows
 the refusal in its body (`77: bundle-unreadable: …`) and the rest of the
@@ -7134,25 +7170,40 @@ answer it, which is what keeps CI, evals, and scripts on the documented contract
 Ctrl-D aborts before anything is written.
 
 `init` writes the standard local control files, then runs check-tree
-validation (same filter: own `.verdict/state/` scratch ignored). Existing files
-print a preview and need `--yes`/`--force` (or, in human mode, an
-interactive confirm when stdin is a tty) before overwrite — under `--json`
-there is no prompt: the run refuses typed `needs-confirm` instead. The same
-preview-then-confirm idiom the installer uses. Re-running with the same preset reads as `keep` (idempotent).
+validation (same filter: own `.verdict/state/` scratch ignored). What your team
+wrote stays. A file that exists only gains what it lacks: settings the preset
+has and yours does not, starter rules whose `id` is missing, ignore lines. That
+needs `--yes`, or an interactive confirm when stdin is a tty. Without either,
+and always under `--json`, the run refuses typed `needs-confirm`, says what it
+would add, and writes nothing. A missing `verify.share` is not added to a config
+that exists, because deleting it is how a team asks for clean snapshots. A
+control file `init` cannot parse, one a newer version wrote included, refuses
+`bad-config` and nothing is written: repair that file, or move it away and run
+`init --yes` again, which writes a new one and only adds what the others lack. A control file
+that is a link is left alone, with a warning.
+
+`--force` replaces instead, and prints every line that gets lost before it
+writes. With `--ci` it replaces the CI file alone; without it, the three
+`.verdict/` files. On a terminal it asks first, unless `--yes` is there too.
+Without a terminal, and under `--json`, `--force` is the answer: it writes
+without asking.
+Re-running with the same preset reads as `keep` (idempotent).
 
 Style presets map to panel strictness plus KB retirement thresholds (the KB
 starter is identical across presets):
 
-| preset     | `defaults.budget_usd` | `defaults.panel` members   | `defaults.kb_policy`                                  |
-| ---------- | --------------------- | -------------------------- | ----------------------------------------------------- |
-| `chill`    | `0.10` (smallest)     | none (comments only)       | `min_judged: 10`, `max_fp_rate: 0.7` (retires rarely) |
-| `standard` | `0.50` (default)      | `lead`, `lens-1`           | `min_judged: 5`, `max_fp_rate: 0.5` (code defaults)   |
-| `strict`   | `2.00` (largest)      | `lead`, `lens-1`, `lens-2` | `min_judged: 3`, `max_fp_rate: 0.3` (retires quickly) |
+| preset     | `defaults.panel` members   | `defaults.kb_policy`                                  |
+| ---------- | -------------------------- | ----------------------------------------------------- |
+| `chill`    | none (comments only)       | `min_judged: 10`, `max_fp_rate: 0.7` (retires rarely) |
+| `standard` | `lead`, `lens-1`           | `min_judged: 5`, `max_fp_rate: 0.5` (code defaults)   |
+| `strict`   | `lead`, `lens-1`, `lens-2` | `min_judged: 3`, `max_fp_rate: 0.3` (retires quickly) |
 
-The budget guard grows with the panel it has to cover: every extra member is
-another model per review, so a tighter guard on a deeper preset would refuse
-its own runs. Each pinned roster is one synthesizer plus at least one verifier,
-which is the shape `verdict panel` requires.
+Each pinned roster is one synthesizer plus at least one verifier, which is the
+shape `verdict panel` requires. No preset sets a spend limit: `budget_usd` in
+this file would count for every developer, on a subscription too. Set
+`REVIEW_BUDGET_USD` or `defaults.budget_usd` yourself when you want one (see
+_Cost control_). It compares with earlier runs in `.verdict/state/`, so on a CI
+runner that starts empty it has nothing to compare with.
 
 `.verdict/kb.jsonl` starts with two starter rules (`check-error-paths`,
 `verify-before-claim`, both `status: active`, counters zeroed) ready for
@@ -7799,7 +7850,8 @@ bundle from the worktree instead of the API:
 
 Flags are mutually exclusive (one diff source per bundle); an empty diff,
 including a paths filter that matches nothing, exits 0 with an `empty diff (0 bytes)` warning and the bundle kept: the review proceeds on the empty diff.
-The default worktree diff (`git diff HEAD`, or the same diff against the empty tree in a repository with no commit yet, where the anchor is the empty tree's id) omits untracked files and warns to stage or commit;
+The default worktree diff (`git diff HEAD`, or the same diff against the empty tree in a repository with no commit yet, where the anchor is the empty tree's id) omits untracked files, names them for the whole repository wherever you run it, and warns to stage or commit;
+`source.json` keeps their names (`untracked`: `total` and the first 20 `paths`), and a passing `gate` says in its verdict line how many files were not reviewed;
 `--staged` includes them after `git add`; binary or mode-only changes are
 skipped with a warning and anchors stay unchecked. Writes `.verdict/state/local-<name>/` (`source.json`, `full.diff`,
 `toc.txt`, `roles.txt`) — `source.json` stands in for `PR.json` (kind, base/head
@@ -8558,19 +8610,16 @@ Linux runs the command under
 argv with `true`. It creates a user namespace and a network namespace and
 nothing else: **no mount, filesystem, or PID isolation**. The whole host
 filesystem stays readable and writable as you (credential paths and the host
-`/tmp` included), the host `/proc` exposes every same-uid process's
-environment, and a filesystem unix socket — `/run/docker.sock`, the
+`/tmp` included), the host `/proc` shows the command lines of your other
+programs (not their environments, which Linux keeps from another user
+namespace), and a filesystem unix socket — `/run/docker.sock`, the
 `ssh-agent` socket in `$SSH_AUTH_SOCK`, a session bus — bypasses the network
 namespace entirely, because `connect()` on a path is a filesystem operation.
 A network-only run is not the hostile-PR sandbox. Every such run warns
 `network-only … no mount, filesystem, or PID isolation` (naming the sockets
 and `/proc`) on the diagnostic stream (and in `warnings` under `--json`) and
 records `sandboxMechanism: "unshare-net"` without `sandboxed`, so a later
-reader never mistakes it for the full shape. Because the host `/proc` includes
-verdict's own process, a network-only run also warns, in its own words (the
-host `/proc` stays readable to the command), when verdict's environment carries
-a secret-named variable — the same rule and the same name list as the macOS
-`sandbox-exec` warning above.
+reader never mistakes it for the full shape.
 
 `--sandbox` and `--sandbox-network-only` are mutually exclusive: passing both
 refuses `bad-flags` (exit 1) before anything runs, because the caller must
@@ -10653,8 +10702,20 @@ baked into argv: add it yourself after `--` when the run needs it.
 
 `--print` prints the file and writes nothing — no `.verdict/`, no `.github/`,
 no check-tree — so it is the safe way to read a change before committing. An
-existing workflow needs `--yes`/`--force` (or an interactive confirm) like the
-control files, and a refused run writes nothing at all.
+existing workflow that is not what this version writes stays as it is: `--yes`
+leaves it alone and warns, and a run without a flag refuses `needs-confirm` and
+writes nothing at all. `--force` replaces it and prints the lines that get lost
+first. It writes what its flags say, so without `--agent` the new file runs
+`claude`. When the old file runs another agent, reads its key from another
+secret, or has the comment trigger, `init` prints the full command that keeps
+that; the first lines of a generated file name it too. `init` only reads the old
+file for this hint. It names the secret only when the step that runs the agent
+(on GitLab the review job) reads that one secret alone and the command in the
+first lines of the file names the same one. Otherwise it prints `<NAME>` and says
+why.
+
+A `--ci` run leaves every `.verdict/` file that exists alone, whatever is in it.
+Only where there are neither settings nor rules yet does it write them too.
 
 Fork pull requests are skipped. The job carries
 `if: github.event.pull_request.head.repo.full_name == github.repository`

@@ -254,7 +254,7 @@ func TestClientInit(t *testing.T) {
 	resp, err := c.Init(context.Background(), &verdict.InitRequest{Preset: "standard", Yes: true})
 	requireNoError(t, err)
 	if resp.ExitCode != 0 || resp.At != sdkAt ||
-		resp.Next != "pin real panel slugs in .verdict/config.json, tune defaults.budget_usd, then fetch" {
+		resp.Next != "pin real panel slugs in .verdict/config.json, then fetch" {
 		t.Errorf("envelope = exit %d at %q next %q", resp.ExitCode, resp.At, resp.Next)
 	}
 	assertInitScaffold(t, decodeData(t, resp.Data))
@@ -270,7 +270,7 @@ func TestClientInit(t *testing.T) {
 
 	writeFile(".verdict/config.json", "{\"schema_version\":\"1\",\"defaults\":{\"budget_usd\":9.99}}\n")
 	_, err = c.Init(context.Background(), &verdict.InitRequest{Preset: "standard"})
-	requireRefusal(t, err, "needs-confirm", "try: re-run with --yes after reviewing the preview, then re-run")
+	requireRefusal(t, err, "needs-confirm", "try: re-run with --yes to add what is missing, or with --print to see a newer CI file; neither overwrites anything")
 
 	_, err = c.Init(context.Background(), &verdict.InitRequest{
 		Preset: "standard", CommentTrigger: true, Yes: true,
@@ -279,6 +279,20 @@ func TestClientInit(t *testing.T) {
 	if !ok || ref.Code != "bad-settings" ||
 		!strings.Contains(ref.Message, "--comment-trigger needs --ci github") {
 		t.Fatalf("Init without --ci = %v, want bad-settings naming the flag", err)
+	}
+}
+
+func TestClientInitForceReplaces(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	sdkGitRepo(t, dir, map[string]string{"notes.txt": "line1\n"})
+	writeFile(".verdict/config.json", "{\"schema_version\":\"1\",\"defaults\":{\"budget_usd\":9.99}}\n")
+	c := newSDKClient(nil, nil)
+	defer c.Close()
+	_, err := c.Init(context.Background(), &verdict.InitRequest{Preset: "standard", Force: true})
+	requireNoError(t, err)
+	if cfg := readText(t, ".verdict/config.json"); strings.Contains(cfg, "9.99") {
+		t.Errorf("Force kept the old .verdict/config.json: %q", cfg)
 	}
 }
 
@@ -319,8 +333,8 @@ func TestClientInitCommentTrigger(t *testing.T) {
 
 func requireInitArtifacts(t *testing.T, warnings []string, human string) {
 	t.Helper()
-	if cfg := readText(t, ".verdict/config.json"); !strings.Contains(cfg, `"budget_usd": 0.50`) {
-		t.Errorf(".verdict/config.json = %q, want the standard budget", cfg)
+	if cfg := readText(t, ".verdict/config.json"); !strings.Contains(cfg, `"min_judged": 5`) {
+		t.Errorf(".verdict/config.json = %q, want the standard preset", cfg)
 	}
 	requireFilesExist(t, ".verdict/config.json", ".verdict/kb.jsonl", ".verdict/.gitignore")
 	if !slices.ContainsFunc(warnings, func(w string) bool {
@@ -344,7 +358,7 @@ func requireFilesExist(t *testing.T, names ...string) {
 
 func assertInitScaffold(t *testing.T, doc map[string]any) {
 	t.Helper()
-	assertFields(t, doc, map[string]any{"preset": "standard", "budget_usd": "0.50", "check_tree_clean": false})
+	assertFields(t, doc, map[string]any{"preset": "standard", "check_tree_clean": false})
 
 	assertNumbers(t, doc, map[string]float64{"kb_min_judged": 5, "kb_max_fp_rate": 0.5})
 	files := asSlice(t, doc["files"], "files")

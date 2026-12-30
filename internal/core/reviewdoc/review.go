@@ -7,7 +7,6 @@ import (
 
 	"github.com/stainless-code/verdict/internal/core"
 	"github.com/stainless-code/verdict/internal/jq"
-	"github.com/stainless-code/verdict/internal/noblock"
 )
 
 // Prepare rewrites one checked review document into the internal merge shape.
@@ -103,26 +102,6 @@ func rawJSON(item any) ([]byte, bool) {
 	raw, err := json.Marshal(item)
 	return raw, err == nil
 }
-
-// SpecFailuresOfBundle reads the record receipt's stored spec checks and
-// returns every check that withholds approval, in stored order.
-func SpecFailuresOfBundle(dir string) []core.SpecFailure {
-	raw, err := noblock.ReadFile(dir + readcommonRecordSuffix)
-	if err != nil {
-		return nil
-	}
-	doc, err := jq.DecodeOrdered(raw)
-	if err != nil {
-		return nil
-	}
-	obj, ok := doc.(*jq.Obj)
-	if !ok {
-		return nil
-	}
-	return SpecFailures(obj)
-}
-
-const readcommonRecordSuffix = "/record.json"
 
 // HasSpecFailure reports a spec check that withholds approval in a review or
 // record: one the code violates, or one nothing implements.

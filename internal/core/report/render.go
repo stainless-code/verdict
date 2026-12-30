@@ -315,6 +315,7 @@ func buildHuman(st *state) []string {
 	if line := reviewdoc.FinderLine(st.execution.Attach(nil)); line != "" {
 		lines = append(lines, strings.TrimPrefix(line, "> "))
 	}
+	lines = append(lines, specPointsHuman(st.specPoints)...)
 	for _, item := range view {
 		lines = append(lines, readcommon.CitationLines(item.Entry)...)
 		lines = append(lines, fmt.Sprintf("%d. [%s] %s (%s)",
@@ -626,7 +627,10 @@ func gateTail(st *state) (bool, *core.ReportGate) {
 			failed = true
 		}
 	}
-	return failed, stoppedGate(st, &core.ReportGate{Passed: !failed, Dimensions: dims})
+	return failed, stoppedGate(st, &core.ReportGate{
+		Passed: !failed, Dimensions: dims, EvidenceIsSpec: evidenceIsSpec(st), Try: gateTries(st),
+		Unreviewed: readcommon.UntrackedNote(st.dir),
+	})
 }
 
 func stoppedGate(st *state, gate *core.ReportGate) *core.ReportGate {
@@ -664,38 +668,6 @@ func gateChecks(st *state) []core.GateDimension {
 		}
 	}
 	return checks
-}
-
-func gateSpecCheck(st *state) core.GateDimension {
-	failures := st.specFailures
-	if len(failures) == 0 {
-		const detail = "no violated spec check"
-		return core.GateDimension{ID: dimSpec, Status: dimPass, Count: new(0), Detail: detail}
-	}
-	detail := specFailureDetail(failures[0])
-	if len(failures) > 1 {
-		detail = fmt.Sprintf("%d failed spec checks: %s", len(failures), detail)
-		if allViolatedSpecFailures(failures) {
-			detail = fmt.Sprintf("%d violated spec checks: %s", len(failures), failures[0].Item)
-		}
-	}
-	return core.GateDimension{ID: dimSpec, Status: dimFail, Count: new(len(failures)), Detail: detail}
-}
-
-func specFailureDetail(failure core.SpecFailure) string {
-	if failure.Status == "unmet" {
-		return "unmet spec check: " + failure.Item
-	}
-	return "violated spec check: " + failure.Item
-}
-
-func allViolatedSpecFailures(failures []core.SpecFailure) bool {
-	for _, failure := range failures {
-		if failure.Status != "violated" {
-			return false
-		}
-	}
-	return true
 }
 
 func gateRiskCheck(st *state) core.GateDimension {
@@ -882,7 +854,7 @@ func tierHit(e any, threshold int, category string) bool {
 	if category != "" && core.CategoryOf(e) != category {
 		return false
 	}
-	if core.TierRank(readcommon.FieldOf(e, "severity")) > threshold {
+	if core.GateRank(readcommon.FieldOf(e, "severity")) > threshold {
 		return false
 	}
 	if approval.QuoteStatus(e) == "unverified" || !approval.CrossEligible(e) {

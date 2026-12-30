@@ -152,10 +152,11 @@ func (st *state) evidenceGate() *core.RefusalError {
 	if st.merged.Approval == nil || !st.merged.Approval.Insufficient {
 		return nil
 	}
-	return &core.RefusalError{
-		Code:    core.CodeReviewInsufficient,
-		Message: core.Msgf("%s", strings.TrimPrefix(st.merged.Approval.Reason, core.CodeReviewInsufficient+": ")),
+	reason := strings.TrimPrefix(st.merged.Approval.Reason, core.CodeReviewInsufficient+": ")
+	if len(st.unmetPoints()) > 0 {
+		return &core.RefusalError{Code: core.CodeReviewInsufficient, Message: core.Msgf(msgApproveUnmetInsufficient, reason)}
 	}
+	return &core.RefusalError{Code: core.CodeReviewInsufficient, Message: core.Msgf("%s", reason)}
 }
 
 func (st *state) privacyConflictGate() *core.RefusalError {

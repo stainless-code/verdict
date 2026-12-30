@@ -226,11 +226,11 @@ func TestStagedBundleIsTheNamedContent(t *testing.T) {
 
 func TestStagedRefs(t *testing.T) {
 	cases := []struct {
-		mode localMode
 		want []string
+		mode localMode
 	}{
-		{localMode{baseSHA: "base", headSHA: "tree"}, []string{"base", "tree"}},
-		{localMode{emptyTree: "empty", headSHA: "tree"}, []string{"empty", "tree"}},
+		{[]string{"base", "tree"}, localMode{baseSHA: "base", headSHA: "tree"}},
+		{[]string{"empty", "tree"}, localMode{emptyTree: "empty", headSHA: "tree"}},
 	}
 	for _, tc := range cases {
 		if got := tc.mode.stagedRefs(); !slices.Equal(got, tc.want) {
@@ -390,5 +390,85 @@ func requireUnbornBundleFresh(t *testing.T, bundle string) {
 	mustWrite(t, "edited.txt", "staged line\nedited again\n")
 	if ref := fresh(); ref == nil || ref.Code != "coverage-stale" {
 		t.Errorf("an edited working tree = %v, want coverage-stale", ref)
+	}
+}
+
+func requireNoCommitRefusal(t *testing.T, staged bool) {
+	t.Helper()
+	_, err := fetchLocal(t, &LocalFlags{Staged: staged})
+	ref, ok := errors.AsType[*core.RefusalError](err)
+	if !ok || ref.Code != "controls-unavailable" || !ref.NoCommit {
+		t.Errorf("staged %v: refusal = %v, want controls-unavailable for a missing first commit", staged, err)
+	}
+}
+
+func requireGit(t *testing.T, git func(...string) (string, error), args ...string) string {
+	t.Helper()
+	out, err := git(args...)
+	if err != nil {
+		t.Fatalf("git %v: %v: %s", args, err, out)
+	}
+	return out
+}
+
+func TestAReviewBeforeTheFirstCommitSaysWhatIsMissing(t *testing.T) {
+	git, app := scratchRepo(t)
+	mustWrite(t, app, "one\n")
+	requireNoCommitRefusal(t, false)
+	requireGit(t, git, "add", "app.txt")
+	requireNoCommitRefusal(t, true)
+}
+
+// demo keeps its bundle outside the checkout: nothing to warn about.
+func TestAThrowawayBundleNamesNoContent(t *testing.T) {
+	git, app := scratchRepo(t)
+	mustWrite(t, app, "one\n")
+	requireGit(t, git, "add", "app.txt")
+	requireGit(t, git, "commit", "-q", "-m", "base")
+	mustWrite(t, app, "two\n")
+	var human, diag bytes.Buffer
+	var streamed []string
+	req := worktreeReq(nil, &human, &diag, &streamed)
+	req.Commander = coreexec.Runner{}
+	req.Flags = LocalFlags{HeadControls: true, RepoLayerRoot: filepath.Dir(app)}
+	resp, err := RunLocal(t.Context(), req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if text := strings.Join(append(streamed, resp.Warnings...), "\n"); strings.Contains(text, "could not name") {
+		t.Errorf("warnings = %s", text)
+	}
+}
+
+func TestAFetchFromASubfolderNamesEveryUntrackedFile(t *testing.T) {
+	git, app := scratchRepo(t)
+	root := filepath.Dir(app)
+	mustWrite(t, app, "one\n")
+	requireGit(t, git, "add", "app.txt")
+	requireGit(t, git, "commit", "-q", "-m", "base")
+	mustWrite(t, app, "two\n")
+	mustWrite(t, filepath.Join(root, "root-new.txt"), "new\n")
+	if err := os.MkdirAll(filepath.Join(root, "pkg", ".verdict"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	mustWrite(t, filepath.Join(root, "pkg", "new.txt"), "new\n")
+	mustWrite(t, filepath.Join(root, "pkg", ".verdict", "config.json"), "{}\n")
+	t.Chdir(filepath.Join(root, "pkg"))
+	var human, diag bytes.Buffer
+	var streamed []string
+	req := worktreeReq(nil, &human, &diag, &streamed)
+	req.Commander, req.RepoRoot = coreexec.Runner{}, root
+	req.Flags = LocalFlags{HeadControls: true}
+	resp, err := RunLocal(t.Context(), req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const want = "untracked files excluded from bundle (3): pkg/.verdict/config.json pkg/new.txt root-new.txt (stage or commit to include)"
+	if !slices.Contains(resp.Warnings, want) {
+		t.Errorf("warnings = %q, want %q", resp.Warnings, want)
+	}
+	if got := readcommon.UntrackedNote(filepath.Join(root, ".verdict", "state", "local-mine")); got !=
+		"3 untracked files were not reviewed: pkg/.verdict/config.json, pkg/new.txt, root-new.txt" {
+		t.Errorf("source.json keeps %q", got)
 	}
 }

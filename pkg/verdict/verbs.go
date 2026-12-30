@@ -1192,7 +1192,11 @@ type InitRequest struct {
 	CommentTrigger bool
 	// Print renders the workflow without writing it.
 	Print bool
-	Yes   bool
+	// Yes confirms: files that exist gain what they lack and lose nothing.
+	Yes bool
+	// Force replaces, the CI file when CI is set and the .verdict files
+	// otherwise. The lines that get lost arrive on the progress stream first.
+	Force bool
 }
 
 // InitResponse carries the scaffold plan and exit code.
@@ -1291,6 +1295,7 @@ func (c *Client) Init(ctx context.Context, req *InitRequest) (*InitResponse, err
 		CommentTrigger: req.CommentTrigger,
 		Print:          req.Print,
 		Yes:            req.Yes,
+		Force:          req.Force,
 		Human:          c.streamWriter(true),
 		Diag:           c.streamWriter(false),
 		ReadAnswer:     func() string { return "" },

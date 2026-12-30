@@ -125,9 +125,9 @@ Fix: copy the full sig prefix from `report` output.
 
 ## `approve-blocked`
 
-Cause: a binding `APPROVE` is refused while findings stand open (triage has not cleared them).
+Cause: a binding `APPROVE` is refused while findings stand open (triage has not cleared them), or while the review calls a point of the issue not met.
 
-Fix: triage the findings or re-run with `--force`.
+Fix: triage the findings, or change the code so it meets the point and review again. `--force` approves anyway and says so in the posted text. It does not get past `review-insufficient`, which is also the answer when one of two reviewers calls a point violated and no confirmed finding backs it.
 
 ## `artifact-path-unsafe`
 
@@ -628,9 +628,9 @@ Fix: trim the named control file under its cap, commit it at base, then re-fetch
 
 ## `controls-unavailable`
 
-Cause: the checkout lacks the base commit the controls are read from (shallow clone).
+Cause: the checkout lacks the base commit the controls are read from (shallow clone), or the repository holds no commit yet.
 
-Fix: check out the PR base (`actions/checkout` with `fetch-depth: 0`, or `git fetch --depth=1 origin <base>`), then re-fetch; `fetch --allow-head-controls` is the explicit opt-out.
+Fix: in a repository without a commit, make a first one and change something. Otherwise check out the PR base (`actions/checkout` with `fetch-depth: 0`, or `git fetch --depth=1 origin <base>`), then re-fetch; `fetch --allow-head-controls` is the explicit opt-out.
 
 From `demo`, which fetches on every run and has no opt-out, make the base commit readable in the checkout and re-run.
 
@@ -684,9 +684,9 @@ Fix: fix or delete the cost record named above, then re-run.
 
 ## `coverage-incomplete`
 
-Cause: `review.json` does not attest coverage for every changed file.
+Cause: `review.json` does not say that it read every changed line. `post --approve` asks for it as `gate` does; `--force` approves anyway and says so in the posted text.
 
-Fix: stamp `review.json` `"coverage": [{"file": "...", "ranges": "1-240"}]` for every changed file, or re-run `next --coverage` to see the gaps, then post again.
+Fix: stamp `review.json` `"coverage": [{"file": "...", "ranges": "1-240"}]` for every changed file, or re-run `next --coverage` to see the gaps, then post again. On a chunked bundle (one with a `chunks/` folder) `coverage` does not count: name every chunk you read in `"chunks": ["chunk-01", ...]`, as in `chunks/manifest.json`. When nothing in the change has lines to measure, such as a rename or a picture, say that with `"coverage": []`.
 
 From `demo`, re-run for a fresh bundle, or with another agent (`--agent <name>`) if this one repeats the problem; `--keep` keeps the bundle to inspect.
 
@@ -831,9 +831,10 @@ Fix: add it under `extensions` with its kind, absolute path and `sha256` ([the e
 ## `fetch-failed`
 
 Cause: the provider CLI call failed, or verdict could not write a bundle
-context artifact.
+context artifact. From `demo`, also a repository that holds no commit yet.
 
-Fix: run `gh auth status` and confirm the repo/PR spelling for provider failures.
+Fix: in a repository without a commit, make a first one and change something.
+Otherwise run `gh auth status` and confirm the repo/PR spelling for provider failures.
 For a context write failure, make the bundle directory writable and re-run.
 
 ## `filtered-out`
@@ -1171,9 +1172,9 @@ Fix: install the tool named above (or put it on `PATH`), then re-run.
 
 ## `needs-confirm`
 
-Cause: `init` would overwrite existing control files without confirmation.
+Cause: `init` would change files that exist, and nobody confirmed it, or your CI file is not what this version writes. The message names which.
 
-Fix: re-run with `--yes` after reviewing the preview.
+Fix: to add what is missing, re-run with `--yes`; it overwrites nothing. For the CI file, `verdict init --ci <host> --print` shows the new one and writes nothing. `--force` replaces yours with it and writes what its flags say; the message has the full command when your file runs another agent, key or trigger.
 
 ## `no-open-findings`
 

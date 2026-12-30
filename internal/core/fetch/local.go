@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/stainless-code/verdict/internal/atomic"
+	"github.com/stainless-code/verdict/internal/controls"
 	"github.com/stainless-code/verdict/internal/core"
 	"github.com/stainless-code/verdict/internal/identity"
 	"github.com/stainless-code/verdict/internal/jq"
@@ -23,6 +24,7 @@ import (
 func runLocalTail(ctx context.Context, ctx2 *fetchRunCtx, req *LocalRequest) (*core.FetchData, string, error) {
 	r := ctx2.runner
 	f := &req.Flags
+	r.throwaway = f.RepoLayerRoot != ""
 	mode, dir, slug, ref := localSetup(ctx, ctx2, req, f)
 	if ref != nil {
 		return nil, "", ref
@@ -116,6 +118,9 @@ func localPolicy(
 		controlsRoot = r.iso.dir
 	}
 	if ref := resolveControls(ctx, ctx2, "", controlsRoot, mode.baseSHA, f.HeadControls, mode.kind == modeScan); ref != nil {
+		if mode.emptyTree != "" && scanUnbornBranch(ctx, r) {
+			return core.NoCommitRefusal(controls.CodeUnavailable) //nolint:wrapcheck // the typed refusal passes through unchanged
+		}
 		return ref
 	}
 	rc, ref := resolvePhaseOne(ctx2.env, req.SettingsPath, f.ChunkFlag)
@@ -433,6 +438,7 @@ func localFinish(
 	if err != nil {
 		return nil, "", err
 	}
+	mode.untracked = r.untracked
 	if err := writeSourceJSON(dir, req.Repo, mode, slug, diffSHA, total, adds, dels, toolVersion, model, now, ident); err != nil {
 		return nil, "", err
 	}
@@ -491,6 +497,7 @@ type localMode struct {
 	worktreeDiffSHA string
 	contentTree     string
 	emptyTree       string
+	untracked       []string
 	dirty           bool
 }
 
@@ -818,16 +825,16 @@ func hasNonEmptyLine(s string) bool {
 }
 
 func writeLocalUntrackedWarns(ctx context.Context, r *session, paths []string) {
-	args := []string{"ls-files", "--others", "--exclude-standard"}
+	args := readcommon.UntrackedArgs
 	if len(paths) > 0 {
-		args = append(args, pathspecSep)
-		args = append(args, paths...)
+		args = append(slices.Clone(args[:len(args)-1]), append([]string{pathspecSep}, paths...)...)
 	}
 	res, err := r.run(ctx, args...)
 	if err != nil {
 		return
 	}
-	kept := untrackedKept(res.Stdout)
+	kept := readcommon.UntrackedPaths(res.Stdout)
+	r.untracked = kept
 	if len(kept) == 0 {
 		return
 	}
@@ -838,17 +845,6 @@ func writeLocalUntrackedWarns(ctx context.Context, r *session, paths []string) {
 	} else {
 		r.Warn(fmt.Sprintf("untracked files excluded from bundle (%d): %s(stage or commit to include)", len(kept), shown))
 	}
-}
-
-func untrackedKept(stdout string) []string {
-	var kept []string
-	for _, line := range splitLines(strings.TrimRight(stdout, newline)) {
-		if line == "" || strings.HasPrefix(line, ".verdict/") {
-			continue
-		}
-		kept = append(kept, line)
-	}
-	return kept
 }
 
 func untrackedShown(kept []string) string {
@@ -981,6 +977,9 @@ func writeSourceJSON(
 		"model", modelVal,
 		"created_at", now,
 	)
+	if len(mode.untracked) > 0 {
+		doc.Set(readcommon.FieldUntracked, readcommon.UntrackedRecord(mode.untracked))
+	}
 	if err := atomic.WriteFile(dir+"/source.json", []byte(jq.PrettyOrdered(doc))); err != nil {
 		return &core.RefusalError{Code: CodeFetchFailed, Message: core.Msgf("could not write %s/source.json: %v", dir, err)}
 	}

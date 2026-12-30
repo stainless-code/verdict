@@ -15,13 +15,14 @@ import (
 	reportcli "github.com/stainless-code/verdict/internal/report"
 )
 
-func writeRecordWithEvidence(t *testing.T, ev *core.EvidenceReceipt) {
+func writeRecordWithEvidence(t *testing.T, ev *core.EvidenceReceipt, checks ...core.SpecCheck) {
 	t.Helper()
 	rec := core.Record{
 		SchemaVersion: "1",
 		Status:        "pr",
 		Head:          storeHeadSHA,
 		Evidence:      ev,
+		SpecChecks:    checks,
 	}
 	raw, err := json.Marshal(rec)
 	if err != nil {
@@ -61,7 +62,7 @@ func TestEvidenceGatePass(t *testing.T) {
 		Receipts:     core.EvidenceReceipts{Total: 4, Covered: 4, Exempt: 0, Complete: true},
 		Spec:         core.EvidenceSpec{Total: 10, Covered: 8, Min: 80, Met: true},
 		Insufficient: false,
-	})
+	}, specCheck(metItem, "met"))
 	resp, ref := reportcore.Run(context.Background(), &reportcore.Request{
 		ReadRequest: req,
 		Flags:       reportcore.Flags{Check: "important", Live: "skip"},

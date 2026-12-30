@@ -23,7 +23,10 @@ import (
 	"github.com/stainless-code/verdict/internal/untrusted"
 )
 
-const eventApprove = "APPROVE"
+const (
+	eventApprove       = "APPROVE"
+	codeApproveBlocked = "approve-blocked"
+)
 
 // Commander is the exec seam every post spawn goes through. The production
 // implementation is [exec.Runner].
@@ -163,6 +166,7 @@ type state struct { //nolint:govet // field grouping documents the post run stat
 	liveLoaded        bool
 	identity          *identity.Identity
 	forced            []core.ForcedPost
+	unknownThreads    int
 	withheld          []core.WithheldCapability
 	policy            *runPolicy
 	recorded          *core.ApprovalReceipt
@@ -642,7 +646,7 @@ func (st *state) approveGate() *core.RefusalError {
 	nOpen := recordcore.CountStatus(st.merged.Entries, statusOpen)
 	nDeferred := recordcore.CountStatus(st.merged.Entries, "deferred")
 	if nOpen+nDeferred > 0 && !st.flags.Force {
-		return &core.RefusalError{Code: "approve-blocked", Message: core.Msgf(msgApproveBlocked, nOpen, nDeferred)}
+		return &core.RefusalError{Code: codeApproveBlocked, Message: core.Msgf(msgApproveBlocked, nOpen, nDeferred)}
 	}
 	if ref := st.approvalBlockers(); ref != nil {
 		return ref
@@ -657,7 +661,7 @@ func (st *state) approveGate() *core.RefusalError {
 
 func (st *state) approvalBlockers() *core.RefusalError {
 	for _, gate := range []func() *core.RefusalError{
-		st.evidenceGate,
+		st.evidenceGate, st.specGate, st.coverageGate,
 		st.privacyConflictGate, st.deepValidationGate, st.lensApprovalGate, st.headGate,
 	} {
 		if ref := gate(); ref != nil {
@@ -730,7 +734,10 @@ func (st *state) legacyRecheckGate(ctx context.Context) *core.RefusalError {
 	blocked := liveOpen > storedOpen
 	if blocked && !st.flags.Force {
 		nOpen := storedOpen
-		return &core.RefusalError{Code: "approve-blocked", Message: core.Msgf(msgApproveBlockedLive, liveOpen, nOpen, liveOpen-nOpen)}
+		return &core.RefusalError{Code: codeApproveBlocked, Message: core.Msgf(msgApproveBlockedLive, liveOpen, nOpen, liveOpen-nOpen)}
+	}
+	if blocked {
+		st.unknownThreads = liveOpen - storedOpen
 	}
 	return nil
 }

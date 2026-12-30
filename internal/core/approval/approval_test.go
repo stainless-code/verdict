@@ -25,6 +25,7 @@ func TestNoConfigDefaultThreshold(t *testing.T) {
 		{"critical withholds", "critical", false},
 		{"important withholds", "important", false},
 		{"informational approves", "informational", true},
+		{"no severity withholds", "", false},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) { checkDefaultThreshold(t, tc.severity, tc.approved) })

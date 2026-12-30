@@ -22,7 +22,7 @@ const (
 	reqProfile  = "deep-review"
 )
 
-const reqReview = `{"schema_version":"1","body":"> ✅ Ship it.","approved":true,"comments":[],` +
+const reqReview = `{"schema_version":"1","body":"> ✅ Ship it.","approved":true,"comments":[],"coverage":[{"file":"a.txt","ranges":"all"},{"file":"b.txt","ranges":"all"}],` +
 	`"receipts":[{"hunk":"a.txt\tNEW\t1\t2","quote":"new a"},{"hunk":"b.txt\tNEW\t1\t2","quote":"new b"}]}`
 
 const reqDiff = "diff --git a/a.txt b/a.txt\nindex 1111111..2222222 100644\n" +

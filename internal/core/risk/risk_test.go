@@ -38,6 +38,13 @@ func TestComputeFloor(t *testing.T) {
 
 	tests := []floorCase{
 		{
+			name:      "a finding without a severity counts as important",
+			entries:   []any{jq.NewObj("status", "open", "kind", "inline", "anchored", true)},
+			cov:       knownZero,
+			wantFloor: "high",
+			wantUnrev: new(0),
+		},
+		{
 			name:      "clean-fresh-complete",
 			entries:   []any{entry("addressed", "critical", "inline", true)},
 			cov:       knownZero,

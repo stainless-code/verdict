@@ -170,7 +170,7 @@ func TestRenderWorkflowCarriesTheAgentKeyWiring(t *testing.T) {
 				"          # permission flag; the runner needs bubblewrap, and where AppArmor restricts",
 				"          # unprivileged user namespaces (as on ubuntu-latest) the sysctl",
 				"          # kernel.apparmor_restrict_unprivileged_userns=0:",
-				"          # https://github.com/stainless-code/verdict/blob/main/docs/manual.md#review-sandbox",
+				"          # https://github.com/stainless-code/verdict/blob/main/docs/sandbox-limits.md#linux-what-a-review-on-a-ci-runner-needs",
 				"          # codex reviews only on your opt-in, so the line below refuses as written:",
 				"          # --allow-agent-shell lets the pull request talk its model into running",
 				"          # commands on this runner.",
@@ -582,7 +582,7 @@ func TestGitLabWorkflowCarriesTheAgentKeyWiring(t *testing.T) {
 				"      #   npm install -g @ampcode/cli",
 			},
 			absent:    []string{"ANTHROPIC_API_KEY", "AMP_API_KEY: $AMP_API_KEY"},
-			keyCount:  1,
+			keyCount:  2,
 			keyInFile: "AMP_API_KEY",
 		},
 	} {

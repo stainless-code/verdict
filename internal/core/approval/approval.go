@@ -27,6 +27,9 @@ const (
 	droppedClauseReason = ": unverified finding named by block clause"
 
 	specStatusUnmet = "unmet"
+	// specStatusUnread is a receipt that does not hold the points; its item is
+	// the whole reason.
+	specStatusUnread = "unread"
 )
 
 // Evidence is the evidence input to one approval decision: the receipt that
@@ -160,27 +163,30 @@ func incompleteReceiptsReason(ev *core.EvidenceReceipt) string {
 	return insufficientReason(ev)
 }
 
+func unreadPoints(failure core.SpecFailure) bool { return failure.Status == specStatusUnread }
+
 func specFailureReason(failures []core.SpecFailure) string {
-	unmet, violated := "", false
-	for _, failure := range failures {
-		if failure.Status != specStatusUnmet {
-			violated = true
-			continue
+	first := func(match func(core.SpecFailure) bool) (string, bool) {
+		at := slices.IndexFunc(failures, match)
+		if at < 0 {
+			return "", false
 		}
-		if unmet == "" {
-			unmet = failure.Item
-		}
+		return failures[at].Item, true
 	}
+	if reason, unread := first(unreadPoints); unread {
+		return reason
+	}
+	unmet, isUnmet := first(func(f core.SpecFailure) bool { return f.Status == specStatusUnmet })
+	_, violated := first(func(f core.SpecFailure) bool { return f.Status != specStatusUnmet })
 	switch {
-	case violated && unmet != "":
+	case violated && isUnmet:
 		return "violated spec check; unmet spec check: " + unmet
 	case violated:
 		return "violated spec check"
-	case unmet != "":
+	case isUnmet:
 		return "unmet spec check: " + unmet
-	default:
-		return ""
 	}
+	return ""
 }
 
 func evidenceOutcome(in *decision) (outcome, bool) {
@@ -242,7 +248,7 @@ func blocks(obj *jq.Obj, limit int, category string) bool {
 		return false
 	}
 	severity, _ := obj.Get("severity")
-	return core.TierRank(severity) <= limit
+	return core.GateRank(severity) <= limit
 }
 
 func clauseSigs(comp *config.ReadCompliance, entries []any, gating, unbacked *[]string) ([]string, bool) {

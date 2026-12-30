@@ -254,11 +254,18 @@ type RiskRung struct { //nolint:govet // field order is the published property o
 
 // ReportGate is the composed gate result.
 type ReportGate struct { //nolint:govet // published wire order: passed before dimensions
-	Passed     bool            `json:"passed"`
-	Dimensions []GateDimension `json:"dimensions"`
-	Resume     bool            `json:"-"`
-	Restart    string          `json:"-"`
-	Blocked    string          `json:"-"`
+	Passed bool `json:"passed"`
+	Resume bool `json:"-"`
+	// EvidenceIsSpec marks an evidence failure that repeats the spec one.
+	EvidenceIsSpec bool            `json:"-"`
+	Dimensions     []GateDimension `json:"dimensions"`
+	// Try is what to do about a dimension when its status alone does not tell.
+	Try     map[string]string `json:"-"`
+	Restart string            `json:"-"`
+	Blocked string            `json:"-"`
+	// Unreviewed says which untracked files the review did not see. The
+	// coverage dimension carries it too.
+	Unreviewed string `json:"-"`
 }
 
 // GateDimension is one gate dimension's verdict.

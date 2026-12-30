@@ -14,6 +14,18 @@ type HintRule struct {
 	codes  []string
 }
 
+// The sandbox messages link a page of their own: GitHub shows no file as large
+// as the manual, so no link into it opens.
+const (
+	sandboxLimitsURL = "https://github.com/stainless-code/verdict/blob/main/docs/sandbox-limits.md"
+	// ProcessEnvironmentsURL says why macOS cannot hide them and what helps.
+	ProcessEnvironmentsURL = sandboxLimitsURL + "#macos-other-processes-environments"
+	// NetworkOnlyURL says what a sandbox that only removes the network shows.
+	NetworkOnlyURL = sandboxLimitsURL + "#linux-a-sandbox-that-only-removes-the-network"
+	// RunnerSandboxURL says what a review on a CI runner needs.
+	RunnerSandboxURL = sandboxLimitsURL + "#linux-what-a-review-on-a-ci-runner-needs"
+)
+
 type verbLines struct {
 	backtest string
 	demo     string
@@ -296,7 +308,7 @@ var hintRules = []HintRule{
 	},
 	{codes: []string{"rigor-below-floor"}, hint: "try: deepen the evidence for the named findings, " +
 		"or re-run with --force to publish them and record the bypass"},
-	{codes: []string{"approve-blocked"}, hint: "try: triage the findings or re-run with --force"},
+	{codes: []string{"approve-blocked"}, hint: "try: clear what the message names, or re-run with --force"},
 	{codes: []string{"budget-exceeded"}, hint: "try: re-run with --consent-over-budget once the spend " +
 		"is approved, or raise REVIEW_BUDGET_USD/the typed budget_usd default"},
 	{codes: []string{"spend-unreadable"}, hint: "try: apply the fix the message gives for " +
@@ -335,7 +347,8 @@ var hintRules = []HintRule{
 	},
 	{codes: []string{codeProviderUnknown}, hint: "try: pass --provider github|gitlab|gitcafe|forgejo|bitbucket|azure"},
 	{codes: []string{"already-adopted", "provider-unimplemented"}, hint: "try: use the verb named above for this bundle kind"},
-	{codes: []string{"needs-confirm"}, hint: "try: re-run with --yes after reviewing the preview, then re-run"},
+	{codes: []string{"needs-confirm"}, hint: "try: re-run with --yes to add what is missing, " +
+		"or with --print to see a newer CI file; neither overwrites anything"},
 	{codes: []string{"bad-settings-credentials"}, hint: "try: remove the credential key from the settings file " +
 		"(credentials never live there), then re-run"},
 	{codes: []string{"bad-settings"}, hint: "try: keep only " +
@@ -588,6 +601,20 @@ const hintReservedNamespace = "try: rename the pack in pack.json into your own n
 
 const hintSnapshotTimeout = "try: check the repository and worktree for a stuck Git process, lock files, or large LFS/filter operations"
 
+const hintNoCommit = "try: make a first commit, change something, then re-run"
+
+// NoCommitRefusal says that a review has nothing to compare with, because the
+// repository holds no commit. The code stays the one the caller refuses with.
+func NoCommitRefusal(code string) *RefusalError {
+	return &RefusalError{
+		Code: code, NoCommit: true,
+		Message: "this repository has no commit yet, and a review compares your change with a commit",
+	}
+}
+
+const hintChunksMissing = `try: stamp review.json "chunks": ["chunk-01", ...] with every chunk you read; ` +
+	"chunks/manifest.json names them, and coverage[] does not count here; then re-run"
+
 // RefusalHint returns the remediation hint for one refusal.
 func RefusalHint(ref *RefusalError) string {
 	switch {
@@ -607,6 +634,17 @@ func RefusalHint(ref *RefusalError) string {
 		return hintPatchApplied
 	case ref.ReservedNamespace:
 		return hintReservedNamespace
+	}
+	return contentHint(ref)
+}
+
+// contentHint is about what the repository or the review lacks.
+func contentHint(ref *RefusalError) string {
+	switch {
+	case ref.NoCommit:
+		return hintNoCommit
+	case ref.ChunksMissing:
+		return hintChunksMissing
 	case ref.Code == CodeReviewInsufficient && len(ref.Problems) == 0:
 		return hintGapUnlisted
 	}

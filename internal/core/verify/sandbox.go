@@ -42,9 +42,10 @@ const (
 
 	msgSandboxNetworkOnly = "sandbox network-only: unshare --net isolates the network alone — " +
 		"no mount, filesystem, or PID isolation; the host filesystem (credential paths, /tmp), " +
-		"the host /proc (other processes' environments), and filesystem unix sockets " +
-		"(docker.sock, the ssh-agent socket) stay reachable, and a unix socket bypasses the " +
-		"network namespace. Use --sandbox with bubblewrap for the full shape."
+		"the command lines of your other programs in /proc (not their environments), and " +
+		"filesystem unix sockets (docker.sock, the ssh-agent socket) stay reachable, and a unix " +
+		"socket bypasses the network namespace. Use --sandbox with bubblewrap for the full shape (" +
+		core.NetworkOnlyURL + ")"
 
 	msgSandboxUnixSockets = "sandbox.verify_unix_sockets is set: the command can connect to any unix socket in " +
 		"its view, a container daemon's or a key agent's among them; remove the setting to close them"

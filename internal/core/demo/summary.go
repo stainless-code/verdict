@@ -10,6 +10,7 @@ import (
 
 	"github.com/stainless-code/verdict/internal/controls"
 	"github.com/stainless-code/verdict/internal/core"
+	"github.com/stainless-code/verdict/internal/core/approval"
 	fetchcore "github.com/stainless-code/verdict/internal/core/fetch"
 	recordcore "github.com/stainless-code/verdict/internal/core/record"
 	"github.com/stainless-code/verdict/internal/diagram"
@@ -279,7 +280,8 @@ func explicitRun(b *bundle, agent string) string {
 	record := "verdict record " + repo + " " + name + " --dry-run"
 	if b.checkout != "" {
 		fetch, name = "verdict fetch-local "+repo, localName
-		record = "verdict record " + repo + " " + name
+		record = "verdict record " + repo + " " + name +
+			" && verdict gate " + repo + " " + name + " --max-severity " + approval.DefaultApprovalTier
 	}
 	rangeFlag := ""
 	if b.rangeSpec != "" {

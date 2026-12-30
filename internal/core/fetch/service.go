@@ -383,7 +383,11 @@ type session struct {
 	packFS         fs.FS
 	retryAt        string
 	privacy        config.PrivacyView
+	untracked      []string // the files the bundle leaves out
 	JSONMode       bool
+	// throwaway marks a bundle outside the checkout it reviews, as demo makes
+	// one. No VERIFIED claim ever lands there, so its content needs no name.
+	throwaway bool
 }
 
 func (s *session) display(dir string) string {

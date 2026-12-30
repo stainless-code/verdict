@@ -6,13 +6,12 @@ exit: 0
   "repo": "",
   "pr": null,
   "at": "0000-00-00T00:00:00Z",
-  "next": "pin real panel slugs in .verdict/config.json, tune defaults.budget_usd, then fetch",
+  "next": "pin real panel slugs in .verdict/config.json, then fetch",
   "warnings": [
     "init completed; the worktree has uncommitted changes (see check-tree above)"
   ],
   "data": {
     "preset": "standard",
-    "budget_usd": "0.50",
     "kb_min_judged": 5,
     "kb_max_fp_rate": 0.5,
     "files": [
@@ -31,7 +30,6 @@ init: preset standard (chill: unpinned/10/0.7, standard: lead+1 lens/5/0.5, stri
   "schema_version": "1",
   "defaults": {
     "panel": ["lead", "lens-1"],
-    "budget_usd": 0.50,
     "kb_policy": {
       "min_judged": 5,
       "max_fp_rate": 0.5
@@ -56,7 +54,7 @@ check-tree: dirty worktree — commit or stash first:
 ?? .verdict/config.json
 ?? .verdict/kb.jsonl
 warn: init completed; the worktree has uncommitted changes (see check-tree above)
-next: pin real panel slugs in .verdict/config.json, tune defaults.budget_usd, then fetch
+next: pin real panel slugs in .verdict/config.json, then fetch
 --- files ---
 --- file C/.verdict/.gitignore ---
 /state/
@@ -70,7 +68,6 @@ reverts.jsonl.lock
   "schema_version": "1",
   "defaults": {
     "panel": ["lead", "lens-1"],
-    "budget_usd": 0.50,
     "kb_policy": {
       "min_judged": 5,
       "max_fp_rate": 0.5

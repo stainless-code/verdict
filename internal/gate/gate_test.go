@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"hash/fnv"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -42,10 +43,26 @@ func gateBundle(t *testing.T, findings string) Request {
 	writeGateFile(t, ".verdict/state/5101/findings.json", findings)
 	writeGateFile(t, ".verdict/state/5101/record.json",
 		`{"schema_version":"1","status":"pr","head":"`+gateHead+`",`+
-			`"evidence":{"head":"`+gateHead+`","diff_sha256":"`+strings.Repeat("0", 64)+`",`+
-			`"receipts":{"total":0,"covered":0,"exempt":0,"complete":true},`+
-			`"spec":{"total":0,"covered":0,"min":80,"met":true},"insufficient":false}}`)
+			passingEvidence(gateHead)+`}`)
 	return Request{Repo: "acme/app", Pr: "5101"}
+}
+
+// A yes over files nobody reviewed says so in the same line.
+func TestAPassNamesTheFilesNobodyReviewed(t *testing.T) {
+	const note = "2 untracked files were not reviewed: a.txt, b.txt"
+	req := gateBundle(t, "[]")
+	writeGateFile(t, ".verdict/state/5101/source.json", `{"untracked":{"total":2,"paths":["a.txt","b.txt"]}}`)
+	for _, mode := range []struct{ flag, want string }{
+		{"", "gate: PASS, but " + note + "\n"},
+		{"--json", "; " + note},
+	} {
+		var out bytes.Buffer
+		r := &cli.Runner{Out: &out, Human: &out, Diag: io.Discard, Now: gateNow, JSONMode: mode.flag != ""}
+		args := []string{"--max-severity", "important", "--live", "skip", "--coverage", "warn"}
+		if code := Run(t.Context(), r, args, req); code != cli.ExitOK || !strings.Contains(out.String(), mode.want) {
+			t.Errorf("gate %s exits %d and says\n%s\nwant %q", mode.flag, code, out.String(), mode.want)
+		}
+	}
 }
 
 func writeGateFile(t *testing.T, path, content string) {
@@ -98,8 +115,14 @@ func TestGateExitTable(t *testing.T) {
 			},
 		},
 		{
-			name: "untagged-never-meets-a-tier", store: "[" + openFinding(gateSigImp, "null") + "]",
-			args: []string{"--max-severity", "informational", "--live", "skip", "--coverage", "warn"},
+			name: "no-severity-counts-as-important", store: "[" + openFinding(gateSigImp, "null") + "]",
+			args: []string{"--max-severity", "important", "--live", "skip", "--coverage", "warn"},
+			want: cli.ExitRefused,
+			subs: []string{"gate: findings     fail  1 open finding(s) at-or-above important"},
+		},
+		{
+			name: "no-severity-is-not-critical", store: "[" + openFinding(gateSigImp, "null") + "]",
+			args: []string{"--max-severity", "critical", "--live", "skip", "--coverage", "warn"},
 			want: cli.ExitOK,
 			subs: []string{"gate: PASS"},
 		},
@@ -550,14 +573,18 @@ var gateDefaultArgs = []string{"--max-severity", "critical", "--live", "skip"}
 
 func coverageReceipt(head, summary string) string {
 	return `{"schema_version":"1","head":"` + head + `","posted_at":"2026-01-01T00:00:00Z","coverage":` + summary +
-		`,"evidence":{"head":"` + head + `","diff_sha256":"` + strings.Repeat("0", 64) + `",` +
+		`,` + passingEvidence(head) + `}`
+}
+
+func passingEvidence(head string) string {
+	return `"evidence":{"head":"` + head + `","diff_sha256":"` + strings.Repeat("0", 64) + `",` +
 		`"receipts":{"total":0,"covered":0,"exempt":0,"complete":true},` +
-		`"spec":{"total":0,"covered":0,"min":80,"met":true},"insufficient":false}}`
+		`"spec":{"total":0,"covered":0,"min":80,"met":true},"insufficient":false}`
 }
 
 func chunkedReceipt(head string, attested, total int) string {
 	return fmt.Sprintf(`{"schema_version":"1","head":%q,"posted_at":"2026-01-01T00:00:00Z",`+
-		`"chunk_coverage":{"attested":%d,"total":%d}}`, head, attested, total)
+		`"chunk_coverage":{"attested":%d,"total":%d},%s}`, head, attested, total, passingEvidence(head))
 }
 
 const (

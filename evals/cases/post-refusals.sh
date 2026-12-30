@@ -173,7 +173,7 @@ fi
 PR=4316
 eval_mk_bundle "$PR"
 eval_write_review "$PR" <<'EOF'
-{"schema_version":"1","body":"> ✅ Ship it.","approved":true,"comments":[]}
+{"schema_version":"1","body":"> ✅ Ship it.","approved":true,"coverage":[{"file":"notes.txt","ranges":"all"}],"comments":[]}
 EOF
 cat > "$EVAL_STUBBIN/gh" <<'EOF'
 #!/usr/bin/env bash

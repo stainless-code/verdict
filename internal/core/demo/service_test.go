@@ -281,6 +281,8 @@ func TestLocalModeSelection(t *testing.T) {
 		wantCode string
 		results  map[string]core.Result
 		want     fetchcore.LocalFlags
+
+		wantNoCommit bool
 	}{
 		{
 			name:    "dirty tree reads the worktree",
@@ -303,23 +305,39 @@ func TestLocalModeSelection(t *testing.T) {
 			},
 			wantCode: codeBadRange,
 		},
+		{
+			name: "no commit yet",
+			results: map[string]core.Result{
+				"git\x00-c\x00diff.autoRefreshIndex=false\x00diff\x00--quiet\x00HEAD": {ExitCode: 128},
+				"git\x00rev-parse\x00--verify\x00-q\x00HEAD":                          {ExitCode: 1},
+			},
+			wantCode: codeFetchFailed, wantNoCommit: true,
+		},
+		{
+			name: "a git that fails is not a missing commit",
+			results: map[string]core.Result{
+				"git\x00-c\x00diff.autoRefreshIndex=false\x00diff\x00--quiet\x00HEAD": {ExitCode: 128},
+				"git\x00rev-parse\x00--verify\x00-q\x00HEAD":                          {ExitCode: 128},
+			},
+			wantCode: codeFetchFailed,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			assertLocalMode(t, tc.results, tc.want.RangeSpec, tc.wantCode)
+			assertLocalMode(t, tc.results, tc.want.RangeSpec, tc.wantCode, tc.wantNoCommit)
 		})
 	}
 }
 
-func assertLocalMode(t *testing.T, results map[string]core.Result, wantRange, wantCode string) {
+func assertLocalMode(t *testing.T, results map[string]core.Result, wantRange, wantCode string, wantNoCommit bool) {
 	t.Helper()
 	env := newDemoEnv(t, "", "claude", "claude")
 	env.req.Checkout = t.TempDir()
 	env.cmdr.results = results
 	flags, ref := localMode(t.Context(), env.req)
 	if wantCode != "" {
-		if ref == nil || ref.Code != wantCode {
-			t.Fatalf("ref = %v, want %s", ref, wantCode)
+		if ref == nil || ref.Code != wantCode || ref.NoCommit != wantNoCommit {
+			t.Fatalf("ref = %+v, want %s, no commit %v", ref, wantCode, wantNoCommit)
 		}
 		return
 	}
@@ -331,12 +349,25 @@ func assertLocalMode(t *testing.T, results map[string]core.Result, wantRange, wa
 	}
 }
 
+const untrackedArgv = "git\x00ls-files\x00--others\x00--exclude-standard\x00--full-name\x00:/"
+
+// Nobody stages what verdict itself keeps.
+func TestLocalModeNeverCountsVerdictsOwnFiles(t *testing.T) {
+	t.Parallel()
+	env := newDemoEnv(t, "", "claude", "claude")
+	env.req.Checkout = t.TempDir()
+	env.cmdr.results = map[string]core.Result{untrackedArgv: {Stdout: ".verdict/.gitignore\n.verdict/config.json\n"}}
+	if hasUntracked(t.Context(), env.req) {
+		t.Error("verdict's own files count as untracked work")
+	}
+}
+
 func TestLocalModeWarnsAboutUntrackedFiles(t *testing.T) {
 	t.Parallel()
 	clean := map[string]core.Result{
 		"git\x00-c\x00diff.autoRefreshIndex=false\x00diff\x00--quiet\x00HEAD": {},
 		"git\x00rev-parse\x00--verify\x00HEAD~1^{commit}":                     {},
-		"git\x00ls-files\x00--others\x00--exclude-standard":                   {Stdout: "draft.md\n"},
+		untrackedArgv: {Stdout: "draft.md\n"},
 	}
 	env := newDemoEnv(t, "", "claude", "claude")
 	env.req.Checkout = t.TempDir()
@@ -349,9 +380,9 @@ func TestLocalModeWarnsAboutUntrackedFiles(t *testing.T) {
 	quiet := newDemoEnv(t, "", "claude", "claude")
 	quiet.req.Checkout = t.TempDir()
 	quiet.cmdr.results = map[string]core.Result{
-		"git\x00-c\x00diff.autoRefreshIndex=false\x00diff\x00--quiet\x00HEAD": {},
-		"git\x00rev-parse\x00--verify\x00HEAD~1^{commit}":                     {},
-		"git\x00ls-files\x00--others\x00--exclude-standard":                   {},
+		"git\x00-c\x00diff.autoRefreshIndex=false\x00diff\x00--quiet\x00HEAD":    {},
+		"git\x00rev-parse\x00--verify\x00HEAD~1^{commit}":                        {},
+		"git\x00ls-files\x00--others\x00--exclude-standard\x00--full-name\x00:/": {},
 	}
 	if _, ref := localMode(t.Context(), quiet.req); ref != nil {
 		t.Fatalf("localMode refused: %v", ref)

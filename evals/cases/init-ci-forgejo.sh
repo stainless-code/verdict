@@ -154,9 +154,9 @@ cp "$REFUSE/$WF_REL" "$EVAL_SANDBOX/ci-forgejo-stale-copy.yml"
 ci_init "$REFUSE" init --ci forgejo
 assert_exit "an existing workflow refuses without a flag" 1
 assert_stream_nogrep "the refusal never writes an envelope" "$EVAL_OUT" '"verb": "init"'
-assert_file_grep "the refusal names the missing confirm" "$EVAL_ERR" 'without confirm'
+assert_file_grep "the refusal names the missing confirm" "$EVAL_ERR" 'init changed nothing. With --yes it '
 assert_file_grep "the re-enter line carries the provider and the confirm" "$EVAL_ERR" \
-  '^re-enter: verdict init --preset standard --ci forgejo --agent claude --yes$'
+  '^re-enter: verdict init --preset standard --ci forgejo --yes$'
 assert_file_eq "the refused workflow is untouched" "$EVAL_SANDBOX/ci-forgejo-stale-copy.yml" "$REFUSE/$WF_REL"
 if [ ! -e "$REFUSE/.verdict" ]; then
   good "a refused run creates no .verdict directory"

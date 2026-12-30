@@ -231,7 +231,7 @@ snap_same "post on a local bundle" "$EVAL_SANDBOX/s3.before" "$EVAL_SANDBOX/s3.a
 matrix_row "post" "local-bundle" "$EVAL_STATUS" "no-pr-target" "no" "yes" "same" "$(reviews_since "$m0")"
 
 eval_write_review "$PR" <<'EOF'
-{"schema_version":"1","body":"> ✅ Binding approval with enough length to be a real review.","approved":true,"comments":[{"path":"notes.txt","line":2,"side":"RIGHT","body":"Critical boundary bug here with enough substance.","rigor":"walked","severity":"critical"}]}
+{"schema_version":"1","body":"> ✅ Binding approval with enough length to be a real review.","approved":true,"coverage":[{"file":"notes.txt","ranges":"all"}],"comments":[{"path":"notes.txt","line":2,"side":"RIGHT","body":"Critical boundary bug here with enough substance.","rigor":"walked","severity":"critical"}]}
 EOF
 rm -f "$EVAL_SANDBOX/.verdict/state/$PR/findings.json" "$EVAL_SANDBOX/.verdict/state/$PR/post.json"
 m0="$(mark)"

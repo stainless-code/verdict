@@ -88,8 +88,8 @@ posts as fact that was never shown.
 
 **Severity tier.** A finding's next-action rank — `critical`, `important`, or
 `informational` — stored at write time, never parsed from prose. `gate
---max-severity <tier>` gates on open findings at or above that tier; untagged findings
-never meet a tier.
+--max-severity <tier>` gates on open findings at or above that tier; a finding
+without a severity counts as `important` there.
 
 **Stored precision.** The `serve` view that joins findings to `threads.json`.
 It counts open, resolved-unfixed, and unknown outcomes; without changed-file

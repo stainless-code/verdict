@@ -131,9 +131,9 @@ cp "$REFUSE/$WF_REL" "$EVAL_SANDBOX/ci-stale-copy.yml"
 ci_init "$REFUSE" init --ci github
 assert_exit "an existing workflow refuses without a flag" 1
 assert_stream_nogrep "the refusal never writes an envelope" "$EVAL_OUT" '"verb": "init"'
-assert_file_grep "the refusal names the missing confirm" "$EVAL_ERR" 'without confirm'
+assert_file_grep "the refusal names what --yes would do" "$EVAL_ERR" 'With --yes it writes .verdict/config.json;.*leaves .*verdict-review.yml as it is, and loses nothing'
 assert_file_grep "the re-enter line carries the confirm" "$EVAL_ERR" \
-  '^re-enter: verdict init --preset standard --ci github --agent claude --yes$'
+  '^re-enter: verdict init --preset standard --ci github --yes$'
 assert_file_eq "the refused workflow is untouched" "$EVAL_SANDBOX/ci-stale-copy.yml" "$REFUSE/$WF_REL"
 if [ ! -e "$REFUSE/.verdict" ]; then
   good "a refused run creates no .verdict directory"

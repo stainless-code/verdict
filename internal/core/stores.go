@@ -654,7 +654,7 @@ func wireRecordDecision(r *Record, o *jq.Obj) {
 	if r.Evidence != nil {
 		o.Set("evidence", r.Evidence)
 	}
-	if len(r.SpecChecks) > 0 {
+	if r.SpecChecks != nil {
 		o.Set("spec_checks", r.SpecChecks)
 	}
 	if len(r.Receipts) > 0 {

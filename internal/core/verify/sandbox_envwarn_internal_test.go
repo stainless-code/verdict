@@ -17,7 +17,7 @@ func TestExposedSecretsWarning(t *testing.T) {
 		environ                    []string
 	}{
 		{"sandbox-exec-with-secrets", sandboxMechanismSandboxExec, "AWS_SECRET_ACCESS_KEY, GH_TOKEN", environ},
-		{"network-only-with-secrets", sandboxMechanismUnshareNet, "AWS_SECRET_ACCESS_KEY, GH_TOKEN", environ},
+		{"network-only-reads-no-environment", sandboxMechanismUnshareNet, "", environ},
 		{"bwrap-hides-processes", sandboxMechanismBwrap, "", environ},
 		{"not-sandboxed", "", "", environ},
 		{"no-secrets", sandboxMechanismSandboxExec, "", []string{"PATH=/bin", "API_TOKEN=short"}},
@@ -90,12 +90,13 @@ func TestExposedSecretsWarningScrubsANameThatIsAnotherSecret(t *testing.T) {
 
 func TestExposedSecretsWarningSection(t *testing.T) {
 	environ := []string{"GH_TOKEN=ghp_0123456789abcdef"}
-	for mechanism, section := range map[string]string{
-		sandboxMechanismSandboxExec: "(docs/manual.md, Other processes' environments on macOS)",
-		sandboxMechanismUnshareNet:  "(docs/manual.md, Hostile-PR sandbox recipe)",
+	const page = "(https://github.com/stainless-code/verdict/blob/main/docs/sandbox-limits.md"
+	for got, section := range map[string]string{
+		exposedSecretsWarning(sandboxMechanismSandboxExec, environ): "#macos-other-processes-environments)",
+		msgSandboxNetworkOnly: "#linux-a-sandbox-that-only-removes-the-network)",
 	} {
-		if got := exposedSecretsWarning(mechanism, environ); !strings.HasSuffix(got, section) {
-			t.Errorf("%s warning = %q, want it to end %q", mechanism, got, section)
+		if !strings.HasSuffix(got, page+section) {
+			t.Errorf("warning = %q, want it to end %q", got, page+section)
 		}
 	}
 }

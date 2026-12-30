@@ -3,7 +3,6 @@ package recordcore
 import (
 	"fmt"
 	"slices"
-	"strings"
 
 	"github.com/stainless-code/verdict/internal/config"
 	"github.com/stainless-code/verdict/internal/core"
@@ -19,13 +18,12 @@ import (
 )
 
 const (
-	hunkIndexSuffix   = "/hunks.tsv"
-	contextTextSuffix = "/context.txt"
-	specRole          = "spec"
-	evidenceWarnCap   = 5
-	evidencePrefix    = "evidence: "
-	verificationKey   = "verification"
-	receiptsPath      = "$.receipts"
+	hunkIndexSuffix = "/hunks.tsv"
+	specRole        = "spec"
+	evidenceWarnCap = 5
+	evidencePrefix  = "evidence: "
+	verificationKey = "verification"
+	receiptsPath    = "$.receipts"
 
 	findingsQuotePath = "$.findings[%d].quote"
 	receiptHunkPath   = "$.receipts[%d].hunk"
@@ -613,17 +611,9 @@ func (p *evidencePass) coverageMin() int {
 }
 
 func specBlocks(dir string) []evidence.SpecBlock {
-	raw, err := noblock.ReadFile(dir + contextTextSuffix)
-	if err != nil {
-		return nil
-	}
-	roles := contextRoles(dir)
 	var blocks []evidence.SpecBlock
-	for i, block := range parseContextBlocks(string(raw)) {
-		if roles[block.source] != specRole {
-			continue
-		}
-		blocks = append(blocks, evidence.SpecBlock{Index: i, Text: block.body})
+	for _, block := range readcommon.ContextBlocks(dir, specRole) {
+		blocks = append(blocks, evidence.SpecBlock{Index: block.Index, Text: block.Body})
 	}
 	return blocks
 }
@@ -636,49 +626,6 @@ func specSources(dir string) []string {
 		}
 	}
 	return sources
-}
-
-func contextRoles(dir string) map[string]string {
-	entries := readcommon.ContextEntries(dir)
-	roles := make(map[string]string, len(entries))
-	for _, entry := range entries {
-		roles[entry.Source] = entry.Role
-	}
-	return roles
-}
-
-type contextBlock struct {
-	source string
-	body   string
-}
-
-func parseContextBlocks(text string) []contextBlock {
-	const (
-		openPrefix  = "<<<UNTRUSTED "
-		closePrefix = "<<<END UNTRUSTED "
-	)
-	var blocks []contextBlock
-	var current []string
-	inBlock := false
-	for line := range strings.SplitSeq(text, newline) {
-		switch {
-		case strings.HasPrefix(line, closePrefix):
-			blocks = append(blocks, contextBlockOf(current))
-			current, inBlock = nil, false
-		case strings.HasPrefix(line, openPrefix):
-			current, inBlock = nil, true
-		case inBlock:
-			current = append(current, line)
-		}
-	}
-	return blocks
-}
-
-func contextBlockOf(lines []string) contextBlock {
-	if len(lines) == 0 {
-		return contextBlock{}
-	}
-	return contextBlock{source: lines[0], body: strings.Join(lines[1:], newline)}
 }
 
 func (p *evidencePass) result() *core.EvidenceReceipt {

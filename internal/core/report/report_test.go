@@ -30,14 +30,20 @@ func fixture(t *testing.T, findings string) core.ReadRequest {
 	writeFile(t, ".verdict/state/5101/findings.json", findings)
 	writeFile(t, ".verdict/state/5101/record.json",
 		`{"schema_version":"1","status":"pr","head":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",`+
-			`"evidence":{"head":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","diff_sha256":"`+strings.Repeat("0", 64)+`",`+
-			`"receipts":{"total":0,"covered":0,"exempt":0,"complete":true},`+
-			`"spec":{"total":0,"covered":0,"min":80,"met":true},"insufficient":false}}`)
+			passingEvidence()+`}`)
 	return core.ReadRequest{
 		Runtime: fixedRuntime(),
 		Repo:    "acme/app",
 		Pr:      "5101",
 	}
+}
+
+// passingEvidence is the evidence receipt of a complete review of the fixture
+// head. The gate judges one review, so a post under test carries its own.
+func passingEvidence() string {
+	return `"evidence":{"head":"` + storeHeadSHA + `","diff_sha256":"` + strings.Repeat("0", 64) + `",` +
+		`"receipts":{"total":0,"covered":0,"exempt":0,"complete":true},` +
+		`"spec":{"total":0,"covered":0,"min":80,"met":true},"insufficient":false}`
 }
 
 func writeFile(t *testing.T, path, content string) {

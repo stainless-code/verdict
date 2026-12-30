@@ -2,9 +2,7 @@ package reportcore
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
-	"os"
 	"strings"
 
 	"github.com/stainless-code/verdict/internal/core"
@@ -37,38 +35,19 @@ const (
 )
 
 func loadStateEvidence(st *state) {
-	var stale, unreadable *evidenceState
-	for _, suffix := range []string{readcommon.PostSuffix, readcommon.RecordSuffix} {
-		state := storedEvidence(st, suffix)
-		switch state.kind {
-		case evidencePresent:
-			st.evidence = state
-			return
-		case evidenceStale:
-			if stale == nil {
-				stale = state
-			}
-		case evidenceUnreadable:
-			unreadable = state
-		case evidenceMissing:
-		}
-	}
-	switch {
-	case stale != nil:
-		st.evidence = stale
-	case unreadable != nil:
-		st.evidence = unreadable
-	default:
-		st.evidence = &evidenceState{kind: evidenceMissing, recordExists: st.recordExists()}
-	}
+	st.evidence = storedEvidence(st)
 }
 
-func storedEvidence(st *state, suffix string) *evidenceState {
-	raw, err := jq.CappedFile(st.dir+suffix, jq.MaxPRBytes)
+func storedEvidence(st *state) *evidenceState {
+	if st.reviews.Broken != "" {
+		return &evidenceState{kind: evidenceUnreadable, recordExists: true}
+	}
+	judged := st.reviews.Judged()
+	if judged == nil {
+		return &evidenceState{kind: evidenceMissing}
+	}
+	raw, err := jq.CappedFile(st.dir+judged.Suffix, jq.MaxPRBytes)
 	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return &evidenceState{kind: evidenceMissing}
-		}
 		return &evidenceState{kind: evidenceUnreadable, recordExists: true}
 	}
 	var doc struct {
@@ -80,22 +59,11 @@ func storedEvidence(st *state, suffix string) *evidenceState {
 	if doc.Evidence == nil {
 		return &evidenceState{kind: evidenceMissing, recordExists: true}
 	}
-	state := &evidenceState{receipt: doc.Evidence, recordedHead: doc.Evidence.Head, recordExists: true}
+	state := &evidenceState{receipt: doc.Evidence, recordedHead: doc.Evidence.Head, recordExists: true, kind: evidenceStale}
 	if evidenceCurrent(st, doc.Evidence) {
 		state.kind = evidencePresent
-	} else {
-		state.kind = evidenceStale
 	}
 	return state
-}
-
-func (st *state) recordExists() bool {
-	for _, suffix := range []string{readcommon.PostSuffix, readcommon.RecordSuffix} {
-		if _, err := os.Stat(st.dir + suffix); err == nil {
-			return true
-		}
-	}
-	return false
 }
 
 func evidenceCurrent(st *state, ev *core.EvidenceReceipt) bool {
@@ -184,6 +152,10 @@ func evidenceDimension(st *state) core.GateDimension {
 	}
 	switch kind {
 	case evidencePresent:
+		if evidenceIsSpec(st) {
+			detail := "a reviewer says a point of the issue is not met, see spec" + codedInsufficient()
+			return core.GateDimension{ID: dimEvidence, Status: dimFail, Count: new(1), Detail: detail}
+		}
 		return gatePresentEvidence(st.evidence.receipt)
 	case evidenceStale:
 		detail := evidenceStaleDetail(st.headSHA, st.evidence.recordedHead)
@@ -218,7 +190,7 @@ func gatePendingCross(st *state) int {
 	for _, entry := range readcommon.VisibleFindings(st.entries) {
 		if readcommon.StatusOf(entry) == statusOpen &&
 			(st.flags.Category == "" || core.CategoryOf(entry) == st.flags.Category) &&
-			core.TierRank(readcommon.FieldOf(entry, "severity")) <= threshold &&
+			core.GateRank(readcommon.FieldOf(entry, "severity")) <= threshold &&
 			!approval.CrossEligible(entry) {
 			pending++
 		}
@@ -241,6 +213,14 @@ func gatePresentEvidence(ev *core.EvidenceReceipt) core.GateDimension {
 	}
 	detail := evidenceSatisfiedDetail(ev)
 	return core.GateDimension{ID: dimEvidence, Status: dimPass, Count: new(0), Detail: detail}
+}
+
+// evidenceIsSpec reports an evidence check that fails for nothing but a point
+// a reviewer calls not met, which the spec line already names.
+func evidenceIsSpec(st *state) bool {
+	receipt := st.currentEvidenceReceipt()
+	return receipt != nil && receipt.Insufficient && st.execution.SpecOnly() &&
+		receipt.GapCount() == 1 && (st.flags.Check == "" || gatePendingCross(st) == 0)
 }
 
 func evidenceSatisfiedDetail(ev *core.EvidenceReceipt) string {

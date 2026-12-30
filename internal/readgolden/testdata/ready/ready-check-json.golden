@@ -28,6 +28,7 @@ exit: 0
 --- stderr ---
 ready: yes — acme/app#5101 looks reviewable (CI 1 checks, 0 failing; 0 open threads; mergeable MERGEABLE; body 70 chars)
 recommendation: review — fetch + review
+ready --check: a new review can start. Whether the change can merge is what verdict gate says.
 --- files ---
 --- file C/.verdict/state/5101/.ready.err ---
 

@@ -13,7 +13,6 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 	"github.com/stainless-code/verdict/internal/core/approval"
 	panelcore "github.com/stainless-code/verdict/internal/core/panel"
-	"github.com/stainless-code/verdict/internal/core/reviewdoc"
 	"github.com/stainless-code/verdict/internal/core/risk"
 	"github.com/stainless-code/verdict/internal/jq"
 	"github.com/stainless-code/verdict/internal/provenance"
@@ -73,6 +72,7 @@ type state struct {
 	compliance         *config.ReadCompliance
 	decisionCompliance *config.ReadCompliance
 	specFailures       []core.SpecFailure
+	specPoints         []specPoint
 	approval           *core.ApprovalReceipt
 	requiredGaps       []string
 	panel              []any
@@ -84,11 +84,13 @@ type state struct {
 	validation         *core.ValidationData
 	judgements         []core.ValidationResult
 	evidence           *evidenceState
+	reviews            readcommon.StoredReceipts
 	dir                string
 	now                string
 	headSHA            string
 	baseSHA            string
 	panelSrc           string
+	specUnread         string
 	compPosted         string
 	live               liveState
 	nOpen              int
@@ -143,7 +145,6 @@ func Run(ctx context.Context, req *Request) (*Response, *core.RefusalError) {
 	attachCostMTD(st)
 
 	evaluateCompliance(st)
-	st.specFailures = specFailuresWithExecution(st)
 	st.approval = approval.Evaluate(st.entries, flags.Check, flags.Category, st.decisionCompliance,
 		st.specFailures, st.evidenceInput())
 	applyDisplayFloor(st)
@@ -160,25 +161,6 @@ func loadCompareState(st *state) *core.RefusalError {
 		return nil
 	}
 	return loadCompare(st)
-}
-
-func specFailuresWithExecution(st *state) []core.SpecFailure {
-	failures := reviewdoc.SpecFailuresOfBundle(st.dir)
-	if !st.execution.Active {
-		return failures
-	}
-	violated := make(map[string]bool, len(st.execution.SpecViolations))
-	for _, item := range st.execution.SpecViolations {
-		violated[item] = true
-	}
-	kept := make([]core.SpecFailure, 0, len(failures))
-	for _, failure := range failures {
-		if failure.Status == "violated" && !violated[failure.Item] {
-			continue
-		}
-		kept = append(kept, failure)
-	}
-	return kept
 }
 
 func validateReportFlags(flags *Flags) *core.RefusalError {
@@ -278,6 +260,7 @@ func loadState(ctx context.Context, st *state) *core.RefusalError {
 	st.now = st.req.TimeUTC()
 	st.entries = entries
 	st.headSHA, st.baseSHA = bundleHeads(st.dir)
+	st.reviews = readcommon.ReadStoredReceipts(st.dir, risk.CoverageIdentity(st.dir, st.headSHA))
 	st.panel, st.panelSrc = bundlePanel(st.dir)
 	if ref := loadStatePatch(ctx, st); ref != nil {
 		return st.withWarnings(ref)
@@ -300,6 +283,7 @@ func loadState(ctx context.Context, st *state) *core.RefusalError {
 	st.execution = execution
 	execution.Stamp(st.entries)
 	execution.ApplyEvidence(st.currentEvidenceReceipt())
+	loadStateSpec(st)
 	return nil
 }
 
@@ -330,7 +314,7 @@ func loadStateValidation(st *state) {
 	if !st.flags.Validation {
 		return
 	}
-	if data := storedValidation(st.dir); data != nil {
+	if data := storedValidation(st); data != nil {
 		st.validation = data
 		if !st.req.JSONOnly {
 			st.loadStoredValidationRows(data)
@@ -353,22 +337,25 @@ func loadStateValidation(st *state) {
 	}
 }
 
-func storedValidation(dir string) *core.ValidationData {
-	for _, suffix := range []string{readcommon.PostSuffix, readcommon.RecordSuffix} {
-		raw, err := jq.CappedFile(dir+suffix, jq.MaxPRBytes)
-		if err != nil {
-			continue
-		}
-		var receipt core.Record
-		if err := json.Unmarshal(raw, &receipt); err != nil || receipt.ValidationMode == "" {
-			continue
-		}
-		return &core.ValidationData{
-			Hash: receipt.ValidationHash, Counts: receipt.ValidationCounts,
-			Mode: receipt.ValidationMode, Floors: receipt.RigorFloors,
-		}
+// storedValidation is the validation the judged review recorded, nil when that
+// review recorded none.
+func storedValidation(st *state) *core.ValidationData {
+	judged := st.reviews.Judged()
+	if judged == nil {
+		return nil
 	}
-	return nil
+	raw, err := jq.CappedFile(st.dir+judged.Suffix, jq.MaxPRBytes)
+	if err != nil {
+		return nil
+	}
+	var receipt core.Record
+	if err := json.Unmarshal(raw, &receipt); err != nil || receipt.ValidationMode == "" {
+		return nil
+	}
+	return &core.ValidationData{
+		Hash: receipt.ValidationHash, Counts: receipt.ValidationCounts,
+		Mode: receipt.ValidationMode, Floors: receipt.RigorFloors,
+	}
 }
 
 func loadRefusal(err error) *core.RefusalError {

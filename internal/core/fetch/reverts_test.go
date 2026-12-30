@@ -32,13 +32,13 @@ func revertsFetch(t *testing.T) (*core.FetchData, string, []string) {
 	cmdr := &scriptCommander{
 		t: t,
 		out: map[string]scriptResult{
-			"git\x00rev-parse\x00--is-inside-work-tree":          {stdout: "true\n"},
-			"git\x00branch\x00--show-current":                    {stdout: "main\n"},
-			"git\x00rev-parse\x00HEAD":                           {stdout: localTestHead + "\n"},
-			"git\x00diff\x00HEAD":                                {stdout: revertsDiff},
-			"git\x00diff\x00--no-renames\x00--name-only\x00HEAD": {stdout: "src/a.go\n"},
-			"git\x00diff\x00--numstat\x00HEAD":                   {stdout: "1\t1\tsrc/a.go\n"},
-			"git\x00ls-files\x00--others\x00--exclude-standard":  {stdout: ""},
+			"git\x00rev-parse\x00--is-inside-work-tree":                              {stdout: "true\n"},
+			"git\x00branch\x00--show-current":                                        {stdout: "main\n"},
+			"git\x00rev-parse\x00HEAD":                                               {stdout: localTestHead + "\n"},
+			"git\x00diff\x00HEAD":                                                    {stdout: revertsDiff},
+			"git\x00diff\x00--no-renames\x00--name-only\x00HEAD":                     {stdout: "src/a.go\n"},
+			"git\x00diff\x00--numstat\x00HEAD":                                       {stdout: "1\t1\tsrc/a.go\n"},
+			"git\x00ls-files\x00--others\x00--exclude-standard\x00--full-name\x00:/": {stdout: ""},
 		},
 	}
 	scriptEmptyBasePolicy(cmdr, localTestHead)

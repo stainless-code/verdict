@@ -45,7 +45,7 @@ else
   bad "init check-tree line: $INIT_ALL"
 fi
 CFG="$EVAL_SANDBOX/initrepo/.verdict/config.json"
-if [ "$(jq -r '.defaults.budget_usd == 0.5' "$CFG")" = "true" ] \
+if [ "$(jq -r '.defaults | has("budget_usd")' "$CFG")" = "false" ] \
   && [ "$(jq -r '.defaults.panel | join(",")' "$CFG")" = "lead,lens-1" ] \
   && [ "$(jq -r '.defaults.kb_policy.min_judged' "$CFG")" = "5" ] \
   && [ "$(jq -r '.defaults.kb_policy.max_fp_rate' "$CFG")" = "0.5" ] \
@@ -63,43 +63,44 @@ else
 fi
 
 st=0
-(cd "$EVAL_SANDBOX/initrepo" && PATH="$EVAL_STUBBIN:$PATH" "$EVAL_CLI" init --preset chill --yes >/dev/null 2>&1) || st=$?
+(cd "$EVAL_SANDBOX/initrepo" && PATH="$EVAL_STUBBIN:$PATH" "$EVAL_CLI" init --preset chill --force >/dev/null 2>&1) || st=$?
 if [ "$st" -eq 0 ] \
   && [ "$(jq -r '.defaults.panel // [] | length' "$CFG")" = "0" ] \
   && [ "$(jq -r '.defaults.kb_policy.min_judged' "$CFG")" = "10" ] \
-  && [ "$(jq -r '.defaults.kb_policy.max_fp_rate' "$CFG")" = "0.7" ] \
-  && [ "$(jq -r '.defaults.budget_usd == 0.1' "$CFG")" = "true" ]; then
-  good "chill maps to unpinned panel + 10/0.7 + smallest budget"
+  && [ "$(jq -r '.defaults.kb_policy.max_fp_rate' "$CFG")" = "0.7" ]; then
+  good "chill maps to unpinned panel + 10/0.7"
 else
   bad "chill mapping drifted (exit $st)"
 fi
 st=0
-(cd "$EVAL_SANDBOX/initrepo" && PATH="$EVAL_STUBBIN:$PATH" "$EVAL_CLI" init --preset strict --yes >/dev/null 2>&1) || st=$?
+(cd "$EVAL_SANDBOX/initrepo" && PATH="$EVAL_STUBBIN:$PATH" "$EVAL_CLI" init --preset strict --force >/dev/null 2>&1) || st=$?
 if [ "$st" -eq 0 ] \
   && [ "$(jq -r '.defaults.panel | length' "$CFG")" = "3" ] \
   && [ "$(jq -r '.defaults.kb_policy.min_judged' "$CFG")" = "3" ] \
-  && [ "$(jq -r '.defaults.kb_policy.max_fp_rate' "$CFG")" = "0.3" ] \
-  && [ "$(jq -r '.defaults.budget_usd == 2' "$CFG")" = "true" ]; then
-  good "strict maps to lead+2 lenses + 3/0.3 + largest budget"
+  && [ "$(jq -r '.defaults.kb_policy.max_fp_rate' "$CFG")" = "0.3" ]; then
+  good "strict maps to lead+2 lenses + 3/0.3"
 else
   bad "strict mapping drifted (exit $st)"
 fi
 
+printf '%s\n' '{"schema_version":"1","defaults":{"budget_usd":5}}' >"$CFG"
+printf '%s\n' '{"id":"own-rule","rule":"Money is an integer","scope":"*","status":"active"}' >"$EVAL_SANDBOX/initrepo/.verdict/kb.jsonl"
 st=0
 (cd "$EVAL_SANDBOX/initrepo" && PATH="$EVAL_STUBBIN:$PATH" "$EVAL_CLI" init --preset chill </dev/null >"$EVAL_SANDBOX/init-needs.txt" 2>"$EVAL_SANDBOX/init-needs-err.txt") || st=$?
 if [ "$st" -ne 0 ] \
-  && grep -q "without confirm" "$EVAL_SANDBOX/init-needs-err.txt" \
-  && [ "$(jq -r '.defaults.kb_policy.min_judged' "$CFG")" = "3" ]; then
-  good "overwrite without --yes refuses (needs-confirm) and writes nothing"
+  && grep -q "init changed nothing. With --yes it adds defaults.kb_policy to .verdict/config.json" "$EVAL_SANDBOX/init-needs-err.txt" \
+  && [ "$(jq -c '.defaults' "$CFG")" = '{"budget_usd":5}' ]; then
+  good "a change to existing files without --yes refuses (needs-confirm) and writes nothing"
 else
-  bad "overwrite guard gave exit $st"
+  bad "the confirm guard gave exit $st"
 fi
 st=0
 (cd "$EVAL_SANDBOX/initrepo" && PATH="$EVAL_STUBBIN:$PATH" "$EVAL_CLI" init --preset chill --yes >/dev/null 2>&1) || st=$?
-if [ "$st" -eq 0 ] && [ "$(jq -r '.defaults.kb_policy.min_judged' "$CFG")" = "10" ]; then
-  good "--yes overwrites after preview"
+if [ "$st" -eq 0 ] && [ "$(jq -c '.defaults' "$CFG")" = '{"budget_usd":5,"kb_policy":{"min_judged":10,"max_fp_rate":0.7}}' ] \
+  && [ "$(jq -r '.id' "$EVAL_SANDBOX/initrepo/.verdict/kb.jsonl" | paste -sd' ' -)" = "own-rule check-error-paths verify-before-claim" ]; then
+  good "--yes adds what is missing and keeps the team's settings and rules"
 else
-  bad "--yes overwrite exits $st"
+  bad "--yes over the team's files exits $st: $(cat "$CFG")"
 fi
 st=0
 (cd "$EVAL_SANDBOX/initrepo" && PATH="$EVAL_STUBBIN:$PATH" "$EVAL_CLI" init --preset chill >"$EVAL_SANDBOX/init-keep.txt" 2>&1) || st=$?
