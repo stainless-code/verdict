@@ -12,7 +12,7 @@ func TestReviewWarnsThatProcessEnvironmentsAreReadable(t *testing.T) {
 	const warning = "sandbox-exec cannot hide other processes' environments from claude (macOS kern.procargs2), " +
 		"and verdict's own environment carries GH_TOKEN — a prompt-injected diff that gets it to run code could " +
 		"send out what any of your processes holds: unset them before reviewing a hostile PR, or review in a " +
-		"Linux VM (docs/manual.md, Other processes' environments on macOS)"
+		"Linux VM (https://github.com/stainless-code/verdict/blob/main/docs/sandbox-limits.md#macos-other-processes-environments)"
 	for _, tc := range []struct {
 		name    string
 		environ []string
