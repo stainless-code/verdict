@@ -5,6 +5,88 @@ seo:
 description: Compare findings with what happened to them later, look at the bugs a review missed, and replay old changes that turned out badly.
 ---
 
-{/* stub */}
+Nobody can tell you how good a reviewer is on your code. But you can find out yourself.
 
-This page isn’t written yet.
+## What became of the findings?
+
+{/* shop: posted */}
+
+```sh
+verdict calibrate acme/shop 12
+```
+
+```text
+…
+6a0a0aed [open] cart.js:6 — thread still open kb:6a0a0aed4d22ad47ed285bc6c7a0b3741b51f5a8,open,important,cart.js:6,open,thread still open
+precision: fixed=0 resolved-unfixed=0 open=1 unknown=0 (judged 1)
+…
+```
+
+A finding was right when its thread was closed and the file was changed. When it was closed without a change, it was probably wrong, or fixed elsewhere. Do this after a merge, with the login that posted the review.
+
+## All reviews together
+
+```sh
+verdict trend acme/shop
+```
+
+```text
+trend: acme/shop — 1 bundle(s), 1 findings (open=1 addressed=0 closed=0)
+reviews: 1 (0 clean) — findings/review 1.0000, clean rate 0.0% (n=1)
+…
+status: open=1 addressed=0 wont-fix=0 false-positive=0 deferred=0
+…
+```
+
+How many findings were there, how many were fixed, and how many were wrong? `--rules` shows it for each rule.
+
+## What did it miss?
+
+That is the more important question, and only you know the answer. When a bug reaches your users, attach it to the review that let it through:
+
+```sh
+verdict learn --incident 12 --sha $(git rev-parse coupon) --path cart.js --note "Empty carts showed an error"
+verdict trend acme/shop --incidents
+```
+
+```text
+attached incident 12 0961cba -> .verdict/incidents.jsonl (1 path)
+…
+incidents: 1 attached, 1 measured, 0 unmeasured — missed 0 of 1 (0.0%)
+…
+```
+
+This one counts as a hit, because the review had a finding in that file.
+
+## Try it on old changes
+
+Verdict can look for changes of the past that probably caused a bug: a later commit called “fix” deleted their lines.
+
+```sh
+verdict backtest mine --since 90d
+```
+
+```text
+backtest mine 2cd0c07-90d  (90d 2cd0c07..HEAD 2cd0c07)
+  (no candidates)
+…
+not citable — SZZ-derived: candidates are blame-derived guesses, not verified defects
+```
+
+The shop is too young for that. In your repository, there will be a list. Then let your agent review those changes as they were, and compare:
+
+{/* not run: account */}
+
+```sh
+verdict backtest --since 90d --agent claude --max-reviews 5 --budget-usd 5
+```
+
+This starts your agent for each change, so it costs money. Start with five.
+
+## What do these numbers say?
+
+- **Less than they seem.** A “fix” also deletes harmless lines, so some old changes never had a bug.
+- **Little, when they are few.** Twenty reviews tell you more than two.
+- **Nothing about other people’s code.**
+
+[What has been measured](/concepts/measured) has the numbers about Verdict itself, with the same warnings.

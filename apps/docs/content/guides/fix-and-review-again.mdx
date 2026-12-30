@@ -5,6 +5,67 @@ seo:
 description: Your agent reviews your working tree, fixes what it found, and reviews again until nothing serious is left. It never commits, pushes or posts.
 ---
 
-{/* stub */}
+One command does the whole round: your agent reviews your changes, fixes what it found, runs a test, and reviews again.
 
-This page isn’t written yet.
+{/* shop: change */}
+
+```sh
+verdict loop acme/shop --agent claude
+```
+
+```text
+…
+loop: round 1  local-loop-20261230t121034z-1fbbae-1  open 1  gate fail  cost $0.04  fix: verify exit 0
+loop: round 2  local-loop-20261230t121034z-1fbbae-2  open 0  gate pass  cost $0.02
+loop: PASS after 2 round(s) — receipts in .verdict/loop/20261230T121034Z
+```
+
+The first review found the bug, the agent fixed it and proved it with a test. The second review found nothing. The fix is in your files now:
+
+```sh
+git diff cart.js
+```
+
+```text
+…
++export function total(items, coupon) {
+…
++  return sum - (coupon?.amount ?? 0);
+…
+```
+
+**Read it before you commit.** The loop never commits, pushes or posts.
+
+## When does it stop?
+
+| It stops | And says |
+| --- | --- |
+| The gate says yes | `PASS` |
+| After three rounds | `max-rounds`. Change it with `--max-rounds 5` |
+| A round fixed nothing | `no-progress` |
+| After ten minutes | `timeout`. Change it with `--timeout 30m` |
+| Your money limit is reached | `cost-budget`, with `--max-cost-usd 2` |
+
+Only a yes ends with exit code 0.
+
+A finding that is important or worse keeps it going. Smaller ones are shown and left alone, because a fresh review always finds one more. `--max-severity informational` changes that.
+
+## What it may do
+
+While it reviews, your agent has the same limits as always. **While it fixes, it doesn’t:** it edits your files, and it loads the settings of the repository. So use the loop for your own work, not for a branch from a stranger.
+
+The test runs in the sandbox, without network. When it needs `node_modules` or the like, [share the folder](/guides/prove-a-fix#it-needs-node_modules).
+
+## Look before you start
+
+```sh
+verdict loop acme/shop --agent claude --print
+```
+
+This prints every command of every round, and runs none of them.
+
+It reviews what you have changed in files that Git knows. `git add` a file that it doesn’t know yet.
+
+## By hand
+
+Without the loop, it’s the four commands of [your first review](/start/quickstart), under a different name each time.

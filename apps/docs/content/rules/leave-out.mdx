@@ -5,6 +5,53 @@ seo:
 description: Generated files and lockfiles are left out, and secrets always are. Add your own, look at the list before a review, and see what was left out.
 ---
 
-{/* stub */}
+Your agent only gets what is worth a review. Look at the list first:
 
-This page isn’t written yet.
+{/* shop: change */}
+
+```sh
+printf 'KEY=1\n' > .env
+printf '{}\n' > package-lock.json
+git add .
+verdict fetch-local acme/shop coupon --staged --preview
+```
+
+```text
+…
+preview: 1 included, 2 excluded (318 bytes reviewed, 266 excluded)
+  include cart.js (source, 318 bytes)
+  exclude .env (default:secret, .env, secret-builtin, 115 bytes)
+  exclude package-lock.json (default:generated, package-lock.json, default, 151 bytes)
+…
+```
+
+Two kinds of files are always missing:
+
+- **Written by a program:** lockfiles, minified files, snapshots, `dist`, `vendor`, and what `.gitattributes` marks as `linguist-generated`.
+- **Secrets:** `.env` and its relatives, private keys, `.npmrc`, `credentials.json`, the state of Terraform and others. Templates such as `.env.example` stay in.
+
+## Leave out more
+
+Write one pattern in each line:
+
+{/* shop: change */}
+
+```text title=".verdict/ignore"
+translations/**
+*.svg
+!vendor/our-fork/**
+```
+
+The last line brings something back that would be missing otherwise. Commit the file. Like all rules, it counts for a pull request once it is on the branch that the pull request goes into.
+
+For a single review, use `--ignore "translations/**"`.
+
+## Can I bring a secret file back?
+
+No. No option and no pattern does that. Renaming doesn’t help either: a file that was called `.env` before the change stays out.
+
+But Verdict goes by the name of a file here. A key in the middle of `cart.js` is part of the change, and your agent sees it. When it would end up in a review, `verdict post` stops: it recognises the usual shapes of keys.
+
+## Does the author know?
+
+The review says how many files were left out. `verdict report` and the folder of the review have the whole list, with the rule behind each one. So nobody can hide a file from a review without a trace.

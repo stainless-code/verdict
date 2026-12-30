@@ -16,7 +16,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 import { verdict } from "./released";
 
@@ -44,6 +44,8 @@ export const SITUATIONS = [
   "answered",
   /** Mira has pushed a second commit, which fixes it. */
   "pushed",
+  /** The fix is reviewed, a test has proved it, and the comment is closed. */
+  "proved",
 ] as const;
 
 /** Reviews of the change, each recorded and ready for the gate. */
@@ -96,6 +98,30 @@ function answer(file: string): void {
   });
   thread.comments.totalCount = 2;
   writeFileSync(file, JSON.stringify(host));
+}
+
+/** What `/guides/prove-a-fix` does step by step. */
+async function prove(
+  must: (command: string) => Promise<void>,
+  write: Workshop["write"],
+): Promise<void> {
+  const bundle = `.verdict/state/${PULL_REQUEST}`;
+  const target = `${REPO} ${PULL_REQUEST}`;
+  const proof = { verifyCmd: "node --test" };
+  const sig = "6a0a0aed4d22ad47ed285bc6c7a0b3741b51f5a8";
+  await must(`verdict fetch ${target}`);
+  write(
+    `${bundle}/review.json`,
+    readFileSync(join(HERE, "reviews/done.json"), "utf8"),
+  );
+  write(`${bundle}/patch.json`, JSON.stringify({ findingSig: sig, ...proof }));
+  await must(`verdict verify ${target} --sandbox`);
+  write(
+    `${bundle}/verification.json`,
+    JSON.stringify([{ sig, verdict: "VERIFIED", ...proof }]),
+  );
+  await must(`verdict record ${target}`);
+  await must(`verdict threads resolve ${target}`);
 }
 
 /** Opens the shop in a situation, or with a review that is recorded as `local-work`. */
@@ -157,8 +183,10 @@ export async function openWorkshop(name: string): Promise<Workshop> {
     const { exit, output } = await run(command);
     if (exit !== 0) throw new Error(`"${command}" failed: ${output}`);
   };
-  const write = (file: string, text: string): void =>
+  const write = (file: string, text: string): void => {
+    mkdirSync(dirname(join(shop, file)), { recursive: true });
     writeFileSync(join(shop, file), text);
+  };
   const take = (version: string): void =>
     copyFileSync(join(HERE, `shop/${version}/cart.js`), join(shop, "cart.js"));
 
@@ -205,11 +233,12 @@ export async function openWorkshop(name: string): Promise<Workshop> {
     }
     if (isPast("posted")) await must(`verdict post ${REPO} ${PULL_REQUEST}`);
     if (name === "answered") answer(join(root, "github.json"));
-    if (name === "pushed") {
+    if (isPast("pushed")) {
       await must("git switch -q coupon");
       take("done");
       await must("git commit -qam 'Stop at zero, with or without a coupon'");
-      await must("git switch -q main");
+      if (name === "proved") await prove(must, write);
+      else await must("git switch -q main");
     }
   } else if (name !== "clean") {
     take(isReview(name) ? changeOf(name) : "change");

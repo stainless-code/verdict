@@ -2,9 +2,68 @@
 title: Teach it your rules
 seo:
   title: Custom code review rules for your team
-description: Write down what you keep saying in reviews. Verdict brings the rule along when it fits, counts how often it was right, and drops the ones that weren't.
+description: Write down what you keep saying in reviews. Verdict brings the rule along when it fits, counts how often it was right, and drops the ones that weren’t.
 ---
 
-{/* stub */}
+Do you write the same remark under every other pull request? Make it a rule, and the next review knows it:
 
-This page isn’t written yet.
+{/* shop: change */}
+
+```sh
+verdict learn --rule "Every price is a whole number of cents, never a decimal" --scope "*.js" --id whole-cents
+```
+
+```text
+learned whole-cents -> .verdict/kb.jsonl (scope *.js, rigor pointed)
+```
+
+The rule stands in `.verdict/kb.jsonl`. Commit that file, and it counts for everybody. When a change touches a file that fits the scope, your agent gets the rule along.
+
+A good rule says what must be true, and is about your code. “Write clean code” helps nobody.
+
+## Does it help?
+
+Verdict counts what becomes of the findings that name a rule. Was it fixed, the rule was right. Did you mark it as wrong, the rule was wrong.
+
+```sh
+verdict learn --status
+```
+
+```text
+whole-cents [active] pointed hits=0 false_hits=0 judged=0 precision=n/a recalled_in=unmeasured cited_in=0 exposure=unmeasured acceptance=n/a
+```
+
+After five answers, a rule that was wrong more than half of the time is retired by itself. You can do that by hand as well, with a reason:
+
+```sh
+verdict learn --retire whole-cents --reason "The shop now stores prices as decimals, see issue 31."
+```
+
+```text
+retired whole-cents (tombstone kept, counters untouched)
+```
+
+## Rules that are already there
+
+Verdict brings rules for security, SQL, shell, Dockerfiles, GitHub workflows, Go, Python, Java, Rust, React, Terraform and TypeScript. They come along by themselves when a change has such files:
+
+```sh
+git add cart.js
+verdict fetch-local acme/shop coupon --staged
+```
+
+```text
+…
+» kb: 14 rule(s) -> .verdict/state/local-coupon/kb.txt (sec-broken-authz, sec-injection, sec-jwt-validation, sec-path-traversal, sec-ssrf, sec-timing-compare, sec-unsafe-deserialization, sec-weak-random, ts-js-boundary-validation, ts-js-cleanup, ts-js-floating-async, ts-js-prototype-pollution, ts-js-regex-injection, ts-js-sort-comparator)
+…
+```
+
+`verdict pack list` shows them all. In [the rules for your repository](/rules/settings), `packs.disable_rules` turns single ones off.
+
+## Remember what went wrong
+
+When you take something back, the next review of those files should know. `verdict backtest reverts` looks through a year of your history, and writes down each revert. A later change to the same files gets it along.
+
+## The same rules in many repositories
+
+Then [make a pack](/build/rule-packs) of them.

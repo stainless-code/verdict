@@ -65,6 +65,25 @@ if "Check only incoming candidates." in task:
             }
         )
     pathlib.Path(answer).write_text(json.dumps({"results": rows}))
+elif "fix phase" in task:
+    shop = pathlib.Path("cart.js")
+    shop.write_text(shop.read_text().replace("coupon.amount", "(coupon?.amount ?? 0)"))
+    patch = re.search(r"^patch\.json: (.+)$", task, re.MULTILINE).group(1)
+    pathlib.Path(patch).write_text(json.dumps({"verifyCmd": "node --test"}))
+elif "drain.replies.json" in task:
+    drafts = re.search(r"\S*drain\.replies\.json", task).group(0)
+    plan = json.loads(pathlib.Path(drafts).with_name("drain.json").read_text())
+    replies = [
+        {
+            "thread_id": thread["thread_id"],
+            "waiting_comment_id": thread["waiting_comment_id"],
+            "disposition": "answer",
+            "body": "Not in the shop itself: the cart page calls total(items) without one.",
+        }
+        for thread in plan["pending"]
+    ]
+    answer = {"schema_version": "1", "plan_digest": plan["plan_digest"], "replies": replies}
+    pathlib.Path(drafts).write_text(json.dumps(answer))
 else:
     target = re.search(r"Write (\S+) FIRST with|Update (\S+) in place", task)
     path = target.group(1) or target.group(2)

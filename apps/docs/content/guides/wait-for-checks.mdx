@@ -2,9 +2,58 @@
 title: Wait for the checks
 seo:
   title: Is this pull request ready for review?
-description: Don't spend a review on a draft or a red build. Ask whether a pull request is ready, or wait until its checks are done.
+description: Don’t spend a review on a draft or a red build. Ask whether a pull request is ready, or wait until its checks are done.
 ---
 
-{/* stub */}
+A review of a draft, or of a build that fails, is money for nothing. Ask first:
 
-This page isn’t written yet.
+{/* shop: pull-request */}
+
+```sh
+verdict fetch acme/shop 12
+verdict ready acme/shop 12 --check
+```
+
+```text
+…
+ready: yes — acme/shop#12 looks reviewable (CI 1 checks, 0 failing; 0 open threads; mergeable MERGEABLE; body 79 chars)
+recommendation: review — fetch + review
+```
+
+With `--check`, exit code 0 means that it is worth a review. It is 1 for a draft, a failing check, a conflict, an open comment, or a description of less than 50 characters. The answer says which, and who has to do something. Without `--check`, you get the same text and always 0.
+
+## Wait instead
+
+```sh
+verdict pr-wait acme/shop 12 --until checks-green --timeout 10m
+```
+
+It looks again every few seconds, and ends when the checks are green or the time is up. That is useful in a script, and for an agent that would ask again and again otherwise.
+
+| `--until` | It waits until |
+| --- | --- |
+| `checks-green` | All checks have passed |
+| `checks-done` | All checks have ended, also with an error |
+| `review-changed` | Somebody has reviewed or commented |
+| `merged` or `closed` | The pull request is done |
+
+It waits half an hour at most.
+
+## Only some pull requests
+
+In CI, not every pull request needs a review. Write down which ones do, in [the rules for your repository](/rules/settings):
+
+{/* shop: pull-request */}
+
+```json title=".verdict/config.json"
+{
+  "schema_version": "1",
+  "trigger": {
+    "draft": false,
+    "base_branches": ["main"],
+    "paths_exclude": ["docs/**"]
+  }
+}
+```
+
+`verdict ready --filter` then ends with 1 for all others, before it asks the code host anything.

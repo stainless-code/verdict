@@ -13,6 +13,8 @@ SHOP, STATE, CALLS = ROOT / "shop", ROOT / "github.json", ROOT / "calls"
 URL = "https://github.com/acme/shop"
 ARGS = sys.argv[1:]
 CALL = " ".join(ARGS)
+if "--hostname" in ARGS:
+    del ARGS[ARGS.index("--hostname") : ARGS.index("--hostname") + 2]
 
 
 def git(*words):
@@ -272,7 +274,8 @@ elif ARGS[:2] == ["pr", "list"]:
 elif ARGS[:2] == ["api", "graphql"]:
     answer = graphql()
 elif ARGS[:1] == ["api"]:
-    answer = rest(next(w for w in ARGS[1:] if re.match(r"user$|rate_limit$|repos/", w)).split("?")[0])
+    paths = [w for w in ARGS[1:] if re.match(r"user$|rate_limit$|repos/", w)]
+    answer = rest(paths[0].split("?")[0]) if paths else None
 
 if answer is None:
     with CALLS.open("a") as calls:

@@ -5,6 +5,53 @@ seo:
 description: Find who calls a function, which tests are worth reading, who owns a file, and which files usually change together.
 ---
 
-{/* stub */}
+A review looks at the change. What about the code that uses it? Build an index of your repository, and ask:
 
-This page isn’t written yet.
+{/* shop: change */}
+
+```sh
+verdict index build
+verdict index callers total
+```
+
+```text
+index: 8c3f369074a6df025a16cbf5dba537515c334ba9 at 2cd0c0771d92 (2 files indexed, 0 skipped, 2 parsed, 0 reused)
+index: 1 caller(s) of total at 8c3f369074a6df025a16cbf5dba537515c334ba9 (0 unresolved)
+cart.test.js:7 call (lexical)
+```
+
+It works without a model and without the internet, and it takes seconds.
+
+| You want to know | Ask |
+| --- | --- |
+| Who calls this function? | `verdict index callers total` |
+| Which tests should I read? | `verdict index tests-for cart.js` |
+| Who has to look at this file? | `verdict index owners cart.js`, from `CODEOWNERS` |
+| What usually changes with it? | `verdict index co-changed cart.js` |
+| All of that for my change | `verdict index blast-radius --paths cart.js` |
+
+## Give it to the reviewer
+
+```sh
+git add cart.js
+verdict fetch-local acme/shop coupon --staged --index HEAD
+```
+
+```text
+…
+» impact: 1 symbol(s), 1 caller(s), 1 test(s) from index:8c3f369074a6df025a16cbf5dba537515c334ba9 -> .verdict/state/local-coupon/impact.json
+done: .verdict/state/local-coupon/source.json .verdict/state/local-coupon/full.diff .verdict/state/local-coupon/toc.txt .verdict/state/local-coupon/roles.txt (1 files)
+…
+```
+
+Your agent then knows the callers of what has changed. They also count when Verdict says [how risky a change is](/reference/commands/risk).
+
+## What can’t it see?
+
+It reads Go, TypeScript, JavaScript and Python.
+
+- **In Go**, it knows the callers inside a package for certain.
+- **In the others**, it goes by names. A caller in another folder isn’t listed, and neither is one that uses a different name or gets the function as a value.
+- **A test in the list** is worth reading. It doesn’t have to test your change.
+
+So a short list doesn’t mean that nothing breaks. It means where to look first. Vue, Svelte and notebooks aren’t read at all.

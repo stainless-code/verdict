@@ -5,6 +5,103 @@ seo:
 description: Decide what blocks, for the whole repository or for a folder, and commit it. A pull request is judged by the rules of the branch it goes into.
 ---
 
-{/* stub */}
+Without any settings, you say what blocks with each command. For a team it’s better in a file that everybody shares:
 
-This page isn’t written yet.
+{/* shop: change */}
+
+```json title=".verdict/config.json"
+{
+  "schema_version": "1",
+  "requirements": {
+    "block_clauses": [{ "name": "no serious bugs", "threshold": "important" }]
+  }
+}
+```
+
+Commit it. From then on, an open finding that is important or worse stops the merge, whatever the command says:
+
+```sh
+git add .verdict && git commit -qm "Rules for reviews"
+git add cart.js
+verdict fetch-local acme/shop coupon --staged
+verdict run acme/shop local-coupon --agent claude
+verdict record acme/shop local-coupon
+verdict gate acme/shop local-coupon --max-severity critical
+```
+
+```text
+…
+gate: findings     pass  no open findings at-or-above critical
+…
+gate: compliance   fail  1 open finding(s) violate "no serious bugs" for group 55782f242475b8f4a1e39474001c173c4bc968a55d948705739a597cb4657f83
+…
+gate: FAIL (1 fail, 4 pass, 1 skip)
+…
+try: clear the compliance blockers, then re-run gate
+```
+
+`findings` passes, because the command only asked for critical ones. `compliance` is your file, and says no.
+
+## Who can change the rules?
+
+Whoever may change your main branch. A pull request is judged by the file of the branch that it goes into. When it changes the file itself, that counts from the next pull request on.
+
+## Other rules for some folders
+
+Payments are more delicate than the help texts:
+
+{/* shop: change */}
+
+```json title=".verdict/config.json"
+{
+  "schema_version": "1",
+  "defaults": { "sensitive_paths": ["src/payments/**"] },
+  "requirements": {
+    "block_clauses": [{ "name": "nothing critical", "threshold": "critical" }]
+  },
+  "scopes": [
+    {
+      "name": "payments",
+      "include": ["src/payments/**"],
+      "requirements": {
+        "block_clauses": [{ "name": "strict", "threshold": "informational" }]
+      }
+    }
+  ]
+}
+```
+
+All rules that fit a file count together. A folder can only add rules, never lift one. `sensitive_paths` also gives these files [the deepest review](/guides/second-opinion#when-is-one-enough) with `--budget auto`.
+
+## Try it before you commit
+
+```sh
+git add cart.js
+verdict fetch-local acme/shop coupon --staged
+verdict config acme/shop local-coupon --preview --file .verdict/config.json
+```
+
+```text
+…
+config preview (trusted=false): proposed file .verdict/config.json
+…
+  require block_clauses/nothing critical [pending] via proposed file .verdict/config.json
+…
+```
+
+This shows what the file means for a review that you already have. `--explain` shows which rules a review was made with, and where each value comes from.
+
+## What else can stand there?
+
+| You want | Under `defaults` |
+| --- | --- |
+| Only one reviewer | `"finders": 1` |
+| More care for some files | `"sensitive_paths": ["src/auth/**"]` |
+| No small remarks on pull requests | `"post_min_severity": "important"` |
+| A limit in dollars for a month | `"monthly_budget_usd": 50` |
+
+[All settings](/reference/settings) has every key. Your own settings, for all repositories, are in another file: `~/.config/verdict/settings.json`. They can make a rule of the repository stricter, but not looser.
+
+## Start with a template
+
+`verdict init` writes a first file and asks three questions. The presets `chill`, `standard` and `strict` differ in how many reviewers they plan and what they may cost. The names `lead` and `lens-1` in it only hold a place, so replace them with your models.

@@ -5,6 +5,55 @@ seo:
 description: See findings where they are, accept or dismiss them, and check a fix. In VS Code and its relatives, in Zed, and in any editor that speaks LSP.
 ---
 
-{/* stub */}
+The findings of your last review appear as warnings at their lines. You can accept one, dismiss it with a reason, or run its test. The review itself still starts with the commands, or in VS Code with a button.
 
-This page isn’t written yet.
+## VS Code, Cursor, Windsurf, VSCodium
+
+Search for “Verdict” among the extensions in Cursor, Windsurf or VSCodium. For VS Code itself, download the file `verdict-….vsix` from [the latest release](https://github.com/stainless-code/verdict/releases/latest), and choose “Install from VSIX”.
+
+It needs [Verdict](/start/install) on your computer, and never downloads it. There you can also start a review, see its cost before that, look at a fix as a change, and read [all your reviews](/guides/see-everything).
+
+## Zed
+
+The extension isn’t in Zed’s list yet. Get [the repository](https://github.com/stainless-code/verdict), choose “Install Dev Extension” in Zed, and pick the folder `clients/zed`. Zed builds it, so you need Rust from [rustup](https://rustup.rs).
+
+## Neovim
+
+{/* not run: system */}
+
+```lua title="init.lua"
+vim.api.nvim_create_autocmd("FileType", {
+  callback = function(args)
+    local root = vim.fs.root(args.buf, ".git")
+    if root then
+      vim.lsp.start({ name = "verdict", cmd = { "verdict", "lsp" }, root_dir = root })
+    end
+  end,
+})
+```
+
+## Helix
+
+{/* not run: system */}
+
+```toml title="languages.toml"
+[language-server.verdict]
+command = "verdict"
+args = ["lsp"]
+
+[[language]]
+name = "rust"
+language-servers = ["rust-analyzer", "verdict"]
+```
+
+Name each language once, with its usual server in front.
+
+## Any other editor
+
+If it speaks LSP, start `verdict lsp` in the folder of your repository. That goes for Vim, Emacs, Sublime Text, Kakoune, and the editors of JetBrains with the plugin LSP4IJ. With `--read-only`, nobody can sort a finding there by accident.
+
+A chat window that speaks ACP can show findings too: `verdict acp`.
+
+## I see no warnings
+
+There has to be a review: `verdict fetch-local`, `run` and `record`. Only findings whose lines are still the same are shown at their place.

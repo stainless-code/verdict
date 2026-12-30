@@ -90,7 +90,17 @@ const files = readdirSync(content, { recursive: true, encoding: "utf8" })
   );
 if (files.length === 0) throw new Error("run: no such page");
 
-const reports = await Promise.all(files.map(tryPage));
+/** Each review starts four sandboxes. Four pages at a time leave room for other work. */
+const AT_ONCE = 4;
+const reports: Report[] = [];
+const waiting = files.map((file, index) => ({ file, index }));
+await Promise.all(
+  Array.from({ length: AT_ONCE }, async () => {
+    for (let next = waiting.shift(); next; next = waiting.shift()) {
+      reports[next.index] = await tryPage(next.file);
+    }
+  }),
+);
 const problems = files.flatMap((file, index) =>
   reports[index]!.problems.map((problem) => `${file}: ${problem}`),
 );

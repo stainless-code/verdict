@@ -47,4 +47,6 @@ test("a question mark asks for all lines, or for some", () => {
   expect(excerpt("? two|four", "one\ntwo\nthree\nfour\nfive")).toBe(
     "…\ntwo\n…\nfour\n…",
   );
+  expect(() => excerpt("? six", "one\ntwo")).toThrow("nothing printed six");
+  expect(difference("…", "one")).toBeDefined();
 });

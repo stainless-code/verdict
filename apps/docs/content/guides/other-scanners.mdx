@@ -2,9 +2,75 @@
 title: Add your other scanners
 seo:
   title: Semgrep, CodeQL and Trivy in one review
-description: Bring in results from Semgrep, CodeQL, Trivy and anything else that writes SARIF, and hand Verdict's own findings on in the same format.
+description: Bring in results from Semgrep, CodeQL, Trivy and anything else that writes SARIF, and hand Verdict’s own findings on in the same format.
 ---
 
-{/* stub */}
+Semgrep, CodeQL, Trivy and many others write their results as SARIF. Bring such a file into a review:
 
-This page isn’t written yet.
+{/* shop: real */}
+
+```json title="semgrep.sarif"
+{
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": { "driver": { "name": "Semgrep" } },
+      "results": [
+        {
+          "ruleId": "optional-argument",
+          "level": "warning",
+          "message": { "text": "coupon may be undefined here." },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": { "uri": "cart.js" },
+                "region": { "startLine": 6 }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
+```
+
+```sh
+verdict ingest acme/shop local-work --from sarif semgrep.sarif
+verdict report acme/shop local-work
+```
+
+```text
+ingested 1 result(s) from Semgrep into .verdict/state/local-work (1 added, 0 updated, 0 unchanged; 1 anchored, 0 withheld, 0 skipped; 2 open)
+…
+1. [open] cart.js:6 (6a0a0aed)
+2. [open] cart.js:6 (d48790ac)
+…
+by source: model 1, tool 1
+…
+```
+
+Now all findings are in one list, count for the same gate, and are posted in one review. Import the file again, and nothing is there twice.
+
+Only results in the changed lines come in. The rest of your repository isn’t part of this review, and Verdict tells you how many it skipped.
+
+## With a real scanner
+
+{/* not run: installs */}
+
+```sh
+semgrep --config auto --sarif --output semgrep.sarif
+trivy fs --format sarif --output trivy.sarif .
+```
+
+Do that before `verdict gate`, on your computer or in CI.
+
+## The other way
+
+Verdict’s own findings as SARIF, for example for the security tab of GitHub:
+
+```sh
+verdict report acme/shop local-work --sarif verdict.sarif
+```
+
+A program that writes no SARIF can still help: as [an extension](/build/extensions), it points your agent at places worth a look.

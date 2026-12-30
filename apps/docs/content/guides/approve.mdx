@@ -2,9 +2,69 @@
 title: Approve or ask for changes
 seo:
   title: Approve a pull request from the terminal
-description: A posted review is a comment until you say otherwise. What Verdict checks before it approves, and what can't be forced.
+description: A posted review is a comment until you say otherwise. What Verdict checks before it approves, and what can’t be forced.
 ---
 
-{/* stub */}
+A review from Verdict is a comment. It approves or blocks only when you say so, with `--bind`:
 
-This page isn’t written yet.
+{/* shop: proved */}
+
+```sh
+verdict post acme/shop 12 --approve=true --bind
+```
+
+```text
+…
+» event=APPROVE inline=0 embedded=0 resolved_count=0
+…
+```
+
+This is the pull request from [Prove that a fix works](/guides/prove-a-fix): everything is read, and the finding is fixed. With something open, the answer is no:
+
+{/* shop: reviewed */}
+
+```sh
+verdict post acme/shop 12 --approve=true --bind
+```
+
+```text
+…
+error: refusing APPROVE with 1 open + 0 deferred findings (triage or pass --force)
+try: triage the findings or re-run with --force
+…
+```
+
+To ask for changes instead:
+
+```sh
+verdict post acme/shop 12 --request-changes --bind
+```
+
+```text
+…
+» event=REQUEST_CHANGES inline=1 embedded=0 resolved_count=0
+…
+```
+
+## What has to be right for an approval?
+
+- No finding is open, and none is put off to later.
+- No comment on the pull request is open.
+- Your agent has read the whole change and shown it.
+- Each point of [the issue](/rules/issue-or-spec) is done.
+- Nobody has pushed since you fetched.
+- It isn’t your own pull request.
+
+When nobody can say whether a comment is open, or when somebody has pushed, your approval arrives as a comment, with a note that says why.
+
+## What can `--force` do?
+
+It approves although a finding is open. It can’t replace a review that wasn’t done, and it can’t approve a commit that you haven’t seen, or your own work.
+
+## Which hosts can do it?
+
+GitHub and Forgejo know both. GitLab and Bitbucket can approve, but not ask for changes. On Azure DevOps, both arrive as a comment. [Where does your code live?](/hosts) has the table.
+
+## Should a machine approve?
+
+Verdict lets you, and leaves it to you. In many teams, two pairs of human eyes are a rule for good reasons. A comment and a check that must pass often do the job: [Every pull request](/review/every-pull-request).

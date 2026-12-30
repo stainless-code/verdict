@@ -59,6 +59,8 @@ export function stepsOf(source: string): Step[] {
       reason = undefined;
     } else if (language === "sh") {
       steps.push({ kind: "run", command: text });
+    } else if (file) {
+      steps.push({ kind: "file", name: file, text: `${text}\n` });
     } else if (language === "text") {
       if (last?.kind === "run") last.printed = text;
       else if (last?.kind === "shop") {
@@ -66,8 +68,6 @@ export function stepsOf(source: string): Step[] {
       } else if (last?.kind !== "skipped") {
         throw new Error(`nothing printed this: ${text.slice(0, 60)}`);
       }
-    } else if (file) {
-      steps.push({ kind: "file", name: file, text: `${text}\n` });
     } else {
       throw new Error(
         `a ${language} block that isn't run and has no file name`,
@@ -87,6 +87,9 @@ export function excerpt(wish: string, output: string): string {
     if (wanted.test(line)) kept.push(line.trimEnd());
     else if (kept.at(-1) !== "…") kept.push("…");
   }
+  if (kept.every((line) => line === "…")) {
+    throw new Error(`nothing printed ${pattern}: ${output}`);
+  }
   return kept.join("\n");
 }
 
@@ -94,6 +97,7 @@ export function excerpt(wish: string, output: string): string {
 const same = (line: string): string =>
   line
     .replaceAll(/\d{4}-\d\d-\d\dT[\d:.]+Z/gu, "<time>")
+    .replaceAll(/\d{8}t\d{6}z(?:-[0-9a-f]+)?/giu, "<time>")
     .replaceAll(/\b(?=[0-9a-f]*\d)[0-9a-f]{7,64}\b/gu, "<id>")
     .replaceAll(/\b\d+(?:\.\d+)?m?s\b/gu, "<duration>")
     .replaceAll(/\/\S*verdict-shop-\w+/gu, "<folder>")
@@ -101,6 +105,7 @@ const same = (line: string): string =>
 
 /** The first line of a page that wasn't printed there, or nothing. */
 export function difference(shown: string, output: string): string | undefined {
+  if (shown.trim() === "…") return "nothing but …";
   const lines = output.split("\n").map(same);
   let at = 0;
   let isLoose = false;

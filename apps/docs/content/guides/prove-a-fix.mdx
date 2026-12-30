@@ -5,6 +5,116 @@ seo:
 description: A finding counts as fixed only when a command has shown it. Run that command in a clean copy, without network, and keep the result.
 ---
 
-{/* stub */}
+“Fixed” is easily said. In Verdict, a finding is proved to be fixed when a command has shown it: usually a test that failed before.
 
-This page isn’t written yet.
+Mira has fixed the bug in the shop. You have fetched and reviewed the commit, and the finding is still open:
+
+{/* shop: pushed */}
+
+```sh
+git switch -q coupon
+verdict fetch acme/shop 12
+verdict run acme/shop 12 --agent claude
+```
+
+First, say which finding it is about and which command proves it. Your agent can write this file as well:
+
+```json title=".verdict/state/12/patch.json"
+{
+  "findingSig": "6a0a0aed4d22ad47ed285bc6c7a0b3741b51f5a8",
+  "verifyCmd": "node --test"
+}
+```
+
+Then run it:
+
+```sh
+verdict verify acme/shop 12 --sandbox
+```
+
+```text
+…
+» verify: node --test (timeout 300s)
+» exit=0 timed_out=false
+…
+receipt: .verdict/state/12/verify-receipt.json
+```
+
+The command ran in a clean copy of the code, without network and without your keys. Verdict wrote down the command, the result, and the exact code that it ran on.
+
+Now claim that the finding is fixed, and let Verdict check the claim against that:
+
+```json title=".verdict/state/12/verification.json"
+[
+  {
+    "sig": "6a0a0aed4d22ad47ed285bc6c7a0b3741b51f5a8",
+    "verdict": "VERIFIED",
+    "verifyCmd": "node --test"
+  }
+]
+```
+
+```sh
+verdict record acme/shop 12
+```
+
+```text
+…
+  6a0a0aed  addressed  true  cart.js
+recorded: .verdict/state/12/findings.json (0 open) + .verdict/state/12/record.json — report/triage read it; nothing was posted
+```
+
+`addressed` means fixed. If the test had failed, or if the code had changed after it, the finding would stay open.
+
+Last, close the comment on the pull request, and ask:
+
+```sh
+verdict threads resolve acme/shop 12
+verdict gate acme/shop 12 --max-severity important
+```
+
+```text
+…
+done: resolved 1 thread(s) -> .verdict/state/12/threads-resolve.json
+…
+gate: PASS
+```
+
+`verdict show` has the long name of a finding, and `verdict fix acme/shop 12` writes a task for your agent that ends with these files.
+
+## It needs `node_modules`
+
+The copy has only what Git knows. Installing in it doesn’t work, because there is no network. Share the folder that you have:
+
+{/* shop: change */}
+
+```json title=".verdict/config.json"
+{ "schema_version": "1", "verify": { "share": ["node_modules"] } }
+```
+
+In the sandbox, the command can read it and not change it. The result says that it used a shared folder.
+
+## Which commands are refused?
+
+Before anything runs, Verdict looks at the command. It refuses what deletes a lot, sends something out, reads keys, or leaves the repository:
+
+{/* shop: real */}
+
+```json title=".verdict/state/local-work/patch.json"
+{ "verifyCmd": "rm -rf ~/" }
+```
+
+```sh
+verdict verify acme/shop local-work --sandbox
+```
+
+```text
+error: refusing verifyCmd: matched 'rm -rf' (rm with a recursive flag destroys without recovery)
+try: rewrite verifyCmd to stay in-repo and non-destructive (run the test runner, not rm/mkfs/dd), then re-run
+```
+
+This catches mistakes, not a clever attack. For that, there is the sandbox. Without `--sandbox`, the command runs as you.
+
+## What does it prove?
+
+That this command passed on this code. A test that checks nothing also passes, so look at the command. Run it once on the old code, and it should fail.

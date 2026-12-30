@@ -2,9 +2,57 @@
 title: Sort the findings
 seo:
   title: Mark false positives and postpone findings
-description: Say what is wrong, what you won't fix and what comes later, each with a reason. A later review of the same pull request remembers it.
+description: Say what is wrong, what you won’t fix and what comes later, each with a reason. A later review of the same pull request remembers it.
 ---
 
-{/* stub */}
+Not every finding is right, and not every right one has to be fixed today. You decide, and Verdict remembers.
 
-This page isn’t written yet.
+{/* shop: reviewed */}
+
+```sh
+verdict next acme/shop 12
+verdict show acme/shop 12 --sig 6a0a0aed
+```
+
+```text
+next: 6a0a0aed [open] cart.js:6 — address via address-reviews mode, then post
+…
+  "body": "Without a coupon this throws, so every normal cart fails.",
+…
+  "severity": "important",
+…
+```
+
+`next` shows the most important one, and `show` has everything about it. Then say what you think:
+
+```sh
+verdict triage acme/shop 12 --sig 6a0a0aed --status false-positive --rationale "The form always sends a coupon, and a test proves it."
+```
+
+```text
+triaged 6a0a0aed -> false-positive
+```
+
+| Your decision | `--status` | Does it still stop the merge? |
+| --- | --- | --- |
+| It is wrong | `false-positive` | No |
+| Right, but it stays like this | `wont-fix` | No |
+| Right, and somebody does it later | `deferred` | No, but it does stop an approval |
+| It is fixed | `addressed` | No. [A test is the better proof](/guides/prove-a-fix) |
+| Not decided | `open` | Yes, if it is serious enough |
+
+The reason needs 30 characters. In half a year, somebody will want to know why.
+
+## Does the next review ask me again?
+
+Not for the same finding. It has a name that doesn’t depend on the line number, so it is recognised when the code moves. When somebody changes the file, a finding that was fixed is opened again, because the fix could be gone.
+
+What you decide also teaches your rules: [a rule that is wrong too often](/rules/teach) is retired.
+
+## Can my agent decide?
+
+It can propose something, with a reason. It can’t mark anything as fixed, and `triage` isn’t one of its tasks while it reviews. A thread on the pull request can’t do it either.
+
+## In the browser
+
+With many findings, that is quicker: [See all your reviews](/guides/see-everything).

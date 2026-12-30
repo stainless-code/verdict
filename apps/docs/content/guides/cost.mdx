@@ -5,6 +5,65 @@ seo:
 description: Verdict costs nothing, your model does. See what each review used, and set a limit for one run or for the month.
 ---
 
-{/* stub */}
+Verdict costs nothing. Your agent uses its model, up to four times for one review: two reviewers, and two checks. See what that was:
 
-This page isn’t written yet.
+{/* shop: change */}
+
+```sh
+git add cart.js
+verdict fetch-local acme/shop coupon --staged
+verdict run acme/shop local-coupon --agent claude
+verdict record acme/shop local-coupon
+verdict report acme/shop local-coupon --cost
+```
+
+```text
+…
+measured: $0.08 from 1 spend receipt(s) the agent CLIs priced
+…
+```
+
+The number comes from your agent. In this shop it is made up. Yours depends on the model and on the size of the change, so look at a few of your own reviews.
+
+## Set a limit
+
+For a month, for everybody who works on the repository:
+
+{/* shop: change */}
+
+```json title=".verdict/config.json"
+{ "schema_version": "1", "defaults": { "monthly_budget_usd": 50 } }
+```
+
+When it is reached, `verdict run` doesn’t start. You can have a limit of your own in `~/.config/verdict/settings.json`, under `spend`. The smaller one counts.
+
+`budget_usd` is the limit for one review. Verdict guesses the cost from earlier reviews, and asks before it goes over: `--consent-over-budget` says yes once. [The loop](/guides/fix-and-review-again) has its own, `--max-cost-usd`.
+
+**These are guesses before the start.** Verdict can’t stop a model in the middle. For a hard limit, use the one of your provider.
+
+## Spend less
+
+- **`--budget auto`** takes one reviewer for a small change.
+- **`--finders 1`** always takes one.
+- **`verdict ready --check` first**, so that nobody reviews a draft: [Wait for the checks](/guides/wait-for-checks).
+- **[Leave out](/rules/leave-out)** what nobody has to read.
+- **[Only the new commits](/review/new-commits)** after the first review.
+- **A smaller model** reads for less. Then look closer at what it finds.
+
+## My agent reports no cost
+
+Claude Code, OpenCode and pi report it. Codex reports tokens, so tell Verdict your prices, in dollars for a million tokens:
+
+{/* not run: system */}
+
+```json title="~/.config/verdict/settings.json"
+{
+  "spend": {
+    "prices": {
+      "gpt-5.2": { "input": 1.25, "cached_input": 0.125, "output": 10 }
+    }
+  }
+}
+```
+
+For any other agent, Verdict says that it doesn’t know. It never writes 0 for that.
