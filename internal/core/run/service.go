@@ -1252,7 +1252,10 @@ func (st *state) next(dir string) string {
 	if readcommon.IsLocalBundleDir(dir) {
 		return "record the review with verdict record " + st.req.Repo + " " + readcommon.BundleName(dir)
 	}
-	return fmt.Sprintf("post the review with verdict post %s %s", st.req.Repo, st.req.Pr)
+	// Following next must never publish a review nobody asked to publish.
+	bundle := st.req.Repo + " " + st.req.Pr
+	return "record the review with verdict record " + bundle + ", then read it with verdict report " + bundle +
+		"; to publish it on the pull request instead, run verdict post " + bundle
 }
 
 type artifactState struct {

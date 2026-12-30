@@ -99,7 +99,9 @@ func Run(ctx context.Context, r *cli.Runner, args []string, req readcommon.Reque
 	if r.JSONMode {
 		fmt.Fprint(r.Out, jq.PrettyOrdered(core.RenderEnvelope(verbRun, resp.Repo, resp.Pr, resp.At,
 			resp.Next, resp.Warnings, resp.Data.Wire(), nil)))
+		return cli.ExitOK
 	}
+	r.HumanLine("next: " + resp.Next)
 	return cli.ExitOK
 }
 
