@@ -1,0 +1,134 @@
+---
+/**
+ * The drawing of /roadmap, from the parts of the plate on the home page: a window for each
+ * thing that works, a light for what is being made, and an empty place for each idea. Each
+ * one is a link to its text, and works without scripts.
+ */
+import { STATES } from "../_roadmap/parts.ts";
+import type { Part } from "../_roadmap/parts.ts";
+
+interface Props {
+  parts: readonly Part[];
+}
+
+const { parts } = Astro.props;
+---
+
+<div class="panel">
+  <ul>
+    {
+      parts.map(({ id, name, question, state }) => (
+        <li>
+          <a class={state} href={`#${id}`}>
+            <i aria-hidden="true" class="sign" />
+            <b>{name}</b>
+            <span class="sr-only">
+              , {STATES[state].group.toLowerCase()}: {question}
+            </span>
+          </a>
+        </li>
+      ))
+    }
+  </ul>
+</div>
+
+<style>
+  .panel {
+    padding: 1.125rem;
+    border-radius: 1.5rem;
+    background: var(--sc-steel);
+    box-shadow: var(--sc-plate-shadow);
+  }
+
+  ul {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.75rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  a {
+    display: grid;
+    align-content: center;
+    justify-items: center;
+    gap: 0.5rem;
+    height: 6.5rem;
+    border-radius: 0.875rem;
+    font-size: 0.9375rem;
+    font-weight: 650;
+    letter-spacing: -0.02em;
+    text-align: center;
+  }
+
+  a:focus-visible,
+  a:hover {
+    outline: 2px solid var(--blume-accent);
+    outline-offset: 2px;
+  }
+
+  .today,
+  .made {
+    background: #0b0b0a;
+    box-shadow:
+      inset 0 3px 7px #000000,
+      0 1px 0 var(--sc-highlight),
+      0 0 0 1px rgb(0 0 0 / 0.35);
+    color: #ededea;
+  }
+
+  .made {
+    background: #ffe3de;
+    color: #111111;
+  }
+
+  /* An empty place in the steel. */
+  .idea {
+    border: 2px dashed color-mix(in srgb, var(--sc-key-label) 65%, transparent);
+    color: var(--sc-key-label);
+  }
+
+  .sign {
+    display: grid;
+    place-items: center;
+    height: 1.375rem;
+    font-style: normal;
+  }
+
+  .today .sign::before {
+    content: "";
+    width: 1.0625rem;
+    height: 0.5625rem;
+    border: solid currentColor;
+    border-width: 0 0 0.1875rem 0.1875rem;
+    rotate: -45deg;
+    translate: 0 -0.1875rem;
+  }
+
+  .made .sign::before {
+    content: "…";
+  }
+
+  .idea .sign::before {
+    content: "?";
+    font-size: 1.375rem;
+    font-weight: 800;
+    line-height: 1;
+  }
+
+  @media (max-width: 26rem) {
+    .panel {
+      padding: 0.75rem;
+    }
+
+    ul {
+      gap: 0.5rem;
+    }
+
+    a {
+      height: 5.5rem;
+      font-size: 0.8125rem;
+    }
+  }
+</style>

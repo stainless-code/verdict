@@ -1,0 +1,26 @@
+---
+title: Verdict 0.4.0
+seo:
+  title: Verdict 0.4.0, what changed
+description: "One program instead of a script: nothing else to install, on macOS, Linux and Windows. And the first tools for agents, over MCP."
+type: changelog
+slug: changelog/0-4-0
+date: 2026-11-04
+changelog:
+  version: 0.4.0
+---
+
+## New
+
+- **One program.** No copy of the repository, no `jq`, no shell script. [Install Verdict](/start/install)
+- **`mcp`: the commands as tools for your agent.** [Let your agent run Verdict](/agents/run-verdict)
+- **Very large changes** in parts, with `--chunk`. [A very large change](/review/large-changes)
+- **The comments of a pull request** are part of each review.
+- **Schemas** for every file, for your own programs. [Files and schemas](/reference/schemas)
+
+## Safer
+
+- **`verify` refuses dangerous commands before they start: what deletes a lot, goes online or reads keys.**
+- **`post` can’t post twice** for the same commit.
+
+Every detail is in [the release on GitHub](https://github.com/stainless-code/verdict/releases/tag/v0.4.0).

@@ -1,0 +1,36 @@
+---
+title: Verdict 0.8.0
+seo:
+  title: Verdict 0.8.0, what changed
+description: "Two reviewers who check each other, a sandbox around every review, answers to comments, and one command that says yes or no."
+type: changelog
+slug: changelog/0-8-0
+date: 2026-11-28
+changelog:
+  version: 0.8.0
+---
+
+## New
+
+- **Two reviewers.** `run` starts your agent twice, and each one checks what the other found. [Get a second opinion](/guides/second-opinion)
+- **A sandbox around every review,** in a copy of your code and not in your folder. [What the agent can reach](/concepts/sandbox)
+- **`demo`: one review without any setup.** [Your first review](/start/quickstart)
+- **`drain`: your agent drafts an answer to each open comment, and you send it.** [Answer the comments](/guides/answer-comments)
+- **`dashboard`: your reviews in the terminal.** [See all your reviews](/guides/see-everything)
+- **Many more agents,** and one that you add yourself. [Which agent reviews?](/agents)
+- **What a review really cost,** from the output of your agent and not from its memory. [What does a review cost?](/guides/cost)
+
+## Changed
+
+- **`gate` is the only command that says yes or no.** `report` only shows.
+- **A finding needs evidence.** A review that says nothing about what it has read isn’t enough. [What counts as proof](/concepts/evidence)
+- **A proof belongs to the exact code** that it ran on.
+
+## Look at this before you update
+
+- A review from an older version isn’t read. Fetch the change again.
+- `run` costs about twice as much with two reviewers. `--finders 1` gives you the old way.
+- `report --check` is now `gate --max-severity`.
+- Files such as `.env` and private keys are always left out.
+
+Every detail is in [the release on GitHub](https://github.com/stainless-code/verdict/releases/tag/v0.8.0).

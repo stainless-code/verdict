@@ -1,0 +1,41 @@
+---
+title: Verdict 0.9.0
+seo:
+  title: Verdict 0.9.0, what changed
+description: "A review now runs in a sandbox that keeps your keys and your computer out of reach of the model. New: extensions for VS Code and Zed."
+type: changelog
+slug: changelog/0-9-0
+date: 2026-12-11
+changelog:
+  version: 0.9.0
+---
+
+## New
+
+- **An extension for VS Code and one for Zed.** Start a review from the editor, see findings at their lines, and accept or dismiss them. [In your editor](/guides/in-your-editor)
+- **Programs of your own can point the reviewer at places.** They run in a sandbox, and only when you list them with their checksum. [Add evidence from a program](/build/extensions)
+- **A proof can be checked again.** `verify --rerun` runs a stored command once more and says whether it still holds. [Prove that a fix works](/guides/prove-a-fix)
+- **More for Forgejo, Bitbucket and Azure DevOps: `ready`, `pr-wait`, `calibrate` and answers to comments.** [Where your code lives](/hosts)
+- **A single file that is too large** can be reviewed in parts, with `--chunk`. [A very large change](/review/large-changes)
+
+## Safer
+
+- **On Linux, a reviewing agent can only reach its model.** Everything else goes through a gate that Verdict runs, and is refused there.
+- **An agent that can run commands needs your consent,** each time. So does one that starts programs of its own. [What does the consent mean?](/agents#what-does-the-consent-mean)
+- **Without a sandbox, no review starts,** for any agent. Before, there was only a warning.
+- **The settings of the reviewed repository don’t reach your agent: no plugins, no hooks, no tools from there.**
+- **Saved logins of all known agents are hidden,** and copies such as `~/.netrc.backup` too.
+
+## Changed
+
+- **Verdict has no table of prices any more.** A price comes from your agent, or from your settings. An unknown price never counts as zero. [What does a review cost?](/guides/cost)
+
+## Look at this before you update
+
+[Update to a new version](/reference/updating) has all steps. The most important ones:
+
+- `codex` needs `--allow-agent-shell`, also in the GitHub Action.
+- On Linux, install `bubblewrap`. Four agents review there: `claude`, `codex`, `opencode` and `pi`.
+- With a limit in dollars and Codex, put the price of your model into your settings.
+
+Every detail is in [the release on GitHub](https://github.com/stainless-code/verdict/releases/tag/v0.9.0).

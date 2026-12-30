@@ -1,0 +1,20 @@
+---
+title: Verdict 0.8.3
+seo:
+  title: Verdict 0.8.3, what changed
+description: "When your agent has reached the limit of your plan, Verdict says so. A quote with the line number of the patch still counts."
+type: changelog
+slug: changelog/0-8-3
+date: 2026-12-05
+changelog:
+  version: 0.8.3
+---
+
+## Fixed
+
+- **A reached limit is called by its name.** `run` and `loop` say that your plan is used up, and when to try again or with which other agent.
+- **A quote counts when its number is the one in the patch.** Verdict finds the right line in the file and says so.
+- **Git can’t hold up a review for ever.** After the time of `--timeout`, the message says that the agent never started.
+- **A point of an issue is recognised** with or without its list sign.
+
+Every detail is in [the release on GitHub](https://github.com/stainless-code/verdict/releases/tag/v0.8.3).
