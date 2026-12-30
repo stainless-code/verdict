@@ -11,10 +11,6 @@ import (
 
 const maxNamedSecrets = 10
 
-func procEnvExposed(mechanism string) bool {
-	return mechanism == sandboxMechanismSandboxExec || mechanism == sandboxMechanismUnshareNet
-}
-
 func secretEnvNames(environ []string) (names []string, malformed int) {
 	for _, kv := range environ {
 		name, _, ok := secretEntry(kv)
@@ -40,22 +36,19 @@ const (
 )
 
 func exposedSecretsWarning(mechanism string, environ []string) string {
-	if !procEnvExposed(mechanism) {
+	// The network-only sandbox runs in a user namespace of its own, and the kernel
+	// keeps it from the environments of the programs outside.
+	if mechanism != sandboxMechanismSandboxExec {
 		return ""
 	}
 	names := ExposedSecretNames(environ)
 	if names == "" {
 		return ""
 	}
-	why := "sandbox-exec cannot hide other processes' environments from the command (macOS kern.procargs2)"
-	address := core.ProcessEnvironmentsURL
-	if mechanism == sandboxMechanismUnshareNet {
-		why = "the network-only sandbox leaves the host /proc readable to the command"
-		address = core.NetworkOnlyURL
-	}
-	return why + ", and verdict's own environment carries " + names +
+	return "sandbox-exec cannot hide other processes' environments from the command (macOS kern.procargs2)" +
+		", and verdict's own environment carries " + names +
 		" — unset them before verifying a hostile PR, or run the bwrap recipe in a Linux VM " +
-		"(" + address + ")"
+		"(" + core.ProcessEnvironmentsURL + ")"
 }
 
 // ExposedSecretNames lists the secret-named variables in environ, skipping the

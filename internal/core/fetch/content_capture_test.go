@@ -463,12 +463,12 @@ func TestAFetchFromASubfolderNamesEveryUntrackedFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const want = "untracked files excluded from bundle (2): pkg/new.txt root-new.txt (stage or commit to include)"
+	const want = "untracked files excluded from bundle (3): pkg/.verdict/config.json pkg/new.txt root-new.txt (stage or commit to include)"
 	if !slices.Contains(resp.Warnings, want) {
 		t.Errorf("warnings = %q, want %q", resp.Warnings, want)
 	}
 	if got := readcommon.UntrackedNote(filepath.Join(root, ".verdict", "state", "local-mine")); got !=
-		"2 untracked files were not reviewed: pkg/new.txt, root-new.txt" {
+		"3 untracked files were not reviewed: pkg/.verdict/config.json, pkg/new.txt, root-new.txt" {
 		t.Errorf("source.json keeps %q", got)
 	}
 }

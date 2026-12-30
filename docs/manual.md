@@ -8561,19 +8561,16 @@ Linux runs the command under
 argv with `true`. It creates a user namespace and a network namespace and
 nothing else: **no mount, filesystem, or PID isolation**. The whole host
 filesystem stays readable and writable as you (credential paths and the host
-`/tmp` included), the host `/proc` exposes every same-uid process's
-environment, and a filesystem unix socket — `/run/docker.sock`, the
+`/tmp` included), the host `/proc` shows the command lines of your other
+programs (not their environments, which Linux keeps from another user
+namespace), and a filesystem unix socket — `/run/docker.sock`, the
 `ssh-agent` socket in `$SSH_AUTH_SOCK`, a session bus — bypasses the network
 namespace entirely, because `connect()` on a path is a filesystem operation.
 A network-only run is not the hostile-PR sandbox. Every such run warns
 `network-only … no mount, filesystem, or PID isolation` (naming the sockets
 and `/proc`) on the diagnostic stream (and in `warnings` under `--json`) and
 records `sandboxMechanism: "unshare-net"` without `sandboxed`, so a later
-reader never mistakes it for the full shape. Because the host `/proc` includes
-verdict's own process, a network-only run also warns, in its own words (the
-host `/proc` stays readable to the command), when verdict's environment carries
-a secret-named variable — the same rule and the same name list as the macOS
-`sandbox-exec` warning above.
+reader never mistakes it for the full shape.
 
 `--sandbox` and `--sandbox-network-only` are mutually exclusive: passing both
 refuses `bad-flags` (exit 1) before anything runs, because the caller must

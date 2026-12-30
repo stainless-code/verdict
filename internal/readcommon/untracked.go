@@ -2,6 +2,7 @@ package readcommon
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/stainless-code/verdict/internal/jq"
@@ -19,14 +20,19 @@ const (
 	untrackedNamed  = 3
 )
 
-// UntrackedPaths reads what [UntrackedArgs] printed, less verdict's own files.
+// UntrackedPaths reads what [UntrackedArgs] printed, less verdict's own files:
+// those in the .verdict folder of the root, and in no other.
 func UntrackedPaths(stdout string) []string {
 	var kept []string
 	for line := range strings.Lines(stdout) {
-		line = strings.TrimSpace(line)
-		if line != "" && !strings.Contains("/"+strings.Trim(line, `"`), "/.verdict/") {
-			kept = append(kept, line)
+		line = strings.TrimRight(line, "\r\n")
+		if line == "" || strings.HasPrefix(strings.TrimPrefix(line, `"`), ".verdict/") {
+			continue
 		}
+		if strings.TrimSpace(line) != line {
+			line = strconv.Quote(line)
+		}
+		kept = append(kept, line)
 	}
 	return kept
 }

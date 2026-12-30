@@ -28,8 +28,10 @@ Before you review a pull request you do not trust:
 
 `verify --sandbox-network-only` is for a host without `bubblewrap`. It takes the
 network away and nothing else. The command can still read and change your files,
-reach local services through their sockets, and read the environment of your other
-programs in `/proc`.
+tokens in them included, reach local services through their sockets, and read the
+command lines of your other programs in `/proc`. It cannot read their
+environments: it runs in a user namespace of its own, and Linux keeps those from
+it.
 
 Before you verify a pull request you do not trust:
 

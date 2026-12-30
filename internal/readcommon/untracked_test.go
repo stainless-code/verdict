@@ -13,8 +13,10 @@ import (
 
 func TestUntrackedPathsLeaveVerdictsOwnFilesOut(t *testing.T) {
 	t.Parallel()
-	got := readcommon.UntrackedPaths(".verdict/.gitignore\nroot.txt\n\"caf\\303\\251.txt\"\npkg/.verdict/config.json\npkg/new.txt\r\n\n")
-	if want := []string{"root.txt", `"caf\303\251.txt"`, "pkg/new.txt"}; !slices.Equal(got, want) {
+	got := readcommon.UntrackedPaths(".verdict/.gitignore\n\".verdict/caf\\303\\251\"\nroot.txt\n\"caf\\303\\251.txt\"\n" +
+		"src/.verdict/evil.py\nold.verdict/x\npkg/new.txt\r\n   \n\n")
+	want := []string{"root.txt", `"caf\303\251.txt"`, "src/.verdict/evil.py", "old.verdict/x", "pkg/new.txt", `"   "`}
+	if !slices.Equal(got, want) {
 		t.Errorf("paths = %q, want %q", got, want)
 	}
 }
