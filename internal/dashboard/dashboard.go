@@ -89,7 +89,7 @@ func isTerminal(f *os.File) bool {
 }
 
 func runOnce(ctx context.Context, r *cli.Runner, src source, opts *options, term string, out *os.File) int {
-	st := &frameState{tab: opts.tab, repo: opts.repo}
+	st := &frameState{tab: opts.tab, repo: opts.repo, check: opts.check}
 	res := runJob(ctx, src, pickTarget(st))
 	if code, done := r.Canceled(ctx, verb); done {
 		return code

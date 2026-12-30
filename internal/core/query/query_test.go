@@ -43,6 +43,27 @@ func newLayer(dir string) *Layer {
 	}, Options{Check: "critical", MaxBundles: 10})
 }
 
+// The page and the terminal dashboard say no where the CI files say no.
+func TestTheGateOfAViewStopsFromImportantByDefault(t *testing.T) {
+	dir := t.TempDir()
+	writeFiles(t, dir, map[string]string{
+		".verdict/state/1234/PR.json":       prDoc(),
+		".verdict/state/1234/full.diff":     fullDiff,
+		".verdict/state/1234/post.json":     postDoc(headA, 7),
+		".verdict/state/1234/findings.json": "[" + finding(sigImp, "open", "important", "pointed") + "]",
+	})
+	layer := New(Snapshot{Version: "1.2.3", Roots: []Root{{Path: dir}}, Runtime: &core.Runtime{Now: fixedNow}}, Options{MaxBundles: 10})
+	view, err := layer.Detail(t.Context(), RootID(mustAbs(t, dir)), "1234")
+	if err != nil {
+		t.Fatal(err)
+	}
+	gate := asMap(t, wireMap(t, view.Data)["gate"])
+	row := asMap(t, asList(t, gate["dimensions"])[0])
+	if gate["passed"] != false || row["status"] != "fail" || !strings.Contains(asString(t, row["detail"]), "at-or-above important") {
+		t.Errorf("an open important finding gives passed %v, findings row %v", gate["passed"], row)
+	}
+}
+
 func finding(sig, status, severity, rigor string) string {
 	return fmt.Sprintf(`{"kind":"inline","path":"notes.txt","side":"RIGHT","line":2,`+
 		`"anchored":true,"body":"Usable body here with enough substance.","suggestion":null,`+

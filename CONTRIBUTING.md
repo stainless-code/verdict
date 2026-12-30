@@ -222,6 +222,13 @@ shipping. Then `scripts/publish-npm.mjs` publishes six
 postinstall, so `--ignore-scripts` installs work). The same run renders
 `dist/verdict.rb` for the `stainless-code/tap` Homebrew tap.
 
+After a release is published, move the pins that people copy to it, in one PR:
+the commit and the version in `internal/core/init/pins.go` (every CI file
+`verdict init` writes), in `action.yml`, and in `examples/verdict-review.yml`.
+Until then a copied workflow runs the older Action with the older defaults.
+The tests hold the three equal and at the commit of their tag; they do not know
+that a newer release is out.
+
 Whatever builds with third-party npm code runs in a job with a read-only token
 and no secret or OIDC identity, and hands its files to the release job. That
 job installs one npm package, `@changesets/cli`: the root `package.json` names

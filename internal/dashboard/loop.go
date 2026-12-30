@@ -32,7 +32,7 @@ func live(ctx context.Context, t tty, out io.Writer, lk look, opts *options, src
 	jobCtx, stopJobs := context.WithCancel(ctx)
 	v := &liveView{
 		term: t, opts: opts, lk: lk, s: s, src: src, out: out,
-		st:      &frameState{live: true, tab: opts.tab, repo: opts.repo},
+		st:      &frameState{live: true, tab: opts.tab, repo: opts.repo, check: opts.check},
 		p:       &painter{out: out, pal: lk.pal},
 		keys:    make([]byte, keyBuf),
 		results: make(chan result, 1),

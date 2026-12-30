@@ -72,7 +72,7 @@ assert_file_grep "the host keeps a nonstandard port" "$WF" '^    GITLAB_HOST: \$
 assert_file_grep "the job declares its own timeout" "$WF" '^  timeout: 30 minutes$'
 assert_file_grep "the job is interruptible" "$WF" '^  interruptible: true$'
 assert_file_grep "the gate is the composed verb" "$WF" \
-  '^        --max-severity critical --require-head --live auto$'
+  '^        --max-severity important --require-head --live auto$'
 assert_file_grep "only the fetch block names the provider" "$WF" \
   '^      verdict fetch "\$VERDICT_REPOSITORY" "\$VERDICT_PR" --provider gitlab$'
 assert_eq "the provider flag appears exactly once" "1" "$(grep -c -- '--provider gitlab' "$WF")"

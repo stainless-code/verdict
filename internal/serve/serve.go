@@ -28,7 +28,6 @@ import (
 
 const (
 	defaultHost       = loopbackV4
-	defaultCheck      = "critical"
 	readHeaderTimeout = 5 * time.Second
 	readTimeout       = 30 * time.Second
 	idleTimeout       = 60 * time.Second
@@ -238,7 +237,7 @@ func applyServerDefaults(cfg *Config) {
 		cfg.Host = defaultHost
 	}
 	if cfg.Check == "" {
-		cfg.Check = defaultCheck
+		cfg.Check = query.DefaultCheck
 	}
 	if cfg.Now == nil {
 		cfg.Now = time.Now
@@ -647,7 +646,7 @@ func resolveProbeRoot(ctx context.Context, verb string) (string, *cli.RefusalErr
 
 func parseFlags(r *cli.Runner, args []string) (serveOptions, int, bool) {
 	opts := serveOptions{
-		host: defaultHost, check: defaultCheck, maxBundles: query.DefaultMaxBundles,
+		host: defaultHost, check: query.DefaultCheck, maxBundles: query.DefaultMaxBundles,
 		interval: time.Second, sweep: query.DefaultSweep,
 		depth: query.DefaultDiscoveryDepth, maxVisits: query.DefaultMaxVisits, maxRepos: query.DefaultMaxRepos,
 	}

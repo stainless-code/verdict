@@ -519,7 +519,7 @@ func assertGitLabLines(t *testing.T, workflow string) {
 		`      verdict ready "$VERDICT_REPOSITORY" "$VERDICT_PR" --check`,
 		"        unset GITLAB_TOKEN GLAB_TOKEN GITLAB_ACCESS_TOKEN OAUTH_TOKEN CI_JOB_TOKEN GLAB_ENABLE_CI_AUTOLOGIN GH_TOKEN GITHUB_TOKEN",
 		`        verdict run "$VERDICT_REPOSITORY" "$VERDICT_PR" --agent "$VERDICT_AGENT" "${agent_args[@]}"`,
-		"        --max-severity critical --require-head --live auto",
+		"        --max-severity important --require-head --live auto",
 	} {
 		assertWorkflowLine(t, workflow, want)
 	}

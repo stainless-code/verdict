@@ -20,7 +20,7 @@ var manualSurfaces = []manualSurface{
 		terms: []string{
 			"verdict init --ci github", ".github/workflows/verdict-review.yml",
 			"VERDICT_MODEL", "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "--key-secret",
-			"verdict gate --max-severity critical --require-head --live auto",
+			"verdict gate --max-severity important --require-head --live auto",
 			"if: github.event.pull_request.head.repo.full_name == github.repository",
 			"a skipped job reads as a pass", "VERDICT_VERSION",
 		},

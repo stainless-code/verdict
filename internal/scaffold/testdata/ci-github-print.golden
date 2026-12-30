@@ -116,7 +116,7 @@ jobs:
         shell: bash
         run: |
           verdict gate "$VERDICT_REPOSITORY" "$VERDICT_PR" \
-            --max-severity critical --require-head --live auto
+            --max-severity important --require-head --live auto
 --- stderr ---
 
 --- files ---

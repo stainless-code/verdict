@@ -8,6 +8,7 @@ import (
 
 	"github.com/stainless-code/verdict/internal/cli"
 	"github.com/stainless-code/verdict/internal/core"
+	"github.com/stainless-code/verdict/internal/core/query"
 )
 
 const (
@@ -24,7 +25,6 @@ const (
 
 	defaultInterval  = 2 * time.Second
 	defaultSweep     = 60 * time.Second
-	defaultCheck     = "critical"
 	minWatchInterval = 100 * time.Millisecond
 )
 
@@ -37,7 +37,7 @@ type options struct {
 }
 
 func parseFlags(r *cli.Runner, args []string) (options, int, bool) {
-	opts := options{check: defaultCheck, interval: defaultInterval, sweep: defaultSweep}
+	opts := options{check: query.DefaultCheck, interval: defaultInterval, sweep: defaultSweep}
 	for i := 0; i < len(args); i++ {
 		next, code, done := parseFlag(r, &opts, args, i)
 		if done {
