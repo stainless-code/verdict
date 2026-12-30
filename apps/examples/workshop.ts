@@ -15,7 +15,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
 import { verdict } from "./released";
@@ -73,6 +73,14 @@ delete GO.GOVERSION;
 
 type Situation = (typeof SITUATIONS)[number];
 export type Review = (typeof REVIEWS)[number];
+
+/**
+ * On Linux, the sandbox has a temporary folder of its own, so Verdict refuses to review
+ * code that lies in the one of the system.
+ */
+const PLACE =
+  process.platform === "linux" ? join(homedir(), ".cache") : tmpdir();
+if (process.platform === "linux") mkdirSync(PLACE, { recursive: true });
 
 const HAS_PULL_REQUEST: readonly string[] = SITUATIONS.slice(2);
 
@@ -142,7 +150,7 @@ export async function openWorkshop(name: string): Promise<Workshop> {
   if (!isReview(name) && !isSituation(name)) {
     throw new Error(`there is no situation "${name}"`);
   }
-  const root = realpathSync(mkdtempSync(join(tmpdir(), "verdict-shop-")));
+  const root = realpathSync(mkdtempSync(join(PLACE, "verdict-shop-")));
   const shop = join(root, "shop");
   const bin = join(root, "bin");
   const home = join(root, "home");
@@ -181,6 +189,8 @@ export async function openWorkshop(name: string): Promise<Workshop> {
     ...GO,
     HOME: home,
     LANG: "en_US.UTF-8",
+    // The same order of files on every system.
+    LC_COLLATE: "C",
     NO_COLOR: "1",
     PATH: `${bin}:/usr/bin:/bin:/usr/sbin:/sbin`,
     GIT_CONFIG_GLOBAL: "/dev/null",

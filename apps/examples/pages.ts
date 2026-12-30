@@ -97,13 +97,15 @@ export function excerpt(wish: string, output: string): string {
   return kept.join("\n");
 }
 
-/** Times, ids and folders are different in every run. */
+/** Times, ids and folders are different in every run, and so is who of two ends first. */
 const same = (line: string): string =>
   line
     .replaceAll(/\d{4}-\d\d-\d\dT[\d:.]+Z(?:-\d+-\d+)?/gu, "<time>")
     .replaceAll(/\d{8}t\d{6}z(?:-[0-9a-f]+)?/giu, "<time>")
     .replaceAll(/\b(?=[0-9a-f]*\d)[0-9a-f]{7,64}\b/gu, "<id>")
     .replaceAll(/\b\d+(?:\.\d+)?m?s\b/gu, "<duration>")
+    .replaceAll(/\bbody chars: \d+/gu, "body chars: <some>")
+    .replaceAll(/\bx-(finder|cross)-[12]\b/gu, "x-$1-<1 or 2>")
     .replaceAll(/\/\S*verdict-shop-\w+/gu, "<folder>")
     .trimEnd();
 
