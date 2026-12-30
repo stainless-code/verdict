@@ -96,6 +96,5 @@ case "$mode" in
     ;;
 esac
 
-cat >"$artifact" <<'JSON'
-{"schema_version":"1","summary":"> ✅ Reviewed the change; one inline note.","findings":[{"path":"notes.txt","line":2,"side":"RIGHT","claim":"Nit: rename this line.","quote":"new line","confidence":"high","severity":"informational","rigor":"walked"}],"receipts":[{"hunk":"notes.txt\tNEW\t1\t3","quote":"new line"}]}
-JSON
+# macOS's bash keeps a here-document in a folder that a review may not write.
+printf '%s\n' '{"schema_version":"1","summary":"> ✅ Reviewed the change; one inline note.","findings":[{"path":"notes.txt","line":2,"side":"RIGHT","claim":"Nit: rename this line.","quote":"new line","confidence":"high","severity":"informational","rigor":"walked"}],"receipts":[{"hunk":"notes.txt\tNEW\t1\t3","quote":"new line"}]}' >"$artifact"

@@ -76,9 +76,8 @@ mkdir -p "$(dirname "$artifact")"
 # The one changed hunk of the eval fixture's diff, read and receipted: the
 # review states the hunk it read, which is what the evidence pass checks before
 # an approval can be withheld. The quote is the line that hunk adds.
-cat >"$artifact" <<'JSON'
-{"schema_version":"1","summary":"Nit: one note, nothing blocking.","findings":[{"path":"notes.txt","line":2,"side":"RIGHT","claim":"Nit: rename this line.","quote":"new line","confidence":"high","severity":"informational","rigor":"walked"}],"receipts":[{"hunk":"notes.txt\tNEW\t1\t3","quote":"new line"}]}
-JSON
+# macOS's bash keeps a here-document in a folder that a review may not write.
+printf '%s\n' '{"schema_version":"1","summary":"Nit: one note, nothing blocking.","findings":[{"path":"notes.txt","line":2,"side":"RIGHT","claim":"Nit: rename this line.","quote":"new line","confidence":"high","severity":"informational","rigor":"walked"}],"receipts":[{"hunk":"notes.txt\tNEW\t1\t3","quote":"new line"}]}' >"$artifact"
 
 if [ "$mode" = stale ]; then
   touch -t 202001010000 "$artifact"
