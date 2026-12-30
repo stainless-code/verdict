@@ -9,7 +9,7 @@
     "check:addresses": "bun scripts/check-addresses.ts",
     "check:commands": "bun ../examples/run.ts",
     "check:content": "bun scripts/check-content.ts",
-    "check:reference": "bun scripts/write-commands.ts --check",
+    "check:reference": "bun scripts/write-commands.ts --check && bun scripts/write-hosts.ts --check && bun scripts/write-agents.ts --check",
     "check:scenes": "bun ../examples/scenes.ts --check",
     "dev": "blume dev",
     "preview": "blume preview",
@@ -17,7 +17,7 @@
     "test:browser": "playwright test",
     "typecheck": "tsc -p tsconfig.json",
     "validate": "blume validate",
-    "write:reference": "bun scripts/write-commands.ts"
+    "write:reference": "bun scripts/write-commands.ts && bun scripts/write-hosts.ts && bun scripts/write-agents.ts"
   },
   "dependencies": {
     "blume": "2.2.5"

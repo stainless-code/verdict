@@ -10,7 +10,7 @@
  *                              situation, it is what the gate says about it
  *     ```text                  with `?` in it is filled by `run.ts --write`, and with
  *     ? gate:|exit             `? pattern` only by the lines that match
- *     {/* help *\/}            a generated part, up to {/* end *\/}
+ *     {/* agents *\/}          a generated part, up to {/* end *\/}
  *     {/* not run: posts *\/}  the next block isn't run, for one of four reasons
  */
 export const REASONS = ["account", "installs", "system", "posts"] as const;
@@ -30,7 +30,7 @@ const PART =
 
 export function stepsOf(source: string): Step[] {
   const page = source.replaceAll(
-    /\{\/\* help \*\/\}[\s\S]*?\{\/\* end \*\/\}/gu,
+    /\{\/\* \w+ \*\/\}[\s\S]*?\{\/\* end \*\/\}/gu,
     "",
   );
   const steps: Step[] = [];

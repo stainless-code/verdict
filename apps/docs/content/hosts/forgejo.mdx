@@ -5,6 +5,36 @@ seo:
 description: Review Forgejo pull requests with your own agent. Address and token, one review with all comments, and why threads stay open.
 ---
 
-{/* stub */}
+Forgejo, and with it [Codeberg](https://codeberg.org), needs an address and a token. Create the token under “Applications” in your settings. It has to read the repository and write issues and pull requests.
 
-This page isn’t written yet.
+{/* not run: account */}
+
+```sh
+export FORGEJO_HOST=https://codeberg.org
+export FORGEJO_TOKEN=…
+verdict doctor --provider forgejo
+```
+
+Then review a pull request. The host has to be named only once:
+
+{/* not run: account */}
+
+```sh
+verdict fetch acme/shop 12 --provider forgejo
+verdict run acme/shop 12 --agent claude
+verdict record acme/shop 12
+verdict post acme/shop 12
+```
+
+[One pull request](/review/pull-request) explains each step.
+
+## What is different
+
+- **It is one review, with all comments in it**, as on GitHub. You can approve and ask for changes.
+- **Threads stay open.** Forgejo has no call to close one. Verdict can answer, and you close it by hand.
+- **A draft of yours is in the way.** If you have started a review in the browser, send or delete it first. Otherwise the comments would end up in that draft, and Verdict refuses.
+- **Linked issues don’t come along.** Save the text of the issue, and [give it along](/rules/issue-or-spec) with `--spec`.
+
+## On every pull request
+
+`verdict init --ci forgejo` writes the workflow: [Every pull request](/review/every-pull-request#gitlab-and-forgejo).

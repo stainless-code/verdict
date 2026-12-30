@@ -21,6 +21,8 @@ import { join } from "node:path";
 import { verdict } from "./released";
 
 const HERE = import.meta.dirname;
+/** The names under which the stand-in is found. */
+const AGENTS = ["claude", "codex", "opencode", "pi"];
 /** Whoever calls one of these ends the run. */
 const HOSTS = ["gh", "glab", "cafe", "az", "curl"];
 const PULL_REQUEST = 12;
@@ -109,7 +111,9 @@ export async function openWorkshop(name: string): Promise<Workshop> {
   for (const folder of [shop, bin, home]) mkdirSync(folder);
 
   copyFileSync(verdict(), join(bin, "verdict"));
-  copyFileSync(join(HERE, "agent.py"), join(bin, "claude"));
+  for (const agent of AGENTS) {
+    copyFileSync(join(HERE, "agent.py"), join(bin, agent));
+  }
   for (const review of ["real.json", "fixed.json", "done.json"]) {
     copyFileSync(join(HERE, "reviews", review), join(bin, review));
   }
@@ -120,7 +124,7 @@ export async function openWorkshop(name: string): Promise<Workshop> {
     );
   }
   symlinkSync(Bun.which("node")!, join(bin, "node"));
-  for (const program of ["verdict", "claude", ...HOSTS]) {
+  for (const program of ["verdict", ...AGENTS, ...HOSTS]) {
     chmodSync(join(bin, program), 0o755);
   }
 

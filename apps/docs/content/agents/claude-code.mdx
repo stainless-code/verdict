@@ -5,6 +5,76 @@ seo:
 description: Let Claude Code review your changes or pull requests. Install, first review, choosing a model, and what it may and may not do meanwhile.
 ---
 
-{/* stub */}
+Install Claude Code and sign in once, by starting it. Then it can review:
 
-This page isn’t written yet.
+{/* shop: change */}
+
+```sh
+git add cart.js
+verdict fetch-local acme/shop work --staged
+verdict run acme/shop local-work --agent claude
+verdict record acme/shop local-work
+verdict gate acme/shop local-work --max-severity important
+```
+
+```text
+…
+gate: findings     fail  1 open finding(s) at-or-above important
+…
+gate: FAIL (1 fail, 3 pass, 1 skip)
+…
+```
+
+It works the same way for [a pull request](/review/pull-request).
+
+## Choose a model
+
+{/* shop: change */}
+
+```sh
+git add cart.js
+verdict fetch-local acme/shop work --staged
+verdict run acme/shop local-work --agent claude -- --model opus
+```
+
+Without it, Claude Code takes the model from your settings.
+
+## What can it do while it reviews?
+
+- **It reads** the files of your repository, as they are in the change.
+- **It writes** only its answer, into the folder of the review.
+- **It has no shell.** Verdict starts it without `Bash` and `PowerShell`, and `verdict run … --print --finders 1` shows the exact command.
+- **It ignores the settings of the repository**, because a pull request could have changed them. MCP servers are off, also your own.
+
+## What does it cost?
+
+Claude Code tells Verdict what each run would cost at the price of the API. With a subscription, you don’t pay that, but it still shows how much of your limit a review uses.
+
+```sh
+verdict record acme/shop local-work
+verdict report acme/shop local-work --cost
+```
+
+```text
+…
+measured: $0.08 from 1 spend receipt(s) the agent CLIs priced
+…
+```
+
+[What does a review cost?](/guides/cost) shows how to set a limit.
+
+## In CI
+
+Store a key from the Claude Console as the secret `ANTHROPIC_API_KEY`, and let Verdict [write the file](/review/every-pull-request):
+
+{/* shop: clean */}
+
+```sh
+verdict init --ci github --agent claude --yes
+```
+
+A model behind Bedrock, Vertex or a gateway of your own needs one more setting on Linux: [its address](/concepts/sandbox#on-linux).
+
+## The other way round
+
+You talk to Claude Code, and it runs Verdict for you: [Let your agent run Verdict](/agents/run-verdict).

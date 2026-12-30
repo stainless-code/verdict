@@ -5,6 +5,41 @@ seo:
 description: Review GitHub pull requests with your own agent. Login, linked issues, suggestions to accept with a click, and approvals.
 ---
 
-{/* stub */}
+Install [`gh`](https://cli.github.com), the program of GitHub, and sign in:
 
-This page isn’t written yet.
+{/* not run: account */}
+
+```sh
+gh auth login
+```
+
+Then the four commands work, with your repository and a number:
+
+{/* shop: pull-request */}
+
+```sh
+verdict fetch acme/shop 12
+verdict run acme/shop 12 --agent claude
+verdict record acme/shop 12
+verdict post acme/shop 12
+```
+
+[One pull request](/review/pull-request) explains each step.
+
+## What only GitHub has
+
+- **Linked issues come along.** “Fixes #7” in the pull request brings issue 7 into the review, and [each of its points gets an answer](/rules/issue-or-spec). For an issue without such a word, add `--issue 7`.
+- **A fix to accept with a click.** When your agent knows the exact lines, the comment has a suggestion that the author can commit.
+- **A 👍 as an order.** React with a thumb to the findings that you want fixed. After the next `fetch`, `verdict fix acme/shop 12 --selected` takes only those.
+
+## What may the token do?
+
+It needs `repo`, or `public_repo` for public repositories. `verdict doctor` tells you when it may do more than that. A fine-grained token needs to read the contents and to write pull requests.
+
+## GitHub Enterprise
+
+Sign in with `gh auth login --hostname github.example.com`, and use the address of the pull request instead of its number.
+
+## On every pull request
+
+`verdict init --ci github` writes the workflow: [Every pull request](/review/every-pull-request).

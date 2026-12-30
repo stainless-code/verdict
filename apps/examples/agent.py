@@ -8,7 +8,13 @@ it confirms the one finding there is with its line."""
 import json
 import pathlib
 import re
+import signal
 import sys
+
+if sys.argv[1:2] == ["serve"]:
+    # OpenCode starts a server of its own first. Nobody asks this one anything.
+    print('{"url":"http://127.0.0.1:%s"}' % sys.argv[-1], flush=True)
+    signal.pause()
 
 task = sys.argv[-1]
 
@@ -65,3 +71,6 @@ else:
     diff = next(pathlib.Path(".verdict/state").glob("*/full.diff")).read_text()
     review = review_of("\n".join(row[1:] for row in diff.splitlines() if row[:1] in "+ "))
     pathlib.Path(path).write_text(json.dumps(review))
+
+if pathlib.Path(__file__).name == "claude" and "--output-format" in sys.argv:
+    print(json.dumps({"type": "result", "result": "Done.", "total_cost_usd": 0.02}))

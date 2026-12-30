@@ -5,6 +5,37 @@ seo:
 description: Review Bitbucket Cloud pull requests with your own agent. Token, comments, approvals, threads, and what Bitbucket has no call for.
 ---
 
-{/* stub */}
+Verdict works with Bitbucket Cloud. It needs a token that may read the repository and write pull requests:
 
-This page isn’t written yet.
+{/* not run: account */}
+
+```sh
+export BITBUCKET_TOKEN=…
+verdict doctor --provider bitbucket
+```
+
+`BITBUCKET_USERNAME` and `BITBUCKET_PASSWORD` work instead of a token.
+
+Then review a pull request. The host has to be named only once:
+
+{/* not run: account */}
+
+```sh
+verdict fetch acme/shop 12 --provider bitbucket
+verdict run acme/shop 12 --agent claude
+verdict record acme/shop 12
+verdict post acme/shop 12
+```
+
+[One pull request](/review/pull-request) explains each step.
+
+## What is different
+
+- **Each finding is a comment of its own**, and the summary comes last. Bitbucket has no review that holds them together.
+- **You can approve, but not ask for changes.** A request for changes arrives as a comment, and Verdict tells you.
+- **An approval looks at the commit once more.** When somebody has pushed since your review, Verdict refuses to approve.
+- **Linked issues don’t come along.** Save the text of the issue, and [give it along](/rules/issue-or-spec) with `--spec`.
+
+## In a pipeline
+
+Verdict writes no file for Bitbucket Pipelines. The commands are the ones above, and `verdict gate` at the end passes or fails the build.

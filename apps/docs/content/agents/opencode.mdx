@@ -5,6 +5,42 @@ seo:
 description: Let OpenCode review your changes or pull requests, with any model it offers. Install, first review, and what it may do meanwhile.
 ---
 
-{/* stub */}
+Install OpenCode and connect it with a provider. Then it can review:
 
-This page isn’t written yet.
+{/* shop: change */}
+
+```sh
+git add cart.js
+verdict fetch-local acme/shop work --staged
+verdict run acme/shop local-work --agent opencode
+verdict record acme/shop local-work
+verdict gate acme/shop local-work --max-severity important
+```
+
+```text
+…
+gate: findings     fail  1 open finding(s) at-or-above important
+…
+gate: FAIL (1 fail, 3 pass, 1 skip)
+…
+```
+
+It works the same way for [a pull request](/review/pull-request).
+
+## Choose a model
+
+With OpenCode you can use almost any model. Name the provider and the model:
+
+```sh
+verdict run acme/shop local-work --agent opencode -- --model anthropic/claude-sonnet-5-5
+```
+
+On Linux, the sandbox only lets it reach a few providers: OpenCode itself, Anthropic and OpenAI. For any other, [add its address](/concepts/sandbox#on-linux).
+
+## What can it do while it reviews?
+
+It reads the repository and writes its answer. It has no shell, and it starts no language server or formatter. Verdict gives it a role of its own for that, with a name that is different each time, so no file in the repository can change it. Your changes to OpenCode’s own agents don’t apply to a review.
+
+## What does it cost?
+
+OpenCode reports what each step cost, and Verdict adds it up: `verdict report acme/shop local-work --cost`. [What does a review cost?](/guides/cost) shows how to set a limit.

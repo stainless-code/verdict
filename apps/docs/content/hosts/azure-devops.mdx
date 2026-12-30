@@ -5,6 +5,40 @@ seo:
 description: Review Azure DevOps pull requests with your own agent. Login and organisation, comments, threads, and why no vote is recorded.
 ---
 
-{/* stub */}
+Install [`az`](https://learn.microsoft.com/cli/azure/install-azure-cli), the program of Azure, sign in, and name your organisation:
 
-This page isn’t written yet.
+{/* not run: account */}
+
+```sh
+az login
+export AZURE_DEVOPS_ORG=https://dev.azure.com/acme
+verdict doctor --provider azure
+```
+
+Then review a pull request. Here, the first name is the project and the second one the repository. The host has to be named only once:
+
+{/* not run: account */}
+
+```sh
+verdict fetch web/shop 12 --provider azure
+verdict run web/shop 12 --agent claude
+verdict record web/shop 12
+verdict post web/shop 12
+```
+
+[One pull request](/review/pull-request) explains each step.
+
+## What is different
+
+- **Each finding is a thread**, and the summary is one more. `verdict threads resolve` marks a thread as fixed.
+- **Verdict doesn’t vote.** Azure needs the identity of the one who votes, and Verdict doesn’t look that up. An approval or a request for changes arrives as a comment, and Verdict tells you. Vote in the browser.
+- **Nothing is posted after a push.** When the pull request has changed since you fetched it, Verdict refuses. Fetch again.
+- **Azure Boards doesn’t come along.** Save the text of the work item, and [give it along](/rules/issue-or-spec) with `--spec`.
+
+## Which address?
+
+`AZURE_DEVOPS_ORG` has to be `https://dev.azure.com/…` or the older `https://….visualstudio.com`. Azure DevOps Server on your own machine doesn’t work.
+
+## In a pipeline
+
+Verdict writes no file for Azure Pipelines. The commands are the ones above, and `verdict gate` at the end passes or fails the build.
