@@ -1,0 +1,126 @@
+/** Texts of the home page, below the first screen. */
+export const ways = {
+  asked: {
+    title: "Just ask your agent",
+    code: 'git diff | claude -p "review this"',
+    text: "One line, and often enough. You get a text. Whether all of the change was read, whether a quoted line is there, and what should stop a merge is for you to find out.",
+  },
+  withVerdict: {
+    title: "With Verdict",
+    code: [
+      "verdict fetch-local acme/shop work --staged",
+      "verdict run acme/shop local-work --agent claude",
+      "verdict record acme/shop local-work",
+      "verdict gate acme/shop local-work --max-severity important",
+    ].join("\n"),
+    text: "The same agent, asked twice and apart. Each quote is compared with the change, unread lines are named, and the last command ends with 0 or 1.",
+  },
+};
+
+export const choices = [
+  {
+    title: "What you review",
+    text: "Your own changes, one pull request, every pull request, or one from a stranger.",
+    href: "/review",
+    link: "Pick one",
+  },
+  {
+    title: "Your agent",
+    text: "Claude Code, OpenCode, pi and six more review at once. Codex and others ask for your consent.",
+    href: "/agents",
+    link: "Find yours",
+  },
+  {
+    title: "Your code host",
+    text: "GitHub, GitLab, Forgejo, Bitbucket, Azure DevOps, or none at all.",
+    href: "/hosts",
+    link: "See what works where",
+  },
+  {
+    title: "What stops a merge",
+    text: "How serious a finding has to be, unread lines, open threads, or a point of the issue.",
+    href: "/rules",
+    link: "Set your rule",
+  },
+];
+
+export const asks = [
+  {
+    question: "Is my change ready?",
+    code: "verdict loop",
+    text: "reviews your working tree, has your agent fix what it finds, and reviews again.",
+    href: "/guides/fix-and-review-again",
+  },
+  {
+    question: "Does it do what was asked?",
+    code: "--spec issue.md",
+    text: "checks the change against each point of an issue. Linked GitHub issues come along.",
+    href: "/rules/issue-or-spec",
+  },
+  {
+    question: "Did the fix work?",
+    code: "verdict verify",
+    text: "runs your test in a clean copy, without network if you like, and keeps the result.",
+    href: "/guides/prove-a-fix",
+  },
+  {
+    question: "What did my other scanners find?",
+    code: "verdict ingest",
+    text: "adds results of Semgrep, CodeQL, Trivy and anything else that writes SARIF.",
+    href: "/guides/other-scanners",
+  },
+  {
+    question: "Do I have to say this every time?",
+    code: "verdict learn",
+    text: "turns a remark into a rule for the next review, and counts how often it was right.",
+    href: "/rules/teach",
+  },
+  {
+    question: "Would it have caught that bug?",
+    code: "verdict backtest",
+    text: "finds old changes that probably caused bugs, and reviews them again.",
+    href: "/guides/was-it-right",
+  },
+];
+
+export const steps = [
+  {
+    title: "Two reviewers",
+    text: "Your agent reads the whole change twice, each time from the start. Then each one checks what the other found.",
+  },
+  {
+    title: "One comparison",
+    text: "Verdict looks up every quoted line. What isn’t there goes back to your agent, with the reason.",
+  },
+  {
+    title: "Your rules",
+    text: "They come from the branch that the change goes into. A pull request can’t change the rules it is judged by.",
+  },
+];
+
+export const facts = [
+  {
+    title: "What it can’t know",
+    text: "Whether a finding is right. Verdict proves that the line is there and that the change was read. The judgement stays with you.",
+    href: "/concepts/evidence",
+    link: "What counts as proof",
+  },
+  {
+    title: "What your agent can’t do",
+    text: "Write into your files or read your keys while it reviews. It works on a copy, in the sandbox of your system. One that runs commands needs your consent.",
+    href: "/concepts/sandbox",
+    link: "What it can reach",
+  },
+  {
+    title: "Where it runs",
+    text: "On a Mac as it is. On Linux with bubblewrap. On Windows there is no sandbox, so a review there needs your consent.",
+    href: "/start/install",
+    link: "Install Verdict",
+  },
+  {
+    title: "What it costs",
+    text: "Nothing. MIT licence, no account, no server. You pay the provider of your model, and you can set a limit.",
+    href: "/guides/cost",
+    link: "What a review costs",
+  },
+];

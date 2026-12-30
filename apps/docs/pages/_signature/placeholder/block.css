@@ -1,0 +1,785 @@
+/* A block of steel with the changed file on its left and the review on its right. A dial
+   between them says whether the two fit. Below, one window for each check. What is wrong
+   is never said with a colour alone: it has a sign, a word, and a light window. */
+.block {
+  --line: 1.5rem;
+  --lit: #ff8a7b;
+  --well: #0b0b0a;
+  --groove: linear-gradient(180deg, #7d7d79, #b5b5b1);
+  --card: linear-gradient(180deg, #ffffff, #ecece8);
+  --card-ink: #111111;
+  --card-text: #4a4a47;
+  --slot: #dcdcd7;
+  --dial: linear-gradient(160deg, #fdfdfb, #c9c9c4);
+  --engraved: rgb(0 0 0 / 0.68);
+  --engraved-light: rgb(255 255 255 / 0.7);
+  --metal:
+    repeating-linear-gradient(
+      90deg,
+      rgb(255 255 255 / 0.1) 0 1px,
+      rgb(0 0 0 / 0.03) 1px 3px
+    ),
+    linear-gradient(
+      76deg,
+      #b4b4b0 0%,
+      #e0e0dc 22%,
+      #c4c4c0 42%,
+      #ececea 62%,
+      #bdbdb9 81%,
+      #dcdcd8 100%
+    );
+  --side: linear-gradient(90deg, #6a6a66, #a2a29e 40%, #62625e 72%, #8d8d89);
+  position: relative;
+  width: 67rem;
+  height: 27.5rem;
+  transform: rotateX(27deg) rotateY(9deg) rotateZ(-3.5deg);
+  transform-style: preserve-3d;
+  font-family: var(--blume-font-body, inherit);
+}
+
+:root[data-theme="dark"] .block {
+  --groove: linear-gradient(180deg, #0d0d0c, #2b2b29);
+  --card: linear-gradient(180deg, #4b4b48, #353533);
+  --card-ink: #f4f4f1;
+  --card-text: #c4c4bf;
+  --slot: #232322;
+  --dial: linear-gradient(160deg, #6b6b67, #33332f);
+  --engraved: rgb(255 255 255 / 0.72);
+  --engraved-light: rgb(0 0 0 / 0.8);
+  --metal:
+    repeating-linear-gradient(
+      90deg,
+      rgb(255 255 255 / 0.03) 0 1px,
+      rgb(0 0 0 / 0.05) 1px 3px
+    ),
+    linear-gradient(
+      76deg,
+      #232322 0%,
+      #3f3f3c 22%,
+      #2d2d2b 42%,
+      #53534f 62%,
+      #2a2a28 81%,
+      #42423f 100%
+    );
+  --side: linear-gradient(90deg, #161615, #3b3b38 40%, #111110 72%, #2a2a28);
+}
+
+.block :is(p, ul, ol) {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* These have no text, and would still load the italic font. */
+.block i {
+  font-style: normal;
+}
+
+.block .face {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template: 1fr 3.5rem / 1fr;
+  gap: 1.125rem;
+  padding: 5.25rem 2rem 1.75rem;
+  border-radius: 1.5rem;
+  background: var(--metal);
+  box-shadow:
+    inset 0 2px 0 var(--sc-highlight),
+    inset -2px 0 0 color-mix(in srgb, var(--sc-highlight) 60%, transparent),
+    inset 0 -2px 2px rgb(0 0 0 / 0.18);
+  transform-style: preserve-3d;
+}
+
+/* Where it stands: a soft shadow on the paper, below and behind. */
+.block::before {
+  content: "";
+  position: absolute;
+  inset: 3rem 2rem -6rem -1rem;
+  border-radius: 6rem;
+  background: rgb(0 0 0 / 0.42);
+  filter: blur(3rem);
+  transform: translateZ(-5rem);
+}
+
+:root[data-theme="dark"] .block::before {
+  background: #000000;
+}
+
+/* Thin slices below the face. Together they are an edge that follows the corners. */
+.block .edge {
+  position: absolute;
+  inset: 0;
+  border-radius: 1.5rem;
+  background: var(--side);
+  transform: translateZ(calc(var(--slice) * -0.28rem));
+}
+
+.block .screw {
+  position: absolute;
+  width: 0.875rem;
+  height: 0.875rem;
+  border-radius: 50%;
+  background: var(--sc-screw);
+  box-shadow:
+    0 1px 0 var(--sc-highlight),
+    0 0 0 1px rgb(0 0 0 / 0.16),
+    inset 0 -1px 1px rgb(0 0 0 / 0.3);
+}
+
+.block .screw::after {
+  content: "";
+  position: absolute;
+  inset: 45% 15%;
+  border-radius: 1px;
+  background: rgb(0 0 0 / 0.5);
+  rotate: -24deg;
+}
+
+.block .screw:nth-of-type(1) {
+  top: 0.875rem;
+  left: 0.875rem;
+}
+
+.block .screw:nth-of-type(2) {
+  top: 0.875rem;
+  right: 0.875rem;
+}
+
+.block .screw:nth-of-type(3) {
+  bottom: 0.875rem;
+  left: 0.875rem;
+}
+
+.block .screw:nth-of-type(4) {
+  right: 0.875rem;
+  bottom: 0.875rem;
+}
+
+/* Engraved. */
+.block :is(.name, .file) {
+  position: absolute;
+  color: var(--engraved);
+  line-height: 1;
+  text-shadow: 0 1px 0 var(--engraved-light);
+}
+
+.block .name {
+  top: 1.125rem;
+  left: 2.25rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 1.375rem;
+  font-weight: 800;
+  letter-spacing: -0.045em;
+}
+
+.block .name svg {
+  width: 1.375rem;
+  height: 1.375rem;
+  fill: currentColor;
+  filter: drop-shadow(0 1px 0 var(--engraved-light));
+}
+
+.block .file {
+  top: 3.5rem;
+  left: 2.375rem;
+  font-size: 1.0625rem;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+
+.block .file b {
+  font: 700 0.95em var(--blume-font-mono);
+}
+
+.block .view {
+  display: grid;
+  grid-template-columns: 31rem 6rem minmax(0, 1fr);
+  min-height: 0;
+  transform-style: preserve-3d;
+}
+
+.block .view[hidden] {
+  display: none;
+}
+
+/* The changed file. */
+.block .screen {
+  padding: 0.75rem 0;
+  border-radius: 0.875rem;
+  background: var(--well);
+  box-shadow:
+    inset 0 3px 7px #000000,
+    0 1px 0 var(--sc-highlight),
+    0 0 0 1px rgb(0 0 0 / 0.35);
+  color: #ededea;
+  font: 500 0.9375rem / var(--line) var(--blume-font-mono);
+}
+
+.block .screen li {
+  position: relative;
+  display: grid;
+  grid-template-columns: 2rem 1.375rem minmax(0, 1fr);
+  height: var(--line);
+  padding-inline: 0.75rem;
+}
+
+.block .screen code {
+  font: inherit;
+  white-space: pre;
+}
+
+.block .number {
+  color: #8e8e89;
+  text-align: end;
+}
+
+.block .mark {
+  text-align: center;
+}
+
+.block .came {
+  background: rgb(255 255 255 / 0.09);
+}
+
+.block .gone :is(code, .mark) {
+  color: #8e8e89;
+}
+
+.block .gone code {
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+}
+
+/* The line that the review is about lies in a frame of light. */
+.block .named::after {
+  content: "";
+  position: absolute;
+  inset: -1px 0.25rem -1px 2.875rem;
+  border: 2px solid #ededea;
+  border-radius: 0.375rem;
+}
+
+.block .unread :is(code, .number, .mark) {
+  opacity: 0.32;
+}
+
+.block .unread {
+  background: repeating-linear-gradient(
+    -45deg,
+    rgb(255 255 255 / 0.12) 0 1px,
+    transparent 1px 7px
+  );
+}
+
+/* From the line to the review: a groove, and the dial in it. */
+.block .sign {
+  --at: calc(0.75rem + (var(--row) - 0.5) * var(--line));
+  position: relative;
+  transform-style: preserve-3d;
+}
+
+.block .sign::before {
+  content: "";
+  position: absolute;
+  top: calc(var(--at) - 0.3125rem);
+  inset-inline: -1px;
+  height: 0.625rem;
+  background: var(--groove);
+  box-shadow:
+    inset 0 2px 3px rgb(0 0 0 / 0.45),
+    0 1px 0 var(--sc-highlight);
+}
+
+.block .sign b {
+  position: absolute;
+  top: calc(var(--at) - 1.75rem);
+  left: calc(50% - 1.75rem);
+  display: grid;
+  place-items: center;
+  width: 3.5rem;
+  height: 3.5rem;
+  border-radius: 50%;
+  background: var(--dial);
+  box-shadow:
+    inset 0 2px 0 var(--sc-highlight),
+    0 0 0 1px rgb(0 0 0 / 0.28),
+    0 0.625rem 1rem rgb(0 0 0 / 0.4);
+  color: var(--sc-ink);
+  font-size: 2.375rem;
+  font-weight: 700;
+  line-height: 1;
+  transform: translateZ(1.25rem);
+}
+
+.block .sign b.small {
+  font-size: 1.25rem;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+
+/* The review: a card above the plate, with its quote at the height of the line. */
+.block .note {
+  --quote: 2.5rem;
+  position: absolute;
+  top: calc(
+    0.75rem + (var(--row) - 0.5) * var(--line) - 1.0625rem - var(--quote) / 2
+  );
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  width: 26.5rem;
+  padding: 1rem 1.0625rem 1.0625rem;
+  border-radius: 0.9375rem;
+  background: var(--card);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.5),
+    0 0 0 1px rgb(0 0 0 / 0.14),
+    0 3px 0 rgb(0 0 0 / 0.22);
+  color: var(--card-ink);
+  transform: translate3d(0, calc(-100% + var(--quote) + 2.125rem), 2.25rem);
+  transform-style: preserve-3d;
+}
+
+/* The shadow falls on the plate, so it stays there when the card rises. */
+.block .note::before {
+  content: "";
+  position: absolute;
+  inset: 1rem -0.25rem -0.75rem;
+  border-radius: 1.5rem;
+  background: rgb(0 0 0 / 0.42);
+  filter: blur(1rem);
+  transform: translate3d(-0.75rem, 1.5rem, -2.2rem);
+}
+
+/* Above the plate for the mouse, too: on the same plane, the plate would catch it. */
+.block .note > * {
+  transform: translateZ(1px);
+}
+
+.block .said {
+  margin-bottom: 0.25rem;
+  color: var(--card-text);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.block .severity::first-letter {
+  text-transform: uppercase;
+}
+
+.block .claim {
+  font-size: 1.25rem;
+  font-weight: 750;
+  letter-spacing: -0.03em;
+  line-height: 1.22;
+  text-wrap: balance;
+}
+
+.block .quote {
+  display: flex;
+  align-items: center;
+  height: var(--quote);
+  margin-top: 0.75rem;
+  padding-inline: 0.75rem;
+  border-radius: 0.5rem;
+  background: var(--slot);
+  box-shadow:
+    inset 0 2px 4px rgb(0 0 0 / 0.22),
+    0 1px 0 var(--sc-highlight);
+  color: var(--card-ink);
+  font: 600 0.9375rem/1 var(--blume-font-mono);
+  white-space: pre;
+}
+
+/* A quote that isn't in the file: a wave below it, as below a word that is wrong. */
+.block .note[data-wrong="true"] code.quote {
+  text-decoration: underline wavy;
+  text-decoration-color: var(--sc-mark);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.3125rem;
+}
+
+.block .quote.none {
+  background: none;
+  box-shadow: inset 0 0 0 2px
+    color-mix(in srgb, var(--card-ink) 28%, transparent);
+  color: var(--card-text);
+  font-family: inherit;
+}
+
+.block .points {
+  display: grid;
+  gap: 0.375rem;
+  margin-top: 0.625rem;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.block .points li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+/* A tick, a cross, or a stroke for what wasn't asked. */
+.block .tick {
+  --shape: polygon(14% 48%, 26% 36%, 42% 52%, 76% 16%, 88% 28%, 42% 76%);
+  flex: none;
+  width: 1.125rem;
+  height: 1.125rem;
+  background: currentColor;
+  clip-path: var(--shape);
+}
+
+.block [data-status="fail"] .tick,
+.block [data-status="unknown"] .tick {
+  --shape: polygon(
+    20% 8%,
+    50% 38%,
+    80% 8%,
+    92% 20%,
+    62% 50%,
+    92% 80%,
+    80% 92%,
+    50% 62%,
+    20% 92%,
+    8% 80%,
+    38% 50%,
+    8% 20%
+  );
+}
+
+.block [data-status="skip"] .tick {
+  --shape: polygon(14% 42%, 86% 42%, 86% 58%, 14% 58%);
+}
+
+/* One window for each check. The one that says no is lit from behind. */
+.block .checks {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr) 1.5fr;
+  gap: 0.625rem;
+  transform-style: preserve-3d;
+}
+
+.block .checks li:not(.rule) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4375rem;
+  border-radius: 0.6875rem;
+  background: var(--well);
+  box-shadow:
+    inset 0 3px 7px #000000,
+    0 1px 0 var(--sc-highlight),
+    0 0 0 1px rgb(0 0 0 / 0.35);
+  color: #ededea;
+  font-size: 1rem;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+
+.block .checks li[data-status="skip"] {
+  color: #8e8e89;
+}
+
+.block .checks li:is([data-status="fail"], [data-status="unknown"]) {
+  background: linear-gradient(180deg, #fffaf8, #ffe3de);
+  box-shadow:
+    0 0 1.5rem rgb(255 138 123 / 0.75),
+    0 1px 0 var(--sc-highlight),
+    0 0 0 2px #111111;
+  color: #111111;
+  font-weight: 750;
+}
+
+.block .rule button {
+  display: grid;
+  align-content: center;
+  width: 100%;
+  height: 100%;
+  padding-inline: 0.875rem;
+  border-radius: 0.6875rem;
+  background: var(--sc-key);
+  box-shadow:
+    var(--sc-key-light),
+    0 3px 0 var(--sc-key-edge);
+  color: var(--sc-ink);
+  line-height: 1.25;
+  text-align: start;
+  transition:
+    translate 90ms ease,
+    box-shadow 90ms ease;
+}
+
+.block .rule button:active {
+  translate: 0 3px;
+  box-shadow: var(--sc-key-light);
+}
+
+.block .rule span {
+  color: var(--sc-key-label);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.block .rule b {
+  font-size: 1rem;
+  font-weight: 750;
+  letter-spacing: -0.02em;
+}
+
+.block .rule b::first-letter {
+  text-transform: uppercase;
+}
+
+.block .rule b:not(:empty)::after {
+  content: " and worse";
+}
+
+.block button:focus-visible {
+  outline: 3px solid var(--sc-mark);
+  outline-offset: 3px;
+}
+
+/* The review comes to the file and either fits or doesn't. */
+@media (prefers-reduced-motion: no-preference) {
+  .block .note {
+    animation: block-meet 620ms cubic-bezier(0.3, 0.8, 0.3, 1) backwards;
+  }
+
+  .block [data-fits="false"] + .note {
+    animation-name: block-miss;
+    animation-duration: 760ms;
+  }
+
+  .block .sign b {
+    animation: block-turn 420ms 460ms cubic-bezier(0.3, 0.9, 0.3, 1.3) backwards;
+  }
+
+  .block .checks li:not(.rule) .tick {
+    animation: block-tick 200ms calc(560ms + var(--nth, 0) * 60ms) backwards;
+  }
+
+  .block .checks li:nth-child(2) {
+    --nth: 1;
+  }
+
+  .block .checks li:nth-child(3) {
+    --nth: 2;
+  }
+
+  .block .checks li:nth-child(4) {
+    --nth: 3;
+  }
+
+  .block .checks li:nth-child(5) {
+    --nth: 4;
+  }
+}
+
+@keyframes block-meet {
+  from {
+    opacity: 0;
+    transform: translate3d(5rem, calc(-100% + var(--quote) + 2.125rem), 5rem);
+  }
+}
+
+@keyframes block-miss {
+  from {
+    opacity: 0;
+    transform: translate3d(5rem, calc(-100% + var(--quote) + 2.125rem), 5rem);
+  }
+  55% {
+    opacity: 1;
+    transform: translate3d(
+      -0.75rem,
+      calc(-100% + var(--quote) + 2.125rem),
+      2rem
+    );
+  }
+  75% {
+    transform: translate3d(
+      0.625rem,
+      calc(-100% + var(--quote) + 2.125rem),
+      2.5rem
+    );
+  }
+}
+
+@keyframes block-turn {
+  from {
+    opacity: 0;
+    rotate: -140deg;
+    scale: 0.6;
+  }
+}
+
+@keyframes block-tick {
+  from {
+    opacity: 0;
+    scale: 0.3;
+  }
+}
+
+/* A phone: the file on top, the dial on its lower edge, and the review below. */
+@media (max-width: 68rem) {
+  .block {
+    --line: 1.3125rem;
+    width: min(100%, 40rem);
+    height: auto;
+    margin-inline: auto;
+    transform: rotateX(9deg);
+  }
+
+  .block::before {
+    inset: 3rem 1rem 0.5rem;
+  }
+
+  .block .face {
+    position: relative;
+    display: block;
+    padding: 2.75rem 0.75rem 1.125rem;
+  }
+
+  .block .screw {
+    width: 0.625rem;
+    height: 0.625rem;
+  }
+
+  .block .screw:nth-of-type(-n + 2) {
+    top: 0.625rem;
+  }
+
+  .block .screw:nth-of-type(n + 3) {
+    bottom: 0.3125rem;
+  }
+
+  .block .name {
+    top: 0.8125rem;
+    left: 1.75rem;
+    font-size: 1.125rem;
+  }
+
+  .block .file {
+    top: 0.9375rem;
+    right: 1.75rem;
+    left: auto;
+    font-size: 0.9375rem;
+  }
+
+  .block .view {
+    display: block;
+  }
+
+  .block .screen {
+    padding-block: 0.5rem;
+    font-size: min(0.8125rem, 2.95vw);
+  }
+
+  .block .screen li {
+    grid-template-columns: 1.125rem 1.125rem minmax(0, 1fr);
+    padding-inline: 0.5rem;
+  }
+
+  .block .named::after {
+    inset: -1px 0.25rem -1px 1.75rem;
+  }
+
+  .block .sign {
+    height: 2.75rem;
+  }
+
+  .block .sign::before {
+    top: 0;
+    inset-inline: calc(50% - 0.3125rem);
+    height: 100%;
+    background: linear-gradient(90deg, #7d7d79, #b5b5b1);
+  }
+
+  :root[data-theme="dark"] .block .sign::before {
+    background: linear-gradient(90deg, #0d0d0c, #2b2b29);
+  }
+
+  .block .sign b {
+    top: 0;
+    left: calc(50% - 1.375rem);
+    width: 2.75rem;
+    height: 2.75rem;
+    font-size: 1.875rem;
+  }
+
+  .block .sign b.small {
+    font-size: 1.0625rem;
+  }
+
+  .block .note {
+    position: relative;
+    top: 0;
+    width: auto;
+    min-height: 8.75rem;
+    justify-content: center;
+    padding: 0.875rem;
+    transform: translateZ(1rem);
+  }
+
+  .block .claim {
+    font-size: 1.125rem;
+  }
+
+  .block .quote {
+    padding-inline: 0.625rem;
+    font-size: min(0.8125rem, 2.95vw);
+  }
+
+  .block .checks {
+    grid-template-columns: repeat(5, 1fr);
+    gap: 0.3125rem;
+    margin-top: 1.125rem;
+  }
+
+  .block .checks li:not(.rule) {
+    flex-direction: column;
+    gap: 0.125rem;
+    min-height: 3.25rem;
+    border-radius: 0.5625rem;
+    font-size: min(0.75rem, 3.1vw);
+  }
+
+  .block .checks .rule {
+    grid-column: 1 / -1;
+    height: 2.75rem;
+    margin-block: 0.25rem 0.375rem;
+  }
+
+  .block .rule button {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  @keyframes block-meet {
+    from {
+      opacity: 0;
+      transform: translate3d(0, 2.5rem, 3rem);
+    }
+  }
+
+  @keyframes block-miss {
+    from {
+      opacity: 0;
+      transform: translate3d(0, 2.5rem, 3rem);
+    }
+    55% {
+      opacity: 1;
+      transform: translate3d(0, -0.5rem, 1rem);
+    }
+    75% {
+      transform: translate3d(0, 0.375rem, 1.25rem);
+    }
+  }
+}
