@@ -14,6 +14,7 @@
     "dev": "blume dev",
     "preview": "blume preview",
     "scenes": "bun ../examples/scenes.ts",
+    "test": "bun test scripts ../examples",
     "test:browser": "playwright test",
     "typecheck": "tsc -p tsconfig.json",
     "validate": "blume validate",
