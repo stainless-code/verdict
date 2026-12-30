@@ -839,8 +839,18 @@ jobs:
           # installer with "dest.on is not a function" (lib/install.js:200).
           # Reassess on every Blume bump; remove the node-tar ignores when
           # node-pre-gyp accepts tar 8. Other highs and criticals still block.
+          # domutils (2026-12-30): two highs, both slow on hostile markup
+          # (GHSA-42h4-gpjh-8xhf, GHSA-67qx-9g9r-35qr). Only 4.1.0 is fixed
+          # and no dependent accepts 4.x: epub-gen-memory 1.1.2, the newest,
+          # pins ^2.8.0, and svgo's css-select pins ^3. The docs build parses
+          # only this repository's own pages. These two ignores END on
+          # 2027-01-31; from that day the audit blocks on them again.
+          expiring=()
+          if [[ "$(date -u +%F)" < 2027-01-31 ]]; then
+            expiring=(--ignore=GHSA-42h4-gpjh-8xhf --ignore=GHSA-67qx-9g9r-35qr)
+          fi
           set +e
-          out=$(NO_COLOR=1 bun audit --audit-level=high \
+          out=$(NO_COLOR=1 bun audit --audit-level=high "${expiring[@]}" \
             --ignore=GHSA-9wv6-86v2-598j \
             --ignore=GHSA-mrhx-c7xc-m3w5 \
             --ignore=GHSA-25mm-r35j-6hgm \
