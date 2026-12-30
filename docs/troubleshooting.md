@@ -83,7 +83,10 @@ Git process, lock files, or large LFS/filter operations. Raise `--timeout`
 if snapshotting the repository legitimately takes longer.
 
 An agent that exits in time and leaves a process running is no timeout: `run` ends
-that process, warns, and judges the agent by its exit code and its review.
+that process, warns, and judges the agent by its exit code and its review. Without
+Verdict's sandbox, a process that moved to a session of its own keeps running and
+is not named. It cannot reach the review that is judged. In the sandbox on macOS
+such a process is ended too, without the warning.
 
 If the agent itself timed out, re-run with a larger `--timeout`, or pass
 the agent's faster flags after `--` on verbs that accept agent arguments.
