@@ -27,9 +27,9 @@ func segment(t *testing.T) int {
 }
 
 func TestSharedMemoryIsRefusedOnMacOS(t *testing.T) {
-	requirePython(t, "darwin")
+	python := requirePython(t, "darwin")
 	name := "/vd-probe-" + strconv.Itoa(os.Getpid())
-	answers(t, []asks{
+	answers(t, python, []asks{
 		{name: "POSIX segment", want: "Operation not permitted", script: attempt(
 			"    f = check(libc.shm_open(b\"" + name + "\", 0x202, 0o600))\n" +
 				"    libc.shm_unlink(b\"" + name + "\")\n")},
