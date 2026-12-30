@@ -13,7 +13,7 @@ export const ways = {
       "verdict record acme/shop local-work",
       "verdict gate acme/shop local-work --max-severity important",
     ].join("\n"),
-    text: "The same agent, asked twice and apart. Each quote is compared with the change, unread lines are named, and the last command ends with 0 or 1.",
+    text: "The same agent reviews twice, and the second time it doesn’t know what it said before. Each quote is compared with the change, unread lines are named, and the last command ends with 0 or 1.",
   },
 };
 
@@ -26,7 +26,7 @@ export const choices = [
   },
   {
     title: "Your agent",
-    text: "Claude Code, OpenCode, pi and six more review at once. Codex and others ask for your consent.",
+    text: "Claude Code, OpenCode, pi and six more can start right away. Codex and others need your consent first.",
     href: "/agents",
     link: "Find yours",
   },
@@ -66,7 +66,7 @@ export const asks = [
   {
     question: "What did my other scanners find?",
     code: "verdict ingest",
-    text: "adds results of Semgrep, CodeQL, Trivy and anything else that writes SARIF.",
+    text: "adds results of Semgrep, CodeQL, Trivy and others, from the SARIF files that scanners write.",
     href: "/guides/other-scanners",
   },
   {

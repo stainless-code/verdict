@@ -1,11 +1,12 @@
 /** Shows another review, or the same one under another rule. The answers are recorded. */
+import { RULE_NAMES } from "../../_home/rules";
 import type { Answer, Rule, Scene } from "../../_home/scenes";
 
 type Facts = Pick<Scene, "because" | "id" | "text"> & {
   answers: Record<Rule, Answer>;
 };
 
-const RULES: readonly Rule[] = ["critical", "important", "informational"];
+const RULES = Object.keys(RULE_NAMES) as Rule[];
 
 /** Starts the animations of an element again. */
 function again(element: Element): void {
@@ -43,7 +44,7 @@ export function startStage(stage: HTMLElement): () => void {
       button.setAttribute("aria-pressed", String(isIt));
     }
     find("[data-about]").textContent = scene.text;
-    find("[data-rule-name]").textContent = rule;
+    find("[data-rule-name]").textContent = RULE_NAMES[rule];
     value.textContent = word;
     because.textContent = why;
     got.dataset.passed = String(passed);

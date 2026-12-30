@@ -11,11 +11,13 @@ On these pages, everyday words come first. You meet the others in what Verdict p
 | --- | --- |
 | **addressed** | Fixed. [Sort the findings](/guides/sort-findings) |
 | **anchor** | The line that a finding points at. [What counts as proof](/concepts/evidence) |
-| **attestation** | The reviewer’s own list of what it has read. [What counts as proof](/concepts/evidence) |
+| **attested** | The reviewer says that it has read this. [What counts as proof](/concepts/evidence) |
 | **base** | The version that a change starts from. Rules are read there. [Rules for your repository](/rules/settings) |
 | **bind** | Post a review that really approves or asks for changes, and isn’t only a comment. [Approve or ask for changes](/guides/approve) |
 | **bundle** | The folder of one review, in `.verdict/state/`. [What Verdict writes down](/concepts/files) |
 | **clause** | One of your reasons to stop a merge. [Rules for your repository](/rules/settings) |
+| **content tree**, `content_tree` | The exact state of all files that a review is about, as one number of Git. [Prove that a fix works](/guides/prove-a-fix) |
+| **controls** | The files in `.verdict` that a review went by: settings, rules, questions. [Rules for your repository](/rules/settings) |
 | **compliance** | Whether the change keeps to the rules of the repository. [What stops a merge?](/rules) |
 | **coverage** | How much of the change was read. It has nothing to do with test coverage. [What stops a merge?](/rules) |
 | **cross-check** | One reviewer looks at what the other found. [What happens in a review](/concepts/one-review) |
@@ -28,16 +30,24 @@ On these pages, everyday words come first. You meet the others in what Verdict p
 | **hunk** | A changed place in a file, as `git diff` shows it. [A very large change](/review/large-changes) |
 | **KB**, knowledge base | The rules in `.verdict/kb.jsonl`. [Teach it your rules](/rules/teach) |
 | **lens** | An extra question for the reviewer, for example about security. [Share rules as a pack](/build/rule-packs) |
+| **live recheck** | Asks your code host again whether comments are open. A review of your own changes has none. [What stops a merge?](/rules#a-comment-is-open) |
+| **overrides** | Texts of your own around a posted review, in `.verdict/overrides`. [What Verdict writes down](/concepts/files) |
 | **pack** | A folder with rules and lenses. [Share rules as a pack](/build/rule-packs) |
 | **panel** | More than two models that check each other. [Get a second opinion](/guides/second-opinion) |
 | **provider** | Your code host, such as GitHub. [Where your code lives](/hosts) |
-| **receipt** | A file that shows what a command did, and on which code. [Prove that a fix works](/guides/prove-a-fix) |
+| **receipt** | Two things. A file that shows what a command did, and on which code: [Prove that a fix works](/guides/prove-a-fix). Or a line that the reviewer quotes to show that it was there: “1/1 hunks receipted” means one quote for one changed part. [What counts as proof](/concepts/evidence) |
+| **recipe** | A plan for a review, with its steps, in `.verdict/recipes.json`. Without one, it goes as described in [What happens in a review](/concepts/one-review) |
 | **refusal** | Verdict won’t do it, and says why with a code. [All errors](/reference/errors) |
-| **rigor**, **rung** | How a finding is backed, in five steps from `said` to `reproduced`. [What counts as proof](/concepts/evidence) |
-| **severity**, **tier** | How bad it is: `critical`, `important` or `informational`. [What stops a merge?](/rules) |
+| **rigor**, **rung**, basis | How a finding is backed, in five steps: `said`, `pointed`, `walked`, `ran`, `reproduced`. [What counts as proof](/concepts/evidence#how-sure-is-a-finding) |
+| **roles**, file roles | What kind of file it is: source, test, docs and so on. Verdict guesses it from the name. [What Verdict writes down](/concepts/files) |
+| **SARIF** | A file format that most scanners can write. [Add your other scanners](/guides/other-scanners) |
+| **severity** | How bad a finding is: `critical`, `important` or `informational`. [What stops a merge?](/rules) |
 | **sig** | The name of a finding. It stays the same when lines move. [`show`](/reference/commands/show) |
 | **slug** | The name of a review of your own, such as `local-work`. [Your own changes](/review/your-changes) |
 | **spec** | What was asked for: an issue or a text. [Does it do what was asked?](/rules/issue-or-spec) |
 | **thread** | A comment on a pull request, with its answers. [Answer the comments](/guides/answer-comments) |
+| **tier** | Two things. How bad a finding is, the same as severity. Or how much care a review gets, `light`, `standard` or `deep`: [When is one enough?](/guides/second-opinion#when-is-one-enough) |
+| **topology** | The drawing of the changed files in a review. |
 | **triage** | Decide about a finding. [Sort the findings](/guides/sort-findings) |
-| **withheld** | Kept back: a file that the reviewer didn’t get, or a finding that isn’t posted. [Leave files out](/rules/leave-out) |
+| **VERIFIED claim** | Somebody says that a finding is fixed, and a test has shown it. [Prove that a fix works](/guides/prove-a-fix) |
+| **withheld** | Kept back: a file that the reviewer didn’t get, a finding that isn’t posted, or an approval that Verdict doesn’t give. [Leave files out](/rules/leave-out), [Approve or ask for changes](/guides/approve) |

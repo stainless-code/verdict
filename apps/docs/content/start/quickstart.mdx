@@ -2,11 +2,11 @@
 title: Your first review
 seo:
   title: "Quickstart: review your changes with your agent"
-description: Install Verdict, change a file, and let the coding agent you already have review it. One command to try it, four for the real thing.
+description: Install Verdict, change a file, and let the coding agent you already have review it. One command to try it, four for the real thing, and what to do after a no.
 ---
 
 
-You need a repository, and a coding agent that is installed and signed in. This page uses Claude Code. [Which agent reviews?](/agents) lists the others.
+You need a repository with at least one commit, and a coding agent that is installed and signed in. This page uses Claude Code. [Which agent reviews?](/agents) lists the others.
 
 ## Install Verdict
 
@@ -18,9 +18,9 @@ npm i -g @stainless-code/verdict
 
 [Homebrew and single files](/start/install) work as well. On Linux, also install `bubblewrap`: a review runs in its sandbox.
 
-## Try it on what you have open
+## Try it on a change
 
-This page uses a small shop. Somebody has just added a coupon to the total:
+You need something that isn’t committed yet. This page uses a small shop, and somebody has just added a coupon to the total:
 
 {/* shop: change */}
 
@@ -48,38 +48,40 @@ verdict demo
 …
 ```
 
-`demo` starts your agent once and prints the review. It writes nothing into your repository, and it can't post. What your agent finds, and how it says it, is different each time.
+`demo` prints much more around this: what it does, and the review as it would look on a pull request. The findings are what matters. It writes nothing into your repository, and it can’t post. What your agent finds, and how it says it, is different each time.
 
 ## Review it for real
 
-For a review that counts, stage the change and use four commands. The first three do the review:
+A review that counts takes four commands. Stage the change. Then three commands review it, and the fourth one answers:
 
 ```sh
 git add cart.js
-verdict fetch-local acme/shop coupon --staged
-verdict run acme/shop local-coupon --agent claude
-verdict record acme/shop local-coupon
+verdict fetch-local acme/shop work --staged
+verdict run acme/shop local-work --agent claude
+verdict record acme/shop local-work
 ```
 
 ```text
 …
-» findings: 1 sigs -> .verdict/state/local-coupon/findings.json
+» findings: 1 sigs -> .verdict/state/local-work/findings.json
   6a0a0aed  open  true  cart.js
 …
 ```
 
-1. `fetch-local` puts your change into a folder. `acme/shop` stands for your repository, and `coupon` is a name that you choose. From here on, the review is called `local-coupon`.
+1. `fetch-local` puts your change into a folder. `acme/shop` stands for your repository. Without a code host, any name with a slash works, such as `me/shop`. You choose `work`, and from here on the review is called `local-work`.
 2. `run` starts your agent twice, and neither knows of the other. Then each one checks what the other found.
-3. `record` compares every quoted line with your change, and writes down what holds.
+3. `record` compares every quoted line with your change, and writes down what holds. Here, that is one finding: its name, that it is `open`, that it belongs to a line of the change (`true`), and its file.
+
+Lines that start with `»` say what is happening. A line that starts with `next: feed` is for people who start their agent by hand. You can skip both.
 
 The review stays on your computer, in `.verdict/state`, and Git ignores that folder. Your agent sends the change to its model, as always, and [that is what a review costs](/guides/cost).
 
 ## Can this merge?
 
-The fourth command answers. Here, a finding that is important or worse stops the merge:
+The fourth command answers. Here, a finding that is important or critical stops the merge:
 
 ```sh
-verdict gate acme/shop local-coupon --max-severity important
+verdict gate acme/shop local-work --max-severity important
 echo "exit $?"
 ```
 
@@ -96,9 +98,42 @@ try: address or triage the open findings, then re-run gate
 exit 1
 ```
 
-No, because of the first line: the finding is still open. The whole change was read, and the quoted line is there. A script or a CI job only needs the last line, `exit 1`.
+No, because of the first line: a finding is open. The rest is fine. The whole change was read, and the quoted line is there. `live_threads` is about comments on a pull request, and there is none.
 
-## Fix it, and ask again
+The last line says what to do: “address” is fix it, “triage” is decide about it. For both, you have to know what the finding says.
+
+## Read the finding
+
+Take the name that `record` has printed:
+
+```sh
+verdict show acme/shop local-work --sig 6a0a0aed
+```
+
+```text
+{
+…
+  "path": "cart.js",
+…
+  "line": 6,
+…
+  "body": "Without a coupon this throws, so every normal cart fails.",
+…
+  "severity": "important",
+…
+  "status": "open",
+…
+        {
+          "checker": "finder-1",
+          "verdict": "confirmed",
+…
+```
+
+This is the whole record, so it’s long. `body` is the finding in words, with the file and the line above it. Under `checks`, each reviewer says whether it agrees.
+
+Now you decide: is it right, or is it wrong?
+
+## It’s right: fix it
 
 Without a coupon, nothing should come off:
 
@@ -112,28 +147,54 @@ export function total(items, coupon) {
 }
 ```
 
-Then review again, under another name. That way the answer is only about the code as it is now:
+The old review is about the old code. So review the new code, under a new name, and ask again:
 
 ```sh
 git add cart.js
-verdict fetch-local acme/shop coupon-fixed --staged
-verdict run acme/shop local-coupon-fixed --agent claude
-verdict record acme/shop local-coupon-fixed
-verdict gate acme/shop local-coupon-fixed --max-severity important
+verdict fetch-local acme/shop work-2 --staged
+verdict run acme/shop local-work-2 --agent claude
+verdict record acme/shop local-work-2
+verdict gate acme/shop local-work-2 --max-severity important
 echo "exit $?"
 ```
 
 ```text
+…
+gate: findings     pass  no open findings at-or-above important
 …
 gate: PASS
 gate: skipped live_threads
 exit 0
 ```
 
-Yes. Now it can merge, and you decide whether it does.
+Yes. A new name starts from nothing, so the answer is only about the code as it is now. It also means that Verdict has forgotten what you dismissed before. [Sort the findings](/guides/sort-findings#does-the-next-review-ask-me-again) says how to keep that.
+
+## It’s wrong: say so
+
+Perhaps this shop always sends a coupon, and the reviewers couldn’t know. Then nothing has to be fixed. Dismiss the finding in the first review, with your reason:
+
+{/* shop: real */}
+
+```sh
+verdict triage acme/shop local-work --sig 6a0a0aed --status false-positive --rationale "The form always sends a coupon, and a test proves it."
+verdict gate acme/shop local-work --max-severity important
+```
+
+```text
+triaged 6a0a0aed -> false-positive
+…
+gate: findings     pass  no open findings at-or-above important
+…
+gate: PASS
+…
+```
+
+No new review was needed. The finding stays in the record, with your reason.
+
+**A yes is about the code that was reviewed.** When you change something afterwards, review again before you rely on it. And Verdict never merges: that stays your decision.
 
 ## What next?
 
 - [What stops a merge?](/rules) explains every line of the answer.
-- [Fix and review again](/guides/fix-and-review-again) lets your agent do the last part, with `verdict loop`.
+- [Fix it and review again](/guides/fix-and-review-again) lets your agent do the whole round, with `verdict loop`.
 - [One pull request](/review/pull-request) reviews somebody else’s work, and [every pull request](/review/every-pull-request) puts Verdict into your CI.

@@ -8,6 +8,7 @@ import before from "../../../examples/shop/before/cart.js?raw";
 import change from "../../../examples/shop/change/cart.js?raw";
 import fixed from "../../../examples/shop/fixed/cart.js?raw";
 import { answerPath, bodyPath } from "../../components/brand/drawings.ts";
+import { RULE_NAMES } from "../_home/rules.ts";
 import { answersOf, CHECKS, rowsOf } from "../_home/scenes.ts";
 import type { Rule, Scene } from "../_home/scenes.ts";
 
@@ -112,7 +113,7 @@ const { checks } = answersOf(scenes[0]!.id)[rule];
       <li class="rule">
         <button data-rule type="button">
           <span>Stops a merge</span>
-          <b data-rule-name>{rule}</b>
+          <b data-rule-name>{RULE_NAMES[rule]}</b>
         </button>
       </li>
     </ul>

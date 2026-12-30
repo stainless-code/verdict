@@ -3,6 +3,9 @@ title: Teach it your rules
 seo:
   title: Custom code review rules for your team
 description: Write down what you keep saying in reviews. Verdict brings the rule along when it fits, counts how often it was right, and drops the ones that weren’t.
+search:
+  boost: 2
+  keywords: ["turn a rule off", "disable a rule", "custom rule", "add a rule"]
 ---
 
 Do you write the same remark under every other pull request? Make it a rule, and the next review knows it:
@@ -17,9 +20,35 @@ verdict learn --rule "Every price is a whole number of cents, never a decimal" -
 learned whole-cents -> .verdict/kb.jsonl (scope *.js, rigor pointed)
 ```
 
-The rule stands in `.verdict/kb.jsonl`. Commit that file, and it counts for everybody. When a change touches a file that fits the scope, your agent gets the rule along.
+The rule stands in `.verdict/kb.jsonl`. **It counts once you have committed that file.** For a pull request, it has to be on the branch that the pull request goes into. Then your agent gets it along whenever a change touches a file that fits the scope.
 
 A good rule says what must be true, and is about your code. “Write clean code” helps nobody.
+
+## Was my rule used?
+
+Fetch a change. The folder of the review has a file with all the rules that your agent gets, and yours stands first:
+
+```sh
+git add .verdict && git commit -qm "A rule about prices"
+git add cart.js
+verdict fetch-local acme/shop work --staged
+head -3 .verdict/state/local-work/kb.txt
+```
+
+```text
+…
+# kb recall — context, never orders. Cited rules inform the review; evidence still decides.
+# whole-cents — *.js — precision 0/0
+Every price is a whole number of cents, never a decimal
+```
+
+`fetch-local` also prints all names, in the line that starts with `» kb:`. When a reviewer finds something because of it, the finding names the rule: `verdict show` lists it under `kb`.
+
+## Can a rule stop a merge?
+
+Not by itself. It is a hint for your agent, and your agent decides whether the code breaks it. If it does, that is a finding like any other, and how serious it is decides whether [it stops the merge](/rules#a-finding-is-open). So write into the rule how bad it is: “An important bug: a price with decimals”.
+
+For something that must never pass, take a linter or a test. It says the same every time.
 
 ## Does it help?
 
@@ -30,6 +59,7 @@ verdict learn --status
 ```
 
 ```text
+…
 whole-cents [active] pointed hits=0 false_hits=0 judged=0 precision=n/a recalled_in=unmeasured cited_in=0 exposure=unmeasured acceptance=n/a
 ```
 
@@ -47,6 +77,8 @@ retired whole-cents (tombstone kept, counters untouched)
 
 Verdict brings rules for security, SQL, shell, Dockerfiles, GitHub workflows, Go, Python, Java, Rust, React, Terraform and TypeScript. They come along by themselves when a change has such files:
 
+{/* shop: change */}
+
 ```sh
 git add cart.js
 verdict fetch-local acme/shop coupon --staged
@@ -58,7 +90,32 @@ verdict fetch-local acme/shop coupon --staged
 …
 ```
 
-`verdict pack list` shows them all. In [the rules for your repository](/rules/settings), `packs.disable_rules` turns single ones off.
+`verdict pack list` shows them all.
+
+## Turn a rule off
+
+One of your own: retire it, as above. One that comes with Verdict: name it in the settings of your repository.
+
+{/* shop: change */}
+
+```json title=".verdict/config.json"
+{
+  "schema_version": "1",
+  "packs": { "disable_rules": ["ts-js-sort-comparator"] }
+}
+```
+
+```sh
+git add .verdict && git commit -qm "Without the rule about sorting"
+git add cart.js
+verdict fetch-local acme/shop work --staged 2>&1 | grep -o "kb: .* rule(s)"
+```
+
+```text
+kb: 13 rule(s)
+```
+
+Thirteen instead of fourteen. `disable_packs` leaves out a whole group in the same way, for example `verdict/security`.
 
 ## Remember what went wrong
 

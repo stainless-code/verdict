@@ -5,7 +5,7 @@ seo:
 description: Why the review refuses to start, why the gate says no although nothing was found, why nothing was posted, and other questions with short answers.
 ---
 
-The message of Verdict ends with a line that starts with `try:`. That is often all you need. Every message also has a code, and [all errors](/reference/errors) has a paragraph for each.
+The message of Verdict ends with a line that starts with `try:`. That is often all you need. [All errors](/reference/errors) has a paragraph for each one. It goes by the short code, which `--json` prints as `error.code`.
 
 `verdict doctor` checks the login for your code host.
 
@@ -37,7 +37,7 @@ Because nothing shows that your agent read the change. An empty review has to qu
 
 ### I fixed it, and the finding is still open
 
-Verdict doesn’t close a finding because nobody mentions it any more. [Prove the fix](/guides/prove-a-fix), or [mark it as fixed](/guides/sort-findings). For your own changes, review them under another name: then the answer is only about the code as it is.
+Verdict doesn’t close a finding because nobody mentions it any more. [Prove the fix](/guides/prove-a-fix), or [mark it as fixed](/guides/sort-findings). For your own changes, you can also review the new code under another name. That starts from nothing, so what you dismissed before is open again.
 
 ### It says `unknown`
 

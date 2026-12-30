@@ -533,14 +533,6 @@
   letter-spacing: -0.02em;
 }
 
-.block .rule b::first-letter {
-  text-transform: uppercase;
-}
-
-.block .rule b:not(:empty)::after {
-  content: " and worse";
-}
-
 .block button:focus-visible {
   outline: 3px solid var(--sc-mark);
   outline-offset: 3px;

@@ -11,7 +11,7 @@ description: Install Verdict with npm, Homebrew or a script. What a review needs
 npm i -g @stainless-code/verdict
 ```
 
-`pnpm`, `bun` and `yarn` install it as well. Without Node, use Homebrew:
+That works on macOS, Linux and Windows, each with x64 or arm64. `pnpm`, `bun` and `yarn` install it as well. Without Node, use Homebrew:
 
 {/* not run: installs */}
 
@@ -99,4 +99,4 @@ verdict upgrade --dry-run
 
 `verdict upgrade` uses whatever you installed Verdict with, and `--dry-run` says first what it would do. Verdict never looks for updates by itself. To remove it, use the same tool, for example `npm uninstall -g @stainless-code/verdict`. For the installer, that is `verdict uninstall --remove-path`.
 
-The reviews themselves are in the folder `.verdict/state` of each repository. Delete it, and they are gone.
+Settings, reviews and rules stay behind. [Remove everything](/reference/commands/uninstall#remove-everything) lists each place.

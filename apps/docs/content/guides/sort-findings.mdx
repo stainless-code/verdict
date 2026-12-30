@@ -3,6 +3,9 @@ title: Sort the findings
 seo:
   title: Mark false positives and postpone findings
 description: Say what is wrong, what you won’t fix and what comes later, each with a reason. A later review of the same pull request remembers it.
+search:
+  boost: 2
+  keywords: ["dismiss a finding", "false positive", "ignore a finding"]
 ---
 
 Not every finding is right, and not every right one has to be fixed today. You decide, and Verdict remembers.
@@ -45,7 +48,27 @@ The reason needs 30 characters. In half a year, somebody will want to know why.
 
 ## Does the next review ask me again?
 
-Not for the same finding. It has a name that doesn’t depend on the line number, so it is recognised when the code moves. When somebody changes the file, a finding that was fixed is opened again, because the fix could be gone.
+Not for the same finding, as long as the review keeps its name. For a pull request, that is always so. For your own changes, fetch again under the same name:
+
+{/* shop: real */}
+
+```sh
+verdict triage acme/shop local-work --sig 6a0a0aed --status false-positive --rationale "The form always sends a coupon, and a test proves it."
+git add cart.js
+verdict fetch-local acme/shop work --staged
+verdict run acme/shop local-work --agent claude
+verdict record acme/shop local-work
+```
+
+```text
+…
+  6a0a0aed  false-positive  true  cart.js
+…
+```
+
+The reviewers found it again, and it stays dismissed. **Under another name, it is open again,** because that is a new review.
+
+A finding has a name that doesn’t depend on the line number, so it is recognised when the code moves. When somebody changes the file, a finding that was fixed is opened again, because the fix could be gone.
 
 What you decide also teaches your rules: [a rule that is wrong too often](/rules/teach) is retired.
 

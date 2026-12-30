@@ -46,7 +46,7 @@ test("another rule gives another answer, from the keyboard", async ({
   const rule = page.getByRole("button", { name: /^Stops a merge/u });
   await rule.press("Enter");
   await rule.press("Enter");
-  await expect(rule).toContainText("critical");
+  await expect(rule).toContainText("Only critical");
   await expect(got).toContainText("Yes.");
 });
 

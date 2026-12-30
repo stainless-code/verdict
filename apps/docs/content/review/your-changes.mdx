@@ -96,4 +96,6 @@ From there, [post it like any other review](/review/pull-request#post-it).
 
 ## Before every commit
 
-A review takes minutes, so it doesn’t belong into a commit hook. The answer does: `gate` reads what is there and starts no agent. A hook that runs `verdict gate` stops a push when the last review said no.
+A review takes minutes, so it doesn’t belong into a commit hook. The answer does: `gate` reads what is there and starts no agent. A hook that runs `verdict gate` stops a push when the review that you name said no.
+
+**A yes is about the code that was reviewed, not about what you push.** Did you change something afterwards? Then the hook asks an old review about new code. So review again first, and give the hook the name of the newest review.
