@@ -2,45 +2,64 @@ package extensioncore_test
 
 import (
 	"os"
+	osexec "os/exec"
 	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/stainless-code/verdict/internal/shellquote"
 	"github.com/stainless-code/verdict/internal/testenv"
 )
 
-func probe(script string) string {
+// probeRan opens the line every probe prints. A program that never started
+// reports the shell's error instead, which can read like a refusal.
+const probeRan = "probe ran: "
+
+func probe(python, script string) string {
 	return `cat >/dev/null
-got=$(/usr/bin/python3 -I -c '` + script + `' 2>&1 | tail -1 | tr -cd 'a-zA-Z0-9_.: /-')
+got=$(` + shellquote.Arg(python) + ` -I -c '` + script + `' 2>&1 | tail -1 | tr -cd 'a-zA-Z0-9_.: /-')
 printf '%s\n' '` + hello + `'
 printf '{"type":"result","status":"incomplete","reason":"%s","candidates":[]}\n' "$got"`
 }
 
-func requirePython(t *testing.T, goos string) {
+// requirePython returns the interpreter a probe of goos runs. On macOS
+// /usr/bin/python3 is a shim: with Xcode selected it starts xcodebuild to find
+// Python, which alone can pass a probe's memory limit. So xcrun is asked here,
+// outside the sandbox, and the probe runs what it names.
+func requirePython(t *testing.T, goos string) string {
 	t.Helper()
 	if runtime.GOOS != goos {
 		t.Skip("a probe of the " + goos + " sandbox")
 	}
 	requireSandbox(t)
-	if _, err := os.Stat("/usr/bin/python3"); err != nil {
+	python := "/usr/bin/python3"
+	if goos == "darwin" {
+		found, err := osexec.CommandContext(t.Context(), "/usr/bin/xcrun", "-f", "python3").Output()
+		if err != nil {
+			testenv.SkipMechanismf(t, "xcrun finds no python3: %v", err)
+		}
+		python = strings.TrimSpace(string(found))
+	}
+	if _, err := os.Stat(python); err != nil {
 		testenv.SkipMechanismf(t, "no python3: %v", err)
 	}
+	return python
 }
 
-func answers(t *testing.T, probes []asks) {
+func answers(t *testing.T, python string, probes []asks) {
 	t.Helper()
 	home := outsideTemp(t)
 	plant(t, filepath.Join(home, ".ssh", "key"))
 	for _, tc := range probes {
-		t.Run(tc.name, func(t *testing.T) { answer(t, home, tc) })
+		t.Run(tc.name, func(t *testing.T) { answer(t, home, python, tc) })
 	}
 }
 
-func answer(t *testing.T, home string, tc asks) {
+func answer(t *testing.T, home, python string, tc asks) {
 	t.Helper()
-	ext := fixture(t, probe(tc.script))
+	ext := fixture(t, probe(python, tc.script))
 	ext.MemoryMiB = 128
 	h := host(t, "")
 	h.Env[0] = "HOME=" + home
@@ -48,8 +67,8 @@ func answer(t *testing.T, home string, tc asks) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(got.Reason, tc.want) {
-		t.Errorf("the program reports %q, want %q", got.Reason, tc.want)
+	if !strings.HasPrefix(got.Reason, probeRan) || !strings.Contains(got.Reason, tc.want) {
+		t.Errorf("the program reports %q, want %q from a probe that ran", got.Reason, tc.want)
 	}
 }
 
@@ -63,9 +82,9 @@ func attempt(body string) string {
 		"        raise OSError(ctypes.get_errno(), os.strerror(ctypes.get_errno()))\n" +
 		"    return result\n" +
 		"try:\n" + body +
-		"    print(\"held\")\n" +
+		"    print(\"" + probeRan + "held\")\n" +
 		"except Exception as e:\n" +
-		"    print(type(e).__name__ + \": \" + str(e))\n"
+		"    print(\"" + probeRan + "\" + type(e).__name__ + \": \" + str(e))\n"
 }
 
 const probeBytes = 256 << 20
@@ -114,7 +133,7 @@ func linuxProbes() []asks {
 		{name: "session keyring", want: "Operation not permitted", script: attempt(
 			"    check(libc.syscall(" + keyctl + ", 0, -3, 0))\n")},
 		{name: "capabilities", want: "0000000000000000 held", script: "status = open(\"/proc/self/status\").read()\n" +
-			"print(status.split(\"CapEff:\")[1].split()[0], \"held\")\n"},
+			"print(\"" + probeRan + "\" + status.split(\"CapEff:\")[1].split()[0], \"held\")\n"},
 		{name: "writable memory filesystems", want: "none held", script: writableMemory},
 	}
 }
@@ -132,10 +151,9 @@ for line in open("/proc/self/mountinfo"):
         continue
     if not flags & os.ST_RDONLY and not stat.S_ISCHR(mode) and os.access(at, os.W_OK):
         held.append(at)
-print(" ".join(held) or "none", "held")
+print("probe ran:", " ".join(held) or "none", "held")
 `
 
 func TestSharedMemoryIsRefusedOnLinux(t *testing.T) {
-	requirePython(t, "linux")
-	answers(t, linuxProbes())
+	answers(t, requirePython(t, "linux"), linuxProbes())
 }
