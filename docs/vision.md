@@ -23,8 +23,8 @@ harness wrapping; its discipline borrows from clawpatch and pstack — credited,
 The pains, the answers, the refusals, the concessions, and the competition table
 live on the docs site, which owns that wording:
 
-- pains and answers → [`index.mdx`](../apps/docs/content/03-compare/index.mdx)
-- refusals and concessions → [`index.mdx`](../apps/docs/content/03-compare/index.mdx)
-- competition table, complements, lineage → [`index.mdx`](../apps/docs/content/03-compare/index.mdx)
+- what it is, and what it can't know → [`introduction.mdx`](../apps/docs/content/start/introduction.mdx)
+- the principles, and what each one means → [`principles.mdx`](../apps/docs/content/concepts/principles.mdx)
+- next to other ways to review → [`compare.mdx`](../apps/docs/content/compare.mdx)
 
 This file keeps the essentials: what the thing is and where its craft comes from.

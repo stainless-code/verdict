@@ -6,11 +6,11 @@
 
 Verdict splits code review into steps your agent runs on your machine: fetch, review, gate, post. It fetches the change, your agent writes the findings, and `verdict post` submits exactly one review. No remote servers, no accounts, no daemon; `verdict serve` is an opt-in surface, loopback by default, that writes locally unless `--read-only`.
 
-- **Evidence-graded findings.** Every finding carries an evidence rung, from `said` to `reproduced`, plus a severity. Unproven claims are labeled, never posted as fact.
+- **Evidence-graded findings.** Every finding carries an evidence rung, from `said` to `reproduced`, plus a severity. Every quoted line is compared with the change, and a finding whose quote is not there does not pass the gate.
 - **A fix prompt, not just a complaint.** Every open, verified, unrefuted `critical` or `important` finding with a structured brief renders a collapsed `Prompt for AI agent` block in the posted body, computed from settled finding data — no extra model call.
 - **The topology, computed.** `post` draws the change's file topology from the bundle's own file list, hunk counts, and roles: a Mermaid block in the review body, never an agent drawing.
 - **The PR against its intent.** `fetch` pulls a linked GitHub issue into the bundle as a spec source, so the review checks the change against the intent the pull request claims.
-- **Guarded posting.** Anchors are validated before posting. One bad anchor never fails a post. Stale-SHA and duplicate-post guards refuse to post over a moved head or a repeat.
+- **Guarded posting.** Anchors are validated before posting. A finding on a wrong line moves into the review body. A second review of the same commit is refused, and when the head has moved, the review says so and never approves.
 - **Any model, any agent.** The agent you run is the review model; verdict pins no models. `verdict run --agent <name>` launches two isolated whole-diff finders with opposite-finder cross-checks across 46 built-in agent CLIs — `--finders 1` restores the single-finder workflow, `--rounds N` caps repairs per finder, `--budget auto` sizes the depth from the diff — and `settings.json` adds your own. No daemon, queue, scheduler, webhook, or model selection.
 - **Try it with no setup.** `verdict demo` reviews a public pull request URL or your own working tree with zero configuration, changes no file in your repository, and cannot post; `fetch-local` bundles your working tree and never posts either.
 - **CI in one command.** `verdict init --ci github|forgejo|gitlab` writes the every-PR workflow: `fetch`, `run --agent`, `post`, advisory `report`, composed `gate` — with `ready --check` first on GitHub, Forgejo, and GitLab.
@@ -25,7 +25,7 @@ Verdict splits code review into steps your agent runs on your machine: fetch, re
 - **Regulated environment** — Keep tokens, diffs, and receipts local on your machine or runner, run a local model when code cannot leave the host, and keep append-only findings history.
 - **DevEx / platform team** — Standardize review policy with pinned lens packs, typed `.verdict/config.json`, SARIF exports, and `report --cost` rollups across repositories.
 
-**Measured:** In the [2026-11-20 results snapshot](bench/quality/results/2026-11-20/README.md) (`verdict backtest fixtures`, 16 scored runs across `fx1` and `fx2` on two drivers), the shipped flow recorded **0/16 false greens** and **0/46 hallucinated quotes** among verified gating findings — see the [ROI & benchmarks page](https://stainless-code.com/verdict/roi) for recall by fixture and the cost calculator.
+**Measured:** In the [2026-11-20 results snapshot](bench/quality/results/2026-11-20/README.md) (`verdict backtest fixtures`, 16 scored runs across `fx1` and `fx2` on two drivers), the shipped flow recorded **0/16 false greens** and **0/46 hallucinated quotes** among verified gating findings — see [What has been measured](https://stainless-code.com/verdict/concepts/measured) for how many known bugs it found, and what nobody has measured yet.
 
 ## Quickstart
 
@@ -149,7 +149,7 @@ Releases are built from tagged commits, and each release publishes `commit.txt` 
 - **MCP.** `verdict mcp` serves the review verbs as tools over stdio. `verdict mcp config --agent claude` prints the config entry, and `--write` merges it into the file. It supports `claude`, `cursor`, and `codex`. See the [manual](docs/manual.md#mcp-server-stdio).
 - **Go SDK.** [`pkg/verdict`](pkg/verdict) runs the verbs in-process for Go programs, with typed requests and responses — no `verdict` subprocess, no `--json` parsing.
 - **TypeScript client.** `import { createClient } from "@stainless-code/verdict/client"`. It ships in the npm package. See [`clients/ts`](clients/ts/README.md).
-- **Other languages.** Every `--json` envelope and store file has a JSON Schema in [`schemas/`](schemas). The [Build a client guide](https://stainless-code.com/verdict/docs/build-a-client) covers exit codes and codegen, with a tested [Python example](examples/python-client/).
+- **Other languages.** Every `--json` envelope and store file has a JSON Schema in [`schemas/`](schemas). [Verdict in another language](https://stainless-code.com/verdict/build/another-language) covers exit codes and codegen, with a tested [Python example](examples/python-client/).
 
 ## Hosts
 
@@ -264,7 +264,7 @@ review is posted to GitHub before the merge gate runs.
 
 ## Docs
 
-- [Docs site](https://stainless-code.com/verdict): quickstart, how it reviews, comparison, ROI, glossary.
+- [Docs site](https://stainless-code.com/verdict): [your first review](https://stainless-code.com/verdict/start/quickstart), guides that you can run, and a page for [every command](https://stainless-code.com/verdict/reference/commands).
 - [`docs/manual.md`](docs/manual.md): the operator manual. Every verb, flag, store file, and exit code.
 - [`docs/troubleshooting.md`](docs/troubleshooting.md): every refusal code, its cause, and its fix.
 - [`docs/vision.md`](docs/vision.md): what Verdict is and where its craft comes from.
