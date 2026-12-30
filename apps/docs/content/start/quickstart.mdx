@@ -40,7 +40,7 @@ In your own repository, change a file. One command reviews it:
 verdict demo
 ```
 
-```text wrap
+```text
 …
 **Findings**
 
@@ -61,7 +61,7 @@ verdict run acme/shop local-coupon --agent claude
 verdict record acme/shop local-coupon
 ```
 
-```text wrap
+```text
 …
 » findings: 1 sigs -> .verdict/state/local-coupon/findings.json
   6a0a0aed  open  true  cart.js
@@ -83,7 +83,7 @@ verdict gate acme/shop local-coupon --max-severity important
 echo "exit $?"
 ```
 
-```text wrap
+```text
 …
 gate: findings     fail  1 open finding(s) at-or-above important
 gate: coverage     pass  100% of full hunk spans, both sides and context attested (7/7 lines)
@@ -123,7 +123,7 @@ verdict gate acme/shop local-coupon-fixed --max-severity important
 echo "exit $?"
 ```
 
-```text wrap
+```text
 …
 gate: PASS
 gate: skipped live_threads

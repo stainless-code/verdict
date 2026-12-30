@@ -15,7 +15,7 @@ verdict gate acme/shop local-work --max-severity important
 echo "exit $?"
 ```
 
-```text wrap
+```text
 info: live recheck skipped: local bundle threads unreadable here (gating on local dimensions only)
 gate: findings     pass  no open findings at-or-above important
 gate: coverage     pass  100% of full hunk spans, both sides and context attested (7/7 lines)
@@ -59,7 +59,7 @@ You decide how serious a finding has to be: `critical`, `important`, or even `in
 
 {/* shop: real */}
 
-```text wrap
+```text
 …
 gate: findings     fail  1 open finding(s) at-or-above important
 …
@@ -73,7 +73,7 @@ verdict gate acme/shop local-work --max-severity critical
 echo "exit $?"
 ```
 
-```text wrap
+```text
 …
 gate: findings     pass  no open findings at-or-above critical
 …
@@ -90,7 +90,7 @@ An agent has to say which lines it read. This one read four of seven:
 
 {/* shop: half-read */}
 
-```text wrap
+```text
 …
 gate: coverage     fail  1 unattested range(s) at 57% of full hunk spans, both sides and context (4/7 lines)
 …
@@ -104,7 +104,7 @@ This is the check that an agent can’t talk its way around. Verdict looks up ev
 
 {/* shop: made-up */}
 
-```text wrap
+```text
 …
 gate: evidence     fail  evidence checks insufficient (1 quote gap(s), 1 hunk without receipt) [review-insufficient]
 …
@@ -114,7 +114,7 @@ gate: evidence     fail  evidence checks insufficient (1 quote gap(s), 1 hunk wi
 
 {/* shop: looks-good */}
 
-```text wrap
+```text
 …
 gate: evidence     fail  evidence checks insufficient (1 hunk without receipt) [review-insufficient]
 …
@@ -128,7 +128,7 @@ With an issue, each of its points gets an answer. Here, one is missing:
 
 {/* shop: not-asked */}
 
-```text wrap
+```text
 …
 gate: spec         fail  unmet spec check: The total is never below zero
 …
@@ -150,7 +150,7 @@ The reviewer can say how risky a change is, from `low` to `critical`. `--max-ris
 verdict gate acme/shop local-work --max-risk medium
 ```
 
-```text wrap
+```text
 …
 gate: risk         unknown  reported risk unknown > max-risk medium (risk-unknown)
 …
@@ -164,7 +164,7 @@ gate: risk         unknown  reported risk unknown > max-risk medium (risk-unknow
 verdict gate acme/shop local-work --require-head
 ```
 
-```text wrap
+```text
 …
 gate: head         unknown  no completed post record for HEAD 1eda912 (missing-post: run verdict fetch-local acme/shop work, then review + post)
 …
@@ -189,7 +189,7 @@ With `--json`, `data.passed` is the answer and `data.dimensions` has every check
 verdict gate acme/shop local-work --max-severity important --json 2>/dev/null | grep '"passed"'
 ```
 
-```text wrap
+```text
     "passed": true,
 ```
 

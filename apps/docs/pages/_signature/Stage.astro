@@ -165,13 +165,13 @@ const facts = scenes.map(({ id, text, because }) => ({
     }
   }
 
-  /* The question, the object, the answer, and then the rest. */
+  /* The question, who does what, the object, the answer, and then the rest. */
   @media (max-width: 68rem) {
     .stage {
       display: grid;
       gap: 1rem;
       min-height: 0;
-      padding: 4.75rem var(--gutter) 2rem;
+      padding: 4.5rem var(--gutter) 2rem;
     }
 
     .object {
@@ -194,6 +194,14 @@ const facts = scenes.map(({ id, text, because }) => ({
 
     .words > :global(h1) {
       order: 1;
+    }
+
+    /* Without this sentence, nobody knows what the plate shows. */
+    .words > :global(p) {
+      order: 1;
+      margin: -0.5rem 0 -0.25rem;
+      font-size: 0.9375rem;
+      line-height: 1.35;
     }
 
     .scenes {

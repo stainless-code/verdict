@@ -112,6 +112,18 @@ export const facts = [
     link: "What it can reach",
   },
   {
+    title: "Where your code goes",
+    text: "Your agent sends the change, and the files it reads, to the provider of its model, as it always does. Verdict has no server and collects nothing. It only talks to your code host, and to GitHub when you update it.",
+    href: "/concepts/sandbox",
+    link: "Who can see what",
+  },
+  {
+    title: "What stays behind",
+    text: "Each review is a folder of plain files in your repository. You can read them, commit some of them, and delete them.",
+    href: "/concepts/files",
+    link: "What Verdict writes down",
+  },
+  {
     title: "Where it runs",
     text: "On a Mac as it is. On Linux with bubblewrap. On Windows there is no sandbox, so a review there needs your consent.",
     href: "/start/install",

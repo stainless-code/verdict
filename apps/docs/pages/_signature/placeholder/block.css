@@ -629,7 +629,7 @@
 /* A phone: the file on top, the dial on its lower edge, and the review below. */
 @media (max-width: 68rem) {
   .block {
-    --line: 1.3125rem;
+    --line: 1.25rem;
     width: min(100%, 40rem);
     height: auto;
     margin-inline: auto;
@@ -691,7 +691,7 @@
   }
 
   .block .sign {
-    height: 2.75rem;
+    height: 2.25rem;
   }
 
   .block .sign::before {
@@ -706,7 +706,7 @@
   }
 
   .block .sign b {
-    top: 0;
+    top: -0.25rem;
     left: calc(50% - 1.375rem);
     width: 2.75rem;
     height: 2.75rem;
@@ -721,7 +721,7 @@
     position: relative;
     top: 0;
     width: auto;
-    min-height: 8.75rem;
+    min-height: 7.5rem;
     justify-content: center;
     padding: 0.875rem;
     transform: translateZ(1rem);

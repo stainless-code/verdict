@@ -16,3 +16,34 @@
   --blume-accent: #ff8a7b;
   --blume-accent-foreground: #111110;
 }
+
+/* A command or an answer that runs out of view on a phone is of no use. A line that goes on
+   is moved in, an option stays in one piece, and copying gives the command as it is. (Blume
+   renames the attribute when the page has loaded.) */
+:root
+  body
+  pre:is(
+    [data-language="sh"],
+    [data-language="text"],
+    [data-blume-language="sh"],
+    [data-blume-language="text"]
+  ) {
+  &,
+  & code {
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+  }
+
+  & .line:not(:empty) {
+    display: inline-block;
+    width: 100%;
+    padding-inline-start: 1.5em;
+    text-indent: -1.5em;
+  }
+
+  &:is([data-language="sh"], [data-blume-language="sh"]) .line > span {
+    display: inline-block;
+    max-width: 100%;
+    text-indent: 0;
+  }
+}
