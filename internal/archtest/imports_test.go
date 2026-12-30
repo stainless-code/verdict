@@ -64,6 +64,7 @@ var forbiddenDeps = []string{
 }
 
 var facadeAllowedDeps = map[string]bool{
+	"internal/codeplace":      true,
 	"":                        true,
 	"internal/agentcatalog":   true,
 	"internal/argvshape":      true,

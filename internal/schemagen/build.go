@@ -4,6 +4,7 @@ import (
 	"reflect"
 	"strings"
 
+	"github.com/stainless-code/verdict/internal/codeplace"
 	"github.com/stainless-code/verdict/internal/core"
 	ingestcore "github.com/stainless-code/verdict/internal/core/ingest"
 	loopcore "github.com/stainless-code/verdict/internal/core/loop"
@@ -306,6 +307,8 @@ func documents() []document {
 				{typ: reflect.TypeFor[core.CrossCheck](), name: "crossCheck", closed: true},
 				{typ: reflect.TypeFor[core.CrossQuote](), name: "crossQuote", closed: true},
 				{typ: reflect.TypeFor[repro.Receipt](), name: "reproductionReceipt", closed: true},
+				{typ: reflect.TypeFor[codeplace.Place](), name: "place"},
+				{typ: reflect.TypeFor[core.Proposal](), name: "proposal"},
 				{typ: reflect.TypeFor[Brief](), name: defsBrief},
 				{typ: reflect.TypeFor[BriefSite](), name: defsBriefSite},
 				{typ: reflect.TypeFor[HistoryEvent](), name: "historyEvent"},

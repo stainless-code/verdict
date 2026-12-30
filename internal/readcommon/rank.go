@@ -53,6 +53,20 @@ func StatusOf(entry any) string {
 	return ""
 }
 
+// NotReported is the [ReviewSig] of a finding that the last review did not
+// report, where another finding it did report has the same name.
+const NotReported = "none"
+
+// ReviewSig is the name that the last recorded review, its plan, and its cross
+// checks know a stored finding by. It is not the stored sig when the same words
+// had another place in an earlier review.
+func ReviewSig(entry any) string {
+	if name := jq.StrOf(FieldOf(entry, "reported_as")); name != "" {
+		return name
+	}
+	return jq.StrOf(FieldOf(entry, "sig"))
+}
+
 // KindOf reads an entry's kind for filters.
 func KindOf(entry any) string {
 	if s, ok := FieldOf(entry, "kind").(string); ok {

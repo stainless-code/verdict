@@ -25,6 +25,7 @@ const (
 	crossVerdict     = "verdict"
 	crossConfirmed   = "confirmed"
 	shortSigLen      = 12
+	planChecks       = "checks"
 )
 
 type unionIndex struct {
@@ -46,7 +47,7 @@ func indexUnion(review, plan *jq.Obj) *unionIndex {
 		u.rows[signature] = row
 		u.order = append(u.order, signature)
 	}
-	checks, _ := plan.Get("checks")
+	checks, _ := plan.Get(planChecks)
 	for _, check := range jq.Elements(checks) {
 		signature := jq.StrOf(readcommon.FieldOf(check, crossSig))
 		u.origins[signature] = append(u.origins[signature], jq.StrOf(readcommon.FieldOf(check, crossOrigin)))
@@ -253,8 +254,9 @@ func (c *coordinator) dedupe() *core.RefusalError {
 	}
 	c.review = mergedReview(c.review, u, merged)
 	c.plan = mergedPlan(c.plan, u, merged)
+	rekeyResults(results, survivors(merged))
+	c.rename(results, u.renamed(c.review, merged))
 	c.plan.Set("review_sha256", shaHex(coordinatorBytes(c.review)))
-	rekeyResults(results, merged)
 	return c.republishUnion()
 }
 
@@ -392,7 +394,7 @@ func rekeySpecChecks(specs []any, u *unionIndex, folded map[string]string) []any
 func mergedPlan(plan *jq.Obj, u *unionIndex, merged []mergedFinding) *jq.Obj {
 	order, _ := mergedOrder(u, merged)
 	folded := survivors(merged)
-	checks, _ := plan.Get("checks")
+	checks, _ := plan.Get(planChecks)
 	sources, _ := plan.Get("sources")
 	bySig := groupChecks(jq.Elements(checks), folded)
 	origins := groupOrigins(jq.Elements(sources), folded)
@@ -412,7 +414,7 @@ func mergedPlan(plan *jq.Obj, u *unionIndex, merged []mergedFinding) *jq.Obj {
 		newSources = append(newSources, source)
 	}
 	out := cloneUnionRow(plan)
-	out.Set("checks", newChecks)
+	out.Set(planChecks, newChecks)
 	out.Set("sources", newSources)
 	return out
 }
@@ -453,15 +455,40 @@ func byFinder(key string) func(a, b any) int {
 	}
 }
 
-func rekeyResults(results []any, merged []mergedFinding) {
-	folded := survivors(merged)
-	for _, row := range results {
+func rekeyResults(results []any, names map[string]string) { rekey(results, crossSig, names) }
+
+func rekey(rows []any, key string, names map[string]string) {
+	for _, row := range rows {
 		obj, ok := row.(*jq.Obj)
 		if !ok {
 			continue
 		}
-		if kept := folded[jq.StrOf(readcommon.FieldOf(obj, crossSig))]; kept != "" {
-			obj.Set(crossSig, kept)
+		if name := names[jq.StrOf(readcommon.FieldOf(obj, key))]; name != "" {
+			obj.Set(key, name)
 		}
 	}
+}
+
+// renamed lists the findings that a merge gave another name. A finding is named
+// by its words alone while no other one says the same, so the name of the last
+// one left changes with the merge.
+func (u *unionIndex) renamed(review *jq.Obj, merged []mergedFinding) map[string]string {
+	order, _ := mergedOrder(u, merged)
+	names := map[string]string{}
+	for i, finding := range panelcore.Findings(review) {
+		if name := jq.StrOf(readcommon.FieldOf(finding, crossSig)); i < len(order) && name != order[i] {
+			names[order[i]] = name
+		}
+	}
+	return names
+}
+
+func (c *coordinator) rename(results []any, names map[string]string) {
+	rekey(results, crossSig, names)
+	for _, key := range []string{planChecks, "sources"} {
+		rows, _ := c.plan.Get(key)
+		rekey(jq.Elements(rows), crossSig, names)
+	}
+	specs, _ := c.review.Get(unionSpecChecks)
+	rekey(jq.Elements(specs), "finding_sig", names)
 }

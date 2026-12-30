@@ -304,6 +304,19 @@ for form in "--base main" "--range main..HEAD" "--range main...feature" "--range
   refuses "$form: it says that nobody read it" 'HEAD changes other.txt, which this review did not read'
 done
 
+# What git holds of a binary file, or of one in git-lfs, tells nobody what it does.
+PREPARE='git -C "$REPO" switch -qc feature; edit; printf "\0two" >"$REPO/logo.bin"
+  printf "version https://git-lfs.github.com/spec/v1\noid sha256:%064d\nsize 9\n" 7 >"$REPO/deploy.sh"
+  git -C "$REPO" add .; git -C "$REPO" commit -qm work'
+cp "$BIN/claude" "$EVAL_SANDBOX/one-file-agent"
+sed -e 's/{"file":"notes.txt","ranges":"all"}/&,{"file":"deploy.sh","ranges":"all"}/' \
+  -e 's/"receipts":\[/&{"hunk":"deploy.sh\\tNEW\\t1\\t3","quote":"size 9"},/' "$EVAL_SANDBOX/one-file-agent" >"$BIN/claude"
+day "commits nobody can read" "--base main"
+cat "$EVAL_SANDBOX/one-file-agent" >"$BIN/claude"
+gate "commits with a pointer and a binary file" 0 true
+says "commits with a pointer and a binary file: the yes names them" \
+  'gate: PASS — changed, but the review could not show the content: deploy.sh, logo.bin'
+
 # One that was given another end is a yes for that alone, and says so.
 PREPARE='git -C "$REPO" switch -qc feature; save; printf "x\n" >>"$REPO/other.txt"; git -C "$REPO" commit -qam later'
 day "commits elsewhere" "--range main..HEAD~1"

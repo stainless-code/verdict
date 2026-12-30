@@ -321,13 +321,24 @@ func buildHuman(st *state) []string {
 		lines = append(lines, fmt.Sprintf("%d. [%s] %s (%s)",
 			item.Rank, jq.Str(readcommon.FieldOf(item.Entry, "status")),
 			untrusted.Line(readcommon.Locator(item.Entry)), sigHuman(item.Entry))+reproductionOutput(item.Entry))
+		lines = append(lines, loweredHuman(item.Entry)...)
 		lines = append(lines, decisionHuman(item.Entry)...)
+		lines = append(lines, proposalHuman(st, item.Entry)...)
 	}
 	lines = appendHumanTail(st, lines)
 	if st.flags.Provenance {
 		lines = append(lines, provenance.FormatTable(st.provenance, provenance.MergeTruncated(st.provenance, reportReceipt(st)))...)
 	}
 	return finalizeHuman(st, view, lines)
+}
+
+// loweredHuman says what a severity was before the validation pass.
+func loweredHuman(entry any) []string {
+	lowered, ok := readcommon.LoweredOf(entry)
+	if !ok {
+		return nil
+	}
+	return []string{"   " + untrusted.Line("lowered by validation, "+lowered.At+": "+lowered.Note)}
 }
 
 // decisionHuman explains a closed finding under its own line.
@@ -341,6 +352,22 @@ func decisionHuman(entry any) []string {
 		lines = append(lines, "   reported again "+untrusted.Line(decision.ReportedAgain)+", after it was closed")
 	}
 	return lines
+}
+
+// proposalHuman shows how the reviewing agent would settle a finding, and what
+// does settle it.
+func proposalHuman(st *state, entry any) []string {
+	proposal := readcommon.FieldOf(entry, "proposal")
+	status := jq.StrOf(readcommon.FieldOf(proposal, "status"))
+	if status == "" {
+		return nil
+	}
+	return []string{
+		"   " + untrusted.Line("proposed as "+status+" by the reviewing agent, "+jq.StrOf(readcommon.FieldOf(proposal, "at"))+
+			": "+jq.StrOf(readcommon.FieldOf(proposal, "rationale"))),
+		fmt.Sprintf("   settle it: verdict triage %s %s --sig %s --status %s --rationale \"<why>\"",
+			st.req.Repo, st.req.Pr, readcommon.Prefix(jq.StrOf(readcommon.FieldOf(entry, keyFixSig))), untrusted.Line(status)),
+	}
 }
 
 func finalizeHuman(st *state, view []readcommon.Ranked, lines []string) []string {
@@ -366,7 +393,7 @@ func appendHumanTail(st *state, lines []string) []string {
 		lines = append(lines, riskHuman(st.risk)...)
 	}
 	lines = append(lines, validationHuman(st)...)
-	for _, line := range quietLines(st) {
+	for _, line := range slices.Concat(rejectedLines(st), quietLines(st)) {
 		lines = append(lines, untrusted.Line(line))
 	}
 	return append(lines, extraHuman(st)...)
@@ -651,6 +678,8 @@ func gateTail(st *state) (bool, *core.ReportGate) {
 		gate.Note = st.local.Note()
 	case st.req.Commander == nil && readcommon.IsLocalBundleDir(st.dir):
 		gate.Note = "not compared with what is checked out"
+	default:
+		gate.Note = (&readcommon.LocalReview{Unshown: readcommon.Unshown(st.dir)}).Note()
 	}
 	if readcommon.IsLocalBundleDir(st.dir) {
 		gate.HeadAction = localHeadAction(st)
@@ -799,7 +828,7 @@ func gateTierCheck(st *state) core.GateDimension {
 	}
 	return core.GateDimension{
 		ID: dimFindings, Status: dimPass, Count: new(0),
-		Detail: "no open findings at-or-above " + st.flags.Check + inCategory(st) + repeatedNote(st),
+		Detail: "no open findings at-or-above " + st.flags.Check + inCategory(st) + passNotes(st),
 	}
 }
 
@@ -826,21 +855,6 @@ func unsettledDetail(st *state, open []any) string {
 	}
 	return fmt.Sprintf("%d findings at-or-above %s%s are still open and not confirmed; the first is %s, %s — unknown, never a pass",
 		len(open), st.flags.Check, inCategory(st), findingLabel(open[0]), why)
-}
-
-func repeatedNote(st *state) string {
-	threshold := core.TierRank(st.flags.Check)
-	var again []string
-	for _, e := range readcommon.VisibleFindings(st.entries) {
-		decision, closed := readcommon.DecisionOf(e)
-		if closed && decision.ReportedAgain != "" && core.GateRank(readcommon.FieldOf(e, "severity")) <= threshold {
-			again = append(again, findingLabel(e))
-		}
-	}
-	if len(again) == 0 {
-		return ""
-	}
-	return "; reported again after it was closed: " + strings.Join(again, ", ")
 }
 
 func findingLabel(e any) string {

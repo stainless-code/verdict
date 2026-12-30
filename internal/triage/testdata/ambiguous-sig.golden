@@ -11,7 +11,7 @@ exit: 1
   "data": null,
   "error": {
     "code": "ambiguous-sig",
-    "message": "refusing triage: sig prefix ambiguous\ntry: copy the full sig prefix from report output"
+    "message": "refusing triage: sig prefix 1234 fits several findings: notes.txt:2 is 1234567890, notes.txt:2 is 123456789a\ntry: copy the full sig prefix from report output"
   }
 }
 --- stderr ---

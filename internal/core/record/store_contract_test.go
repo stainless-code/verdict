@@ -1,6 +1,7 @@
 package recordcore_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"os"
@@ -330,7 +331,7 @@ func TestRunRecordPriorMerge(t *testing.T) {
 		`"body":"Cited finding here with enough substance.","suggestion":null,"kb":[],` +
 		`"inBounds":true,"rigor":"walked","severity":"important","sig":"` + priorSig + `",` +
 		`"sig_version":"1","firstSeen":"ddddddd","lastSeen":"ddddddd","status":"addressed",` +
-		`"rationale":"Fixed in the delta.","history":[],"future_key":{"kept":true}},` +
+		`"rationale":"Fixed in the delta.","history":[{"at":"T","event":"triaged","actor":"human","note":"Fixed.","state":"` + storeHead + `"}],"future_key":{"kept":true}},` +
 		`{"kind":"section","heading":"### Old","anchored":"body","body":"### Old",` +
 		`"suggestion":null,"kb":[],"inBounds":null,"rigor":null,"severity":null,` +
 		`"sig":"` + priorOnlySig + `","sig_version":"1","firstSeen":"eeeeeee",` +
@@ -362,7 +363,7 @@ func TestRunRecordPriorMerge(t *testing.T) {
 	got := bySig(t, entries)
 	merged := got[priorSig]
 	if merged["status"] != "addressed" {
-		t.Errorf("status = %v, want addressed (a re-report never reopens)", merged["status"])
+		t.Errorf("status = %v, want addressed (a re-report on the same code never reopens)", merged["status"])
 	}
 	if merged["firstSeen"] != "ddddddd" {
 		t.Errorf("firstSeen = %v, want the prior ddddddd", merged["firstSeen"])
@@ -513,7 +514,7 @@ func TestRunRecordAuthorityClaims(t *testing.T) {
 		`"body":"Cited finding here with enough substance.","suggestion":null,"kb":[],` +
 		`"inBounds":true,"rigor":"walked","severity":"important","sig":"` + sig + `",` +
 		`"sig_version":"1","firstSeen":"ddddddd","lastSeen":"ddddddd","status":"addressed",` +
-		`"rationale":"Fixed.","history":[]}]`
+		`"rationale":"Fixed.","history":[{"at":"T","event":"triaged","actor":"human","note":"Fixed.","state":"` + storeHead + `"}]}]`
 	tests := []struct {
 		name       string
 		prior      string
@@ -637,8 +638,8 @@ func TestRunRecordClaimsAllApplyInOneRun(t *testing.T) {
 			t.Errorf("finding %s last history event = %q, want addressed", sig, event)
 		}
 	}
-	if got := entries[triagedSig]["status"]; got != "wont-fix" {
-		t.Errorf("triaged finding status = %v, want wont-fix (a claim never blocks the next)", got)
+	if got := proposed(entries[triagedSig]); got != "wont-fix" {
+		t.Errorf("proposal = %v, want wont-fix (a claim never blocks the next)", got)
 	}
 }
 
@@ -650,15 +651,15 @@ func TestRunRecordTriageRationaleFloor(t *testing.T) {
 		rationaleShort = "By design: the gate is the ru"
 	)
 	tests := []struct {
-		name       string
-		claimSig   string
-		rationale  string
-		wantStatus string
-		wantWarn   string
+		name         string
+		claimSig     string
+		rationale    string
+		wantProposal string
+		wantWarn     string
 	}{
-		{"at-floor-flips", sig, rationaleFloor, "wont-fix", ""},
-		{"one-rune-short-keeps", sig, rationaleShort, "open", "triage claim without rationale, kept prior status"},
-		{"unknown-sig-ignored", "deadbeefdeadbeef", rationaleFloor, "open", "triage claim deadbeef ignored (not in store)"},
+		{"at-floor-proposes", sig, rationaleFloor, "wont-fix", "it stays open until a person settles it"},
+		{"one-rune-short-keeps", sig, rationaleShort, "", "triage claim without rationale, kept prior status"},
+		{"unknown-sig-ignored", "deadbeefdeadbeef", rationaleFloor, "", "triage claim deadbeef ignored (not in store)"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -671,12 +672,8 @@ func TestRunRecordTriageRationaleFloor(t *testing.T) {
 			if _, ref := recordcore.Run(context.Background(), recordRequest(t, c, slug)); ref != nil {
 				t.Fatalf("Run refusal: %v", ref)
 			}
-			got := bySig(t, storeEntries(t, slug))[sig]["status"]
-			if got != tc.wantStatus {
-				t.Errorf("status = %v, want %v", got, tc.wantStatus)
-			}
-			if tc.wantWarn == "" {
-				return
+			if got := proposed(bySig(t, storeEntries(t, slug))[sig]); got != tc.wantProposal {
+				t.Errorf("proposal = %v, want %q and an open finding", got, tc.wantProposal)
 			}
 			if !hasWarning(c.Warnings, tc.wantWarn) {
 				t.Errorf("warnings = %v, want %q", c.Warnings, tc.wantWarn)
@@ -769,12 +766,25 @@ func TestRunRecordTriageClaimsCompose(t *testing.T) {
 		t.Fatalf("Run refusal: %v", ref)
 	}
 	entries := bySig(t, storeEntries(t, "local-tc"))
-	if got := entries[firstSig]["status"]; got != "wont-fix" {
-		t.Errorf("first claim status = %v, want wont-fix", got)
+	if got := proposed(entries[firstSig]); got != "wont-fix" {
+		t.Errorf("first claim = %v, want wont-fix", got)
 	}
-	if got := entries[secondSig]["status"]; got != "false-positive" {
-		t.Errorf("second claim status = %v, want false-positive (claims compose)", got)
+	if got := proposed(entries[secondSig]); got != "false-positive" {
+		t.Errorf("second claim = %v, want false-positive (claims compose)", got)
 	}
+}
+
+// proposed is the status an agent claimed for an entry that is still open, ""
+// without a claim, and nil for an entry that is not open.
+func proposed(entry map[string]any) any {
+	if entry["status"] != "open" {
+		return nil
+	}
+	proposal, ok := entry["proposal"].(map[string]any)
+	if !ok {
+		return ""
+	}
+	return proposal["status"]
 }
 
 func TestRunRecordVerifiedNeedsReceipt(t *testing.T) {
@@ -839,6 +849,51 @@ func TestRunRecordVerifiedNeedsReceipt(t *testing.T) {
 			checkReceiptLeg(t, sig, claims, tc.receipt, tc.patch, tc.wantStatus, tc.wantWarn)
 		})
 	}
+}
+
+// A receipt from before a person or a higher severity opened the finding says
+// nothing about what opened it.
+func TestAnOldReceiptDoesNotCloseWhatWasOpenedSince(t *testing.T) {
+	const sig = "101d0761051f365731b9b857810c9b3603c50208"
+	for _, tc := range []struct{ name, event, want string }{
+		{name: "a person, later", event: `{"at":"2026-01-01T00:00:01Z","event":"triaged","actor":"human"}`, want: "open"},
+		{name: "a person, before", event: `{"at":"2025-12-31T23:59:59Z","event":"triaged","actor":"human"}`, want: "addressed"},
+		{name: "a higher severity, later", event: `{"at":"2026-01-01T00:00:01Z","event":"reopened","severity":"critical"}`, want: "open"},
+		{name: "a change, later", event: `{"at":"2026-01-01T00:00:01Z","event":"reopened"}`, want: "addressed"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			warnings := recordWithReceiptAfter(t, sig, tc.event)
+			said := hasWarning(warnings, "the finding was opened again after it")
+			if got := bySig(t, storeEntries(t, "local-vc"))[sig]["status"]; got != tc.want || said != (got == "open") {
+				t.Errorf("status %v, want %s; warnings %q", got, tc.want, warnings)
+			}
+		})
+	}
+}
+
+// recordWithReceiptAfter records a finding, puts event into its history and
+// records again with a receipt that passed.
+func recordWithReceiptAfter(t *testing.T, sig, event string) []string {
+	t.Helper()
+	const dir, history = ".verdict/state/local-vc/", `"history": [`
+	writeStoreBundle(t, "local-vc", `{"schema_version":"1","body":"`+storeBody+`","approved":false,`+
+		`"comments":[{"path":"notes.txt","line":2,"body":"Cited finding here with enough substance."}]}`)
+	run := func() []string {
+		c := &testkit.Collector{}
+		if _, ref := recordcore.Run(context.Background(), recordRequest(t, c, "local-vc")); ref != nil {
+			t.Fatalf("Run refusal: %v", ref)
+		}
+		return c.Warnings
+	}
+	run()
+	raw, err := os.ReadFile(dir + "findings.json")
+	if err != nil || !bytes.Contains(raw, []byte(history)) {
+		t.Fatalf("no history in the store: %v\n%s", err, raw)
+	}
+	testkit.WriteFile(t, dir+"findings.json", strings.Replace(string(raw), history, history+event+",", 1))
+	testkit.WriteFile(t, dir+"verification.json", `[{"sig":"`+sig+`","verdict":"VERIFIED","verifyCmd":"go test ./..."}]`)
+	testkit.WriteFile(t, dir+"verify-receipt.json", toolReceipt("go test ./...", "", storeTree, 0, false))
+	return run()
 }
 
 func checkReceiptLeg(t *testing.T, sig, claims, receipt, patch, wantStatus, wantWarn string) {

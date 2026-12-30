@@ -50,6 +50,7 @@ var internalFieldNames = map[string]bool{
 	"TestSet":           true,
 	"RecipeSet":         true,
 	"RefuseWithheld":    true,
+	"Actor":             true,
 	"PinnedContentHash": true,
 	"NoPersist":         true,
 }

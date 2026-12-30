@@ -31,6 +31,7 @@ const (
 	codeIngestFailed  = "ingest-failed"
 	codeMissingBundle = "missing-bundle"
 	keyTool           = "tool"
+	keyAt             = "at"
 	codeMissingDiff   = "missing-diff"
 	codeCorruptStore  = "corrupt-store"
 	codeCanceled      = "canceled"
@@ -709,7 +710,7 @@ func (st *ingestState) updateExisting(idx int, cand candidate) bool {
 	updated.Set("rigor", e.Rigor)
 	updated.Set("rigor_source", e.RigorSource)
 	setOrDelete(updated, "quote", e.Quote)
-	updated.Set("severity", e.Severity)
+	st.weighSeverity(updated, e.Severity)
 	updated.Set("source", sourceTool)
 	setOrDelete(updated, keyTool, e.Tool)
 	setOrDelete(updated, "rule_id", e.RuleID)
@@ -727,6 +728,25 @@ func (st *ingestState) updateExisting(idx int, cand candidate) bool {
 	st.reindexToolFP(idx, oldTool, oldFP, e.Tool, e.Fingerprint)
 	st.entries[idx] = updated
 	return true
+}
+
+// weighSeverity takes the severity that the tool gives a finding now. A closed
+// one keeps the severity it was closed with, and is open again above it.
+func (st *ingestState) weighSeverity(m *jq.Obj, now any) {
+	was := readcommon.FieldOf(m, "severity")
+	closed := readcommon.StatusOf(m) != statusOpen
+	if closed && core.GateRank(now) > core.GateRank(was) {
+		return
+	}
+	if closed && core.GateRank(now) < core.GateRank(was) {
+		m.Set("status", statusOpen)
+		appendObjHistory(m, jq.NewObj(
+			keyAt, st.now, "event", "reopened", "actor", "script",
+			"note", readcommon.DecidedLower(was, now),
+			"sha", st.headShort, readcommon.KeyRaisedTo, core.TierValues[core.GateRank(now)],
+		))
+	}
+	m.Set("severity", now)
 }
 
 func (st *ingestState) reindexToolFP(idx int, oldTool, oldFP, tool, fp string) {
@@ -750,8 +770,8 @@ func syncExclusionWithheld(m *jq.Obj, desired *core.Withheld, now, actor string)
 	if priorSrc == desired.Source && matchesExclusion(prior, desired) {
 		return
 	}
-	w := jq.NewObj("source", desired.Source, "reason", desired.Reason, "exclusion_id", desired.ExclusionID, "at", at)
-	appendObjHistory(m, jq.NewObj("at", now, "event", eventWithheld, "actor", actor, "note", desired.Reason))
+	w := jq.NewObj("source", desired.Source, "reason", desired.Reason, "exclusion_id", desired.ExclusionID, keyAt, at)
+	appendObjHistory(m, jq.NewObj(keyAt, now, "event", eventWithheld, "actor", actor, "note", desired.Reason))
 	m.Set(eventWithheld, w)
 }
 
@@ -773,7 +793,7 @@ func resolveWithheldTimestamp(prior *jq.Obj, priorSrc string, desired *core.With
 	if prior == nil || priorSrc != sourceExclusion || !matchesExclusion(prior, desired) {
 		return now
 	}
-	if priorAt := jq.StrOf(readcommon.FieldOf(prior, "at")); priorAt != "" {
+	if priorAt := jq.StrOf(readcommon.FieldOf(prior, keyAt)); priorAt != "" {
 		return priorAt
 	}
 	return now

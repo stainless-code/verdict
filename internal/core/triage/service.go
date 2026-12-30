@@ -3,10 +3,13 @@
 package triagecore
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
+	"strings"
 	"unicode/utf8"
 
 	"github.com/stainless-code/verdict/internal/atomic"
@@ -26,8 +29,10 @@ type Request struct {
 	Sig       string
 	Status    string `enum:"open|addressed|wont-fix|false-positive|deferred"`
 	Rationale string
-	Force     bool
-	DryRun    bool
+	// Actor is who decides, a person if it is "".
+	Actor  string
+	Force  bool
+	DryRun bool
 	// RefuseWithheld, when true, refuses a policy-withheld finding with the
 	// unknown-sig refusal.
 	RefuseWithheld bool
@@ -254,10 +259,44 @@ func resolveSig(entries []any, prefix string) (string, *core.RefusalError) {
 	case "NONE":
 		return "", &core.RefusalError{Code: "unknown-sig", Message: "refusing triage: sig not in store"}
 	case "MANY":
-		return "", &core.RefusalError{Code: "ambiguous-sig", Message: "refusing triage: sig prefix ambiguous"}
+		return "", &core.RefusalError{Code: "ambiguous-sig", Message: core.Msgf(
+			"refusing triage: sig prefix %s fits several findings: %s", prefix, candidates(entries, prefix))}
 	default:
 		return full, nil
 	}
+}
+
+// candidates names every finding that prefix fits, by its place and a prefix
+// that fits it alone.
+func candidates(entries []any, prefix string) string {
+	var sigs, out []string
+	for _, e := range entries {
+		sigs = append(sigs, jq.StrOf(readcommon.FieldOf(e, fieldSig)))
+	}
+	for i, sig := range sigs {
+		if !strings.HasPrefix(sig, prefix) {
+			continue
+		}
+		name := shortestAlone(sigs, i)
+		if name == "" {
+			name = "no name of its own before the next verdict record"
+		}
+		out = append(out, core.FoldLine(readcommon.Locator(entries[i]))+" is "+name)
+	}
+	return strings.Join(out, ", ")
+}
+
+// shortestAlone is the shortest prefix, from eight characters on, that no other
+// of the sigs starts with.
+func shortestAlone(sigs []string, i int) string {
+	for n := min(shortSig, len(sigs[i])); n <= len(sigs[i]); n++ {
+		if !slices.ContainsFunc(slices.Concat(sigs[:i], sigs[i+1:]), func(other string) bool {
+			return strings.HasPrefix(other, sigs[i][:n])
+		}) {
+			return sigs[i][:n]
+		}
+	}
+	return ""
 }
 
 func (st *state) requireRationale() *core.RefusalError {
@@ -302,19 +341,24 @@ func (st *state) applyFlip(ctx context.Context, dir string, entries []any, full,
 	return nil
 }
 
-// reopenNote says what undoes an `addressed`, so nobody learns it from a later
+// reopenNote says what undoes a decision, so nobody learns it from a later
 // record.
 func reopenNote(entries []any, full string) string {
-	for _, e := range entries {
-		if readcommon.StatusOf(e) != statusAddressed || jq.StrOf(readcommon.FieldOf(e, fieldSig)) != full {
-			continue
-		}
-		path := jq.StrOf(readcommon.FieldOf(e, "path"))
-		if decision, _ := readcommon.DecisionOf(e); path != "" && decision.State != "" {
-			return core.FoldLine(" — for " + path + " as it was reviewed; a later record opens it again if the file has changed by then")
-		}
+	i := slices.IndexFunc(entries, func(e any) bool { return jq.StrOf(readcommon.FieldOf(e, fieldSig)) == full })
+	if i < 0 {
+		return ""
 	}
-	return ""
+	e := entries[i]
+	path := jq.StrOf(readcommon.FieldOf(e, "path"))
+	decision, closed := readcommon.DecisionOf(e)
+	switch {
+	case !closed || path == "" || decision.State == "":
+		return ""
+	case decision.Status == statusAddressed || readcommon.FieldOf(e, "place") == nil:
+		return core.FoldLine(" — for " + path + " as it was reviewed; a later record opens it again if the file has changed by then")
+	}
+	return core.FoldLine(" — for the reviewed lines at " + readcommon.Locator(e) +
+		"; a later record opens it again if they have changed by then")
 }
 
 func (st *state) stageCredit(k *kb.Ctx, entries []any, full, now string) []any {
@@ -329,7 +373,7 @@ func (st *state) stageCredit(k *kb.Ctx, entries []any, full, now string) []any {
 			k.Broken = true
 		}
 	}
-	k.ApplyCredit(entries, full, st.req.Status, "human", "triage", now, exists)
+	k.ApplyCredit(entries, full, st.req.Status, st.actor(), "triage", now, exists)
 	if k.Credited == nil {
 		return []any{}
 	}
@@ -341,8 +385,8 @@ func writeFindings(dir string, entries []any) error {
 }
 
 func (st *state) dryRun(full string) {
-	st.human = fmt.Sprintf("triage --dry-run: would set %s -> %s (rationale %d chars, actor human)",
-		readcommon.Prefix(full), st.req.Status, utf8.RuneCountInString(st.req.Rationale))
+	st.human = fmt.Sprintf("triage --dry-run: would set %s -> %s (rationale %d chars, actor %s)",
+		readcommon.Prefix(full), st.req.Status, utf8.RuneCountInString(st.req.Rationale), st.actor())
 	st.next = "none — dry run, nothing written"
 	st.data = &Data{Sig: full, Status: st.req.Status, DryRun: true}
 }
@@ -382,7 +426,7 @@ func (st *state) flipOne(ctx context.Context, dir string, m *jq.Obj, rationale, 
 	event := jq.NewObj(
 		"at", now,
 		"event", "triaged",
-		"actor", "human",
+		"actor", st.actor(),
 		"note", rationale,
 	)
 	st.stampCode(ctx, event, dir, jq.StrOf(readcommon.FieldOf(m, "path")))
@@ -393,7 +437,8 @@ func (st *state) flipOne(ctx context.Context, dir string, m *jq.Obj, rationale, 
 	hist = append(hist, event)
 	m.Set("history", hist)
 	m.Set("triagedAt", now)
-	m.Set("triagedBy", "human")
+	m.Set("triagedBy", st.actor())
+	m.Delete("proposal")
 }
 
 // stampCode binds the decision to the code it was made on, so that a later
@@ -412,6 +457,8 @@ func (st *state) stampCode(ctx context.Context, event *jq.Obj, dir, path string)
 	}
 }
 
+func (st *state) actor() string { return cmp.Or(st.req.Actor, "human") }
+
 func (st *state) commander() core.Commander {
 	if st.req.Runtime == nil || st.req.Commander == nil {
 		return coreexec.Runner{}
@@ -429,6 +476,7 @@ func historyOf(m *jq.Obj) []any {
 
 const (
 	fieldSig        = "sig"
+	shortSig        = 8
 	statusAddressed = "addressed"
 )
 

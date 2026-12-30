@@ -9,6 +9,7 @@ import (
 
 	"github.com/stainless-code/verdict/internal/core"
 	"github.com/stainless-code/verdict/internal/jq"
+	"github.com/stainless-code/verdict/internal/noblock"
 	"github.com/stainless-code/verdict/internal/reviewstate"
 	"github.com/stainless-code/verdict/internal/shellquote"
 )
@@ -50,10 +51,10 @@ type LocalReview struct {
 // Note says it in one line, "" when HEAD holds all that was reviewed and a
 // reviewer could read all of it.
 func (r *LocalReview) Note() string {
-	if r.Elsewhere != "" {
-		return "for " + r.Elsewhere + ", not for what is checked out now"
-	}
 	notes := []string{r.MissingNote()}
+	if r.Elsewhere != "" {
+		notes = []string{"for " + r.Elsewhere + ", not for what is checked out now"}
+	}
 	if len(r.Unshown) > 0 {
 		notes = append(notes, "changed, but the review could not show the content: "+ListPaths(r.Unshown))
 	}
@@ -91,15 +92,25 @@ func ReadLocalReview(ctx context.Context, runner core.Commander, root, dir strin
 	}
 	switch kind := c.source(keyKind); {
 	case kind == kindStash, kind == kindRange && c.source(KeyEndsAt) != EndsAtHead:
-		return LocalReview{Elsewhere: c.commits()}, true
+		return LocalReview{Elsewhere: c.commits(), Unshown: Unshown(dir)}, true
 	case kind == kindBranch, kind == kindRange:
 		moved, err := c.git().Between(ctx, c.source(keyHead), gitHead)
-		return LocalReview{Missing: slices.Sorted(maps.Keys(moved))}, err == nil
+		return LocalReview{Missing: slices.Sorted(maps.Keys(moved)), Unshown: Unshown(dir)}, err == nil
 	case kind == kindStaged, uncommitted(dir):
 		review, err := c.uncommittedPart(ctx)
 		return review, err == nil
 	}
 	return LocalReview{}, false
+}
+
+// Unshown lists the files that the bundle in dir has no content of. A review of
+// commits, or of a pull request, reads what git holds of them.
+func Unshown(dir string) []string {
+	diff, err := noblock.ReadFile(dir + bundledDiff)
+	if err != nil {
+		return nil
+	}
+	return reviewstate.UnshownIn(string(diff))
 }
 
 // uncommittedPart lists the reviewed paths that HEAD does not hold as reviewed,

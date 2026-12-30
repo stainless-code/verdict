@@ -102,6 +102,9 @@ cp "$LB/review.json" "$EVAL_SANDBOX/round2.json"
 m0="$(mark)"
 run_review record acme/app loop1 --json
 assert_exit "round 2 records (one fewer problem)" 0
+assert_eq "the agent's claim leaves all 3 open" "3" "$(open_count)"
+run_review triage acme/app loop1 --sig "$SIG1" --status wont-fix --rationale "By design: this line is intentionally terse for log brevity." --json
+assert_exit "a person settles the first one" 0
 OPEN2="$(open_count)"
 if [ "$OPEN2" = "2" ]; then
   good "round 2 leaves 2 open findings (problems shrink but remain)"
@@ -189,6 +192,10 @@ eval_write_review_at "$LB/review.json" <<EOF
 EOF
 run_review record acme/app loop1 --json
 assert_exit "final round records (loop closed)" 0
+for sig in "$R2A" "$R2B"; do
+  run_review triage acme/app loop1 --sig "$sig" --status wont-fix --rationale "By design: this hunk is intentionally terse for log brevity." --json
+  assert_exit "a person settles what the agent proposed" 0
+done
 OPEN3="$(open_count)"
 if [ "$OPEN3" = "0" ]; then
   good "final round leaves 0 open findings"

@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/stainless-code/verdict/internal/core"
+	panelcore "github.com/stainless-code/verdict/internal/core/panel"
 	"github.com/stainless-code/verdict/internal/evidence"
 	"github.com/stainless-code/verdict/internal/jq"
 	"github.com/stainless-code/verdict/internal/readcommon"
@@ -14,9 +15,33 @@ import (
 
 type unionCandidate struct {
 	row       *jq.Obj
+	where     sig.Row
 	signature string
 	origins   []any
 	verified  bool
+}
+
+// unionCandidates are the findings of all finders, each once.
+type unionCandidates struct{ list []*unionCandidate }
+
+// same is the candidate that one more finding repeats. The same words about the
+// same place are one finding. So are the same words of two finders, when one of
+// them quotes code that is not where it says: only the place is wrong. What one
+// finder says about two places are two findings.
+func (c *unionCandidates) same(where sig.Row, finder string, verified bool) *unionCandidate {
+	var misplaced []*unionCandidate
+	for _, held := range c.list {
+		switch {
+		case held.where == where:
+			return held
+		case held.where.Words == where.Words && held.verified != verified && !hasOrigin(held.origins, finder):
+			misplaced = append(misplaced, held)
+		}
+	}
+	if len(misplaced) != 1 {
+		return nil
+	}
+	return misplaced[0]
 }
 
 const (
@@ -28,7 +53,7 @@ const (
 )
 
 func discoveryUnion(execution string, diff []byte, reviews []*jq.Obj) (*jq.Obj, *jq.Obj, error) {
-	candidates := make(map[string]*unionCandidate)
+	candidates := &unionCandidates{}
 	idx := evidence.IndexDiff(diff)
 	attestations := &unionAttestations{
 		rows: make(map[string][]any), seen: make(map[string]bool), present: make(map[string]bool),
@@ -41,13 +66,13 @@ func discoveryUnion(execution string, diff []byte, reviews []*jq.Obj) (*jq.Obj, 
 			return nil, nil, err
 		}
 	}
-	if len(candidates) > maxUnionFindings {
+	if len(candidates.list) > maxUnionFindings {
 		return nil, nil, jq.NewErrf("union exceeds 100 findings")
 	}
 	return renderUnion(execution, candidates, attestations)
 }
 
-func mergeReview(candidates map[string]*unionCandidate, idx *evidence.DiffIndex,
+func mergeReview(candidates *unionCandidates, idx *evidence.DiffIndex,
 	attestations *unionAttestations, index int, review *jq.Obj,
 ) error {
 	finder := fmt.Sprintf("finder-%d", index+1)
@@ -84,33 +109,39 @@ func (a *unionAttestations) merge(review *jq.Obj, key string) {
 	}
 }
 
-func mergeDiscovery(candidates map[string]*unionCandidate, idx *evidence.DiffIndex, finder string, rows []any) error {
+func mergeDiscovery(candidates *unionCandidates, idx *evidence.DiffIndex, finder string, rows []any) error {
 	for n, value := range rows {
 		row, ok := value.(*jq.Obj)
 		if !ok {
 			return jq.NewErrf("%s finding %d is not an object", finder, n)
 		}
-		signature := sig.Finding(jq.StrOf(readcommon.FieldOf(row, "path")), "", jq.StrOf(readcommon.FieldOf(row, "claim")))
+		path := jq.StrOf(readcommon.FieldOf(row, "path"))
+		where := panelcore.RowOf(row, sig.Finding(path, "", jq.StrOf(readcommon.FieldOf(row, "claim"))))
 		line, _ := jq.IntOf(readcommon.FieldOf(row, "line"))
 		verified := evidence.MatchQuote(idx, evidence.QuoteRequest{
-			Path: jq.StrOf(readcommon.FieldOf(row, "path")), Side: quoteSide(row),
+			Path: path, Side: quoteSide(row),
 			Line: line, Quote: jq.StrOf(readcommon.FieldOf(row, "quote")),
 		}).Verified()
 		origin := jq.NewObj(unionFinder, finder, "index", n, "finding", row)
-		prior := candidates[signature]
+		prior := candidates.same(where, finder, verified)
 		if prior == nil {
-			candidates[signature] = &unionCandidate{row: row, origins: []any{origin}, signature: signature, verified: verified}
+			candidates.list = append(candidates.list,
+				&unionCandidate{row: row, where: where, origins: []any{origin}, verified: verified})
 			continue
 		}
-		mergeDuplicate(prior, row, origin, verified)
+		mergeDuplicate(prior, row, origin, where, verified)
 	}
 	return nil
 }
 
-func renderUnion(execution string, candidates map[string]*unionCandidate, attestations *unionAttestations) (*jq.Obj, *jq.Obj, error) {
-	ordered := make([]*unionCandidate, 0, len(candidates))
-	for _, candidate := range candidates {
-		ordered = append(ordered, candidate)
+func renderUnion(execution string, candidates *unionCandidates, attestations *unionAttestations) (*jq.Obj, *jq.Obj, error) {
+	ordered := candidates.list
+	places := make([]sig.Row, len(ordered))
+	for i, candidate := range ordered {
+		places[i] = candidate.where
+	}
+	for i, name := range sig.Names(places) {
+		ordered[i].signature = name
 	}
 	slices.SortFunc(ordered, func(a, b *unionCandidate) int {
 		rank := core.TierRank(readcommon.FieldOf(a.row, unionSeverity)) - core.TierRank(readcommon.FieldOf(b.row, unionSeverity))
@@ -152,7 +183,7 @@ func quoteSide(row *jq.Obj) string {
 	return side
 }
 
-func mergeDuplicate(prior *unionCandidate, row, origin *jq.Obj, verified bool) {
+func mergeDuplicate(prior *unionCandidate, row, origin *jq.Obj, where sig.Row, verified bool) {
 	if !hasOrigin(prior.origins, jq.StrOf(readcommon.FieldOf(origin, unionFinder))) {
 		prior.origins = append(prior.origins, origin)
 	}
@@ -161,7 +192,7 @@ func mergeDuplicate(prior *unionCandidate, row, origin *jq.Obj, verified bool) {
 		severity = readcommon.FieldOf(row, unionSeverity)
 	}
 	if verified && !prior.verified {
-		prior.row, prior.verified = row, true
+		prior.row, prior.where, prior.verified = row, where, true
 	}
 	copyRow := cloneUnionRow(prior.row)
 	copyRow.Set(unionSeverity, severity)

@@ -3,11 +3,13 @@
 package panelcore
 
 import (
+	"cmp"
 	"fmt"
 	"strings"
 
 	"github.com/stainless-code/verdict/internal/core"
 	"github.com/stainless-code/verdict/internal/jq"
+	"github.com/stainless-code/verdict/internal/readcommon"
 	"github.com/stainless-code/verdict/internal/sig"
 	"github.com/stainless-code/verdict/internal/untrusted"
 )
@@ -24,6 +26,7 @@ const (
 	fieldPath     = "path"
 	fieldVerdict  = "verdict"
 	fieldLine     = "line"
+	fieldSide     = "side"
 	fieldSeverity = "severity"
 )
 
@@ -39,7 +42,28 @@ func Findings(review *jq.Obj) []any {
 		}
 		out = append(out, planFinding(c, aggregate))
 	}
+	nameFindings(out)
 	return out
+}
+
+// nameFindings tells findings with the same words apart by their place.
+func nameFindings(findings []any) {
+	rows := make([]sig.Row, len(findings))
+	for i, finding := range findings {
+		rows[i] = RowOf(finding, jq.StrOf(readcommon.FieldOf(finding, fieldSig)))
+	}
+	for i, name := range sig.Names(rows) {
+		if finding, ok := findings[i].(*jq.Obj); ok {
+			finding.Set(fieldSig, name)
+		}
+	}
+}
+
+// RowOf is where a finding of a review is, for [sig.Names].
+func RowOf(finding any, words string) sig.Row {
+	line, _ := jq.IntOf(readcommon.FieldOf(finding, fieldLine))
+	side := strings.ToUpper(jq.StrOf(readcommon.FieldOf(finding, fieldSide)))
+	return sig.Row{Words: words, Side: cmp.Or(side, "RIGHT"), Line: line}
 }
 
 func planFinding(finding map[string]any, aggregate bool) *jq.Obj {
@@ -52,7 +76,8 @@ func planFinding(finding map[string]any, aggregate bool) *jq.Obj {
 		identityBody = untrusted.NeutralizeMentions(body)
 	}
 	return jq.NewObj(fieldSig, sig.Finding(path, "", identityBody), fieldPath, path,
-		fieldLine, finding[fieldLine], fieldSeverity, finding[fieldSeverity], "kind", "inline", fieldBody, body)
+		fieldLine, finding[fieldLine], fieldSide, finding[fieldSide], fieldSeverity, finding[fieldSeverity],
+		"kind", "inline", fieldBody, body)
 }
 
 // Plan builds a bounded plan with independently dispatchable findings.

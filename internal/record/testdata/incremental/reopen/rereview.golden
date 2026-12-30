@@ -23,9 +23,9 @@ exit: 0
       "moved": 0
     },
     "findings": {
-      "open": 0,
+      "open": 1,
       "deferred": 0,
-      "addressed": 1,
+      "addressed": 0,
       "file": ".verdict/state/local-kb/findings.json"
     },
     "confidence": null,
@@ -33,7 +33,7 @@ exit: 0
     "items": [
       {
         "sig": "bfd750dfd6a62efb7a91db702664395618b7f845",
-        "status": "addressed",
+        "status": "open",
         "anchored": true,
         "locator": "notes.txt:2"
       }
@@ -52,8 +52,8 @@ warn: evidence: +1 more gap(s) — see record.json evidence.gaps
 warn: coverage: incremental bundle has no recorded prior coverage — grading against full hunks
 » anchors: 1 inline, 0 moved to body
 » findings: 1 sigs -> .verdict/state/local-kb/findings.json
-  bfd750df  addressed  true  notes.txt
-recorded: .verdict/state/local-kb/findings.json (0 open) + .verdict/state/local-kb/record.json — report/triage read it; post stays refused (no PR target)
+  bfd750df  open  true  notes.txt
+recorded: .verdict/state/local-kb/findings.json (1 open) + .verdict/state/local-kb/record.json — report/triage read it; post stays refused (no PR target)
 --- files ---
 --- file C/.verdict/state/local-kb/findings.json ---
 [
@@ -65,6 +65,13 @@ recorded: .verdict/state/local-kb/findings.json (0 open) + .verdict/state/local-
       {
         "at": "0000-00-00T00:00:00Z",
         "event": "reported"
+      },
+      {
+        "at": "0000-00-00T00:00:00Z",
+        "event": "reopened",
+        "actor": "script",
+        "note": "delta touched path",
+        "sha": "aaaaaaa"
       }
     ],
     "inBounds": true,
@@ -73,6 +80,14 @@ recorded: .verdict/state/local-kb/findings.json (0 open) + .verdict/state/local-
     "lastSeen": "aaaaaaa",
     "line": 2,
     "path": "notes.txt",
+    "place": {
+      "file": "diff e176a60f9fd5d2df201178734653752a8767f7cbad0d420d821d8e345833b589",
+      "lines": "8e0bc2dfe9c440d8aef1372ffad77d3551107d4104b61a7b4a8f2b2a72a4b171",
+      "around": "c866815aaf526574dc9ab1f8bfd73a6a2eb76410ddfe1b9ddc91ab243c5b86d1",
+      "line": 2,
+      "span": 1,
+      "alone": false
+    },
     "rationale": "",
     "rigor": "walked",
     "rigor_source": "model",
@@ -80,34 +95,10 @@ recorded: .verdict/state/local-kb/findings.json (0 open) + .verdict/state/local-
     "side": "RIGHT",
     "sig": "bfd750dfd6a62efb7a91db702664395618b7f845",
     "sig_version": "1",
-    "status": "addressed",
+    "status": "open",
     "suggestion": null,
     "verification": {
       "quote": "unverified"
     }
   }
 ]
---- file C/.verdict/state/local-kb/record.json ---
-{
-  "schema_version": "1",
-  "status": "local",
-  "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-  "diff_sha256": "a9823d4d377b7fd0c9dc0d92370323d29898489f9de88b6c3d32296dab229282",
-  "review_sha256": "3624b243f3063dc3365e3c4156aa73b892c5e5cd7d494b6b6c6b578cf7695f3f",
-  "recorded_at": "0000-00-00T00:00:00Z",
-  "findings": 1,
-  "open": 0,
-  "confidence": null,
-  "security_summary": null,
-  "tool_version": "VERSION",
-  "prompts_hash": "5f673d8540a5d97342e90e6171d38c8de56391c2f1cc8a26be71519014c86ee9",
-  "model": null,
-  "author": null,
-  "review_models": [],
-  "validation_hash": null,
-  "validation_counts": {"confirmed":0,"rejected":0,"downgraded":0,"unvalidated":0},
-  "validation_mode": "warn",
-  "rigor_floors": {"critical":"walked","important":"pointed","informational":"said"},
-  "approval": {"reason":"review-insufficient: finding 1 quote does not match full.diff at notes.txt:2 (text-differs) — quote matches no line in notes.txt","tier":"important","gating_sigs":[],"approved":false,"insufficient":true},
-  "evidence": {"head":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","diff_sha256":"a9823d4d377b7fd0c9dc0d92370323d29898489f9de88b6c3d32296dab229282","quotes":[{"path":"notes.txt","side":"RIGHT","status":"unverified","reason":"text-differs","line":2}],"gaps":["finding 1 quote does not match full.diff at notes.txt:2 (text-differs) — quote matches no line in notes.txt","hunk notes.txt\tNEW\t1\t7 has no matched receipt","hunk notes.txt\tNEW\t11\t17 has no matched receipt","hunk notes.txt\tNEW\t21\t27 has no matched receipt","hunk notes.txt\tNEW\t31\t37 has no matched receipt","hunk other.txt\tNEW\t1\t3 has no matched receipt"],"receipts":{"total":5,"covered":0,"exempt":0,"complete":false},"spec":{"total":0,"covered":0,"min":0,"met":true},"insufficient":true}
-}

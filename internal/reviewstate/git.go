@@ -1,6 +1,7 @@
 package reviewstate
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -15,6 +16,7 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 	"github.com/stainless-code/verdict/internal/gitcmd"
 	"github.com/stainless-code/verdict/internal/jq"
+	"github.com/stainless-code/verdict/internal/noblock"
 	"github.com/stainless-code/verdict/internal/storepath"
 )
 
@@ -22,6 +24,7 @@ const (
 	// listCap bounds one listing. It holds paths and ids, never content.
 	listCap     = 64 << 20
 	gitlinkMode = "160000"
+	fileMode    = "100"
 	noMode      = "000000"
 	nul         = "\x00"
 	newline     = "\n"
@@ -210,9 +213,28 @@ func (s *State) files() []string {
 	return out
 }
 
+// inCheckout spares git a run where no repository can be: a review of a pull
+// request needs none.
+func (g Git) inCheckout() bool {
+	if os.Getenv("GIT_DIR") != "" {
+		return true
+	}
+	for dir := g.under("."); ; dir = filepath.Dir(dir) {
+		if _, err := os.Lstat(filepath.Join(dir, ".git")); err == nil {
+			return true
+		}
+		if dir == filepath.Dir(dir) {
+			return false
+		}
+	}
+}
+
 // At is the entry of path in rev, a commit or a tree, and [NoFile] when rev has
 // no such file.
 func (g Git) At(ctx context.Context, rev, path string) (string, error) {
+	if !g.inCheckout() {
+		return "", jq.NewErrf("not in a git checkout")
+	}
 	raw, err := g.run(ctx, nil, nil, "ls-tree", optNUL, "--full-tree", rev, "--", path)
 	if err != nil {
 		return "", err
@@ -226,6 +248,28 @@ func (g Git) At(ctx context.Context, rev, path string) (string, error) {
 		return NoFile, nil
 	}
 	return kind + space + id, nil
+}
+
+// Content is the text of path in the version that entry names. What no object
+// holds yet is read from the checkout, and only if it still is that version.
+func (g Git) Content(ctx context.Context, entry, path string) (string, bool) {
+	_, id, found := strings.Cut(entry, space)
+	if !found || !strings.HasPrefix(entry, fileMode) {
+		return "", false
+	}
+	if text, err := g.run(ctx, nil, nil, "cat-file", "blob", id); err == nil {
+		return text, true
+	}
+	g, err := g.top(ctx)
+	if err != nil {
+		return "", false
+	}
+	raw, err := noblock.ReadFile(filepath.Join(g.Root, filepath.FromSlash(path)))
+	if err != nil {
+		return "", false
+	}
+	now, err := g.run(ctx, nil, bytes.NewReader(raw), "hash-object", optStdin, "--path="+path)
+	return string(raw), err == nil && strings.TrimSpace(now) == id
 }
 
 // NoFile stands for the entry of a path that a version does not hold.

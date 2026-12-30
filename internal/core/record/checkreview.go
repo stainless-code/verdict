@@ -112,7 +112,7 @@ var (
 	}
 	knownFindingKeys = []string{
 		fieldPath, fieldLine, fieldStartLine, fieldSide, fieldClaim, fieldQuote, fieldConfidenceInput,
-		fieldRigor, fieldSeverity, fieldCategory, fieldSources, fieldSuggestion, fieldBrief, fieldKB, fieldLens, "reproduction",
+		fieldRigor, fieldSeverity, fieldCategory, fieldSources, fieldSuggestion, fieldBrief, fieldKB, fieldLens, fieldReproduction,
 	}
 	knownSpecCheckKeys = []string{fieldItem, fieldStatus, specNoteKey, fieldEvidence}
 	knownEvidenceKeys  = []string{fieldPath, fieldLine, fieldQuote}
@@ -869,7 +869,7 @@ func (c *checker) checkFindingText(base, key string, v any) bool {
 
 func (c *checker) checkFindingShape(base, key string, v any) bool {
 	switch key {
-	case "reproduction":
+	case fieldReproduction:
 	case fieldSuggestion:
 		c.checkSuggestion(base+pathDot+fieldSuggestion, v)
 	case fieldBrief:

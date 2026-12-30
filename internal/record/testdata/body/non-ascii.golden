@@ -84,7 +84,15 @@ recorded: .verdict/state/local-dg/findings.json (1 open) + .verdict/state/local-
         "at": "0000-00-00T00:00:00Z",
         "event": "reported"
       }
-    ]
+    ],
+    "place": {
+      "file": "diff 3600a6a3b824022750a91e6d943b4a5a61d2c7c61d3c88734fc9d4dfd3801f4b",
+      "lines": "8e0bc2dfe9c440d8aef1372ffad77d3551107d4104b61a7b4a8f2b2a72a4b171",
+      "around": "c866815aaf526574dc9ab1f8bfd73a6a2eb76410ddfe1b9ddc91ab243c5b86d1",
+      "line": 2,
+      "span": 1,
+      "alone": false
+    }
   }
 ]
 --- file C/.verdict/state/local-dg/hunks.tsv ---

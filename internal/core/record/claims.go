@@ -200,8 +200,22 @@ func (st *state) applyTriageClaim(v *jq.Obj) error {
 		st.warn("triage claim without rationale, kept prior status: " + readcommon.Prefix(claim.sig))
 		return nil
 	}
-	st.applyTriageFlip(findEntry(st.entries, full), full, claim)
+	target := findEntry(st.entries, full)
+	if readcommon.StatusOf(target) == claim.status || proposedBefore(target, claim) {
+		return nil
+	}
+	target.Set(fieldHistory, appendHistory(target, jq.NewObj(
+		fieldAt, st.now, fieldEvent, readcommon.EventProposed, fieldActor, actorAgent,
+		fieldNote, claim.status+": "+claim.reason, fieldSHA, st.headShort,
+	)))
+	st.propose(target, claim.status, claim.reason)
 	return nil
+}
+
+// proposedBefore reports a claim that an earlier record noted already.
+func proposedBefore(target *jq.Obj, claim triageClaim) bool {
+	proposal := readcommon.FieldOf(target, fieldProposal)
+	return readcommon.FieldOf(proposal, fieldStatus) == claim.status && readcommon.FieldOf(proposal, problemRationale) == claim.reason
 }
 
 func isTriageStatus(s string) bool {
@@ -210,21 +224,6 @@ func isTriageStatus(s string) bool {
 		return true
 	default:
 		return false
-	}
-}
-
-func (st *state) applyTriageFlip(target *jq.Obj, full string, claim triageClaim) {
-	target.Set(fieldStatus, claim.status)
-	target.Set("rationale", claim.reason)
-	target.Set("triagedAt", st.now)
-	target.Set("triagedBy", "agent")
-	target.Set(fieldHistory, appendHistory(target, jq.NewObj(
-		fieldAt, st.now, fieldEvent, "triaged", fieldActor, "agent",
-		fieldNote, claim.reason, fieldSHA, st.headShort,
-	)))
-	if claim.status == exampleFalsePositive && !st.dryRun {
-		st.kb.ApplyCredit(st.entries, full, claim.status, "agent", st.cmd, st.now, st.controls.Has(kb.File))
-		stampCredit(st, target)
 	}
 }
 
@@ -254,6 +253,15 @@ func stampCredit(st *state, target *jq.Obj) {
 	last.Set("kb_credit", credited)
 }
 
+// openedGap refuses a receipt from before the finding was opened by a person or
+// by a report with a higher severity.
+func openedGap(target *jq.Obj, receipt *core.VerifyReceipt) string {
+	if since := readcommon.OpenedSince(target); since > receipt.At {
+		return "the verify receipt is from " + receipt.At + ", and the finding was opened again after it, " + since
+	}
+	return ""
+}
+
 func verifyReceiptGap(dir, tree, treeGap, full, vcmd string, entries []any) string {
 	receipt, found, problem := verifycore.ReadVerifyReceipt(dir)
 	switch {
@@ -265,6 +273,9 @@ func verifyReceiptGap(dir, tree, treeGap, full, vcmd string, entries []any) stri
 		return fmt.Sprintf("the verify receipt failed with exit=%d", receipt.Exit)
 	case receipt.TimedOut:
 		return "the verify receipt timed out"
+	}
+	if gap := openedGap(findEntry(entries, full), &receipt); gap != "" {
+		return gap
 	}
 	return receiptBindingGap(&receipt, tree, treeGap, full, vcmd, entries)
 }

@@ -3,6 +3,7 @@ package panelcore
 import (
 	"github.com/stainless-code/verdict/internal/core"
 	"github.com/stainless-code/verdict/internal/jq"
+	"github.com/stainless-code/verdict/internal/readcommon"
 )
 
 const (
@@ -37,7 +38,7 @@ func applyEntry(item any, file *File, applied, models map[string]bool) {
 	if !ok || !live(entry.Fields) {
 		return
 	}
-	id, _ := entry.Get(fieldSig)
+	id := readcommon.ReviewSig(entry)
 	prior, _ := entry.Get("verification")
 	results := append([]any(nil), storedPanel(prior)...)
 	for _, r := range file.Results {

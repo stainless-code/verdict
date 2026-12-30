@@ -21,12 +21,14 @@ func TestDecisionExplainsWhoClosedAFinding(t *testing.T) {
 	receipt := jq.NewObj("at", "T2", "event", "addressed", "actor", "revalidator", "note", "go test ./x")
 	agent := jq.NewObj("at", "T3", "event", "triaged", "actor", "agent", "note", "intended")
 	again := jq.NewObj("at", "T4", "event", "reported-again", "actor", "script")
+	mcp := jq.NewObj("at", "T6", "event", "triaged", "actor", "mcp", "note", "fine")
 	reopened := jq.NewObj("at", "T5", "event", "reopened", "actor", "script")
 	for _, tc := range []struct {
 		entry                *jq.Obj
 		name, explain, again string
 	}{
 		{name: "a person", entry: closedEntry("addressed", person), explain: "closed as addressed by a person, T1: checked by hand"},
+		{name: "a call through MCP", entry: closedEntry("wont-fix", mcp), explain: "closed as wont-fix by a call through MCP, T6: fine"},
 		{name: "a receipt", entry: closedEntry("addressed", receipt), explain: "closed as addressed by a verify receipt, T2: go test ./x"},
 		{name: "the agent", entry: closedEntry("wont-fix", agent), explain: "closed as wont-fix by the reviewing agent, T3: intended"},
 		{
@@ -44,6 +46,52 @@ func TestDecisionExplainsWhoClosedAFinding(t *testing.T) {
 			t.Parallel()
 			checkDecision(t, tc.entry, tc.explain, tc.again)
 		})
+	}
+}
+
+func TestOpenedSinceNamesWhoOpenedAFinding(t *testing.T) {
+	t.Parallel()
+	person := jq.NewObj("at", "T1", "event", "triaged", "actor", "human")
+	receipt := jq.NewObj("at", "T2", "event", "addressed")
+	raised := jq.NewObj("at", "T3", "event", "reopened", KeyRaisedTo, "critical")
+	changed := jq.NewObj("at", "T4", "event", "reopened")
+	for _, tc := range []struct {
+		entry      *jq.Obj
+		name, want string
+	}{
+		{name: "never closed", entry: closedEntry("open")},
+		{name: "a person opened it", entry: closedEntry("open", receipt, person), want: "T1"},
+		{name: "a higher severity did", entry: closedEntry("open", person, raised), want: "T3"},
+		{name: "the code changed", entry: closedEntry("open", person, changed)},
+		{name: "the code changed after a higher severity was settled", entry: closedEntry("open", raised, receipt, changed)},
+		{name: "closed", entry: closedEntry("addressed", raised, person)},
+	} {
+		if got := OpenedSince(tc.entry); got != tc.want {
+			t.Errorf("%s: got %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}
+
+func TestLoweredNamesTheHighestSeverityTaken(t *testing.T) {
+	t.Parallel()
+	lower := func(at, note string) *jq.Obj { return jq.NewObj("at", at, "event", "validation", "note", note) }
+	first, second := lower("T1", "critical → important: r1"), lower("T2", "important → informational: r2")
+	floor := lower("T3", "evidence said below critical floor walked; downgraded to important")
+	for _, tc := range []struct {
+		name, severity, from, at string
+		history                  []any
+	}{
+		{name: "nothing", severity: "important"},
+		{name: "once", severity: "important", history: []any{first}, from: "critical", at: "T1"},
+		{name: "twice", severity: "informational", history: []any{first, second}, from: "critical", at: "T1"},
+		{name: "the floor", severity: "important", history: []any{floor}, from: "critical", at: "T3"},
+		{name: "as high again", severity: "critical", history: []any{first, floor}},
+	} {
+		entry := closedEntry("open", tc.history...)
+		entry.Set("severity", tc.severity)
+		if got, ok := LoweredOf(entry); got.From != tc.from || got.At != tc.at || ok != (tc.from != "") {
+			t.Errorf("%s: got %+v %v, want from %q at %q", tc.name, got, ok, tc.from, tc.at)
+		}
 	}
 }
 

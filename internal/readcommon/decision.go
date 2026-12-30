@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"slices"
+	"strings"
 
 	"github.com/stainless-code/verdict/internal/core"
 	coreexec "github.com/stainless-code/verdict/internal/core/exec"
@@ -18,15 +19,27 @@ const (
 	EventTriaged       = "triaged"
 	EventAddressed     = "addressed"
 	EventReportedAgain = "reported-again"
+	EventProposed      = "proposed"
+	eventReopened      = "reopened"
+	eventValidation    = "validation"
 )
 
 // Keys a triage event carries for the code it was made on.
 const (
 	KeyDecisionState = "state"
 	KeyDecisionFile  = "file"
+	keyAt            = "at"
+	// KeyRaisedTo is on a reopened event that a higher severity caused.
+	KeyRaisedTo = "severity"
 )
 
-const actorHuman = "human"
+// ActorMCP decided through the MCP server, which an agent can call as well.
+const ActorMCP = "mcp"
+
+const (
+	actorHuman = "human"
+	actorAgent = "agent"
+)
 
 // Decision is what last closed a finding: who, when, why, and on which code.
 type Decision struct {
@@ -51,14 +64,99 @@ func DecisionOf(entry any) (decision Decision, ok bool) {
 		switch text("event") {
 		case EventTriaged, EventAddressed:
 			decision, ok = Decision{
-				At: text("at"), Actor: text("actor"), Status: status, Note: text("note"),
+				At: text(keyAt), Actor: text("actor"), Status: status, Note: text("note"),
 				State: text(KeyDecisionState), File: text(KeyDecisionFile),
 			}, true
 		case EventReportedAgain:
-			decision.ReportedAgain = text("at")
+			decision.ReportedAgain = text(keyAt)
 		}
 	}
 	return decision, ok
+}
+
+func withProposals(entries []any) []any {
+	for _, entry := range entries {
+		ProposeAgentDecision(entry)
+	}
+	return entries
+}
+
+// ProposeAgentDecision turns a decision of the reviewing agent, which an older
+// version counted, into the proposal it is now, and reports whether there was
+// one. Only a person or a receipt closes a finding.
+func ProposeAgentDecision(entry any) bool {
+	m, ok := entry.(*jq.Obj)
+	status := jq.StrOf(FieldOf(entry, "status"))
+	if !ok || status == "" || status == StatusOpen || FieldOf(entry, "triagedBy") != actorAgent {
+		return false
+	}
+	m.Set("proposal", jq.NewObj("status", status, "rationale", jq.StrOf(FieldOf(m, "rationale")), "at", jq.StrOf(FieldOf(m, "triagedAt"))))
+	m.Set("status", StatusOpen)
+	m.Set("rationale", "")
+	m.Delete("triagedAt")
+	m.Delete("triagedBy")
+	return true
+}
+
+// OpenedSince is when a person, or a report with a higher severity, opened the
+// finding, or "" for one that is closed or open for another reason. What was
+// checked before that does not close it again.
+func OpenedSince(entry any) string {
+	if StatusOf(entry) != StatusOpen {
+		return ""
+	}
+	since := ""
+	for _, event := range jq.Elements(FieldOf(entry, "history")) {
+		switch FieldOf(event, "event") {
+		case EventTriaged:
+			since = jq.StrOf(FieldOf(event, keyAt))
+		case EventAddressed:
+			since = ""
+		case eventReopened:
+			since = ""
+			if FieldOf(event, KeyRaisedTo) != nil {
+				since = jq.StrOf(FieldOf(event, keyAt))
+			}
+		}
+	}
+	return since
+}
+
+// SeverityLabel names a severity to a reader.
+func SeverityLabel(severity any) string {
+	if severity == nil {
+		return "a finding without a severity"
+	}
+	return jq.R(severity)
+}
+
+// DecidedLower says that a finding was closed for less than is reported now.
+func DecidedLower(was, now any) string {
+	return "decided as " + SeverityLabel(was) + ", now " + SeverityLabel(now)
+}
+
+// Lowered is what the validation pass did to the severity of a finding.
+type Lowered struct{ At, From, Note string }
+
+// LoweredOf reads the highest severity that validation took from a finding. ok
+// is false for one that nothing lowered, or that is as high again.
+func LoweredOf(entry any) (lowered Lowered, ok bool) {
+	least := core.GateRank(FieldOf(entry, "severity"))
+	for _, event := range jq.Elements(FieldOf(entry, "history")) {
+		if FieldOf(event, "event") != eventValidation {
+			continue
+		}
+		note := jq.StrOf(FieldOf(event, "note"))
+		from, _, named := strings.Cut(note, " → ")
+		if !named {
+			from = "critical"
+		}
+		if rank := core.GateRank(from); rank < least {
+			least, ok = rank, true
+			lowered = Lowered{At: jq.StrOf(FieldOf(event, keyAt)), From: from, Note: note}
+		}
+	}
+	return lowered, ok
 }
 
 // Explain says who closed the finding, when and why, for a reader who asks
@@ -68,6 +166,8 @@ func (d *Decision) Explain() string {
 	switch d.Actor {
 	case actorHuman:
 		who = "a person"
+	case ActorMCP:
+		who = "a call through MCP"
 	case "revalidator":
 		who = "a verify receipt"
 	}
@@ -81,9 +181,6 @@ func (d *Decision) Explain() string {
 // shows, or the base commit when the diff does not show the file. That one
 // changes more often than the file does, never less.
 func FileVersion(ctx context.Context, runner core.Commander, root, dir, path string) string {
-	if runner == nil {
-		runner = coreexec.Runner{}
-	}
 	bundle := OpenBundle(dir)
 	base := cmp.Or(bundle.Base(), JSONStr(dir+sourceFile, keyBase))
 	rev := bundle.Head()
@@ -93,11 +190,37 @@ func FileVersion(ctx context.Context, runner core.Commander, root, dir, path str
 		}
 		rev = base
 	}
-	git := reviewstate.Git{Cmdr: runner, Root: root}
+	git := reviewstate.Git{Cmdr: commander(runner), Root: root}
 	if version, err := git.At(ctx, rev, path); rev != "" && err == nil {
 		return version
 	}
 	return shownVersion(dir, path, base)
+}
+
+// BaseVersion is [FileVersion] for the side that was there before the change.
+func BaseVersion(ctx context.Context, runner core.Commander, root, dir, path string) string {
+	base := cmp.Or(OpenBundle(dir).Base(), JSONStr(dir+sourceFile, keyBase))
+	if base == "" {
+		return ""
+	}
+	version, err := reviewstate.Git{Cmdr: commander(runner), Root: root}.At(ctx, base, path)
+	if err != nil {
+		return shownVersion(dir, path, base)
+	}
+	return version
+}
+
+// FileContent is the text of path in a version that [FileVersion] or
+// [BaseVersion] named, and false when nothing here holds it.
+func FileContent(ctx context.Context, runner core.Commander, root, version, path string) (string, bool) {
+	return reviewstate.Git{Cmdr: commander(runner), Root: root}.Content(ctx, version, path)
+}
+
+func commander(runner core.Commander) core.Commander {
+	if runner == nil {
+		return coreexec.Runner{}
+	}
+	return runner
 }
 
 // uncommittedVersion is "" for a file that the review read from the base.

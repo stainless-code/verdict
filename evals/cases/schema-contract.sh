@@ -72,8 +72,8 @@ cat > "$LB/verification.json" <<EOF
 EOF
 run_review record acme/app local-schematest --json
 if [ "$EVAL_STATUS" -eq 0 ] \
-  && [ "$(jq -r '.[0].status' "$LB/findings.json" 2>/dev/null)" = "wont-fix" ]; then
-  good "S2 re-record merges triage + verification (wont-fix, history kept)"
+  && [ "$(jq -r '.[0] | "\(.status) \(.proposal.status)"' "$LB/findings.json" 2>/dev/null)" = "open wont-fix" ]; then
+  good "S2 re-record keeps the agent's triage as a proposal (history kept)"
 else
   bad "S2 re-record exits $EVAL_STATUS: $(head -c 300 "$EVAL_ERR")"
 fi

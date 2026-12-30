@@ -340,15 +340,18 @@ if [ "$EVAL_STATUS" -eq 0 ]; then
 else
   bad "second record exits $EVAL_STATUS"
 fi
+assert_eq "an agent's claim credits no rule" "1/0/1" \
+  "$(jq -s -r '.[] | select(.id == "rec-rule") | "\(.hits)/\(.false_hits)/\(.judged)"' "$EVAL_SANDBOX/.verdict/kb.jsonl")"
+run_review triage acme/local-k6 local-k6 --sig "$sigB" --status false-positive --rationale "a person agrees with a long enough rationale here" --json >/dev/null
 if [ "$(jq -s -r '.[] | select(.id == "rec-rule") | "\(.hits)/\(.false_hits)/\(.judged)"' "$EVAL_SANDBOX/.verdict/kb.jsonl")" = "1/1/2" ]; then
-  good "verification-gated + agent-triage flips both credit in one commit"
+  good "a verified fix and a person's decision credit the rule"
 else
   bad "record-path counters: $(jq -s -r '.[] | select(.id == "rec-rule") | "\(.hits)/\(.false_hits)/\(.judged)"' "$EVAL_SANDBOX/.verdict/kb.jsonl")"
 fi
 k6rows="$(jq -s -c --arg a "$sigA" --arg b "$sigB" '[.[] | select(.sig == $a or .sig == $b)]' "$EVAL_SANDBOX/.verdict/kb-joins.jsonl" 2>/dev/null || echo "[]")"
 if [ "$(jq -r 'length' <<<"$k6rows")" = "2" ] \
   && [ "$(jq -r '[.[] | select(.bundle != "local-k6" or .review_id != null)] | length' <<<"$k6rows")" = "0" ]; then
-  good "verification + agent-triage joins rows carry bundle + null review_id"
+  good "both joins rows carry bundle + null review_id"
 else
   bad "K6 joins rows: $k6rows"
 fi
@@ -359,15 +362,12 @@ eval_write_review_at "$EVAL_SANDBOX/.verdict/state/local-k7/review.json" <<'EOF'
 EOF
 run_review record acme/local-k7 local-k7 --json >/dev/null
 tsig="$(jq -r '.[0].sig' "$EVAL_SANDBOX/.verdict/state/local-k7/findings.json")"
-eval_write_review_at "$EVAL_SANDBOX/.verdict/state/local-k7/review.json" <<EOF
-{"schema_version":"1","body":"> [!IMPORTANT]\n> Record threshold probe below.","approved":false,"comments":[],"triage":[{"sig":"$tsig","status":"false-positive","rationale":"record path must keep the captured threshold here"}]}
-EOF
-REVIEW_KB_MIN_JUDGED=1 REVIEW_KB_MAX_FP_RATE=0 run_review record acme/local-k7 local-k7 --json >/dev/null
+REVIEW_KB_MIN_JUDGED=1 REVIEW_KB_MAX_FP_RATE=0 run_review triage acme/local-k7 local-k7 --sig "$tsig" --status false-positive --rationale "the captured threshold counts for this decision" --json >/dev/null
 k7="$(jq -s -r '.[] | select(.id == "rec-thresh") | "\(.hits)/\(.false_hits)/\(.judged) \(.status)"' "$EVAL_SANDBOX/.verdict/kb.jsonl")"
 if [ "$k7" = "0/1/1 active" ]; then
-  good "record keeps the captured threshold over ambient env"
+  good "the captured threshold wins over ambient env"
 else
-  bad "record borrowed ambient thresholds: '$k7'"
+  bad "ambient thresholds were borrowed: '$k7'"
 fi
 
 eval_write_review 4251 <<'EOF'

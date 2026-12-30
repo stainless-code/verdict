@@ -48,6 +48,23 @@ func quietLines(st *state) []string {
 	return out
 }
 
+// rejectedLines names what the validation pass took out of the list. The quiet
+// section names them too, when it is asked for.
+func rejectedLines(st *state) []string {
+	if st.flags.IncludeWithheld {
+		return nil
+	}
+	var out []string
+	for _, e := range filterCategory(st.entries, st.flags.Category) {
+		if readcommon.WithheldSource(e) == "validation" {
+			w := readcommon.FieldOf(e, "withheld")
+			out = append(out, "rejected by validation, "+jq.StrOf(readcommon.FieldOf(w, "at"))+": "+findingLabel(e)+" — "+
+				jq.StrOf(readcommon.FieldOf(w, "reason")))
+		}
+	}
+	return out
+}
+
 func withholdCounts(st *state) {
 	n := len(hiddenFindings(st.entries))
 	st.counts.Withheld = n

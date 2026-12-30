@@ -15,7 +15,7 @@ exit: 0
   "error": null
 }
 --- stderr ---
-triaged 01234567 -> false-positive
+triaged 01234567 -> false-positive — for notes.txt as it was reviewed; a later record opens it again if the file has changed by then
 --- files ---
 --- file C/.verdict/.gitignore ---
 /state/

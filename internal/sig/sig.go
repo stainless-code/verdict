@@ -10,8 +10,11 @@
 package sig
 
 import (
+	"cmp"
 	"crypto/sha1" //nolint:gosec // wire-compat identifiers (sig_version "1"), not a security boundary.
 	"encoding/hex"
+	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -71,6 +74,42 @@ func trimSpaces(s string) string {
 		end--
 	}
 	return s[start:end]
+}
+
+// Row is a finding as a review gives it: the signature of its words, and where.
+type Row struct {
+	Words, Side string
+	Line        int
+}
+
+// Names gives every row of one review a name. The same words about one place
+// are one finding. About several places they are several: the first of them, by
+// line, is named by the words alone and the others by words and place. The
+// order of the rows makes no difference.
+func Names(rows []Row) []string {
+	first := make(map[string]Row, len(rows))
+	for _, row := range rows {
+		if held, seen := first[row.Words]; !seen || row.before(held) {
+			first[row.Words] = row
+		}
+	}
+	names := make([]string, len(rows))
+	for i, row := range rows {
+		names[i] = row.Words
+		if row != first[row.Words] {
+			names[i] = Another(row.Words, row.Side, strconv.Itoa(row.Line))
+		}
+	}
+	return names
+}
+
+// Another names a finding whose words another one has already.
+func Another(words string, where ...string) string {
+	return Of(strings.Join(slices.Concat([]string{words}, where), "\n"))
+}
+
+func (r Row) before(o Row) bool {
+	return cmp.Or(cmp.Compare(r.Line, o.Line), strings.Compare(r.Side, o.Side)) < 0
 }
 
 // Finding derives an identity after the caller has prepared the stored claim.

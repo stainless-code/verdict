@@ -4748,7 +4748,8 @@ not fit:
   binary file, one above 8 MiB behind a filter, or one that changed on disk since
   it was staged. `fetch-local` warns, and the gate says `gate: PASS — changed, but
 the review could not show the content: logo.png`. A review of commits or of a
-  pull request shows what git holds, for git-lfs its pointer.
+  pull request shows what git holds, for git-lfs its pointer, and the gate names
+  such a file, and a binary one, in the same words.
 - **A part of it may be committed, by whole files.** The gate then names the
   reviewed files that HEAD does not hold: `gate: PASS — reviewed, but not in
 HEAD: b.go`. Some hunks of a file (`git add -p`) make a version that nobody
@@ -10749,47 +10750,88 @@ these fields; retirement and restoration use the existing store controls.
 
 ## Closing a finding
 
-A finding closes in one of three ways, and each says who did it:
+One rule says who may close a finding, and for which code that counts:
 
-- a person runs `verdict triage … --status addressed --rationale "…"` (or
-  `wont-fix`, `false-positive`, `deferred`);
-- a `verification.json` claim matches the bundle's `verify-receipt.json`;
-- the reviewing agent claims `wont-fix`, `false-positive` or `deferred` in
-  `review.json`. It cannot claim `addressed`.
+| Who                                                  | says                                     | It counts for                                                 | The gate, while that code is the same | once it changed |
+| ---------------------------------------------------- | ---------------------------------------- | ------------------------------------------------------------- | ------------------------------------- | --------------- |
+| a person, `verdict triage`                           | `addressed`                              | the finding's file, as reviewed                               | the finding is closed                 | open again      |
+| a person, `verdict triage`                           | `false-positive`, `wont-fix`, `deferred` | the lines the finding is about, wherever they are in the file | closed                                | open again      |
+| a call through MCP, `triage`                         | any of these                             | the same as a person's                                        | closed, and the gate names it         | open again      |
+| a `VERIFIED` claim with its `verdict verify` receipt | `addressed`                              | the finding's file, as reviewed                               | closed                                | open again      |
+| the reviewing agent, `triage[]` in `review.json`     | anything                                 | nothing: a proposal                                           | still open                            | still open      |
+| a later review                                       | nothing, or a lower severity             | nothing                                                       | still open, with the higher severity  | still open      |
+| a later review                                       | a higher severity than was decided on    | the finding                                                   | open again                            | open again      |
+| nobody, but the code was fixed                       |                                          |                                                               |                                       | still open      |
 
-It never closes because the code was fixed, or because a later review does not
-report it again. The order is: fix, review the fix (`fetch`, `run`, `record`),
-then close. `triage` decides about the code that was reviewed last, and warns when
-the checkout has moved on since: the next `record` would open the finding again.
+A decision covers the severity it was made for, and anything lower. When a review
+reports the same lines as something worse, the finding opens again, and `record`
+says why: `decided as informational, now critical`. `ingest` does the same for a
+tool's finding.
 
-`addressed` is bound to the code it was made on. Its event in `findings.json`
-carries `state` (the reviewed commit, or `state:<digest>` for uncommitted work)
-and `file`, the version of the finding's file: its mode and git blob id. On the
-next `record`:
+A receipt closes a finding only when it is for the code under review, ran the
+command that the claim names, and passed. One from before a person, or a higher
+severity, opened the finding does not close it.
 
-- the same file keeps the decision, also when the fix is committed meanwhile or
-  the pull request has a new base;
-- one changed byte in the file opens the finding again, and `record` warns. It
-  makes no difference whether the change or the base brought it.
+And one rule says which finding is which:
+
+- **The same words about the same lines** are the same finding, also when the
+  lines moved or changed since. A new review of an open finding updates it.
+- **The same words about other lines** are another finding with a `sig` of its own.
+  A decision about the first does not cover it, and two of them in one review both
+  stay.
+
+The order is: fix, review the fix (`fetch`, `run`, `record`), then close. `triage`
+decides about the code that was reviewed last, and warns when the checkout has
+moved on since: the next `record` would open the finding again.
+
+### The same file, the same lines
+
+A decision's event in `findings.json` carries `state` (the reviewed commit, or
+`state:<digest>` for uncommitted work) and `file`, the version of the finding's
+file: its mode and git blob id. So committing the fix keeps an `addressed`, and so
+does a new base that leaves the file alone. One changed byte opens it, whether the
+change or the base brought it.
+
+A finding's `place` carries its line, how many lines it is about, a digest of
+those lines, and one of the code around them. `record` looks for the lines in the
+file as it is now. It finds them when they occur once, before and now, or when the
+code around them tells them from others like them. When it cannot tell, the
+decision does not count and the finding is open again. A finding without a line is
+about its whole file. A renamed file is followed for the three decisions about
+lines, not for `addressed`.
 
 Where git does not have the reviewed commit, as for a pull request read without a
-clone, `file` is the digest of what the diff shows of the file, or the base commit
-when the diff does not show it. That opens a finding more often, never less.
+clone, `record` knows the lines that the diff shows and no others. That opens a
+finding more often, never less.
 
-When a later review reports a closed finding again on code where the decision
-stands, the finding stays closed and nobody has to notice by chance: `record`
-warns with the command that opens it, its history gains a `reported-again`
-event, `report` says so under the finding, and the gate's `findings` line names
-it even when it passes.
+### What a person reads
 
-`report` explains every closed finding under its own line: who closed it, when,
-and why. `--json` carries the same in `status`, `rationale`, `triagedBy`,
-`triagedAt` and `history`. A person is `human` there; verdict records no name.
-An `addressed` from an older build carries no `state`. `record` opens it when the
-fetched delta (`fetch --since`) touches its path. Without a delta nothing says
-which code it was about, so the first `record` opens it once and says why; close
-it again and the decision carries the code. It stays closed only when the reviewed
-commit is the one that the finding was reported on.
+`record` warns when a finding opens again, when a review reports a closed one once
+more, when it calls an open one less severe, and when it proposes to close one.
+`report` explains every closed finding under its own line (who closed it, when,
+and why) and shows a proposal with the command that settles it. The gate's
+`findings` line names, when the gate passes, each finding of the tier that was
+reported again after it was closed, that was closed through MCP, that the
+validation pass or a rigor floor lowered below the tier, or that the pass
+rejected. `report` says the same under the finding, with the reason. `--json` carries the same in `status`, `rationale`,
+`triagedBy`, `triagedAt`, `proposal`, and `history`. A person is `human` there, and
+a call through MCP is `mcp`; verdict records no name.
+
+When a `--sig` prefix fits several findings, `triage` lists each with its place and
+a prefix that names it alone.
+
+### Decisions of an older version
+
+An older version noted no code with a decision, and let the reviewing agent close
+a finding. The first `record` of this version settles both:
+
+- What the agent closed is a proposal, and the finding is open. The gate and
+  `report` read it that way before that `record` already.
+- An `addressed` opens when the fetched delta (`fetch --since`) touches its path.
+- A `false-positive`, `wont-fix`, or `deferred` stays when the code that the finding
+  quotes occurs once in the file.
+- Without anything to go by, the decision is opened once, and `record` says why.
+  Only a decision on the very commit that the finding was reported on stays.
 
 ## Panel verification
 

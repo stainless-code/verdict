@@ -395,7 +395,7 @@ warn: reproduced finding 85f1aca7c210a828396ae08c6adfd4e6a2fe44c4 has no runnabl
   5c088656  open  false  notes.txt
 recorded: .verdict/state/local-mx/findings.json (200 open) + .verdict/state/local-mx/record.json — report/triage read it; post stays refused (no PR target)
 --- files ---
---- file C/.verdict/state/local-mx/findings.json (size=134550 sha256=0a44ae646bef14d362d0ea222c51d202be208021a9a6075a734702dfe23e7f3c) ---
+--- file C/.verdict/state/local-mx/findings.json (size=197884 sha256=c74ca91d1e5f9303192671eae7ff9453f3bfce8c908e328f2979e89d1e9e5751) ---
 --- file C/.verdict/state/local-mx/hunks.tsv ---
 notes.txt	OLD	1	7
 notes.txt	NEW	1	7

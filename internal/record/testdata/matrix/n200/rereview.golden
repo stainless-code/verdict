@@ -14,6 +14,7 @@ exit: 0
     "evidence: hunk notes.txt\tNEW\t31\t37 has no matched receipt",
     "evidence: hunk notes.txt\tNEW\t41\t47 has no matched receipt",
     "evidence: +216 more gap(s) — see record.json evidence.gaps",
+    "the review proposes deferred for notes.txt:3 (c7bc06e4) (deferring this finding with a rationale long enough to pass) — it stays open until a person settles it: verdict triage acme/app local-mx --sig c7bc06e4 --status deferred --rationale \"<why>\"",
     "rigor pointed below critical floor walked on c84ffef (advisory); a gate would downgrade it to important",
     "rigor pointed below critical floor walked on afb9e47 (advisory); a gate would downgrade it to important",
     "rigor pointed below critical floor walked on a9d91e9 (advisory); a gate would downgrade it to important",
@@ -27,6 +28,7 @@ exit: 0
     "rigor pointed below critical floor walked on 393344e (advisory); a gate would downgrade it to important",
     "rigor pointed below critical floor walked on cf2cfda (advisory); a gate would downgrade it to important",
     "rigor pointed below critical floor walked on afc103b (advisory); a gate would downgrade it to important",
+    "rigor said below critical floor walked on c7bc06e (advisory)",
     "rigor said below important floor pointed on daea615 (advisory)",
     "rigor said below important floor pointed on 271ee08 (advisory)",
     "rigor said below critical floor walked on b280b3f (advisory)",
@@ -114,8 +116,8 @@ exit: 0
       "moved": 0
     },
     "findings": {
-      "open": 199,
-      "deferred": 1,
+      "open": 200,
+      "deferred": 0,
       "addressed": 0,
       "file": ".verdict/state/local-mx/findings.json"
     },
@@ -124,7 +126,7 @@ exit: 0
     "items": [
       {
         "sig": "c7bc06e4b34c00e95d1488a85c4cb394f88ed232",
-        "status": "deferred",
+        "status": "open",
         "anchored": true,
         "locator": "notes.txt:3"
       },
@@ -1335,6 +1337,7 @@ warn: evidence: hunk notes.txt	NEW	31	37 has no matched receipt
 warn: evidence: hunk notes.txt	NEW	41	47 has no matched receipt
 warn: evidence: +216 more gap(s) — see record.json evidence.gaps
 » anchors: 0 inline, 0 moved to body
+warn: the review proposes deferred for notes.txt:3 (c7bc06e4) (deferring this finding with a rationale long enough to pass) — it stays open until a person settles it: verdict triage acme/app local-mx --sig c7bc06e4 --status deferred --rationale "<why>"
 warn: rigor pointed below critical floor walked on c84ffef (advisory); a gate would downgrade it to important
 warn: rigor pointed below critical floor walked on afb9e47 (advisory); a gate would downgrade it to important
 warn: rigor pointed below critical floor walked on a9d91e9 (advisory); a gate would downgrade it to important
@@ -1348,6 +1351,7 @@ warn: rigor pointed below critical floor walked on ffe27ec (advisory); a gate wo
 warn: rigor pointed below critical floor walked on 393344e (advisory); a gate would downgrade it to important
 warn: rigor pointed below critical floor walked on cf2cfda (advisory); a gate would downgrade it to important
 warn: rigor pointed below critical floor walked on afc103b (advisory); a gate would downgrade it to important
+warn: rigor said below critical floor walked on c7bc06e (advisory)
 warn: rigor said below important floor pointed on daea615 (advisory)
 warn: rigor said below important floor pointed on 271ee08 (advisory)
 warn: rigor said below critical floor walked on b280b3f (advisory)
@@ -1428,7 +1432,7 @@ warn: reproduced finding 41040d39782161fefd4a29ec6a0ee8cf36b8ef77 has no runnabl
 warn: reproduced finding 3ac501dc686bda02bf3988c4ed27bb159a53ea53 has no runnable artifact: reproduction: supply reproduction.path and reproduction.command
 warn: reproduced finding 85f1aca7c210a828396ae08c6adfd4e6a2fe44c4 has no runnable artifact: reproduction: supply reproduction.path and reproduction.command
 » findings: 200 sigs -> .verdict/state/local-mx/findings.json
-  c7bc06e4  deferred  true  notes.txt
+  c7bc06e4  open  true  notes.txt
   63b8aa5b  open  true  notes.txt
   748484cb  open  true  notes.txt
   71eb69f4  open  true  notes.txt
@@ -1628,9 +1632,9 @@ warn: reproduced finding 85f1aca7c210a828396ae08c6adfd4e6a2fe44c4 has no runnabl
   a859c615  open  false  notes.txt
   90c9d255  open  false  notes.txt
   5c088656  open  false  notes.txt
-recorded: .verdict/state/local-mx/findings.json (199 open) + .verdict/state/local-mx/record.json — report/triage read it; post stays refused (no PR target)
+recorded: .verdict/state/local-mx/findings.json (200 open) + .verdict/state/local-mx/record.json — report/triage read it; post stays refused (no PR target)
 --- files ---
---- file C/.verdict/state/local-mx/findings.json (size=135062 sha256=1d10c01fbbc2049dd8bbf510aabeb2a9612ae90859cb874859d72ca6a7c1e6d6) ---
+--- file C/.verdict/state/local-mx/findings.json (size=198447 sha256=6d19698592e344c924c70e36c1a166a1943458edf52cc028b7939e92364dda34) ---
 --- file C/.verdict/state/local-mx/record.json ---
 {
   "schema_version": "1",
@@ -1640,7 +1644,7 @@ recorded: .verdict/state/local-mx/findings.json (199 open) + .verdict/state/loca
   "review_sha256": "c3d374aacd1b401841298fe2567cf882ce6b1307bead623eef6e8e325eebba9b",
   "recorded_at": "0000-00-00T00:00:00Z",
   "findings": 200,
-  "open": 199,
+  "open": 200,
   "confidence": null,
   "security_summary": null,
   "tool_version": "VERSION",
@@ -1649,7 +1653,7 @@ recorded: .verdict/state/local-mx/findings.json (199 open) + .verdict/state/loca
   "author": null,
   "review_models": [],
   "validation_hash": null,
-  "validation_counts": {"confirmed":0,"rejected":0,"downgraded":0,"unvalidated":199},
+  "validation_counts": {"confirmed":0,"rejected":0,"downgraded":0,"unvalidated":200},
   "validation_mode": "warn",
   "rigor_floors": {"critical":"walked","important":"pointed","informational":"said"},
   "approval": {"reason":"review-insufficient: hunk notes.txt\tNEW\t1\t7 has no matched receipt","tier":"important","gating_sigs":[],"approved":false,"insufficient":true},

@@ -1,6 +1,6 @@
 exit: 0
 --- stdout ---
-triaged 01234567 -> deferred
+triaged 01234567 -> deferred — for notes.txt as it was reviewed; a later record opens it again if the file has changed by then
 --- stderr ---
 
 --- files ---

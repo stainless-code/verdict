@@ -363,7 +363,7 @@ func bindingGap(doc *jq.Obj, bindings map[string]string) string {
 
 func (s *Execution) blockingGap(findings []any) {
 	for _, finding := range findings {
-		sig := jq.StrOf(readcommon.FieldOf(finding, fieldSig))
+		sig := readcommon.ReviewSig(finding)
 		status := readcommon.StatusOf(finding)
 		blockingTier := core.GateRank(readcommon.FieldOf(finding, fieldSeverity)) <= core.TierRank("important")
 		if (status == "" || status == readcommon.StatusOpen) && !s.Eligible[sig] && blockingTier {
@@ -498,7 +498,7 @@ func (s *Execution) Carried(entry any) bool {
 	if s == nil || !s.Active || s.Gap != "" {
 		return false
 	}
-	_, planned := s.Expected[jq.StrOf(readcommon.FieldOf(entry, fieldSig))]
+	_, planned := s.Expected[readcommon.ReviewSig(entry)]
 	return !planned
 }
 
@@ -512,7 +512,7 @@ func (s *Execution) stampEntry(row any) {
 	if !ok {
 		verification = jq.NewObj("quote", "unchecked")
 	}
-	sig := jq.StrOf(readcommon.FieldOf(entry, fieldSig))
+	sig := readcommon.ReviewSig(entry)
 	checks := appendPriorChecks(s.Checked[sig], verification)
 	if checks == nil {
 		checks = []any{}

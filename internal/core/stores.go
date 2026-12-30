@@ -3,6 +3,7 @@ package core
 import (
 	"encoding/json"
 
+	"github.com/stainless-code/verdict/internal/codeplace"
 	"github.com/stainless-code/verdict/internal/jq"
 	"github.com/stainless-code/verdict/internal/repro"
 )
@@ -136,48 +137,62 @@ type TriageClaim struct {
 	Rationale string `json:"rationale"`
 }
 
-// FindingEntry is one merged finding in findings.json.
+// FindingEntry is one merged finding in findings.json. Place is where its lines
+// are in the reviewed version of the file. ReportedAs is its name in the last
+// recorded review where that is not the sig, and "none" when that review gave
+// the sig to another finding.
 type FindingEntry struct { //nolint:govet // field order is the published property order
 	Reproduction    *repro.Receipt `anyOf:"null" json:"reproduction,omitempty"`
 	reproductionRaw *jq.Obj        `json:"-"`
 
-	Sig              string         `json:"sig"`
-	SigVersion       string         `const:"1"                                      json:"sig_version"`
-	Kind             string         `enum:"inline|section"                          json:"kind"`
-	Path             any            `json:"path,omitempty"                          type:"string|null"`
-	Heading          any            `json:"heading,omitempty"                       type:"string|null"`
-	Line             any            `json:"line,omitempty"                          type:"integer|null"`
-	Side             any            `json:"side,omitempty"                          type:"string|null"`
-	Anchored         any            `json:"anchored,omitempty"                      type:"boolean|string|null"`
-	Body             string         `json:"body,omitempty"`
-	Suggestion       *string        `json:"suggestion,omitempty"`
-	Lens             string         `json:"lens,omitempty"                          maxLength:"64"                     pattern:"^[a-z0-9][a-z0-9-]{0,63}$"` //nolint:revive // the wire contract needs the full lens grammar on one tag line
-	Brief            *Brief         `anyOf:"null"                                   json:"brief,omitempty"`
-	Sources          *[]string      `json:"sources,omitempty"`
-	KB               *[]string      `json:"kb,omitempty"`
-	InBounds         any            `json:"inBounds,omitempty"                      type:"boolean|null"`
-	Rigor            any            `enum:"said|pointed|walked|ran|reproduced|null" json:"rigor,omitempty"`
-	RigorSource      string         `enum:"model|default|verified"                  json:"rigor_source,omitempty"`
-	Severity         any            `enum:"critical|important|informational|null"   json:"severity,omitempty"`
-	Category         any            `json:"category,omitempty"`
-	Withheld         *Withheld      `anyOf:"null"                                   json:"withheld,omitempty"`
-	CategorySet      bool           `json:"-"`
-	Quote            string         `json:"quote,omitempty"`
-	FinderConfidence string         `enum:"high|medium|low"                         json:"finder_confidence,omitempty"`
-	Status           string         `json:"status"`
-	FirstSeen        string         `json:"firstSeen"`
-	LastSeen         string         `json:"lastSeen"`
-	Rationale        string         `json:"rationale,omitempty"`
-	Verification     *Verify        `anyOf:"null"                                   json:"verification,omitempty"`
-	Confidence       string         `enum:"single|confirmed|contested"              json:"confidence,omitempty"`
-	TriagedAt        string         `json:"triagedAt,omitempty"`
-	TriagedBy        string         `json:"triagedBy,omitempty"`
-	Source           string         `json:"source,omitempty"                        optional:"true"`
-	Tool             string         `json:"tool,omitempty"                          optional:"true"`
-	RuleID           string         `json:"rule_id,omitempty"                       optional:"true"`
-	Fingerprint      string         `json:"fingerprint,omitempty"                   optional:"true"`
-	History          []HistoryEvent `json:"history"`
-	Extra            *jq.Obj        `json:"-"`
+	Sig              string           `json:"sig"`
+	SigVersion       string           `const:"1"                                      json:"sig_version"`
+	Kind             string           `enum:"inline|section"                          json:"kind"`
+	Path             any              `json:"path,omitempty"                          type:"string|null"`
+	Heading          any              `json:"heading,omitempty"                       type:"string|null"`
+	Line             any              `json:"line,omitempty"                          type:"integer|null"`
+	Side             any              `json:"side,omitempty"                          type:"string|null"`
+	Anchored         any              `json:"anchored,omitempty"                      type:"boolean|string|null"`
+	Body             string           `json:"body,omitempty"`
+	Suggestion       *string          `json:"suggestion,omitempty"`
+	Lens             string           `json:"lens,omitempty"                          maxLength:"64"                     pattern:"^[a-z0-9][a-z0-9-]{0,63}$"` //nolint:revive // the wire contract needs the full lens grammar on one tag line
+	Brief            *Brief           `anyOf:"null"                                   json:"brief,omitempty"`
+	Sources          *[]string        `json:"sources,omitempty"`
+	KB               *[]string        `json:"kb,omitempty"`
+	InBounds         any              `json:"inBounds,omitempty"                      type:"boolean|null"`
+	Rigor            any              `enum:"said|pointed|walked|ran|reproduced|null" json:"rigor,omitempty"`
+	RigorSource      string           `enum:"model|default|verified"                  json:"rigor_source,omitempty"`
+	Severity         any              `enum:"critical|important|informational|null"   json:"severity,omitempty"`
+	Category         any              `json:"category,omitempty"`
+	Withheld         *Withheld        `anyOf:"null"                                   json:"withheld,omitempty"`
+	CategorySet      bool             `json:"-"`
+	Quote            string           `json:"quote,omitempty"`
+	FinderConfidence string           `enum:"high|medium|low"                         json:"finder_confidence,omitempty"`
+	Status           string           `json:"status"`
+	FirstSeen        string           `json:"firstSeen"`
+	LastSeen         string           `json:"lastSeen"`
+	Rationale        string           `json:"rationale,omitempty"`
+	Verification     *Verify          `anyOf:"null"                                   json:"verification,omitempty"`
+	Confidence       string           `enum:"single|confirmed|contested"              json:"confidence,omitempty"`
+	TriagedAt        string           `json:"triagedAt,omitempty"`
+	TriagedBy        string           `json:"triagedBy,omitempty"`
+	Source           string           `json:"source,omitempty"                        optional:"true"`
+	Tool             string           `json:"tool,omitempty"                          optional:"true"`
+	RuleID           string           `json:"rule_id,omitempty"                       optional:"true"`
+	Fingerprint      string           `json:"fingerprint,omitempty"                   optional:"true"`
+	Place            *codeplace.Place `anyOf:"null"                                   json:"place,omitempty"`
+	ReportedAs       string           `json:"reported_as,omitempty"                   optional:"true"`
+	Proposal         *Proposal        `anyOf:"null"                                   json:"proposal,omitempty"`
+	History          []HistoryEvent   `json:"history"`
+	Extra            *jq.Obj          `json:"-"`
+}
+
+// Proposal is a status that the reviewing agent claims in triage[]. It counts
+// for nothing until a person settles the finding.
+type Proposal struct {
+	Status    string `enum:"open|wont-fix|false-positive|deferred" json:"status"`
+	Rationale string `json:"rationale"`
+	At        string `json:"at"`
 }
 
 // Verify is the evidence standing of one finding.
@@ -214,12 +229,13 @@ type BriefSite struct { //nolint:govet // field order is the published property 
 // HistoryEvent is one append-only findings history entry.
 type HistoryEvent struct {
 	At       string     `json:"at"`
-	Event    string     `enum:"reported|claim|reopened|revalidation|addressed|triaged|withheld|validation|reported-again" json:"event"`
+	Event    string     `enum:"reported|claim|reopened|revalidation|addressed|triaged|withheld|validation|reported-again|proposed" json:"event"` //nolint:revive // the wire contract needs every event on one tag line
 	Actor    string     `json:"actor,omitempty"`
 	Note     string     `json:"note,omitempty"`
 	SHA      string     `json:"sha,omitempty"`
 	State    string     `json:"state,omitempty"`
 	File     string     `json:"file,omitempty"`
+	Severity string     `json:"severity,omitempty"`
 	KBCredit []KBCredit `json:"kb_credit,omitempty"`
 }
 
@@ -380,6 +396,7 @@ func panelEntryWire(v *Verification) *jq.Obj {
 func wireTail(e *FindingEntry, o *jq.Obj) {
 	wireVerificationAndTriage(e, o)
 	wireProvenance(e, o)
+	wirePlace(e, o)
 	wireLens(e, o)
 	o.Set("history", historyWire(e.History))
 	wireExtra(e, o)
@@ -419,6 +436,53 @@ func wireProvenance(e *FindingEntry, o *jq.Obj) {
 	if e.Fingerprint != "" {
 		o.Set("fingerprint", e.Fingerprint)
 	}
+}
+
+const (
+	keyPlace      = "place"
+	keyReportedAs = "reported_as"
+	keyProposal   = "proposal"
+	keyLine       = "line"
+	keyAt         = "at"
+)
+
+func wirePlace(e *FindingEntry, o *jq.Obj) {
+	if e.Place != nil {
+		o.Set(keyPlace, PlaceWire(e.Place))
+	}
+	if e.ReportedAs != "" {
+		o.Set(keyReportedAs, e.ReportedAs)
+	}
+	if e.Proposal != nil {
+		o.Set(keyProposal, jq.NewObj(keyStatus, e.Proposal.Status, "rationale", e.Proposal.Rationale, keyAt, e.Proposal.At))
+	}
+}
+
+// PlaceWire is place as findings.json holds it.
+func PlaceWire(place *codeplace.Place) *jq.Obj {
+	return jq.NewObj("file", place.File, "lines", place.Lines, "around", place.Around,
+		keyLine, place.Line, "span", place.Span, "alone", place.Alone)
+}
+
+// PlaceOf reads a stored finding's place, nil when it has none to go by.
+func PlaceOf(entry *jq.Obj) *codeplace.Place {
+	place := decodeField[codeplace.Place](entry, keyPlace)
+	if place == nil || place.Line < 1 || place.Span < 1 || place.Lines == "" {
+		return nil
+	}
+	return place
+}
+
+func decodeField[T any](entry *jq.Obj, key string) *T {
+	value, ok := entry.Get(key)
+	if !ok || value == nil {
+		return nil
+	}
+	var out T
+	if err := json.Unmarshal([]byte(jq.PrettyOrdered(value)), &out); err != nil {
+		return nil
+	}
+	return &out
 }
 
 func wireExtra(e *FindingEntry, o *jq.Obj) {
@@ -718,6 +782,7 @@ var findingKeys = map[string]bool{
 	"lastSeen": true, "rationale": true, "triagedAt": true, "triagedBy": true,
 	"source": true, "tool": true, "rule_id": true, "fingerprint": true,
 	"history": true, reproductionKey: true,
+	keyPlace: true, keyReportedAs: true, keyProposal: true,
 }
 
 // FindingEntryOf decodes one ordered store entry into the typed shape.
@@ -737,7 +802,7 @@ func entryLocator(e *FindingEntry, obj *jq.Obj) {
 	e.Kind, _ = fieldString(obj, "kind")
 	e.Path, _ = obj.Get("path")
 	e.Heading, _ = obj.Get("heading")
-	e.Line, _ = obj.Get("line")
+	e.Line, _ = obj.Get(keyLine)
 	e.Side, _ = obj.Get("side")
 	e.Anchored, _ = obj.Get(keyAnchored)
 	if b, _ := obj.Get("body"); b != nil {
@@ -769,6 +834,9 @@ func entryOptions(e *FindingEntry, obj *jq.Obj) {
 	e.Tool, _ = fieldString(obj, "tool")
 	e.RuleID, _ = fieldString(obj, "rule_id")
 	e.Fingerprint, _ = fieldString(obj, "fingerprint")
+	e.Place = PlaceOf(obj)
+	e.ReportedAs, _ = fieldString(obj, keyReportedAs)
+	e.Proposal = decodeField[Proposal](obj, keyProposal)
 }
 
 func entryStamps(e *FindingEntry, obj *jq.Obj) {
@@ -888,7 +956,7 @@ func historyOf(obj *jq.Obj) []HistoryEvent {
 
 func historyEventOf(m *jq.Obj) HistoryEvent {
 	e := HistoryEvent{}
-	e.At, _ = fieldString(m, "at")
+	e.At, _ = fieldString(m, keyAt)
 	e.Event, _ = fieldString(m, "event")
 	if v, _ := m.Get("actor"); v != nil {
 		e.Actor = jq.StrOf(v)
@@ -975,14 +1043,5 @@ type CrossQuote struct {
 }
 
 func reproductionOf(obj *jq.Obj) *repro.Receipt {
-	value, ok := obj.Get(reproductionKey)
-	if !ok || value == nil {
-		return nil
-	}
-	raw := []byte(jq.PrettyOrdered(value))
-	var receipt repro.Receipt
-	if err := json.Unmarshal(raw, &receipt); err != nil {
-		return nil
-	}
-	return &receipt
+	return decodeField[repro.Receipt](obj, reproductionKey)
 }

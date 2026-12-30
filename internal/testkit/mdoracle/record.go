@@ -41,6 +41,9 @@ func Record(t *testing.T, value string, pairs ...any) *jq.Obj {
 		"outcome": value, "approach": value, "questions": []any{value},
 	}
 	fields["withheld"] = nil
+	fields["place"] = map[string]any{"file": value, "lines": value, "around": value, keyLine: atLine, "span": 1, "alone": true}
+	fields["reported_as"] = value
+	fields["proposal"] = map[string]any{keyStatus: value, "rationale": value, "at": value}
 	fields["reproduction"] = map[string]any{keyStatus: value, "command": value, "output": value}
 	fields["history"] = []any{map[string]any{"at": value, "event": value, "by": value}}
 	fields["verification"] = map[string]any{
