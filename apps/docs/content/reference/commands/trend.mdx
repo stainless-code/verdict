@@ -7,7 +7,38 @@ sidebar:
   label: trend
 ---
 
-{/* stub */}
+All reviews in this folder, added up by day:
+
+{/* shop: real */}
+
+```sh
+verdict trend acme/shop
+```
+
+```text
+trend: acme/shop — 1 bundle(s), 1 findings (open=1 addressed=0 closed=0)
+reviews: 1 (0 clean) — findings/review 1.0000, clean rate 0.0% (n=1)
+2026-12-30  bundles=1 findings=1 open=1 addressed=0 closed=0 tiers critical=0 important=1 informational=0 untagged=0
+…
+```
+
+{/* written: facts */}
+
+| At a glance | |
+| --- | --- |
+| It writes | Nothing |
+| It goes online | No |
+| It starts your agent | No |
+
+{/* end */}
+
+| You want | Write |
+| --- | --- |
+| How often each rule was right | `--rules` |
+| Whether the rules that were given were used | `--overlap` |
+| Which mistakes no review had caught | `--incidents` |
+
+A review that can’t be read is named and left out, not counted as zero. The numbers are about your own reviews in this folder. They say nothing about other teams. See [Was the review right?](/guides/was-it-right)
 
 ## All options
 

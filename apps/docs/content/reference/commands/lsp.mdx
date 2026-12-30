@@ -7,7 +7,29 @@ sidebar:
   label: lsp
 ---
 
-{/* stub */}
+Findings as warnings, at the line where they belong. Your editor starts this command:
+
+{/* not run: system */}
+
+```sh
+verdict lsp
+```
+
+{/* written: facts */}
+
+| At a glance | |
+| --- | --- |
+| It writes | Your decisions, except with `--read-only` |
+| It goes online | No |
+| It starts your agent | No |
+
+{/* end */}
+
+It shows the newest review of your own changes that has findings, or else the newest pull request. `--bundle local-work` takes a certain one. When a review changes, the warnings change too.
+
+On a warning, you can accept the finding, dismiss it, or run its test in the sandbox. With `--read-only`, you can only read.
+
+[In your editor](/guides/in-your-editor) has the settings for VS Code, Neovim, Zed and others.
 
 ## All options
 

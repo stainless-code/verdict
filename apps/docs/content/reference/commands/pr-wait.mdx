@@ -7,7 +7,38 @@ sidebar:
   label: pr-wait
 ---
 
-{/* stub */}
+Wait for a pull request, and go on when something has happened:
+
+{/* shop: posted */}
+
+```sh
+verdict pr-wait acme/shop 12 --until checks-green --timeout 10m && echo "The checks are green."
+```
+
+```text
+…
+The checks are green.
+```
+
+{/* written: facts */}
+
+| At a glance | |
+| --- | --- |
+| It writes | Nothing |
+| It goes online | Reads from your code host, again and again |
+| It starts your agent | No |
+
+{/* end */}
+
+| `--until` | It goes on when |
+| --- | --- |
+| `checks-green` | all checks have passed |
+| `checks-done` | all checks have ended, well or not |
+| `review-changed` | a review or a comment is new |
+| `merged` | it is merged |
+| `closed` | it is closed |
+
+If the time is over, the exit code is 1. The longest time is 30 minutes. `--once` looks a single time. [Wait for the checks](/guides/wait-for-checks) has a whole script.
 
 ## All options
 

@@ -7,7 +7,41 @@ sidebar:
   label: backtest
 ---
 
-{/* stub */}
+Would a review have found the bugs that you had last year? This looks for the changes that probably caused them:
+
+{/* shop: clean */}
+
+```sh
+verdict backtest mine --since 12mo
+```
+
+```text
+backtest mine 23747ab-12mo  (12mo 23747ab..HEAD 23747ab)
+  (no candidates)
+skipped: none
+not citable — SZZ-derived: candidates are blame-derived guesses, not verified defects
+```
+
+{/* written: facts */}
+
+| At a glance | |
+| --- | --- |
+| It writes | `.verdict/backtest/` |
+| It goes online | Only your agent does |
+| It starts your agent | Only `replay` |
+
+{/* end */}
+
+The shop is young, so there was nothing. `mine` reads the history of your repository and costs nothing. Then `replay` reviews those old changes with your agent, and that costs money. Set a limit:
+
+{/* not run: account */}
+
+```sh
+verdict backtest replay --run <name> --agent claude --max-reviews 5 --budget-usd 5
+verdict backtest score --run <name>
+```
+
+Read the result with care. The bugs are found by a rule of thumb, so some of them were none. Verdict calls these numbers “not citable” for that reason: use them to compare two set-ups of your own.
 
 ## All options
 

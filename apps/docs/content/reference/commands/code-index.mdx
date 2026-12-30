@@ -7,7 +7,43 @@ sidebar:
   label: index
 ---
 
-{/* stub */}
+A change in one file can break another. Build an index once, then ask it:
+
+{/* shop: clean */}
+
+```sh
+verdict index build
+verdict index callers total
+verdict index tests-for cart.js
+```
+
+```text
+index: 8c3f369074a6df025a16cbf5dba537515c334ba9 at c5d5d36a87d4 (2 files indexed, 0 skipped, 2 parsed, 0 reused)
+index: 1 caller(s) of total at 8c3f369074a6df025a16cbf5dba537515c334ba9 (0 unresolved)
+cart.test.js:7 call (lexical)
+index: 1 candidate test(s) for cart.js at 8c3f369074a6df025a16cbf5dba537515c334ba9 (same-package 1, references 0, imports-module 0, transitive-import 0)
+cart.test.js (same-package)
+```
+
+{/* written: facts */}
+
+| At a glance | |
+| --- | --- |
+| It writes | `build` and `prune` write `.verdict/index/` |
+| It goes online | No |
+| It starts your agent | No |
+
+{/* end */}
+
+| You ask | Write |
+| --- | --- |
+| Who calls this function? | `verdict index callers total` |
+| Which tests are worth reading? | `verdict index tests-for cart.js` |
+| Which files change together with this one? | `verdict index co-changed cart.js` |
+| Who owns this file? | `verdict index owners cart.js` |
+| All of that for one change | `verdict index blast-radius --pr 12` |
+
+It reads Go, TypeScript, JavaScript and Python. A call that it can’t follow is counted as unresolved and not guessed. `fetch --index main` gives the answers to the reviewer: [What else could this break?](/guides/what-else-breaks)
 
 ## All options
 

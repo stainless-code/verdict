@@ -7,7 +7,42 @@ sidebar:
   label: report
 ---
 
-{/* stub */}
+All findings of a review, the most important ones first:
+
+{/* shop: real */}
+
+```sh
+verdict report acme/shop local-work
+```
+
+```text
+report: .verdict/state/local-work (1 shown) open=1 head=15b5ff9
+1. [open] cart.js:6 (6a0a0aed)
+by category: untagged 1
+next: address open threads
+```
+
+{/* written: facts */}
+
+| At a glance | |
+| --- | --- |
+| It writes | Nothing, unless you name a file |
+| It goes online | No |
+| It starts your agent | No |
+
+{/* end */}
+
+| You want | Write |
+| --- | --- |
+| Also what is fixed or dismissed | `--status all` |
+| Only one kind | `--category security` |
+| What it cost | `--cost` |
+| How risky the change is | `--risk` |
+| What differs from an older review | `--compare local-before` |
+| A file for GitHub’s security tab | `--sarif findings.sarif` |
+| Web pages to pass on | `--html out/` |
+
+Its exit code is 0 even when findings are open. For a yes or a no, there is [`gate`](/reference/commands/gate). To look at reviews in the browser, use [`serve`](/reference/commands/serve).
 
 ## All options
 

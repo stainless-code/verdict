@@ -7,7 +7,33 @@ sidebar:
   label: ready
 ---
 
-{/* stub */}
+Before you spend a review on a pull request, ask whether it is worth it yet:
+
+{/* shop: answered */}
+
+```sh
+verdict ready acme/shop 12
+```
+
+```text
+ready: no — acme/shop#12 has 1 blocker(s):
+  - [threads-open] 1 unresolved thread(s) — action: address or resolve open threads, then re-run ready
+recommendation: nudge-author — nudge the author instead of reviewing
+```
+
+{/* written: facts */}
+
+| At a glance | |
+| --- | --- |
+| It writes | Nothing |
+| It goes online | Reads from your code host |
+| It starts your agent | No |
+
+{/* end */}
+
+It looks for failed or running checks, open comments, conflicts, a draft, and an empty description. It ends with one of three words: `review`, `wait`, or `nudge-author`, when the author has something to do.
+
+The exit code is 0 in all three cases. With `--check`, it is 1 for `wait` and `nudge-author`, so that a script can stop. `--wait-for build --timeout 10m` waits for the checks first: [Wait for the checks](/guides/wait-for-checks).
 
 ## All options
 

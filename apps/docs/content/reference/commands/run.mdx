@@ -7,7 +7,51 @@ sidebar:
   label: run
 ---
 
-{/* stub */}
+Now your agent reads the change:
+
+{/* shop: change */}
+
+```sh
+git add cart.js
+verdict fetch-local acme/shop work --staged
+verdict run acme/shop local-work --agent claude
+```
+
+```text
+…
+» wrote .verdict/state/local-work/x-finder-1/review.json (fresh, 341 bytes)
+…
+» wrote .verdict/state/local-work/x-finder-2/review.json (fresh, 341 bytes)
+…
+» wrote .verdict/state/local-work/x-cross-2/verdicts.json (fresh, 239 bytes)
+…
+» wrote .verdict/state/local-work/x-cross-1/verdicts.json (fresh, 239 bytes)
+…
+```
+
+Two reviewers read the change without knowing of each other. Then each one checks what the other found.
+
+{/* written: facts */}
+
+| At a glance | |
+| --- | --- |
+| It writes | `review.json` and its log, in the folder of the review |
+| It goes online | Only your agent does |
+| It starts your agent | Yes |
+
+{/* end */}
+
+If a review quotes a line that isn’t there, or leaves a part out, the agent gets it back with the reasons. After two rounds, the review counts as failed.
+
+| You want | Write |
+| --- | --- |
+| Only one reviewer, for half the cost | `--finders 1` |
+| As much as the change needs | `--budget auto` |
+| Another model | `-- --model sonnet` at the end |
+| Go on after a break | `--resume` |
+| See the command and start nothing | `--print --finders 1` |
+
+[Which agent reviews?](/agents) lists the names, and [What does a review cost?](/guides/cost) the limits. What the agent can reach is in [What the agent can reach](/concepts/sandbox).
 
 ## All options
 

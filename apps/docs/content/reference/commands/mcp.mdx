@@ -7,7 +7,42 @@ sidebar:
   label: mcp
 ---
 
-{/* stub */}
+Give your agent the commands as tools. This writes the entry into its settings:
+
+{/* shop: clean */}
+
+```sh
+verdict mcp config --agent claude
+```
+
+```text
+{
+  "mcpServers": {
+    "verdict": {
+      "command": "verdict",
+      "args": [
+        "mcp"
+      ]
+    }
+  }
+}
+```
+
+With `--write`, it goes into the file. Other entries stay as they are.
+
+{/* written: facts */}
+
+| At a glance | |
+| --- | --- |
+| It writes | What your agent asks for, or nothing with `--read-only` |
+| It goes online | When your agent asks for it |
+| It starts your agent | No |
+
+{/* end */}
+
+`verdict mcp` itself is what your agent starts, and you never have to. With `--read-only`, the agent can look at reviews and change nothing.
+
+It knows the files of nine agents: `claude`, `cursor`, `codex`, `gemini`, `qwen`, `windsurf`, `opencode`, `goose` and `copilot`. Do you need the tools or the [skill](/reference/commands/skill)? [Let your agent run Verdict](/agents/run-verdict) helps you choose.
 
 ## All options
 

@@ -5,6 +5,318 @@ seo:
 description: Every key of the two settings files and every environment variable, with its default, and which one wins.
 ---
 
-{/* stub */}
+Without any file, everything works. There are two files for settings: one for a repository, which you commit, and one of your own for all repositories.
 
-This page isn’t written yet.
+| Which one wins? | |
+| --- | --- |
+| 1. The option of the command | `--finders 1` |
+| 2. A variable | `REVIEW_MAX_BYTES=900000` |
+| 3. The repository | `.verdict/config.json` |
+| 4. You | `~/.config/verdict/settings.json` |
+| 5. What is built in | |
+
+Your own limits in dollars and your list of private files are different: nothing can loosen them. For what Verdict prints and posts, your file wins over a variable.
+
+To see what counts for a review and why, run [`verdict config --explain`](/reference/commands/config).
+
+## For a repository
+
+`.verdict/config.json` needs at least the version:
+
+{/* shop: clean */}
+
+```json title=".verdict/config.json"
+{
+  "$schema": "https://raw.githubusercontent.com/stainless-code/verdict/main/schemas/config.schema.json",
+  "schema_version": "1",
+  "defaults": { "finders": 1 }
+}
+```
+
+With `$schema`, your editor suggests the keys and marks mistakes. [Rules for your repository](/rules/settings) starts with the ones that most teams want.
+
+{/* written: repository */}
+
+### The file
+
+| Key | What it does |
+| --- | --- |
+| `schema_version` | Has to be there. **Value:** `"1"`. |
+| `$schema` | For your editor. Verdict never opens it. **Value:** Address. |
+| `default_profile` | The kind of review for all files that no scope mentions. **Value:** Name from `profiles`. |
+
+### `defaults`
+
+What counts when the command says nothing.
+
+| Key | What it does |
+| --- | --- |
+| `finders` | How many reviewers read the change. **Value:** `1` or `2`. **Without it:** 2. |
+| `budget` | How thorough a review is. `auto` looks at the change first. **Value:** `auto`, `light`, `standard` or `deep`. |
+| `sensitive_paths` | Files that always get the deepest review with `auto`, on top of the built-in ones. **Value:** List of patterns, such as `src/**`. |
+| `panel` | Who reviews and who checks, for [`panel`](/reference/commands/panel). **Value:** List of models. |
+| `budget_usd` | `fetch` refuses when the review will probably cost more. **Value:** Dollars. |
+| `monthly_budget_usd` | `run` refuses when the month would cost more. **Value:** Dollars. |
+| `max_bytes` | How large a change may be. **Value:** Whole number. **Without it:** 512000. |
+| `chunk` | Cut a change that is too large into parts. **Value:** `true` or `false`. **Without it:** off. |
+| `effort` | A word for the kind of review in the table of costs. It changes nothing in the review. **Value:** `cheap`, `standard` or `deep`. **Without it:** standard. |
+| `display_min_severity` | `report` hides what is less important. **Value:** `critical`, `important` or `informational`. |
+| `post_min_severity` | `post` leaves out what is less important. **Value:** `critical`, `important` or `informational`. |
+| `spec_coverage_min` | How many percent of [the points of an issue](/rules/issue-or-spec) the review has to answer. **Value:** 0 to 100. **Without it:** 80. |
+| `kb_policy.min_judged` | How often a rule has to be judged before it can be retired. **Value:** Whole number. **Without it:** 5. |
+| `kb_policy.max_fp_rate` | A rule that is wrong more often than this is retired. **Value:** 0 to 1. **Without it:** 0.5. |
+| `kb_policy.max_chars` | How long the text of all rules for a review may be. **Value:** Whole number. |
+
+### `requirements`
+
+What stops a merge, whatever the command asks for.
+
+| Key | What it does |
+| --- | --- |
+| `block_clauses` | Each entry is one reason to say no. **Value:** List. |
+| `block_clauses[].name` | Your name for it. The gate prints it. **Value:** Text. |
+| `block_clauses[].threshold` | An open finding of this weight or worse stops the merge. **Value:** `critical`, `important` or `informational`. |
+| `block_clauses[].categories` | Only findings of these kinds. **Value:** `logic`, `edge-case`, `security`, `performance`, `accidental-commit`, `style`, `docs`, `other`. |
+| `block_clauses[].paths` | Only findings in these files. **Value:** List of patterns, such as `src/**`. |
+| `require_checks` | No finding open that a clause names, a review of the newest commit, no comment open. **Value:** `no-open-above-block`, `head-current`, `no-live-threads`. |
+| `require_bind` | An approval only counts when it was posted with `--bind`. **Value:** `true` or `false`. |
+
+### `scopes`
+
+Other rules for some files. All entries that fit a file count together.
+
+| Key | What it does |
+| --- | --- |
+| `scopes` | One entry for each group of files. **Value:** List. |
+| `scopes[].name` | Your name for the group. **Value:** Text. |
+| `scopes[].include` | The files of the group. **Value:** List of patterns, such as `src/**`. |
+| `scopes[].exclude` | Files that aren’t in it. **Value:** List of patterns, such as `src/**`. |
+| `scopes[].profile` | The kind of review. Not together with `defaults`. **Value:** Name from `profiles`. |
+| `scopes[].defaults` | Without `finders`, `budget`, `sensitive_paths`, `spec_coverage_min`, `kb_policy` and the monthly limit: they count for the whole repository. **Value:** As above. |
+| `scopes[].requirements` | On top of the ones for the whole repository. **Value:** As above. |
+
+### `profiles`
+
+Kinds of reviews, with names of your own.
+
+| Key | What it does |
+| --- | --- |
+| `profiles` | One entry for each name. **Value:** Object. |
+| `*.depth` | `deep` also asks for a command that proves each group of files. **Value:** `standard` or `deep`. |
+| `*.checks` | What has to be looked at. **Value:** As in `require_checks`. |
+| `*.max_lenses` | How many extra questions the reviewer gets at most. **Value:** Whole number. |
+
+### `trigger`
+
+Which pull requests get a review. [`ready --filter`](/reference/commands/ready) reads it, and all entries have to fit.
+
+| Key | What it does |
+| --- | --- |
+| `draft` | `false`: no drafts. `true`: only drafts. **Value:** `true` or `false`. |
+| `authors` | Only by these people. **Value:** List of names. |
+| `labels` | Only with one of these labels. **Value:** List. |
+| `title_matches` | Only when the title fits. **Value:** Regular expression. |
+| `base_branches` | Only when it goes into one of them. **Value:** List of branches. |
+| `paths_include` | Only when such a file has changed. **Value:** List of patterns, such as `src/**`. |
+| `paths_exclude` | These files don’t count when it looks for the ones above. **Value:** List of patterns, such as `src/**`. |
+
+### `rigor_policy`
+
+How well a finding has to be backed before it is posted. [The five words](/concepts/evidence) are `said`, `pointed`, `walked`, `ran` and `reproduced`.
+
+| Key | What it does |
+| --- | --- |
+| `mode` | Only say so, or refuse to post. **Value:** `warn` or `gate`. **Without it:** `warn`. |
+| `critical` | The least for a critical finding. **Value:** One of the five. |
+| `important` | The least for an important one. **Value:** One of the five. |
+| `informational` | The least for a small remark. **Value:** One of the five. |
+
+### `packs`
+
+Which [packs of rules](/build/rule-packs) are used.
+
+| Key | What it does |
+| --- | --- |
+| `merge_builtin` | Use the packs that come with Verdict. **Value:** `true` or `false`. **Without it:** `true`. |
+| `disable_packs` | Without these built-in packs. **Value:** List of names. |
+| `disable_lenses` | Without these built-in questions. **Value:** List of names. |
+| `disable_rules` | Without these built-in rules. **Value:** List of names. |
+| `org_pack.repo` | The pack of your organisation, for `pack sync`. **Value:** Address of a Git repository. |
+| `org_pack.ref` | Which version. A branch is refused. **Value:** Commit, or a version such as `v1.2.3`. |
+| `org_pack.path` | Where the pack is in that repository. **Value:** Folder. |
+
+### The rest
+
+| Key | What it does |
+| --- | --- |
+| `tests.draft` | Keep the small program with which a reviewer has shown a fault. **Value:** `on-reproduce` or `off`. **Without it:** `on-reproduce`. |
+| `verify.share` | Folders that Git ignores and that [the test of a fix](/guides/prove-a-fix) needs. **Value:** List of folders, such as `node_modules`. |
+| `severity_weights.critical` | Only for Verdict’s own benchmark. **Value:** Whole number. |
+| `severity_weights.important` | Only for Verdict’s own benchmark. **Value:** Whole number. |
+| `severity_weights.informational` | Only for Verdict’s own benchmark. **Value:** Whole number. |
+| `index.files` | How many files [`index`](/reference/commands/code-index) reads. **Value:** Whole number. **Without it:** 20000. |
+| `index.file_bytes` | Larger files are left out. **Value:** Whole number. **Without it:** 1 MiB. |
+| `index.tree_bytes` | How much it reads in all. **Value:** Whole number. **Without it:** 96 MiB. |
+| `index.shards_bytes` | How much it keeps on your disk. **Value:** Whole number. **Without it:** 256 MiB. |
+| `index.keep_trees` | How many versions of your code `index prune` keeps. **Value:** Whole number. **Without it:** 4. |
+| `index.refs_per_file` | How many calls it notes for one file. **Value:** Whole number. **Without it:** 5000. |
+
+{/* end */}
+
+## For yourself
+
+`~/.config/verdict/settings.json` counts in every repository. If `XDG_CONFIG_HOME` is set, it is in there. An example with a limit and a local model:
+
+{/* not run: system */}
+
+```json title="settings.json"
+{
+  "spend": { "monthly_budget_usd": 50 },
+  "sandbox": { "loopback_ports": [11434] }
+}
+```
+
+A key for a model or a token doesn’t belong into this file, and it is refused there.
+
+{/* written: personal */}
+
+### spend and privacy
+
+These are limits. A repository can’t loosen them.
+
+| Key | What it does |
+| --- | --- |
+| `spend.budget_usd` | The most that one review may probably cost. **Value:** Dollars. |
+| `spend.monthly_budget_usd` | The most for a month. The smaller one of this and the limit of the repository counts. **Value:** Dollars. |
+| `spend.require_known_estimate` | Refuse when nobody can say what it will cost. **Value:** `true` or `false`. |
+| `spend.enforce_cap` | `true` is refused: Verdict can’t stop an agent in the middle of a review. **Value:** `false`. |
+| `spend.prices` | For an agent that only reports tokens, such as Codex: [What does a review cost?](/guides/cost) **Value:** A price for each model. |
+| `privacy.exclusions` | Files that no agent ever sees, in any repository. **Value:** List of patterns, such as `src/**`. |
+
+### `review`
+
+The same keys as under `defaults`, except the two limits in dollars.
+
+| Key | What it does |
+| --- | --- |
+| `review` | Counts where neither the command, a variable nor the repository says something. **Value:** Object. |
+
+### `sandbox`
+
+Holes in [the sandbox](/concepts/sandbox), for things that your agent needs.
+
+| Key | What it does |
+| --- | --- |
+| `loopback_ports` | Services on your own computer, for example a local model. **Value:** List of numbers. |
+| `egress_hosts` | On Linux: where your agent may go, besides the servers of its model. **Value:** List of hosts. |
+| `review_unix_sockets` | On Linux: let the agent talk to local sockets, such as the one of Docker. **Value:** `true` or `false`. **Without it:** `false`. |
+| `verify_unix_sockets` | The same for the command of `verify --sandbox`. **Value:** `true` or `false`. **Without it:** `false`. |
+
+### `agents`
+
+[An agent that isn’t listed](/agents/your-own), under a name of your own.
+
+| Key | What it does |
+| --- | --- |
+| `*.binary` | The program. Has to be there. **Value:** Name or path. |
+| `*.args` | What comes after its name. **Value:** List. |
+| `*.prompt_flag` | The option that takes the task. **Value:** Option, such as `-p`. |
+| `*.model_flag` | The option that takes the model. **Value:** Option, such as `--model`. |
+| `*.shell` | You promise that its model can’t run commands. **Value:** `"none"`. |
+| `*.egress_hosts` | The servers of its model. Linux needs it. **Value:** List of hosts. |
+| `*.state_locations` | Where it keeps its own files, and may write. **Value:** List of folders in your home folder. |
+| `*.install` | Shown when the program is missing. **Value:** Command. |
+| `*.probe_args` | Options with which it says who it is. **Value:** List. |
+| `*.probe_match` | A word that has to be in that answer. **Value:** Text. |
+
+### extensions and packs
+
+| Key | What it does |
+| --- | --- |
+| `extensions` | [Programs that give hints](/build/extensions), each with its path and checksum. **Value:** Object. |
+| `packs` | Packs of rules for all of your reviews. **Value:** List of folders. |
+
+### What Verdict prints and posts
+
+| Key | What it does |
+| --- | --- |
+| `output.format` | As with `--json`. **Value:** `text` or `json`. **Without it:** `text`. |
+| `layout.compact` | Fewer lines while it works. **Value:** `true` or `false`. **Without it:** `false`. |
+| `color.mode` | Colour for warnings. **Value:** `auto`, `always` or `never`. **Without it:** `auto`. |
+| `publish.footer` | The lines at the end of a posted review. **Value:** `true` or `false`. **Without it:** `true`. |
+| `publish.attribution` | Name Verdict there, or also the model. **Value:** `off`, `product` or `full`. **Without it:** `product`. |
+| `publish.attribution_text` | Your own words for that line. `{model}` stands for the model. **Value:** Text. |
+| `publish.overview` | For a large change: a table of all files in the review. **Value:** `true` or `false`. **Without it:** `true`. |
+| `publish.copyright` | A line of your own at the end. **Value:** Text. |
+| `publish.logo` | The logo in front of it. **Value:** `true` or `false`. **Without it:** `true`. |
+| `publish.logo_url` | Another logo. **Value:** Address. |
+| `publish.fix_prompt` | A text for the agent of the author, with all findings. **Value:** `true` or `false`. **Without it:** `true`. |
+| `publish.diagrams.structural` | A drawing of what the change touches. **Value:** `true` or `false`. **Without it:** `true`. |
+| `publish.diagrams.anchored` | Drawings at single lines. **Value:** `true` or `false`. **Without it:** `false`. |
+
+{/* end */}
+
+## Variables
+
+They are useful in CI. A key of the same meaning in the repository counts less, as in the list at the top.
+
+{/* written: variables */}
+
+### For a review
+
+| Variable | What it sets |
+| --- | --- |
+| `REVIEW_PANEL` | `defaults.panel`, with commas |
+| `REVIEW_MAX_BYTES` | `defaults.max_bytes` |
+| `REVIEW_BUDGET_USD` | `defaults.budget_usd` |
+| `REVIEW_KB_MIN_JUDGED` | `defaults.kb_policy.min_judged` |
+| `REVIEW_KB_MAX_FP_RATE` | `defaults.kb_policy.max_fp_rate` |
+| `REVIEW_STRICT_INPUT` | `1`: refuse a review with an unknown field, instead of a warning |
+| `REVIEW_MODEL` | The name of the model, when the agent doesn’t say it |
+| `VERDICT_USAGE` | A file with what the review has cost, when your own script starts the agent |
+
+### For what it prints and posts
+
+| Variable | What it sets |
+| --- | --- |
+| `REVIEW_OUTPUT_FORMAT` | `output.format` |
+| `REVIEW_LAYOUT_COMPACT` | `layout.compact` |
+| `REVIEW_COLOR_MODE` | `color.mode` |
+| `REVIEW_PUBLISH_FOOTER` | `publish.footer` |
+| `REVIEW_PUBLISH_ATTRIBUTION` | `publish.attribution` |
+| `REVIEW_PUBLISH_ATTRIBUTION_TEXT` | `publish.attribution_text` |
+| `REVIEW_PUBLISH_COPYRIGHT` | `publish.copyright` |
+| `REVIEW_PUBLISH_LOGO` | `publish.logo` |
+| `REVIEW_PUBLISH_LOGO_URL` | `publish.logo_url` |
+| `REVIEW_PUBLISH_OVERVIEW` | `publish.overview` |
+| `REVIEW_PUBLISH_FIX_PROMPT` | `publish.fix_prompt` |
+| `REVIEW_PUBLISH_DIAGRAMS_STRUCTURAL` | `publish.diagrams.structural` |
+| `REVIEW_PUBLISH_DIAGRAMS_ANCHORED` | `publish.diagrams.anchored` |
+
+### For your code host
+
+GitHub and GitLab use the login of `gh` and `glab`.
+
+| Variable | What it sets |
+| --- | --- |
+| `FORGEJO_HOST` | The address of your Forgejo |
+| `FORGEJO_TOKEN` | Its token |
+| `BITBUCKET_TOKEN` | A token for Bitbucket |
+| `BITBUCKET_USERNAME` | Or a name |
+| `BITBUCKET_PASSWORD` | and an app password |
+| `AZURE_DEVOPS_ORG` | The address of your organisation |
+| `AZURE_DEVOPS_EXT_PAT` | A token for Azure DevOps |
+
+### For the installer and updates
+
+| Variable | What it sets |
+| --- | --- |
+| `VERDICT_INSTALL` | Where to install it |
+| `VERDICT_REQUIRE_SIGNATURE` | `1`: refuse to install when the signature can’t be checked |
+| `VERDICT_COSIGN` | Where the program `cosign` is |
+| `VERDICT_DOWNLOAD_URL` | Another place to download from |
+| `VERDICT_INSTALL_METHOD` | How it was installed, when `upgrade` guesses wrong |
+| `VERDICT_NPM_MANAGED` | Set by the npm package. Don’t set it yourself |
+| `VERDICT_MANAGED` | The same |
+
+{/* end */}

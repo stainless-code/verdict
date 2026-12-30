@@ -7,7 +7,43 @@ sidebar:
   label: fetch-local
 ---
 
-{/* stub */}
+Every review starts with a change. This command takes one from your own Git repository and gives it a name:
+
+{/* shop: change */}
+
+```sh
+git add cart.js
+verdict fetch-local acme/shop work --staged
+```
+
+```text
+…
+done: .verdict/state/local-work/source.json .verdict/state/local-work/full.diff .verdict/state/local-work/toc.txt .verdict/state/local-work/roles.txt (1 files)
+…
+```
+
+The review is called `local-work` from here on. `acme/shop` is only a label for a review of your own.
+
+{/* written: facts */}
+
+| At a glance | |
+| --- | --- |
+| It writes | `.verdict/state/local-<name>/` |
+| It goes online | No |
+| It starts your agent | No |
+
+{/* end */}
+
+| You want | Write |
+| --- | --- |
+| What is staged | `--staged` |
+| A branch against `main` | `--range main...my-branch` |
+| One commit | `--range abc123~1..abc123` |
+| The newest stash | `--stash` |
+| Whole files, without a change | `--scan src/` |
+| Only some files of a change | `-- src/ tests/` at the end |
+
+To see which files would be in it, add `--preview`: it writes nothing. [Your own changes](/review/your-changes) has an example for each.
 
 ## All options
 

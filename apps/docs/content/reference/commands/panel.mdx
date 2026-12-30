@@ -7,7 +7,46 @@ sidebar:
   label: panel
 ---
 
-{/* stub */}
+Sometimes two reviewers aren’t enough, for example for a payment. `panel` writes a plan of who checks which finding. It needs a list of models in `.verdict/config.json`:
+
+{/* shop: change */}
+
+```json title=".verdict/config.json"
+{
+  "schema_version": "1",
+  "defaults": { "panel": ["opus", "gpt", "gemini"] }
+}
+```
+
+```sh
+git add .verdict/config.json
+git commit -qm "Three models look at each change"
+git add cart.js
+verdict fetch-local acme/shop work --staged
+verdict run acme/shop local-work --agent claude --finders 1
+verdict panel acme/shop local-work
+```
+
+```text
+…
+» panel: 2 verifiers · 1 findings · 2 dispatches -> .verdict/state/local-work/verification/dispatch.md
+```
+
+The first model in the list writes the review. The others check it.
+
+{/* written: facts */}
+
+| At a glance | |
+| --- | --- |
+| It writes | `verification/`, in the folder of the review |
+| It goes online | No |
+| It starts your agent | No |
+
+{/* end */}
+
+Verdict starts none of these models. Your own script does that, following the plan, and writes the answers into the same folder. Then `record` counts them.
+
+For two reviewers who check each other, you don’t need this: [`run`](/reference/commands/run) does it. See [Get a second opinion](/guides/second-opinion).
 
 ## All options
 

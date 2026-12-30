@@ -7,7 +7,38 @@ sidebar:
   label: record
 ---
 
-{/* stub */}
+Your agent has written a review. Now Verdict compares it with the change:
+
+{/* shop: change */}
+
+```sh
+git add cart.js
+verdict fetch-local acme/shop work --staged
+verdict run acme/shop local-work --agent claude
+verdict record acme/shop local-work
+```
+
+```text
+…
+  6a0a0aed  open  true  cart.js
+recorded: .verdict/state/local-work/findings.json (1 open) + .verdict/state/local-work/record.json — report/triage read it; post stays refused (no PR target)
+```
+
+`6a0a0aed` is the short name of the finding. It stays the same when the lines move, so you can use it in the next commands.
+
+{/* written: facts */}
+
+| At a glance | |
+| --- | --- |
+| It writes | `findings.json` and `record.json`, in the folder of the review |
+| It goes online | No |
+| It starts your agent | No |
+
+{/* end */}
+
+A finding that was there before keeps its history and your decision about it. With `--dry-run`, everything is checked and nothing is stored.
+
+The review doesn’t have to come from `run`. Any agent, script or person can write `review.json`, and `record` looks at it in the same way. [What counts as proof](/concepts/evidence) explains what is compared.
 
 ## All options
 

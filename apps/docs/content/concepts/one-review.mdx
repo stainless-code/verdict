@@ -7,13 +7,13 @@ description: "From a change to an answer: fetch, two reviewers, a check of every
 
 A review has five steps. Your agent does one of them.
 
-| Step | Who does it | What happens |
-| --- | --- | --- |
-| 1. `fetch` | Verdict | Puts the change into a folder, leaves out secrets, and adds your rules and the issue |
-| 2. `run` | Your agent | Two reviewers read all of it, apart from each other. Then each one checks what the other found |
-| 3. `record` | Verdict | Looks up every quoted line, and counts what was read. A finding gets a name and a status |
-| 4. `gate` | Verdict | Compares the result with your rules, and says yes or no |
-| 5. `post` | You | Sends it to the pull request, if you want that |
+| Step | What happens |
+| --- | --- |
+| 1. `fetch` | **Verdict** puts the change into a folder, leaves out secrets, and adds your rules and the issue |
+| 2. `run` | **Your agent** reads all of it with two reviewers, apart from each other. Then each one checks what the other found |
+| 3. `record` | **Verdict** looks up every quoted line, and counts what was read. A finding gets a name and a status |
+| 4. `gate` | **Verdict** compares the result with your rules, and says yes or no |
+| 5. `post` | **You** send it to the pull request, if you want that |
 
 Each step leaves files behind, and the next one reads them. So you can stop anywhere, look at everything, and go on later.
 
@@ -25,7 +25,7 @@ Verdict writes down which commit it is, and what the lines are. Everything after
 
 Your agent starts in a copy of your repository, inside [a sandbox](/concepts/sandbox). It gets a task and the folder, and writes one file with its findings. What it says besides that is ignored.
 
-Verdict checks this file at once. Is a quote wrong or a part missing, your agent gets a list of what to correct, and a second try. After that, what is still wrong stays wrong and counts against the review.
+Verdict checks this file at once. If a quote is wrong or a part is missing, your agent gets a list of what to correct, and a second try. After that, what is still wrong stays wrong and counts against the review.
 
 ## Record
 

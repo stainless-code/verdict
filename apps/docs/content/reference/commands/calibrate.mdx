@@ -7,7 +7,34 @@ sidebar:
   label: calibrate
 ---
 
-{/* stub */}
+The review is on the pull request. What became of the findings?
+
+{/* shop: posted */}
+
+```sh
+verdict calibrate acme/shop 12
+```
+
+```text
+…
+6a0a0aed [open] cart.js:6 — thread still open kb:6a0a0aed4d22ad47ed285bc6c7a0b3741b51f5a8,open,important,cart.js:6,open,thread still open
+precision: fixed=0 resolved-unfixed=0 open=1 unknown=0 (judged 1)
+…
+```
+
+{/* written: facts */}
+
+| At a glance | |
+| --- | --- |
+| It writes | `calibration.json`, in the folder of the review |
+| It goes online | Reads from your code host |
+| It starts your agent | No |
+
+{/* end */}
+
+A finding counts as fixed when its comment is closed and its file has changed after the review. If the comment was closed and nothing changed, it was probably wrong. What can’t be known stays `unknown`.
+
+It changes no rule by itself. For your own reviews, `--probe` works without a pull request: it goes by what you said in [`triage`](/reference/commands/triage). See [Was the review right?](/guides/was-it-right)
 
 ## All options
 

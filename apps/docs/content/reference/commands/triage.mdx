@@ -7,7 +7,37 @@ sidebar:
   label: triage
 ---
 
-{/* stub */}
+Is a finding wrong, or not worth it? Then say so, with the reason:
+
+{/* shop: real */}
+
+```sh
+verdict triage acme/shop local-work --sig 6a0a0aed --status wont-fix --rationale "The form always sends a coupon, see issue 40."
+```
+
+```text
+triaged 6a0a0aed -> wont-fix
+```
+
+{/* written: facts */}
+
+| At a glance | |
+| --- | --- |
+| It writes | `findings.json`, in the folder of the review |
+| It goes online | No |
+| It starts your agent | No |
+
+{/* end */}
+
+| `--status` | It means |
+| --- | --- |
+| `false-positive` | It’s wrong |
+| `wont-fix` | It’s true, and you accept it |
+| `deferred` | Later. Until then, `post` refuses to approve |
+| `addressed` | It’s fixed |
+| `open` | Open again |
+
+The gate stops only for what is open. Your decision stays with the finding when the same review runs again. [Sort the findings](/guides/sort-findings) shows it for a whole list, and [`verify`](/reference/commands/verify) proves a fix instead of claiming it.
 
 ## All options
 

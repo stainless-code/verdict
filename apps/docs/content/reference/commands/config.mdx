@@ -7,7 +7,39 @@ sidebar:
   label: config
 ---
 
-{/* stub */}
+Which rules apply to this pull request, and where does each one come from?
+
+{/* shop: reviewed */}
+
+```sh
+verdict config acme/shop 12 --explain
+```
+
+```text
+…
+  max_bytes = 512000 (from built-in)
+…
+  finders = 2 (from built-in)
+…
+  effort = "standard" (from built-in)
+…
+```
+
+{/* written: facts */}
+
+| At a glance | |
+| --- | --- |
+| It writes | Nothing |
+| It goes online | No |
+| It starts your agent | No |
+
+{/* end */}
+
+`built-in` means that nobody has set it. Otherwise it names the file, the variable or the option.
+
+Before you commit a changed `.verdict/config.json`, try it: `verdict config acme/shop 12 --preview`. For pull requests, the settings come from the branch that it goes into, so nobody can loosen the rules in their own pull request.
+
+[All settings](/reference/settings) lists every key.
 
 ## All options
 

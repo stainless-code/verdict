@@ -7,7 +7,41 @@ sidebar:
   label: dashboard
 ---
 
-{/* stub */}
+Your reviews in the terminal, with seven views that you change with the keys 1 to 7:
+
+{/* not run: system */}
+
+```sh
+verdict dashboard
+```
+
+{/* written: facts */}
+
+| At a glance | |
+| --- | --- |
+| It writes | Nothing |
+| It goes online | No |
+| It starts your agent | No |
+
+{/* end */}
+
+It updates by itself when a review changes. `?` lists the keys, and `q` closes it. For a script, or to paste it somewhere, print one view and stop:
+
+{/* shop: real */}
+
+```sh
+verdict dashboard --once --tab queue --width 80
+```
+
+```text
+…
+  1 Overview  [2 Queue]  3 Detail   4 Diff   5 Compare   6 Cost   7 Precision
+…
+   local-work      acme/shop          1     0     0     0  —           15b5ff9a
+…
+```
+
+In the browser, the same is [`serve`](/reference/commands/serve). More in [See all your reviews](/guides/see-everything).
 
 ## All options
 

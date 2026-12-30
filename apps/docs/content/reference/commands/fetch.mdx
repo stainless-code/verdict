@@ -7,7 +7,35 @@ sidebar:
   label: fetch
 ---
 
-{/* stub */}
+Every review starts with a change. This command gets the one of a pull request:
+
+{/* shop: pull-request */}
+
+```sh
+verdict fetch acme/shop 12
+```
+
+```text
+…
+done: .verdict/state/12/PR.json .verdict/state/12/full.diff .verdict/state/12/toc.txt .verdict/state/12/roles.txt (1 files)
+…
+```
+
+You can also give it the address of the pull request. In the branch of the pull request, you can leave everything out.
+
+{/* written: facts */}
+
+| At a glance | |
+| --- | --- |
+| It writes | `.verdict/state/<number>/` |
+| It goes online | Reads from your code host |
+| It starts your agent | No |
+
+{/* end */}
+
+It takes the description, the comments, and on GitHub the issue that the pull request closes. After new commits, run it again. With `--since <commit>`, a review looks [only at what came after](/review/new-commits).
+
+A change of more than 512,000 bytes is refused, because no reviewer reads that well. [A very large change](/review/large-changes) shows what to do. More about [one pull request](/review/pull-request).
 
 ## All options
 

@@ -7,7 +7,55 @@ sidebar:
   label: gate
 ---
 
-{/* stub */}
+Can this merge? `gate` says yes or no, and why:
+
+{/* shop: real */}
+
+```sh
+verdict gate acme/shop local-work --max-severity important
+```
+
+```text
+info: live recheck skipped: local bundle threads unreadable here (gating on local dimensions only)
+gate: findings     fail  1 open finding(s) at-or-above important
+gate: coverage     pass  100% of full hunk spans, both sides and context attested (7/7 lines)
+gate: live_threads skip  live recheck skipped: local bundle threads unreadable here
+gate: spec         pass  no violated spec check
+gate: evidence     pass  evidence checks satisfied (1 quotes verified, 0/1 hunks receipted, 0/0 spec items checked)
+gate: FAIL (1 fail, 3 pass, 1 skip)
+gate: skipped live_threads
+try: address or triage the open findings, then re-run gate
+```
+
+{/* written: facts */}
+
+| At a glance | |
+| --- | --- |
+| It writes | Nothing |
+| It goes online | Reads the open comments of a pull request, except with `--live skip` |
+| It starts your agent | No |
+
+{/* end */}
+
+You choose what stops a merge. At least one of these has to be there:
+
+| It says no when | Write |
+| --- | --- |
+| something open is important or worse | `--max-severity important` |
+| a security problem is open, whatever else is | `--max-severity important --category security` |
+| the review isn’t about the newest commit | `--require-head` |
+| the change is risky | `--max-risk medium` |
+
+Whether the reviewers read everything, and whether their quotes are real, is always looked at.
+
+| Exit code | It means |
+| --- | --- |
+| 0 | Yes |
+| 1 | No, or nobody can say |
+| 2 | The command is wrong |
+| 3 | Something broke |
+
+[What stops a merge?](/rules) goes through every line of the answer. It changes nothing and merges nothing: that is up to you, or to a required check [in your CI](/review/every-pull-request).
 
 ## All options
 

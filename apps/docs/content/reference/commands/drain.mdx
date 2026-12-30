@@ -7,7 +7,42 @@ sidebar:
   label: drain
 ---
 
-{/* stub */}
+Mira has asked something below a finding. Which comments wait for an answer?
+
+{/* shop: answered */}
+
+```sh
+verdict drain acme/shop 12
+```
+
+```text
+…
+» 1 pending, 0 skipped -> .verdict/state/12/drain.json
+```
+
+{/* written: facts */}
+
+| At a glance | |
+| --- | --- |
+| It writes | `drain.json` and the drafts, in the folder of the review |
+| It goes online | Reads from your code host. **`--post` sends the answers** |
+| It starts your agent | Only with `--agent` |
+
+{/* end */}
+
+With `--agent`, your agent writes a draft for each one. With `--post`, the drafts are sent. Do it in two steps and read them in between:
+
+```sh
+verdict drain acme/shop 12 --agent claude
+verdict drain acme/shop 12 --post --dry-run
+```
+
+```text
+…
+» 1 planned, 0 skipped (dry run; nothing posted) -> .verdict/state/12/drain.dryrun.json
+```
+
+It takes 20 comments at a time, the oldest first. If something fails halfway, run it again: it goes on with the rest and posts nothing twice. [Answer the comments](/guides/answer-comments) shows what is in a draft.
 
 ## All options
 

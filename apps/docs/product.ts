@@ -53,7 +53,7 @@ export const product = {
   },
   frameworks: [],
   marks: ["shop", "not run", "written"],
-  generated: [],
+  generated: ["/reference/errors"],
   linkedFrom: ["README.md", "docs", "clients"],
   notChosen:
     /\b(?:levers?|signal (?:box|frame)(?:es|s)?|semaphores?|interlock\w*|pyx|assay\w*|jur(?:y|ies|ors?)|kirkaldy\w*|testing machines?)\b/giu,

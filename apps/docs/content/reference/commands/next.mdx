@@ -7,7 +7,31 @@ sidebar:
   label: next
 ---
 
-{/* stub */}
+Where do I start? This names one finding, and what to do with it:
+
+{/* shop: real */}
+
+```sh
+verdict next acme/shop local-work
+```
+
+```text
+next: 6a0a0aed [open] cart.js:6 — address via address-reviews mode, then post
+```
+
+{/* written: facts */}
+
+| At a glance | |
+| --- | --- |
+| It writes | Nothing |
+| It goes online | No |
+| It starts your agent | No |
+
+{/* end */}
+
+Fix or [decide about](/reference/commands/triage) that one, then run it again. With `--coverage`, it shows a part of the change that no reviewer has reported as read.
+
+To read the whole finding, give its name to [`show`](/reference/commands/show). To hand it to your agent, use [`fix`](/reference/commands/fix).
 
 ## All options
 

@@ -7,7 +7,26 @@ sidebar:
   label: uninstall
 ---
 
-{/* stub */}
+{/* not run: installs */}
+
+```sh
+verdict uninstall --dry-run
+verdict uninstall
+```
+
+{/* written: facts */}
+
+| At a glance | |
+| --- | --- |
+| It writes | Deletes the program |
+| It goes online | No |
+| It starts your agent | No |
+
+{/* end */}
+
+This works for a Verdict that came from the installer. `--remove-path` also takes out the line that the installer wrote into the settings of your shell. With npm or Homebrew, it refuses and names the command that removes it.
+
+Your reviews stay: they are in the folder `.verdict/` of each repository. The skill stays too. Remove it first, with `verdict skill uninstall`.
 
 ## All options
 

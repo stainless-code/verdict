@@ -7,7 +7,27 @@ sidebar:
   label: handoff
 ---
 
-{/* stub */}
+All open findings as one text, for a colleague or for an agent that doesn’t know Verdict:
+
+{/* shop: real */}
+
+```sh
+verdict handoff acme/shop local-work > findings.md
+```
+
+{/* written: facts */}
+
+| At a glance | |
+| --- | --- |
+| It writes | Nothing |
+| It goes online | No |
+| It starts your agent | No |
+
+{/* end */}
+
+It takes what is open and important or worse. `--min-severity informational` takes everything, and `--paths "src/**"` only some files. If there is nothing, it refuses with `no-open-findings`, so a script notices.
+
+The text begins with a warning for the reader: findings quote code from the change, and somebody could have written an instruction into that code. [`fix`](/reference/commands/fix) is for one finding and keeps count of the tries.
 
 ## All options
 

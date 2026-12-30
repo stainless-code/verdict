@@ -7,7 +7,38 @@ sidebar:
   label: doctor
 ---
 
-{/* stub */}
+Something doesn’t work? Look here first:
+
+{/* shop: pull-request */}
+
+```sh
+verdict doctor
+```
+
+```text
+doctor @ 2026-12-30T12:29:52Z
+ok   gh-cli — gh version 2.83.0
+ok   gh-auth — authenticated
+ok   token-scopes — X-Oauth-Scopes: repo
+ok   git — check-tree/verify available
+ok   api-reachable — core quota remaining: 4999
+ok   storage-writable — cwd writable — .verdict/state/ created on first fetch
+Summary: healthy — 6 ok, 0 warn, 0 fail
+```
+
+{/* written: facts */}
+
+| At a glance | |
+| --- | --- |
+| It writes | Nothing |
+| It goes online | Reads from your code host |
+| It starts your agent | No |
+
+{/* end */}
+
+A line with `warn` is a hint, for example a token that may do more than Verdict needs. Only a line with `fail` stops a review, and then the exit code is 1.
+
+For another host, add its name, such as `--provider gitlab`. It doesn’t look at your agent: [Which agent reviews?](/agents) says what each one needs. Other questions are in [Questions and problems](/help).
 
 ## All options
 

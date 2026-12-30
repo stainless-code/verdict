@@ -7,7 +7,34 @@ sidebar:
   label: acp
 ---
 
-{/* stub */}
+Read findings in a chat program or an editor that speaks the Agent Client Protocol, such as Zed. Your editor starts this command:
+
+{/* not run: system */}
+
+```sh
+verdict acp
+```
+
+{/* written: facts */}
+
+| At a glance | |
+| --- | --- |
+| It writes | Nothing |
+| It goes online | No |
+| It starts your agent | No |
+
+{/* end */}
+
+There, you write commands into the chat:
+
+| In the chat | It shows |
+| --- | --- |
+| `/bundles` | your reviews |
+| `/findings` | the findings of one review |
+| `/finding` | one of them in full |
+| `/copy` | the text to paste elsewhere |
+
+No model answers, only Verdict. To see findings at their lines, use [`lsp`](/reference/commands/lsp). [In your editor](/guides/in-your-editor) shows how to set up both.
 
 ## All options
 

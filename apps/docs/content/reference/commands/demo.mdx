@@ -7,7 +7,43 @@ sidebar:
   label: demo
 ---
 
-{/* stub */}
+The quickest way to see a review. It works on a public pull request:
+
+{/* not run: account */}
+
+```sh
+verdict demo https://github.com/OWNER/REPO/pull/12
+```
+
+Or on what you have changed and not committed yet, without an address:
+
+{/* shop: change */}
+
+```sh
+verdict demo --agent claude
+```
+
+```text
+…
+> ⚠️ Findings require attention.
+…
+1. ⚠️ **important** `cart.js:6` (`walked`) — Without a coupon this throws, so every normal cart fails.
+…
+```
+
+{/* written: facts */}
+
+| At a glance | |
+| --- | --- |
+| It writes | A folder that it deletes again |
+| It goes online | Reads the pull request, if you name one |
+| It starts your agent | Yes |
+
+{/* end */}
+
+Without `--agent`, it takes the first agent that it finds and that needs no consent. Only one reviewer looks, so it finds less than [`run`](/reference/commands/run) with two. With `--keep`, the folder stays and Verdict says where it is.
+
+Do you like what you see? Go on with [your first review](/start/quickstart), which you can keep.
 
 ## All options
 

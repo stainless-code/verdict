@@ -7,7 +7,43 @@ sidebar:
   label: fix
 ---
 
-{/* stub */}
+Let your agent fix one finding. This prints the task for it:
+
+{/* shop: real */}
+
+```sh
+verdict fix acme/shop local-work
+```
+
+```text
+…
+fix: 6a0a0aed [important] cart.js:6 (pass 1/3, ledger .verdict/state/local-work/fix.json)
+finding:
+  | Without a coupon this throws, so every normal cart fails.
+…
+```
+
+Give the whole text to your agent. It has the finding, the rules that apply, and the steps to prove the fix.
+
+{/* written: facts */}
+
+| At a glance | |
+| --- | --- |
+| It writes | `fix.json` and `fix.patch`, in the folder of the review |
+| It goes online | No |
+| It starts your agent | No |
+
+{/* end */}
+
+`fix` changes no code itself. It counts: after three tries for the same finding, it stops. It also stops when files have changed that have nothing to do with the finding.
+
+| You want | Write |
+| --- | --- |
+| A certain finding | `--sig 6a0a0aed` |
+| All that are important or worse | `--all --verify-cmd "npm test"` |
+| Those that got a 👍 on GitHub | `--selected --verify-cmd "npm test"` |
+
+If the agent should do all of it by itself, use [`loop`](/reference/commands/loop). Then [prove that the fix works](/guides/prove-a-fix).
 
 ## All options
 

@@ -7,7 +7,27 @@ sidebar:
   label: extension
 ---
 
-{/* stub */}
+You have written a program that points the reviewer at places worth a look. Does it keep to the rules?
+
+{/* not run: installs */}
+
+```sh
+verdict extension test todo
+```
+
+{/* written: facts */}
+
+| At a glance | |
+| --- | --- |
+| It writes | Nothing |
+| It goes online | No |
+| It starts your agent | No |
+
+{/* end */}
+
+`todo` is a name from your own settings, with the path and the checksum of the program. Verdict starts nothing that isn’t listed there. It runs eight cases, in the same sandbox as in a review. If one fails, the exit code is 1.
+
+[Add evidence from a program](/build/extensions) has a whole program that passes.
 
 ## All options
 

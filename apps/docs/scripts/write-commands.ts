@@ -8,8 +8,13 @@ import { join } from "node:path";
 
 import { verdict } from "../../examples/released";
 import { commands, pageOf } from "../navigation";
+import { commandsOf, groups } from "./commands";
 
-const PART = /(\{\/\* written: help \*\/\}\n)[\s\S]*?(\{\/\* end \*\/\})/u;
+const PARTS = {
+  facts: /(\{\/\* written: facts \*\/\}\n)[\s\S]*?(\{\/\* end \*\/\})/u,
+  help: /(\{\/\* written: help \*\/\}\n)[\s\S]*?(\{\/\* end \*\/\})/u,
+  list: /(\{\/\* written: list \*\/\}\n)[\s\S]*?(\{\/\* end \*\/\})/u,
+};
 const folder = join(import.meta.dirname, "../content/reference/commands");
 const check = process.argv.includes("--check");
 const problems: string[] = [];
@@ -47,23 +52,63 @@ const dedent = (text: string): string => {
     .join("\n");
 };
 
-for (const name of commands) {
-  const file = join(folder, `${pageOf(name)}.mdx`);
+/** Puts the texts between their marks. */
+function put(
+  name: string,
+  file: string,
+  texts: Partial<Record<keyof typeof PARTS, string>>,
+): void {
   if (!existsSync(file)) {
     problems.push(`${name} has no page`);
-    continue;
+    return;
   }
   const before = readFileSync(file, "utf8");
-  if (!PART.test(before)) problems.push(`${name}: the marks are missing`);
-  const text = `\`\`\`text\n${dedent(help(name))}\n\`\`\``;
-  const after = before.replace(
-    PART,
-    (_, start: string, end: string) => `${start}\n${text}\n\n${end}`,
-  );
-  if (after === before) continue;
+  let after = before;
+  for (const [part, text] of Object.entries(texts)) {
+    const mark = PARTS[part as keyof typeof PARTS];
+    if (!mark.test(after)) problems.push(`${name}: no marks for "${part}"`);
+    after = after.replace(
+      mark,
+      (_, start: string, end: string) => `${start}\n${text}\n\n${end}`,
+    );
+  }
+  if (after === before) return;
   if (check) problems.push(`${name} is out of date: run write:reference`);
   else writeFileSync(file, after);
 }
+
+const listed = groups.flatMap(({ commands: of }) => Object.keys(of));
+if (listed.join(" ") !== commands.join(" "))
+  problems.push("commands.ts and navigation.ts have different lists");
+
+for (const name of commands) {
+  const about = commandsOf[name];
+  if (!about) continue;
+  put(name, join(folder, `${pageOf(name)}.mdx`), {
+    facts: `| At a glance | |
+| --- | --- |
+| It writes | ${about.writes} |
+| It goes online | ${about.online} |
+| It starts your agent | ${about.agent} |`,
+    help: `\`\`\`text\n${dedent(help(name))}\n\`\`\``,
+  });
+}
+put("the list", `${folder}.mdx`, {
+  list: groups
+    .map(
+      ({ commands: of, label }) => `## ${label}
+
+| Command | What it does |
+| --- | --- |
+${Object.entries(of)
+  .map(
+    ([name, { does }]) =>
+      `| [\`${name}\`](/reference/commands/${pageOf(name)}) | ${does} |`,
+  )
+  .join("\n")}`,
+    )
+    .join("\n\n"),
+});
 
 if (problems.length > 0) {
   console.error(problems.map((line) => `write-commands: ${line}`).join("\n"));

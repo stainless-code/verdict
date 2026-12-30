@@ -7,7 +7,35 @@ sidebar:
   label: journal
 ---
 
-{/* stub */}
+What was done with this review, and in which order?
+
+{/* shop: real */}
+
+```sh
+verdict journal acme/shop local-work
+```
+
+```text
+journal: local-work (2 steps, 0 unfinished, 1 chain breaks)
+  1  2026-12-30T12:31:37.282294Z-38349-1  fetch-local  exit 0     wrote .diff.err, .difffiles, controls.json, excluded.json, full.diff, full.raw.diff, hunks.tsv, identity.json, kb-recall.json, kb.txt, lenses.txt, procedure.md, provenance.json, refs/commands.md, refs/incremental-review.md, refs/lens-pack.md, refs/panel.md, refs/review-checklist.md, refs/reviewer-subagent.md, refs/system-boundaries.md, roles.txt, run.json, source.json, store.json, toc.txt (1 warning)
+…
+  2  2026-12-30T12:31:39.302385Z-41498-1  record       exit 0     wrote findings.json, prior-coverage.json, record.json (1 warning)
+…
+```
+
+{/* written: facts */}
+
+| At a glance | |
+| --- | --- |
+| It writes | Nothing |
+| It goes online | No |
+| It starts your agent | No |
+
+{/* end */}
+
+It has the commands, their exit codes and the files that they wrote. A command that never finished is listed as unfinished. If somebody changed the files between two commands, it says `chain break`.
+
+The log isn’t in the repository. It is in the folder for the state of programs, `~/.local/state/verdict/journal/` on most systems.
 
 ## All options
 

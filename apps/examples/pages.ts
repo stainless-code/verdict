@@ -10,7 +10,7 @@
  *                              situation, it is what the gate says about it
  *     ```text                  with `?` in it is filled by `run.ts --write`, and with
  *     ? gate:|exit             `? pattern` only by the lines that match
- *     {/* agents *\/}          a generated part, up to {/* end *\/}
+ *     {/* written: help *\/}   a generated part, up to {/* end *\/}
  *     {/* not run: posts *\/}  the next block isn't run, for one of four reasons
  */
 export const REASONS = ["account", "installs", "system", "posts"] as const;
@@ -30,7 +30,7 @@ const PART =
 
 export function stepsOf(source: string): Step[] {
   const page = source.replaceAll(
-    /\{\/\* \w+ \*\/\}[\s\S]*?\{\/\* end \*\/\}/gu,
+    /\{\/\* written: \w+ \*\/\}[\s\S]*?\{\/\* end \*\/\}/gu,
     "",
   );
   const steps: Step[] = [];
@@ -62,8 +62,12 @@ export function stepsOf(source: string): Step[] {
     } else if (language === "sh") {
       steps.push({ kind: "run", command: text });
     } else if (language === "text") {
-      if (last?.kind === "run") last.printed = text;
-      else if (last?.kind === "shop") {
+      if (last?.kind === "run") {
+        if (last.printed !== undefined) {
+          throw new Error(`printed twice: ${text.slice(0, 60)}`);
+        }
+        last.printed = text;
+      } else if (last?.kind === "shop") {
         steps.push({ kind: "run", command: GATE, printed: text });
       } else if (last?.kind !== "skipped") {
         throw new Error(`nothing printed this: ${text.slice(0, 60)}`);
@@ -96,7 +100,7 @@ export function excerpt(wish: string, output: string): string {
 /** Times, ids and folders are different in every run. */
 const same = (line: string): string =>
   line
-    .replaceAll(/\d{4}-\d\d-\d\dT[\d:.]+Z/gu, "<time>")
+    .replaceAll(/\d{4}-\d\d-\d\dT[\d:.]+Z(?:-\d+-\d+)?/gu, "<time>")
     .replaceAll(/\d{8}t\d{6}z(?:-[0-9a-f]+)?/giu, "<time>")
     .replaceAll(/\b(?=[0-9a-f]*\d)[0-9a-f]{7,64}\b/gu, "<id>")
     .replaceAll(/\b\d+(?:\.\d+)?m?s\b/gu, "<duration>")

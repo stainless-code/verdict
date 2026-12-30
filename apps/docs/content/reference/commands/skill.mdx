@@ -7,7 +7,42 @@ sidebar:
   label: skill
 ---
 
-{/* stub */}
+Teach your agent when to use Verdict and how. Then you can just say “review my changes”:
+
+{/* shop: clean */}
+
+```sh
+verdict skill install --agent claude
+```
+
+```text
+…
+  + NOTICE.md
+  + SKILL.md
+  + scripts/verdict
+install: 3 file(s) written (receipt v0.9.1)
+```
+
+{/* written: facts */}
+
+| At a glance | |
+| --- | --- |
+| It writes | Three files in the skill folder of your agent |
+| It goes online | No |
+| It starts your agent | No |
+
+{/* end */}
+
+It writes three small files. The long instructions stay in the program, so they always fit its version.
+
+| You want | Write |
+| --- | --- |
+| Install it for every agent that you have | `verdict skill install --detect` |
+| Is it up to date? | `verdict skill status --agent claude` |
+| Remove it | `verdict skill uninstall --agent claude` |
+| Read what the agent reads | `verdict skill show` |
+
+Files of somebody else with the same name are left alone. See [Let your agent run Verdict](/agents/run-verdict).
 
 ## All options
 

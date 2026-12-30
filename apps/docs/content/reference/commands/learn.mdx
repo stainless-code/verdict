@@ -7,7 +7,35 @@ sidebar:
   label: learn
 ---
 
-{/* stub */}
+A rule that your agent should know in every later review:
+
+{/* shop: clean */}
+
+```sh
+verdict learn --rule "A coupon can be missing. Check for it before you read it." --scope "cart.js"
+verdict learn --status
+```
+
+```text
+learned a-coupon-can-be-missing-check-for-it-before-you-read-it -> .verdict/kb.jsonl (scope cart.js, rigor pointed)
+a-coupon-can-be-missing-check-for-it-before-you-read-it [active] pointed hits=0 false_hits=0 judged=0 precision=n/a recalled_in=unmeasured cited_in=0 exposure=unmeasured acceptance=n/a
+```
+
+{/* written: facts */}
+
+| At a glance | |
+| --- | --- |
+| It writes | `.verdict/kb.jsonl` and rules that it suggests |
+| It goes online | No |
+| It starts your agent | No |
+
+{/* end */}
+
+The rule is in `.verdict/kb.jsonl`. Commit it, and everybody has it. It goes to the reviewer when a file of its `--scope` has changed.
+
+Verdict counts how often each rule led to a finding, and how often that finding was wrong. `--retire <name> --reason "…"` takes a rule out, with a reason of at least 30 characters.
+
+It can also suggest rules from the comments on a pull request: `--propose --from-bundle acme/shop 12`. Nothing counts until you accept it. [Teach it your rules](/rules/teach) has all of it.
 
 ## All options
 

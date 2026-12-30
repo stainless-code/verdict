@@ -7,7 +7,44 @@ sidebar:
   label: threads
 ---
 
-{/* stub */}
+What was said on the pull request since you fetched it?
+
+{/* shop: answered */}
+
+```sh
+verdict threads acme/shop 12
+```
+
+```text
+…
+done: 1 threads (1 open, 0 outdated) -> .verdict/state/12/threads.json
+…
+```
+
+{/* written: facts */}
+
+| At a glance | |
+| --- | --- |
+| It writes | `threads.json`, in the folder of the review |
+| It goes online | Reads from your code host. **`resolve` closes comments** |
+| It starts your agent | No |
+
+{/* end */}
+
+It gets the comments again, and not the change. When a finding is fixed, it also closes the comment about it:
+
+```sh
+verdict threads resolve acme/shop 12 --dry-run
+```
+
+```text
+dry-run: would resolve 0 thread(s)
+  skip PRRT_501 (finding-not-addressed)
+```
+
+Without `--dry-run`, it does so. It closes only comments that Verdict has written, and only where the finding counts as fixed. Forgejo has no way to close a comment from outside, so it is refused there.
+
+To answer comments instead of closing them, use [`drain`](/reference/commands/drain).
 
 ## All options
 

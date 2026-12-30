@@ -7,7 +7,34 @@ sidebar:
   label: risk
 ---
 
-{/* stub */}
+Ten pull requests are waiting. Which one needs a person?
+
+{/* shop: real */}
+
+```sh
+verdict risk acme/shop
+```
+
+```text
+…
+risk: acme/shop — 1 bundle(s), 1 need a human (critical=0 high=1 medium=0 unknown=0 low=0)
+1  high  score=10  local-work  open=1  reach=-  churn=+2/-2  cat=untagged  rung=walked
+…
+```
+
+{/* written: facts */}
+
+| At a glance | |
+| --- | --- |
+| It writes | Nothing |
+| It goes online | No |
+| It starts your agent | No |
+
+{/* end */}
+
+The number goes from 0 to 100. It adds up how much other code uses the change, how large the change is, what kind of findings are open, and how well they are backed.
+
+It sees the reviews in this folder, so fetch the pull requests first. It counts callers only if you gave the review an index: [What else could this break?](/guides/what-else-breaks) A score isn’t a decision. To stop a merge by risk, use `gate --max-risk`.
 
 ## All options
 

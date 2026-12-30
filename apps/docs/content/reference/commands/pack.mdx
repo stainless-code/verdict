@@ -7,7 +7,41 @@ sidebar:
   label: pack
 ---
 
-{/* stub */}
+A pack is a folder with rules and questions for a language or a topic. Thirteen come with Verdict:
+
+{/* shop: clean */}
+
+```sh
+verdict pack list
+```
+
+```text
+…
+builtin  verdict/security@1.2.0  source=builtin:security  sha256:9d77e25a1afb  lenses=security  rules=sec-broken-authz,sec-injection,sec-jwt-validation,sec-path-traversal,sec-ssrf,sec-timing-compare,sec-unsafe-deserialization,sec-weak-random
+…
+builtin  verdict/sql@1.1.0  source=builtin:sql  sha256:20a2d03333e4  lenses=sql  rules=sql-destructive-ddl,sql-dynamic-string,sql-lock-heavy-migration,sql-unbounded-select,sql-unbounded-write
+…
+builtin  verdict/ts-js@1.1.0  source=builtin:ts-js  sha256:264ac28bfd2d  lenses=ts-js  rules=ts-js-boundary-validation,ts-js-cleanup,ts-js-floating-async,ts-js-prototype-pollution,ts-js-regex-injection,ts-js-sort-comparator
+```
+
+{/* written: facts */}
+
+| At a glance | |
+| --- | --- |
+| It writes | `add` and `sync` write `.verdict/packs/` and `verdict.lock` |
+| It goes online | Only `add` and `sync`, with Git |
+| It starts your agent | No |
+
+{/* end */}
+
+| You want | Write |
+| --- | --- |
+| Take one from a folder or a Git address | `verdict pack add <folder or address>` |
+| Which rules apply to a file? | `verdict pack check cart.js` |
+| Try the examples of a pack | `verdict pack test <name>` |
+| Get the one that your organisation has pinned | `verdict pack sync` |
+
+A pack is copied into `.verdict/packs/` and its checksum goes into `.verdict/verdict.lock`. If a file in it is different later, a review refuses to start. [Share rules as a pack](/build/rule-packs) shows how to write one.
 
 ## All options
 

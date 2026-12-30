@@ -31,6 +31,18 @@ test("a block needs one of the known reasons not to be run", () => {
   expect(() => stepsOf("{/* not run: too slow */}")).toThrow("none of");
 });
 
+test("what a script has written isn't run, and nothing is printed twice", () => {
+  const page = "{/* shop: real */}\n\n```sh\nverdict next\n```\n\n";
+  const help = "```text\nnext <owner/repo> <pr>\n```\n\n";
+  expect(stepsOf(`${page}{/* written: help */}\n\n${help}{/* end */}`)).toEqual(
+    [
+      { kind: "shop", name: "real" },
+      { kind: "run", command: "verdict next" },
+    ],
+  );
+  expect(() => stepsOf(page + help + help)).toThrow("printed twice");
+});
+
 test("a line that wasn't printed is found", () => {
   const output = "one\ntwo at 2026-12-30T10:00:00Z\nthree";
   expect(difference("one\ntwo at 2027-01-01T00:00:00Z\nthree", output)).toBe(

@@ -7,7 +7,33 @@ sidebar:
   label: serve
 ---
 
-{/* stub */}
+Your reviews as a page in the browser:
+
+{/* not run: system */}
+
+```sh
+verdict serve
+```
+
+It prints an address with a key in it. Only your own computer can open it, and it stops with Ctrl+C.
+
+{/* written: facts */}
+
+| At a glance | |
+| --- | --- |
+| It writes | Your decisions, except with `--read-only` |
+| It goes online | Only with `--allow-post`, when you post from the page |
+| It starts your agent | No |
+
+{/* end */}
+
+| You want | Write |
+| --- | --- |
+| The reviews of all repositories in a folder | `--root ~/code` |
+| Look and change nothing | `--read-only` |
+| Post reviews from the page | `--allow-post` |
+
+You can sort findings there, with the same words as in [`triage`](/reference/commands/triage). For a folder with web pages that you can pass on, use `report --html`. [See all your reviews](/guides/see-everything) helps you choose.
 
 ## All options
 

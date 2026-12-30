@@ -7,7 +7,41 @@ sidebar:
   label: verify
 ---
 
-{/* stub */}
+Run the command that proves a fix, and keep the result:
+
+{/* shop: real */}
+
+```json title=".verdict/state/local-work/patch.json"
+{ "verifyCmd": "node --check cart.js" }
+```
+
+```sh
+verdict verify acme/shop local-work --sandbox
+```
+
+```text
+…
+» verify: node --check cart.js (timeout 300s)
+» exit=0 timed_out=false
+…
+receipt: .verdict/state/local-work/verify-receipt.json
+```
+
+{/* written: facts */}
+
+| At a glance | |
+| --- | --- |
+| It writes | `verify-receipt.json`, in the folder of the review |
+| It goes online | Your command could, except with `--sandbox` |
+| It starts your agent | No |
+
+{/* end */}
+
+The command runs in a clean copy of your code. With `--sandbox`, it has no network and can’t read your keys. Without it, it runs as you.
+
+Verdict stores the command, the result, and the exact code that it ran on. If the code changes, the proof doesn’t count any more. `--rerun` runs a stored command again.
+
+It stops after 300 seconds. `--timeout 900` gives it more. A command that deletes a lot, goes online or reads keys is refused before it starts. [Prove that a fix works](/guides/prove-a-fix) shows all the steps.
 
 ## All options
 

@@ -7,7 +7,34 @@ sidebar:
   label: check-tree
 ---
 
-{/* stub */}
+For scripts: stop here if somebody has changed files that aren’t committed.
+
+{/* shop: change */}
+
+```sh
+verdict check-tree
+```
+
+```text
+check-tree: dirty worktree — commit or stash first:
+ M cart.js
+```
+
+{/* written: facts */}
+
+| At a glance | |
+| --- | --- |
+| It writes | Nothing |
+| It goes online | No |
+| It starts your agent | No |
+
+{/* end */}
+
+The exit code is 1 when there are such files, and 0 when there are none. Reviews in `.verdict/state/` don’t count. If your script changes files on purpose, name how they begin:
+
+```sh
+verdict check-tree --expect cart.js
+```
 
 ## All options
 

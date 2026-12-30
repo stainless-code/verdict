@@ -7,7 +7,55 @@ sidebar:
   label: ingest
 ---
 
-{/* stub */}
+Your other scanners find things too. Add their results to a review, so that one gate decides about all of them:
+
+{/* shop: real */}
+
+```json title="scan.sarif"
+{
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": { "driver": { "name": "my-scanner" } },
+      "results": [
+        {
+          "ruleId": "no-null-check",
+          "level": "warning",
+          "message": { "text": "coupon can be undefined here." },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": { "uri": "cart.js" },
+                "region": { "startLine": 6 }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
+```
+
+```sh
+verdict ingest acme/shop local-work --from sarif scan.sarif
+```
+
+```text
+ingested 1 result(s) from my-scanner into .verdict/state/local-work (1 added, 0 updated, 0 unchanged; 1 anchored, 0 withheld, 0 skipped; 2 open)
+```
+
+{/* written: facts */}
+
+| At a glance | |
+| --- | --- |
+| It writes | `findings.json`, in the folder of the review |
+| It goes online | No |
+| It starts your agent | No |
+
+{/* end */}
+
+Most scanners can write SARIF. A result about a line that isn’t in the change is left out, and `--json` lists it in `skipped` with the reason. [Add your other scanners](/guides/other-scanners) has the commands for Semgrep, CodeQL and Trivy.
 
 ## All options
 

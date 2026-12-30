@@ -7,7 +7,43 @@ sidebar:
   label: init
 ---
 
-{/* stub */}
+Set up a repository, so that everybody who reviews in it has the same rules:
+
+{/* shop: clean */}
+
+```sh
+verdict init --preset standard
+```
+
+```text
+init: preset standard (chill: unpinned/10/0.7, standard: lead+1 lens/5/0.5, strict: lead+2 lenses/3/0.3)
+--- .verdict/config.json (create) ---
+…
+--- .verdict/kb.jsonl (create) ---
+…
+--- .verdict/.gitignore (create) ---
+…
+```
+
+{/* written: facts */}
+
+| At a glance | |
+| --- | --- |
+| It writes | `.verdict/`, and with `--ci` the file for your CI |
+| It goes online | No |
+| It starts your agent | No |
+
+{/* end */}
+
+In a terminal and without options, it asks three questions. It never overwrites a file without asking, or without `--force`.
+
+| `--preset` | It suits |
+| --- | --- |
+| `chill` | small projects: no fixed list of models, rules are kept longer |
+| `standard` | most teams |
+| `strict` | more reviewers, and a rule goes sooner when it is wrong |
+
+With `--ci github`, `--ci gitlab` or `--ci forgejo`, it also writes the file for your CI. `--print` shows that file and writes nothing. See [Every pull request](/review/every-pull-request) and [Rules for your repository](/rules/settings).
 
 ## All options
 

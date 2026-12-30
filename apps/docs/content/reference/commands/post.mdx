@@ -7,7 +7,49 @@ sidebar:
   label: post
 ---
 
-{/* stub */}
+Send the review to the pull request. Look at it first:
+
+{/* shop: reviewed */}
+
+```sh
+verdict post acme/shop 12 --dry-run
+```
+
+```text
+…
+» event=COMMENT inline=1 embedded=0 resolved_count=0
+dry-run: payload NOT posted. body chars: 1290, payload comment keys: path,line,body
+…
+```
+
+Then post it:
+
+```sh
+verdict post acme/shop 12
+```
+
+{/* written: facts */}
+
+| At a glance | |
+| --- | --- |
+| It writes | `post.json`, in the folder of the review |
+| It goes online | **Posts one review**, except with `--dry-run` |
+| It starts your agent | No |
+
+{/* end */}
+
+It posts one review, with a comment on each line that has a finding. If you run it again for the same commit, it refuses, so nothing appears twice.
+
+A review is only a comment. To approve or to ask for changes, say so, and add `--bind`. An approval is refused while a finding is open:
+
+| You want | Write |
+| --- | --- |
+| Approve | `--approve --bind` |
+| Ask for changes | `--request-changes --bind` |
+| Post only what is important or worse | `--min-severity important` |
+| Leave out the line about Verdict | `--no-attribution` |
+
+If the text contains something that looks like a password, nothing is posted. See [Approve or ask for changes](/guides/approve).
 
 ## All options
 
