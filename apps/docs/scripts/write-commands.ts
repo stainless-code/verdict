@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { verdict } from "../../examples/released";
 import { commands, pageOf } from "../navigation";
 
-const PART = /(\{\/\* help \*\/\}\n)[\s\S]*?(\{\/\* end \*\/\})/u;
+const PART = /(\{\/\* written: help \*\/\}\n)[\s\S]*?(\{\/\* end \*\/\})/u;
 const folder = join(import.meta.dirname, "../content/reference/commands");
 const check = process.argv.includes("--check");
 const problems: string[] = [];

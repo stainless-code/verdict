@@ -98,7 +98,8 @@ export default defineConfig({
     },
     rss: { enabled: true, types: ["changelog"] },
     sitemap: true,
-    robots: true,
+    // Crawlers only read the file at the root of the domain. The main site has it.
+    robots: false,
     structuredData: true,
     software: {
       license: "https://opensource.org/license/mit",

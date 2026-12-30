@@ -69,7 +69,8 @@ shop.close();
 const named = (agent: string): string => {
   const name = NAMES[agent];
   if (!name) throw new Error(`write-agents: how is ${agent} written?`);
-  return name;
+  // A name in two lines makes the row higher and says nothing.
+  return name.replaceAll(" ", "\u00A0");
 };
 const listOf = (consent: Consent): string =>
   agents
@@ -83,7 +84,7 @@ ${agents
   .filter(({ needs }) => needs === "")
   .map(
     ({ agent, install }) =>
-      `| ${named(agent)} | \`${agent}\` | ${linux.includes(agent) ? "Yes" : "Not tested"} | \`${install.replaceAll("|", "\\|")}\` |`,
+      `| ${named(agent)} | \`${agent}\` | ${linux.includes(agent) ? "Yes" : "Not\u00A0tested"} | \`${install.replaceAll("|", "\\|")}\` |`,
   )
   .join("\n")}
 
@@ -97,7 +98,7 @@ The other ${agents.filter(({ needs }) => needs !== "").length} need your consent
 
 const before = readFileSync(page, "utf8");
 const after = before.replace(
-  /(\{\/\* agents \*\/\}\n)[\s\S]*?(\{\/\* end \*\/\})/u,
+  /(\{\/\* written: agents \*\/\}\n)[\s\S]*?(\{\/\* end \*\/\})/u,
   (_, start: string, end: string) => `${start}\n${text}\n\n${end}`,
 );
 if (!after.includes(text)) throw new Error("write-agents: no marks");

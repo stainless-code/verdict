@@ -64,7 +64,7 @@ const text = [
 const page = join(import.meta.dirname, "../content/hosts/index.mdx");
 const before = readFileSync(page, "utf8");
 const after = before.replace(
-  /(\{\/\* hosts \*\/\}\n)[\s\S]*?(\{\/\* end \*\/\})/u,
+  /(\{\/\* written: hosts \*\/\}\n)[\s\S]*?(\{\/\* end \*\/\})/u,
   (_, start: string, end: string) => `${start}\n${text}\n\n${end}`,
 );
 if (!after.includes(text)) throw new Error("write-hosts: no marks");

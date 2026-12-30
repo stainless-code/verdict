@@ -17,7 +17,37 @@ verdict fetch acme/shop 12
 verdict run acme/shop 12 --agent claude
 ```
 
-First, say which finding it is about and which command proves it. Your agent can write this file as well:
+## Let your agent do it
+
+Most of the time, you don’t write the files of this page yourself. This prints a task for your agent: the finding, what to change, and how to prove it.
+
+```sh
+verdict fix acme/shop 12
+```
+
+```text
+…
+fix: 6a0a0aed [important] cart.js:6 (pass 1/3, ledger .verdict/state/12/fix.json)
+finding:
+  | Without a coupon this throws, so every normal cart fails.
+…
+```
+
+Give that text to your agent. It ends with the same two files that you see below.
+
+## Or do it by hand
+
+First, say which finding it is about and which command proves it. `findingSig` is the long name of the finding. The gate and the report show its first eight characters, and with those you get all of it:
+
+```sh
+verdict show acme/shop 12 --sig 6a0a0aed
+```
+
+```text
+…
+  "sig": "6a0a0aed4d22ad47ed285bc6c7a0b3741b51f5a8",
+…
+```
 
 ```json title=".verdict/state/12/patch.json"
 {
@@ -79,8 +109,6 @@ done: resolved 1 thread(s) -> .verdict/state/12/threads-resolve.json
 …
 gate: PASS
 ```
-
-`verdict show` has the long name of a finding, and `verdict fix acme/shop 12` writes a task for your agent that ends with these files.
 
 ## It needs `node_modules`
 
