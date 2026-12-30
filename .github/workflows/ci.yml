@@ -922,10 +922,19 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Setup
+        uses: ./.github/actions/setup
+
       - name: Setup Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+
+      # A pull request brings a page of the docs and the link to it together, so
+      # addresses of our docs are looked up in the site of this commit.
+      - name: Build the docs site
+        working-directory: apps/docs
+        run: bun run build
 
       # An outage must not block a pull request here, so one fails only when an
       # address of ours is gone. The nightly run and a manual one fail on any
@@ -937,7 +946,7 @@ jobs:
         run: |
           strict=()
           case "$EVENT" in schedule | workflow_dispatch) strict=(-strict) ;; esac
-          go run ./cmd/addresscheck "${strict[@]}"
+          go run ./cmd/addresscheck -site apps/docs/dist "${strict[@]}"
 
   generated-workflow:
     name: 🏃 Generated workflow (${{ matrix.os }})

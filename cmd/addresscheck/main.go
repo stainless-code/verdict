@@ -37,6 +37,7 @@ const (
 
 type options struct {
 	root   string
+	site   string
 	list   bool
 	strict bool
 }
@@ -68,6 +69,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	ctx, cancel := context.WithTimeout(ctx, runTimeout)
 	defer cancel()
 	ask := newAsker(opts.root, defaultTries, defaultPause)
+	ask.site = opts.site
 	return report(stdout, stderr, ask.oursFirst(ctx, found), opts.strict)
 }
 
@@ -76,6 +78,7 @@ func parseArgs(args []string, stderr io.Writer) (options, error) {
 	flags := flag.NewFlagSet("addresscheck", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	flags.StringVar(&opts.root, "root", ".", "the checkout to read")
+	flags.StringVar(&opts.site, "site", "", "the built docs site: look its addresses up there and not on the web")
 	flags.BoolVar(&opts.list, "list", false, "print the addresses and where they stand, and ask for none")
 	flags.BoolVar(&opts.strict, "strict", false, "fail on every address without an answer, not only on one of ours that is gone")
 	if err := flags.Parse(args); err != nil {

@@ -141,6 +141,51 @@ func TestAPageThatLeadsElsewhereIsGone(t *testing.T) {
 	}
 }
 
+// A pull request brings a page of the docs and the link to it together too, so
+// with a built site an address of the docs is looked up there.
+func TestAskReadsOwnDocsFromTheBuiltSite(t *testing.T) {
+	t.Parallel()
+	site := t.TempDir()
+	for _, page := range []string{"index.html", "rules.html", "start/quickstart/index.html", "llms.txt"} {
+		path := filepath.Join(site, filepath.FromSlash(page))
+		if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const docs = "https://stainless-code.com/verdict"
+	for _, tc := range []struct {
+		url     string
+		problem string
+		site    string
+		calls   int
+	}{
+		{url: docs, site: site},
+		{url: docs + "/", site: site},
+		{url: docs + "/rules", site: site},
+		{url: docs + "/rules?view=1", site: site},
+		{url: docs + "/start/quickstart", site: site},
+		{url: docs + "/llms.txt", site: site},
+		{url: docs + "/start", site: site, problem: "the built site has no page /start"},
+		{url: docs + "/gone", site: site, problem: "the built site has no page /gone"},
+		{url: docs + "/gone", calls: 1},
+		{url: docs + "-other", site: site, calls: 1},
+		{url: "https://stainless-code.com/brand", site: site, calls: 1},
+		{url: "https://tool.example/verdict/gone", site: site, calls: 1},
+	} {
+		calls := 0
+		a := newAsker(t.TempDir(), 1, 0)
+		a.site = tc.site
+		a.client.Transport = answers(&calls, 200)
+		if got := a.all(t.Context(), []address{{url: tc.url}})[0]; got.problem != tc.problem || got.gone != (tc.problem != "") || calls != tc.calls {
+			t.Errorf("%s with site %q: problem %q gone %v after %d requests, want %q after %d",
+				tc.url, tc.site, got.problem, got.gone, calls, tc.problem, tc.calls)
+		}
+	}
+}
+
 func TestOursAreAskedFirst(t *testing.T) {
 	t.Parallel()
 	var asked []string
