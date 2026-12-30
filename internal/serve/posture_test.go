@@ -98,3 +98,11 @@ func TestPostureFlags(t *testing.T) {
 		t.Errorf("--interactive = done %v code %d, want a usage refusal", done, code)
 	}
 }
+
+func TestServeStopsFromImportantByDefault(t *testing.T) {
+	t.Parallel()
+	opts, code, done := parseFlags(&cli.Runner{}, nil)
+	if done || code != cli.ExitOK || opts.check != "important" {
+		t.Fatalf("parseFlags gives check %q (%d, %v), want important", opts.check, code, done)
+	}
+}

@@ -220,6 +220,14 @@ func TestTabGoldens(t *testing.T) {
 	}))
 }
 
+func TestDetailNamesTheSeverityTheGateStopsFrom(t *testing.T) {
+	t.Parallel()
+	got := tabFrame(t, tabDetail, minCols, minRows, func(st *frameState) { st.check = "important" })
+	if !strings.Contains(got, "gate FAIL (stops from important on)") {
+		t.Fatalf("frame lacks the severity:\n%s", got)
+	}
+}
+
 func TestDetailRefusalShowsInTheTab(t *testing.T) {
 	t.Parallel()
 	got := tabFrame(t, tabDetail, minCols, minRows, func(st *frameState) {

@@ -101,18 +101,31 @@ awk '
 ' "$WORKFLOW" > "$VALIDATE"
 for opt_in in false true; do
   VERSION=1.2.3 AGENT=claude REPOSITORY=acme/app PR=42 TOKEN=fake \
-    ALLOW_AGENT_SHELL="$opt_in" ALLOW_AGENT_TOOLING="$opt_in" \
+    ALLOW_AGENT_SHELL="$opt_in" ALLOW_AGENT_TOOLING="$opt_in" MAX_SEVERITY=important \
     bash -e "$VALIDATE" || bad "Action rejects valid explicit inputs (opt-ins $opt_in)"
 done
 for invalid in VERSION=latest AGENT=unknown REPOSITORY=bad PR=zero TOKEN= ALLOW_AGENT_SHELL=yes ALLOW_AGENT_SHELL= \
-  ALLOW_AGENT_TOOLING=yes ALLOW_AGENT_TOOLING=; do
+  ALLOW_AGENT_TOOLING=yes ALLOW_AGENT_TOOLING= MAX_SEVERITY=high MAX_SEVERITY= 'MAX_SEVERITY=important; true'; do
   if env VERSION=1.2.3 AGENT=claude REPOSITORY=acme/app PR=42 TOKEN=fake ALLOW_AGENT_SHELL=false \
-    ALLOW_AGENT_TOOLING=false "$invalid" bash -e "$VALIDATE"; then
+    ALLOW_AGENT_TOOLING=false MAX_SEVERITY=important "$invalid" bash -e "$VALIDATE"; then
     bad "Action accepted invalid input $invalid"
   else
     good "Action rejects invalid input $invalid"
   fi
 done
+
+for severity in critical important informational; do
+  if VERSION=1.2.3 AGENT=claude REPOSITORY=acme/app PR=42 TOKEN=fake ALLOW_AGENT_SHELL=false \
+    ALLOW_AGENT_TOOLING=false MAX_SEVERITY="$severity" bash -e "$VALIDATE"; then
+    good "Action accepts max-severity $severity"
+  else
+    bad "Action refuses max-severity $severity"
+  fi
+done
+refusal="$(VERSION=1.2.3 AGENT=claude REPOSITORY=acme/app PR=42 TOKEN=fake ALLOW_AGENT_SHELL=false \
+  ALLOW_AGENT_TOOLING=false MAX_SEVERITY=$'high\n::warning::planted' bash -e "$VALIDATE" 2>&1 || true)"
+assert_eq "a wrong max-severity is named without repeating the value" \
+  "::error::max-severity must be critical, important or informational" "$refusal"
 
 EXAMPLE="$EVAL_ROOT/examples/verdict-review.yml"
 assert_file_grep "example calls the root Action" "$EXAMPLE" \
@@ -219,6 +232,24 @@ for shell_in in false true; do
         "$want" "$(grep -c -x -- "--allow-agent-${pair%:*}" "$OPTLOG" || true)"
     done
   done
+done
+# The severity reaches the gate through the environment, as one argument.
+assert_file_grep "the gate step reads the max-severity input" "$WORKFLOW" \
+  '        VERDICT_MAX_SEVERITY: ${{ inputs.max-severity }}' "-Fx"
+assert_eq "the Action stops a merge from important on by default" "default: important" \
+  "$(awk '$0 == "  max-severity:" { want = 1; next } want && /^    default:/ { sub(/^ +/, ""); print; exit }' "$WORKFLOW")"
+GATESH="$EVAL_SANDBOX/gate-step.run.sh"
+awk '
+  /^    - name: / { want = (index($0, "Merge gate") > 0); body = 0; next }
+  want && /^      run: \|$/ { body = 1; next }
+  body { sub(/^        /, ""); print }
+' "$WORKFLOW" >"$GATESH"
+assert_file_nogrep "the gate step pastes no input into its shell line" "$GATESH" '${{' "-F"
+for severity in critical important informational 'important --force'; do
+  OPT_LOG="$OPTLOG" PATH="$OPTBIN:$PATH" VERDICT_REPOSITORY=acme/app VERDICT_PR="$PR_BUNDLE" \
+    VERDICT_MAX_SEVERITY="$severity" bash -eo pipefail "$GATESH" || bad "the gate step fails with $severity"
+  assert_eq "the gate step passes '$severity' as one argument" "$severity" \
+    "$(grep -A1 -x -- '--max-severity' "$OPTLOG" | tail -1)"
 done
 agent_step_env >"$STEPENV"
 assert_file_nogrep "the Agent review step never receives the workflow token" \

@@ -569,7 +569,7 @@ jobs:
 %[12]s        shell: bash
         run: |
           verdict gate "$VERDICT_REPOSITORY" "$VERDICT_PR" \
-            --max-severity critical --require-head --live auto
+            --max-severity important --require-head --live auto
 `
 
 func renderGitLabWorkflow(ci *ciProvider, opts *renderOptions) []byte {
@@ -649,5 +649,5 @@ verdict-review:
       verdict report "$VERDICT_REPOSITORY" "$VERDICT_PR"
     - |
       verdict gate "$VERDICT_REPOSITORY" "$VERDICT_PR" \
-        --max-severity critical --require-head --live auto
+        --max-severity important --require-head --live auto
 `

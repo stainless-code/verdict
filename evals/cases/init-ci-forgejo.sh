@@ -88,7 +88,7 @@ assert_file_grep "the scoped review grant is named in a comment" "$WF" \
 assert_file_grep "the agent's broader permission flag stays a comment" "$WF" \
   '^          # this agent.s broader documented flag, --permission-mode acceptEdits, stays yours'
 assert_file_grep "the gate is the composed verb" "$WF" \
-  '^            --max-severity critical --require-head --live auto$'
+  '^            --max-severity important --require-head --live auto$'
 assert_file_grep "the runner prerequisite is stated" "$WF" \
   '^          # Install claude on the runner before this step: verdict installs$'
 assert_file_grep "the catalog install command rides along as a comment" "$WF" \
@@ -182,7 +182,7 @@ assert_exit "--print succeeds" 0
 assert_docs "--print writes no envelope" 0
 assert_eq "--print starts with the forgejo header" "$HEADER" "$(head -1 "$EVAL_OUT")"
 assert_file_grep "--print carries the merge gate" "$EVAL_OUT" \
-  '^            --max-severity critical --require-head --live auto$'
+  '^            --max-severity important --require-head --live auto$'
 if [ ! -e "$PRINT/.verdict" ] && [ ! -e "$PRINT/.forgejo" ]; then
   good "--print creates no directory"
 else

@@ -153,7 +153,7 @@ jobs:
         shell: bash
         run: |
           verdict gate "$VERDICT_REPOSITORY" "$VERDICT_PR" \
-            --max-severity critical --require-head --live auto
+            --max-severity important --require-head --live auto
 wrote: .verdict/config.json
 wrote: .verdict/kb.jsonl
 wrote: .verdict/.gitignore
@@ -297,7 +297,7 @@ jobs:
         shell: bash
         run: |
           verdict gate "$VERDICT_REPOSITORY" "$VERDICT_PR" \
-            --max-severity critical --require-head --live auto
+            --max-severity important --require-head --live auto
 --- file C/.verdict/.gitignore ---
 /state/
 /backtest/

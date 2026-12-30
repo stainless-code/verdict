@@ -64,7 +64,7 @@ assert_file_grep "the scoped review grant is named in a comment" "$WF" \
 assert_file_grep "the agent's broader permission flag stays a comment" "$WF" \
   '^          # this agent.s broader documented flag, --permission-mode acceptEdits, stays yours'
 assert_file_grep "the gate is the composed verb" "$WF" \
-  '^            --max-severity critical --require-head --live auto$'
+  '^            --max-severity important --require-head --live auto$'
 assert_file_nogrep "never runs on pull_request_target" "$WF" 'pull_request_target'
 assert_file_nogrep "never traces the shell" "$WF" 'set -x'
 assert_file_grep "the runner prerequisite is stated" "$WF" \
@@ -159,7 +159,7 @@ assert_exit "--print succeeds" 0
 assert_docs "--print writes no envelope" 0
 assert_eq "--print starts with the generated header" "$HEADER" "$(head -1 "$EVAL_OUT")"
 assert_file_grep "--print carries the merge gate" "$EVAL_OUT" \
-  '^            --max-severity critical --require-head --live auto$'
+  '^            --max-severity important --require-head --live auto$'
 if [ ! -e "$PRINT/.verdict" ] && [ ! -e "$PRINT/.github" ]; then
   good "--print creates no directory"
 else

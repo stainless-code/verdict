@@ -38,6 +38,7 @@ type frameState struct {
 	target    target
 	repo      string
 	baseline  string
+	check     string
 	tabErr    string
 	note      string
 	search    string

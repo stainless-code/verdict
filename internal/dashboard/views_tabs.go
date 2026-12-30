@@ -256,13 +256,7 @@ func drawDetailHeader(g *grid, st *frameState, b box, cs charset) (int, bool) {
 	unknown := string(cs.unknown)
 	scope := sep + orDash(d.repo, unknown) + sep + "head " + orDash(shortHead(d.head), unknown) + sep
 	x += g.text(x, b.top, g.w, scope, rolePlain, cs)
-	gate, rl := "gate —", roleMuted
-	if d.gatePassed != nil {
-		gate, rl = "gate FAIL", roleBad
-		if *d.gatePassed {
-			gate, rl = "gate PASS", roleOK
-		}
-	}
+	gate, rl := gateWord(d.gatePassed, st.check)
 	g.text(x, b.top, g.w-x-margin, gate, rl, cs)
 	counts := make([]string, len(verdictKeys))
 	for i, k := range verdictKeys {
@@ -283,6 +277,22 @@ func drawDetailHeader(g *grid, st *frameState, b box, cs charset) (int, bool) {
 		x += h.width
 	}
 	return detailHeadRows, true
+}
+
+// gateWord names the severity the gate stops from, so a PASS here and a no in
+// CI with another limit are not a riddle.
+func gateWord(passed *bool, check string) (string, role) {
+	if passed == nil {
+		return "gate —", roleMuted
+	}
+	word, rl := "gate FAIL", roleBad
+	if *passed {
+		word, rl = "gate PASS", roleOK
+	}
+	if check != "" {
+		word += " (stops from " + check + " on)"
+	}
+	return word, rl
 }
 
 func drawDetailPane(g *grid, st *frameState, top int, cs charset) {

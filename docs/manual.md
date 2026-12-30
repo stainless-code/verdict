@@ -2314,7 +2314,7 @@ case $? in
 esac
 ```
 
-Compose it after the expensive step: gate the merge on `--max-severity critical`,
+Compose it after the expensive step: gate the merge on `--max-severity important`,
 keep `post`'s preflight as the fail-closed backstop — the gate advises,
 the human still merges. A passing gate names that merge in the envelope's
 `next`, so open findings below the tier's floor never read as the next step.
@@ -2468,7 +2468,7 @@ fails with a typed `missing-post`/`corrupt-post`/`stale-head` check line
 naming the re-fetch command — the `--base-sha <short-posted-head>` advance
 form when `post.json` carries a head, the plain `fetch` when there is
 nothing to advance from (local bundles keep the `fetch-local` form). Alone it gates on HEAD-reviewed only;
-combined (`--max-severity critical --require-head`) it fails when tier-hits OR
+combined (`--max-severity important --require-head`) it fails when tier-hits OR
 stale/missing post do. The head check is a pure local read, no network.
 
 A live-thread dimension runs on every gate invocation that asks for a findings
@@ -2564,7 +2564,7 @@ branches itself. `report` is the advisory read; its former gating flags are
 [removed](#migrating-from-reports-removed-gating-flags) in favor of this verb.
 
 ```bash
-verdict gate owner/repo 123 --max-severity critical --require-head --live strict
+verdict gate owner/repo 123 --max-severity important --require-head --live strict
 case $? in
   0) echo "gate passed — every requested dimension is clean";;
   1) echo "gate failed — the gate: lines name the dimensions and the next action";;
@@ -3750,12 +3750,12 @@ with `--read-only`. Its README lists the settings and limits.
 ### Pre-push probe (local gate before CI burns)
 
 Drop the combined gate into `.git/hooks/pre-push` (executable) so a stale HEAD
-or an open critical fails locally instead of burning CI:
+or an open `critical` or `important` finding fails locally instead of burning CI:
 
 ```bash
 #!/bin/sh
-verdict gate owner/repo 123 --max-severity critical --require-head --live auto || exit 1
-# exit 0 only when no open critical+ findings stand AND the fetched HEAD
+verdict gate owner/repo 123 --max-severity important --require-head --live auto || exit 1
+# exit 0 only when no open important+ findings stand AND the fetched HEAD
 # is the posted HEAD; exit 1 names which dimension failed on stdout.
 ```
 
@@ -4072,7 +4072,8 @@ the session token and CSRF token never carry a write over a network, and
 `--port <n>` (default
 `0`, the kernel assigns one), `--token <s>` (default: a fresh 128-bit token per
 start; the flag warns it is visible in `ps` and shell history), `--check
-<tier>` (the gate tier the bundle detail composes; default `critical`),
+<tier>` (the severity the gate on the bundle page stops from; default `important`,
+and the page names it in the gate's `findings` row),
 `--max-bundles <n>` (default 500), `--interval <duration>` (default `1s`, minimum
 `100ms`), `--sweep <duration>` (default `30s`, at least `--interval`),
 `--no-watch` (disable polling and remove `/v1/events`), `--read-only`
@@ -4424,8 +4425,9 @@ verdict dashboard [<owner/repo>] [--root <dir>] [--once] [--tab <name>]
   that repository's bundles. The totals are summed over them, and withheld
   (`—`) when one of them refused, when a listing was cut, or when a refused
   bundle's repository is unknown (it might be this one).
-- `--check <tier>` is the gate tier the Detail and Compare tabs grade
-  against (default `critical`), as for `gate --max-severity`.
+- `--check <tier>` is the severity the gate in the Detail and Compare tabs stops
+  from (default `important`), as for `gate --max-severity`. The Detail tab names
+  it next to PASS or FAIL.
 
 **Tabs.** Each tab is one read from the layer; a tab whose read refuses shows
 the refusal in its body (`77: bundle-unreadable: …`) and the rest of the
@@ -10579,7 +10581,10 @@ without it ([what a review agent's model can
 run](#what-a-review-agents-model-can-run)). `allow-agent-tooling` (default
 `false`) passes `--allow-agent-tooling`, for an agent that may start [tooling of
 its own](#tooling-an-agent-starts-by-itself), which can then run code from the
-pull request on the runner. `cursor` needs both, and on a Linux runner it still
+pull request on the runner. `max-severity` (default `important`) is the severity
+from which an open finding fails the gate: `critical`, `important`, or
+`informational`. The input and the new default apply from the release after
+`v0.9.1`. `cursor` needs both opt-ins, and on a Linux runner it still
 refuses `review-sandbox-unavailable` unless the review runs unsandboxed
 (`--allow-unsandboxed-review`, which the Action does not pass): it is not verified
 to reach its model from inside the review sandbox. Use a macOS runner for it.
@@ -10609,7 +10614,9 @@ verdict init --ci github            # --agent <name>, --key-secret <NAME>, --com
 It writes `.github/workflows/verdict-review.yml` beside the usual controls: the
 same pipeline as the Action, inline — `verdict fetch`, `verdict ready --check`,
 `verdict run --agent`, `verdict post`, the advisory `verdict report`, then
-`verdict gate --max-severity critical --require-head --live auto`. Post runs
+`verdict gate --max-severity important --require-head --live auto`: an open
+`critical` or `important` finding stops the merge, and the severity in that line
+is yours to change. Post runs
 before the gate because the gate's freshness and coverage dimensions read the
 receipt post writes. Every `uses:` pins a full 40-hex commit, `on:` is
 `pull_request` (never `pull_request_target`), and the job budget is 30 minutes.
@@ -10707,7 +10714,7 @@ verdict init --ci forgejo          # --agent <name>, --key-secret <NAME>, --prin
 It writes `.forgejo/workflows/verdict-review.yml` beside the usual controls.
 The pipeline is the same one `--ci github` renders — `verdict fetch`,
 `verdict run --agent`, `verdict post`, the advisory `verdict report`, then
-`verdict gate --max-severity critical --require-head --live auto` — wired to
+`verdict gate --max-severity important --require-head --live auto` — wired to
 verdict's native Forgejo provider. Only the fetch step passes
 `--provider forgejo`; it writes the bundle's provider marker, and `run`, `post`,
 `report`, and `gate` read it from there.
@@ -10783,7 +10790,7 @@ GitLab resolves an included file on the same branch.
 The pipeline is one job with one shell and eight script blocks: install verdict,
 `verdict skill install`, `verdict fetch … --provider gitlab`, `verdict ready
 --check`, `verdict run --agent`, `verdict post`, the advisory `verdict report`,
-then `verdict gate --max-severity critical --require-head --live auto`. Only the
+then `verdict gate --max-severity important --require-head --live auto`. Only the
 fetch block passes `--provider gitlab`; it writes the bundle's provider marker,
 and `run`, `post`, `report`, and `gate` read it from there. `post` precedes the
 gate because the gate's freshness and coverage dimensions read the receipt post

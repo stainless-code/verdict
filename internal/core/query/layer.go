@@ -19,6 +19,7 @@ import (
 
 	"github.com/stainless-code/verdict/internal/config"
 	"github.com/stainless-code/verdict/internal/core"
+	"github.com/stainless-code/verdict/internal/core/approval"
 	reportcore "github.com/stainless-code/verdict/internal/core/report"
 	threadscore "github.com/stainless-code/verdict/internal/core/threads"
 	"github.com/stainless-code/verdict/internal/jq"
@@ -29,10 +30,12 @@ const (
 	// DefaultMaxBundles bounds a root's listing, the cache, and every tick a
 	// later slice builds on it.
 	DefaultMaxBundles = 500
+	// DefaultCheck is the severity the gate of every view stops from: the one
+	// an approval and the CI files `verdict init` writes stop from.
+	DefaultCheck = approval.DefaultApprovalTier
 	// DefaultSweep is the fingerprint interval for catching in-place edits.
 	DefaultSweep = 30 * time.Second
 	rootIDLen    = 12
-	defaultCheck = "critical"
 	slashSep     = "/"
 	parentDir    = ".."
 )
@@ -167,7 +170,7 @@ func (l *Layer) applyDefaults() {
 		l.runtime = &core.Runtime{}
 	}
 	if l.check == "" {
-		l.check = defaultCheck
+		l.check = DefaultCheck
 	}
 	if l.maxBundles <= 0 {
 		l.maxBundles = DefaultMaxBundles

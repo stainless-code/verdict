@@ -82,13 +82,17 @@ head, so no fork code runs beside your secrets (see the manual's _Every PR_).
 6. **Post** — `verdict post <repo> <pr>` validates anchors, merges
    `findings.json`, and submits exactly one review.
 7. **Merge gate** — one composed exit code:
-   `verdict gate <repo> <pr> --max-severity critical --require-head --live auto`
-   exits 0 only when no open `critical` findings stand, the fetched HEAD is
+   `verdict gate <repo> <pr> --max-severity important --require-head --live auto`
+   exits 0 only when no open `critical` or `important` findings stand, the fetched HEAD is
    the posted HEAD, the stored diff-coverage receipt for that HEAD attests the
    whole diff, and no live thread stands open that the store does not. One
    gate step instead of chained checks. Require this job in branch
    protection: the readiness gate saves tokens before the review, the merged
-   gate blocks the merge after it.
+   gate blocks the merge after it. `--max-severity critical` lets `important`
+   findings through; `informational` stops on every finding with a severity.
+   The Action takes the same names as its `max-severity` input (default
+   `important`). The input and the new default apply from the release after
+   `v0.9.1`.
 
 ## Merge gating
 
@@ -193,6 +197,6 @@ placeholder agent step, and missing gate steps fail the build.
 ## Local counterpart
 
 The same two gates run locally before CI burns: the pre-push probe
-(`gate --max-severity critical --require-head` in `.git/hooks/pre-push`) and the
+(`gate --max-severity important --require-head` in `.git/hooks/pre-push`) and the
 readiness pre-check. See the operator manual's hook recipe and the
 readiness/report gate sections.

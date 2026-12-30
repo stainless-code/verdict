@@ -60,7 +60,7 @@ func htmlLayer(root string, discover bool, version string) (*query.Layer, error)
 	clock := func() time.Time { return time.Unix(0, 0).UTC() }
 	if discover {
 		return discoveryLayer(root, clock, Request{Version: version}, &serveOptions{
-			depth: query.DefaultDiscoveryDepth, noRegistry: true, rediscover: true, noWatch: true, check: defaultCheck,
+			depth: query.DefaultDiscoveryDepth, noRegistry: true, rediscover: true, noWatch: true, check: query.DefaultCheck,
 		}, verbReport)
 	}
 	return query.New(query.Snapshot{

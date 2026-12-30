@@ -296,7 +296,7 @@ func TestParseFlagsDefaults(t *testing.T) {
 	r, _, _ := runner(false)
 	opts, code, done := parseFlags(r, []string{"acme/app", "--tab", "diff", "--no-watch"})
 	want := options{
-		repo: "acme/app", check: "critical", interval: 2 * time.Second, sweep: 60 * time.Second,
+		repo: "acme/app", check: "important", interval: 2 * time.Second, sweep: 60 * time.Second,
 		tab: tabDiff, noWatch: true,
 	}
 	if done || code != 0 || opts != want {
