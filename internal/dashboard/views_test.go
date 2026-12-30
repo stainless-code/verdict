@@ -228,6 +228,28 @@ func TestDetailNamesTheSeverityTheGateStopsFrom(t *testing.T) {
 	}
 }
 
+func TestDetailShowsTheNoteOfTheGate(t *testing.T) {
+	t.Parallel()
+	const note = "not compared with what is checked out"
+	st := tabState(t, tabDetail, nil)
+	draw := func() string {
+		return compose(st, minCols, minRows, look{pal: &paletteMono, cs: charsetUnicode}).lines()
+	}
+	if frame := draw(); strings.Contains(frame, "gate: ") {
+		t.Errorf("a gate without a note:\n%s", frame)
+	}
+	view := detailFixture("", "local-work")
+	gate, _ := view.Data.Get("gate")
+	asObj(gate).Set("note", note)
+	st.detail = decodeDetail(view)
+	frame := draw()
+	for _, want := range []string{"gate: " + note, "SEV STATUS", "Typo in the install line."} {
+		if !strings.Contains(frame, want) {
+			t.Errorf("the frame lacks %q:\n%s", want, frame)
+		}
+	}
+}
+
 func TestDetailRefusalShowsInTheTab(t *testing.T) {
 	t.Parallel()
 	got := tabFrame(t, tabDetail, minCols, minRows, func(st *frameState) {
