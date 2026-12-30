@@ -139,7 +139,7 @@ func TestRunReportCompletenessGate(t *testing.T) {
 		postSet    bool
 	}{
 		{
-			name: "matching-post-passes", post: `{"head":"` + storeHeadSHA + `"}`, postSet: true,
+			name: "matching-post-passes", post: `{"head":"` + storeHeadSHA + `",` + passingEvidence() + `}`, postSet: true,
 			wantStatus: "pass", wantFail: false,
 			wantSubs: []string{"HEAD aaaaaaa reviewed (post matches fetch)"},
 		},
@@ -360,7 +360,7 @@ func TestRunReportLiveGate(t *testing.T) {
 			req.Commander = cmd
 			flags := reportcore.Flags{Live: tc.live}
 			if tc.gate {
-				writeFile(t, ".verdict/state/5101/post.json", `{"head":"`+storeHeadSHA+`"}`)
+				writeFile(t, ".verdict/state/5101/post.json", `{"head":"`+storeHeadSHA+`",`+passingEvidence()+`}`)
 				flags.Completeness = true
 			}
 			resp, ref := reportcore.Run(context.Background(), &reportcore.Request{ReadRequest: req, Flags: flags})
@@ -740,7 +740,7 @@ func TestRunReportGateData(t *testing.T) {
 			wantCount: []int{-1, -1, 0, 0}, wantFail: true,
 		},
 		{
-			name: "head-pass", findings: "[]", post: `{"head":"` + storeHeadSHA + `"}`,
+			name: "head-pass", findings: "[]", post: `{"head":"` + storeHeadSHA + `",` + passingEvidence() + `}`,
 			live: "skip", complete: true,
 			wantIDs: []string{"head", "live_threads", "spec", "evidence"}, wantStat: []string{"pass", "skip", "pass", "pass"},
 			wantCount: []int{-1, -1, 0, 0}, wantFail: false,

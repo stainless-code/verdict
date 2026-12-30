@@ -8,7 +8,6 @@ import (
 	"github.com/stainless-code/verdict/internal/core/coverage"
 	"github.com/stainless-code/verdict/internal/core/risk"
 	"github.com/stainless-code/verdict/internal/jq"
-	"github.com/stainless-code/verdict/internal/noblock"
 	"github.com/stainless-code/verdict/internal/readcommon"
 )
 
@@ -34,57 +33,23 @@ type storedCoverage struct {
 	found  bool
 }
 
-func readStoredCoverage(dir, head string) storedCoverage {
-	var out storedCoverage
-	for _, suffix := range []string{readcommon.PostSuffix, readcommon.RecordSuffix} {
-		receipt, ok := receiptAt(dir + suffix)
-		if !ok {
-			continue
-		}
-		out = mergeReceipt(out, receipt, head)
-		if out.sum != nil || out.chunks != nil {
-			break
-		}
+// readStoredCoverage reads the attestation of the one review the gate judges.
+func readStoredCoverage(reviews *readcommon.StoredReceipts) storedCoverage {
+	judged := reviews.Judged()
+	if judged == nil {
+		return storedCoverage{}
 	}
-	return out
-}
-
-func mergeReceipt(kept, next storedCoverage, head string) storedCoverage {
-	if head == "" || next.head != head {
-		kept.head = next.head
-		return kept
+	out := storedCoverage{head: judged.Identity, found: judged == reviews.Current}
+	if !out.found {
+		return out
 	}
-	kept.head, kept.found = next.head, true
-	if next.sum != nil {
-		kept.sum = next.sum
-	}
-	if next.chunks != nil {
-		kept.chunks = next.chunks
-	}
-	return kept
-}
-
-func receiptAt(path string) (storedCoverage, bool) {
-	raw, err := noblock.ReadFile(path)
-	if err != nil {
-		return storedCoverage{}, false
-	}
-	doc, err := jq.Decode(raw)
-	if err != nil {
-		return storedCoverage{}, false
-	}
-	m, ok := jq.AsMap(doc)
-	if !ok {
-		return storedCoverage{}, false
-	}
-	out := storedCoverage{head: readcommon.ReceiptIdentity(m)}
-	if summary, ok := jq.AsMap(m[fieldCoverage]); ok {
+	if summary, ok := jq.AsMap(judged.Doc[fieldCoverage]); ok {
 		out.sum = summaryOf(summary)
 	}
-	if chunks, ok := jq.AsMap(m[fieldChunkCov]); ok {
+	if chunks, ok := jq.AsMap(judged.Doc[fieldChunkCov]); ok {
 		out.chunks = chunkCoverageOf(chunks)
 	}
-	return out, true
+	return out
 }
 
 func chunkCoverageOf(m map[string]any) *core.ChunkCoverage {
@@ -123,7 +88,7 @@ func coverageIdentity(st *state) string {
 }
 
 func gateCoverageCheck(st *state) core.GateDimension {
-	status, detail, count := coverageVerdict(st, readStoredCoverage(st.dir, coverageIdentity(st)))
+	status, detail, count := coverageVerdict(st, readStoredCoverage(&st.reviews))
 	if note := readcommon.UntrackedNote(st.dir); note != "" {
 		detail += "; " + note
 	}
@@ -161,6 +126,8 @@ func coverageLabel(key string) string {
 func receiptShortfall(st *state, cov storedCoverage) string {
 	key := coverageIdentity(st)
 	switch {
+	case st.reviews.Broken != "":
+		return st.reviews.Broken + " cannot be read, so nobody knows what the newest review covered"
 	case key == "":
 		return "stored coverage absent — the bundle records no HEAD to key it to"
 	case !cov.found && cov.head != "":

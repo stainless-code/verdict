@@ -7,6 +7,7 @@ package gate
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/stainless-code/verdict/internal/cli"
@@ -51,9 +52,6 @@ const (
 		"chunk in chunks[] when the bundle is chunked), then re-record or re-post"
 	actionRisk        = "resolve the open findings that raise the reported risk, or re-record a lower risk claim"
 	actionRiskUnknown = "record a risk claim in review.json (risk: low|medium|high|critical), then re-record"
-	actionSpec        = panelcore.SpecFix
-	actionSpecUnknown = "read the point and the code yourself: if the point is not met, change the code, " +
-		"otherwise say it more clearly in the issue, then fetch, review and record again"
 )
 
 // DefaultLive is the --live posture a gate run starts from.
@@ -181,7 +179,7 @@ func gateActions(gate *core.ReportGate) []string {
 		if coveredElsewhere(gate, dim) {
 			continue
 		}
-		if action := gateAction(dim); action != "" {
+		if action := gateAction(gate, dim); action != "" && !slices.Contains(actions, action) {
 			actions = append(actions, action)
 		}
 	}
@@ -206,13 +204,18 @@ func coveredElsewhere(gate *core.ReportGate, dim core.GateDimension) bool {
 	switch dim.ID {
 	case idFindings:
 		return stoppedAction(gate) != ""
+	case idSpec:
+		return stoppedAction(gate) != "" && dim.Status == statusUnknown
 	case idEvidence:
 		return stoppedAction(gate) != "" || gate.EvidenceIsSpec
 	}
 	return false
 }
 
-func gateAction(dim core.GateDimension) string {
+func gateAction(gate *core.ReportGate, dim core.GateDimension) string {
+	if try := gate.Try[dim.ID]; try != "" && dim.Status == statusUnknown {
+		return try
+	}
 	action, ok := gateActionsByID[dim.ID]
 	if !ok {
 		return ""
@@ -268,9 +271,9 @@ var gateActionsByID = map[string]func(status string) string{
 		case statusPass:
 			return ""
 		case statusUnknown:
-			return actionSpecUnknown
+			return panelcore.SpecSplit
 		}
-		return actionSpec
+		return panelcore.SpecFix
 	},
 	idRisk: func(status string) string {
 		switch status {

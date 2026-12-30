@@ -308,7 +308,7 @@ var hintRules = []HintRule{
 	},
 	{codes: []string{"rigor-below-floor"}, hint: "try: deepen the evidence for the named findings, " +
 		"or re-run with --force to publish them and record the bypass"},
-	{codes: []string{"approve-blocked"}, hint: "try: triage the findings or re-run with --force"},
+	{codes: []string{"approve-blocked"}, hint: "try: clear what the message names, or re-run with --force"},
 	{codes: []string{"budget-exceeded"}, hint: "try: re-run with --consent-over-budget once the spend " +
 		"is approved, or raise REVIEW_BUDGET_USD/the typed budget_usd default"},
 	{codes: []string{"spend-unreadable"}, hint: "try: apply the fix the message gives for " +

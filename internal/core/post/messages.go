@@ -55,6 +55,13 @@ const (
 
 	msgHintThreads = "resolve or reply to the open review threads"
 
+	msgApproveUnmet = "refusing APPROVE: the review says a point of the issue is not met: %s " +
+		"(change the code or correct the point, then review again, or pass --force)"
+
+	msgApproveUnmetInsufficient = "%s (change the code or correct the point, then review again; --force does not get past this)"
+
+	msgForcedUnmet = "> ⚠️ Note: approved with --force although the review says a point of the issue is not met: %s"
+
 	msgApproveBlockedLive = "refusing APPROVE: %d live open thread(s) vs %d local open finding(s) — " +
 		"%d thread(s) the store does not know about (fetch + triage them, or re-run with --force)"
 

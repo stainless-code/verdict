@@ -16,7 +16,7 @@ const (
 const validationArtifact = `{"schema_version":"1","head_sha":"` + validationHead + `","results":[{"sig":"` +
 	validationSig + `","verdict":"CONFIRMED","reason":"The reset is reachable from the cited hunk."}]}`
 
-const validationReceipt = `{"head":"aaaaaaa","posted_at":"2026-01-01T00:00:00Z",` +
+const validationReceipt = `{"head":"` + validationHead + `","posted_at":"2026-01-01T00:00:00Z",` +
 	`"validation_hash":"9f2b","validation_counts":{"confirmed":1,"rejected":0,"downgraded":0,"unvalidated":0},` +
 	`"validation_mode":"gate","rigor_floors":{"critical":"walked","important":"pointed","informational":"said"}}`
 

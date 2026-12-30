@@ -25,6 +25,7 @@ const paragraphBreak = "\n\n"
 var evRefRe = regexp.MustCompile(`\]\[ev-(\d+)\]`)
 
 func (st *state) finalizeBody() {
+	st.markForcedApproval()
 	if renderIn := st.merged.RenderInput; renderIn != nil {
 		renderIn.Banners = append([]string{}, st.banners...)
 		renderIn.Approval = st.merged.Approval

@@ -19,7 +19,7 @@ already-retired	try: check the rule status with learn --status, then re-run
 already-reviewed-patch	try: re-run with --force to post the same change again, or fetch the delta/base for a new review
 ambiguous-patch-match	try: pass the exact --from <local-slug> named above
 ambiguous-sig	try: copy the full sig prefix from report output
-approve-blocked	try: triage the findings or re-run with --force
+approve-blocked	try: clear what the message names, or re-run with --force
 artifact-path-unsafe	try: remove the named symlink from the bundle (verdict owns that path as a plain file), then re-run
 auth-missing	try: export the credential named above, then re-run
 backtest-failed	try: confirm git works in this checkout, then re-run

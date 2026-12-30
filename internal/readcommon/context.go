@@ -34,6 +34,53 @@ func ContextEntries(dir string) []ContextEntry {
 	return rows
 }
 
+// ContextBlock is one source of the context text with its place in the file.
+type ContextBlock struct {
+	Body  string
+	Index int
+}
+
+// ContextBlocks reads the sources of one role from context.txt.
+func ContextBlocks(dir, role string) []ContextBlock {
+	raw, err := noblock.ReadFile(filepath.Join(dir, "context.txt"))
+	if err != nil {
+		return nil
+	}
+	roles := make(map[string]string)
+	for _, entry := range ContextEntries(dir) {
+		roles[entry.Source] = entry.Role
+	}
+	var blocks []ContextBlock
+	for i, lines := range contextBlockLines(string(raw)) {
+		if len(lines) > 0 && roles[lines[0]] == role {
+			blocks = append(blocks, ContextBlock{Index: i, Body: strings.Join(lines[1:], "\n")})
+		}
+	}
+	return blocks
+}
+
+func contextBlockLines(text string) [][]string {
+	const (
+		openPrefix  = "<<<UNTRUSTED "
+		closePrefix = "<<<END UNTRUSTED "
+	)
+	var blocks [][]string
+	var current []string
+	inBlock := false
+	for line := range strings.SplitSeq(text, "\n") {
+		switch {
+		case strings.HasPrefix(line, closePrefix):
+			blocks = append(blocks, current)
+			current, inBlock = nil, false
+		case strings.HasPrefix(line, openPrefix):
+			current, inBlock = nil, true
+		case inBlock:
+			current = append(current, line)
+		}
+	}
+	return blocks
+}
+
 // ContextSources lists the source names in an explicitly fetched bundle.
 func ContextSources(dir string) []string {
 	rows := ContextEntries(dir)

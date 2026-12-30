@@ -165,7 +165,7 @@ func Merge(ctx context.Context, rt *core.Runtime, in *MergeParams) (MergeResult,
 	}
 	decision := approval.Evaluate(st.entries, "", "", compliance,
 		reviewdoc.SpecFailures(in.Review), approval.Evidence{Receipt: st.evidence})
-	specChecks := reviewdoc.SpecChecksTyped(in.Review)
+	specChecks := st.gradedPoints(in.Review)
 	renderIn := st.buildRenderInput(in.Review, decision, verification, specChecks, in.Banners)
 	curated := st.applyFooter(AppendCoverageLine(reviewdoc.Render(renderIn), st.coverage))
 	st.setMarker(curated)
@@ -194,6 +194,17 @@ func Merge(ctx context.Context, rt *core.Runtime, in *MergeParams) (MergeResult,
 		Coverage:     st.coverage,
 		Warnings:     st.warnings,
 	}, nil
+}
+
+// gradedPoints are what the reviewers said about the points of the issue. An
+// issue with points and no grade keeps an empty list, so a reader can tell
+// "nobody graded them" from "an older version did not store them".
+func (st *state) gradedPoints(review *jq.Obj) []core.SpecCheck {
+	checks := reviewdoc.SpecChecksTyped(review)
+	if len(checks) == 0 && (st.evidence == nil || st.evidence.Spec.Total == 0) {
+		return nil
+	}
+	return checks
 }
 
 func (st *state) buildRenderInput(

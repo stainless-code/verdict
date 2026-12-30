@@ -51,7 +51,7 @@ func depFinding(severity, category string) string {
 }
 
 func TestRemovedFlagsGateEquivalents(t *testing.T) {
-	post := `{"head":"` + depHead + `","coverage":{"gaps":0},"risk":{"level":"low","rationale":"Isolated.","assessed_head":"` + depHead + `"}}`
+	post := `{"head":"` + depHead + `","coverage":{"gaps":0},"risk":{"level":"low","rationale":"Isolated.","assessed_head":"` + depHead + `"},` + passingEvidence() + `}`
 	postHigh := strings.Replace(post, `"level":"low"`, `"level":"high"`, 1)
 	critical := "[" + depFinding("critical", "security") + "]"
 	tests := []equivCase{

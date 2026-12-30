@@ -143,6 +143,8 @@ const (
 	kindReviewInsufficient = "review-insufficient"
 	kindComplianceUnknown  = "compliance-unknown"
 	kindComplianceConflict = "compliance-conflict"
+	kindFindingsOpen       = "findings-open"
+	kindSpecNotMet         = "spec-not-met"
 )
 
 const kindStoreUnreadable = "store-unreadable"
@@ -289,6 +291,7 @@ func loadState(ctx context.Context, st *state) *core.RefusalError {
 		return ref
 	}
 	loadPolicyCompliance(st, dir)
+	st.askTheGate(ctx, dir)
 	computeReadiness(st)
 	return nil
 }
@@ -506,7 +509,7 @@ func appendCIFailing(st *state, failNames []string) {
 
 func countFailBucket(st *state, m map[string]any, failNames []string) []string {
 	bucket, ok := m["bucket"].(string)
-	if !ok || bucket != "fail" {
+	if !ok || bucket != statusFail {
 		return failNames
 	}
 	st.ciFail++
@@ -719,8 +722,12 @@ func computeReadiness(st *state) {
 	}
 }
 
+// reviewerKinds are cleared by a new review, so they never keep one from
+// starting. What the last review found is among them: only a review can say
+// that the change or the issue now settles it.
 var reviewerKinds = []string{
 	kindProfileWork, kindCompliancePending, kindReviewInsufficient, kindComplianceUnknown, kindComplianceConflict,
+	kindFindingsOpen, kindSpecNotMet,
 }
 
 var nobodyKinds = []string{kindSignalUnknown, kindStoreUnreadable}
@@ -805,14 +812,26 @@ func appendDescriptionBlocker(st *state) {
 
 const descriptionThin = 50
 
-const msgRecommendReview = "recommendation: review — fetch + review"
+const (
+	msgRecommendReview = "recommendation: review — fetch + review"
+	msgCheckReview     = "ready --check: a new review can start. Whether the change can merge is what verdict gate says."
+)
+
+// recommendReview closes the output of a run whose exit code lets a review
+// start, and keeps a script's reader from taking that for a yes to merging.
+func (st *state) recommendReview() {
+	st.human(msgRecommendReview)
+	if st.req.Check {
+		st.human(msgCheckReview)
+	}
+}
 
 func (st *state) emitHuman() {
 	if st.ready {
 		st.human(core.Msgf("ready: yes — %s"+hashSep+"%s looks reviewable "+
 			"(CI %d checks, 0 failing; %d open threads; mergeable %s; body %d chars)",
 			st.repo, st.pr, st.ciTotal, st.threadsOpen, st.mergeable, st.bodyLen))
-		st.human(msgRecommendReview)
+		st.recommendReview()
 		return
 	}
 	if st.prState != stateOpen {
@@ -828,7 +847,7 @@ func (st *state) emitHuman() {
 	case recWait:
 		st.human("recommendation: wait — hold the review, re-run ready later")
 	case recReview:
-		st.human(msgRecommendReview)
+		st.recommendReview()
 	default:
 		st.human("recommendation: nudge-author — nudge the author instead of reviewing")
 	}

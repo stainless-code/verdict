@@ -82,6 +82,10 @@
     "evidence": {
       "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/evidenceReceipt" }]
     },
+    "spec_checks": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/specCheck" }
+    },
     "summary": {
       "description": "PR-level summary comment receipt when --summary comment ran; absent when --summary off.",
       "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/postSummary" }]
@@ -113,7 +117,8 @@
         "sigs": {
           "type": "array",
           "items": { "type": "string" }
-        }
+        },
+        "detail": { "type": "string" }
       },
       "required": ["reason"],
       "additionalProperties": true

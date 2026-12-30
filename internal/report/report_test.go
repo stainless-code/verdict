@@ -192,9 +192,7 @@ func setupRiskCLIBundle(t *testing.T, postJSON string) {
 		"source.json":   `{"head_sha":"` + testRiskHeadSHA + `","base_sha":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","head_ref":"work"}`,
 		"findings.json": "[]",
 		"record.json": `{"schema_version":"1","status":"local","head":"` + testRiskHeadSHA + `",` +
-			`"evidence":{"head":"` + testRiskHeadSHA + `","diff_sha256":"` + strings.Repeat("0", 64) + `",` +
-			`"receipts":{"total":0,"covered":0,"exempt":0,"complete":true},` +
-			`"spec":{"total":0,"covered":0,"min":80,"met":true},"insufficient":false}}`,
+			passingEvidence() + `}`,
 	} {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
 			t.Fatal(err)
@@ -207,8 +205,15 @@ func setupRiskCLIBundle(t *testing.T, postJSON string) {
 	}
 }
 
+// passingEvidence is the evidence receipt of a complete review of the bundle.
+func passingEvidence() string {
+	return `"evidence":{"head":"` + testRiskHeadSHA + `","diff_sha256":"` + strings.Repeat("0", 64) + `",` +
+		`"receipts":{"total":0,"covered":0,"exempt":0,"complete":true},` +
+		`"spec":{"total":0,"covered":0,"min":80,"met":true},"insufficient":false}`
+}
+
 func TestJSONValidationUsesStoredReceiptWithoutTableWarning(t *testing.T) {
-	setupRiskCLIBundle(t, `{"validation_mode":"gate","validation_hash":"9f2b","validation_counts":{"confirmed":1}}`)
+	setupRiskCLIBundle(t, `{"head":"`+testRiskHeadSHA+`","validation_mode":"gate","validation_hash":"9f2b","validation_counts":{"confirmed":1}}`)
 	if err := os.WriteFile(".verdict/state/local-risk-cli/validation.json", []byte("{broken"), 0o600); err != nil {
 		t.Fatal(err)
 	}

@@ -1533,3 +1533,26 @@ func TestOverrideLinkedOutsideRepoRefuses(t *testing.T) {
 		}
 	}
 }
+
+// A review that attests no coverage is no PASS in a view, as in CI.
+func TestTheGateOfAViewAsksForCoverage(t *testing.T) {
+	dir := t.TempDir()
+	writeFiles(t, dir, map[string]string{
+		".verdict/state/1234/PR.json":       prDoc(),
+		".verdict/state/1234/full.diff":     fullDiff,
+		".verdict/state/1234/post.json":     postDoc(headA, 7),
+		".verdict/state/1234/findings.json": "[]",
+	})
+	layer := New(Snapshot{Version: "1.2.3", Roots: []Root{{Path: dir}}, Runtime: &core.Runtime{Now: fixedNow}}, Options{MaxBundles: 10})
+	view, err := layer.Detail(t.Context(), RootID(mustAbs(t, dir)), "1234")
+	if err != nil {
+		t.Fatal(err)
+	}
+	gate := asMap(t, wireMap(t, view.Data)["gate"])
+	for _, row := range asList(t, gate["dimensions"]) {
+		if dim := asMap(t, row); dim["id"] == "coverage" && dim["status"] == "unknown" && gate["passed"] == false {
+			return
+		}
+	}
+	t.Errorf("gate = %v, want an unknown coverage and no pass", gate)
+}

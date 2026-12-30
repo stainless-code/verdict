@@ -267,7 +267,11 @@ field), rationale for terminal states, and append-only `history`.
 Incremental runs dedup by sig — recorded findings are not re-reported unless the delta changes them. Before posting, `post`
 prints a fail-closed preflight block (body verdict, anchor counts, finding counts, hunk index).
 Binding verdicts need `--bind` (else downgraded to `COMMENT`); `APPROVE` is refused while
-`open` + `deferred` findings stand (`--force` overrides). On the binding `APPROVE`
+`open` + `deferred` findings stand or the review calls a point of the issue not
+met (`--force` overrides, and the posted text and `forced[]` in `post.json` then
+name the point). `--force` does not get past `review-insufficient`. With two
+reviewers, a point one of them calls violated is that too, unless a confirmed
+finding backs it: change the code or correct the point, then review again. On the binding `APPROVE`
 path only, `post` re-lists live unresolved threads before resolving the verdict
 and refuses `APPROVE` when more threads are open live than the store holds open
 (`approve-blocked`, naming the counts — fetch + triage the unknowns, or re-run
@@ -1726,21 +1730,24 @@ missing or stale receipt as required work without executing anything.
 
 `ready` reports live blockers, each with a recovery action:
 
-| Kind                  | Blocker                                                                                |
-| --------------------- | -------------------------------------------------------------------------------------- |
-| `wait-timeout`        | The bounded build wait expired; readiness remains false.                               |
-| `ci-failing`          | N failing checks (the failing names are listed).                                       |
-| `signal-unknown`      | The CI checks could not be read, so they are not known to pass.                        |
-| `threads-open`        | N unresolved review threads.                                                           |
-| `draft`               | The PR is still a draft.                                                               |
-| `conflict`            | `mergeable=CONFLICTING` or `mergeStateStatus=DIRTY`.                                   |
-| `description-thin`    | The description is under ~50 chars.                                                    |
-| `compliance`          | A stored finding violates an applicable block clause.                                  |
-| `compliance-conflict` | A required review withholds a reviewed path by an exclusion rule.                      |
-| `compliance-unknown`  | Captured provenance does not verify, so compliance is unproven.                        |
-| `store-unreadable`    | The findings store exists but cannot be read, so compliance is unproven.               |
-| `profile-work`        | A deep group lacks a current receipt, or a capped group lacks usable lens attestation. |
-| `compliance-pending`  | A required check has no passing observation for the saved head.                        |
+| Kind                  | Blocker                                                                                                     |
+| --------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `wait-timeout`        | The bounded build wait expired; readiness remains false.                                                    |
+| `ci-failing`          | N failing checks (the failing names are listed).                                                            |
+| `signal-unknown`      | The CI checks could not be read, so they are not known to pass.                                             |
+| `threads-open`        | N unresolved review threads.                                                                                |
+| `draft`               | The PR is still a draft.                                                                                    |
+| `conflict`            | `mergeable=CONFLICTING` or `mergeStateStatus=DIRTY`.                                                        |
+| `description-thin`    | The description is under ~50 chars.                                                                         |
+| `compliance`          | A stored finding violates an applicable block clause.                                                       |
+| `compliance-conflict` | A required review withholds a reviewed path by an exclusion rule.                                           |
+| `compliance-unknown`  | Captured provenance does not verify, so compliance is unproven.                                             |
+| `store-unreadable`    | The findings store exists but cannot be read, so compliance is unproven.                                    |
+| `profile-work`        | A deep group lacks a current receipt, or a capped group lacks usable lens attestation.                      |
+| `compliance-pending`  | A required check has no passing observation for the saved head.                                             |
+| `findings-open`       | The review of this head holds open findings at `important` or above.                                        |
+| `spec-not-met`        | The review of this head calls a point of the issue not met, or its reviewers disagree.                      |
+| `review-insufficient` | The review of this head carries no yes: evidence, coverage or a reviewer is missing, or nobody can read it. |
 
 A bundle with no `findings.json` yet has not been reviewed: that is no stored
 finding, not a blocker. A store that exists but is corrupt, oversized, or
@@ -1749,20 +1756,30 @@ refusal. `record` and `post` refuse the same store, so a review cannot clear it:
 restore or remove the file. That check needs captured run state: a bundle
 without it carries no policy to hold the store against, so re-fetch it.
 
+Once a review covers exactly the fetched head, `ready` asks what `gate` asks and
+blocks on every no of its findings, points, evidence and coverage. It always
+uses `important`, the default of an approval: a `gate` run with another
+`--max-severity` can answer differently. A review of an older head is no answer:
+the change has to be reviewed again. A stored review nobody can read (a
+`post.json` or `record.json` cut in half, a missing `findings.json`) is a no.
+
 The recommendation follows the blockers: `wait` for a draft, an expired build
 wait, or a PR that is not open; `review` when nothing blocks, or only the
 review side's own blockers do (`profile-work`, `compliance-pending`,
-`review-insufficient`, `compliance-unknown`, `compliance-conflict`);
+`review-insufficient`, `compliance-unknown`, `compliance-conflict`,
+`findings-open`, `spec-not-met`);
 `nudge-author` when a blocker the author can clear remains; and otherwise `wait`,
 because `signal-unknown` and `store-unreadable` are nobody's to fix by pushing
 or by reviewing.
 
 `ready` stays advisory (exit 0); `ready --check` turns the recommendation into
 the machine exits: 0 when it is `review`, 1 when it is `wait` or `nudge-author`,
-2 usage, 3 tool error. The gate guards the review, so a blocker only the review
-can clear (a required check it has yet to record, work it still owes) exits 0;
+2 usage, 3 tool error. It answers "may a review start?", so a blocker only a
+review can clear (a required check it has yet to record, work it still owes, a
+finding or a point the last review left open) exits 0;
 the `ready` field and the blocker list still say the pull request is not fully
-ready. A check that is still running does not block (`ready` exits 0); add
+ready. So exit 0 means that a new review can start, never that the change can
+merge: `gate` answers that. A check that is still running does not block (`ready` exits 0); add
 `--wait-for build --timeout <duration>` to wait for it. A `mergeable: UNKNOWN` warning does not block
 either: the conflict reads as absent, so re-run `ready` if the warning persists.
 
@@ -2558,8 +2575,8 @@ usage errors, and exit `3` for bundle/store tool errors.
 
 ### `gate`: one composed exit code for CI
 
-`gate` is the only verb that gates on a bundle's findings: `ready --check`
-answers the CI-state question, and `gate` asks every other gating question in
+`gate` is the only verb that says whether a change can merge: `ready --check`
+says whether a review can start, and `gate` asks every other gating question in
 one call and returns one CI exit code — the verb a pipeline step uses when it
 wants "is this PR shippable" without composing the checks and their error
 branches itself. `report` is the advisory read; its former gating flags are
@@ -2596,7 +2613,13 @@ item and the detail naming the first) and passes on `met`, `n/a`, or no spec
 checks at all. When the two reviewers of one execution grade an item
 differently, or the execution did not finish, `spec` reads `unknown` and the
 detail says which of the two it is and names the item. `report` lists every
-item with its result under `points of the issue`. The
+item with its result under `points of the issue`, also the ones nobody graded.
+A receipt an older verdict wrote without the items reads `unknown`, and so does
+a review that graded none of them. Every dimension judges one review, the newer
+of `record.json` and `post.json` for this head, so a review that was only posted
+counts too. What that review leaves out, such as its coverage, is never taken
+from the older one, and a file nobody can read is a no until `record` or `post`
+writes it again. The
 derived approval withholds on a violation, so a gate passing over one would
 certify a review the decision refuses. `evidence` `pass`
 needs the current head's evidence receipt with `insufficient: false` and, under
@@ -4077,7 +4100,8 @@ the session token and CSRF token never carry a write over a network, and
 `0`, the kernel assigns one), `--token <s>` (default: a fresh 128-bit token per
 start; the flag warns it is visible in `ps` and shell history), `--check
 <tier>` (the severity the gate on the bundle page stops from; default `important`,
-and the page names it in the gate's `findings` row),
+and the page names it in the gate's `findings` row;
+it asks for the coverage as `gate` does and leaves out the live threads),
 `--max-bundles <n>` (default 500), `--interval <duration>` (default `1s`, minimum
 `100ms`), `--sweep <duration>` (default `30s`, at least `--interval`),
 `--no-watch` (disable polling and remove `/v1/events`), `--read-only`
@@ -4431,7 +4455,8 @@ verdict dashboard [<owner/repo>] [--root <dir>] [--once] [--tab <name>]
   bundle's repository is unknown (it might be this one).
 - `--check <tier>` is the severity the gate in the Detail and Compare tabs stops
   from (default `important`), as for `gate --max-severity`. The Detail tab names
-  it next to PASS or FAIL.
+  it next to PASS or FAIL. Like `gate`, they ask for the coverage too. Only the
+  live threads are left out.
 
 **Tabs.** Each tab is one read from the layer; a tab whose read refuses shows
 the refusal in its body (`77: bundle-unreadable: …`) and the rest of the

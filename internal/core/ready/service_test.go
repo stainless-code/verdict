@@ -492,6 +492,72 @@ func TestReadyNamesAPointAReviewerCallsNotMet(t *testing.T) {
 	}
 }
 
+// A bundle with a stored review of its head, as record leaves it.
+func readyWithReceipt(t *testing.T, findings, receipt string) *readycore.Response {
+	t.Helper()
+	bundle := writeReadyBundle(t, &config.RunState{
+		BaseSHA: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", Trusted: true, Resolved: resolveReadyCapture(t, nil, nil),
+	})
+	const head = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	write(t, filepath.Join(bundle, "record.json"), strings.ReplaceAll(receipt, "HEAD", head))
+	if findings != "" {
+		write(t, filepath.Join(bundle, "findings.json"), findings)
+	}
+	req := &readycore.Request{Check: true}
+	req.ReadRequest = core.ReadRequest{
+		Runtime: &core.Runtime{Commander: &readyCommander{head: head}}, Repo: "acme/app", Pr: "5201",
+	}
+	resp, ref := readycore.Run(t.Context(), req)
+	if ref != nil {
+		t.Fatal(ref)
+	}
+	return resp
+}
+
+const readyEvidence = `"evidence":{"head":"HEAD","diff_sha256":"0000000000000000000000000000000000000000000000000000000000000000",` +
+	`"receipts":{"total":0,"covered":0,"exempt":0,"complete":true},"spec":{"total":1,"covered":1,"min":80,"met":true},"insufficient":false}`
+
+// ready says no to a review gate says no to, and lets the next review start.
+func TestReadySaysNoWhereGateDoes(t *testing.T) {
+	const (
+		covered = `"coverage":{"percent":100,"attested":1,"total":1,"files":1,"exempt":0,"gaps":0}`
+		met     = `"spec_checks":[{"item":"Pages start at 1","status":"met"}]`
+	)
+	receipt := func(parts ...string) string {
+		return `{"head":"HEAD","recorded_at":"2026-01-01T00:00:00Z",` + strings.Join(parts, ",") + `}`
+	}
+	for _, tc := range []struct {
+		name, findings, receipt, rec string
+		kinds                        string
+	}{
+		{name: "a clean review", findings: "[]", receipt: receipt(readyEvidence, covered, met), rec: "review"},
+		{
+			name: "no evidence and no coverage is one blocker", findings: "[]", receipt: receipt(met),
+			kinds: "review-insufficient", rec: "review",
+		},
+		{
+			name: "a point is not met", findings: "[]", rec: "review", kinds: "spec-not-met",
+			receipt: receipt(readyEvidence, covered, `"spec_checks":[{"item":"Pages start at 1","status":"unmet"}]`),
+		},
+		{
+			name: "an open finding", rec: "review", kinds: "findings-open", receipt: receipt(readyEvidence, covered, met),
+			findings: `[{"sig":"1111111111111111111111111111111111111111","status":"open","kind":"inline","severity":"important","verification":{"quote":"verified"}}]`,
+		},
+		{name: "the findings are gone", receipt: receipt(readyEvidence, covered, met), rec: "review", kinds: "review-insufficient"},
+		{name: "the receipt is cut", findings: "[]", receipt: `{"head":"HE`, rec: "review", kinds: "review-insufficient"},
+		{name: "a broken store", findings: "[{", receipt: receipt(readyEvidence, covered, met), rec: "wait", kinds: "store-unreadable"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			resp := readyWithReceipt(t, tc.findings, tc.receipt)
+			kinds := blockerKinds(resp.Data.Blockers)
+			if kinds != tc.kinds || resp.Ready != (tc.kinds == "") || resp.Data.Recommendation != tc.rec {
+				t.Fatalf("ready = %v rec = %q blockers = %+v, want %q and %q",
+					resp.Ready, resp.Data.Recommendation, resp.Data.Blockers, tc.kinds, tc.rec)
+			}
+		})
+	}
+}
+
 func readyWithCrossReview(t *testing.T, review, verification string) *readycore.Response {
 	t.Helper()
 	resolved, rs := complianceResolved(t)

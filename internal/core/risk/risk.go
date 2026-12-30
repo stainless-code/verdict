@@ -80,38 +80,20 @@ type Receipt struct {
 	CoverageFound bool
 }
 
-// ReadReceipt loads post.json then record.json for dir, preferring the risk
-// claim and coverage attestation whose identity matches coverageKey.
+// ReadReceipt reads the risk claim and the coverage attestation of the review
+// the gate judges: the newest one that covers coverageKey. A claim that covers
+// another state is kept, and [Evaluate] calls it stale.
 func ReadReceipt(dir, coverageKey string) Receipt {
-	var out Receipt
-	var fallback *core.RiskClaim
-	isChunked := isRegular(dir + chunksManifest)
-	for _, suffix := range []string{readcommon.PostSuffix, readcommon.RecordSuffix} {
-		m, ok := readReceiptMap(dir + suffix)
-		if !ok {
-			continue
-		}
-		head := readcommon.ReceiptIdentity(m)
-		out.Claim, fallback = pickClaim(out.Claim, fallback, claimFromMap(m), coverageKey != "" && head == coverageKey)
-		mergeCoverage(&out, m, head, coverageKey, isChunked)
+	reviews := readcommon.ReadStoredReceipts(dir, coverageKey)
+	judged := reviews.Judged()
+	if judged == nil {
+		return Receipt{}
 	}
-	if out.Claim == nil {
-		out.Claim = fallback
+	out := Receipt{Claim: claimFromMap(judged.Doc), CoverageHead: judged.Identity, CoverageFound: judged == reviews.Current}
+	if out.CoverageFound {
+		out.Coverage = coverageOf(judged.Doc, isRegular(dir+chunksManifest))
 	}
 	return out
-}
-
-func pickClaim(matched, fallback, next *core.RiskClaim, matchesHead bool) (*core.RiskClaim, *core.RiskClaim) {
-	if next == nil {
-		return matched, fallback
-	}
-	if matchesHead && matched == nil {
-		return next, fallback
-	}
-	if !matchesHead && fallback == nil {
-		return matched, next
-	}
-	return matched, fallback
 }
 
 // CoverageIdentity resolves the head or diff digest key that matches stored
@@ -321,18 +303,6 @@ func isUnanchored(e any) bool {
 	return !ok || !b
 }
 
-func readReceiptMap(path string) (map[string]any, bool) {
-	raw, err := noblock.ReadFile(path)
-	if err != nil {
-		return nil, false
-	}
-	doc, err := jq.Decode(raw)
-	if err != nil {
-		return nil, false
-	}
-	return jq.AsMap(doc)
-}
-
 func claimFromMap(m map[string]any) *core.RiskClaim {
 	rm, ok := jq.AsMap(m["risk"])
 	if !ok {
@@ -351,27 +321,17 @@ func claimFromMap(m map[string]any) *core.RiskClaim {
 	}
 }
 
-func mergeCoverage(out *Receipt, m map[string]any, head, covKey string, isChunked bool) {
-	if out.Coverage.Known {
-		return
-	}
-	if covKey == "" || head != covKey {
-		out.CoverageHead = head
-		return
-	}
-	out.CoverageHead = head
-	out.CoverageFound = true
+func coverageOf(m map[string]any, isChunked bool) CoverageInput {
 	if isChunked {
 		if cm, ok := jq.AsMap(m["chunk_coverage"]); ok {
-			att := intAt(cm, "attested")
-			tot := intAt(cm, "total")
-			out.Coverage = CoverageInput{Known: true, UnreviewedFiles: max(0, tot-att)}
+			return CoverageInput{Known: true, UnreviewedFiles: max(0, intAt(cm, "total")-intAt(cm, "attested"))}
 		}
-		return
+		return CoverageInput{}
 	}
 	if cm, ok := jq.AsMap(m["coverage"]); ok {
-		out.Coverage = CoverageInput{Known: true, UnreviewedFiles: intAt(cm, "gaps")}
+		return CoverageInput{Known: true, UnreviewedFiles: intAt(cm, "gaps")}
 	}
+	return CoverageInput{}
 }
 
 func intAt(m map[string]any, key string) int {

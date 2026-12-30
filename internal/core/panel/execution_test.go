@@ -217,6 +217,25 @@ func TestFailedResultsPublishNoSpecGap(t *testing.T) {
 	}
 }
 
+// An unfinished review has one thing to say: finish it.
+func TestAnUnfinishedExecutionNamesNoPoint(t *testing.T) {
+	dir := executionFixture(t, "confirmed", "finder-2", "return unsafeValue", false)
+	review := strings.TrimSuffix(executionReview, "}") + `,"spec_checks":[{"item":"item-1","status":"violated"}]}`
+	writeExecutionFile(t, dir, "review.json", []byte(review))
+	for _, name := range []string{"launcher.json", filepath.Join("verification", "verdicts.json")} {
+		doc, _ := readObject(dir, name)
+		doc.Set("review_sha256", testDigest([]byte(review)))
+		if name == "launcher.json" {
+			doc.Set("status", "partial")
+		}
+		writeExecutionFile(t, dir, name, []byte(doc.MarshalCompact()))
+	}
+	state := CheckExecution(dir, nil)
+	if got := state.EvidenceProblem().Message; got != "execution manifest is incomplete" || state.SpecGap != "" {
+		t.Fatalf("message = %q, spec gap = %q", got, state.SpecGap)
+	}
+}
+
 func TestExecutionReadsDiffAboveReceiptLimit(t *testing.T) {
 	dir := executionFixture(t, "confirmed", "finder-2", "return unsafeValue", false)
 	diff := []byte(executionDiff + strings.Repeat(" ", 33554432) + "\n")

@@ -43,9 +43,7 @@ func gateBundle(t *testing.T, findings string) Request {
 	writeGateFile(t, ".verdict/state/5101/findings.json", findings)
 	writeGateFile(t, ".verdict/state/5101/record.json",
 		`{"schema_version":"1","status":"pr","head":"`+gateHead+`",`+
-			`"evidence":{"head":"`+gateHead+`","diff_sha256":"`+strings.Repeat("0", 64)+`",`+
-			`"receipts":{"total":0,"covered":0,"exempt":0,"complete":true},`+
-			`"spec":{"total":0,"covered":0,"min":80,"met":true},"insufficient":false}}`)
+			passingEvidence(gateHead)+`}`)
 	return Request{Repo: "acme/app", Pr: "5101"}
 }
 
@@ -569,14 +567,18 @@ var gateDefaultArgs = []string{"--max-severity", "critical", "--live", "skip"}
 
 func coverageReceipt(head, summary string) string {
 	return `{"schema_version":"1","head":"` + head + `","posted_at":"2026-01-01T00:00:00Z","coverage":` + summary +
-		`,"evidence":{"head":"` + head + `","diff_sha256":"` + strings.Repeat("0", 64) + `",` +
+		`,` + passingEvidence(head) + `}`
+}
+
+func passingEvidence(head string) string {
+	return `"evidence":{"head":"` + head + `","diff_sha256":"` + strings.Repeat("0", 64) + `",` +
 		`"receipts":{"total":0,"covered":0,"exempt":0,"complete":true},` +
-		`"spec":{"total":0,"covered":0,"min":80,"met":true},"insufficient":false}}`
+		`"spec":{"total":0,"covered":0,"min":80,"met":true},"insufficient":false}`
 }
 
 func chunkedReceipt(head string, attested, total int) string {
 	return fmt.Sprintf(`{"schema_version":"1","head":%q,"posted_at":"2026-01-01T00:00:00Z",`+
-		`"chunk_coverage":{"attested":%d,"total":%d}}`, head, attested, total)
+		`"chunk_coverage":{"attested":%d,"total":%d},%s}`, head, attested, total, passingEvidence(head))
 }
 
 const (

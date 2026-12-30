@@ -105,6 +105,36 @@ func TestSpecGateNamesAPointTheReviewersCallUnmet(t *testing.T) {
 			rows: []core.SpecCheck{point(pointOne, "violated")},
 		},
 		{
+			name: "two markers, one point", status: "unknown", count: 1,
+			detail: "the two reviewers do not agree whether this point is met: - " + pointOne,
+			rows:   []core.SpecCheck{point("- "+pointOne, "violated"), point("- [ ] "+pointOne, "met")},
+		},
+		{
+			name: "a number and no marker, one point", status: "unknown", count: 1,
+			detail: "the two reviewers do not agree whether this point is met: 1. " + pointOne,
+			rows:   []core.SpecCheck{point("1. "+pointOne, "violated"), point(pointOne, "met")},
+		},
+		{
+			name: "a result this version does not know", status: "unknown", count: 1,
+			detail: "the stored review holds a result this version does not know for this point: " + pointOne,
+			rows:   []core.SpecCheck{{Item: pointOne, Status: "bogus"}, point(other, "met")},
+		},
+		{
+			name: "an empty result", status: "unknown", count: 1,
+			detail: "the stored review holds a result this version does not know for this point: " + pointOne,
+			rows:   []core.SpecCheck{{Item: pointOne}},
+		},
+		{
+			name: "the review stopped halfway over a met point", status: "unknown", count: 1, partial: true,
+			detail: "the review did not finish, so nobody confirmed this point: " + pointOne,
+			rows:   []core.SpecCheck{point(pointOne, "met")},
+		},
+		{
+			name: "the review stopped halfway, the bad point leads", status: "unknown", count: 2, partial: true,
+			detail: "the review did not finish, so nobody confirmed 2 points, a reviewer says this one is not met: " + pointOne,
+			rows:   []core.SpecCheck{point(other, "met"), point(pointOne, "unmet")},
+		},
+		{
 			name: "all met", status: "pass", detail: "no violated spec check",
 			rows: []core.SpecCheck{point(pointOne, "met"), point(other, "n/a")},
 		},
@@ -139,12 +169,8 @@ func TestSpecGateSaysWhatAPersonCanDo(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			specCrossBundle(t, false, tc.rows...)
-			var human bytes.Buffer
-			r := &cli.Runner{Out: &human, Human: &human, Diag: &bytes.Buffer{}, Now: fixedRuntime().Now}
-			code := gatecli.Run(t.Context(), r, []string{"--max-severity", "important", "--live", "skip", "--coverage", "warn"},
-				gatecli.Request{Repo: "acme/app", Pr: "5101"})
-			lines := strings.Split(strings.TrimSpace(human.String()), "\n")
-			if got := lines[len(lines)-1]; code != cli.ExitRefused || got != tc.want {
+			code, got := gateTail(t)
+			if code != cli.ExitRefused || got != tc.want {
 				t.Fatalf("exit %d, last line %q\nwant exit 1, %q", code, got, tc.want)
 			}
 		})
@@ -173,4 +199,105 @@ func TestReportListsThePointsOfTheIssue(t *testing.T) {
 	if start < 0 || start+len(want) > len(resp.Human) || !slices.Equal(resp.Human[start:start+len(want)], want) {
 		t.Fatalf("report:\n%s\nwant:\n%s", strings.Join(resp.Human, "\n"), strings.Join(want, "\n"))
 	}
+}
+
+// post.json and record.json can hold two reviews of one head. The gate judges
+// the newer one, whichever file it is in.
+func TestGateJudgesTheNewerReceipt(t *testing.T) {
+	const early, late = "2026-01-01T00:00:00Z", "2026-01-02T00:00:00Z"
+	for _, tc := range []struct{ name, old, newer string }{
+		{name: "recorded last", old: "/post.json", newer: "/record.json"},
+		{name: "posted last", old: "/record.json", newer: "/post.json"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			crossBundle(t, "")
+			writeSpecReceipt(t, tc.old, early, "met")
+			writeSpecReceipt(t, tc.newer, late, "violated")
+			resp := runCross(t)
+			if spec, evidence := dimOf(t, resp, "spec"), dimOf(t, resp, "evidence"); spec.Status != "fail" || evidence.Status != "fail" {
+				t.Errorf("spec %q evidence %q, want both to fail", spec.Status, evidence.Status)
+			}
+		})
+	}
+}
+
+func writeSpecReceipt(t *testing.T, name, at, status string) {
+	t.Helper()
+	raw, err := json.Marshal(map[string]any{
+		"schema_version": "1", "head": storeHeadSHA, "recorded_at": at, "posted_at": at,
+		"spec_checks": []core.SpecCheck{point(pointOne, status)},
+		"evidence": core.EvidenceReceipt{
+			Head: storeHeadSHA, DiffSHA256: digestOf(crossDiff), Insufficient: status != "met",
+			Receipts: core.EvidenceReceipts{Complete: true}, Spec: core.EvidenceSpec{Total: 1, Covered: 1, Min: 80, Met: true},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, crossStore+name, string(raw))
+}
+
+func TestTheOrderOfTheRowsChangesNothing(t *testing.T) {
+	rows := []core.SpecCheck{point("1. "+pointOne, "violated"), point("2. "+pointOne, "met"), point(pointOne, "met")}
+	for _, order := range [][3]int{{0, 1, 2}, {2, 0, 1}, {1, 2, 0}, {2, 1, 0}} {
+		specCrossBundle(t, false, rows[order[0]], rows[order[1]], rows[order[2]])
+		assertSpecDim(t, runCross(t), "fail", 1, "violated spec check: 1. "+pointOne)
+	}
+}
+
+func TestOneReviewerCannotDisagreeWithItself(t *testing.T) {
+	resp := runSpecGate(t, &reportcore.Flags{Check: "important"}, []core.SpecCheck{
+		specCheck(violatedItem, "met"), specCheck(violatedItem, "violated"),
+	})
+	assertSpecDim(t, resp, "fail", 1, "violated spec check: "+violatedItem)
+}
+
+// The evidence line may point to spec only while nothing else is wrong.
+func TestEvidencePointsToSpecOnlyWhenNothingElseIsWrong(t *testing.T) {
+	gate := func(t *testing.T, gaps ...string) (core.GateDimension, string) {
+		t.Helper()
+		specCrossBundle(t, false, point(pointOne, "violated"))
+		raw, err := json.Marshal(core.Record{
+			SchemaVersion: "1", Status: "pr", Head: storeHeadSHA, SpecChecks: []core.SpecCheck{point(pointOne, "violated")},
+			Evidence: &core.EvidenceReceipt{
+				Head: storeHeadSHA, DiffSHA256: digestOf(crossDiff), Gaps: gaps, Insufficient: len(gaps) > 0,
+				Receipts: core.EvidenceReceipts{Complete: true}, Spec: core.EvidenceSpec{Min: 80, Met: true},
+			},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		writeFile(t, crossStore+"/record.json", string(raw))
+		_, try := gateTail(t)
+		return dimOf(t, runCross(t), "evidence"), try
+	}
+	const advice = "fix the evidence gaps in review.json and re-run record"
+	alone, try := gate(t)
+	if alone.Detail != "a reviewer says a point of the issue is not met, see spec [review-insufficient]" || strings.Contains(try, advice) {
+		t.Errorf("alone: evidence = %q, %q", alone.Detail, try)
+	}
+	both, try := gate(t, "spec check item \"other\" is not an item in context.txt")
+	if both.Count == nil || *both.Count != 2 || !strings.Contains(both.Detail, "2 evidence gap(s)") || !strings.Contains(try, advice) {
+		t.Errorf("with a second gap: evidence = %+v, %q", both, try)
+	}
+}
+
+func TestAnUnfinishedReviewIsOnlyFinished(t *testing.T) {
+	specCrossBundle(t, true, point(pointOne, "violated"))
+	sealResume(t)
+	const want = "try: finish the incomplete execution with the same verdict run command plus --resume, " +
+		"then re-run record, then re-run gate"
+	if _, try := gateTail(t); try != want {
+		t.Errorf("got  %q\nwant %q", try, want)
+	}
+}
+
+func gateTail(t *testing.T) (int, string) {
+	t.Helper()
+	var human bytes.Buffer
+	r := &cli.Runner{Out: &human, Human: &human, Diag: &bytes.Buffer{}, Now: fixedRuntime().Now}
+	code := gatecli.Run(t.Context(), r, []string{"--max-severity", "important", "--live", "skip", "--coverage", "warn"},
+		gatecli.Request{Repo: "acme/app", Pr: "5101"})
+	lines := strings.Split(strings.TrimSpace(human.String()), "\n")
+	return code, lines[len(lines)-1]
 }

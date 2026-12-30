@@ -628,7 +628,8 @@ func gateTail(st *state) (bool, *core.ReportGate) {
 		}
 	}
 	return failed, stoppedGate(st, &core.ReportGate{
-		Passed: !failed, Dimensions: dims, EvidenceIsSpec: evidenceIsSpec(st), Unreviewed: readcommon.UntrackedNote(st.dir),
+		Passed: !failed, Dimensions: dims, EvidenceIsSpec: evidenceIsSpec(st), Try: gateTries(st),
+		Unreviewed: readcommon.UntrackedNote(st.dir),
 	})
 }
 

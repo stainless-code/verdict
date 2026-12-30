@@ -21,8 +21,7 @@ func TestGateGolden(t *testing.T) {
 		writeFiles(t, dir, map[string]string{
 			".verdict/state/5201/findings.json": findingsDoc(
 				finding(sigInfo, "open", "informational", "said", "inline")),
-			".verdict/state/5201/post.json":   coveredPostDoc(headA, 31),
-			".verdict/state/5201/record.json": evidenceRecordDoc(),
+			".verdict/state/5201/post.json": coveredPostDoc(headA, 31),
 		})
 	}
 	goArgs := splitRepo("gate", "5201", "--max-severity", "critical", "--live", "skip")
@@ -37,8 +36,7 @@ func TestGateGolden(t *testing.T) {
 		writeFiles(t, dir, map[string]string{
 			".verdict/state/5201/findings.json": findingsDoc(
 				finding(sigCrit, "open", "critical", "walked", "inline")),
-			".verdict/state/5201/post.json":   coveredPostDoc(headA, 32),
-			".verdict/state/5201/record.json": evidenceRecordDoc(),
+			".verdict/state/5201/post.json": coveredPostDoc(headA, 32),
 		})
 	}
 	goArgs = splitRepo("gate", "5201", "--max-severity", "important", "--live", "skip")
@@ -101,7 +99,7 @@ func TestGateGolden(t *testing.T) {
 func coveredPostDoc(head string, id int) string {
 	return fmt.Sprintf(`{"schema_version":"1","review":{"id":%d},`+
 		`"head":%q,"posted_at":"2026-01-01T00:00:00Z","confidence":null,"security_summary":null,`+
-		`"coverage":{"percent":100,"attested":24,"total":24,"files":2,"exempt":0,"gaps":0}}`, id, head)
+		`"coverage":{"percent":100,"attested":24,"total":24,"files":2,"exempt":0,"gaps":0},%s}`, id, head, passingEvidence())
 }
 
 // mkChunkedBundle lays out a two-chunk bundle whose recorded post is post.
@@ -113,18 +111,16 @@ func mkChunkedBundle(t *testing.T, dir, pr, post string) {
 			finding(sigInfo, "open", "informational", "said", "inline")),
 		".verdict/state/" + pr + "/chunks/manifest.json": `{"schema_version":"1","chunks":[` +
 			`{"name":"01","diff":"chunks/01.diff"},{"name":"02","diff":"chunks/02.diff"}]}`,
-		".verdict/state/" + pr + "/post.json":   post,
-		".verdict/state/" + pr + "/record.json": evidenceRecordDoc(),
+		".verdict/state/" + pr + "/post.json": post,
 	})
 }
 
-// evidenceRecordDoc is a minimal record.json carrying a passing evidence
-// receipt for headA, so the pass-path gate goldens pin evidence pass.
-func evidenceRecordDoc() string {
-	return fmt.Sprintf(`{"schema_version":"1","status":"pr","head":%q,`+
-		`"evidence":{"head":%q,"diff_sha256":"0000000000000000000000000000000000000000000000000000000000000000",`+
+// passingEvidence is the evidence receipt of a complete review of headA. The
+// gate judges one review, so it sits in the same document as the coverage.
+func passingEvidence() string {
+	return fmt.Sprintf(`"evidence":{"head":%q,"diff_sha256":"0000000000000000000000000000000000000000000000000000000000000000",`+
 		`"receipts":{"total":0,"covered":0,"exempt":0,"complete":true},`+
-		`"spec":{"total":0,"covered":0,"min":80,"met":true},"insufficient":false}}`, headA, headA)
+		`"spec":{"total":0,"covered":0,"min":80,"met":true},"insufficient":false}`, headA)
 }
 
 // chunkedPostDoc is the stored chunked post: the head plus the chunk
@@ -132,5 +128,5 @@ func evidenceRecordDoc() string {
 func chunkedPostDoc(head string, id, attested, total int) string {
 	return fmt.Sprintf(`{"schema_version":"1","review":{"id":%d},`+
 		`"head":%q,"posted_at":"2026-01-01T00:00:00Z","confidence":null,"security_summary":null,`+
-		`"chunk_coverage":{"attested":%d,"total":%d}}`, id, head, attested, total)
+		`"chunk_coverage":{"attested":%d,"total":%d},%s}`, id, head, attested, total, passingEvidence())
 }

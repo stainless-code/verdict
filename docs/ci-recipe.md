@@ -97,10 +97,10 @@ head, so no fork code runs beside your secrets (see the manual's _Every PR_).
 ## Merge gating
 
 Branch protection should require the recipe's job name (`review + merge gate` in the
-example). The gate composes two machine exits, both documented in the
-operator manual:
+example). Two of its steps have machine exits, both documented in the operator
+manual. Only `gate` says whether the change can merge:
 
-- `ready --check`: 0 reviewable (recommendation `review`), 1 `wait` or
+- `ready --check`: 0 a review can start (recommendation `review`), 1 `wait` or
   `nudge-author`, 2 usage, 3 tool error. A check that is still running does
   not block (`ready` exits 0); use `--wait-for build --timeout <duration>` to
   wait for it. A

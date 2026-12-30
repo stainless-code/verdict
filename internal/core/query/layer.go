@@ -351,9 +351,11 @@ func inboxFlags() reportcore.Flags {
 	return reportcore.Flags{Status: "all", Kind: "all", Live: "skip", Cost: true}
 }
 
+// detailFlags ask what gate asks by default, so a PASS means the same in a view
+// and in CI. Only the live threads are left out: a view reads no host.
 func (l *Layer) detailFlags() reportcore.Flags {
 	flags := inboxFlags()
-	flags.Check = l.check
+	flags.Check, flags.Coverage = l.check, "require"
 	return flags
 }
 

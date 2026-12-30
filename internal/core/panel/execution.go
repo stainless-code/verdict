@@ -713,6 +713,10 @@ func (s *Execution) Problem() string {
 const SpecFix = "change the code so it meets the point, or correct the point in the issue, " +
 	"then fetch, review and record again"
 
+// SpecSplit is what a person can do about a point the reviewers disagree on.
+const SpecSplit = "read the point and the code yourself: if the point is not met, change the code, " +
+	"otherwise say it more clearly in the issue, then fetch, review and record again"
+
 // SpecOnly reports a finished review held back by nothing but SpecGap.
 func (s *Execution) SpecOnly() bool {
 	return s != nil && s.CrossRequired && s.SpecGap != "" && s.Gap == "" && s.BlockingGap == ""

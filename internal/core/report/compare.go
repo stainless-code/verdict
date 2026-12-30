@@ -702,7 +702,7 @@ func claimedChunkNames(review *jq.Obj) map[string]bool {
 }
 
 func (a *attestation) readReceipt(st *state, readDir string) {
-	cov := readStoredCoverage(st.dir, coverageIdentity(st))
+	cov := readStoredCoverage(&st.reviews)
 	if isRegular(filepath.Join(readDir, filepath.FromSlash(compareManifestFile))) {
 		if cov.chunks != nil && cov.chunks.Total > 0 && cov.chunks.Attested == cov.chunks.Total {
 			a.complete = true

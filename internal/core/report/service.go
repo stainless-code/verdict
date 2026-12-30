@@ -13,7 +13,6 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 	"github.com/stainless-code/verdict/internal/core/approval"
 	panelcore "github.com/stainless-code/verdict/internal/core/panel"
-	"github.com/stainless-code/verdict/internal/core/reviewdoc"
 	"github.com/stainless-code/verdict/internal/core/risk"
 	"github.com/stainless-code/verdict/internal/jq"
 	"github.com/stainless-code/verdict/internal/provenance"
@@ -85,11 +84,13 @@ type state struct {
 	validation         *core.ValidationData
 	judgements         []core.ValidationResult
 	evidence           *evidenceState
+	reviews            readcommon.StoredReceipts
 	dir                string
 	now                string
 	headSHA            string
 	baseSHA            string
 	panelSrc           string
+	specUnread         string
 	compPosted         string
 	live               liveState
 	nOpen              int
@@ -259,6 +260,7 @@ func loadState(ctx context.Context, st *state) *core.RefusalError {
 	st.now = st.req.TimeUTC()
 	st.entries = entries
 	st.headSHA, st.baseSHA = bundleHeads(st.dir)
+	st.reviews = readcommon.ReadStoredReceipts(st.dir, risk.CoverageIdentity(st.dir, st.headSHA))
 	st.panel, st.panelSrc = bundlePanel(st.dir)
 	if ref := loadStatePatch(ctx, st); ref != nil {
 		return st.withWarnings(ref)
@@ -281,8 +283,7 @@ func loadState(ctx context.Context, st *state) *core.RefusalError {
 	st.execution = execution
 	execution.Stamp(st.entries)
 	execution.ApplyEvidence(st.currentEvidenceReceipt())
-	st.specFailures = reviewdoc.SpecFailuresOfBundle(st.dir)
-	st.specPoints = specPointsOf(st)
+	loadStateSpec(st)
 	return nil
 }
 
@@ -313,7 +314,7 @@ func loadStateValidation(st *state) {
 	if !st.flags.Validation {
 		return
 	}
-	if data := storedValidation(st.dir); data != nil {
+	if data := storedValidation(st); data != nil {
 		st.validation = data
 		if !st.req.JSONOnly {
 			st.loadStoredValidationRows(data)
@@ -336,22 +337,25 @@ func loadStateValidation(st *state) {
 	}
 }
 
-func storedValidation(dir string) *core.ValidationData {
-	for _, suffix := range []string{readcommon.PostSuffix, readcommon.RecordSuffix} {
-		raw, err := jq.CappedFile(dir+suffix, jq.MaxPRBytes)
-		if err != nil {
-			continue
-		}
-		var receipt core.Record
-		if err := json.Unmarshal(raw, &receipt); err != nil || receipt.ValidationMode == "" {
-			continue
-		}
-		return &core.ValidationData{
-			Hash: receipt.ValidationHash, Counts: receipt.ValidationCounts,
-			Mode: receipt.ValidationMode, Floors: receipt.RigorFloors,
-		}
+// storedValidation is the validation the judged review recorded, nil when that
+// review recorded none.
+func storedValidation(st *state) *core.ValidationData {
+	judged := st.reviews.Judged()
+	if judged == nil {
+		return nil
 	}
-	return nil
+	raw, err := jq.CappedFile(st.dir+judged.Suffix, jq.MaxPRBytes)
+	if err != nil {
+		return nil
+	}
+	var receipt core.Record
+	if err := json.Unmarshal(raw, &receipt); err != nil || receipt.ValidationMode == "" {
+		return nil
+	}
+	return &core.ValidationData{
+		Hash: receipt.ValidationHash, Counts: receipt.ValidationCounts,
+		Mode: receipt.ValidationMode, Floors: receipt.RigorFloors,
+	}
 }
 
 func loadRefusal(err error) *core.RefusalError {

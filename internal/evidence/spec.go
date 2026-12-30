@@ -258,20 +258,15 @@ func (keys specItemIndex) match(citation string) (*SpecItem, string) {
 	}
 }
 
-// SpecItemKey is a citation without its list marker and extra spaces.
-func SpecItemKey(citation string) string {
-	return stripSpecMarker(normalizeLine(citation))
-}
-
-// SameSpecItem reports two citations of one item. The marker is optional, so
-// it tells two items apart only when both citations carry one.
-func SameSpecItem(a, b string) bool {
-	a, b = normalizeLine(a), normalizeLine(b)
-	if a == b {
-		return true
+// SpecItemKey is a citation without its list marker and extra spaces, and the
+// number of a numbered one. Any marker is optional, so only two different
+// numbers tell two items with the same words apart.
+func SpecItemKey(citation string) (key, number string) {
+	text := normalizeLine(citation)
+	if isNumberedItem(text) {
+		number = text[:strings.IndexAny(text, ".)")]
 	}
-	key := stripSpecMarker(a)
-	return key == stripSpecMarker(b) && (a == key || b == key)
+	return stripSpecMarker(text), number
 }
 
 func stripSpecMarker(text string) string {
@@ -346,6 +341,18 @@ func specEvidenceNotCode(cited string, df *DiffFile) bool {
 
 func hasSpecEvidence(chk SpecCheckInput) bool {
 	return chk.EvidencePath != "" || chk.Quote != "" || chk.Line != 0
+}
+
+// UngradedItems are the items none of the citations names.
+func UngradedItems(items []SpecItem, citations []string) []SpecItem {
+	keys := specItemKeys(items)
+	graded := make(map[string]struct{}, len(items))
+	for _, citation := range citations {
+		if item, _ := keys.match(citation); item != nil {
+			graded[item.ID] = struct{}{}
+		}
+	}
+	return missingSpecItems(items, graded)
 }
 
 func missingSpecItems(items []SpecItem, covered map[string]struct{}) []SpecItem {

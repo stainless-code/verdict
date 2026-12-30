@@ -125,9 +125,9 @@ Fix: copy the full sig prefix from `report` output.
 
 ## `approve-blocked`
 
-Cause: a binding `APPROVE` is refused while findings stand open (triage has not cleared them).
+Cause: a binding `APPROVE` is refused while findings stand open (triage has not cleared them), or while the review calls a point of the issue not met.
 
-Fix: triage the findings or re-run with `--force`.
+Fix: triage the findings, or change the code so it meets the point and review again. `--force` approves anyway and says so in the posted text. It does not get past `review-insufficient`, which is also the answer when one of two reviewers calls a point violated and no confirmed finding backs it.
 
 ## `artifact-path-unsafe`
 

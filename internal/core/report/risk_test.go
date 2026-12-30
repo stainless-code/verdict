@@ -72,7 +72,7 @@ func TestReportRiskFloorOverride(t *testing.T) {
 func TestReportRiskMaxRiskPassOffline(t *testing.T) {
 	req := fixture(t, "[]")
 	writeFile(t, ".verdict/state/5101/post.json",
-		`{"head":"`+storeHeadSHA+`","coverage":{"gaps":0},"risk":{"level":"medium","rationale":"Touches shared persistence layer cleanly.","assessed_head":"`+storeHeadSHA+`"}}`)
+		`{"head":"`+storeHeadSHA+`","coverage":{"gaps":0},`+passingEvidence()+`,"risk":{"level":"medium","rationale":"Touches shared persistence layer cleanly.","assessed_head":"`+storeHeadSHA+`"}}`)
 
 	resp, ref := reportcore.Run(context.Background(), &reportcore.Request{
 		ReadRequest: req,
