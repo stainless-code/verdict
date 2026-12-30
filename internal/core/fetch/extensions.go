@@ -271,8 +271,13 @@ func viewFilter(ctx2 *fetchRunCtx) (func(string) bool, error) {
 func bothNames(files []hunks.File, withheld func(path, old string) bool) map[string]bool {
 	out := map[string]bool{}
 	for i := range files {
-		if path, old := files[i].Path, files[i].OldPath; old != "" && old != path && withheld(path, old) {
-			out[path], out[old] = true, true
+		names := files[i].Names()
+		if len(names) < 2 || !withheld(files[i].Path, files[i].OldPath) &&
+			!slices.ContainsFunc(files[i].Also, func(name string) bool { return withheld(name, "") }) {
+			continue
+		}
+		for _, name := range names {
+			out[name] = true
 		}
 	}
 	return out

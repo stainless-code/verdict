@@ -56,7 +56,7 @@ FUZZ_TARGETS := \
 	./internal/dashboard:FuzzTruncate \
 	./internal/evidence:FuzzMatchQuote \
 	./internal/hunks:FuzzFiles \
-	./internal/hunks:FuzzHeaderPaths \
+	./internal/hunks:FuzzSectionNames \
 	./internal/hunks:FuzzParse \
 	./internal/jq:FuzzDecodeJSONLOrdered \
 	./internal/jq:FuzzDecodeOrdered \

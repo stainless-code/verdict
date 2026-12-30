@@ -601,7 +601,7 @@ func joinFullDiff(
 			m = map[string]any{}
 		}
 		p := paths(m)
-		parts = append(parts, "diff --git a/"+p.old+" b/"+p.new)
+		parts = append(parts, "diff --git "+scanGitPath("a/", p.old)+" "+scanGitPath("b/", p.new))
 		body := patch(m)
 		if strings.Contains(body, "@@") {
 			parts = append(parts, body)

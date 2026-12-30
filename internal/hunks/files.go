@@ -16,6 +16,7 @@ type File struct {
 	OldPath      string
 	Path         string
 	PreviousPath string
+	Also         []string
 	Hunks        []Hunk
 	AddedLines   []string
 	Size         int64
@@ -43,10 +44,16 @@ func Files(diffText string) []File {
 }
 
 type fileScan struct {
-	name   string
 	files  []File
+	names  nameScan
 	lineNo int
 	cur    int
+}
+
+// Names are what the section calls its file.
+func (f *File) Names() []string {
+	names := Names{Old: f.OldPath, New: f.Path, Also: f.Also}
+	return names.All()
 }
 
 func (s *fileScan) visit(ln string) {
@@ -66,32 +73,33 @@ func (s *fileScan) open(ln string) {
 	if s.cur >= 0 {
 		s.files[s.cur].EndLine = s.lineNo - 1
 	}
-	oldPath, newPath := HeaderPaths(ln)
-	s.files = append(s.files, File{
-		Header:       ln,
-		OldPath:      oldPath,
-		Path:         newPath,
-		PreviousPath: previousPath(oldPath, newPath),
-		StartLine:    s.lineNo,
-		Size:         int64(len(ln)) + 1,
-	})
+	s.files = append(s.files, File{Header: ln, StartLine: s.lineNo, Size: int64(len(ln)) + 1})
 	s.cur = len(s.files) - 1
-	s.name = newPath
+	s.names = nameScan{}
+	s.name(ln)
+}
+
+// name reads a line above the section's first hunk.
+func (s *fileScan) name(ln string) {
+	f := &s.files[s.cur]
+	if f.HunkMarks > 0 || !s.names.read(ln) {
+		return
+	}
+	names := s.names.names()
+	f.OldPath, f.Path, f.Also = names.Old, names.New, names.Also
+	f.PreviousPath = previousPath(names.Old, names.New)
 }
 
 func (s *fileScan) count(ln string) {
+	s.name(ln)
 	f := &s.files[s.cur]
 	switch {
 	case strings.HasPrefix(ln, hunkHeader):
 		f.HunkCount++
 		f.HunkMarks++
-		f.Hunks = append(f.Hunks, hunkRows(s.name, ln)...)
+		f.Hunks = append(f.Hunks, hunkRows(f.Path, ln)...)
 	case strings.HasPrefix(ln, "@@"):
 		f.HunkMarks++
-	case strings.HasPrefix(ln, renameFrom):
-		f.PreviousPath = UnquotePath(strings.TrimPrefix(ln, renameFrom))
-	case strings.HasPrefix(ln, renameTo):
-		s.name = UnquotePath(strings.TrimPrefix(ln, renameTo))
 	case addedContent(ln):
 		f.Additions++
 		f.AddedLines = append(f.AddedLines, ln[1:])
@@ -127,8 +135,6 @@ func removedContent(ln string) bool {
 const (
 	diffGitPrefix = "diff --git "
 	hunkHeader    = "@@ "
-	renameTo      = "rename to "
-	renameFrom    = "rename from "
 	devNullPath   = "/dev/null"
 	newline       = "\n"
 )

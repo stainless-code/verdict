@@ -243,8 +243,8 @@ func ScanMoved(root, dir string) string {
 // writes as a single added hunk. A binary file has no text in the diff.
 func scannedText(section string) (path, text string, shown bool) {
 	const newline = "\n"
-	header, body, _ := strings.Cut(section, newline)
-	_, path = hunks.HeaderPaths(header)
+	_, body, _ := strings.Cut(section, newline)
+	path = hunks.SectionNames(section).New
 	_, hunk, added := strings.Cut(body, "\n@@ ")
 	if !added {
 		return path, "", !hunks.Binary(body)

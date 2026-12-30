@@ -1,25 +1,21 @@
 package config
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/stainless-code/verdict/internal/hunks"
 )
 
-// ExcludedEndpoint reports whether a privacy exclusion glob covers either
-// rename endpoint of one diff section: the b-side path, or the a-side path when
-// the section renamed it. Matching one endpoint withholds the whole section, so
-// a rename out of an excluded path never discloses the other endpoint's bytes.
-func ExcludedEndpoint(path, oldPath string, exclusions []string) bool {
-	for _, glob := range exclusions {
-		if Match(glob, path) {
-			return true
-		}
-		if oldPath != "" && oldPath != path && Match(glob, oldPath) {
-			return true
-		}
-	}
-	return false
+// ExcludedNames reports whether a privacy exclusion glob covers any name of one
+// diff section: the b-side path, the a-side path when the section renamed it,
+// and each name it may have when it does not settle that. One match withholds
+// the whole section, so a rename out of an excluded path never discloses the
+// other endpoint's bytes.
+func ExcludedNames(names, exclusions []string) bool {
+	return slices.ContainsFunc(exclusions, func(glob string) bool {
+		return slices.ContainsFunc(names, func(name string) bool { return Match(glob, name) })
+	})
 }
 
 // WithoutExcludedSections returns diffText without the file sections the
@@ -33,16 +29,11 @@ func WithoutExcludedSections(diffText string, exclusions []string) string {
 	preamble, sections := hunks.Sections(diffText)
 	kept := make([]string, 0, len(sections))
 	for i := range sections {
-		oldPath, newPath := hunks.HeaderPaths(diffHeaderLine(sections[i]))
-		if ExcludedEndpoint(newPath, oldPath, exclusions) {
+		names := hunks.SectionNames(sections[i])
+		if ExcludedNames(names.All(), exclusions) {
 			continue
 		}
 		kept = append(kept, sections[i])
 	}
 	return preamble + strings.Join(kept, "")
-}
-
-func diffHeaderLine(section string) string {
-	header, _, _ := strings.Cut(section, "\n")
-	return header
 }

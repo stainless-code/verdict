@@ -28,6 +28,8 @@ The set is `.env` and the `.env.*` family at any depth, private keys
 `kubeconfig`, `.netrc`, `.npmrc`, `.pypirc`, `.envrc`, `.pgpass`, `.htpasswd`),
 and Terraform state (`*.tfstate`, `*.tfstate.*`). Both sides of a rename are
 probed, so renaming `.env` to `notes.txt` keeps the section out of the review.
+The names come from the lines git writes for them, and where a diff does not
+settle a name, each one that it may mean withholds the file.
 Matching is ASCII case-insensitive over the cleaned path, so `Server.PEM`,
 `ID_RSA`, `.Env.local`, and `./keys//id_rsa` are withheld like their canonical
 spellings — the floor is the file's identity, not its name's letter case.

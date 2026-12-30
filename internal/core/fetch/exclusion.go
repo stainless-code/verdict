@@ -70,6 +70,9 @@ func excludedDiff(raw string, defaults, explicit []exclude.Rule, attrs []byte) (
 		kept.WriteString(strings.Join(lines[cursor:start], ""))
 		section := strings.Join(lines[start:end], "")
 		rule, drop := exclusionRule(secrets, defaults, explicit, attrs, f.Path, f.OldPath)
+		for at := 0; at < len(f.Also) && !drop; at++ {
+			rule, drop = exclusionRule(secrets, defaults, explicit, attrs, f.Also[at], "")
+		}
 		if drop {
 			receipt.Excluded = append(receipt.Excluded, ExcludedPath{
 				Path: f.Path, OldPath: f.OldPath, RuleID: rule.ID, Pattern: rule.Pattern, Reason: rule.Reason, Bytes: len(section),

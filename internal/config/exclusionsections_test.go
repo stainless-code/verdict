@@ -48,7 +48,7 @@ func TestWithoutExcludedSectionsKeepsPreamble(t *testing.T) {
 	}
 }
 
-func TestExcludedEndpoint(t *testing.T) {
+func TestExcludedNames(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		path, oldPath string
@@ -63,11 +63,11 @@ func TestExcludedEndpoint(t *testing.T) {
 		{path: "secretive/plan.md", exclusions: []string{"secret/**"}, want: false},
 	}
 	for _, tc := range tests {
-		if got := config.ExcludedEndpoint(tc.path, tc.oldPath, tc.exclusions); got != tc.want {
-			t.Errorf("ExcludedEndpoint(%q, %q, %v) = %t, want %t", tc.path, tc.oldPath, tc.exclusions, got, tc.want)
+		if got := config.ExcludedNames([]string{tc.path, tc.oldPath}, tc.exclusions); got != tc.want {
+			t.Errorf("ExcludedNames(%q, %q, %v) = %t, want %t", tc.path, tc.oldPath, tc.exclusions, got, tc.want)
 		}
 	}
-	if got := config.ExcludedEndpoint("secret/plan.md", "", []string{"secret/*"}); !got {
+	if got := config.ExcludedNames([]string{"secret/plan.md"}, []string{"secret/*"}); !got {
 		t.Error("single-star glob did not match inside one directory")
 	}
 }

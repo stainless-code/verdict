@@ -23,10 +23,12 @@ func blastChanges(diff string) []blastChange {
 	cur := -1
 	newLine := 0
 	inHunk := false
+	files := hunks.Files(diff)
 	for ln := range strings.SplitSeq(diff, "\n") {
 		switch {
 		case strings.HasPrefix(ln, blastDiffGit):
-			out, cur = openBlastChange(out, ln)
+			out, cur = openBlastChange(out, files[0].Path)
+			files = files[1:]
 			newLine = 0
 			inHunk = false
 		case cur < 0:
@@ -52,8 +54,7 @@ func blastFileHeader(ln string) bool {
 	return strings.HasPrefix(ln, "+++") || strings.HasPrefix(ln, "---")
 }
 
-func openBlastChange(out []blastChange, ln string) ([]blastChange, int) {
-	_, p := hunks.HeaderPaths(ln)
+func openBlastChange(out []blastChange, p string) ([]blastChange, int) {
 	if p == "" {
 		return out, -1
 	}

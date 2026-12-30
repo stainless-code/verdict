@@ -100,8 +100,8 @@ func requireAllShown(ctx context.Context, r *session, mode *localMode, paths []s
 	shown := map[string]bool{}
 	_, sections := hunks.Sections(diff)
 	for _, section := range sections {
-		from, to := hunks.SectionPaths(section)
-		shown[from], shown[to] = true, true
+		names := hunks.SectionNames(section)
+		shown[names.Old], shown[names.New] = true, true
 	}
 	for _, path := range changed {
 		if !shown[path] {
@@ -216,8 +216,8 @@ func captureScan(ctx context.Context, r *session, dir string, mode *localMode) e
 	unshown := reviewstate.Entries{}
 	_, sections := hunks.Sections(string(diff))
 	for _, section := range sections {
-		header, body, _ := strings.Cut(section, newline)
-		_, path := hunks.HeaderPaths(header)
+		_, body, _ := strings.Cut(section, newline)
+		path := hunks.SectionNames(section).New
 		shown = append(shown, path)
 		if hunks.Binary(body) {
 			unshown[path] = reviewstate.Binary

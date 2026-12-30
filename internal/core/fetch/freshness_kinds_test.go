@@ -114,8 +114,8 @@ func unshownPaths(t *testing.T, git gitFunc, bundle string) []string {
 	shown := map[string]string{}
 	_, sections := hunks.Sections(string(raw))
 	for _, section := range sections {
-		header, body, _ := strings.Cut(section, "\n")
-		_, path := hunks.HeaderPaths(header)
+		_, body, _ := strings.Cut(section, "\n")
+		path := hunks.SectionNames(section).New
 		_, ids, _ := strings.Cut(body, "index ")
 		ids, _, _ = strings.Cut(ids, "\n")
 		_, id, _ := strings.Cut(strings.Fields(ids + " ")[0], "..")

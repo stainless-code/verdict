@@ -289,7 +289,7 @@ func withholdDiffPaths(ctx *fetchRunCtx, raw []byte) []string {
 	files := hunks.Files(string(raw))
 	var out []string
 	for i := range files {
-		if config.ExcludedEndpoint(files[i].Path, files[i].OldPath, exclusions) {
+		if config.ExcludedNames(files[i].Names(), exclusions) {
 			out = append(out, files[i].Path)
 		}
 	}
@@ -353,7 +353,7 @@ func filterDiffBytes(raw []byte, exclusions []string) []byte {
 func withheldPaths(files []hunks.File, exclusions []string) map[string]bool {
 	withheld := map[string]bool{}
 	for i := range files {
-		if config.ExcludedEndpoint(files[i].Path, files[i].OldPath, exclusions) {
+		if config.ExcludedNames(files[i].Names(), exclusions) {
 			withheld[files[i].Path] = true
 		}
 	}

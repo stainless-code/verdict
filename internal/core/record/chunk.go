@@ -189,9 +189,7 @@ func slicedView(diffText string, caps map[string]int64) string {
 }
 
 func cutSection(section string, caps map[string]int64) string {
-	header, _, _ := strings.Cut(section, "\n")
-	_, path := hunks.HeaderPaths(header)
-	capBytes, ok := caps[path]
+	capBytes, ok := caps[hunks.SectionNames(section).New]
 	if !ok || int64(len(section)) <= capBytes {
 		return section
 	}

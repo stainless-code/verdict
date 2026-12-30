@@ -85,8 +85,8 @@ func TestFilesRenameAttribution(t *testing.T) {
 	t.Parallel()
 	diff := "diff --git a/old.go b/new.go\nrename from old.go\nrename to newer.go\n@@ -1 +1 @@\n-a\n+b\n"
 	files := hunks.Files(diff)
-	if len(files) != 1 || files[0].Path != "new.go" {
-		t.Fatalf("Files() = %+v; want the header b-side", files)
+	if len(files) != 1 || files[0].Path != "newer.go" {
+		t.Fatalf("Files() = %+v; want the renamed path", files)
 	}
 	if got := files[0].Hunks[0].File; got != "newer.go" {
 		t.Errorf("hunk row file = %q; want the renamed path", got)

@@ -269,8 +269,8 @@ type filePatchHeader struct {
 }
 
 func parseFilePatch(section string, windows bool) (*patchedFile, *core.RefusalError) {
-	first, rest, _ := strings.Cut(section, lf)
-	name, ref := sectionPath(first, windows)
+	_, rest, _ := strings.Cut(section, lf)
+	name, ref := sectionPath(section, windows)
 	if ref != nil {
 		return nil, ref
 	}
@@ -293,15 +293,15 @@ func parseFilePatch(section string, windows bool) (*patchedFile, *core.RefusalEr
 	return &head.file, nil
 }
 
-func sectionPath(first string, windows bool) (string, *core.RefusalError) {
-	if !strings.HasPrefix(first, "diff --git a/") && !strings.HasPrefix(first, `diff --git "a/`) {
+func sectionPath(section string, windows bool) (string, *core.RefusalError) {
+	if !strings.HasPrefix(section, "diff --git a/") && !strings.HasPrefix(section, `diff --git "a/`) {
 		return "", refusePatch(CodePatchUnsafe, "fix.patch has a section without git's a/ and b/ prefixes")
 	}
-	oldPath, newPath := hunks.HeaderPaths(first)
-	if oldPath != newPath {
-		return "", refusePatch(CodePatchUnsafe, "fix.patch renames %q to %q: apply it with git apply", oldPath, newPath)
+	names := hunks.SectionNames(section)
+	if names.Old != names.New {
+		return "", refusePatch(CodePatchUnsafe, "fix.patch renames %q to %q: apply it with git apply", names.Old, names.New)
 	}
-	return newPath, safePatchPath(newPath, windows)
+	return names.New, safePatchPath(names.New, windows)
 }
 
 func (h *filePatchHeader) readAll(rest string) (body bool, ref *core.RefusalError) {

@@ -125,9 +125,9 @@ func TestScanGitPathQuotesAmbiguousPaths(t *testing.T) {
 			t.Errorf("scanGitPath(%q) = %s; want %s", c.rel, got, c.want)
 		}
 		header := "diff --git " + got + " " + scanGitPath(scanSideDelete, c.rel)
-		_, newPath := hunks.HeaderPaths(header)
+		newPath := hunks.SectionNames(header).New
 		if newPath != c.rel {
-			t.Errorf("HeaderPaths(%q) new side = %q; want %q", header, newPath, c.rel)
+			t.Errorf("SectionNames(%q) new side = %q; want %q", header, newPath, c.rel)
 		}
 	}
 }
