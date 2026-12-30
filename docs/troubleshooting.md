@@ -76,6 +76,9 @@ Fix: For a snapshot timeout, check the repository and worktree for a stuck
 Git process, lock files, or large LFS/filter operations. Raise `--timeout`
 if snapshotting the repository legitimately takes longer.
 
+An agent that exits in time and leaves a process running is no timeout: `run` ends
+that process, warns, and judges the agent by its exit code and its review.
+
 If the agent itself timed out, re-run with a larger `--timeout`, or pass
 the agent's faster flags after `--` on verbs that accept agent arguments.
 

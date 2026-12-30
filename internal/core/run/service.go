@@ -488,6 +488,7 @@ func (st *state) probe(ctx context.Context, args *launchArgs) *core.RefusalError
 	if ctx.Err() != nil {
 		return st.refuse(codeCanceled, msgCanceled)
 	}
+	ownExit(&res)
 	out := res.Stdout + res.Stderr
 	if len(out) > probeOutputCap {
 		out = out[:probeOutputCap]
@@ -1073,6 +1074,9 @@ func (st *state) verdict(ctx context.Context, args *launchArgs, spawn spawned, s
 		return ref
 	case res == nil:
 		return st.refuse(codeAgentSpawnFailed, fmt.Sprintf("could not start agent '%s'", args.def.Name))
+	case res.Unended:
+		return st.refuse(codeAgentFailed, args.def.Name+
+			" exited but left processes running that verdict could not end, so what it wrote may still change — end them, then run again")
 	case res.TimedOut:
 		return st.refuse(codeAgentTimeout, fmt.Sprintf(
 			"%s ran past the %ds watchdog and was killed (raise --timeout)",
