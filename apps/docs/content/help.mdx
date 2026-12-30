@@ -61,11 +61,11 @@ An approval needs `--bind`, and no open finding. You also can’t approve your o
 
 ### What does it cost?
 
-Verdict costs nothing. Your agent uses its model up to four times for one review: twice to look, twice to check. [What does a review cost?](/guides/cost) shows how to see it and how to limit it.
+Verdict costs nothing. Your agent uses its model up to four times for one review: twice to look, twice to check. When an answer isn’t valid, Verdict asks for it once more. [What does a review cost?](/guides/cost) shows how to see it and how to limit it.
 
 ### Does Verdict see my code?
 
-Verdict runs on your computer and has no server. Your agent sends what it reads to the provider of its model. Secrets are left out before that. [What the agent can reach](/concepts/sandbox) has the details.
+Verdict runs on your computer and has no server. Your agent sends what it reads to the provider of its model. Files that are named like a secret, such as `.env`, are left out before that. **A key inside any other file isn’t:** [it goes along](/rules/leave-out#what-about-a-key-inside-a-file). [What the agent can reach](/concepts/sandbox) has the details.
 
 ### Can I use a local model?
 

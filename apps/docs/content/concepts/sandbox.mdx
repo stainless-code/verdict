@@ -19,9 +19,9 @@ Your agent reads text that somebody else wrote. If that text talks it into somet
 | Reach programs on your computer | No | No | **Yes** |
 | See variables of other programs | **Yes** | No | **Yes** |
 
-Windows has no such sandbox. A review only starts there after your consent, and the table shows why. WSL is Linux.
+Windows has no such sandbox. A review only starts there after your consent, and the table shows why. WSL is Linux. Codex is different: it brings a sandbox of its own, on Windows and on a Mac.
 
-“Keys and logins” are the usual places: `~/.ssh`, `~/.aws`, `~/.config/gh`, Docker, Kubernetes, the cloud tools, `.netrc`, `.npmrc`, the keychain, and the logins of all agents that Verdict knows. A key in `~/notes.txt` isn’t on this list.
+“Keys and logins” are the usual places: `~/.ssh`, `~/.aws`, `~/.config/gh`, Docker, Kubernetes, the cloud tools, `.netrc`, `.npmrc`, the keychain, and the logins of all agents that Verdict knows. A key in `~/notes.txt` isn’t on this list, and neither is one [inside your code](/rules/leave-out#what-about-a-key-inside-a-file).
 
 **The agent’s own network is how it reaches its model.** What it reads, it can send there. That is the same as without Verdict.
 

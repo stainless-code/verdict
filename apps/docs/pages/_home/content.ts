@@ -113,7 +113,7 @@ export const facts = [
   },
   {
     title: "Where your code goes",
-    text: "Your agent sends the change, and the files it reads, to the provider of its model, as it always does. Verdict has no server and collects nothing. It only talks to your code host, and to GitHub when you update it.",
+    text: "Your agent sends the change, and the files it reads, to the provider of its model, as it always does. Verdict has no server and collects nothing. It only talks to your code host and, when you update it, to the place you installed it from.",
     href: "/concepts/sandbox",
     link: "Who can see what",
   },
@@ -125,7 +125,7 @@ export const facts = [
   },
   {
     title: "Where it runs",
-    text: "On a Mac as it is. On Linux with bubblewrap. On Windows there is no sandbox, so a review there needs your consent.",
+    text: "On a Mac as it is. On Linux with bubblewrap. On Windows, only Codex has a sandbox, its own. A review there needs your consent.",
     href: "/start/install",
     link: "Install Verdict",
   },

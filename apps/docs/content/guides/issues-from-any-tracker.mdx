@@ -46,7 +46,9 @@ It has to answer both points. [Does it do what was asked?](/rules/issue-or-spec)
 
 ## Get the text out of your tracker
 
-These commands come from the documentation of each tool. They need an account, so nobody has run them for this page. Open the file before you hand it over.
+These commands come from the documentation of each tool. They need an account, so nobody has run them for this page. 
+
+**Look into the file before you hand it over.** Verdict finds a point only in a list, usually a line that starts with `-`. When your tool prints the issue in another form, let your agent turn it into such a list.
 
 ### Jira
 
@@ -82,7 +84,7 @@ With [Microsoft’s `az`](https://learn.microsoft.com/en-us/cli/azure/boards/wor
 az boards work-item show --id 12 --query 'fields."System.Description"' --output tsv > item-12.md
 ```
 
-Azure Boards [keeps this text as HTML](https://learn.microsoft.com/en-us/azure/devops/boards/queries/titles-ids-descriptions), and Verdict finds no list in HTML. Write the points as lines that start with `-`, or let your agent do it.
+Azure Boards [keeps this text as HTML](https://learn.microsoft.com/en-us/azure/devops/boards/queries/titles-ids-descriptions), and Verdict finds no list in HTML. So this one always needs that step.
 
 ### Notion
 

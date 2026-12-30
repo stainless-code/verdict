@@ -26,7 +26,7 @@ Verdict starts the same agent, and doesn’t believe it. It compares every quote
 | **Where your code goes** | To the maker of your agent | To the maker of your agent | To the service | To the maker of the model |
 | **Without a pull request** | Yes | Yes | CodeRabbit and Copilot: yes | Yes, with a setting |
 | **What you get** | A yes or a no with reasons, files, and a review if you post it | A text | Comments on the pull request | Comments on the pull request |
-| **Stops a merge** | When a rule of yours is broken | No | Copilot only comments unless you change that. CodeRabbit has checks for it | Not by itself. A setting turns the opinion of the model into a check that can fail |
+| **Stops a merge** | When a rule of yours is broken | No | Copilot comments, and can approve if you allow it. CodeRabbit can block with checks that you turn on | Not by itself. With two settings, its answer is a check that you can require. It fails when the model asks for changes |
 | **Costs** | Nothing, besides your agent | Nothing, besides your agent | For each review, or in a plan | Nothing, besides the model |
 | **Set up** | One program for each person, one file for CI | Nothing | Once for the whole team | One file for CI |
 
@@ -46,12 +46,14 @@ Your code goes to one more company, and you pay for the reviews:
 
 | Read on 30 December 2026 | What a review costs |
 | --- | --- |
-| [CodeRabbit](https://www.coderabbit.ai/pricing) | 1 or 3 dollars. A single developer gets 50 dollars a month for free |
+| [CodeRabbit](https://www.coderabbit.ai/pricing) | 1 dollar for each 25 files, or 3 dollars for each 50 in the larger plan. A single developer gets 50 dollars a month for free |
 | [GitHub Copilot](https://docs.github.com/en/copilot/concepts/agents/code-review) | On average 0.25 dollars with the lowest effort, 1.50 in the middle and 10 with the highest, by GitHub’s own estimate |
 
 ## Take PR-Agent
 
-…when you want comments on pull requests from a model of your choice, with your own key. It is open source under the MIT licence. It also writes descriptions and answers questions on the pull request.
+…when you want comments on pull requests from a model of your choice, with your own key. It is open source under the MIT licence. It also writes descriptions, answers questions, and compares the change with an issue from GitHub, GitLab, Azure DevOps, Jira or Asana.
+
+It doesn’t hide what it left out: files that didn’t fit are listed. With more settings, it can approve small changes, by rules that you can read in its documentation.
 
 Its page calls it a community-maintained project that Qodo has handed on.
 
@@ -61,7 +63,7 @@ Its page calls it a community-maintained project that Qodo has handed on.
 
 ## Take Verdict
 
-…when you already pay for a coding agent and want to know whether you can trust what it says. When your code shouldn’t go to another company. Or when a review should be able to say no, and has to say why.
+…when you already pay for a coding agent and want to know whether you can trust what it says. When your code shouldn’t go to another company. Or when a yes should rest on something that you can check: a quoted line, a test, and nothing left unread.
 
 It doesn’t make your agent smarter: a bug that both reviewers miss stays missed. [What has been measured](/concepts/measured) is still little. And it is before version 1.0, so [a step can change something](/reference/updating).
 

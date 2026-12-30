@@ -2,7 +2,7 @@
 title: Leave files out
 seo:
   title: Exclude generated files and secrets from review
-description: Generated files and lockfiles are left out, and secrets always are. Add your own, look at the list before a review, and see what was left out.
+description: Generated files and lockfiles are left out, and files for secrets always are. Add your own, look at the list before a review, and see what was left out.
 ---
 
 Your agent only gets what is worth a review. Look at the list first:
@@ -28,7 +28,7 @@ preview: 1 included, 2 excluded (318 bytes reviewed, 266 excluded)
 Two kinds of files are always missing:
 
 - **Written by a program:** lockfiles, minified files, snapshots, `dist`, `vendor`, and what `.gitattributes` marks as `linguist-generated`.
-- **Secrets:** `.env` and its relatives, private keys, `.npmrc`, `credentials.json`, the state of Terraform and others. Templates such as `.env.example` stay in.
+- **Files for secrets:** `.env` and its relatives, private keys, `.npmrc`, `credentials.json`, the state of Terraform and others. Templates such as `.env.example` stay in.
 
 ## Leave out more
 
@@ -50,7 +50,11 @@ For a single review, use `--ignore "translations/**"`.
 
 No. No option and no pattern does that. Renaming doesn’t help either: a file that was called `.env` before the change stays out.
 
-But Verdict goes by the name of a file here. A key in the middle of `cart.js` is part of the change, and your agent sees it. When it would end up in a review, `verdict post` stops: it recognises the usual shapes of keys.
+## What about a key inside a file?
+
+**It goes to your agent, and to the provider of its model.** Verdict looks at the name of a file, not for keys in it. A key in the middle of `cart.js` is part of the change, like every other line. So look for keys before the review.
+
+Only the last step has a net: when a key would end up in a review, `verdict post` stops. It recognises the usual shapes of keys.
 
 ## Does the author know?
 

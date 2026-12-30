@@ -10,7 +10,7 @@ Verdict writes the file for your CI. It then runs on your own runner, with your 
 {/* shop: clean */}
 
 ```sh
-verdict init --ci github --agent claude --yes
+verdict init --ci github --agent claude
 ```
 
 ```text
@@ -24,6 +24,14 @@ next: commit .github/workflows/verdict-review.yml with .verdict/, set the reposi
 ```
 
 The folder `.verdict` holds [the rules for your repository](/rules/settings). Commit it together with the file.
+
+### Your repository has rules already
+
+Then the command above stops and changes nothing. **Don’t add `--yes`:** it replaces the rules of your team. Let Verdict print only the file for the CI:
+
+```sh
+verdict init --ci github --agent claude --print > .github/workflows/verdict-review.yml
+```
 
 ## Three things that only you can do
 
