@@ -38,11 +38,26 @@ func OwnView(argv []string, base string) []string {
 	for remounts-remountArgs >= end && argv[remounts-remountArgs] == remountOption {
 		remounts -= remountArgs
 	}
-	out := slices.Concat(argv[:start], mountsUnder(argv[start:end], base), argv[end:remounts])
+	view := argv[start:end]
+	out := slices.Concat(argv[:start], mountsUnder(view, base), argv[end:remounts])
 	if remounted(argv[remounts:closing], base) {
 		out = append(out, remountOption, base)
 	}
+	if base == "" {
+		out = append(out, besideView(argv[remounts:closing], view)...)
+	}
 	return append(out, argv[closing:]...)
+}
+
+// besideView keeps the remounts of directories the view did not rebuild.
+func besideView(remounts, view []string) []string {
+	var out []string
+	for pair := range slices.Chunk(remounts, remountArgs) {
+		if at := slices.Index(view, pair[1]); at < 1 || view[at-1] != tmpfsOption {
+			out = append(out, pair...)
+		}
+	}
+	return out
 }
 
 const (

@@ -173,11 +173,13 @@ func TestBwrapRefusesACredentialsParentPutAtAnEntrysName(t *testing.T) {
 	s.requireNothingRan(t, `cat "$HOME/projects/gh/hosts.yml"`, entry)
 }
 
+// Linux caps one argument or environment string at 32 pages, and a page is
+// 16 KiB on some arm64 hosts, so the string here is counted in pages.
 func TestBwrapRefusesAnEnvironmentTooLongToStart(t *testing.T) {
 	requireBwrap(t)
 	home := homeOutsideTmp(t)
 	root := gitRoot(t)
-	env := []string{"PATH=" + os.Getenv("PATH"), "HOME=" + home, "BIG=" + strings.Repeat("x", 1<<18)}
+	env := []string{"PATH=" + os.Getenv("PATH"), "HOME=" + home, "BIG=" + strings.Repeat("x", 64*os.Getpagesize())}
 	for name, commander := range map[string]core.Commander{"watchdog": coreexec.Watchdog{}, "runner": coreexec.Runner{}} {
 		sb, ref := prepareSandbox(t.Context(), commander, root, root,
 			sandboxInputs{childEnv: env, accountHome: home}, false)
