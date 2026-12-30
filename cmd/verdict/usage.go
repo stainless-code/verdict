@@ -865,7 +865,7 @@ func usageText() string {
 		"skill/upgrade/uninstall/serve/config/acp/lsp: " +
 		"stdout is exactly one JSON envelope (schema_version 1);\n" +
 		"  all human progress goes to stderr. Errors emit {data:null,error:{code,message}} non-zero.\n" +
-		"  Glossary: https://stainless-code.com/verdict/docs/glossary\n"
+		"  Glossary: https://stainless-code.com/verdict/reference/words\n"
 }
 
 func arityUsage(cmd, repo, pr string) bool {
