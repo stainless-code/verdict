@@ -140,8 +140,11 @@ func checkNetworkOnlyRefusal(t *testing.T, goos string) {
 	}
 }
 
+// homeInputs names home as the child's and as the host's: without a host
+// environment the sandbox reads the settings of whoever runs the test.
 func homeInputs(home string) sandboxInputs {
-	return sandboxInputs{childEnv: []string{"HOME=" + home}}
+	env := []string{"HOME=" + home}
+	return sandboxInputs{childEnv: env, hostEnv: env}
 }
 
 func TestSeatbeltLiteralEscapesQuotesAndBackslashes(t *testing.T) {

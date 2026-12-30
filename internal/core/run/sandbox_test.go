@@ -525,8 +525,11 @@ func TestSeatbeltProfileAllowsOnlyTheLaunchsServerPort(t *testing.T) {
 
 func shippedRowProfile(t *testing.T, def *agentcatalog.Launch) string {
 	t.Helper()
-	st := &state{req: &core.RunRequest{}}
-	box, err := st.decidedBox(def, []string{"HOME=" + t.TempDir()}, nil,
+	// The settings come from the request's environment, not the child's: one
+	// with no HOME there reads the settings of whoever runs the test.
+	env := []string{"HOME=" + t.TempDir()}
+	st := &state{req: &core.RunRequest{Environ: env}}
+	box, err := st.decidedBox(def, env, nil,
 		hostsandbox.Inputs{}, hostsandbox.SandboxExecTool, "sandbox-exec")
 	if err != nil {
 		t.Fatalf("%s: %v", def.Name, err)
