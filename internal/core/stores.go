@@ -140,7 +140,7 @@ type TriageClaim struct {
 // FindingEntry is one merged finding in findings.json. Place is where its lines
 // are in the reviewed version of the file. ReportedAs is its name in the last
 // recorded review where that is not the sig, and "none" when that review gave
-// the sig to another finding.
+// the sig to another finding. Reviewed is the code that review read.
 type FindingEntry struct { //nolint:govet // field order is the published property order
 	Reproduction    *repro.Receipt `anyOf:"null" json:"reproduction,omitempty"`
 	reproductionRaw *jq.Obj        `json:"-"`
@@ -182,9 +182,20 @@ type FindingEntry struct { //nolint:govet // field order is the published proper
 	Fingerprint      string           `json:"fingerprint,omitempty"                   optional:"true"`
 	Place            *codeplace.Place `anyOf:"null"                                   json:"place,omitempty"`
 	ReportedAs       string           `json:"reported_as,omitempty"                   optional:"true"`
+	Reviewed         *ReviewedCode    `anyOf:"null"                                   json:"reviewed,omitempty"`
 	Proposal         *Proposal        `anyOf:"null"                                   json:"proposal,omitempty"`
 	History          []HistoryEvent   `json:"history"`
 	Extra            *jq.Obj          `json:"-"`
+}
+
+// ReviewedCode is what the review recorded last read of a finding's file. A
+// decision is about that code, whatever was fetched since.
+type ReviewedCode struct {
+	// State is what was reviewed, and File the version of the file in it.
+	State string `json:"state"`
+	File  string `json:"file"`
+	// Lines says that the finding's lines were in the file.
+	Lines bool `json:"lines"`
 }
 
 // Proposal is a status that the reviewing agent claims in triage[]. It counts
@@ -227,7 +238,7 @@ type BriefSite struct { //nolint:govet // field order is the published property 
 }
 
 // HistoryEvent is one append-only findings history entry.
-type HistoryEvent struct {
+type HistoryEvent struct { //nolint:govet // field order is the published property order
 	At       string     `json:"at"`
 	Event    string     `enum:"reported|claim|reopened|revalidation|addressed|triaged|withheld|validation|reported-again|proposed" json:"event"` //nolint:revive // the wire contract needs every event on one tag line
 	Actor    string     `json:"actor,omitempty"`
@@ -235,6 +246,7 @@ type HistoryEvent struct {
 	SHA      string     `json:"sha,omitempty"`
 	State    string     `json:"state,omitempty"`
 	File     string     `json:"file,omitempty"`
+	Lines    bool       `json:"lines,omitempty"`
 	Severity string     `json:"severity,omitempty"`
 	KBCredit []KBCredit `json:"kb_credit,omitempty"`
 }
@@ -441,6 +453,7 @@ func wireProvenance(e *FindingEntry, o *jq.Obj) {
 const (
 	keyPlace      = "place"
 	keyReportedAs = "reported_as"
+	keyReviewed   = "reviewed"
 	keyProposal   = "proposal"
 	keyLine       = "line"
 	keyAt         = "at"
@@ -453,6 +466,9 @@ func wirePlace(e *FindingEntry, o *jq.Obj) {
 	if e.ReportedAs != "" {
 		o.Set(keyReportedAs, e.ReportedAs)
 	}
+	if e.Reviewed != nil {
+		o.Set(keyReviewed, e.Reviewed.Wire())
+	}
 	if e.Proposal != nil {
 		o.Set(keyProposal, jq.NewObj(keyStatus, e.Proposal.Status, "rationale", e.Proposal.Rationale, keyAt, e.Proposal.At))
 	}
@@ -460,8 +476,25 @@ func wirePlace(e *FindingEntry, o *jq.Obj) {
 
 // PlaceWire is place as findings.json holds it.
 func PlaceWire(place *codeplace.Place) *jq.Obj {
-	return jq.NewObj("file", place.File, "lines", place.Lines, "around", place.Around,
-		keyLine, place.Line, "span", place.Span, "alone", place.Alone)
+	return jq.NewObj("file", place.File, "lines", place.Lines, "above", place.Above, "below", place.Below,
+		"up", place.Up, "down", place.Down, "before", place.Before, "after", place.After, "rest", place.Rest,
+		keyLine, place.Line, "span", place.Span,
+		"alone", place.Alone, "whole", place.Whole)
+}
+
+// Wire is the code as findings.json holds it.
+func (c *ReviewedCode) Wire() *jq.Obj {
+	return jq.NewObj("state", c.State, "file", c.File, "lines", c.Lines)
+}
+
+// ReviewedCodeOf reads what the review recorded last read of a finding's file,
+// nil when an older version recorded it.
+func ReviewedCodeOf(entry *jq.Obj) *ReviewedCode {
+	code := decodeField[ReviewedCode](entry, keyReviewed)
+	if code == nil || code.State == "" {
+		return nil
+	}
+	return code
 }
 
 // PlaceOf reads a stored finding's place, nil when it has none to go by.
@@ -782,7 +815,7 @@ var findingKeys = map[string]bool{
 	"lastSeen": true, "rationale": true, "triagedAt": true, "triagedBy": true,
 	"source": true, "tool": true, "rule_id": true, "fingerprint": true,
 	"history": true, reproductionKey: true,
-	keyPlace: true, keyReportedAs: true, keyProposal: true,
+	keyPlace: true, keyReportedAs: true, keyReviewed: true, keyProposal: true,
 }
 
 // FindingEntryOf decodes one ordered store entry into the typed shape.
@@ -836,6 +869,7 @@ func entryOptions(e *FindingEntry, obj *jq.Obj) {
 	e.Fingerprint, _ = fieldString(obj, "fingerprint")
 	e.Place = PlaceOf(obj)
 	e.ReportedAs, _ = fieldString(obj, keyReportedAs)
+	e.Reviewed = ReviewedCodeOf(obj)
 	e.Proposal = decodeField[Proposal](obj, keyProposal)
 }
 

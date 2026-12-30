@@ -39,7 +39,12 @@ warn: no fetch-time hunk snapshot (.verdict/state/local-ch/hunks.tsv missing) â€
         "at": "0000-00-00T00:00:00Z",
         "event": "reported"
       }
-    ]
+    ],
+    "reviewed": {
+      "state": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "file": "diff f6d87d7609395308474544554f85c6da222599c073c724fb57d5fc90d80df500",
+      "lines": false
+    }
   }
 ]
 --- file C/.verdict/state/local-ch/hunks.tsv ---

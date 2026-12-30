@@ -1635,7 +1635,7 @@ warn: reproduced finding 85f1aca7c210a828396ae08c6adfd4e6a2fe44c4 has no runnabl
 recorded: .verdict/state/local-mx/findings.json (200 open) + .verdict/state/local-mx/record.json — report/triage read it; post stays refused (no PR target)
 not a real problem? verdict triage acme/app local-mx --sig <the id at the end of its line> --status false-positive --rationale "<why, 30 characters or more>"
 --- files ---
---- file C/.verdict/state/local-mx/findings.json (size=198447 sha256=6d19698592e344c924c70e36c1a166a1943458edf52cc028b7939e92364dda34) ---
+--- file C/.verdict/state/local-mx/findings.json (size=254897 sha256=89f0ed698f046bc58056b520f754d89ec837d4df69f00212d9cb79847fa85dfc) ---
 --- file C/.verdict/state/local-mx/record.json ---
 {
   "schema_version": "1",

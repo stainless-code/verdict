@@ -2209,6 +2209,14 @@ human-mode snapshots are JSON-shaped, so the fold touches only the bidi
 marks (U+061C, U+200E, U+200F) Go's encoder leaves unescaped, replacing each
 with a space; use `--json` when a machine consumes them.
 
+**It gives a CI runner no commands either.** GitHub Actions and Azure Pipelines
+read `##[` and `##vso[` as a command anywhere in a line, so Verdict prints a space
+before the bracket, and `--json` writes it as `\u005b`. `fix` and `show` leave it
+alone, because `${x##[0-9]}` is plain bash. In CI, Verdict also changes `##[` in
+what `fix` and `show` print. A step that loses `GITHUB_ACTIONS` or `TF_BUILD`
+(`sudo`, `env -i`, `docker run` without `-e`) gets the text as it is, so don't
+print it to the log there.
+
 `mcp config` also takes `--json`. Machine modes never prompt: under `--json` (and any future `--agent` plain-text mode) the script never blocks on interactive setup or confirm — it fails typed (exit 1 — or 2/3 on usage/gate-tool errors — with a `try:` hint) or degrades with a notice, so agents run it headless. `threads` refreshes only `.verdict/state/<pr>/threads.json` from the host (all six
 hosts; GitHub reads GraphQL `reviewThreads`) and returns the feed tally — it
 never refetches the diff, so it is the cheap re-read after replies,
@@ -10784,29 +10792,40 @@ And one rule says which finding is which:
   A decision about the first does not cover it, and two of them in one review both
   stay.
 
-The order is: fix, review the fix (`fetch`, `run`, `record`), then close. `triage`
-decides about the code that was reviewed last, and warns when the checkout has
-moved on since: the next `record` would open the finding again.
+The order is: fix, review the fix (`fetch`, `run`, `record`), then close. A
+decision is about the code that the review recorded last did read, and about no
+other. `triage` warns when the checkout has moved on since, or when a newer fetch
+has no recorded review yet: the next `record` opens the finding again if that code
+changed. `addressed` opens again when its file is edited later, so close findings
+after the last push.
+
+When the finding's lines were changed or deleted, and no later review reported it,
+there are no lines left to decide about. The decision then counts for the file as
+reviewed, like `addressed`.
 
 ### The same file, the same lines
 
-A decision's event in `findings.json` carries `state` (the reviewed commit, or
-`state:<digest>` for uncommitted work) and `file`, the version of the finding's
-file: its mode and git blob id. So committing the fix keeps an `addressed`, and so
-does a new base that leaves the file alone. One changed byte opens it, whether the
-change or the base brought it.
+A finding's `reviewed` in `findings.json` is what the review recorded last read of
+it: `state` (the reviewed commit, or `state:<digest>` for uncommitted work),
+`file`, the version of the finding's file (its mode and git blob id), and `lines`,
+whether the finding's lines were there. A decision's event keeps a copy. So
+committing the fix keeps an `addressed`, and so does a new base that leaves the
+file alone. One changed byte opens it, whether the change or the base brought it.
+A finding on a deleted line is about the file as the change leaves it.
 
 A finding's `place` carries its line, how many lines it is about, a digest of
-those lines, and one of the code around them. `record` looks for the lines in the
-file as it is now. It finds them when they occur once, before and now, or when the
-code around them tells them from others like them. When it cannot tell, the
-decision does not count and the finding is open again. A finding without a line is
-about its whole file. A renamed file is followed for the three decisions about
-lines, not for `addressed`.
+those lines, and digests of the code above and below them. `record` looks for the
+lines in the file as it is now. It finds them when nothing above them changed, or
+nothing below them; when they occur once, before and now; or when the code on one
+side tells them from others like them. When it cannot tell, the decision does not
+count and the finding is open again. That takes edits on both sides of lines that
+occur more than once. A finding without a line is about its whole file. A renamed
+file is followed.
 
 Where git does not have the reviewed commit, as for a pull request read without a
 clone, `record` knows the lines that the diff shows and no others. That opens a
-finding more often, never less.
+finding more often, never less. A decision made then stays when the commits are
+fetched later and the code is the same.
 
 ### What a person reads
 
@@ -10832,10 +10851,8 @@ a finding. The first `record` of this version settles both:
 - What the agent closed is a proposal, and the finding is open. The gate and
   `report` read it that way before that `record` already.
 - An `addressed` opens when the fetched delta (`fetch --since`) touches its path.
-- A `false-positive`, `wont-fix`, or `deferred` stays when the code that the finding
-  quotes occurs once in the file.
-- Without anything to go by, the decision is opened once, and `record` says why.
-  Only a decision on the very commit that the finding was reported on stays.
+- Every other decision is opened once, and `record` says why. Only one on the very
+  commit that the finding was reported on stays.
 
 ## Panel verification
 

@@ -127,8 +127,9 @@ review "one of them changed"
 holds "the changed one is open" "7 false-positive important, 13 open important"
 gate "changed lines" 1
 
-# Two lines that read the same, and an edit right beside one: nothing says which
-# is which any more, so that decision does not count.
+# Two lines that read the same, and an edit right beside one: the other side still
+# says which is which. With both sides edited nothing does, and that decision does
+# not count any more.
 start
 code "${TOP[@]}" "${FIRST[@]}" "${BETWEEN[@]}" "${SECOND[@]}"
 review "beside" "$(at 6 important)" "$(at 12 important)"
@@ -136,7 +137,10 @@ decide 6 false-positive
 decide 12 wont-fix
 code "${TOP[@]}" 'func renamed() {' "${FIRST[@]:1}" "${BETWEEN[@]}" "${SECOND[@]}"
 review "an edit beside one of them"
-holds "only that one opens" "6 open important, 12 wont-fix important"
+holds "the code below tells them apart" "6 false-positive important, 12 wont-fix important"
+code "${TOP[@]}" 'func again() {' "${FIRST[1]}" '	return // now' "${FIRST[@]:2}" "${BETWEEN[@]}" "${SECOND[@]}" '// the end'
+review "edits on both sides of one of them"
+holds "only that one opens" "6 open important, 13 wont-fix important"
 
 # Neither a milder word nor an agent's claim opens the gate.
 for FINDERS in 2 1; do

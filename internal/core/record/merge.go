@@ -934,6 +934,7 @@ func keepHigher(st *state, m, n *jq.Obj) {
 func mergePlace(m, n *jq.Obj) {
 	if place, _ := n.Get(fieldPlace); place != nil && readcommon.StatusOf(m) == statusOpen {
 		m.Set(fieldPlace, place)
+		m.Set(fieldReviewed, readcommon.FieldOf(n, fieldReviewed))
 	}
 	m.Delete(fieldReportedAs)
 	if name, _ := n.Get(fieldReportedAs); name != nil {

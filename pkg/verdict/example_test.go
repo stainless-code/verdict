@@ -107,7 +107,7 @@ func ExampleClient_Triage() {
 		fmt.Println("hint:", ref.Hint != "")
 	}
 	// Output:
-	// triaged c1111111 -> deferred — for notes.txt as it was reviewed; a later record opens it again if the file has changed by then
+	// triaged c1111111 -> deferred — nothing notes which code the last review read, so a later record opens it again; to close it for good, record a review with this version first
 	// refused: unknown-sig
 	// hint: true
 }

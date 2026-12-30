@@ -22,11 +22,13 @@ import (
 
 // code reads the lines of the files under review, each once.
 type code struct {
-	version func(path, side string) string
-	content func(version, path string) (string, bool)
-	index   *evidence.DiffIndex
-	renames map[string]string
-	texts   map[[2]string]*codeplace.Text
+	version  func(path, side string) string
+	content  func(version, path string) (string, bool)
+	inCommit func(state, path string) string
+	index    *evidence.DiffIndex
+	renames  map[string]string
+	texts    map[[2]string]*codeplace.Text
+	files    map[string]string
 }
 
 const fullDiff = "/full.diff"
@@ -39,6 +41,9 @@ func (st *state) readCode(ctx context.Context, runner core.Commander) {
 		}
 		return readcommon.FileVersion(ctx, runner, st.repoRoot, st.dir, path)
 	}
+	st.code.inCommit = func(state, path string) string {
+		return readcommon.CommitVersion(ctx, runner, st.repoRoot, state, path)
+	}
 	st.code.content = func(version, path string) (string, bool) {
 		return readcommon.FileContent(ctx, runner, st.repoRoot, version, path)
 	}
@@ -47,13 +52,28 @@ func (st *state) readCode(ctx context.Context, runner core.Commander) {
 func (c *code) load(dir string) {
 	raw, _ := noblock.ReadFile(dir + fullDiff) //nolint:errcheck // no diff shows no lines
 	c.index = evidence.IndexDiff(raw)
-	c.renames, c.texts = map[string]string{}, map[[2]string]*codeplace.Text{}
+	c.renames, c.texts, c.files = map[string]string{}, map[[2]string]*codeplace.Text{}, map[string]string{}
 	_, sections := hunks.Sections(string(raw))
 	for _, section := range sections {
 		if names := hunks.SectionNames(section); names.Old != "" && names.New != "" && names.Old != names.New {
 			c.renames[names.Old] = names.New
 		}
 	}
+}
+
+// file is the version of a file under review, whichever side of the change a
+// finding is on.
+func (c *code) file(path string) string {
+	if c.version == nil || path == "" {
+		return ""
+	}
+	if c.files == nil {
+		c.load("")
+	}
+	if _, read := c.files[path]; !read {
+		c.files[path] = c.version(path, "")
+	}
+	return c.files[path]
 }
 
 // text is the file as reviewed, or on the left side as it was before. When git
@@ -154,12 +174,34 @@ func (st *state) locate(m *jq.Obj) bool {
 // its line, which counts in the version it was reported on, and a quote.
 func (st *state) placeNow(m *jq.Obj, text *codeplace.Text) (codeplace.Place, bool) {
 	if known := core.PlaceOf(m); known != nil {
-		return known.Find(text)
+		if place, found := known.Find(text); found || known.Whole {
+			return place, found
+		}
+		return st.placeSinceCommit(m, known, text)
 	}
 	if line := rowOf(m).Line; line > 0 && st.seenAtHead(m) {
 		return codeplace.At(text, line, line)
 	}
 	return codeplace.Quoted(text, jq.StrOf(readcommon.FieldOf(m, fieldQuote)))
+}
+
+// placeSinceCommit finds lines that were known from a diff alone, once the
+// commit that was reviewed then is here to tell what was around them.
+func (st *state) placeSinceCommit(m *jq.Obj, known *codeplace.Place, text *codeplace.Text) (codeplace.Place, bool) {
+	then, path := core.ReviewedCodeOf(m), jq.StrOf(readcommon.FieldOf(m, fieldPath))
+	if then == nil || !then.Lines || st.code.inCommit == nil || rowOf(m).Side == sideLeft {
+		return codeplace.Place{}, false
+	}
+	version := st.code.inCommit(then.State, path)
+	content, ok := st.code.content(version, path)
+	if !ok {
+		return codeplace.Place{}, false
+	}
+	place, ok := codeplace.At(codeplace.Split(content, version), known.Line-known.Span+1, known.Line)
+	if !ok || place.Lines != known.Lines {
+		return codeplace.Place{}, false
+	}
+	return place.Find(text)
 }
 
 // nameFresh gives every finding of this review the name of the earlier finding
@@ -267,9 +309,24 @@ func (st *state) notePlace(entry, finding *jq.Obj) {
 	first, last, side := anchorRange(finding)
 	path := jq.StrOf(readcommon.FieldOf(entry, fieldPath))
 	if path == "" || first < 1 {
+		st.noteReviewed(entry, false)
 		return
 	}
-	if place, ok := codeplace.At(st.code.text(path, side), first, last); ok {
+	place, ok := codeplace.At(st.code.text(path, side), first, last)
+	if ok {
 		entry.Set(fieldPlace, core.PlaceWire(&place))
 	}
+	st.noteReviewed(entry, ok)
+}
+
+// noteReviewed says which code of the finding this review read. A decision is
+// about that, however long after it and whatever was fetched since.
+func (st *state) noteReviewed(entry *jq.Obj, lines bool) {
+	path := jq.StrOf(readcommon.FieldOf(entry, fieldPath))
+	code := core.ReviewedCode{State: st.reviewed(), File: st.code.file(path), Lines: lines}
+	if path == "" || code.State == "" {
+		entry.Delete(fieldReviewed)
+		return
+	}
+	entry.Set(fieldReviewed, code.Wire())
 }

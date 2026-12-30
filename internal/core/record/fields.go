@@ -44,6 +44,7 @@ const (
 	fieldTriage          = "triage"
 	fieldPlace           = "place"
 	fieldReportedAs      = "reported_as"
+	fieldReviewed        = "reviewed"
 	fieldProposal        = "proposal"
 	fieldTriagedAt       = "triagedAt"
 	fieldTriagedBy       = "triagedBy"

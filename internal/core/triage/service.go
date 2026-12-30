@@ -352,10 +352,17 @@ func reopenNote(entries []any, full string) string {
 	path := jq.StrOf(readcommon.FieldOf(e, "path"))
 	decision, closed := readcommon.DecisionOf(e)
 	switch {
-	case !closed || path == "" || decision.State == "":
+	case !closed || path == "":
 		return ""
-	case decision.Status == statusAddressed || readcommon.FieldOf(e, "place") == nil:
-		return core.FoldLine(" — for " + path + " as it was reviewed; a later record opens it again if the file has changed by then")
+	case decision.State == "":
+		return " — nothing notes which code the last review read, so a later record opens it again; to close it for good, " +
+			"record a review with this version first"
+	case decision.Status == statusAddressed:
+		return core.FoldLine(" — for " + path + " as it was reviewed. It opens again when that file is edited later, " +
+			"so close findings after the last push")
+	case !decision.Lines:
+		return core.FoldLine(" — for " + path + " as it was reviewed, because its lines changed, or read like others there; " +
+			"a later record opens it again if the file has changed by then")
 	}
 	return core.FoldLine(" — for the reviewed lines at " + readcommon.Locator(e) +
 		"; a later record opens it again if they have changed by then")
@@ -429,7 +436,7 @@ func (st *state) flipOne(ctx context.Context, dir string, m *jq.Obj, rationale, 
 		"actor", st.actor(),
 		"note", rationale,
 	)
-	st.stampCode(ctx, event, dir, jq.StrOf(readcommon.FieldOf(m, "path")))
+	st.stampCode(ctx, event, dir, m)
 	if len(credited) > 0 {
 		event.Set("kb_credit", credited)
 	}
@@ -441,20 +448,43 @@ func (st *state) flipOne(ctx context.Context, dir string, m *jq.Obj, rationale, 
 	m.Delete("proposal")
 }
 
-// stampCode binds the decision to the code it was made on, so that a later
-// record can tell whether that code is still the one under review.
-func (st *state) stampCode(ctx context.Context, event *jq.Obj, dir, path string) {
-	reviewed := readcommon.OpenBundle(dir).Reviewed()
-	if reviewed == "" || path == "" {
+// stampCode binds the decision to the code that the review recorded last read,
+// so that a later record can tell whether that is still the one under review.
+// What was fetched since is code that no review saw.
+func (st *state) stampCode(ctx context.Context, event *jq.Obj, dir string, m *jq.Obj) {
+	code := st.reviewedCode(ctx, dir, m)
+	if code == nil {
 		return
 	}
-	root := st.req.RepoRootPath()
-	event.Set(readcommon.KeyDecisionState, reviewed)
-	event.Set(readcommon.KeyDecisionFile, readcommon.FileVersion(ctx, st.commander(), root, dir, path))
-	if st.req.Status == statusAddressed && readcommon.CheckLocalFresh(ctx, st.commander(), root, dir) != nil {
+	event.Set(readcommon.KeyDecisionState, code.State)
+	event.Set(readcommon.KeyDecisionFile, code.File)
+	if code.Lines && st.req.Status != statusAddressed {
+		event.Set(readcommon.KeyDecisionLines, true)
+	}
+	if fetched := readcommon.OpenBundle(dir).Reviewed(); fetched != code.State {
+		st.warn("a newer fetch has no recorded review yet. The decision is about the code that was reviewed, so the next " +
+			"record opens the finding again if that code changed")
+		return
+	}
+	if st.req.Status == statusAddressed && readcommon.CheckLocalFresh(ctx, st.commander(), st.req.RepoRootPath(), dir) != nil {
 		st.warn("the checkout changed since this review. The decision is about the reviewed code, so the next record " +
 			"opens the finding again: review the fix first, then close it")
 	}
+}
+
+// reviewedCode is the code that a decision on m is about. An older version did
+// not note it, and then it is what the bundle holds, as long as that is what
+// the recorded review read.
+func (st *state) reviewedCode(ctx context.Context, dir string, m *jq.Obj) *core.ReviewedCode {
+	if code := core.ReviewedCodeOf(m); code != nil {
+		return code
+	}
+	recorded := cmp.Or(readcommon.JSONStr(dir+"/record.json", "reviewed"), readcommon.JSONStr(dir+"/record.json", "head"))
+	code := readcommon.FetchedCode(ctx, st.commander(), st.req.RepoRootPath(), dir, jq.StrOf(readcommon.FieldOf(m, "path")))
+	if code == nil || code.State != recorded {
+		return nil
+	}
+	return code
 }
 
 func (st *state) actor() string { return cmp.Or(st.req.Actor, "human") }

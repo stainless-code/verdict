@@ -54,11 +54,23 @@ warn: ignoring unknown kb rule 'f'
     ],
     "place": {
       "file": "diff e176a60f9fd5d2df201178734653752a8767f7cbad0d420d821d8e345833b589",
-      "lines": "8e0bc2dfe9c440d8aef1372ffad77d3551107d4104b61a7b4a8f2b2a72a4b171",
-      "around": "c866815aaf526574dc9ab1f8bfd73a6a2eb76410ddfe1b9ddc91ab243c5b86d1",
+      "lines": "8e0bc2dfe9c440d8aef1372ffad77d35",
+      "above": "435fa03ff8e0be86d8c6c81cbcc8b125",
+      "below": "d914cbe227193de6013d47936bacc9b8",
+      "up": 1,
+      "down": 3,
+      "before": "",
+      "after": "",
+      "rest": 0,
       "line": 2,
       "span": 1,
-      "alone": false
+      "alone": false,
+      "whole": false
+    },
+    "reviewed": {
+      "state": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "file": "diff e176a60f9fd5d2df201178734653752a8767f7cbad0d420d821d8e345833b589",
+      "lines": true
     }
   }
 ]

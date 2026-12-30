@@ -71,8 +71,16 @@ func ruleRows() []ruleRow {
 }
 
 func (r ruleRow) finding(line int, severity string) string {
-	return fmt.Sprintf(`{"path":%q,"line":%d,"side":"RIGHT","claim":"This line breaks the caller.",`+
-		`"quote":%q,"confidence":"high","severity":%q,"rigor":"walked"}`, r.path(), line, "x", severity)
+	return ruleFinding(r.path(), line, severity)
+}
+
+func ruleFinding(path string, line int, severity string) string {
+	return sideFinding(path, "RIGHT", line, severity)
+}
+
+func sideFinding(path, side string, line int, severity string) string {
+	return fmt.Sprintf(`{"path":%q,"side":%q,"line":%d,"claim":"This line breaks the caller.",`+
+		`"quote":%q,"confidence":"high","severity":%q,"rigor":"walked"}`, path, side, line, "x", severity)
 }
 
 // want is what the store holds of the row in the end: the statuses of its
@@ -136,14 +144,18 @@ func TestWhoClosesAFindingAndForWhichCode(t *testing.T) {
 
 func (r ruleRow) decide(t *testing.T, sig string) {
 	t.Helper()
-	if r.who == "agent" || r.who == "nobody" {
-		return
+	if r.who != "agent" && r.who != "nobody" {
+		decideRule(t, ruleRead(&testkit.Collector{}), sig, r.who)
 	}
+}
+
+func decideRule(t *testing.T, read core.ReadRequest, sig, status string) {
+	t.Helper()
 	_, ref := triagecore.Run(t.Context(), &triagecore.Request{
-		ReadRequest: ruleRead(&testkit.Collector{}), Sig: sig, Status: r.who, Rationale: "Decided by a person who looked at the code.",
+		ReadRequest: read, Sig: sig, Status: status, Rationale: "Decided by a person who looked at the code.",
 	})
 	if ref != nil {
-		t.Fatalf("triage %s: %v", r.path(), ref)
+		t.Fatalf("triage %s: %v", sig, ref)
 	}
 }
 
@@ -223,14 +235,30 @@ func ruleRead(c *testkit.Collector) core.ReadRequest {
 // reviewRule fetches the working tree and records a review that says findings.
 func reviewRule(t *testing.T, findings, claims []string) {
 	t.Helper()
+	fetchRule(t, "")
+	recordRule(t, findings, claims)
+}
+
+// fetchRule makes a bundle of the uncommitted work, or of the commits on base.
+func fetchRule(t *testing.T, base string) {
+	t.Helper()
 	read := ruleRead(&testkit.Collector{})
 	read.Pr = strings.TrimPrefix(ruleSlug, "local-")
 	var human, diag bytes.Buffer
 	if _, err := fetchcore.RunLocal(t.Context(), &fetchcore.LocalRequest{
-		ReadRequest: read, Effective: core.Defaults(), Human: &human, Diag: &diag,
+		ReadRequest: read, Flags: fetchcore.LocalFlags{BaseRef: base}, Effective: core.Defaults(), Human: &human, Diag: &diag,
 	}); err != nil {
 		t.Fatalf("fetch-local: %v\n%s", err, diag.String())
 	}
+}
+
+func recordRule(t *testing.T, findings, claims []string) {
+	t.Helper()
+	recordRead(t, ruleRead(&testkit.Collector{}), findings, claims)
+}
+
+func recordRead(t *testing.T, read core.ReadRequest, findings, claims []string) {
+	t.Helper()
 	review := map[string]json.RawMessage{
 		"schema_version": json.RawMessage(`"1"`),
 		"summary":        json.RawMessage(`"Read all of it."`),
@@ -241,10 +269,10 @@ func reviewRule(t *testing.T, findings, claims []string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(".verdict/state/"+ruleSlug+"/review.json", raw, 0o600); err != nil {
+	if err := os.WriteFile(".verdict/state/"+read.Pr+"/review.json", raw, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, ref := recordcore.Run(t.Context(), &recordcore.Request{ReadRequest: ruleRead(&testkit.Collector{}), Effective: core.Defaults()}); ref != nil {
+	if _, ref := recordcore.Run(t.Context(), &recordcore.Request{ReadRequest: read, Effective: core.Defaults()}); ref != nil {
 		t.Fatalf("record: %v (%s)", ref, ref.Message)
 	}
 }

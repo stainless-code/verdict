@@ -121,6 +121,8 @@ type Response struct {
 }
 
 type ingestState struct {
+	// fetched is the code of a file that the tool looked at.
+	fetched      func(path string) *core.ReviewedCode
 	dir          string
 	exclusionDir string
 	now          string
@@ -180,7 +182,23 @@ func prepareIngest(ctx context.Context, req *Request) (*ingestState, *parseOutpu
 	if ref != nil {
 		return nil, nil, ref
 	}
+	st.fetched = fetchedCode(ctx, req, dir)
 	return st, parsed, nil
+}
+
+// fetchedCode reads what the bundle holds of a file, each once.
+func fetchedCode(ctx context.Context, req *Request, dir string) func(path string) *core.ReviewedCode {
+	var runner core.Commander
+	if req.Runtime != nil {
+		runner = req.Commander
+	}
+	codes := map[string]*core.ReviewedCode{}
+	return func(path string) *core.ReviewedCode {
+		if _, read := codes[path]; !read {
+			codes[path] = readcommon.FetchedCode(ctx, runner, req.RepoRootPath(), dir, path)
+		}
+		return codes[path]
+	}
 }
 
 func validateSource(from string) *core.RefusalError {
@@ -606,6 +624,7 @@ func (st *ingestState) newFinding(
 		Tool:        r.Tool,
 		RuleID:      r.RuleID,
 		Fingerprint: r.Fingerprint,
+		Reviewed:    st.fetched(r.Path),
 		History:     history,
 	}
 }
@@ -711,6 +730,9 @@ func (st *ingestState) updateExisting(idx int, cand candidate) bool {
 	updated.Set("rigor_source", e.RigorSource)
 	setOrDelete(updated, "quote", e.Quote)
 	st.weighSeverity(updated, e.Severity)
+	if e.Reviewed != nil {
+		updated.Set("reviewed", e.Reviewed.Wire())
+	}
 	updated.Set("source", sourceTool)
 	setOrDelete(updated, keyTool, e.Tool)
 	setOrDelete(updated, "rule_id", e.RuleID)

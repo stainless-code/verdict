@@ -28,7 +28,10 @@ const (
 const (
 	KeyDecisionState = "state"
 	KeyDecisionFile  = "file"
+	KeyDecisionLines = "lines"
 	keyAt            = "at"
+	keyEvent         = "event"
+	keyHistory       = "history"
 	// KeyRaisedTo is on a reopened event that a higher severity caused.
 	KeyRaisedTo = "severity"
 )
@@ -50,6 +53,9 @@ type Decision struct {
 	State, File string
 	// ReportedAgain is when a later review reported the closed finding, or "".
 	ReportedAgain string
+	// Lines says that it is about the finding's lines, wherever they are, and not
+	// about that version of the file alone.
+	Lines bool
 }
 
 // DecisionOf reads the decision a closed finding stands on. ok is false for an
@@ -59,19 +65,30 @@ func DecisionOf(entry any) (decision Decision, ok bool) {
 	if status == "" || status == StatusOpen {
 		return Decision{}, false
 	}
-	for _, event := range jq.Elements(FieldOf(entry, "history")) {
+	for _, event := range jq.Elements(FieldOf(entry, keyHistory)) {
 		text := func(key string) string { return jq.StrOf(FieldOf(event, key)) }
-		switch text("event") {
+		switch text(keyEvent) {
 		case EventTriaged, EventAddressed:
 			decision, ok = Decision{
 				At: text(keyAt), Actor: text("actor"), Status: status, Note: text("note"),
-				State: text(KeyDecisionState), File: text(KeyDecisionFile),
+				State: text(KeyDecisionState), File: text(KeyDecisionFile), Lines: FieldOf(event, KeyDecisionLines) == true,
 			}, true
 		case EventReportedAgain:
 			decision.ReportedAgain = text(keyAt)
 		}
 	}
 	return decision, ok
+}
+
+// DecideLines makes the decision that closed the finding one about its lines.
+func DecideLines(entry any) {
+	events := jq.Elements(FieldOf(entry, keyHistory))
+	for _, event := range slices.Backward(events) {
+		if m, ok := event.(*jq.Obj); ok && FieldOf(m, keyEvent) == EventTriaged {
+			m.Set(KeyDecisionLines, true)
+			return
+		}
+	}
 }
 
 func withProposals(entries []any) []any {
@@ -106,8 +123,8 @@ func OpenedSince(entry any) string {
 		return ""
 	}
 	since := ""
-	for _, event := range jq.Elements(FieldOf(entry, "history")) {
-		switch FieldOf(event, "event") {
+	for _, event := range jq.Elements(FieldOf(entry, keyHistory)) {
+		switch FieldOf(event, keyEvent) {
 		case EventTriaged:
 			since = jq.StrOf(FieldOf(event, keyAt))
 		case EventAddressed:
@@ -142,8 +159,8 @@ type Lowered struct{ At, From, Note string }
 // is false for one that nothing lowered, or that is as high again.
 func LoweredOf(entry any) (lowered Lowered, ok bool) {
 	least := core.GateRank(FieldOf(entry, "severity"))
-	for _, event := range jq.Elements(FieldOf(entry, "history")) {
-		if FieldOf(event, "event") != eventValidation {
+	for _, event := range jq.Elements(FieldOf(entry, keyHistory)) {
+		if FieldOf(event, keyEvent) != eventValidation {
 			continue
 		}
 		note := jq.StrOf(FieldOf(event, "note"))
@@ -195,6 +212,30 @@ func FileVersion(ctx context.Context, runner core.Commander, root, dir, path str
 		return version
 	}
 	return shownVersion(dir, path, base)
+}
+
+// FetchedCode is the code of path that the bundle in dir holds, nil when
+// nothing says which state that is.
+func FetchedCode(ctx context.Context, runner core.Commander, root, dir, path string) *core.ReviewedCode {
+	state := OpenBundle(dir).Reviewed()
+	if state == "" || path == "" {
+		return nil
+	}
+	return &core.ReviewedCode{State: state, File: FileVersion(ctx, runner, root, dir, path)}
+}
+
+// CommitVersion is the version of path in the state that a review read, and ""
+// when that was no commit or git does not have it. A review that had no commits
+// to read knew the file by what its diff showed; this tells it once they came.
+func CommitVersion(ctx context.Context, runner core.Commander, root, state, path string) string {
+	if state == "" || strings.Contains(state, ":") {
+		return ""
+	}
+	version, err := reviewstate.Git{Cmdr: commander(runner), Root: root}.At(ctx, state, path)
+	if err != nil {
+		return ""
+	}
+	return version
 }
 
 // BaseVersion is [FileVersion] for the side that was there before the change.

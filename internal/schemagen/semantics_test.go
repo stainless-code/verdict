@@ -23,7 +23,7 @@ var publishedSemantics = map[string]string{
 	"drain-replies.schema.json": "601cfd36687dab68e858aed5484fa2f654c5d2265da944fc1428753029eb8362",
 	"drain.schema.json":         "4d6c53ff894bacb29bb07a0e7d79f209b398aa3e70f36d15547f40437d530295",
 	"envelope.schema.json":      "8e907637cee4b527c4ac9a178fee5394b36069d18d36fc949c40c1b9a799c6da",
-	"findings.schema.json":      "93f7cb99603a167ad8e7ce458c9aada9ea35c5751f89c22c75f8b34b901cb7f1",
+	"findings.schema.json":      "f973fb9abedd8bd34cd461123b2f7cf7e897ed5e113933748ebec20c9ebfc6dd",
 	"post.schema.json":          "7caebb6515477deea8541f02fdd607d22b83e99eb70923f19519dcaeb15d3ff2",
 	"fixtures.schema.json":      "5fe1317e9dd785548552de0667a273dce8ac51333f060fab815f977ac059b1d3",
 	"identity.schema.json":      "993b01b4c6891f2dc2e78454aac8bd2abaa8740c073bd5fc8124d4b47f7e68c9",

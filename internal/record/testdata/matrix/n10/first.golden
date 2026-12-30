@@ -167,11 +167,23 @@ not a real problem? verdict triage acme/app local-mx --sig <the id at the end of
     ],
     "place": {
       "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
-      "lines": "7cb7f0d9519fad92076142a1817bcd92ca633500dc2b854826fb9281f0cc1415",
-      "around": "5c23c3dff1a37f9757d91dbd1a17344723b0a5e34f966e2e0121112081d9fffc",
+      "lines": "7cb7f0d9519fad92076142a1817bcd92",
+      "above": "e7d815f536de649772b9e0198c23df95",
+      "below": "f5c6ce05e0451bc2510e572ccdfc9509",
+      "up": 2,
+      "down": 3,
+      "before": "",
+      "after": "",
+      "rest": 0,
       "line": 3,
       "span": 1,
-      "alone": false
+      "alone": false,
+      "whole": false
+    },
+    "reviewed": {
+      "state": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": true
     }
   },
   {
@@ -204,11 +216,23 @@ not a real problem? verdict triage acme/app local-mx --sig <the id at the end of
     ],
     "place": {
       "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
-      "lines": "f0b222342ecbb1ce6a7d44b5c09966f7cb98dd882f11a0134d20bf19c8402f8e",
-      "around": "0ed069c5ea25f7f602373bbaa9e3882e5db97f601620a9db2a2b0ab715c63b1a",
+      "lines": "f0b222342ecbb1ce6a7d44b5c09966f7",
+      "above": "5e504c9047d2c6fd8c63e9293ec65707",
+      "below": "c7e463a483beed93b47fc840d4ffbd3a",
+      "up": 2,
+      "down": 3,
+      "before": "",
+      "after": "",
+      "rest": 0,
       "line": 73,
       "span": 1,
-      "alone": false
+      "alone": false,
+      "whole": false
+    },
+    "reviewed": {
+      "state": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": true
     }
   },
   {
@@ -241,11 +265,23 @@ not a real problem? verdict triage acme/app local-mx --sig <the id at the end of
     ],
     "place": {
       "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
-      "lines": "8617081378e01564365a52ccfbbeddfe881b76f6f28c54166411e1e36cfc7b15",
-      "around": "c9bb2f34d487cc1d1390e81fd9a3a6c42a42851dd707588f446e8d998fb06b15",
+      "lines": "8617081378e01564365a52ccfbbeddfe",
+      "above": "9c5ad84aa72e58007b29c5ead8521548",
+      "below": "949a18b5eeb4499282f09233a8641834",
+      "up": 2,
+      "down": 3,
+      "before": "",
+      "after": "",
+      "rest": 0,
       "line": 143,
       "span": 1,
-      "alone": false
+      "alone": false,
+      "whole": false
+    },
+    "reviewed": {
+      "state": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": true
     }
   },
   {
@@ -278,11 +314,23 @@ not a real problem? verdict triage acme/app local-mx --sig <the id at the end of
     ],
     "place": {
       "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
-      "lines": "4602ba45f33122b090221e374a78bdddec33f12f21e49189b34b450701b60a8b",
-      "around": "7e2b6c0f4fe71b573339146d9b1eb0342e8c221011e480c48808338f0c83708c",
+      "lines": "4602ba45f33122b090221e374a78bddd",
+      "above": "c27f5773341c2f5f3e3d5ac27507c62e",
+      "below": "76ec3cdfe6e85b5d539cc2cb67033dc2",
+      "up": 2,
+      "down": 3,
+      "before": "",
+      "after": "",
+      "rest": 0,
       "line": 213,
       "span": 1,
-      "alone": false
+      "alone": false,
+      "whole": false
+    },
+    "reviewed": {
+      "state": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": true
     }
   },
   {
@@ -315,11 +363,23 @@ not a real problem? verdict triage acme/app local-mx --sig <the id at the end of
     ],
     "place": {
       "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
-      "lines": "7c0207d36e42838ace4c139491dceff102317576b84b9161163110428f5a2d3d",
-      "around": "11538f665765b279c9c3ed148c5b78d80607f3678ccc18b88574ce2e7823627c",
+      "lines": "7c0207d36e42838ace4c139491dceff1",
+      "above": "51600dc630bf1704519d435cdbe1e580",
+      "below": "668c851776524f4db437ccc16f1b3e56",
+      "up": 2,
+      "down": 3,
+      "before": "",
+      "after": "",
+      "rest": 0,
       "line": 283,
       "span": 1,
-      "alone": false
+      "alone": false,
+      "whole": false
+    },
+    "reviewed": {
+      "state": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": true
     }
   },
   {
@@ -352,11 +412,23 @@ not a real problem? verdict triage acme/app local-mx --sig <the id at the end of
     ],
     "place": {
       "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
-      "lines": "c0fe7afd63eeeb52983f0b3de277e1dc05c5764975562a2c4ba5bc6404630284",
-      "around": "f56b19cbdb4e90b82222df17561f14d1e7ecb5eae8b14b472711d78a3af60b14",
+      "lines": "c0fe7afd63eeeb52983f0b3de277e1dc",
+      "above": "a762376f9878acb493805d4c98103ee8",
+      "below": "45e30ceef56669326f249da826aaaba2",
+      "up": 2,
+      "down": 3,
+      "before": "",
+      "after": "",
+      "rest": 0,
       "line": 353,
       "span": 1,
-      "alone": false
+      "alone": false,
+      "whole": false
+    },
+    "reviewed": {
+      "state": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": true
     }
   },
   {
@@ -389,11 +461,23 @@ not a real problem? verdict triage acme/app local-mx --sig <the id at the end of
     ],
     "place": {
       "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
-      "lines": "a4a8acae03e6a31927b7a788ef0a7c9c76ef5f57bbac1154ca8b6c147bf47ce5",
-      "around": "397bd7078f8406789006e8743258f2ce9dc46db9ab885a60d56cda6f620bf89a",
+      "lines": "a4a8acae03e6a31927b7a788ef0a7c9c",
+      "above": "62450cfffe13d6a1f04a50632118e7c6",
+      "below": "eaf363dfd10d213fa6de0864ea4f5a8a",
+      "up": 2,
+      "down": 3,
+      "before": "",
+      "after": "",
+      "rest": 0,
       "line": 423,
       "span": 1,
-      "alone": false
+      "alone": false,
+      "whole": false
+    },
+    "reviewed": {
+      "state": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": true
     }
   },
   {
@@ -426,11 +510,23 @@ not a real problem? verdict triage acme/app local-mx --sig <the id at the end of
     ],
     "place": {
       "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
-      "lines": "e7997bf67ca98e468429a3094b962850832a21185e428497eb6991349e353032",
-      "around": "c1492fe068f9b3d71869087571b942c26bc7db7c32a525f0f5ae59feb48b4a97",
+      "lines": "e7997bf67ca98e468429a3094b962850",
+      "above": "e7a72ecb79ebda4345774992cb584a3d",
+      "below": "ba012f2782fbc6a447904f07d10abf27",
+      "up": 2,
+      "down": 3,
+      "before": "",
+      "after": "",
+      "rest": 0,
       "line": 493,
       "span": 1,
-      "alone": false
+      "alone": false,
+      "whole": false
+    },
+    "reviewed": {
+      "state": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": true
     }
   },
   {
@@ -463,11 +559,23 @@ not a real problem? verdict triage acme/app local-mx --sig <the id at the end of
     ],
     "place": {
       "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
-      "lines": "6f0a40cad5bdea49c0b9071a0dc822e96e11c08c21d4cac02bf96c44114a08e5",
-      "around": "8b1bd99a288d07358c00bac890f707c0368f98ab1d397f3f0e7158a7d87fc8cc",
+      "lines": "6f0a40cad5bdea49c0b9071a0dc822e9",
+      "above": "3f4c1599832ad3002267e8a2b96d133f",
+      "below": "4dcbc583041fe94a45dd5828d0f13805",
+      "up": 2,
+      "down": 3,
+      "before": "",
+      "after": "",
+      "rest": 0,
       "line": 563,
       "span": 1,
-      "alone": false
+      "alone": false,
+      "whole": false
+    },
+    "reviewed": {
+      "state": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": true
     }
   },
   {
@@ -500,11 +608,23 @@ not a real problem? verdict triage acme/app local-mx --sig <the id at the end of
     ],
     "place": {
       "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
-      "lines": "b0e7974c59dfbb9b5f3bb7d5b36196871088b6d3d05b52c79fe7c439d0a5ca81",
-      "around": "f3c2bd45f73ed845b50eaac893a7b0776eb4ecce0c69fa81978e4d59a73d3ddd",
+      "lines": "b0e7974c59dfbb9b5f3bb7d5b3619687",
+      "above": "846a25b4857cc7698ba0c3efa668778c",
+      "below": "4cfb99ce9455550bc5e3c982885f25f8",
+      "up": 2,
+      "down": 3,
+      "before": "",
+      "after": "",
+      "rest": 0,
       "line": 633,
       "span": 1,
-      "alone": false
+      "alone": false,
+      "whole": false
+    },
+    "reviewed": {
+      "state": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": true
     }
   }
 ]

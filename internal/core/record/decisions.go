@@ -28,84 +28,80 @@ func (st *state) loadDelta() map[string]bool {
 // settle holds an earlier finding against the code that is reviewed now: where
 // it is, and whether what closed it still counts.
 func (st *state) settle(m *jq.Obj, delta map[string]bool) {
-	decision, _ := readcommon.DecisionOf(m)
-	switch {
-	case readcommon.StatusOf(m) == statusOpen:
-		st.followRename(m)
-		st.found[m] = st.locate(m)
-	case aboutFile(m, &decision):
-		why := st.fileMoved(m, &decision, delta)
-		st.followRename(m)
-		st.keep(m, &decision, st.locate(m), why)
-	default:
-		st.followRename(m)
-		located, why := st.locate(m), ""
-		if !located {
-			why = st.linesMoved(m, &decision)
-		}
-		st.keep(m, &decision, located, why)
+	touched := delta[jq.StrOf(readcommon.FieldOf(m, fieldPath))]
+	st.followRename(m)
+	located := st.locate(m)
+	st.found[m] = located
+	if readcommon.StatusOf(m) != statusOpen {
+		st.settleClosed(m, located, delta != nil, touched)
 	}
+	st.noteReviewed(m, located)
 	if !st.found[m] {
 		m.Delete(fieldProposal)
 	}
 }
 
-// keep lets a decision stand unless there is a why not. One that stands was
-// made about this code, so its lines are here even if nothing noted where.
-func (st *state) keep(m *jq.Obj, decision *readcommon.Decision, located bool, why string) {
-	st.found[m] = located || why == ""
-	if why != "" {
-		st.reopen(m, decision, why)
+// settleClosed keeps a decision or ends it. One that stands was made about this
+// code, so its lines are here even if nothing noted where.
+func (st *state) settleClosed(m *jq.Obj, located, hasDelta, touched bool) {
+	decision, _ := readcommon.DecisionOf(m)
+	why := st.codeMoved(m, &decision, located)
+	if decision.State == "" {
+		why = st.oldDecisionMoved(m, located, hasDelta, touched)
 	}
+	switch {
+	case why != "":
+		st.reopen(m, &decision, why)
+		return
+	case located && decision.State != "" && readcommon.StatusOf(m) != outcomeAddressed:
+		// The file is as it was then, and its lines are known by now.
+		readcommon.DecideLines(m)
+	}
+	st.found[m] = true
 }
 
 func (st *state) followRename(m *jq.Obj) {
 	path := jq.StrOf(readcommon.FieldOf(m, fieldPath))
-	if now := st.code.renames[path]; now != "" && st.versionOf(m, path) == reviewstate.NoFile {
+	if now := st.code.renames[path]; now != "" && st.code.file(path) == reviewstate.NoFile {
 		m.Set(fieldPath, now)
 	}
 }
 
-// aboutFile reports a decision about the whole file. Every other one is about
-// the lines of the finding, if it has any.
-func aboutFile(m *jq.Obj, decision *readcommon.Decision) bool {
-	return readcommon.StatusOf(m) == outcomeAddressed || decision.State != "" && core.PlaceOf(m) == nil
-}
-
-func (st *state) versionOf(m *jq.Obj, path string) string {
-	return st.code.text(path, rowOf(m).Side).Version
-}
-
-// fileMoved says why a decision about a file does not count any more, or "".
-func (st *state) fileMoved(m *jq.Obj, decision *readcommon.Decision, delta map[string]bool) string {
+// codeMoved says why a decision does not count any more, or "" while the code
+// it is about is the same: the finding's lines, wherever they are, or the file
+// as it was.
+func (st *state) codeMoved(m *jq.Obj, decision *readcommon.Decision, located bool) string {
 	path := jq.StrOf(readcommon.FieldOf(m, fieldPath))
 	switch {
-	case path == "", decision.State != "" && decision.State == st.reviewed():
+	case path == "", decision.State == st.reviewed(), decision.Lines && located, st.sameFile(decision, path):
 		return ""
-	case decision.State != "" && decision.File != st.versionOf(m, path):
-		return path + " changed after this was closed"
-	case decision.State != "", st.seenAtHead(m):
+	case decision.Lines:
+		return "the lines it is about changed in " + path + ", or read like others there"
+	}
+	return path + " changed after this was closed"
+}
+
+func (st *state) sameFile(decision *readcommon.Decision, path string) bool {
+	now := st.code.file(path)
+	if now == "" || decision.File == now {
+		return now != ""
+	}
+	return st.code.inCommit != nil && st.code.inCommit(decision.State, path) == now
+}
+
+// oldDecisionMoved is codeMoved for a decision that an older version made,
+// which noted no code with it.
+func (st *state) oldDecisionMoved(m *jq.Obj, located, hasDelta, touched bool) string {
+	aboutFile := readcommon.StatusOf(m) == outcomeAddressed
+	switch {
+	case jq.StrOf(readcommon.FieldOf(m, fieldPath)) == "", st.seenAtHead(m), located && !aboutFile:
 		return ""
-	case delta == nil:
+	case !aboutFile || !hasDelta:
 		return msgOldDecision
-	case delta[path]:
+	case touched:
 		return noteDeltaTouched
 	}
 	return ""
-}
-
-// linesMoved is fileMoved for lines that are not found any more.
-func (st *state) linesMoved(m *jq.Obj, decision *readcommon.Decision) string {
-	path := jq.StrOf(readcommon.FieldOf(m, fieldPath))
-	switch {
-	case path == "", core.PlaceOf(m) == nil && st.seenAtHead(m):
-		return ""
-	case core.PlaceOf(m) == nil:
-		return msgOldDecision
-	case decision.State != "" && decision.State == st.reviewed():
-		return ""
-	}
-	return "the lines it is about changed in " + path + ", or read like others there"
 }
 
 func (st *state) reviewed() string { return readcommon.OpenBundle(st.dir).Reviewed() }
@@ -151,7 +147,7 @@ func (st *state) stampCode(event, entry *jq.Obj) {
 		return
 	}
 	event.Set(readcommon.KeyDecisionState, reviewed)
-	event.Set(readcommon.KeyDecisionFile, st.versionOf(entry, path))
+	event.Set(readcommon.KeyDecisionFile, st.code.file(path))
 }
 
 func (st *state) reopen(m *jq.Obj, decision *readcommon.Decision, note string) {

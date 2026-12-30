@@ -145,7 +145,7 @@ close() {
   v triage acme/app "$SLUG" --sig "$SIG" --status addressed --rationale "Replaced the line and ran the caller by hand."
   assert_exit "$FORM: a person closes the finding" 0
   assert_file_grep "$FORM: triage says what opens it again" "$EVAL_OUT" \
-    'triaged .* -> addressed — for notes.txt as it was reviewed; a later record opens it again if the file has changed by then' ""
+    'triaged .* -> addressed — for notes.txt as it was reviewed. It opens again when that file is edited later, so close findings after the last push' ""
 }
 
 # no_yes LABEL: the gate stays shut, whatever its lines say.
@@ -192,7 +192,11 @@ for form in local pr; do
   close
   v run acme/app "$SLUG" --agent claude
   v record acme/app "$SLUG"
-  gate "closed between fetch and record" 0 "$CLEAN"
+  assert_file_grep "$form: a decision after a fetch is about the code reviewed before it" "$EVAL_ERR" \
+    'is open again (notes.txt changed after this was closed). It was closed as addressed by a person' -F
+  gate "closed between fetch and record" 1 "$OPEN"
+  close
+  gate "closed after that record" 0 "$CLEAN"
 
   start "$form" repeated
   review "first round"

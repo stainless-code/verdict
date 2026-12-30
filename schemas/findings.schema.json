@@ -131,6 +131,9 @@
         },
         "place": { "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/place" }] },
         "reported_as": { "type": "string" },
+        "reviewed": {
+          "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/reviewedCode" }]
+        },
         "proposal": {
           "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/proposal" }]
         },
@@ -253,12 +256,43 @@
       "properties": {
         "file": { "type": "string" },
         "lines": { "type": "string" },
-        "around": { "type": "string" },
+        "above": { "type": "string" },
+        "below": { "type": "string" },
+        "up": { "type": "integer" },
+        "down": { "type": "integer" },
+        "before": { "type": "string" },
+        "after": { "type": "string" },
+        "rest": { "type": "integer" },
         "line": { "type": "integer", "minimum": 1 },
         "span": { "type": "integer", "minimum": 1 },
-        "alone": { "type": "boolean" }
+        "alone": { "type": "boolean" },
+        "whole": { "type": "boolean" }
       },
-      "required": ["file", "lines", "around", "line", "span", "alone"],
+      "required": [
+        "file",
+        "lines",
+        "above",
+        "below",
+        "up",
+        "down",
+        "before",
+        "after",
+        "rest",
+        "line",
+        "span",
+        "alone",
+        "whole"
+      ],
+      "additionalProperties": true
+    },
+    "reviewedCode": {
+      "type": "object",
+      "properties": {
+        "state": { "type": "string" },
+        "file": { "type": "string" },
+        "lines": { "type": "boolean" }
+      },
+      "required": ["state", "file", "lines"],
       "additionalProperties": true
     },
     "proposal": {
@@ -334,6 +368,7 @@
         "sha": { "type": "string" },
         "state": { "type": "string" },
         "file": { "type": "string" },
+        "lines": { "type": "boolean" },
         "severity": { "type": "string" },
         "kb_credit": {
           "type": "array",

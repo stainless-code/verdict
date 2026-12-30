@@ -308,6 +308,7 @@ func documents() []document {
 				{typ: reflect.TypeFor[core.CrossQuote](), name: "crossQuote", closed: true},
 				{typ: reflect.TypeFor[repro.Receipt](), name: "reproductionReceipt", closed: true},
 				{typ: reflect.TypeFor[codeplace.Place](), name: "place"},
+				{typ: reflect.TypeFor[core.ReviewedCode](), name: "reviewedCode"},
 				{typ: reflect.TypeFor[core.Proposal](), name: "proposal"},
 				{typ: reflect.TypeFor[Brief](), name: defsBrief},
 				{typ: reflect.TypeFor[BriefSite](), name: defsBriefSite},
