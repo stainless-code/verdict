@@ -263,9 +263,14 @@ assert_stream_nogrep "record made no host call either" "$EVAL_STUBLOG" "stub-gh"
 
 run_review run acme/app "$PR" --finders 1 --agent claude --json
 assert_exit "launch on a PR bundle exits 0" 0
-assert_json_field "the PR launch hands off to post" \
-  "post the review with verdict post acme/app $PR" '.next'
+assert_json_field "the PR launch hands off to a report, and names publishing apart" \
+  "record the review with verdict record acme/app $PR, then read it with verdict report acme/app $PR; to publish it on the pull request instead, run verdict post acme/app $PR" '.next'
 assert_stream_nogrep "the PR launch made no host call" "$EVAL_STUBLOG" "stub-gh"
+
+run_review run acme/app "$PR" --finders 1 --agent claude
+assert_exit "the PR launch without --json exits 0" 0
+assert_file_grep "it prints the next step too" "$EVAL_OUT" \
+  "next: record the review with verdict record acme/app $PR, then read it with verdict report acme/app $PR" -F
 
 run_review post acme/app "$PR" --dry-run --json
 assert_exit "post --dry-run accepts the launched review" 0

@@ -4531,7 +4531,8 @@ verdict record acme/app local-work             # the existing validation path, u
 ```
 
 For a PR bundle the middle step is `verdict run acme/app 123 --agent claude`
-and the handoff is `verdict post acme/app 123`. `run` never records, posts,
+and the handoff is `verdict record acme/app 123`, then `verdict report acme/app
+123`; `verdict post acme/app 123` publishes it instead. `run` never records, posts,
 merges, or pushes; with `--rounds N` (default 2) it repeats only the
 launch→check pair per finder, up to N rounds, and still records nothing: `next` in its
 envelope names the command it did not run.

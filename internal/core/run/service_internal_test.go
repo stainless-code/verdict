@@ -1244,7 +1244,8 @@ func TestRunPrintStageNamesTheNextStage(t *testing.T) {
 		"2": "run the printed command, then render stage 3 with verdict run acme/app 42 " +
 			"--agent claude --recipe quick --print --stage 3",
 		"4": "run the printed command; stage 4 closes the pipeline, and the review it writes " +
-			"is ready — post the review with verdict post acme/app 42",
+			"is ready — record the review with verdict record acme/app 42, then read it with verdict report acme/app 42; " +
+			"to publish it on the pull request instead, run verdict post acme/app 42",
 	}
 	for _, stage := range slices.Sorted(maps.Keys(cases)) {
 		t.Run("stage "+stage, func(t *testing.T) {
