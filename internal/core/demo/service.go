@@ -423,11 +423,20 @@ func gitDirty(ctx context.Context, req *Request) (bool, *core.RefusalError) {
 	case 1:
 		return true, nil
 	default:
+		if unborn(ctx, req) {
+			return false, core.NoCommitRefusal(codeFetchFailed)
+		}
 		return false, &core.RefusalError{
 			Code:    codeFetchFailed,
 			Message: core.Msgf("could not read the working tree: %s", headText(res.Stderr)),
 		}
 	}
+}
+
+// unborn reports a repository whose branch holds no commit yet.
+func unborn(ctx context.Context, req *Request) bool {
+	res, err := runGit(ctx, req, "rev-parse", "--verify", "-q", "HEAD")
+	return err == nil && res.ExitCode == 1 && strings.TrimSpace(res.Stdout) == ""
 }
 
 func hasParentCommit(ctx context.Context, req *Request) (bool, *core.RefusalError) {

@@ -14,6 +14,13 @@ type HintRule struct {
 	codes  []string
 }
 
+// ManualURL is the operator manual, for a message that points a person at one
+// of its sections.
+const ManualURL = "https://github.com/stainless-code/verdict/blob/main/docs/manual.md"
+
+// ProcessEnvironmentsURL says why macOS cannot hide them and what helps.
+const ProcessEnvironmentsURL = ManualURL + "#other-processes-environments-on-macos"
+
 type verbLines struct {
 	backtest string
 	demo     string
@@ -588,6 +595,17 @@ const hintReservedNamespace = "try: rename the pack in pack.json into your own n
 
 const hintSnapshotTimeout = "try: check the repository and worktree for a stuck Git process, lock files, or large LFS/filter operations"
 
+const hintNoCommit = "try: make a first commit, change something, then re-run"
+
+// NoCommitRefusal says that a review has nothing to compare with, because the
+// repository holds no commit. The code stays the one the caller refuses with.
+func NoCommitRefusal(code string) *RefusalError {
+	return &RefusalError{
+		Code: code, NoCommit: true,
+		Message: "this repository has no commit yet, and a review compares your change with a commit",
+	}
+}
+
 // RefusalHint returns the remediation hint for one refusal.
 func RefusalHint(ref *RefusalError) string {
 	switch {
@@ -607,6 +625,8 @@ func RefusalHint(ref *RefusalError) string {
 		return hintPatchApplied
 	case ref.ReservedNamespace:
 		return hintReservedNamespace
+	case ref.NoCommit:
+		return hintNoCommit
 	case ref.Code == CodeReviewInsufficient && len(ref.Problems) == 0:
 		return hintGapUnlisted
 	}

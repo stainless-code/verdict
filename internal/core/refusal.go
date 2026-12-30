@@ -25,6 +25,7 @@ type RefusalError struct {
 	SliceOffered      bool
 	PatchApplied      bool
 	ReservedNamespace bool
+	NoCommit          bool
 }
 
 // Error implements error.

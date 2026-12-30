@@ -628,9 +628,9 @@ Fix: trim the named control file under its cap, commit it at base, then re-fetch
 
 ## `controls-unavailable`
 
-Cause: the checkout lacks the base commit the controls are read from (shallow clone).
+Cause: the checkout lacks the base commit the controls are read from (shallow clone), or the repository holds no commit yet.
 
-Fix: check out the PR base (`actions/checkout` with `fetch-depth: 0`, or `git fetch --depth=1 origin <base>`), then re-fetch; `fetch --allow-head-controls` is the explicit opt-out.
+Fix: in a repository without a commit, make a first one and change something. Otherwise check out the PR base (`actions/checkout` with `fetch-depth: 0`, or `git fetch --depth=1 origin <base>`), then re-fetch; `fetch --allow-head-controls` is the explicit opt-out.
 
 From `demo`, which fetches on every run and has no opt-out, make the base commit readable in the checkout and re-run.
 
@@ -831,9 +831,10 @@ Fix: add it under `extensions` with its kind, absolute path and `sha256` ([the e
 ## `fetch-failed`
 
 Cause: the provider CLI call failed, or verdict could not write a bundle
-context artifact.
+context artifact. From `demo`, also a repository that holds no commit yet.
 
-Fix: run `gh auth status` and confirm the repo/PR spelling for provider failures.
+Fix: in a repository without a commit, make a first one and change something.
+Otherwise run `gh auth status` and confirm the repo/PR spelling for provider failures.
 For a context write failure, make the bundle directory writable and re-run.
 
 ## `filtered-out`

@@ -392,3 +392,55 @@ func requireUnbornBundleFresh(t *testing.T, bundle string) {
 		t.Errorf("an edited working tree = %v, want coverage-stale", ref)
 	}
 }
+
+func requireNoCommitRefusal(t *testing.T, staged bool) {
+	t.Helper()
+	_, err := fetchLocal(t, &LocalFlags{Staged: staged})
+	ref, ok := errors.AsType[*core.RefusalError](err)
+	if !ok || ref.Code != "controls-unavailable" || !ref.NoCommit {
+		t.Errorf("staged %v: refusal = %v, want controls-unavailable for a missing first commit", staged, err)
+	}
+}
+
+func requireGit(t *testing.T, git func(...string) (string, error), args ...string) string {
+	t.Helper()
+	out, err := git(args...)
+	if err != nil {
+		t.Fatalf("git %v: %v: %s", args, err, out)
+	}
+	return out
+}
+
+func TestAReviewBeforeTheFirstCommitSaysWhatIsMissing(t *testing.T) {
+	git, app := scratchRepo(t)
+	mustWrite(t, app, "one\n")
+	requireNoCommitRefusal(t, false)
+	requireGit(t, git, "add", "app.txt")
+	requireNoCommitRefusal(t, true)
+}
+
+// demo keeps its bundle outside the checkout: nothing to warn about, and no
+// object written into the operator's repository.
+func TestAThrowawayBundleNamesNoContent(t *testing.T) {
+	git, app := scratchRepo(t)
+	mustWrite(t, app, "one\n")
+	requireGit(t, git, "add", "app.txt")
+	requireGit(t, git, "commit", "-q", "-m", "base")
+	mustWrite(t, app, "two\n")
+	before := requireGit(t, git, "count-objects")
+	var human, diag bytes.Buffer
+	var streamed []string
+	req := worktreeReq(nil, &human, &diag, &streamed)
+	req.Commander = coreexec.Runner{}
+	req.Flags = LocalFlags{HeadControls: true, RepoLayerRoot: filepath.Dir(app)}
+	resp, err := RunLocal(t.Context(), req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if text := strings.Join(append(streamed, resp.Warnings...), "\n"); strings.Contains(text, "could not name") {
+		t.Errorf("warnings = %s", text)
+	}
+	if after := requireGit(t, git, "count-objects"); after != before {
+		t.Errorf("objects went from %q to %q", before, after)
+	}
+}

@@ -12,7 +12,7 @@ import (
 const modeWorktree = "worktree"
 
 func nameWorktree(ctx context.Context, r *session, mode *localMode) {
-	if mode.kind != modeWorktree {
+	if mode.kind != modeWorktree || r.throwaway {
 		return
 	}
 	tree, err := contentGit(r).Worktree(ctx)
@@ -32,10 +32,10 @@ func (m *localMode) contentRefs() []string {
 }
 
 func captureContentTree(ctx context.Context, r *session, mode *localMode) {
-	switch mode.kind {
-	case modeWorktree:
+	switch {
+	case mode.kind == modeWorktree, r.throwaway:
 		return
-	case modeStaged:
+	case mode.kind == modeStaged:
 		r.Warn("a --staged bundle reviews the index, which verdict verify does not run — source.json records " +
 			"no content_tree, so no VERIFIED claim can land on this bundle; fetch-local without --staged to verify fixes")
 		return

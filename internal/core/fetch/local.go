@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/stainless-code/verdict/internal/atomic"
+	"github.com/stainless-code/verdict/internal/controls"
 	"github.com/stainless-code/verdict/internal/core"
 	"github.com/stainless-code/verdict/internal/identity"
 	"github.com/stainless-code/verdict/internal/jq"
@@ -23,6 +24,7 @@ import (
 func runLocalTail(ctx context.Context, ctx2 *fetchRunCtx, req *LocalRequest) (*core.FetchData, string, error) {
 	r := ctx2.runner
 	f := &req.Flags
+	r.throwaway = f.RepoLayerRoot != ""
 	mode, dir, slug, ref := localSetup(ctx, ctx2, req, f)
 	if ref != nil {
 		return nil, "", ref
@@ -116,6 +118,9 @@ func localPolicy(
 		controlsRoot = r.iso.dir
 	}
 	if ref := resolveControls(ctx, ctx2, "", controlsRoot, mode.baseSHA, f.HeadControls, mode.kind == modeScan); ref != nil {
+		if mode.emptyTree != "" && scanUnbornBranch(ctx, r) {
+			return core.NoCommitRefusal(controls.CodeUnavailable) //nolint:wrapcheck // the typed refusal passes through unchanged
+		}
 		return ref
 	}
 	rc, ref := resolvePhaseOne(ctx2.env, req.SettingsPath, f.ChunkFlag)

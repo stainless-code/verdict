@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/stainless-code/verdict/internal/core"
 	"github.com/stainless-code/verdict/internal/envsecret"
 )
 
@@ -47,13 +48,14 @@ func exposedSecretsWarning(mechanism string, environ []string) string {
 		return ""
 	}
 	why := "sandbox-exec cannot hide other processes' environments from the command (macOS kern.procargs2)"
-	section := "Other processes' environments on macOS"
+	address := core.ProcessEnvironmentsURL
 	if mechanism == sandboxMechanismUnshareNet {
-		why, section = "the network-only sandbox leaves the host /proc readable to the command", "Hostile-PR sandbox recipe"
+		why = "the network-only sandbox leaves the host /proc readable to the command"
+		address = core.ManualURL + "#hostile-pr-sandbox-recipe"
 	}
 	return why + ", and verdict's own environment carries " + names +
 		" — unset them before verifying a hostile PR, or run the bwrap recipe in a Linux VM " +
-		"(docs/manual.md, " + section + ")"
+		"(" + address + ")"
 }
 
 // ExposedSecretNames lists the secret-named variables in environ, skipping the

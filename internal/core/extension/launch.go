@@ -51,7 +51,7 @@ func (h *Host) EnvWarning() string {
 	}
 	return core.Msgf("sandbox-exec cannot hide other processes' environments from an extension (macOS "+
 		"kern.procargs2), and verdict's own environment carries %s — unset them, or run it in a Linux VM "+
-		"(docs/manual.md, Other processes' environments on macOS)", names)
+		"(%s)", names, core.ProcessEnvironmentsURL)
 }
 
 // Content is the reviewed content one run sees.

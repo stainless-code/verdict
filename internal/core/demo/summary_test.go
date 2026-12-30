@@ -117,8 +117,8 @@ func TestSteps(t *testing.T) {
 	if strings.Contains(local[2], "--range") {
 		t.Errorf("local step 3 = %q, want no range for a working-tree review", local[2])
 	}
-	if !strings.HasSuffix(local[2], "&& verdict record acme/app demo") {
-		t.Errorf("local step 3 = %q, want the local record stage (no dry run)", local[2])
+	if !strings.HasSuffix(local[2], "&& verdict record acme/app demo && verdict gate acme/app demo --max-severity important") {
+		t.Errorf("local step 3 = %q, want the local record stage (no dry run) and the gate", local[2])
 	}
 	ranged := Steps(&bundle{
 		repo: "acme/app", pr: localName, checkout: "/tmp/repo",
@@ -138,7 +138,8 @@ func TestSteps(t *testing.T) {
 func TestExplicitRunQuotesTheArguments(t *testing.T) {
 	t.Parallel()
 	got := explicitRun(&bundle{repo: "acme/my app", pr: localName, checkout: "/tmp/repo", fetchedVia: fetchedViaGit}, "my agent")
-	want := "verdict fetch-local 'acme/my app' demo && verdict run 'acme/my app' demo --agent 'my agent' --finders 1 && verdict record 'acme/my app' demo"
+	want := "verdict fetch-local 'acme/my app' demo && verdict run 'acme/my app' demo --agent 'my agent' --finders 1 && verdict record 'acme/my app' demo " +
+		"&& verdict gate 'acme/my app' demo --max-severity important"
 	if got != want {
 		t.Errorf("explicitRun = %q, want %q", got, want)
 	}

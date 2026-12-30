@@ -269,7 +269,7 @@ func (st *state) warnProcessEnvironments(def *agentcatalog.Launch) {
 	st.boxWarn(core.Msgf("sandbox-exec cannot hide other processes' environments from %s (macOS kern.procargs2), "+
 		"and verdict's own environment carries %s — a prompt-injected diff that gets it to run code could send "+
 		"out what any of your processes holds: unset them before reviewing a hostile PR, or review in a Linux VM "+
-		"(docs/manual.md, Other processes' environments on macOS)", def.Name, names))
+		"(%s)", def.Name, names, core.ProcessEnvironmentsURL))
 }
 
 func (st *state) warnUnixSockets(def *agentcatalog.Launch) {

@@ -147,3 +147,15 @@ func TestHintForUnknownCodeIsTheFallback(t *testing.T) {
 		}
 	}
 }
+
+// TestNoCommitHintSendsNobodyToTheirHost proves the way out is a first commit,
+// under the verbs and the codes that refuse with it.
+func TestNoCommitHintSendsNobodyToTheirHost(t *testing.T) {
+	for verb, code := range map[string]string{"demo": "fetch-failed", "fetch-local": "controls-unavailable"} {
+		ref := NoCommitRefusal(code)
+		if ref.Code != code {
+			t.Errorf("%s refuses %q, want %q", verb, ref.Code, code)
+		}
+		assertHintFragments(t, VerbRefusalHint(verb, ref), verb, []string{"make a first commit"}, []string{"gh auth", "fetch-depth", "full clone"})
+	}
+}

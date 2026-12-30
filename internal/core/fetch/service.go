@@ -384,6 +384,10 @@ type session struct {
 	retryAt        string
 	privacy        config.PrivacyView
 	JSONMode       bool
+	// throwaway marks a bundle outside the checkout it reviews, as demo makes
+	// one. No VERIFIED claim ever lands there, and naming its content would
+	// write objects into the operator's repository.
+	throwaway bool
 }
 
 func (s *session) display(dir string) string {
