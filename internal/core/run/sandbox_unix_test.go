@@ -479,8 +479,11 @@ func sandboxedRunWith(t *testing.T, agent, root, home, script, rounds string, pa
 // is answered (401 without the credential, 200 with it), a holder of the port
 // on 127.0.0.1 fails the server, and the server keeps running 5 s after its
 // stdin writer closed, ending on SIGTERM in about 70 ms with status 143.
+//
+// No here-document: the /bin/sh of macOS writes one to /tmp or to the folder it
+// runs in, whatever TMPDIR says, and a review may write to neither.
 const opencodeServe = `if [ "$1" = serve ]; then
-  prog=$(/bin/cat <<'PERL'
+  exec /usr/bin/perl -e '
 use IO::Socket::INET; use MIME::Base64;
 $| = 1;
 my $port = shift;
@@ -493,10 +496,7 @@ while (my $c = $s->accept) {
   while (my $l = <$c>) { $l =~ s/\r?\n$//; last if $l eq ""; $ok = 1 if $l eq $want; }
   print $c ($ok ? "HTTP/1.0 204 No Content\r\n\r\n" : "HTTP/1.0 401 Unauthorized\r\n\r\n");
   close $c;
-}
-PERL
-)
-  exec /usr/bin/perl -e "$prog" "$6"
+}' "$6"
 fi
 `
 

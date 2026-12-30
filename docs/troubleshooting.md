@@ -25,6 +25,12 @@ Fix: read the recorded tail in `launcher.json`. If the agent declined the conten
 - `drain`: the record is `.verdict/state/<pr>/launcher.json`. Fix the invocation (the agent's own flags go after `--`) and re-run.
 - `demo`: the record survives only with `--keep`, which prints where the bundle stayed. `demo` takes no agent arguments, so fix what the agent CLI reports and re-run.
 
+On macOS, `cannot create temp file for here document: Operation not permitted` in
+the tail means that the agent is a `/bin/sh` or `/bin/bash` script with a
+here-document. That shell writes the text to `/tmp` or to the folder it runs in,
+and a review may write to neither. Run the script with a newer bash, which uses
+`TMPDIR`, or let it write the text with `printf`.
+
 `loop` names the refusal in its stop line and `summary.json`. It also prints
 and records the usage-limit hint when the agent reports a recognized limit.
 `backtest` records the failure as that candidate's row `status`.
