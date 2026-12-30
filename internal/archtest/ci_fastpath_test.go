@@ -14,7 +14,7 @@ const fastPathCondition = "    if: needs.changes.outputs.full == 'true'"
 var fastPathGated = []string{
 	"lint", "installer", "installers", "installers-macos", "installers-windows",
 	"go", "go-macos", "go-windows", "cross", "evals", "evals-macos",
-	"release-dry-run", "ts-client", "vscode", "zed", "fuzz", "bench",
+	"release-dry-run", "ts-client", "vscode", "zed", "addresses", "fuzz", "bench",
 }
 
 var fastPathFree = []string{"format", "docs", "audit"}

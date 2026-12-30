@@ -804,6 +804,34 @@ jobs:
           cargo test --locked --lib
           cargo build --locked --release --target wasm32-wasip2
 
+  addresses:
+    name: 🔗 Printed addresses
+    needs: changes
+    if: needs.changes.outputs.full == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      # Another project's outage must not block a pull request here, so an
+      # address of theirs fails the nightly run and a manual one only.
+      - name: Ask for every address the README, the Procedure and the binary print
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          strict=()
+          case "$EVENT" in schedule | workflow_dispatch) strict=(-strict) ;; esac
+          go run ./cmd/addresscheck "${strict[@]}"
+
   audit:
     name: 🛡 Audit
     runs-on: ubuntu-latest
@@ -928,7 +956,7 @@ jobs:
     # ADVISORY_JOBS are reported but never block: a schedule-only lane reports
     # `skipped` on a pull request, and a skip is not a pass.
     env:
-      REQUIRED_JOBS: changes format lint installer installers installers-macos installers-windows go go-macos go-windows cross evals evals-macos docs ts-client vscode zed audit release-dry-run
+      REQUIRED_JOBS: changes format lint installer installers installers-macos installers-windows go go-macos go-windows cross evals evals-macos docs ts-client vscode zed addresses audit release-dry-run
       MACOS_JOBS: installers-macos go-macos evals-macos
       MACOS_ADVISORY_EVENTS: push workflow_dispatch
       ADVISORY_JOBS: fuzz bench
@@ -951,6 +979,7 @@ jobs:
         ts-client,
         vscode,
         zed,
+        addresses,
         audit,
         release-dry-run,
         fuzz,

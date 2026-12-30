@@ -158,7 +158,7 @@ func builtinRows() []builtinRow {
 			name: "forge", binary: "forge", args: []string{}, promptFlag: "-p",
 			noModel:   true,
 			probeArgs: []string{"--help"}, probeMatch: "--conversation-id",
-			install:       "curl -fsSL https://forgecode.dev/cli | sh",
+			install:       "npm install -g forgecode",
 			wantArgv:      []string{"forge", "--x", "-p", "PROMPT"},
 			wantPrintArgv: []string{"forge", "--model", "M", "-p", "PROMPT"},
 		},

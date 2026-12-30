@@ -18,7 +18,7 @@ timeouts, one-shot observations, and `ready --wait-for build`.
 Run the CLI from the repo under review: `.verdict/state/` is created in the current
 directory, never beside the tool. The primary path is the GLOBAL `verdict`
 binary installed once (`curl -fsSL
-https://stainless-code.com/verdict/install.sh
+https://github.com/stainless-code/verdict/releases/latest/download/install.sh
 | sh`, `npm i -g @stainless-code/verdict`, or `brew install
 stainless-code/tap/verdict`); the installed `verdict/` skill dir is only the
 skill. Below, `verdict` means the resolved binary.

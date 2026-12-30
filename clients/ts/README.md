@@ -69,7 +69,7 @@ readable without a client release. `client.run("upgrade", [...])` reaches any
 verb, including future ones, and returns `Envelope<unknown>` until that verb
 has a profile.
 
-Building a client in another language? The [Build a client guide](https://stainless-code.com/verdict/build-a-client) explains the same contract and walks through Python codegen; this client is the reference implementation.
+Building a client in another language? The [Build a client guide](https://stainless-code.com/verdict/docs/build-a-client) explains the same contract and walks through Python codegen; this client is the reference implementation.
 
 ## Error handling
 
