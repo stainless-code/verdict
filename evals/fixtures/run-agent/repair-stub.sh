@@ -11,6 +11,8 @@
 #   fix-on-second  first call writes invalid bytes, later calls a valid review
 #   always-invalid every call writes distinct invalid bytes (the call number
 #                  keeps them distinct, so the no-progress stop never fires)
+#   spec-shape     the first call writes a spec_checks row without evidence, a
+#                  later one the shape the repair request shows, or a guess
 #   valid          every call writes a valid review (the one-shot default leg)
 #
 # STUB_REPAIR_COUNT names the counter file (created on first use).
@@ -74,6 +76,15 @@ case "$mode" in
       exit 0
     fi
     ;;
+  spec-shape)
+    evidence=''
+    if [ "$call" -gt 1 ]; then
+      evidence=',"evidence":["notes.txt:2"]'
+      case "$directive" in *'{path, line, quote}'*) evidence=',"evidence":{"path":"notes.txt","line":2,"quote":"new line"}' ;; esac
+    fi
+    printf '{"schema_version":"1","summary":"Reviewed the change.","findings":[],"receipts":[{"hunk":"notes.txt\\tNEW\\t1\\t3","quote":"new line"}],"spec_checks":[{"item":"Rename the line","status":"met"%s}]}\n' "$evidence" >"$artifact"
+    exit 0
+    ;;
   always-invalid)
     printf 'not json attempt %s' "$call" >"$artifact"
     exit 0
@@ -85,6 +96,5 @@ case "$mode" in
     ;;
 esac
 
-cat >"$artifact" <<'JSON'
-{"schema_version":"1","summary":"> ✅ Reviewed the change; one inline note.","findings":[{"path":"notes.txt","line":2,"side":"RIGHT","claim":"Nit: rename this line.","quote":"new line","confidence":"high","severity":"informational","rigor":"walked"}],"receipts":[{"hunk":"notes.txt\tNEW\t1\t3","quote":"new line"}]}
-JSON
+# macOS's bash keeps a here-document in a folder that a review may not write.
+printf '%s\n' '{"schema_version":"1","summary":"> ✅ Reviewed the change; one inline note.","findings":[{"path":"notes.txt","line":2,"side":"RIGHT","claim":"Nit: rename this line.","quote":"new line","confidence":"high","severity":"informational","rigor":"walked"}],"receipts":[{"hunk":"notes.txt\tNEW\t1\t3","quote":"new line"}]}' >"$artifact"

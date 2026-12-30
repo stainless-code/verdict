@@ -73,7 +73,7 @@ func sensEmitSection(lines []string, f *hunks.File, last int) []sensHit {
 		return nil
 	}
 	first, newP := f.StartLine, f.Path
-	for _, p := range []string{f.OldPath, newP} {
+	for _, p := range f.Names() {
 		out = append(out, sensPathHits(p)...)
 	}
 	if last >= first {

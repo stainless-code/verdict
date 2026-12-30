@@ -11,8 +11,8 @@
 //
 // [Argv] and [Env] close all of that for every call: the repository is named
 // with -C, no hook and no fsmonitor program runs, a diff runs no external
-// diff or textconv driver, and the inherited location variables,
-// GIT_EXEC_PATH, and GIT_CONFIG_PARAMETERS are dropped. Clean and process
+// diff or textconv driver, and of the inherited GIT_* variables only the few
+// that change nothing it reads get through. Clean and process
 // filters still run where git needs them to read a working tree as git
 // itself sees it (status, a working-tree diff, add); a call that writes a
 // working tree, or cleans one into the blobs a receipt names, passes
@@ -35,6 +35,7 @@ const (
 	optRepo    = "-C"
 	optConfig  = "-c"
 	setTo      = "="
+	off        = "false"
 	noExtDiff  = "--no-ext-diff"
 	noTextconv = "--no-textconv"
 	rootPrefix = 3
@@ -42,7 +43,24 @@ const (
 
 var safety = []string{
 	"core.hooksPath", os.DevNull,
-	"core.fsmonitor", "false",
+	"core.fsmonitor", off,
+}
+
+// rendering settles the operator's settings that change what a diff shows or
+// how it is written: verdict parses what git prints, and one of them,
+// diff.relative, leaves out all that is outside the current directory. How much
+// context a change gets and which algorithm finds it stay the operator's.
+var rendering = []string{
+	"color.diff", off,
+	"diff.dstPrefix", "b/",
+	"diff.mnemonicPrefix", off,
+	"diff.noPrefix", off,
+	"diff.orderFile", os.DevNull,
+	"diff.relative", off,
+	"diff.renames", "true",
+	"diff.srcPrefix", "a/",
+	"diff.submodule", "short",
+	"diff.suppressBlankEmpty", off,
 }
 
 var diffSafety = map[string][]string{
@@ -52,10 +70,24 @@ var diffSafety = map[string][]string{
 	"blame": {noTextconv},
 }
 
-var inherited = []string{
-	"GIT_INDEX_FILE", "GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY",
-	"GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_NAMESPACE", "GIT_PREFIX", "GIT_EXEC_PATH",
-	"GIT_CONFIG_PARAMETERS",
+// passed are the only GIT_* variables that reach git from the environment: how
+// it reaches a remote and signs in, where it looks for settings and where it
+// stops looking, whom it names, and what it logs. Every other one is dropped,
+// also those of a later git: GIT_DIR points it at another repository,
+// GIT_LITERAL_PATHSPECS makes it read no path pattern, GIT_EXTERNAL_DIFF and
+// GIT_DIFF_OPTS change what a diff shows.
+var passed = []string{
+	"GIT_ALLOW_PROTOCOL", "GIT_ASKPASS", "GIT_CEILING_DIRECTORIES", "GIT_CONFIG_COUNT", "GIT_CONFIG_GLOBAL",
+	"GIT_CONFIG_NOSYSTEM", "GIT_CONFIG_SYSTEM", "GIT_CURL_VERBOSE", "GIT_DISCOVERY_ACROSS_FILESYSTEM",
+	"GIT_NO_LAZY_FETCH", "GIT_NO_REPLACE_OBJECTS", "GIT_OPTIONAL_LOCKS", "GIT_PAGER", "GIT_PROTOCOL_FROM_USER",
+	"GIT_PROXY_COMMAND", "GIT_SSH", "GIT_SSH_COMMAND", "GIT_SSH_VARIANT", "GIT_TERMINAL_PROMPT",
+	// It only makes git refuse a repository.
+	"GIT_TEST_ASSUME_DIFFERENT_OWNER",
+}
+
+var passedPrefixes = []string{
+	"GIT_AUTHOR_", "GIT_COMMITTER_", "GIT_CONFIG_KEY_", "GIT_CONFIG_VALUE_", "GIT_HTTP_", "GIT_LFS_", "GIT_SSL_",
+	"GIT_TRACE",
 }
 
 var transportHelpers = []string{"GIT_ASKPASS", "SSH_ASKPASS", "GIT_SSH", "GIT_SSH_COMMAND", "GIT_PROXY_COMMAND"}
@@ -63,7 +95,9 @@ var transportHelpers = []string{"GIT_ASKPASS", "SSH_ASKPASS", "GIT_SSH", "GIT_SS
 // Inherited reports a variable [Env] drops from every call. Names match
 // whatever their case: Windows reads them that way.
 func Inherited(name string) bool {
-	return slices.ContainsFunc(inherited, func(v string) bool { return strings.EqualFold(v, name) })
+	name = strings.ToUpper(name)
+	return strings.HasPrefix(name, "GIT_") && !slices.Contains(passed, name) &&
+		!slices.ContainsFunc(passedPrefixes, func(prefix string) bool { return strings.HasPrefix(name, prefix) })
 }
 
 // TransportHelper reports a variable that names a transport helper program,
@@ -106,6 +140,10 @@ func Env(base []string) []string {
 	})
 	return WithConfig(env, safety...)
 }
+
+// ReviewEnv is [Env] for the calls that read a reviewed change: whatever the
+// operator's settings, they show all of it, and in the format verdict parses.
+func ReviewEnv() []string { return Env(WithConfig(os.Environ(), rendering...)) }
 
 // WithConfig appends key/value pairs to env as command-scope configuration
 // through GIT_CONFIG_COUNT, after the entries env already carries.

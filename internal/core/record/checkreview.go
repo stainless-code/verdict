@@ -112,7 +112,7 @@ var (
 	}
 	knownFindingKeys = []string{
 		fieldPath, fieldLine, fieldStartLine, fieldSide, fieldClaim, fieldQuote, fieldConfidenceInput,
-		fieldRigor, fieldSeverity, fieldCategory, fieldSources, fieldSuggestion, fieldBrief, fieldKB, fieldLens, "reproduction",
+		fieldRigor, fieldSeverity, fieldCategory, fieldSources, fieldSuggestion, fieldBrief, fieldKB, fieldLens, fieldReproduction,
 	}
 	knownSpecCheckKeys = []string{fieldItem, fieldStatus, specNoteKey, fieldEvidence}
 	knownEvidenceKeys  = []string{fieldPath, fieldLine, fieldQuote}
@@ -505,7 +505,7 @@ func hasSpecNote(m *jq.Obj) bool {
 func (c *checker) checkEvidence(base string, v any) {
 	m, ok := v.(*jq.Obj)
 	if !ok {
-		c.wrongType(base, "evidence must be an object", "write {path, line, quote}", evidenceExample())
+		c.wrongType(base, "evidence must be an object", writeEvidence, evidenceExample())
 		return
 	}
 	for _, key := range m.Keys {
@@ -559,11 +559,20 @@ func (c *checker) checkReceiptFields(base string, m *jq.Obj) {
 
 func (c *checker) requireKeys(base string, m *jq.Obj, keys []string) {
 	for _, key := range keys {
-		if _, has := m.Get(key); !has {
-			c.missing(base+pathDot+key, prefixMissing+key, prefixWrite+key, exampleEllipsis)
+		if _, has := m.Get(key); has {
+			continue
 		}
+		fix, example := prefixWrite+key, any(exampleEllipsis)
+		if key == fieldEvidence {
+			// The prompt of a bundle without a spec never shows this shape, so
+			// the first repair has to.
+			fix, example = writeEvidence, evidenceExample()
+		}
+		c.missing(base+pathDot+key, prefixMissing+key, fix, example)
 	}
 }
+
+const writeEvidence = "write {path, line, quote}"
 
 func (c *checker) checkDiagram(v any) {
 	if v == nil {
@@ -869,7 +878,7 @@ func (c *checker) checkFindingText(base, key string, v any) bool {
 
 func (c *checker) checkFindingShape(base, key string, v any) bool {
 	switch key {
-	case "reproduction":
+	case fieldReproduction:
 	case fieldSuggestion:
 		c.checkSuggestion(base+pathDot+fieldSuggestion, v)
 	case fieldBrief:

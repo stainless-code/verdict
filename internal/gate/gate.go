@@ -47,6 +47,7 @@ const (
 	idWidth         = 12
 	actionFindings  = "address or triage the open findings"
 	actionResume    = "finish the incomplete execution with the same verdict run command plus --resume, then re-run record"
+	actionCross     = "review again with verdict run and record, so that a second reviewer can confirm the findings"
 	actionMissing   = "review + post the fetched HEAD"
 	actionCoverage  = "attest the unattested ranges in review.json (coverage[], or every " +
 		"chunk in chunks[] when the bundle is chunked), then re-record or re-post"
@@ -106,6 +107,11 @@ func emit(r *cli.Runner, req Request, resp *reportcore.Response) {
 			resp.Warnings, gate.Wire())
 		return
 	}
+	r.HumanLines(resp.Blocking)
+	// The hint names the way to close a finding in the requested tier.
+	if resp.Dismiss != "" && gate.Close == "" {
+		fmt.Fprintln(r.Human, resp.Dismiss)
+	}
 	if hint := gateHint(gate); hint != "" {
 		fmt.Fprintln(r.Human, core.Msgf("try: %s", hint))
 	}
@@ -117,8 +123,15 @@ func gateLines(gate *core.ReportGate) []string {
 		lines = append(lines, fmt.Sprintf("gate: %-*s %s  %s", idWidth, dim.ID, dim.Status, untrusted.Line(dim.Detail)))
 	}
 	verdict := "gate: PASS"
+	if gate.Note != "" {
+		verdict += " — " + untrusted.Line(gate.Note)
+	}
 	if gate.Unreviewed != "" {
-		verdict += ", but " + untrusted.Line(gate.Unreviewed)
+		joint := ", but "
+		if gate.Note != "" {
+			joint = "; "
+		}
+		verdict += joint + untrusted.Line(gate.Unreviewed)
 	}
 	if !gate.Passed {
 		verdict = "gate: FAIL (" + gateTally(gate) + ")"
@@ -170,6 +183,20 @@ func gateNext(gate *core.ReportGate) string {
 	return strings.Join(actions, ", then ")
 }
 
+// findingsAction says how a finding is closed. A fix alone closes none, and a
+// decision made before the fix was reviewed is about the old code.
+func findingsAction(gate *core.ReportGate) string {
+	if gate.Close == "" {
+		return actionFindings
+	}
+	if gate.Contested {
+		return "decide on the finding that no second reviewer confirmed: review again with verdict run and record, or close it with " +
+			gate.Close + " (or --status false-positive)"
+	}
+	return actionFindings + ": fix, review the fix (fetch, run, record), then close it with " + gate.Close +
+		" (or --status false-positive when it is no real problem) — a fix alone closes nothing"
+}
+
 func gateActions(gate *core.ReportGate) []string {
 	actions := make([]string, 0, len(gate.Dimensions)+1)
 	if action := stoppedAction(gate); action != "" {
@@ -179,11 +206,27 @@ func gateActions(gate *core.ReportGate) []string {
 		if coveredElsewhere(gate, dim) {
 			continue
 		}
-		if action := gateAction(gate, dim); action != "" && !slices.Contains(actions, action) {
+		if action := actionFor(gate, dim); action != "" && !slices.Contains(actions, action) {
 			actions = append(actions, action)
 		}
 	}
 	return actions
+}
+
+// actionFor is the dimension's usual advice, unless the gate knows better.
+func actionFor(gate *core.ReportGate, dim core.GateDimension) string {
+	action := gateAction(gate, dim)
+	switch {
+	case action != "" && dim.ID == idFindings:
+		return findingsAction(gate)
+	case action != "" && dim.ID == idHead && gate.HeadAction != "":
+		return gate.HeadAction
+	case dim.ID != idEvidence || dim.Status != statusFail || !gate.CrossOnly:
+		return action
+	case gate.Close != "":
+		return ""
+	}
+	return actionCross
 }
 
 func stoppedAction(gate *core.ReportGate) string {

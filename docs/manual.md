@@ -2209,6 +2209,14 @@ human-mode snapshots are JSON-shaped, so the fold touches only the bidi
 marks (U+061C, U+200E, U+200F) Go's encoder leaves unescaped, replacing each
 with a space; use `--json` when a machine consumes them.
 
+**It gives a CI runner no commands either.** GitHub Actions and Azure Pipelines
+read `##[` and `##vso[` as a command anywhere in a line, so Verdict prints a space
+before the bracket, and `--json` writes it as `\u005b`. `fix` and `show` leave it
+alone, because `${x##[0-9]}` is plain bash. In CI, Verdict also changes `##[` in
+what `fix` and `show` print. A step that loses `GITHUB_ACTIONS` or `TF_BUILD`
+(`sudo`, `env -i`, `docker run` without `-e`) gets the text as it is, so don't
+print it to the log there.
+
 `mcp config` also takes `--json`. Machine modes never prompt: under `--json` (and any future `--agent` plain-text mode) the script never blocks on interactive setup or confirm — it fails typed (exit 1 — or 2/3 on usage/gate-tool errors — with a `try:` hint) or degrades with a notice, so agents run it headless. `threads` refreshes only `.verdict/state/<pr>/threads.json` from the host (all six
 hosts; GitHub reads GraphQL `reviewThreads`) and returns the feed tally — it
 never refetches the diff, so it is the cheap re-read after replies,
@@ -2602,7 +2610,8 @@ At least one dimension is required: `--max-severity critical|important|
 informational` (open findings at-or-above the tier; a finding whose severity the
 review left out counts as `important`; `--category <cat>` narrows it to one finding kind and gates
 nothing without a tier), `--require-head` (a completed post for the fetched
-HEAD, the record `post.json` stores), `--max-risk low|medium|high|critical`
+HEAD, the record `post.json` stores; on a local review, HEAD holds all that was
+reviewed), `--max-risk low|medium|high|critical`
 (the reported change-risk band: `risk` passes at or under the level, fails when
 it is higher, and reads `unknown` — failing closed — when no claim backs it;
 `report --risk` shows the inputs), and `--live auto|strict|skip`
@@ -2636,6 +2645,15 @@ lacks a confirmed cross check`, or `N findings … lack …` with the count), an
 missing, stale, or unreadable receipt reads `unknown` — so no gate passes
 without a receipt for the head it certifies, or over a finding the captured
 execution left unresolved, whether that execution is live, finished, or gone.
+
+`findings` never reads `pass` over an open finding in the tier. One that counts
+fails it. One that does not count, because no second reviewer confirmed it or
+its quote is not in the diff, reads `unknown` and is named with the reason. A
+finding of an earlier round that the new reviewers did not report stays open
+and keeps the cross check of the round that found it: the new run was never
+asked about it, and a second look that finds nothing proves nothing. Close it
+with `triage` or a [verify receipt](#closing-a-finding), and the gate reads the
+new status at once. No new `record` is needed for that.
 Exit codes: 0 pass, 1 fail-or-unknown, 2 usage, 3 tool error.
 
 `--coverage require|warn` sets the posture of the coverage dimension, which
@@ -2661,14 +2679,20 @@ posture alone is not a dimension, so `--coverage` alone is still a usage error.
 The gate reads the receipt and never re-evaluates `review.json`, so it cannot
 publish a number the store does not hold.
 
-The human tail is one line per dimension plus the verdict and a single
-`try:` hint naming every failing dimension's recovery in order:
+The human tail is one line per dimension plus the verdict, the findings a no
+stands on (severity, place, first sentence, and the id every command takes; at
+most ten), and a single `try:` hint naming every failing dimension's recovery in
+order. `record`, `report`, `next`, and `ready` print a finding the same way:
 
 ```text
-gate: findings     fail    2 open finding(s) at-or-above critical
-gate: live_threads fail    3 live open thread(s) vs 2 local open finding(s)
+gate: findings     fail    1 open finding(s) at-or-above critical: src/paginate.js:5 (85e38a8f)
+gate: live_threads fail    3 live open thread(s) vs 1 local open finding(s)
 gate: FAIL (2 fail)
-try: address or triage the open findings, then resolve or reply to the live
+  critical  src/paginate.js:5  The first page is skipped. (85e38a8f)
+try: address or triage the open findings: fix, review the fix (fetch, run,
+record), then close it with verdict triage acme/app 42 --sig 85e38a8f --status
+addressed --rationale "<why>" (or --status false-positive when it is no real
+problem) — a fix alone closes nothing, then resolve or reply to the live
 threads, then re-run gate
 ```
 
@@ -4685,6 +4709,98 @@ as a fallback. The value is captured at fetch time; scopes cannot override it.
 `--print` and `--stage` require `--finders 1`; two-finder rendering refuses
 without writing or launching. An explicit recipe is declarative context;
 the lean finder procedures control automatic discovery.
+
+Every result is bound to the state the bundle reviewed: `launcher.json`,
+`verification/plan.json`, and `verification/verdicts.json` name it in
+`head_sha`. That is the head commit. Uncommitted work and a `--scan` have none
+(`source.json` records `null`), so they are named `state:<digest>`, a digest of
+the base commit, the index, the working tree, and the diff `fetch-local`
+recorded. A `--staged` review is named by the tree that `git write-tree` makes of
+the index. The coverage receipt carries the name of uncommitted work and of a
+`--scan` in `reviewed`, and that of commits and of a `--staged` review in `head`.
+A bundle that names neither refuses `missing-bundle` before a launch.
+
+`run` launches no agent on uncommitted work that changed since `fetch-local`,
+with one finder or two, and with `--resume`: it refuses `coverage-stale`. The
+agents read a snapshot taken at the launch. When the files change while they
+run, `run` warns, and `record` refuses the review until the files are back in
+that state.
+
+#### What a review of uncommitted work counts for
+
+A review of uncommitted work counts for the content it read and for no other.
+`run`, `record`, and `gate --coverage require` go through every path in all three
+places git keeps content in, and refuse `coverage-stale` at the first that does
+not fit:
+
+| place        | what each path must hold                                                            |
+| ------------ | ----------------------------------------------------------------------------------- |
+| HEAD         | the version of the base commit, or the version the review read                      |
+| index        | the same. `run` and `record` also accept what was staged at the fetch               |
+| working tree | what it held at the fetch. A `--staged` review reads the index and skips this place |
+
+- **What the review read** is what it selected: every tracked change, the paths
+  after `--`, or the files of a `--scan`. A path it did not select may hold the
+  base version alone.
+- **Versions are compared as git would commit them:** content, mode, and link
+  target, after line endings and filters such as git-lfs. The diff a reviewer
+  sees comes from the same place, so nothing counts as read that it does not
+  show. The fetch compares the two lists and stops at the first changed file that the
+  diff lacks, and the gate refuses an empty diff over a changed checkout. Your own
+  `diff.*` settings decide only how much context surrounds a change
+  and how its lines are matched. Staging or committing what was reviewed keeps the review, and so do an
+  empty commit and a reworded message.
+- **A scan also needs the same bytes on disk.** Text that a `--scan` read must not
+  change its line endings either, because the scan showed the file as it was.
+- **A sparse checkout hides nothing.** A file outside of it that is on disk again
+  is read like any other, and one that is not on disk does not count as deleted.
+- **A file behind a filter is shown as text.** git-lfs commits an id and a size,
+  and git-crypt a secret, so for such a file the diff shows the text on disk, all
+  of it as added, and `fetch-local` says so. What cannot be shown is named: a
+  binary file, one above 8 MiB behind a filter, or one that changed on disk since
+  it was staged. `fetch-local` warns, and the gate says `gate: PASS — changed, but
+the review could not show the content: logo.png`. A review of commits or of a
+  pull request shows what git holds, for git-lfs its pointer, and the gate names
+  such a file, and a binary one, in the same words.
+- **A part of it may be committed, by whole files.** The gate then names the
+  reviewed files that HEAD does not hold: `gate: PASS — reviewed, but not in
+HEAD: b.go`. Some hunks of a file (`git add -p`) make a version that nobody
+  read, so they end the review.
+- **A `--staged` review** also needs the index to hold still what it read.
+- **Work staged before the review** in a version it does not read is accepted by
+  `record` and refused by the gate, because the next commit would take it.
+  `fetch-local` warns about it.
+- **The files that were withheld** from a review (`excluded.json`) count as
+  selected, as they do on a pull request. A `--scan` counts for the files it
+  shows, so a withheld one that is staged or committed later ends that review.
+
+A commit of anything else ends the review. HEAD is judged by its content, not by
+its history: after a `git revert` it holds the reviewed content again and the
+review counts again, while the reverted commit stays in the history unread.
+
+**A review of commits** counts by its content too:
+
+- When it ended at HEAD at the fetch (`--base`, or a `--range` whose end is the
+  checked-out commit), the gate says yes only while HEAD holds the same content.
+  After another commit it refuses and names what differs.
+- When it was given another end, or is a `--stash`, a yes is about exactly those
+  commits, and the gate says so: `gate: PASS — for a1b2c3d..d4e5f6a, not for what
+is checked out now`. `--json` carries it as `data.note`. The editor and the
+  dashboard run no git, so the gate they show says `not compared with what is checked
+out`.
+
+`gate --require-head` on a local review asks that HEAD holds all that was
+reviewed. It never asks for a `post`, which a local review cannot have.
+
+The files in `.verdict/state` are verdict's own. No review reads them, so where a
+repository tracks them, a commit that changes one ends the review.
+
+`fetch-local` writes the versions it read to `reviewed-state.json` in
+the bundle. It refuses when the checkout changes while it reads. A bundle of an
+older version has no such file; the refusal says which command makes it again.
+
+Two changes go unseen: a file added to a scanned directory after the scan, and a
+further edit inside a submodule that had uncommitted edits at the fetch already.
 
 Before a rerun, the launcher moves an existing automatic execution and its
 receipts into `x-superseded/<id>` inside the bundle. The old manifest, isolated
@@ -7953,7 +8069,8 @@ commit as `base_sha`; only an honestly unborn HEAD (a branch with no commit
 yet) records `null`, and any other failure to resolve HEAD refuses the run
 instead of reviewing with the controls skipped. With that record,
 `record`, `report` (including `--sarif`), `gate`, and `serve` read the bundle
-unchanged; its coverage receipt keys to the bundle's own diff digest.
+unchanged; its coverage receipt keys to the bundle's own state
+([What a review of uncommitted work counts for](#what-a-review-of-uncommitted-work-counts-for)).
 
 `record owner/repo local-<name>` runs the validate+merge half of `post` with no
 POST: hunk index, keep-biased anchor partition, sig merge with append-only history,
@@ -8837,12 +8954,13 @@ environment, and the split is deliberate (the security rationale is in
   That is the point: they must use your `gh` auth and your git config,
   because verdict is a local CLI working on your behalf.
 - Every `git` call verdict issues also runs **no code the checkout
-  chooses**: it names the repository with `-C`, drops inherited
-  `GIT_INDEX_FILE`, `GIT_DIR`, and git's other location variables plus
-  `GIT_CONFIG_PARAMETERS`, and sets `core.hooksPath` to a path with no hooks
+  chooses**: it names the repository with `-C`, drops every
+  inherited `GIT_*` variable but those for signing in and transport, for where git
+  finds its settings, for names, and for logging, and sets `core.hooksPath` to a path with no hooks
   and `core.fsmonitor=false`, so no hook runs (not `.git/hooks`, not a
   `.husky/` the tree points `core.hooksPath` at). A diff runs no external
-  diff or textconv driver. A checkout verdict writes from reviewed content
+  diff or textconv driver, and your own `diff.*` settings hide no part of a
+  change and do not alter its format. A checkout verdict writes from reviewed content
   (`fetch-local --worktree`, `backtest` replay) runs no filter, git-lfs
   included; status, diffs, and `add` on your working tree keep your clean
   and process filters (a driver's `clean` or `process` command), so a file
@@ -9112,7 +9230,8 @@ posture. Hosts with no compare adapter (GitCafe, Forgejo, Bitbucket, Azure)
 accept the flag but write the note naming the unsupported provider instead
 of a delta; the fetch never fails for it. The delta then feeds the ordinary
 record/advance path: `record` reopens an addressed finding whose path the
-delta touches, stamps the reopen history with the fetched head, and writes
+delta touches ([closing a finding](#closing-a-finding) says when a decision
+stands), stamps the reopen history with the fetched head, and writes
 `record.json` at that head; `post` names the next `--base-sha` advance.
 
 A host that advertises `inline_anchors: false` is sent no anchored comment at
@@ -10641,6 +10760,104 @@ identical stored bytes. Commit the KB file: fetch records its exact bytes and
 hash in the existing `controls.json` inventory. `learn --status --json` exposes
 these fields; retirement and restoration use the existing store controls.
 
+## Closing a finding
+
+One rule says who may close a finding, and for which code that counts:
+
+| Who                                                  | says                                     | It counts for                                                 | The gate, while that code is the same | once it changed |
+| ---------------------------------------------------- | ---------------------------------------- | ------------------------------------------------------------- | ------------------------------------- | --------------- |
+| a person, `verdict triage`                           | `addressed`                              | the finding's file, as reviewed                               | the finding is closed                 | open again      |
+| a person, `verdict triage`                           | `false-positive`, `wont-fix`, `deferred` | the lines the finding is about, wherever they are in the file | closed                                | open again      |
+| a call through MCP, `triage`                         | any of these                             | the same as a person's                                        | closed, and the gate names it         | open again      |
+| a `VERIFIED` claim with its `verdict verify` receipt | `addressed`                              | the finding's file, as reviewed                               | closed                                | open again      |
+| the reviewing agent, `triage[]` in `review.json`     | anything                                 | nothing: a proposal                                           | still open                            | still open      |
+| a later review                                       | nothing, or a lower severity             | nothing                                                       | still open, with the higher severity  | still open      |
+| a later review                                       | a higher severity than was decided on    | the finding                                                   | open again                            | open again      |
+| nobody, but the code was fixed                       |                                          |                                                               |                                       | still open      |
+
+A decision covers the severity it was made for, and anything lower. When a review
+reports the same lines as something worse, the finding opens again, and `record`
+says why: `decided as informational, now critical`. `ingest` does the same for a
+tool's finding.
+
+A receipt closes a finding only when it is for the code under review, ran the
+command that the claim names, and passed. One from before a person, or a higher
+severity, opened the finding does not close it.
+
+And one rule says which finding is which:
+
+- **The same words about the same lines** are the same finding, also when the
+  lines moved or changed since. A new review of an open finding updates it.
+- **The same words about other lines** are another finding with a `sig` of its own.
+  A decision about the first does not cover it, and two of them in one review both
+  stay.
+
+The order is: fix, review the fix (`fetch`, `run`, `record`), then close. A
+decision is about the code that was in the bundle at the last `record`, and
+about no other. That is what the review read, unless you record an old
+`review.json` after a new `fetch`: run the review again before you decide.
+`triage` warns when the checkout has moved on since, or when a newer fetch has
+no recorded review yet: the next `record` opens the finding again if that code
+changed. `addressed` opens again when its file is edited later, so close
+findings after the last push.
+
+When the finding's lines were changed or deleted, and no later review reported it,
+there are no lines left to decide about. The decision then counts for the file as
+reviewed, like `addressed`.
+
+### The same file, the same lines
+
+A finding's `reviewed` in `findings.json` is what the review recorded last read of
+it: `state` (the reviewed commit, or `state:<digest>` for uncommitted work),
+`file`, the version of the finding's file (its mode and git blob id), and `lines`,
+whether the finding's lines were there. A decision's event keeps a copy. So
+committing the fix keeps an `addressed`, and so does a new base that leaves the
+file alone. One changed byte opens it, whether the change or the base brought it.
+On a deleted line, `addressed` is about the file as the change leaves it. Every
+other decision there is about the deleted line itself and stays while the base has
+it.
+
+A finding's `place` carries its line, how many lines it is about, a digest of
+those lines, and digests of the code above and below them. `record` looks for the
+lines in the file as it is now. It finds them when nothing above them changed, or
+nothing below them; when they occur once, before and now; or when the code on one
+side tells them from others like them. When it cannot tell, the decision does not
+count and the finding is open again. That takes edits on both sides of lines that
+occur more than once. A finding without a line is about its whole file. A renamed
+file is followed.
+
+Where git does not have the reviewed commit, as for a pull request read without a
+clone, `record` knows the lines that the diff shows and no others. That opens a
+finding more often, never less. A decision made then stays when the commits are
+fetched later and the code is the same.
+
+### What a person reads
+
+`record` warns when a finding opens again, when a review reports a closed one once
+more, when it calls an open one less severe, and when it proposes to close one.
+`report` explains every closed finding under its own line (who closed it, when,
+and why) and shows a proposal with the command that settles it. The gate's
+`findings` line names, when the gate passes, each finding of the tier that was
+reported again after it was closed, that was closed through MCP, that the
+validation pass or a rigor floor lowered below the tier, or that the pass
+rejected. `report` says the same under the finding, with the reason. `--json` carries the same in `status`, `rationale`,
+`triagedBy`, `triagedAt`, `proposal`, and `history`. A person is `human` there, and
+a call through MCP is `mcp`; verdict records no name.
+
+When a `--sig` prefix fits several findings, `triage` lists each with its place and
+a prefix that names it alone.
+
+### Decisions of an older version
+
+An older version noted no code with a decision, and let the reviewing agent close
+a finding. The first `record` of this version settles both:
+
+- What the agent closed is a proposal, and the finding is open. The gate and
+  `report` read it that way before that `record` already.
+- An `addressed` opens when the fetched delta (`fetch --since`) touches its path.
+- Every other decision is opened once, and `record` says why. Only one on the very
+  commit that the finding was reported on stays.
+
 ## Panel verification
 
 `verdict panel <owner/repo> <pr|local-name> [--json]` plans independent attempts
@@ -10653,8 +10870,8 @@ provider identity is operator-supplied, never inferred by Verdict.
 After writing `review.json`, run `panel` and dispatch each section of
 `.verdict/state/<bundle>/verification/dispatch.md` to its named verifier.
 The machine plan is `verification/plan.json`. The invoker collects results in
-`verification/verdicts.json`: `schema_version: "2"`, the bundle `head_sha`, and
-`results[]` containing `sig`, the assigned `checker` seat, optional `model`,
+`verification/verdicts.json`: `schema_version: "2"`, the `head_sha` that
+`verification/plan.json` names, and `results[]` containing `sig`, the assigned `checker` seat, optional `model`,
 `provider`, and `at`, `verdict`
 (`confirmed|refuted|insufficient`), and `evidence` (10–500 characters).
 `schemas/panel.schema.json` describes verdicts; `schemas/panel-plan.schema.json`

@@ -49,26 +49,12 @@ func (c *editAfterNaming) LookPath(tool string) error {
 	return err
 }
 
-func TestRunLocalBundleIsTheNamedContent(t *testing.T) {
-	root := t.TempDir()
-	t.Chdir(root)
-	git := func(args ...string) string {
-		t.Helper()
-		cmd := exec.CommandContext(t.Context(), "git", args...)
-		cmd.WaitDelay = 10 * time.Second
-		out, err := cmd.CombinedOutput()
-		if err != nil {
-			t.Fatalf("git %v: %v\n%s", args, err, out)
-		}
-		return strings.TrimSpace(string(out))
-	}
-	git("init", "-q")
-	git("config", "user.email", "t@example.com")
-	git("config", "user.name", "t")
-	app := filepath.Join(root, "app.txt")
+// The diff shows what was named, and the review counts for what was read beside
+// it, so an edit in between leaves nothing to review.
+func TestRunLocalRefusesACheckoutThatChangesWhileRead(t *testing.T) {
+	git, app := scratchRepo(t)
 	mustWrite(t, app, "base\n")
-	git("add", "app.txt")
-	git("commit", "-q", "-m", "base")
+	gitSteps(t, git, []string{"add", "app.txt"}, []string{"commit", "-q", "-m", "base"})
 	mustWrite(t, app, "reviewed edit\n")
 	cmdr := &editAfterNaming{path: app, body: "unreviewed edit\n"}
 	var human, diag bytes.Buffer
@@ -76,20 +62,16 @@ func TestRunLocalBundleIsTheNamedContent(t *testing.T) {
 	req := worktreeReq(nil, &human, &diag, &streamed)
 	req.Commander = cmdr
 	req.Flags = LocalFlags{HeadControls: true}
-	if _, err := RunLocal(context.Background(), req); err != nil {
-		t.Fatalf("RunLocal: %v\n%s", err, diag.String())
-	}
+	_, err := RunLocal(context.Background(), req)
 	if !cmdr.edited {
 		t.Fatal("the content was never named")
 	}
-	bundle := filepath.Join(".verdict", "state", "local-mine")
-	diff := mustRead(t, filepath.Join(bundle, "full.diff"))
-	if !strings.Contains(diff, "+reviewed edit") || strings.Contains(diff, "unreviewed") {
-		t.Fatalf("full.diff holds content other than the named tree's:\n%s", diff)
+	const want = "fetch-failed: the checkout changed while it was read; re-run fetch-local once nothing writes to it"
+	if err == nil || err.Error() != want {
+		t.Fatalf("RunLocal = %v, want %s", err, want)
 	}
-	tree := readcommon.JSONStr(filepath.Join(bundle, "source.json"), "content_tree")
-	if got := git("cat-file", "blob", tree+":app.txt"); got != "reviewed edit" {
-		t.Errorf("content_tree %s holds app.txt %q, want the reviewed edit", tree, got)
+	if _, err := os.Stat(filepath.Join(".verdict", "state", "local-mine", "source.json")); err == nil {
+		t.Error("the refused fetch left a bundle behind")
 	}
 }
 

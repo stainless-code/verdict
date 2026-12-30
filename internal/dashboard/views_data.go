@@ -17,6 +17,7 @@ type detailData struct {
 	bundle     string
 	repo       string
 	head       string
+	gateNote   string
 	dims       []gateDim
 	items      []finding
 	verdict    [4]int
@@ -89,7 +90,7 @@ func decodeDetail(v *query.View) *detailData {
 	}
 	if gate := asObj(field(v.Data, "gate")); gate != nil {
 		passed := truthy(field(gate, "passed"))
-		d.gatePassed = &passed
+		d.gatePassed, d.gateNote = &passed, strField(gate, "note")
 		for _, e := range jq.Elements(field(gate, "dimensions")) {
 			o := asObj(e)
 			d.dims = append(d.dims, gateDim{id: strField(o, "id"), status: strField(o, "status"), detail: strField(o, "detail")})

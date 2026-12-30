@@ -24,12 +24,13 @@ if [ "$pack_status" -eq 0 ]; then
 else
   bad "npm pack exits $pack_status: $(head -c 200 "$PACK_ERR")"
 fi
-if jq -e '.[0].files | length > 0' "$PACK_JSON" >/dev/null 2>&1; then
+# npm 12 prints an object by package name, older versions a list.
+if jq -e '[.[]][0].files | length > 0' "$PACK_JSON" >/dev/null 2>&1; then
   good "pack lists tarball contents as JSON"
 else
   bad "pack emitted no JSON file list"
 fi
-jq -r '.[0].files[].path' "$PACK_JSON" 2>/dev/null | LC_ALL=C sort > "$PACKED"
+jq -r '[.[]][0].files[].path' "$PACK_JSON" 2>/dev/null | LC_ALL=C sort > "$PACKED"
 if [ ! -e "$EVAL_ROOT/pack.log" ] && [ -z "$(cd "$EVAL_ROOT" && ls *.tgz 2>/dev/null || true)" ]; then
   good "pack wrote no tarball or pack.log into the repo"
 else

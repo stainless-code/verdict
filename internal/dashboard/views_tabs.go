@@ -268,15 +268,20 @@ func drawDetailHeader(g *grid, st *frameState, b box, cs charset) (int, bool) {
 		dims = append(dims, dim.id+space+dim.status)
 	}
 	g.text(indent, b.top+detailDimsRow, g.w-indent-margin, strings.Join(dims, sep), roleMuted, cs)
+	noteRows := 0
+	if d.gateNote != "" {
+		g.text(indent, b.top+detailColsRow, g.w-indent-margin, "gate: "+d.gateNote, roleWarn, cs)
+		noteRows = 1
+	}
 	x = margin + markCol
 	for _, h := range [...]struct {
 		text  string
 		width int
 	}{{"SEV", sevCol}, {"STATUS", statusCol}, {"RIGOR", evidenceCol}, {"LOCATION", locCol + 2}, {"FINDING", g.w}} {
-		g.text(x, b.top+detailColsRow, h.width, h.text, roleMuted, cs)
+		g.text(x, b.top+detailColsRow+noteRows, h.width, h.text, roleMuted, cs)
 		x += h.width
 	}
-	return detailHeadRows, true
+	return detailHeadRows + noteRows, true
 }
 
 // gateWord names the severity the gate stops from, so a PASS here and a no in

@@ -30,6 +30,10 @@ type state struct { //nolint:govet // field grouping documents the merge dimensi
 	security        any
 	risk            *core.RiskClaim
 	review          *jq.Obj
+	repeated        []*jq.Obj
+	code            code
+	prior           []any
+	found           map[*jq.Obj]bool
 	coverage        *coverage.Summary
 	evidence        *core.EvidenceReceipt
 	diagram         diagram.Result
@@ -141,9 +145,6 @@ func (st *state) validateAndMerge() error {
 	st.validateAnchors()
 	st.demoteFences()
 	st.reportMoves()
-	st.buildEntries()
-	st.keptSigs = freshInlineSigs(st.entries, 0, len(st.kept))
-	st.movedSigs = freshInlineSigs(st.entries, len(st.kept), len(st.moved))
 	if err := st.finishEntries(); err != nil {
 		return err
 	}
@@ -157,7 +158,23 @@ func (st *state) validateAndMerge() error {
 	return nil
 }
 
+// enterFindings makes store entries of the review's findings, next to those of
+// earlier reviews.
+func (st *state) enterFindings() error {
+	if err := st.readPrior(); err != nil {
+		return err
+	}
+	st.buildEntries()
+	st.nameFresh()
+	st.keptSigs = freshInlineSigs(st.entries, 0, len(st.kept))
+	st.movedSigs = freshInlineSigs(st.entries, len(st.kept), len(st.moved))
+	return nil
+}
+
 func (st *state) finishEntries() error {
+	if err := st.enterFindings(); err != nil {
+		return err
+	}
 	if err := st.sealEntries(); err != nil {
 		return err
 	}
@@ -175,11 +192,9 @@ func (st *state) sealEntries() error {
 }
 
 func (st *state) mergeEntries() error {
-	if err := st.mergePrior(); err != nil {
-		return err
-	}
+	st.mergePrior()
 	st.backfill()
-	st.autoReopen()
+	st.noteRepeats()
 	return st.applySilence()
 }
 
@@ -545,8 +560,9 @@ func (st *state) buildEntries() {
 	for _, fe := range fresh {
 		entry := stampEntry(st, fe.entry, fe.kbRaw, kbExists).Wire()
 		if fe.reproduction != nil {
-			entry.Set("reproduction", fe.reproduction)
+			entry.Set(fieldReproduction, fe.reproduction)
 		}
+		st.notePlace(entry, fe.finding)
 		st.entries = append(st.entries, entry)
 	}
 }
@@ -555,6 +571,7 @@ type freshEntry struct {
 	entry        *core.FindingEntry
 	kbRaw        any
 	reproduction any
+	finding      *jq.Obj
 }
 
 func freshInlineSigs(entries []any, offset, count int) []string {
@@ -625,8 +642,8 @@ func buildInline(st *state, m *jq.Obj) freshEntry {
 	if v, ok := m.Get(fieldSources); ok {
 		entry.Sources = kbStrings(v)
 	}
-	reproduction, _ := m.Get("reproduction")
-	return freshEntry{entry: entry, kbRaw: jq.Alt(kbc, nil), reproduction: reproduction}
+	reproduction, _ := m.Get(fieldReproduction)
+	return freshEntry{entry: entry, kbRaw: jq.Alt(kbc, nil), reproduction: reproduction, finding: m}
 }
 
 func briefOf(st *state, m *jq.Obj) *core.Brief {
@@ -754,13 +771,10 @@ func pick(v any, allowed []string, dflt any) any {
 	return dflt
 }
 
-func (st *state) mergePrior() error {
-	old, err := loadPrior(st.dir)
-	if err != nil {
-		return err
-	}
+func (st *state) mergePrior() {
+	old := st.prior
 	if old == nil {
-		return nil
+		return
 	}
 	byNew := indexBySig(st.entries)
 	oldSigs := map[string]bool{}
@@ -779,7 +793,6 @@ func (st *state) mergePrior() error {
 	}
 	merged = appendFresh(merged, st.entries, oldSigs)
 	st.entries = merged
-	return nil
 }
 
 func appendFresh(merged, entries []any, oldSigs map[string]bool) []any {
@@ -857,7 +870,9 @@ func mergeOne(st *state, byNew map[string]*jq.Obj, oldSigs map[string]bool, pm *
 	if !ok {
 		return nil, false
 	}
-	return mergeFields(st, pm, n), true
+	m := mergeFields(st, pm, n)
+	st.repeated = append(st.repeated, m)
+	return m, true
 }
 
 func mergeFields(st *state, pm, n *jq.Obj) *jq.Obj {
@@ -869,10 +884,7 @@ func mergeFields(st *state, pm, n *jq.Obj) *jq.Obj {
 	m.Set(fieldBody, nbody)
 	nanch, _ := n.Get(fieldAnchored)
 	m.Set(fieldAnchored, nanch)
-	overlayAlt(m, n, pm, fieldRigor)
-	overlayAlt(m, n, pm, fieldRigorSource)
-	overlayAlt(m, n, pm, "reproduction")
-	overlayAlt(m, n, pm, fieldSeverity)
+	keepHigher(st, m, n)
 	mergeCategory(m, n)
 	mergeLens(m, n)
 	overlayAlt(m, n, pm, fieldSuggestion)
@@ -890,7 +902,44 @@ func mergeFields(st *state, pm, n *jq.Obj) *jq.Obj {
 	pkb, _ := pm.Get(fieldKB)
 	m.Set(fieldKB, jq.Alt(jq.Alt(nkb, pkb), []any{}))
 	mergeBrief(m, n, pm)
+	mergePlace(m, n)
 	return m
+}
+
+// keepHigher takes the severity and the evidence rung of the new report unless
+// they are lower. That a later review calls a finding harmless closes nothing.
+func keepHigher(st *state, m, n *jq.Obj) {
+	held, now := readcommon.FieldOf(m, fieldSeverity), readcommon.FieldOf(n, fieldSeverity)
+	switch {
+	case now == nil && core.GateRank(now) >= core.GateRank(held):
+	case core.GateRank(now) <= core.GateRank(held):
+		m.Set(fieldSeverity, now)
+		st.reopenHigher(m, held, now)
+	default:
+		st.warn(fmt.Sprintf("%s is reported again as %s. It stays %s until a person decides", entryLabel(m),
+			readcommon.SeverityLabel(now), readcommon.SeverityLabel(held)))
+	}
+	if core.RungRank(readcommon.FieldOf(n, fieldRigor)) > core.RungRank(readcommon.FieldOf(m, fieldRigor)) {
+		return
+	}
+	for _, key := range []string{fieldRigor, fieldRigorSource, fieldReproduction} {
+		if v, _ := n.Get(key); v != nil {
+			m.Set(key, v)
+		}
+	}
+}
+
+// mergePlace follows an open finding to the lines it was reported on now. A
+// closed one stays with the lines the decision is about.
+func mergePlace(m, n *jq.Obj) {
+	if place, _ := n.Get(fieldPlace); place != nil && readcommon.StatusOf(m) == statusOpen {
+		m.Set(fieldPlace, place)
+		m.Set(fieldReviewed, readcommon.FieldOf(n, fieldReviewed))
+	}
+	m.Delete(fieldReportedAs)
+	if name, _ := n.Get(fieldReportedAs); name != nil {
+		m.Set(fieldReportedAs, name)
+	}
 }
 
 func mergeBrief(m, n, pm *jq.Obj) {
@@ -960,19 +1009,6 @@ func priorRigorSource(m *jq.Obj) string {
 	return rigorSourceDefault
 }
 
-func (st *state) autoReopen() {
-	raw, err := noblock.ReadFile(st.dir + "/incremental.diff")
-	if err != nil {
-		return
-	}
-	files := touchedPaths(string(raw))
-	for _, e := range st.entries {
-		if m, ok := e.(*jq.Obj); ok {
-			st.maybeReopen(m, files)
-		}
-	}
-}
-
 func touchedPaths(raw string) map[string]bool {
 	sections := hunks.Files(raw)
 	files := map[string]bool{}
@@ -980,24 +1016,6 @@ func touchedPaths(raw string) map[string]bool {
 		files[sections[i].Path] = true
 	}
 	return files
-}
-
-func (st *state) maybeReopen(m *jq.Obj, files map[string]bool) {
-	if stt, _ := m.Get(fieldStatus); stt != outcomeAddressed {
-		return
-	}
-	p, _ := m.Get(fieldPath)
-	if p == nil || !files[jq.StrOf(p)] {
-		return
-	}
-	if ls, _ := m.Get(fieldLastSeen); ls == st.headShort {
-		return
-	}
-	m.Set(fieldStatus, statusOpen)
-	m.Set(fieldHistory, appendHistory(m, jq.NewObj(
-		fieldAt, st.now, fieldEvent, "reopened", fieldActor, "script",
-		"note", "delta touched path", fieldSHA, st.headShort,
-	)))
 }
 
 func appendHistory(m *jq.Obj, ev *jq.Obj) []any {

@@ -43,6 +43,7 @@ func (st *state) askTheGate(ctx context.Context, dir string) {
 	if !resp.GateFailed {
 		return
 	}
+	st.gateFindings = resp.WhatIsWrong()
 	if resp.Gate.EvidenceIsSpec {
 		st.blockers = slices.DeleteFunc(st.blockers, reviewOwed)
 	}

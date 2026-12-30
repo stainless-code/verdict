@@ -66,8 +66,9 @@ warn: no fetch-time hunk snapshot (.verdict/state/local-dg/hunks.tsv missing) �
 » anchors: 1 inline, 0 moved to body
 warn: resolved claim x ignored (not in store)
 » findings: 1 sigs -> .verdict/state/local-dg/findings.json
-  cc69bbde  open  true  notes.txt
+  [open] important  notes.txt:2  Weak-model finding with enough substance. (cc69bbde)
 recorded: .verdict/state/local-dg/findings.json (1 open) + .verdict/state/local-dg/record.json — report/triage read it; post stays refused (no PR target)
+not a real problem? verdict triage acme/app local-dg --sig cc69bbde --status false-positive --rationale "<why, 30 characters or more>"
 --- files ---
 --- file C/.verdict/state/local-dg/findings.json ---
 [
@@ -98,7 +99,27 @@ recorded: .verdict/state/local-dg/findings.json (1 open) + .verdict/state/local-
         "at": "0000-00-00T00:00:00Z",
         "event": "reported"
       }
-    ]
+    ],
+    "place": {
+      "file": "diff e176a60f9fd5d2df201178734653752a8767f7cbad0d420d821d8e345833b589",
+      "lines": "8e0bc2dfe9c440d8aef1372ffad77d35",
+      "above": "435fa03ff8e0be86d8c6c81cbcc8b125",
+      "below": "d914cbe227193de6013d47936bacc9b8",
+      "up": 1,
+      "down": 3,
+      "before": "",
+      "after": "",
+      "rest": 0,
+      "line": 2,
+      "span": 1,
+      "alone": false,
+      "whole": false
+    },
+    "reviewed": {
+      "state": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "file": "diff e176a60f9fd5d2df201178734653752a8767f7cbad0d420d821d8e345833b589",
+      "lines": true
+    }
   }
 ]
 --- file C/.verdict/state/local-dg/hunks.tsv ---
@@ -125,7 +146,7 @@ other.txt	NEW	1	3
   "confidence": null,
   "security_summary": null,
   "tool_version": "VERSION",
-  "prompts_hash": "5f673d8540a5d97342e90e6171d38c8de56391c2f1cc8a26be71519014c86ee9",
+  "prompts_hash": "364c9e919e415737ddc1e048cedddcb8a8d8650ad23f37fbf88075e20ddb5f92",
   "model": null,
   "author": null,
   "review_models": [],

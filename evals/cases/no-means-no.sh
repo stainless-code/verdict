@@ -36,7 +36,7 @@ if [ "$REASON" = interrupted ] && [ -n "$second" ]; then exit 1; fi
 status=met
 case "$REASON" in
   violated | old-receipt) status=violated ;;
-  unmet) status=unmet ;;
+  unmet | lost-list | cleared-list) status=unmet ;;
   split) [ -n "$second" ] || status=violated ;;
 esac
 jq -n --arg reason "$REASON" --arg status "$status" '
@@ -98,12 +98,16 @@ row() { # reason finders: prints "<path> <verb> yes|no" lines
   (reviewed "$base" "$1" "$2") >"$base.log" 2>&1 || { echo "setup failed"; return 0; }
   for path in approve record post both; do
     cp -R "$base" "$base-$path" && cd "$base-$path"
+    # A fetch without the issue takes the list of sources away, and the review of
+    # the time when there was one stays.
+    [ "$1" != lost-list ] || rm .verdict/state/7/context.json
     case "$path" in record | both) verb record acme/app 7 || true ;; esac
     case "$path" in post | both) verb post acme/app 7 || true ;; esac
     if [ "$1" = dismissed ] && [ "$path" != approve ]; then
       verb triage acme/app 7 --sig "$(jq -r '.[0].sig' .verdict/state/7/findings.json)" --status false-positive \
         --rationale "The caller already checks this value." || true
     fi
+    [ "$1" != cleared-list ] || echo '[]' >.verdict/state/7/context.json
     if [ "$1" = old-receipt ]; then
       for file in .verdict/state/7/post.json .verdict/state/7/record.json; do
         [ ! -f "$file" ] || { jq 'del(.spec_checks)' "$file" >old.json && mv old.json "$file"; }
@@ -129,7 +133,7 @@ row() { # reason finders: prints "<path> <verb> yes|no" lines
   done
 }
 
-ROWS="unrated:1 unrated:2 clean:1 clean:2 no-issue:1 no-issue:2 minor:1 minor:2 dismissed:1 dismissed:2 violated:1 violated:2 unmet:1 unmet:2 split:2 finding:1 finding:2
+ROWS="unrated:1 unrated:2 clean:1 clean:2 no-issue:1 no-issue:2 minor:1 minor:2 dismissed:1 dismissed:2 violated:1 violated:2 unmet:1 unmet:2 lost-list:1 lost-list:2 cleared-list:1 cleared-list:2 split:2 finding:1 finding:2
 unconfirmed:2 misquoted:1 misquoted:2 unread:1 unread:2 ungraded:1 ungraded:2 uncovered:1 uncovered:2 interrupted:2 old-receipt:1 old-receipt:2 strange-result:1 strange-result:2"
 for spec in $ROWS; do
   while [ "$(jobs -pr | wc -l)" -ge 4 ]; do sleep 0.05; done

@@ -4,15 +4,11 @@
 package risk
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
-	"io"
 	"os"
 	"slices"
 
 	"github.com/stainless-code/verdict/internal/core"
 	"github.com/stainless-code/verdict/internal/jq"
-	"github.com/stainless-code/verdict/internal/noblock"
 	"github.com/stainless-code/verdict/internal/readcommon"
 )
 
@@ -102,36 +98,7 @@ func CoverageIdentity(dir, headSHA string) string {
 	if readcommon.IsConcreteHead(headSHA) {
 		return headSHA
 	}
-	return worktreeDiffIdentity(dir)
-}
-
-func worktreeDiffIdentity(dir string) string {
-	source := dir + "/source.json"
-	if !diffKeyedLocalKind(readcommon.JSONStr(source, "kind")) || readcommon.JSONRaw(source, "dirty") != "true" {
-		return ""
-	}
-	expected := readcommon.JSONStr(source, "diff_sha256")
-	if expected == "" || fileSHA256Hex(dir+fullDiffSuffix) != expected {
-		return ""
-	}
-	return "diff:" + expected
-}
-
-func diffKeyedLocalKind(kind string) bool {
-	return kind == "worktree" || kind == "scan"
-}
-
-func fileSHA256Hex(path string) string {
-	file, err := noblock.OpenRegular(path)
-	if err != nil {
-		return ""
-	}
-	defer func() { _ = file.Close() }()
-	hash := sha256.New()
-	if _, err := io.Copy(hash, file); err != nil {
-		return ""
-	}
-	return hex.EncodeToString(hash.Sum(nil))
+	return readcommon.UncommittedState(dir)
 }
 
 // EvaluateBundle computes the full advisory risk report for a bundle from a

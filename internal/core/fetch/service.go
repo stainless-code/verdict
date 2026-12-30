@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"slices"
 	"strings"
 	"time"
 
@@ -426,7 +427,11 @@ func (s *session) run(ctx context.Context, args ...string) (core.Result, error) 
 }
 
 func (s *session) runIn(ctx context.Context, root string, args ...string) (core.Result, error) {
-	return s.spawn(ctx, &core.Command{Argv: gitcmd.Argv(root, args...), Env: gitcmd.Env(nil)})
+	return s.spawn(ctx, &core.Command{Argv: gitcmd.Argv(root, args...), Env: gitcmd.ReviewEnv()})
+}
+
+func (s *session) runWith(ctx context.Context, env []string, args ...string) (core.Result, error) {
+	return s.spawn(ctx, &core.Command{Argv: gitcmd.Argv("", args...), Env: slices.Concat(gitcmd.ReviewEnv(), env)})
 }
 
 func (s *session) runStdin(ctx context.Context, bin, stdin string, args ...string) (core.Result, error) {

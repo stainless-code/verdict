@@ -134,6 +134,7 @@ func Merge(ctx context.Context, rt *core.Runtime, in *MergeParams) (MergeResult,
 		requireRigor:    in.RequireRigor,
 		bodyOnlyAnchors: in.BodyOnlyAnchors,
 	}
+	st.readCode(ctx, rt.Commander)
 	st.readTree = func() (string, string, error) {
 		return verifycore.GradedTree(ctx, rt.Commander, st.repoRoot, st.dir, st.prov == providerLocal, st.headFull)
 	}
@@ -319,17 +320,7 @@ func reportFindings(st *state) {
 		if !ok || m == nil {
 			continue
 		}
-		sv, _ := m.Get("sig")
-		tv, _ := m.Get("status")
-		av, _ := m.Get("anchored")
-		pv, _ := m.Get(fieldPath)
-		hv, _ := m.Get("heading")
-		st.human(core.Msgf("  %s  %s  %s  %s",
-			readcommon.Prefix(jq.Interp(sv)),
-			jq.Interp(tv),
-			jq.Interp(av),
-			jq.Interp(jq.Alt(jq.Alt(pv, hv), "?")),
-		))
+		st.human(core.Msgf("  [%s] %s", jq.Interp(readcommon.FieldOf(m, "status")), readcommon.FindingLine(m)))
 	}
 }
 
@@ -500,7 +491,7 @@ func exists(path string) bool {
 var markerRe = regexp.MustCompile(`(?m)^> (✅|ℹ️|⚠️|⛔|\[!IMPORTANT\]|\[!CAUTION\])`)
 
 func (st *state) loadPanel(in *MergeParams) (*panelcore.File, error) {
-	file, warnings, err := panelcore.Load(in.Dir, in.HeadFull, panelcore.Findings(in.Review))
+	file, warnings, err := panelcore.Load(in.Dir, readcommon.OpenBundle(in.Dir).Reviewed(), panelcore.Findings(in.Review))
 	for _, warning := range warnings {
 		st.warn(warning)
 	}

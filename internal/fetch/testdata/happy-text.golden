@@ -269,15 +269,15 @@ rather than becoming ground truth.
 --- file C/.verdict/state/4701/provenance.json ---
 {
   "schema_version": "1",
-  "run_id": "d704a1892789862f806b1d7d11b5d0aa2cdb3a9ce4f81dacc1a5853488cc9b4a",
-  "prompts_hash": "5f673d8540a5d97342e90e6171d38c8de56391c2f1cc8a26be71519014c86ee9",
+  "run_id": "12020b4722334c9be610a33b39a1e1bf4a77e659a93e77ebcde8505595248c6f",
+  "prompts_hash": "364c9e919e415737ddc1e048cedddcb8a8d8650ad23f37fbf88075e20ddb5f92",
   "inputs": [
     {
       "kind": "prompt",
       "name": "PROCEDURE.md",
       "status": "included",
-      "sha256": "aa89fd254c8c25164e1ef06486a57811b62173e962f2de15f3f921dd16f27b32",
-      "bytes": 13876
+      "sha256": "55ab9e972da9b08cdd153b5dd83adc1c0de941270187271d22a6b0dee4207baf",
+      "bytes": 14100
     },
     {
       "kind": "prompt",
@@ -318,8 +318,8 @@ rather than becoming ground truth.
       "kind": "prompt",
       "name": "prompts/handoff/findings-contract.md",
       "status": "included",
-      "sha256": "2ab76c814eb59a7545deacca4bb4dd28bada6f1d90d032c26af508b6940066bf",
-      "bytes": 1813
+      "sha256": "e8d4c49e38ec2ed3a6c30c127248e9e9d619f7bccf2e5442e37e2d5bb9c22ad8",
+      "bytes": 1797
     },
     {
       "kind": "prompt",
@@ -353,8 +353,8 @@ rather than becoming ground truth.
       "kind": "prompt",
       "name": "prompts/handoff/spec.md",
       "status": "included",
-      "sha256": "acdbb06ebfcb0825f8d1448e981e161b88c93b73ee25a2ef40891aba660bfe80",
-      "bytes": 1661
+      "sha256": "6667166abd4bfd97c34196111edc576de5ee916e460b9969a55019e47df874b4",
+      "bytes": 1767
     },
     {
       "kind": "prompt",
@@ -374,8 +374,8 @@ rather than becoming ground truth.
       "kind": "prompt",
       "name": "prompts/review.md",
       "status": "included",
-      "sha256": "768a4af815954de1ee7806c5c0322e36818dc6b9b3adb2cb521e4f53eb4393c9",
-      "bytes": 21283
+      "sha256": "062b9e2ad514ad400f31bde49d0c0841d3a6b0c8a1b3dc5e111e43774374115c",
+      "bytes": 21400
     },
     {
       "kind": "prompt",
@@ -491,8 +491,8 @@ rather than becoming ground truth.
       "kind": "bundle",
       "name": "procedure.md",
       "status": "included",
-      "sha256": "5a99b9dacd00bb93d900a64d97a478150c902dd778a1b302a7bc021333333b42",
-      "bytes": 3523
+      "sha256": "b09cd80700c7217a6ded07fd4a28f6a3ca9d55ba218d09f9d0599733620aaa08",
+      "bytes": 3507
     },
     {
       "kind": "bundle",
@@ -526,8 +526,8 @@ rather than becoming ground truth.
       "kind": "bundle",
       "name": "refs/review-checklist.md",
       "status": "included",
-      "sha256": "cea0d8b5605c198226aab3fac6c2c72238c119526076802adc069ced49c648e5",
-      "bytes": 20075
+      "sha256": "8e7382aec93bf4f54f01d98c6179bfc034be858ae3fdac484b45d7dabb0cf9bb",
+      "bytes": 20192
     },
     {
       "kind": "bundle",

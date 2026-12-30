@@ -1,13 +1,15 @@
 // Package diff is verdict's pure-Go unified-diff engine: a bundle
 // full.diff parser, a histogram-style line diff with an indent heuristic,
-// and a word-level intraline pass. It is stdlib-only so the serve read
-// model can render the change without third-party dependencies.
+// and a word-level intraline pass. It has no third-party dependency, so the
+// serve read model can render the change without one.
 package diff
 
 import (
 	"errors"
 	"strconv"
 	"strings"
+
+	"github.com/stainless-code/verdict/internal/hunks"
 )
 
 const (
@@ -95,7 +97,7 @@ func Parse(text string) ([]FileDiff, error) {
 		text = text[:MaxDiffBytes]
 		err = ErrTooLarge
 	}
-	p := &parser{cur: -1}
+	p := &parser{cur: -1, named: hunks.Files(text)}
 	for _, ln := range splitLines(text) {
 		p.feed(ln)
 	}
@@ -137,9 +139,9 @@ func fileGenerated(f *FileDiff) bool {
 	return slicesContainsGenerated(f.Hunks)
 }
 
-func slicesContainsGenerated(hunks []Hunk) bool {
-	for i := range hunks {
-		if hunkGenerated(&hunks[i]) {
+func slicesContainsGenerated(all []Hunk) bool {
+	for i := range all {
+		if hunkGenerated(&all[i]) {
 			return true
 		}
 	}
@@ -167,6 +169,7 @@ func lineGenerated(text string) bool {
 // mirrors hunks/fileScan grouping so the GC scans the fewest pointer bytes.
 type parser struct { //nolint:govet // scanner state order mirrors hunks/fileScan
 	files  []FileDiff
+	named  []hunks.File
 	hunk   *Hunk
 	cur    int
 	oldNo  int
@@ -215,7 +218,7 @@ func (p *parser) openFile(ln string) bool {
 	p.cur = len(p.files) - 1
 	p.hunk = nil
 	p.oldRem, p.newRem = 0, 0
-	oldP, newP := headerPaths(ln)
+	oldP, newP := p.names(ln)
 	p.files[p.cur].OldPath = oldP
 	p.files[p.cur].NewPath = newP
 	if renamedPaths(oldP, newP) {
@@ -223,6 +226,17 @@ func (p *parser) openFile(ln string) bool {
 		p.files[p.cur].PreviousPath = oldP
 	}
 	return true
+}
+
+// names are the ones that the section below the header ln gives its file.
+func (p *parser) names(ln string) (oldPath, newPath string) {
+	for i := range p.named {
+		if f := p.named[i]; f.Header == ln {
+			p.named = p.named[i+1:]
+			return f.OldPath, f.Path
+		}
+	}
+	return "", ""
 }
 
 func renamedPaths(oldP, newP string) bool {
@@ -432,43 +446,6 @@ func unquote(s string) string {
 		return u
 	}
 	return s[1 : len(s)-1]
-}
-
-func headerPaths(line string) (string, string) {
-	rest := strings.TrimPrefix(line, "diff --git ")
-	if tok, after, ok := cutQuoted(rest); ok {
-		return headerAfterQuoted(tok, after)
-	}
-	if before, after, ok := strings.CutLast(rest, " b/"); ok {
-		return stripAB(strings.TrimSpace(before)), after
-	}
-	return stripAB(strings.TrimSpace(rest)), ""
-}
-
-func headerAfterQuoted(tok, after string) (string, string) {
-	oldP := stripAB(unquote(tok))
-	after = strings.TrimLeft(after, " \t")
-	if !strings.HasPrefix(after, "\"") {
-		return oldP, stripAB(strings.TrimSpace(after))
-	}
-	t2, _, _ := cutQuoted(after)
-	return oldP, stripAB(unquote(t2))
-}
-
-func cutQuoted(s string) (string, string, bool) {
-	if s == "" || s[0] != '"' {
-		return "", s, false
-	}
-	for i := 1; i < len(s); i++ {
-		if s[i] == '\\' {
-			i++
-			continue
-		}
-		if s[i] == '"' {
-			return s[:i+1], s[i+1:], true
-		}
-	}
-	return s, "", true
 }
 
 func parseHunkHeader(ln string) (int, int, int, int, bool) {

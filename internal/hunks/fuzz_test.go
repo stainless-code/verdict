@@ -151,16 +151,18 @@ func b2i(b bool) int {
 	return 0
 }
 
-func FuzzHeaderPaths(f *testing.F) {
+func FuzzSectionNames(f *testing.F) {
 	for _, s := range []string{
 		"diff --git a/x b/x", "diff --git \"a/h\\303\\251\" \"b/h\\303\\251\"", "diff --git ", "diff --git \"", "diff --git \"a/\\",
 		"diff --git a/a b/b b/c", "index 1..2", "diff --git a/ b/", "diff --git \"a/x\" b/y",
+		"not a header\nrename to y\n",
 	} {
 		f.Add(s)
 	}
 	f.Fuzz(func(t *testing.T, line string) {
-		oldP, newP := hunks.HeaderPaths(line)
-		if !strings.HasPrefix(line, "diff --git ") && (oldP != "" || newP != "") {
+		names := hunks.SectionNames(line)
+		oldP, newP := names.Old, names.New
+		if !strings.Contains(line, "\n") && !strings.HasPrefix(line, "diff --git ") && (oldP != "" || newP != "") {
 			t.Fatalf("non-header %q gave paths %q, %q", line, oldP, newP)
 		}
 		assertCleanHeaderDecodes(t, cleanName(line))
@@ -170,7 +172,8 @@ func FuzzHeaderPaths(f *testing.F) {
 func assertCleanHeaderDecodes(t *testing.T, name string) {
 	t.Helper()
 	plainNew := name + "2"
-	o, n := hunks.HeaderPaths("diff --git a/" + name + " b/" + plainNew)
+	names := hunks.SectionNames("diff --git a/" + name + " b/" + plainNew)
+	o, n := names.Old, names.New
 	if o != name || n != plainNew {
 		t.Fatalf("clean header for %q,%q decoded to %q,%q", name, plainNew, o, n)
 	}

@@ -116,14 +116,20 @@ func TestReadyCapturedComplianceBlocks(t *testing.T) {
 	_, rs := complianceResolved(t)
 	bundle := writeReadyBundle(t, rs)
 	write(t, filepath.Join(bundle, "findings.json"), `[`+securityFinding+`]`)
+	var human humanLines
 	req := &readycore.Request{Check: true}
 	req.ReadRequest = core.ReadRequest{
-		Runtime: &core.Runtime{Commander: &readyCommander{head: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}},
+		Runtime: &core.Runtime{Commander: &readyCommander{head: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}, Progress: &human},
 		Repo:    "acme/app", Pr: "5201",
 	}
 	resp, ref := readycore.Run(context.Background(), req)
 	if ref != nil {
 		t.Fatalf("ready refusal: %v", ref)
+	}
+	if !slices.ContainsFunc(human, func(line string) bool {
+		return strings.HasPrefix(line, "not a real problem? verdict triage acme/app 5201 --sig ")
+	}) {
+		t.Errorf("ready names no command to dismiss the finding:\n%s", strings.Join(human, "\n"))
 	}
 	if resp.Ready {
 		t.Fatal("ready passed with a blocking captured finding and pending check")
@@ -512,6 +518,33 @@ func readyWithReceipt(t *testing.T, findings, receipt string) *readycore.Respons
 		t.Fatal(ref)
 	}
 	return resp
+}
+
+// ready lists the findings gate stops on, without any block clause.
+func TestReadyListsTheFindingsBehindItsNo(t *testing.T) {
+	bundle := writeReadyBundle(t, &config.RunState{
+		BaseSHA: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", Trusted: true, Resolved: resolveReadyCapture(t, nil, nil),
+	})
+	const head = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	write(t, filepath.Join(bundle, "record.json"), strings.ReplaceAll(`{"head":"HEAD",`+readyEvidence+`}`, "HEAD", head))
+	write(t, filepath.Join(bundle, "findings.json"), `[{"sig":"1111111111111111111111111111111111111111","status":"open","kind":"inline",`+
+		`"path":"notes.txt","line":2,"body":"The end is lost. Always.","severity":"important","verification":{"quote":"verified"}}]`)
+	var human humanLines
+	req := &readycore.Request{}
+	req.ReadRequest = core.ReadRequest{
+		Runtime: &core.Runtime{Commander: &readyCommander{head: head}, Progress: &human}, Repo: "acme/app", Pr: "5201",
+	}
+	if _, ref := readycore.Run(t.Context(), req); ref != nil {
+		t.Fatal(ref)
+	}
+	for _, want := range []string{
+		"  important  notes.txt:2  The end is lost. (11111111)",
+		"not a real problem? verdict triage acme/app 5201 --sig 11111111 --status false-positive --rationale \"<why, 30 characters or more>\"",
+	} {
+		if n := len(slices.DeleteFunc(slices.Clone(human), func(line string) bool { return line != want })); n != 1 {
+			t.Errorf("ready says %q %d time(s):\n%s", want, n, strings.Join(human, "\n"))
+		}
+	}
 }
 
 const readyEvidence = `"evidence":{"head":"HEAD","diff_sha256":"0000000000000000000000000000000000000000000000000000000000000000",` +

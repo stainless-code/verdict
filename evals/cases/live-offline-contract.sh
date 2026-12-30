@@ -33,7 +33,6 @@ mark() { wc -l <"$EVAL_STUBLOG" | tr -d ' '; }
 set_mode() { printf '%s' "$1" > "$EVAL_SANDBOX/recheck-mode"; }
 
 HEAD_A="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-HEAD_D="dddddddddddddddddddddddddddddddddddddddd"
 
 live_mk_post() {
   local pr="$1" head="$2"
@@ -125,12 +124,15 @@ else
 fi
 
 PR=4374
+# A local review is a yes for HEAD only while HEAD holds it, so it names the real one.
+eval_seed_base
+LOCAL_HEAD="$(git -C "$EVAL_SANDBOX" rev-parse HEAD)"
 mkdir -p "$EVAL_SANDBOX/.verdict/state/local-offlinec"
 cat > "$EVAL_SANDBOX/.verdict/state/local-offlinec/source.json" <<EOF
-{"schema_version":"1","kind":"range","repo":"acme/app","slug":"offlinec","base_ref":null,"head_ref":"v2","base_sha":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","head_sha":"$HEAD_D","range":"v1..v2","dirty":false,"diff_sha256":"0","files":1,"additions":1,"deletions":1,"tool_version":"0.0.0-test","model":null,"created_at":"2026-01-01T00:00:00Z"}
+{"schema_version":"1","kind":"range","repo":"acme/app","slug":"offlinec","base_ref":null,"head_ref":"v2","base_sha":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","head_sha":"$LOCAL_HEAD","range":"v1..HEAD","ends_at":"HEAD","dirty":false,"diff_sha256":"0","files":1,"additions":1,"deletions":1,"tool_version":"0.0.0-test","model":null,"created_at":"2026-01-01T00:00:00Z"}
 EOF
 printf '[]' > "$EVAL_SANDBOX/.verdict/state/local-offlinec/findings.json"
-jq -n --arg h "$HEAD_D" --argjson e "$(eval_evidence_receipt "$EVAL_SANDBOX/.verdict/state/local-offlinec" "$HEAD_D")" \
+jq -n --arg h "$LOCAL_HEAD" --argjson e "$(eval_evidence_receipt "$EVAL_SANDBOX/.verdict/state/local-offlinec" "$LOCAL_HEAD")" \
   '{schema_version:"1",review:{id:7},head:$h,posted_at:"2026-01-01T00:00:00Z",confidence:null,security_summary:null,evidence:$e}' \
   > "$EVAL_SANDBOX/.verdict/state/local-offlinec/post.json"
 set_mode unreachable

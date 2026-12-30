@@ -107,7 +107,7 @@ func ExampleClient_Triage() {
 		fmt.Println("hint:", ref.Hint != "")
 	}
 	// Output:
-	// triaged c1111111 -> deferred
+	// triaged c1111111 -> deferred — nothing notes which code the last review read, so a later record opens it again; to close it for good, record a review with this version first
 	// refused: unknown-sig
 	// hint: true
 }
@@ -426,6 +426,8 @@ func sdkGitAnswer(cmd *verdict.Command) (verdict.CommandResult, bool) {
 		return verdict.CommandResult{}, true
 	case "read-tree", "ls-files", "update-index", "hash-object":
 		return verdict.CommandResult{}, true
+	case "add", "diff":
+		return verdict.CommandResult{}, isContentRead(cmd)
 	}
 	return verdict.CommandResult{}, false
 }

@@ -31,6 +31,18 @@ func TestRunUsageLimitHint(t *testing.T) {
 			stdout: "You've hit your limit · resets 4pm (UTC)\n", hint: limitHint,
 		},
 		{
+			name: "claude weekly", agent: "claude",
+			stdout: "You've hit your weekly limit · resets 9pm (Europe/Paris)\n", hint: limitHint,
+		},
+		{
+			name: "claude five hours", agent: "claude",
+			stderr: "You've hit your 5-hour limit · resets 7:10am\n", hint: limitHint,
+		},
+		{
+			name: "claude review quoting the weekly limit", agent: "claude",
+			stdout: "The page prints this:\nYou've hit your weekly limit · resets 9pm (Europe/Paris)\n", hint: "fix the invocation",
+		},
+		{
 			name: "claude API", agent: "claude",
 			stderr: "API Error: 429 {\"type\":\"error\",\"error\":{\"type\":\"rate_limit_error\"}}\n",
 			hint:   limitHint,
@@ -132,6 +144,14 @@ func TestRunStructuredUsageLimitHint(t *testing.T) {
 		{
 			name: "claude", agent: "claude", limited: true,
 			output: `{"type":"result","subtype":"success","is_error":true,"result":"You've hit your session limit · resets 4pm (UTC)"}`,
+		},
+		{
+			name: "claude weekly", agent: "claude", limited: true,
+			output: `{"type":"result","subtype":"success","is_error":true,"result":"You've hit your weekly limit · resets 9pm (Europe/Paris)"}`,
+		},
+		{
+			name: "claude review quoting the weekly limit", agent: "claude",
+			output: `{"type":"result","subtype":"success","is_error":true,"result":"The page prints:\nYou've hit your weekly limit · resets 9pm"}`,
 		},
 		{
 			name: "codex", agent: "codex", limited: true,

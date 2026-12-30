@@ -28,6 +28,8 @@ The set is `.env` and the `.env.*` family at any depth, private keys
 `kubeconfig`, `.netrc`, `.npmrc`, `.pypirc`, `.envrc`, `.pgpass`, `.htpasswd`),
 and Terraform state (`*.tfstate`, `*.tfstate.*`). Both sides of a rename are
 probed, so renaming `.env` to `notes.txt` keeps the section out of the review.
+The names come from the lines git writes for them, and where a diff does not
+settle a name, each one that it may mean withholds the file.
 Matching is ASCII case-insensitive over the cleaned path, so `Server.PEM`,
 `ID_RSA`, `.Env.local`, and `./keys//id_rsa` are withheld like their canonical
 spellings — the floor is the file's identity, not its name's letter case.
@@ -42,6 +44,11 @@ subset. Cap calculations and chunking use that subset. Concatenated chunks
 preserve its bytes, including an unterminated final line. Patch identity uses
 the raw diff. `sensitive.txt` scans the raw diff, so an excluded credential path
 still appears there.
+
+These rules decide what is in the diff. The copy of the repository that an agent
+reviews in still holds the files, except `.env` and other settings files, and
+`full.raw.diff` there holds the fetched bytes. Do not track secrets, and change a
+key that was ever committed.
 
 `excluded.json` records each removed section's path, rule id, and byte count.
 `toc.txt` lists exclusions separately from files with no hunks. The receipt

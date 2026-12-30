@@ -77,6 +77,7 @@ type Execution struct {
 	ID         string
 	dir, head  string
 	receiptSHA string
+	reviewSHA  string
 	Gap        string
 	Completed  int
 	Active     bool
@@ -93,6 +94,7 @@ func CheckExecution(dir string, review *jq.Obj) *Execution {
 	captured, _ := readObject(dir, "run.json")
 	state.readTopology(captured)
 	rootReview, raw := readObject(dir, "review.json")
+	state.reviewSHA = digestOf(raw)
 	state.readReferences(captured, rootReview, review)
 	state.readReceiptReference()
 	if !state.liveCapture() || state.Gap != "" {
@@ -118,6 +120,14 @@ func CheckExecution(dir string, review *jq.Obj) *Execution {
 	return state
 }
 
+// digestOf is the digest of a file that was read, "" for one that is not there.
+func digestOf(raw []byte) string {
+	if raw == nil {
+		return ""
+	}
+	return digest(raw)
+}
+
 func executionState(dir string) *Execution {
 	state := &Execution{
 		dir: dir, Eligible: make(map[string]bool), Expected: make(map[string][]string),
@@ -133,13 +143,13 @@ func executionState(dir string) *Execution {
 }
 
 func storedTwoFinders(dir string) bool {
-	head := readcommon.OpenBundle(dir).Head()
-	if head == "" {
+	reviewed := readcommon.OpenBundle(dir).Reviewed()
+	if reviewed == "" {
 		return false
 	}
 	for _, name := range []string{recordFile, postFile} {
 		doc, _ := readObject(dir, name)
-		if jq.StrOf(readcommon.FieldOf(doc, "head")) != head {
+		if receiptIdentity(doc) != reviewed {
 			continue
 		}
 		if readcommon.FieldOf(readcommon.FieldOf(doc, executionVerification), fieldFinders) != nil {
@@ -147,6 +157,13 @@ func storedTwoFinders(dir string) bool {
 		}
 	}
 	return false
+}
+
+func receiptIdentity(doc *jq.Obj) string {
+	return readcommon.ReceiptIdentity(map[string]any{
+		"head": readcommon.FieldOf(doc, "head"), "diff_sha256": readcommon.FieldOf(doc, executionDiffSHA),
+		"reviewed": readcommon.FieldOf(doc, "reviewed"),
+	})
 }
 
 func (s *Execution) captureFinders(count int) {
@@ -270,7 +287,7 @@ func (s *Execution) checkFiles(dir string, review *jq.Obj, raw []byte) string {
 	if gap != "" {
 		return gap
 	}
-	head := readcommon.OpenBundle(dir).Head()
+	head := readcommon.OpenBundle(dir).Reviewed()
 	s.head = head
 	bindings := map[string]string{
 		executionIDKey: s.ID, executionHead: head, executionDiffSHA: digest(diff),
@@ -346,7 +363,7 @@ func bindingGap(doc *jq.Obj, bindings map[string]string) string {
 
 func (s *Execution) blockingGap(findings []any) {
 	for _, finding := range findings {
-		sig := jq.StrOf(readcommon.FieldOf(finding, fieldSig))
+		sig := readcommon.ReviewSig(finding)
 		status := readcommon.StatusOf(finding)
 		blockingTier := core.GateRank(readcommon.FieldOf(finding, fieldSeverity)) <= core.TierRank("important")
 		if (status == "" || status == readcommon.StatusOpen) && !s.Eligible[sig] && blockingTier {
@@ -466,10 +483,23 @@ func (s *Execution) Stamp(entries []any) {
 	if s.Active {
 		s.refreshCapture()
 	}
+	entries = slices.DeleteFunc(slices.Clone(entries), s.Carried)
 	for _, row := range entries {
 		s.stampEntry(row)
 	}
 	s.blockingGap(entries)
+}
+
+// Carried reports a finding of an earlier round that this execution was never
+// asked to check, because its reviewers did not report it. It keeps the cross
+// standing of the round that found it, and its status: a finding nobody reports
+// again is not a finding somebody fixed.
+func (s *Execution) Carried(entry any) bool {
+	if s == nil || !s.Active || s.Gap != "" {
+		return false
+	}
+	_, planned := s.Expected[readcommon.ReviewSig(entry)]
+	return !planned
 }
 
 func (s *Execution) stampEntry(row any) {
@@ -482,7 +512,7 @@ func (s *Execution) stampEntry(row any) {
 	if !ok {
 		verification = jq.NewObj("quote", "unchecked")
 	}
-	sig := jq.StrOf(readcommon.FieldOf(entry, fieldSig))
+	sig := readcommon.ReviewSig(entry)
 	checks := appendPriorChecks(s.Checked[sig], verification)
 	if checks == nil {
 		checks = []any{}
@@ -534,16 +564,32 @@ func (s *Execution) gapMessage() string {
 	return message + "; " + s.SpecGap
 }
 
+// ReviewSHA is the digest of the review.json this execution was read with.
+func (s *Execution) ReviewSHA() string {
+	if s == nil {
+		return ""
+	}
+	return s.reviewSHA
+}
+
 // ApplyEvidence refreshes the execution gap on a previously stored receipt.
 func (s *Execution) ApplyEvidence(receipt *core.EvidenceReceipt) {
-	problem := s.EvidenceProblem()
-	if problem == nil || receipt == nil {
+	if receipt == nil {
 		return
 	}
-	receipt.Insufficient = true
+	problem := s.EvidenceProblem()
+	settled := s.Active && receipt.ExecutionOnly != "" && receipt.ExecutionOnly == s.reviewSHA
+	if problem == nil && !settled {
+		return
+	}
 	receipt.Gaps = slices.DeleteFunc(receipt.Gaps, func(gap string) bool {
 		return strings.HasPrefix(gap, ExecutionEvidencePrefix)
 	})
+	if problem == nil {
+		receipt.Insufficient, receipt.ExecutionOnly = false, ""
+		return
+	}
+	receipt.Insufficient = true
 	receipt.Gaps = slices.Insert(receipt.Gaps, 0, ExecutionEvidencePrefix+problem.Message)
 }
 
@@ -658,7 +704,7 @@ func identityDrift(dir, bundled string, recorded func(string) string) string {
 		return "the bundle's prompts_hash changed since the interrupted run"
 	case binary != recorded("binary_prompts_hash"):
 		return "this binary's Procedure prompts differ from the interrupted run's"
-	case readcommon.OpenBundle(dir).Head() != recorded(executionHead):
+	case readcommon.OpenBundle(dir).Reviewed() != recorded(executionHead):
 		return "the reviewed head changed since the interrupted run"
 	}
 	return ""
@@ -877,7 +923,7 @@ func (s *Execution) refreshCapture() {
 	if s.Gap != "" {
 		return
 	}
-	if readcommon.OpenBundle(s.dir).Head() != s.head {
+	if readcommon.OpenBundle(s.dir).Reviewed() != s.head {
 		s.seal("bundle head changed before applying cross checks")
 		return
 	}

@@ -173,7 +173,10 @@ model, and the recorded reviewer is what `trend` groups by.
 5. **Match finding severity to the author's next action.** The severity ladder lives in
    `prompts/review.md` — pick the tier the author should act on, never louder. Binding
    verdicts need `--bind` (else `post` downgrades to `COMMENT`); `APPROVE` is refused while
-   `open` + `deferred` findings stand (`--force` overrides), and a binding `APPROVE`
+   `open` + `deferred` findings stand, a point of the issue is not met, or coverage is
+   incomplete (`--force` overrides, and the posted text says what was open, but it never gets
+   past `review-insufficient`: with two reviewers, that is also a point one of them calls
+   violated), and a binding `APPROVE`
    requested on a stale fetch (commits landed after fetch) posts as `COMMENT`, never
    `APPROVE` — `--force` does not override that; re-fetch the delta to bind.
 6. **Line-count is not signal.** One-line auth/money/SQL/comparison/redirect/config-default

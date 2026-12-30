@@ -14,9 +14,11 @@ exit: 0
     "evidence: hunk notes.txt\tNEW\t31\t37 has no matched receipt",
     "evidence: hunk notes.txt\tNEW\t41\t47 has no matched receipt",
     "evidence: +216 more gap(s) — see record.json evidence.gaps",
+    "the review proposes deferred for notes.txt:3 (c7bc06e4) (deferring this finding with a rationale long enough to pass) — it stays open until a person settles it: verdict triage acme/app local-mx --sig c7bc06e4 --status deferred --rationale \"<why>\"",
     "rigor pointed below critical floor walked on c84ffef (advisory); a gate would downgrade it to important",
     "rigor pointed below critical floor walked on afb9e47 (advisory); a gate would downgrade it to important",
     "rigor pointed below critical floor walked on a9d91e9 (advisory); a gate would downgrade it to important",
+    "rigor said below critical floor walked on c7bc06e (advisory)",
     "rigor said below important floor pointed on daea615 (advisory)",
     "rigor said below important floor pointed on 271ee08 (advisory)",
     "rigor said below critical floor walked on b280b3f (advisory)",
@@ -44,8 +46,8 @@ exit: 0
       "moved": 0
     },
     "findings": {
-      "open": 49,
-      "deferred": 1,
+      "open": 50,
+      "deferred": 0,
       "addressed": 0,
       "file": ".verdict/state/local-mx/findings.json"
     },
@@ -54,7 +56,7 @@ exit: 0
     "items": [
       {
         "sig": "c7bc06e4b34c00e95d1488a85c4cb394f88ed232",
-        "status": "deferred",
+        "status": "open",
         "anchored": true,
         "locator": "notes.txt:3"
       },
@@ -365,9 +367,11 @@ warn: evidence: hunk notes.txt	NEW	31	37 has no matched receipt
 warn: evidence: hunk notes.txt	NEW	41	47 has no matched receipt
 warn: evidence: +216 more gap(s) — see record.json evidence.gaps
 » anchors: 0 inline, 0 moved to body
+warn: the review proposes deferred for notes.txt:3 (c7bc06e4) (deferring this finding with a rationale long enough to pass) — it stays open until a person settles it: verdict triage acme/app local-mx --sig c7bc06e4 --status deferred --rationale "<why>"
 warn: rigor pointed below critical floor walked on c84ffef (advisory); a gate would downgrade it to important
 warn: rigor pointed below critical floor walked on afb9e47 (advisory); a gate would downgrade it to important
 warn: rigor pointed below critical floor walked on a9d91e9 (advisory); a gate would downgrade it to important
+warn: rigor said below critical floor walked on c7bc06e (advisory)
 warn: rigor said below important floor pointed on daea615 (advisory)
 warn: rigor said below important floor pointed on 271ee08 (advisory)
 warn: rigor said below critical floor walked on b280b3f (advisory)
@@ -388,57 +392,58 @@ warn: reproduced finding d2ca3f8acc3763fbb3d42e887cc8b59a469c3e4b has no runnabl
 warn: reproduced finding 4629ed12dc60e25bc29f601351e2b87802cdcb56 has no runnable artifact: reproduction: supply reproduction.path and reproduction.command
 warn: reproduced finding d00d2dbb6055691a3c930a1a9c6cfa2e69a41275 has no runnable artifact: reproduction: supply reproduction.path and reproduction.command
 » findings: 50 sigs -> .verdict/state/local-mx/findings.json
-  c7bc06e4  deferred  true  notes.txt
-  63b8aa5b  open  true  notes.txt
-  748484cb  open  true  notes.txt
-  71eb69f4  open  true  notes.txt
-  e8e30683  open  true  notes.txt
-  daea6153  open  true  notes.txt
-  c84ffef9  open  true  notes.txt
-  5ae01706  open  true  notes.txt
-  c2009016  open  true  notes.txt
-  65c5e5ce  open  true  notes.txt
-  271ee089  open  true  notes.txt
-  3799f659  open  true  notes.txt
-  b874f950  open  true  notes.txt
-  b280b3f8  open  true  notes.txt
-  fdd8e950  open  true  notes.txt
-  303ba953  open  true  notes.txt
-  c73d3658  open  true  notes.txt
-  351a716c  open  true  notes.txt
-  1d4351dd  open  true  notes.txt
-  afb9e47b  open  true  notes.txt
-  b6beaf97  open  true  notes.txt
-  4c8167c8  open  true  notes.txt
-  5cf0bb2c  open  true  notes.txt
-  6b75f645  open  true  notes.txt
-  f4ddf17b  open  true  notes.txt
-  6bce9b05  open  true  notes.txt
-  f1d10005  open  true  notes.txt
-  1af55343  open  true  notes.txt
-  f8c039fe  open  true  notes.txt
-  102a5d93  open  true  notes.txt
-  3b89d802  open  true  notes.txt
-  0b7162fe  open  true  notes.txt
-  a9d91e98  open  true  notes.txt
-  4ea3408f  open  true  notes.txt
-  41d2d9c4  open  true  notes.txt
-  5dd4393f  open  true  notes.txt
-  3aa1a65c  open  true  notes.txt
-  5d41f301  open  true  notes.txt
-  97782a5d  open  true  notes.txt
-  7c9fd8b4  open  true  notes.txt
-  795174ab  open  true  notes.txt
-  2d784bc7  open  true  notes.txt
-  060dd3de  open  true  notes.txt
-  a045e2bc  open  true  notes.txt
-  ab7a49a1  open  true  notes.txt
-  d2ca3f8a  open  true  notes.txt
-  4629ed12  open  false  notes.txt
-  d00d2dbb  open  false  notes.txt
-  29e0cb91  open  false  notes.txt
-  7b2b8bff  open  false  notes.txt
-recorded: .verdict/state/local-mx/findings.json (49 open) + .verdict/state/local-mx/record.json — report/triage read it; post stays refused (no PR target)
+  [open] critical  notes.txt:3  Comment 0 body with enough substance to read as a finding. (c7bc06e4)
+  [open] important  notes.txt:73  Comment 1 body with enough substance to read as a finding. (63b8aa5b)
+  [open] important  notes.txt:143  Comment 2 body with enough substance to read as a finding. (748484cb)
+  [open] critical  notes.txt:213  Comment 3 body with enough substance to read as a finding. (71eb69f4)
+  [open] important  notes.txt:283  Comment 4 body with enough substance to read as a finding. (e8e30683)
+  [open] important  notes.txt:353  Comment 5 body with enough substance to read as a finding. (daea6153)
+  [open] critical  notes.txt:423  Comment 6 body with enough substance to read as a finding. (c84ffef9)
+  [open] important  notes.txt:493  Comment 7 body with enough substance to read as a finding. (5ae01706)
+  [open] important  notes.txt:563  Comment 8 body with enough substance to read as a finding. (c2009016)
+  [open] critical  notes.txt:633  Comment 9 body with enough substance to read as a finding. (65c5e5ce)
+  [open] important  notes.txt:103  Comment 10 body with enough substance to read as a finding. (271ee089)
+  [open] important  notes.txt:1  Comment 11 body with enough substance to read as a finding. (3799f659)
+  [open] important  notes.txt:133  Comment 13 body with enough substance to read as a finding. (b874f950)
+  [open] critical  notes.txt:153  Comment 15 body with enough substance to read as a finding. (b280b3f8)
+  [open] important  notes.txt:1123  Comment 16 body with enough substance to read as a finding. (fdd8e950)
+  [open] important  notes.txt:1193  Comment 17 body with enough substance to read as a finding. (303ba953)
+  [open] critical  notes.txt:1263  Comment 18 body with enough substance to read as a finding. (c73d3658)
+  [open] important  notes.txt:1333  Comment 19 body with enough substance to read as a finding. (351a716c)
+  [open] important  notes.txt:1403  Comment 20 body with enough substance to read as a finding. (1d4351dd)
+  [open] critical  notes.txt:1473  Comment 21 body with enough substance to read as a finding. (afb9e47b)
+  [open] important  notes.txt:1543  Comment 22 body with enough substance to read as a finding. (b6beaf97)
+  [open] important  notes.txt:1613  Comment 23 body with enough substance to read as a finding. (4c8167c8)
+  [open] critical  notes.txt:1683  Comment 24 body with enough substance to read as a finding. (5cf0bb2c)
+  [open] important  notes.txt:1753  Comment 25 body with enough substance to read as a finding. (6b75f645)
+  [open] important  notes.txt:1823  Comment 26 body with enough substance to read as a finding. (f4ddf17b)
+  [open] critical  notes.txt:1893  Comment 27 body with enough substance to read as a finding. (6bce9b05)
+  [open] important  notes.txt:1963  Comment 28 body with enough substance to read as a finding. (f1d10005)
+  [open] important  notes.txt:2033  Comment 29 body with enough substance to read as a finding. (1af55343)
+  [open] critical  notes.txt:303  Comment 30 body with enough substance to read as a finding. (f8c039fe)
+  [open] important  notes.txt:1  Comment 31 body with enough substance to read as a finding. (102a5d93)
+  [open] critical  notes.txt:333  Comment 33 body with enough substance to read as a finding. (3b89d802)
+  [open] important  notes.txt:353  Comment 35 body with enough substance to read as a finding. (0b7162fe)
+  [open] critical  notes.txt:323  Comment 36 body with enough substance to read as a finding. (a9d91e98)
+  [open] important  notes.txt:393  Comment 37 body with enough substance to read as a finding. (4ea3408f)
+  [open] important  notes.txt:463  Comment 38 body with enough substance to read as a finding. (41d2d9c4)
+  [open] critical  notes.txt:533  Comment 39 body with enough substance to read as a finding. (5dd4393f)
+  [open] important  notes.txt:603  Comment 40 body with enough substance to read as a finding. (3aa1a65c)
+  [open] important  notes.txt:673  Comment 41 body with enough substance to read as a finding. (5d41f301)
+  [open] critical  notes.txt:743  Comment 42 body with enough substance to read as a finding. (97782a5d)
+  [open] important  notes.txt:813  Comment 43 body with enough substance to read as a finding. (7c9fd8b4)
+  [open] important  notes.txt:883  Comment 44 body with enough substance to read as a finding. (795174ab)
+  [open] critical  notes.txt:953  Comment 45 body with enough substance to read as a finding. (2d784bc7)
+  [open] important  notes.txt:1023  Comment 46 body with enough substance to read as a finding. (060dd3de)
+  [open] important  notes.txt:1093  Comment 47 body with enough substance to read as a finding. (a045e2bc)
+  [open] critical  notes.txt:1163  Comment 48 body with enough substance to read as a finding. (ab7a49a1)
+  [open] important  notes.txt:1233  Comment 49 body with enough substance to read as a finding. (d2ca3f8a)
+  [open] important  notes.txt:143  Comment 14 body with enough substance to read as a finding. (4629ed12)
+  [open] important  notes.txt:343  Comment 34 body with enough substance to read as a finding. (d00d2dbb)
+  [open] critical  notes.txt:99991  Comment 12 body with enough substance to read as a finding. (29e0cb91)
+  [open] important  notes.txt:99991  Comment 32 body with enough substance to read as a finding. (7b2b8bff)
+recorded: .verdict/state/local-mx/findings.json (50 open) + .verdict/state/local-mx/record.json — report/triage read it; post stays refused (no PR target)
+not a real problem? verdict triage acme/app local-mx --sig <the id at the end of its line> --status false-positive --rationale "<why, 30 characters or more>"
 --- files ---
 --- file C/.verdict/state/local-mx/findings.json ---
 [
@@ -459,8 +464,8 @@ recorded: .verdict/state/local-mx/findings.json (49 open) + .verdict/state/local
     "sig_version": "1",
     "firstSeen": "aaaaaaa",
     "lastSeen": "aaaaaaa",
-    "status": "deferred",
-    "rationale": "deferring this finding with a rationale long enough to pass",
+    "status": "open",
+    "rationale": "",
     "verification": {
       "quote": "unverified"
     },
@@ -478,14 +483,37 @@ recorded: .verdict/state/local-mx/findings.json (49 open) + .verdict/state/local
       },
       {
         "at": "0000-00-00T00:00:00Z",
-        "event": "triaged",
+        "event": "proposed",
         "actor": "agent",
-        "note": "deferring this finding with a rationale long enough to pass",
+        "note": "deferred: deferring this finding with a rationale long enough to pass",
         "sha": "aaaaaaa"
       }
     ],
-    "triagedAt": "0000-00-00T00:00:00Z",
-    "triagedBy": "agent"
+    "place": {
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": "7cb7f0d9519fad92076142a1817bcd92",
+      "above": "e7d815f536de649772b9e0198c23df95",
+      "below": "f5c6ce05e0451bc2510e572ccdfc9509",
+      "up": 2,
+      "down": 3,
+      "before": "",
+      "after": "",
+      "rest": 0,
+      "line": 3,
+      "span": 1,
+      "alone": false,
+      "whole": false
+    },
+    "reviewed": {
+      "state": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": true
+    },
+    "proposal": {
+      "status": "deferred",
+      "rationale": "deferring this finding with a rationale long enough to pass",
+      "at": "0000-00-00T00:00:00Z"
+    }
   },
   {
     "kind": "inline",
@@ -514,7 +542,27 @@ recorded: .verdict/state/local-mx/findings.json (49 open) + .verdict/state/local
         "at": "0000-00-00T00:00:00Z",
         "event": "reported"
       }
-    ]
+    ],
+    "place": {
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": "f0b222342ecbb1ce6a7d44b5c09966f7",
+      "above": "5e504c9047d2c6fd8c63e9293ec65707",
+      "below": "c7e463a483beed93b47fc840d4ffbd3a",
+      "up": 2,
+      "down": 3,
+      "before": "",
+      "after": "",
+      "rest": 0,
+      "line": 73,
+      "span": 1,
+      "alone": false,
+      "whole": false
+    },
+    "reviewed": {
+      "state": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": true
+    }
   },
   {
     "kind": "inline",
@@ -543,7 +591,27 @@ recorded: .verdict/state/local-mx/findings.json (49 open) + .verdict/state/local
         "at": "0000-00-00T00:00:00Z",
         "event": "reported"
       }
-    ]
+    ],
+    "place": {
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": "8617081378e01564365a52ccfbbeddfe",
+      "above": "9c5ad84aa72e58007b29c5ead8521548",
+      "below": "949a18b5eeb4499282f09233a8641834",
+      "up": 2,
+      "down": 3,
+      "before": "",
+      "after": "",
+      "rest": 0,
+      "line": 143,
+      "span": 1,
+      "alone": false,
+      "whole": false
+    },
+    "reviewed": {
+      "state": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": true
+    }
   },
   {
     "kind": "inline",
@@ -572,7 +640,27 @@ recorded: .verdict/state/local-mx/findings.json (49 open) + .verdict/state/local
         "at": "0000-00-00T00:00:00Z",
         "event": "reported"
       }
-    ]
+    ],
+    "place": {
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": "4602ba45f33122b090221e374a78bddd",
+      "above": "c27f5773341c2f5f3e3d5ac27507c62e",
+      "below": "76ec3cdfe6e85b5d539cc2cb67033dc2",
+      "up": 2,
+      "down": 3,
+      "before": "",
+      "after": "",
+      "rest": 0,
+      "line": 213,
+      "span": 1,
+      "alone": false,
+      "whole": false
+    },
+    "reviewed": {
+      "state": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": true
+    }
   },
   {
     "kind": "inline",
@@ -601,7 +689,27 @@ recorded: .verdict/state/local-mx/findings.json (49 open) + .verdict/state/local
         "at": "0000-00-00T00:00:00Z",
         "event": "reported"
       }
-    ]
+    ],
+    "place": {
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": "7c0207d36e42838ace4c139491dceff1",
+      "above": "51600dc630bf1704519d435cdbe1e580",
+      "below": "668c851776524f4db437ccc16f1b3e56",
+      "up": 2,
+      "down": 3,
+      "before": "",
+      "after": "",
+      "rest": 0,
+      "line": 283,
+      "span": 1,
+      "alone": false,
+      "whole": false
+    },
+    "reviewed": {
+      "state": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": true
+    }
   },
   {
     "kind": "inline",
@@ -630,7 +738,27 @@ recorded: .verdict/state/local-mx/findings.json (49 open) + .verdict/state/local
         "at": "0000-00-00T00:00:00Z",
         "event": "reported"
       }
-    ]
+    ],
+    "place": {
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": "c0fe7afd63eeeb52983f0b3de277e1dc",
+      "above": "a762376f9878acb493805d4c98103ee8",
+      "below": "45e30ceef56669326f249da826aaaba2",
+      "up": 2,
+      "down": 3,
+      "before": "",
+      "after": "",
+      "rest": 0,
+      "line": 353,
+      "span": 1,
+      "alone": false,
+      "whole": false
+    },
+    "reviewed": {
+      "state": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": true
+    }
   },
   {
     "kind": "inline",
@@ -659,7 +787,27 @@ recorded: .verdict/state/local-mx/findings.json (49 open) + .verdict/state/local
         "at": "0000-00-00T00:00:00Z",
         "event": "reported"
       }
-    ]
+    ],
+    "place": {
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": "a4a8acae03e6a31927b7a788ef0a7c9c",
+      "above": "62450cfffe13d6a1f04a50632118e7c6",
+      "below": "eaf363dfd10d213fa6de0864ea4f5a8a",
+      "up": 2,
+      "down": 3,
+      "before": "",
+      "after": "",
+      "rest": 0,
+      "line": 423,
+      "span": 1,
+      "alone": false,
+      "whole": false
+    },
+    "reviewed": {
+      "state": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": true
+    }
   },
   {
     "kind": "inline",
@@ -688,7 +836,27 @@ recorded: .verdict/state/local-mx/findings.json (49 open) + .verdict/state/local
         "at": "0000-00-00T00:00:00Z",
         "event": "reported"
       }
-    ]
+    ],
+    "place": {
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": "e7997bf67ca98e468429a3094b962850",
+      "above": "e7a72ecb79ebda4345774992cb584a3d",
+      "below": "ba012f2782fbc6a447904f07d10abf27",
+      "up": 2,
+      "down": 3,
+      "before": "",
+      "after": "",
+      "rest": 0,
+      "line": 493,
+      "span": 1,
+      "alone": false,
+      "whole": false
+    },
+    "reviewed": {
+      "state": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": true
+    }
   },
   {
     "kind": "inline",
@@ -717,7 +885,27 @@ recorded: .verdict/state/local-mx/findings.json (49 open) + .verdict/state/local
         "at": "0000-00-00T00:00:00Z",
         "event": "reported"
       }
-    ]
+    ],
+    "place": {
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": "6f0a40cad5bdea49c0b9071a0dc822e9",
+      "above": "3f4c1599832ad3002267e8a2b96d133f",
+      "below": "4dcbc583041fe94a45dd5828d0f13805",
+      "up": 2,
+      "down": 3,
+      "before": "",
+      "after": "",
+      "rest": 0,
+      "line": 563,
+      "span": 1,
+      "alone": false,
+      "whole": false
+    },
+    "reviewed": {
+      "state": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": true
+    }
   },
   {
     "kind": "inline",
@@ -746,7 +934,27 @@ recorded: .verdict/state/local-mx/findings.json (49 open) + .verdict/state/local
         "at": "0000-00-00T00:00:00Z",
         "event": "reported"
       }
-    ]
+    ],
+    "place": {
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": "b0e7974c59dfbb9b5f3bb7d5b3619687",
+      "above": "846a25b4857cc7698ba0c3efa668778c",
+      "below": "4cfb99ce9455550bc5e3c982885f25f8",
+      "up": 2,
+      "down": 3,
+      "before": "",
+      "after": "",
+      "rest": 0,
+      "line": 633,
+      "span": 1,
+      "alone": false,
+      "whole": false
+    },
+    "reviewed": {
+      "state": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": true
+    }
   },
   {
     "kind": "inline",
@@ -775,7 +983,27 @@ recorded: .verdict/state/local-mx/findings.json (49 open) + .verdict/state/local
         "at": "0000-00-00T00:00:00Z",
         "event": "reported"
       }
-    ]
+    ],
+    "place": {
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": "a14f158058de719264e653938859d2a1",
+      "above": "a4597343adcfb98802cbb36aa6ad6d98",
+      "below": "3517463cabbb1bdce59d8d503ff150fc",
+      "up": 2,
+      "down": 3,
+      "before": "",
+      "after": "",
+      "rest": 0,
+      "line": 103,
+      "span": 1,
+      "alone": false,
+      "whole": false
+    },
+    "reviewed": {
+      "state": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": true
+    }
   },
   {
     "kind": "inline",
@@ -804,7 +1032,27 @@ recorded: .verdict/state/local-mx/findings.json (49 open) + .verdict/state/local
         "at": "0000-00-00T00:00:00Z",
         "event": "reported"
       }
-    ]
+    ],
+    "place": {
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": "435fa03ff8e0be86d8c6c81cbcc8b125",
+      "above": "e3b0c44298fc1c149afbf4c8996fb924",
+      "below": "048502bb0f16ddb482b4b10db8beaca6",
+      "up": 0,
+      "down": 3,
+      "before": "",
+      "after": "",
+      "rest": 0,
+      "line": 1,
+      "span": 1,
+      "alone": false,
+      "whole": false
+    },
+    "reviewed": {
+      "state": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": true
+    }
   },
   {
     "kind": "inline",
@@ -833,7 +1081,27 @@ recorded: .verdict/state/local-mx/findings.json (49 open) + .verdict/state/local
         "at": "0000-00-00T00:00:00Z",
         "event": "reported"
       }
-    ]
+    ],
+    "place": {
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": "426225aa2549d0e5850a12c51d91b06a",
+      "above": "26b3fc070a19555cd4f450965a43c41e",
+      "below": "1012fceaf0fa9d10abefe40f9e068de9",
+      "up": 2,
+      "down": 3,
+      "before": "",
+      "after": "",
+      "rest": 0,
+      "line": 133,
+      "span": 1,
+      "alone": false,
+      "whole": false
+    },
+    "reviewed": {
+      "state": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": true
+    }
   },
   {
     "kind": "inline",
@@ -862,7 +1130,27 @@ recorded: .verdict/state/local-mx/findings.json (49 open) + .verdict/state/local
         "at": "0000-00-00T00:00:00Z",
         "event": "reported"
       }
-    ]
+    ],
+    "place": {
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": "cfcb0d00376517ae34ab7da259ea5ff5",
+      "above": "dc6c3c5b5614d3b3907360b79735f4dd",
+      "below": "a9387ed0da353614b1af69077d148e5a",
+      "up": 2,
+      "down": 3,
+      "before": "",
+      "after": "",
+      "rest": 0,
+      "line": 153,
+      "span": 1,
+      "alone": false,
+      "whole": false
+    },
+    "reviewed": {
+      "state": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": true
+    }
   },
   {
     "kind": "inline",
@@ -891,7 +1179,27 @@ recorded: .verdict/state/local-mx/findings.json (49 open) + .verdict/state/local
         "at": "0000-00-00T00:00:00Z",
         "event": "reported"
       }
-    ]
+    ],
+    "place": {
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": "7371bfdb856ac62907078a9ef65e28bb",
+      "above": "76cc20f23defa439138b5c412d5397db",
+      "below": "043a52aa2fe3bbb96fd56dd84edd46f8",
+      "up": 2,
+      "down": 3,
+      "before": "",
+      "after": "",
+      "rest": 0,
+      "line": 1123,
+      "span": 1,
+      "alone": false,
+      "whole": false
+    },
+    "reviewed": {
+      "state": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": true
+    }
   },
   {
     "kind": "inline",
@@ -920,7 +1228,27 @@ recorded: .verdict/state/local-mx/findings.json (49 open) + .verdict/state/local
         "at": "0000-00-00T00:00:00Z",
         "event": "reported"
       }
-    ]
+    ],
+    "place": {
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": "1c1a634138aec0d7f7ff69762194c6e4",
+      "above": "38b72fb0482e07e8fc1301cbe1899f20",
+      "below": "c2bcf40eb2405179a46e6c2e90cb7ccd",
+      "up": 2,
+      "down": 3,
+      "before": "",
+      "after": "",
+      "rest": 0,
+      "line": 1193,
+      "span": 1,
+      "alone": false,
+      "whole": false
+    },
+    "reviewed": {
+      "state": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": true
+    }
   },
   {
     "kind": "inline",
@@ -949,7 +1277,27 @@ recorded: .verdict/state/local-mx/findings.json (49 open) + .verdict/state/local
         "at": "0000-00-00T00:00:00Z",
         "event": "reported"
       }
-    ]
+    ],
+    "place": {
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": "5a3a9b2a3e7e0653a537d67fafcc2535",
+      "above": "3d9c3ea70820f86158fe4ec6d870ecd5",
+      "below": "5b2c153744ed9b875a3816a22d55c67c",
+      "up": 2,
+      "down": 3,
+      "before": "",
+      "after": "",
+      "rest": 0,
+      "line": 1263,
+      "span": 1,
+      "alone": false,
+      "whole": false
+    },
+    "reviewed": {
+      "state": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": true
+    }
   },
   {
     "kind": "inline",
@@ -978,7 +1326,27 @@ recorded: .verdict/state/local-mx/findings.json (49 open) + .verdict/state/local
         "at": "0000-00-00T00:00:00Z",
         "event": "reported"
       }
-    ]
+    ],
+    "place": {
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": "186478d85a93a07276e7648f69bd2577",
+      "above": "19ebd206859e5d7af616a72abd15edc1",
+      "below": "9f0225b9f7f8347a691a92fd043adf0f",
+      "up": 2,
+      "down": 3,
+      "before": "",
+      "after": "",
+      "rest": 0,
+      "line": 1333,
+      "span": 1,
+      "alone": false,
+      "whole": false
+    },
+    "reviewed": {
+      "state": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": true
+    }
   },
   {
     "kind": "inline",
@@ -1007,7 +1375,27 @@ recorded: .verdict/state/local-mx/findings.json (49 open) + .verdict/state/local
         "at": "0000-00-00T00:00:00Z",
         "event": "reported"
       }
-    ]
+    ],
+    "place": {
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": "aa2107abcb6ad0afd4eaff63902029bf",
+      "above": "b2ba5310a3421cccf95adabe85fd3b5c",
+      "below": "340d951c57875df263ba2ae283bca542",
+      "up": 2,
+      "down": 3,
+      "before": "",
+      "after": "",
+      "rest": 0,
+      "line": 1403,
+      "span": 1,
+      "alone": false,
+      "whole": false
+    },
+    "reviewed": {
+      "state": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": true
+    }
   },
   {
     "kind": "inline",
@@ -1036,7 +1424,27 @@ recorded: .verdict/state/local-mx/findings.json (49 open) + .verdict/state/local
         "at": "0000-00-00T00:00:00Z",
         "event": "reported"
       }
-    ]
+    ],
+    "place": {
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": "e15aee4d804a86425bd52e8b11e988f4",
+      "above": "26d0a0e193efb3882151a2ca9422d87a",
+      "below": "f1db6538db134a104cf73424d3b0d6c1",
+      "up": 2,
+      "down": 3,
+      "before": "",
+      "after": "",
+      "rest": 0,
+      "line": 1473,
+      "span": 1,
+      "alone": false,
+      "whole": false
+    },
+    "reviewed": {
+      "state": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": true
+    }
   },
   {
     "kind": "inline",
@@ -1065,7 +1473,27 @@ recorded: .verdict/state/local-mx/findings.json (49 open) + .verdict/state/local
         "at": "0000-00-00T00:00:00Z",
         "event": "reported"
       }
-    ]
+    ],
+    "place": {
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": "dbc1b3d3e4fc35aa6a55d4768cc99e5a",
+      "above": "e0d35c81ed9a7d1c075818935bb3e6a7",
+      "below": "35e897a4a4fc35f0f992f4486851565d",
+      "up": 2,
+      "down": 3,
+      "before": "",
+      "after": "",
+      "rest": 0,
+      "line": 1543,
+      "span": 1,
+      "alone": false,
+      "whole": false
+    },
+    "reviewed": {
+      "state": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": true
+    }
   },
   {
     "kind": "inline",
@@ -1094,7 +1522,27 @@ recorded: .verdict/state/local-mx/findings.json (49 open) + .verdict/state/local
         "at": "0000-00-00T00:00:00Z",
         "event": "reported"
       }
-    ]
+    ],
+    "place": {
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": "d8f47bfed8fcb57eafb2bbeee42417a9",
+      "above": "5ee7ec10b94f3a71b2cb914ca042e93f",
+      "below": "f2e857c4dba40e9ca6c3afc0aef85fbb",
+      "up": 2,
+      "down": 3,
+      "before": "",
+      "after": "",
+      "rest": 0,
+      "line": 1613,
+      "span": 1,
+      "alone": false,
+      "whole": false
+    },
+    "reviewed": {
+      "state": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": true
+    }
   },
   {
     "kind": "inline",
@@ -1123,7 +1571,27 @@ recorded: .verdict/state/local-mx/findings.json (49 open) + .verdict/state/local
         "at": "0000-00-00T00:00:00Z",
         "event": "reported"
       }
-    ]
+    ],
+    "place": {
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": "257fdbe27534bcff1c6219aa6d326c21",
+      "above": "1172fe4e0ae5f84c11e26a5e32d84613",
+      "below": "c8070e82a6f72b6ed0c1efd4051e3b0d",
+      "up": 2,
+      "down": 3,
+      "before": "",
+      "after": "",
+      "rest": 0,
+      "line": 1683,
+      "span": 1,
+      "alone": false,
+      "whole": false
+    },
+    "reviewed": {
+      "state": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": true
+    }
   },
   {
     "kind": "inline",
@@ -1152,7 +1620,27 @@ recorded: .verdict/state/local-mx/findings.json (49 open) + .verdict/state/local
         "at": "0000-00-00T00:00:00Z",
         "event": "reported"
       }
-    ]
+    ],
+    "place": {
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": "7c21075ddc000630017c314733955114",
+      "above": "ddac7a901f2b709d6d063bf643bbff1e",
+      "below": "904f89f7c21fb47c6436081e203adaf0",
+      "up": 2,
+      "down": 3,
+      "before": "",
+      "after": "",
+      "rest": 0,
+      "line": 1753,
+      "span": 1,
+      "alone": false,
+      "whole": false
+    },
+    "reviewed": {
+      "state": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": true
+    }
   },
   {
     "kind": "inline",
@@ -1181,7 +1669,27 @@ recorded: .verdict/state/local-mx/findings.json (49 open) + .verdict/state/local
         "at": "0000-00-00T00:00:00Z",
         "event": "reported"
       }
-    ]
+    ],
+    "place": {
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": "c44fdffbf66d5b250e7227da2e1d0d05",
+      "above": "47c32e788f4228272cd377b1f2dfead7",
+      "below": "c2ce8e9e500c7a13c4d471b4cb6be61b",
+      "up": 2,
+      "down": 3,
+      "before": "",
+      "after": "",
+      "rest": 0,
+      "line": 1823,
+      "span": 1,
+      "alone": false,
+      "whole": false
+    },
+    "reviewed": {
+      "state": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": true
+    }
   },
   {
     "kind": "inline",
@@ -1210,7 +1718,27 @@ recorded: .verdict/state/local-mx/findings.json (49 open) + .verdict/state/local
         "at": "0000-00-00T00:00:00Z",
         "event": "reported"
       }
-    ]
+    ],
+    "place": {
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": "84b7de0cb45f5f1e540dc7c86e6d4155",
+      "above": "fd69b41e46ac45a95bb6ef22ed0724a8",
+      "below": "b0abf28e60ed9eba7b92aa557785c84f",
+      "up": 2,
+      "down": 3,
+      "before": "",
+      "after": "",
+      "rest": 0,
+      "line": 1893,
+      "span": 1,
+      "alone": false,
+      "whole": false
+    },
+    "reviewed": {
+      "state": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": true
+    }
   },
   {
     "kind": "inline",
@@ -1239,7 +1767,27 @@ recorded: .verdict/state/local-mx/findings.json (49 open) + .verdict/state/local
         "at": "0000-00-00T00:00:00Z",
         "event": "reported"
       }
-    ]
+    ],
+    "place": {
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": "7a20ee97dfc8b6646a9239d1e52feae6",
+      "above": "b9881795dfd6b939a5d746271311be23",
+      "below": "c1c6f7bb42eba76c1ea810718a07b2f2",
+      "up": 2,
+      "down": 3,
+      "before": "",
+      "after": "",
+      "rest": 0,
+      "line": 1963,
+      "span": 1,
+      "alone": false,
+      "whole": false
+    },
+    "reviewed": {
+      "state": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": true
+    }
   },
   {
     "kind": "inline",
@@ -1268,7 +1816,27 @@ recorded: .verdict/state/local-mx/findings.json (49 open) + .verdict/state/local
         "at": "0000-00-00T00:00:00Z",
         "event": "reported"
       }
-    ]
+    ],
+    "place": {
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": "a32316057f12974bb2d61ce55540dbdd",
+      "above": "e485a3a7acda7f64920e562d567605e5",
+      "below": "f9364828bedd431f1e77c28c7dcf485a",
+      "up": 2,
+      "down": 3,
+      "before": "",
+      "after": "",
+      "rest": 0,
+      "line": 2033,
+      "span": 1,
+      "alone": false,
+      "whole": false
+    },
+    "reviewed": {
+      "state": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": true
+    }
   },
   {
     "kind": "inline",
@@ -1297,7 +1865,27 @@ recorded: .verdict/state/local-mx/findings.json (49 open) + .verdict/state/local
         "at": "0000-00-00T00:00:00Z",
         "event": "reported"
       }
-    ]
+    ],
+    "place": {
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": "da2d54c6f783e9c5ce70beb33085ce6b",
+      "above": "dc027d370b227a196dc6e2a4dde72290",
+      "below": "1c88059c29d5c2f005a262f414fe308f",
+      "up": 2,
+      "down": 3,
+      "before": "",
+      "after": "",
+      "rest": 0,
+      "line": 303,
+      "span": 1,
+      "alone": false,
+      "whole": false
+    },
+    "reviewed": {
+      "state": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": true
+    }
   },
   {
     "kind": "inline",
@@ -1326,7 +1914,27 @@ recorded: .verdict/state/local-mx/findings.json (49 open) + .verdict/state/local
         "at": "0000-00-00T00:00:00Z",
         "event": "reported"
       }
-    ]
+    ],
+    "place": {
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": "435fa03ff8e0be86d8c6c81cbcc8b125",
+      "above": "e3b0c44298fc1c149afbf4c8996fb924",
+      "below": "048502bb0f16ddb482b4b10db8beaca6",
+      "up": 0,
+      "down": 3,
+      "before": "",
+      "after": "",
+      "rest": 0,
+      "line": 1,
+      "span": 1,
+      "alone": false,
+      "whole": false
+    },
+    "reviewed": {
+      "state": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": true
+    }
   },
   {
     "kind": "inline",
@@ -1355,7 +1963,27 @@ recorded: .verdict/state/local-mx/findings.json (49 open) + .verdict/state/local
         "at": "0000-00-00T00:00:00Z",
         "event": "reported"
       }
-    ]
+    ],
+    "place": {
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": "e5bcc3655ee175b095c2f07eefd664b5",
+      "above": "8d2b8dd5562d2ac291804e2b61878e83",
+      "below": "e9819dc9949d3edc8deec2e1700dacce",
+      "up": 2,
+      "down": 3,
+      "before": "",
+      "after": "",
+      "rest": 0,
+      "line": 333,
+      "span": 1,
+      "alone": false,
+      "whole": false
+    },
+    "reviewed": {
+      "state": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": true
+    }
   },
   {
     "kind": "inline",
@@ -1384,7 +2012,27 @@ recorded: .verdict/state/local-mx/findings.json (49 open) + .verdict/state/local
         "at": "0000-00-00T00:00:00Z",
         "event": "reported"
       }
-    ]
+    ],
+    "place": {
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": "c0fe7afd63eeeb52983f0b3de277e1dc",
+      "above": "a762376f9878acb493805d4c98103ee8",
+      "below": "45e30ceef56669326f249da826aaaba2",
+      "up": 2,
+      "down": 3,
+      "before": "",
+      "after": "",
+      "rest": 0,
+      "line": 353,
+      "span": 1,
+      "alone": false,
+      "whole": false
+    },
+    "reviewed": {
+      "state": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": true
+    }
   },
   {
     "kind": "inline",
@@ -1413,7 +2061,27 @@ recorded: .verdict/state/local-mx/findings.json (49 open) + .verdict/state/local
         "at": "0000-00-00T00:00:00Z",
         "event": "reported"
       }
-    ]
+    ],
+    "place": {
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": "f9e23254192cd2e1b4f400e876626ff0",
+      "above": "10f40b1159856f3c8d7c471157907587",
+      "below": "53495741c5a6bc2cfa51405d8f2a25b7",
+      "up": 2,
+      "down": 3,
+      "before": "",
+      "after": "",
+      "rest": 0,
+      "line": 323,
+      "span": 1,
+      "alone": false,
+      "whole": false
+    },
+    "reviewed": {
+      "state": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": true
+    }
   },
   {
     "kind": "inline",
@@ -1442,7 +2110,27 @@ recorded: .verdict/state/local-mx/findings.json (49 open) + .verdict/state/local
         "at": "0000-00-00T00:00:00Z",
         "event": "reported"
       }
-    ]
+    ],
+    "place": {
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": "6c420b14642a81c985b1e2453fd38c27",
+      "above": "a1e60c1a3c4b2b09c721f3c84b513c8c",
+      "below": "7d0ff551aff664ee3b909162fd1c28d0",
+      "up": 2,
+      "down": 3,
+      "before": "",
+      "after": "",
+      "rest": 0,
+      "line": 393,
+      "span": 1,
+      "alone": false,
+      "whole": false
+    },
+    "reviewed": {
+      "state": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": true
+    }
   },
   {
     "kind": "inline",
@@ -1471,7 +2159,27 @@ recorded: .verdict/state/local-mx/findings.json (49 open) + .verdict/state/local
         "at": "0000-00-00T00:00:00Z",
         "event": "reported"
       }
-    ]
+    ],
+    "place": {
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": "120c3f1b25f00f3c3aac4d62ab434e62",
+      "above": "cbbb6547db674b0fa94a502a44c67055",
+      "below": "b3543c694d15a8fa0b489a6c8c9a561e",
+      "up": 2,
+      "down": 3,
+      "before": "",
+      "after": "",
+      "rest": 0,
+      "line": 463,
+      "span": 1,
+      "alone": false,
+      "whole": false
+    },
+    "reviewed": {
+      "state": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": true
+    }
   },
   {
     "kind": "inline",
@@ -1500,7 +2208,27 @@ recorded: .verdict/state/local-mx/findings.json (49 open) + .verdict/state/local
         "at": "0000-00-00T00:00:00Z",
         "event": "reported"
       }
-    ]
+    ],
+    "place": {
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": "1609832ea8fe1922902c2ebdfe2c9212",
+      "above": "9981c4c69fd42fc828199577a14a9618",
+      "below": "8c3c49b2c1806ab6a7b05ecbbe2092e5",
+      "up": 2,
+      "down": 3,
+      "before": "",
+      "after": "",
+      "rest": 0,
+      "line": 533,
+      "span": 1,
+      "alone": false,
+      "whole": false
+    },
+    "reviewed": {
+      "state": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": true
+    }
   },
   {
     "kind": "inline",
@@ -1529,7 +2257,27 @@ recorded: .verdict/state/local-mx/findings.json (49 open) + .verdict/state/local
         "at": "0000-00-00T00:00:00Z",
         "event": "reported"
       }
-    ]
+    ],
+    "place": {
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": "0b4097d26eb4f6aba54002669c4905b2",
+      "above": "504ec52751e3524ed285b2475bb80bd2",
+      "below": "90f4d07fc0434444f7bb1737002307ec",
+      "up": 2,
+      "down": 3,
+      "before": "",
+      "after": "",
+      "rest": 0,
+      "line": 603,
+      "span": 1,
+      "alone": false,
+      "whole": false
+    },
+    "reviewed": {
+      "state": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": true
+    }
   },
   {
     "kind": "inline",
@@ -1558,7 +2306,27 @@ recorded: .verdict/state/local-mx/findings.json (49 open) + .verdict/state/local
         "at": "0000-00-00T00:00:00Z",
         "event": "reported"
       }
-    ]
+    ],
+    "place": {
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": "4fede0103aa16e239cb5185b4cc55194",
+      "above": "29d821a137890fc7238d32f471394773",
+      "below": "ebb3df8b054516f6a0004f0b802749d9",
+      "up": 2,
+      "down": 3,
+      "before": "",
+      "after": "",
+      "rest": 0,
+      "line": 673,
+      "span": 1,
+      "alone": false,
+      "whole": false
+    },
+    "reviewed": {
+      "state": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": true
+    }
   },
   {
     "kind": "inline",
@@ -1587,7 +2355,27 @@ recorded: .verdict/state/local-mx/findings.json (49 open) + .verdict/state/local
         "at": "0000-00-00T00:00:00Z",
         "event": "reported"
       }
-    ]
+    ],
+    "place": {
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": "6cb6bf5605007b2025fdaa143e59e348",
+      "above": "1e1f5c30db394fec1590c3062dc2b26d",
+      "below": "df568a793455f58c06d128a80c768879",
+      "up": 2,
+      "down": 3,
+      "before": "",
+      "after": "",
+      "rest": 0,
+      "line": 743,
+      "span": 1,
+      "alone": false,
+      "whole": false
+    },
+    "reviewed": {
+      "state": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": true
+    }
   },
   {
     "kind": "inline",
@@ -1616,7 +2404,27 @@ recorded: .verdict/state/local-mx/findings.json (49 open) + .verdict/state/local
         "at": "0000-00-00T00:00:00Z",
         "event": "reported"
       }
-    ]
+    ],
+    "place": {
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": "910a0f712c456382c28d33c19cb709d8",
+      "above": "315cb796ad1bc064808c01c3d5bb4818",
+      "below": "c0718fd6d73f088cbbb19cf55db8153f",
+      "up": 2,
+      "down": 3,
+      "before": "",
+      "after": "",
+      "rest": 0,
+      "line": 813,
+      "span": 1,
+      "alone": false,
+      "whole": false
+    },
+    "reviewed": {
+      "state": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": true
+    }
   },
   {
     "kind": "inline",
@@ -1645,7 +2453,27 @@ recorded: .verdict/state/local-mx/findings.json (49 open) + .verdict/state/local
         "at": "0000-00-00T00:00:00Z",
         "event": "reported"
       }
-    ]
+    ],
+    "place": {
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": "5b3f5b9a610d30abefcd83c4bd744557",
+      "above": "7902ef480a44eaa0c247e2ed853237e1",
+      "below": "c5e5da9d3dbe7e502a75cc7a26c90120",
+      "up": 2,
+      "down": 3,
+      "before": "",
+      "after": "",
+      "rest": 0,
+      "line": 883,
+      "span": 1,
+      "alone": false,
+      "whole": false
+    },
+    "reviewed": {
+      "state": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": true
+    }
   },
   {
     "kind": "inline",
@@ -1674,7 +2502,27 @@ recorded: .verdict/state/local-mx/findings.json (49 open) + .verdict/state/local
         "at": "0000-00-00T00:00:00Z",
         "event": "reported"
       }
-    ]
+    ],
+    "place": {
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": "59e3efbdbbf1d45ecb0a20d286a27e56",
+      "above": "579fedd0042316a3879f96ad5eb8b746",
+      "below": "2a3c3940296a6866afc868053e47bc1e",
+      "up": 2,
+      "down": 3,
+      "before": "",
+      "after": "",
+      "rest": 0,
+      "line": 953,
+      "span": 1,
+      "alone": false,
+      "whole": false
+    },
+    "reviewed": {
+      "state": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": true
+    }
   },
   {
     "kind": "inline",
@@ -1703,7 +2551,27 @@ recorded: .verdict/state/local-mx/findings.json (49 open) + .verdict/state/local
         "at": "0000-00-00T00:00:00Z",
         "event": "reported"
       }
-    ]
+    ],
+    "place": {
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": "e6142bb9c4bba1d088d816ed5888f28a",
+      "above": "99cc5ae13f16c8e52616e7f5b30c8bbb",
+      "below": "b477cee57811e2934f7ca2f12f9fd1a7",
+      "up": 2,
+      "down": 3,
+      "before": "",
+      "after": "",
+      "rest": 0,
+      "line": 1023,
+      "span": 1,
+      "alone": false,
+      "whole": false
+    },
+    "reviewed": {
+      "state": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": true
+    }
   },
   {
     "kind": "inline",
@@ -1732,7 +2600,27 @@ recorded: .verdict/state/local-mx/findings.json (49 open) + .verdict/state/local
         "at": "0000-00-00T00:00:00Z",
         "event": "reported"
       }
-    ]
+    ],
+    "place": {
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": "32f0ca6bdf5d080410f6b5bfc4431fd1",
+      "above": "d65a20a4e8fef8fd1f85a1b3845a9479",
+      "below": "1793c5cf72eff1cebe711135b9d6b398",
+      "up": 2,
+      "down": 3,
+      "before": "",
+      "after": "",
+      "rest": 0,
+      "line": 1093,
+      "span": 1,
+      "alone": false,
+      "whole": false
+    },
+    "reviewed": {
+      "state": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": true
+    }
   },
   {
     "kind": "inline",
@@ -1761,7 +2649,27 @@ recorded: .verdict/state/local-mx/findings.json (49 open) + .verdict/state/local
         "at": "0000-00-00T00:00:00Z",
         "event": "reported"
       }
-    ]
+    ],
+    "place": {
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": "716293bda357e1262071fbd9d39f2505",
+      "above": "a7b57741f28afc152b85cb9a28cb6a22",
+      "below": "d39aab37688668006c3375e319a9bdd9",
+      "up": 2,
+      "down": 3,
+      "before": "",
+      "after": "",
+      "rest": 0,
+      "line": 1163,
+      "span": 1,
+      "alone": false,
+      "whole": false
+    },
+    "reviewed": {
+      "state": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": true
+    }
   },
   {
     "kind": "inline",
@@ -1790,7 +2698,27 @@ recorded: .verdict/state/local-mx/findings.json (49 open) + .verdict/state/local
         "at": "0000-00-00T00:00:00Z",
         "event": "reported"
       }
-    ]
+    ],
+    "place": {
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": "dcebbb99e6fcfed60bc4504094ed23ac",
+      "above": "75941553067023dc4a40d84423173f3a",
+      "below": "cc8c2c99ca9313c8bb712c6b7db9a5ce",
+      "up": 2,
+      "down": 3,
+      "before": "",
+      "after": "",
+      "rest": 0,
+      "line": 1233,
+      "span": 1,
+      "alone": false,
+      "whole": false
+    },
+    "reviewed": {
+      "state": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": true
+    }
   },
   {
     "kind": "inline",
@@ -1819,7 +2747,27 @@ recorded: .verdict/state/local-mx/findings.json (49 open) + .verdict/state/local
         "at": "0000-00-00T00:00:00Z",
         "event": "reported"
       }
-    ]
+    ],
+    "place": {
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": "8617081378e01564365a52ccfbbeddfe",
+      "above": "9c5ad84aa72e58007b29c5ead8521548",
+      "below": "949a18b5eeb4499282f09233a8641834",
+      "up": 2,
+      "down": 3,
+      "before": "",
+      "after": "",
+      "rest": 0,
+      "line": 143,
+      "span": 1,
+      "alone": false,
+      "whole": false
+    },
+    "reviewed": {
+      "state": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": true
+    }
   },
   {
     "kind": "inline",
@@ -1848,7 +2796,27 @@ recorded: .verdict/state/local-mx/findings.json (49 open) + .verdict/state/local
         "at": "0000-00-00T00:00:00Z",
         "event": "reported"
       }
-    ]
+    ],
+    "place": {
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": "e7344ff8dd7182043dd5c4ea839dde33",
+      "above": "07dccab71ca465ee38a3a71030ddb7bd",
+      "below": "ad41e5ef56d2f3c58b7b9930a40b23a9",
+      "up": 2,
+      "down": 3,
+      "before": "",
+      "after": "",
+      "rest": 0,
+      "line": 343,
+      "span": 1,
+      "alone": false,
+      "whole": false
+    },
+    "reviewed": {
+      "state": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": true
+    }
   },
   {
     "kind": "inline",
@@ -1877,7 +2845,12 @@ recorded: .verdict/state/local-mx/findings.json (49 open) + .verdict/state/local
         "at": "0000-00-00T00:00:00Z",
         "event": "reported"
       }
-    ]
+    ],
+    "reviewed": {
+      "state": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": false
+    }
   },
   {
     "kind": "inline",
@@ -1906,7 +2879,12 @@ recorded: .verdict/state/local-mx/findings.json (49 open) + .verdict/state/local
         "at": "0000-00-00T00:00:00Z",
         "event": "reported"
       }
-    ]
+    ],
+    "reviewed": {
+      "state": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "file": "diff 4fdd8df41eac8813d24452de4ca86a47b24f6929732392f7aead13264af089a3",
+      "lines": false
+    }
   }
 ]
 --- file C/.verdict/state/local-mx/record.json ---
@@ -1918,16 +2896,16 @@ recorded: .verdict/state/local-mx/findings.json (49 open) + .verdict/state/local
   "review_sha256": "c3d374aacd1b401841298fe2567cf882ce6b1307bead623eef6e8e325eebba9b",
   "recorded_at": "0000-00-00T00:00:00Z",
   "findings": 50,
-  "open": 49,
+  "open": 50,
   "confidence": null,
   "security_summary": null,
   "tool_version": "VERSION",
-  "prompts_hash": "5f673d8540a5d97342e90e6171d38c8de56391c2f1cc8a26be71519014c86ee9",
+  "prompts_hash": "364c9e919e415737ddc1e048cedddcb8a8d8650ad23f37fbf88075e20ddb5f92",
   "model": null,
   "author": null,
   "review_models": [],
   "validation_hash": null,
-  "validation_counts": {"confirmed":0,"rejected":0,"downgraded":0,"unvalidated":49},
+  "validation_counts": {"confirmed":0,"rejected":0,"downgraded":0,"unvalidated":50},
   "validation_mode": "warn",
   "rigor_floors": {"critical":"walked","important":"pointed","informational":"said"},
   "approval": {"reason":"review-insufficient: hunk notes.txt\tNEW\t1\t7 has no matched receipt","tier":"important","gating_sigs":[],"approved":false,"insufficient":true},

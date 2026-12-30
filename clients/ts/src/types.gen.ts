@@ -765,6 +765,7 @@ export interface ReportGate {
   /** The gate verdict the exit code follows: exit 0 when true, exit 1 when false. */
   passed: boolean;
   dimensions: Array<GateDimension>;
+  note?: string;
   [key: string]: unknown;
 }
 
@@ -901,6 +902,7 @@ export interface ApprovalReceipt {
 export interface EvidenceReceipt {
   head: string;
   diff_sha256: string;
+  reviewed?: string;
   quotes?: Array<EvidenceQuote>;
   gaps?: Array<string>;
   /** How many gaps the 50-problem cap left out of gaps; absent when the list is complete. The cap limits only the list: insufficient is decided over every gap problem, and an omitted one need not be blocking. */
@@ -910,6 +912,7 @@ export interface EvidenceReceipt {
   /** Settled behavioral-diagram disposition. Every node and edge the block draws cites a real NEW-side diff line inside a hunk (added or context); the relation an edge draws is the agent's claim and is not checked. Counts how many supplied elements anchored, how many were dropped, and why the block was left out when it was. It never withholds approval. */
   diagram?: EvidenceDiagram | null;
   insufficient: boolean;
+  execution_only?: string;
   [key: string]: unknown;
 }
 

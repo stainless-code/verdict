@@ -527,6 +527,7 @@ func decodeTriage(req *triagecore.Request, a *args) {
 }
 
 func wireTriage(ctx context.Context, b *bindings, req *triagecore.Request) error {
+	req.Actor = readcommon.ActorMCP
 	return b.wireRead(ctx, &req.ReadRequest)
 }
 

@@ -48,15 +48,15 @@ func TestRunReportCheckTierGate(t *testing.T) {
 	}{
 		{
 			name: "critical", findings: severityTiers, check: "critical", wantFail: true,
-			want: wantDim{"findings", "fail", "1 open finding(s) at-or-above critical"},
+			want: wantDim{"findings", "fail", "1 open finding(s) at-or-above critical: notes.txt:3 (22222222)"},
 		},
 		{
 			name: "important", findings: severityTiers, check: "important", wantFail: true,
-			want: wantDim{"findings", "fail", "4 open finding(s) at-or-above important"},
+			want: wantDim{"findings", "fail", "4 open finding(s) at-or-above important: notes.txt:3 (22222222), …"},
 		},
 		{
 			name: "informational", findings: severityTiers, check: "informational", wantFail: true,
-			want: wantDim{"findings", "fail", "5 open finding(s) at-or-above informational"},
+			want: wantDim{"findings", "fail", "5 open finding(s) at-or-above informational: notes.txt:3 (11111111), …"},
 		},
 		{
 			name: "untagged-and-dispositioned-pass",
@@ -123,7 +123,8 @@ func assertGateNext(t *testing.T, resp *reportcore.Response, gateFailed bool, wa
 	if resp.Next != wantNext {
 		t.Errorf("Next = %q, want %q", resp.Next, wantNext)
 	}
-	if got, want := resp.Human[len(resp.Human)-1], "next: "+wantNext; got != want {
+	const want = "next: fix the open findings or dismiss them, then post the review"
+	if got := resp.Human[len(resp.Human)-1]; got != want {
 		t.Errorf("human footer = %q, want %q", got, want)
 	}
 }

@@ -62,6 +62,14 @@ assert_file_grep "round 1 kept its invalid bytes" "$LOCAL_DIR/.run.rounds/01.rev
 assert_json_field "launcher.json records the loop" "2" '.repair.rounds_to_valid' "$LAUNCHER"
 assert_json_field "launcher.json records both attempts" "2" '.attempts | length' "$LAUNCHER"
 
+# The bundle has no spec, so no prompt shows what evidence looks like. The first
+# repair request has to, or the default two rounds end the run.
+rm -f "$STUB_REPAIR_COUNT"
+export STUB_REPAIR_MODE=spec-shape
+run_review run acme/app "$LOCAL" --finders 1 --agent claude --rounds 2 --json
+assert_exit "a spec row without evidence is repaired in one round" 0
+assert_json_field "round 1 names the shape" "write {path, line, quote}" '.data.repair.attempts[0].problems[0].fix'
+
 rm -f "$STUB_REPAIR_COUNT"
 before_spawns="$(spawns)"
 export STUB_REPAIR_MODE=always-invalid

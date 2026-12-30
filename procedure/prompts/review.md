@@ -144,7 +144,7 @@
    interval covers that hunk on either side). Generated and vendored paths are exempt automatically.
    A partial attestation warns once and is recorded in the coverage receipt, and `next <repo> <pr> --coverage` prints
    the gaps before you post; `gate` reads the stored receipt and fails on an absent or partial one,
-   so a review that stamps nothing fails the default merge gate even though `post`/`record` only warn.
+   so a review that stamps nothing fails the default merge gate, and `post --approve` refuses it; any other `post`, and `record`, only warn. When nothing in the change has lines to measure, say so with `"coverage": []`.
    `--require-coverage` on `post`/`record` turns absence or a gap into a `coverage-incomplete`
    refusal that `--force` cannot bypass. Chunked bundles keep `chunks[]` as their attestation and
    `coverage[]` is ignored with one warning — stamp every manifest chunk.

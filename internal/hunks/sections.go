@@ -52,3 +52,6 @@ func (s *sectionSplit) done() (string, []string) {
 	s.close()
 	return s.before.String(), s.sections
 }
+
+// Binary reports whether a file section names a change without its content.
+func Binary(section string) bool { return strings.Contains(section, "\nBinary files ") }

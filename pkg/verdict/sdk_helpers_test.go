@@ -135,11 +135,11 @@ func (f *fakeCommander) Run(_ context.Context, cmd *verdict.Command) (verdict.Co
 }
 
 func liveDiffArgv(argv []string) []string {
-	tree := slices.Index(argv, scriptTree)
-	if len(argv) < 3 || argv[1] != "diff" || tree < 1 {
+	cached := slices.Index(argv, "--cached")
+	if len(argv) < 3 || argv[1] != "diff" || cached < 1 || cached+1 == len(argv) {
 		return argv
 	}
-	return slices.Concat(argv[:tree-1], []string{"HEAD"}, argv[tree+1:])
+	return slices.Concat(argv[:cached], []string{"HEAD"}, argv[cached+2:])
 }
 
 func containsAll(s string, tokens []string) bool {

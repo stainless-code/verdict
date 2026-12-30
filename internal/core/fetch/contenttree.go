@@ -24,13 +24,6 @@ func nameWorktree(ctx context.Context, r *session, mode *localMode) {
 	mode.contentTree = tree
 }
 
-func (m *localMode) contentRefs() []string {
-	if m.kind != modeWorktree || m.contentTree == "" {
-		return nil
-	}
-	return []string{isolationBase(m), m.contentTree}
-}
-
 func captureContentTree(ctx context.Context, r *session, mode *localMode) {
 	switch {
 	case mode.kind == modeWorktree, r.throwaway:

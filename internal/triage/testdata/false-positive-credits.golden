@@ -15,7 +15,7 @@ exit: 0
   "error": null
 }
 --- stderr ---
-triaged 01234567 -> false-positive
+triaged 01234567 -> false-positive — nothing notes which code the last review read, so a later record opens it again; to close it for good, record a review with this version first
 --- files ---
 --- file C/.verdict/.gitignore ---
 /state/

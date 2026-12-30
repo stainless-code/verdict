@@ -78,7 +78,7 @@ func parseShifts(raw string) (map[string]*fileShift, bool) {
 
 func parseSection(section string) (string, *fileShift) {
 	lines := strings.Split(strings.TrimSuffix(section, "\n"), "\n")
-	_, file := hunks.HeaderPaths(lines[0])
+	file := hunks.SectionNames(section).New
 	if file == "" {
 		return "", nil
 	}

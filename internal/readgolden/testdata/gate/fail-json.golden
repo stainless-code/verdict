@@ -6,7 +6,7 @@ exit: 1
   "repo": "acme/app",
   "pr": 5201,
   "at": "0000-00-00T00:00:00Z",
-  "next": "address or triage the open findings",
+  "next": "address or triage the open findings: fix, review the fix (fetch, run, record), then close it with verdict triage acme/app 5201 --sig c1111111 --status addressed --rationale \"<why>\" (or --status false-positive when it is no real problem) — a fix alone closes nothing",
   "warnings": [
     "run bundle has no typed evidence (pre-typed bundle?) — rendering without policy floors",
     "live recheck skipped (--live skip requested — gating on local dimensions only)"
@@ -17,7 +17,7 @@ exit: 1
       {
         "id": "findings",
         "status": "fail",
-        "detail": "1 open finding(s) at-or-above important",
+        "detail": "1 open finding(s) at-or-above important: notes.txt:2 (c1111111)",
         "count": 1
       },
       {
@@ -51,7 +51,7 @@ exit: 1
 --- stderr ---
 warn: run bundle has no typed evidence (pre-typed bundle?) — rendering without policy floors
 warn: live recheck skipped (--live skip requested — gating on local dimensions only)
-gate: findings     fail  1 open finding(s) at-or-above important
+gate: findings     fail  1 open finding(s) at-or-above important: notes.txt:2 (c1111111)
 gate: coverage     pass  100% of full hunk spans, both sides and context attested (24/24 lines)
 gate: live_threads skip  live recheck skipped (--live skip)
 gate: spec         pass  no violated spec check

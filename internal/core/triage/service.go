@@ -3,15 +3,19 @@
 package triagecore
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
+	"strings"
 	"unicode/utf8"
 
 	"github.com/stainless-code/verdict/internal/atomic"
 	"github.com/stainless-code/verdict/internal/config"
 	"github.com/stainless-code/verdict/internal/core"
+	coreexec "github.com/stainless-code/verdict/internal/core/exec"
 	"github.com/stainless-code/verdict/internal/jq"
 	"github.com/stainless-code/verdict/internal/kb"
 	"github.com/stainless-code/verdict/internal/noblock"
@@ -25,8 +29,10 @@ type Request struct {
 	Sig       string
 	Status    string `enum:"open|addressed|wont-fix|false-positive|deferred"`
 	Rationale string
-	Force     bool
-	DryRun    bool
+	// Actor is who decides, a person if it is "".
+	Actor  string
+	Force  bool
+	DryRun bool
 	// RefuseWithheld, when true, refuses a policy-withheld finding with the
 	// unknown-sig refusal.
 	RefuseWithheld bool
@@ -195,7 +201,7 @@ func (st *state) lockBundle(ctx context.Context, dir string) (func(), *core.Refu
 
 func isWithheld(entries []any, full string) bool {
 	for _, entry := range entries {
-		if jq.StrOf(readcommon.FieldOf(entry, "sig")) == full {
+		if jq.StrOf(readcommon.FieldOf(entry, fieldSig)) == full {
 			return readcommon.WithheldSource(entry) != ""
 		}
 	}
@@ -214,7 +220,7 @@ func requireFindingsFile(dir string) *core.RefusalError {
 
 func checkStatus(status string) *core.RefusalError {
 	switch status {
-	case "open", "addressed", "wont-fix", "false-positive", "deferred":
+	case "open", statusAddressed, "wont-fix", "false-positive", "deferred":
 		return nil
 	default:
 		return &core.RefusalError{
@@ -253,10 +259,44 @@ func resolveSig(entries []any, prefix string) (string, *core.RefusalError) {
 	case "NONE":
 		return "", &core.RefusalError{Code: "unknown-sig", Message: "refusing triage: sig not in store"}
 	case "MANY":
-		return "", &core.RefusalError{Code: "ambiguous-sig", Message: "refusing triage: sig prefix ambiguous"}
+		return "", &core.RefusalError{Code: "ambiguous-sig", Message: core.Msgf(
+			"refusing triage: sig prefix %s fits several findings: %s", prefix, candidates(entries, prefix))}
 	default:
 		return full, nil
 	}
+}
+
+// candidates names every finding that prefix fits, by its place and a prefix
+// that fits it alone.
+func candidates(entries []any, prefix string) string {
+	var sigs, out []string
+	for _, e := range entries {
+		sigs = append(sigs, jq.StrOf(readcommon.FieldOf(e, fieldSig)))
+	}
+	for i, sig := range sigs {
+		if !strings.HasPrefix(sig, prefix) {
+			continue
+		}
+		name := shortestAlone(sigs, i)
+		if name == "" {
+			name = "no name of its own before the next verdict record"
+		}
+		out = append(out, core.FoldLine(readcommon.Locator(entries[i]))+" is "+name)
+	}
+	return strings.Join(out, ", ")
+}
+
+// shortestAlone is the shortest prefix, from eight characters on, that no other
+// of the sigs starts with.
+func shortestAlone(sigs []string, i int) string {
+	for n := min(shortSig, len(sigs[i])); n <= len(sigs[i]); n++ {
+		if !slices.ContainsFunc(slices.Concat(sigs[:i], sigs[i+1:]), func(other string) bool {
+			return strings.HasPrefix(other, sigs[i][:n])
+		}) {
+			return sigs[i][:n]
+		}
+	}
+	return ""
 }
 
 func (st *state) requireRationale() *core.RefusalError {
@@ -287,7 +327,7 @@ func (st *state) applyFlip(ctx context.Context, dir string, entries []any, full,
 	k := kb.New(st.warn)
 	k.LoadBundled(dir)
 	credited := st.stageCredit(k, entries, full, now)
-	flipEntry(entries, full, st.req.Status, ratOut, now, credited)
+	st.flipEntry(ctx, dir, entries, full, ratOut, now, credited)
 	if ctx.Err() != nil {
 		return st.refuse("canceled", "canceled before triage completed")
 	}
@@ -295,10 +335,37 @@ func (st *state) applyFlip(ctx context.Context, dir string, entries []any, full,
 		return st.refuse("triage-failed", fmt.Sprintf("could not write %s%s: %v", dir, findingsSuffix, err))
 	}
 	k.CommitStaged(dir+findingsSuffix, now)
-	st.human = fmt.Sprintf("triaged %s -> %s", readcommon.Prefix(st.req.Sig), st.req.Status)
+	st.human = fmt.Sprintf("triaged %s -> %s", readcommon.Prefix(st.req.Sig), st.req.Status) + reopenNote(entries, full)
 	st.next = "none — triage recorded"
 	st.data = &Data{Sig: full, Status: st.req.Status}
 	return nil
+}
+
+// reopenNote says what undoes a decision, so nobody learns it from a later
+// record.
+func reopenNote(entries []any, full string) string {
+	i := slices.IndexFunc(entries, func(e any) bool { return jq.StrOf(readcommon.FieldOf(e, fieldSig)) == full })
+	if i < 0 {
+		return ""
+	}
+	e := entries[i]
+	path := jq.StrOf(readcommon.FieldOf(e, "path"))
+	decision, closed := readcommon.DecisionOf(e)
+	switch {
+	case !closed || path == "":
+		return ""
+	case decision.State == "":
+		return " — nothing notes which code the last review read, so a later record opens it again; to close it for good, " +
+			"record a review with this version first"
+	case decision.Status == statusAddressed:
+		return core.FoldLine(" — for " + path + " as it was reviewed. It opens again when that file is edited later, " +
+			"so close findings after the last push")
+	case !decision.Lines:
+		return core.FoldLine(" — for " + path + " as it was reviewed, because its lines changed, or read like others there; " +
+			"a later record opens it again if the file has changed by then")
+	}
+	return core.FoldLine(" — for the reviewed lines at " + readcommon.Locator(e) +
+		"; a later record opens it again if they have changed by then")
 }
 
 func (st *state) stageCredit(k *kb.Ctx, entries []any, full, now string) []any {
@@ -313,7 +380,7 @@ func (st *state) stageCredit(k *kb.Ctx, entries []any, full, now string) []any {
 			k.Broken = true
 		}
 	}
-	k.ApplyCredit(entries, full, st.req.Status, "human", "triage", now, exists)
+	k.ApplyCredit(entries, full, st.req.Status, st.actor(), "triage", now, exists)
 	if k.Credited == nil {
 		return []any{}
 	}
@@ -325,8 +392,8 @@ func writeFindings(dir string, entries []any) error {
 }
 
 func (st *state) dryRun(full string) {
-	st.human = fmt.Sprintf("triage --dry-run: would set %s -> %s (rationale %d chars, actor human)",
-		readcommon.Prefix(full), st.req.Status, utf8.RuneCountInString(st.req.Rationale))
+	st.human = fmt.Sprintf("triage --dry-run: would set %s -> %s (rationale %d chars, actor %s)",
+		readcommon.Prefix(full), st.req.Status, utf8.RuneCountInString(st.req.Rationale), st.actor())
 	st.next = "none — dry run, nothing written"
 	st.data = &Data{Sig: full, Status: st.req.Status, DryRun: true}
 }
@@ -352,33 +419,24 @@ func mustRead(path string) []byte {
 	return raw
 }
 
-func flipEntry(entries []any, sig, status, rationale, now string, credited []any) {
+func (st *state) flipEntry(ctx context.Context, dir string, entries []any, sig, rationale, now string, credited []any) {
 	for _, e := range entries {
-		flipOne(e, sig, status, rationale, now, credited)
+		if m, ok := e.(*jq.Obj); ok && m != nil && jq.StrOf(readcommon.FieldOf(m, fieldSig)) == sig {
+			st.flipOne(ctx, dir, m, rationale, now, credited)
+		}
 	}
 }
 
-func flipOne(e any, sig, status, rationale, now string, credited []any) {
-	m, ok := e.(*jq.Obj)
-	if !ok || m == nil {
-		return
-	}
-	sv, ok := m.Get("sig")
-	if !ok {
-		return
-	}
-	s, ok := sv.(string)
-	if !ok || s != sig {
-		return
-	}
-	m.Set("status", status)
+func (st *state) flipOne(ctx context.Context, dir string, m *jq.Obj, rationale, now string, credited []any) {
+	m.Set("status", st.req.Status)
 	m.Set("rationale", rationale)
 	event := jq.NewObj(
 		"at", now,
 		"event", "triaged",
-		"actor", "human",
+		"actor", st.actor(),
 		"note", rationale,
 	)
+	st.stampCode(ctx, event, dir, m)
 	if len(credited) > 0 {
 		event.Set("kb_credit", credited)
 	}
@@ -386,7 +444,56 @@ func flipOne(e any, sig, status, rationale, now string, credited []any) {
 	hist = append(hist, event)
 	m.Set("history", hist)
 	m.Set("triagedAt", now)
-	m.Set("triagedBy", "human")
+	m.Set("triagedBy", st.actor())
+	m.Delete("proposal")
+}
+
+// stampCode binds the decision to the code that the review recorded last read,
+// so that a later record can tell whether that is still the one under review.
+// What was fetched since is code that no review saw.
+func (st *state) stampCode(ctx context.Context, event *jq.Obj, dir string, m *jq.Obj) {
+	code := st.reviewedCode(ctx, dir, m)
+	if code == nil {
+		return
+	}
+	event.Set(readcommon.KeyDecisionState, code.State)
+	event.Set(readcommon.KeyDecisionFile, code.File)
+	if code.Lines && st.req.Status != statusAddressed {
+		event.Set(readcommon.KeyDecisionLines, true)
+	}
+	if fetched := readcommon.OpenBundle(dir).Reviewed(); fetched != code.State {
+		st.warn("a newer fetch has no recorded review yet. The decision is about the code that was reviewed, so the next " +
+			"record opens the finding again if that code changed")
+		return
+	}
+	if st.req.Status == statusAddressed && readcommon.CheckLocalFresh(ctx, st.commander(), st.req.RepoRootPath(), dir) != nil {
+		st.warn("the checkout changed since this review. The decision is about the reviewed code, so the next record " +
+			"opens the finding again: review the fix first, then close it")
+	}
+}
+
+// reviewedCode is the code that a decision on m is about. An older version did
+// not note it, and then it is what the bundle holds, as long as that is what
+// the recorded review read.
+func (st *state) reviewedCode(ctx context.Context, dir string, m *jq.Obj) *core.ReviewedCode {
+	if code := core.ReviewedCodeOf(m); code != nil {
+		return code
+	}
+	recorded := cmp.Or(readcommon.JSONStr(dir+"/record.json", "reviewed"), readcommon.JSONStr(dir+"/record.json", "head"))
+	code := readcommon.FetchedCode(ctx, st.commander(), st.req.RepoRootPath(), dir, jq.StrOf(readcommon.FieldOf(m, "path")))
+	if code == nil || code.State != recorded {
+		return nil
+	}
+	return code
+}
+
+func (st *state) actor() string { return cmp.Or(st.req.Actor, "human") }
+
+func (st *state) commander() core.Commander {
+	if st.req.Runtime == nil || st.req.Commander == nil {
+		return coreexec.Runner{}
+	}
+	return st.req.Commander
 }
 
 func historyOf(m *jq.Obj) []any {
@@ -396,6 +503,12 @@ func historyOf(m *jq.Obj) []any {
 	}
 	return []any{}
 }
+
+const (
+	fieldSig        = "sig"
+	shortSig        = 8
+	statusAddressed = "addressed"
+)
 
 const (
 	rationaleMin   = 30

@@ -1,6 +1,7 @@
 exit: 0
 --- stdout ---
-next: d4444444 [addressed] notes.txt:2 — address via address-reviews mode, then post
+next: [addressed] important  notes.txt:2  Usable body here with enough substance. (d4444444)
+all of it: verdict show acme/app 5101 --sig d4444444
 --- stderr ---
 warn: run bundle has no typed evidence (pre-typed bundle?) — rendering without policy floors
 warn: reproduced finding e555555555555555555555555555555555555555 has no runnable artifact: reproduction: reproduction missing

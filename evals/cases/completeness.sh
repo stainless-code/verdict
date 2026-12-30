@@ -6,7 +6,6 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 
 HEAD_A="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 HEAD_C="cccccccccccccccccccccccccccccccccccccccc"
-HEAD_D="dddddddddddddddddddddddddddddddddddddddd"
 
 comp_mk_post() {
   local pr="$1" head="$2"
@@ -193,29 +192,24 @@ else
   bad "gate after dry run exits $EVAL_STATUS"
 fi
 
+# A local review is never posted. --require-head asks that HEAD holds it.
+eval_seed_base
+LOCAL_HEAD="$(git -C "$EVAL_SANDBOX" rev-parse HEAD)"
 mkdir -p "$EVAL_SANDBOX/.verdict/state/local-compwork"
 cat > "$EVAL_SANDBOX/.verdict/state/local-compwork/source.json" <<EOF
-{"schema_version":"1","kind":"range","repo":"acme/app","slug":"compwork","base_ref":null,"head_ref":"v2","base_sha":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","head_sha":"$HEAD_D","range":"v1..v2","dirty":false,"diff_sha256":"0","files":1,"additions":1,"deletions":1,"tool_version":"0.0.0-test","model":null,"created_at":"2026-01-01T00:00:00Z"}
+{"schema_version":"1","kind":"range","repo":"acme/app","slug":"compwork","base_ref":null,"head_ref":"HEAD","base_sha":"$LOCAL_HEAD","head_sha":"$LOCAL_HEAD","range":"v1..HEAD","ends_at":"HEAD","fetch_options":["--range","v1..HEAD"],"dirty":false,"diff_sha256":"0","files":1,"additions":1,"deletions":1,"tool_version":"0.0.0-test","model":null,"created_at":"2026-01-01T00:00:00Z"}
 EOF
 printf '[]' > "$EVAL_SANDBOX/.verdict/state/local-compwork/findings.json"
-jq -n --arg h "$HEAD_D" --argjson e "$(eval_evidence_receipt "$EVAL_SANDBOX/.verdict/state/local-compwork" "$HEAD_D")" \
-  '{schema_version:"1",review:{id:7},head:$h,posted_at:"2026-01-01T00:00:00Z",confidence:null,security_summary:null,evidence:$e}' \
-  > "$EVAL_SANDBOX/.verdict/state/local-compwork/post.json"
+eval_write_record_evidence local-compwork "$LOCAL_HEAD"
 run_review gate acme/app local-compwork --require-head --coverage warn --json
-if [ "$EVAL_STATUS" -eq 0 ]; then
-  good "local bundle matches on source.json head_sha"
-else
-  bad "local match exits $EVAL_STATUS, want 0"
-fi
+assert_exit "a local review of HEAD needs no post" 0
 assert_stream_nogrep "local pass prints no re-fetch hint" "$EVAL_ERR" "fetch-local"
-jq -n --arg h "$HEAD_C" \
-  '{schema_version:"1",review:{id:7},head:$h,posted_at:"2026-01-01T00:00:00Z",confidence:null,security_summary:null}' \
-  > "$EVAL_SANDBOX/.verdict/state/local-compwork/post.json"
+printf 'later\n' > "$EVAL_SANDBOX/later.txt"
+git -C "$EVAL_SANDBOX" add later.txt
+git -C "$EVAL_SANDBOX" -c user.name=t -c user.email=t@example.com commit -qm later
 run_review gate acme/app local-compwork --require-head --coverage warn --json
-if [ "$EVAL_STATUS" -eq 1 ] && grep -q "fetch-local acme/app compwork" "$EVAL_ERR"; then
-  good "local mismatch names the fetch-local re-fetch command"
-else
-  bad "local mismatch exits $EVAL_STATUS: $(head -c 300 "$EVAL_ERR")"
-fi
+assert_exit "a later commit ends it" 3
+assert_file_grep "the refusal names the file and the command" "$EVAL_OUT" \
+  "HEAD changes later.txt, which this review did not read; review it again: verdict fetch-local acme/app compwork --range v1..HEAD" -F
 
 eval_end

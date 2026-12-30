@@ -126,7 +126,7 @@ func fixtureRoot(t *testing.T) string {
 		t.Fatal(err)
 	}
 	for name, body := range map[string]string{
-		"PR.json":   `{"number":42,"state":"OPEN"}`,
+		"PR.json":   `{"number":42,"state":"OPEN","headRefOid":"head"}`,
 		"full.diff": fixtureDiff,
 	} {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {

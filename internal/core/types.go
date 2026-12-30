@@ -254,11 +254,11 @@ type RiskRung struct { //nolint:govet // field order is the published property o
 
 // ReportGate is the composed gate result.
 type ReportGate struct { //nolint:govet // published wire order: passed before dimensions
-	Passed bool `json:"passed"`
-	Resume bool `json:"-"`
-	// EvidenceIsSpec marks an evidence failure that repeats the spec one.
-	EvidenceIsSpec bool            `json:"-"`
-	Dimensions     []GateDimension `json:"dimensions"`
+	Passed     bool            `json:"passed"`
+	Dimensions []GateDimension `json:"dimensions"`
+	// Note says what a yes about a local review is a yes to, where that is not
+	// all of what is checked out.
+	Note string `json:"note,omitempty" optional:"true"`
 	// Try is what to do about a dimension when its status alone does not tell.
 	Try     map[string]string `json:"-"`
 	Restart string            `json:"-"`
@@ -266,6 +266,19 @@ type ReportGate struct { //nolint:govet // published wire order: passed before d
 	// Unreviewed says which untracked files the review did not see. The
 	// coverage dimension carries it too.
 	Unreviewed string `json:"-"`
+	// HeadAction is what helps when HEAD does not hold what a local review read.
+	HeadAction string `json:"-"`
+	Resume     bool   `json:"-"`
+	// EvidenceIsSpec marks an evidence failure that repeats the spec one.
+	EvidenceIsSpec bool `json:"-"`
+	// Close is the command that closes the first finding in the way, and
+	// Contested says that a second reviewer did not confirm it, which no change
+	// to review.json can mend.
+	Close     string `json:"-"`
+	Contested bool   `json:"-"`
+	// CrossOnly says that the evidence lacks a second reviewer's word and
+	// nothing else.
+	CrossOnly bool `json:"-"`
 }
 
 // GateDimension is one gate dimension's verdict.
@@ -282,7 +295,11 @@ func (g *ReportGate) Wire() *jq.Obj {
 	for i := range g.Dimensions {
 		dims = append(dims, g.Dimensions[i].wire())
 	}
-	return jq.NewObj("passed", g.Passed, "dimensions", dims)
+	out := jq.NewObj("passed", g.Passed, "dimensions", dims)
+	if g.Note != "" {
+		out.Set("note", g.Note)
+	}
+	return out
 }
 
 func (d *GateDimension) wire() *jq.Obj {

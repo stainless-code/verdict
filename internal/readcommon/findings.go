@@ -51,7 +51,7 @@ func LoadFindings(dir string) ([]any, error) {
 	if ref := OutdatedEntries(dir, entries); ref != nil {
 		return nil, ref
 	}
-	return entries, nil
+	return withProposals(entries), nil
 }
 
 // OutdatedEntries refuses a findings store an older verdict wrote: an entry

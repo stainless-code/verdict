@@ -94,6 +94,7 @@ func collectEvidence(dir string, review *jq.Obj, diagrams bool) *evidencePass {
 }
 
 func (p *evidencePass) addExecutionProblem(execution *panelcore.Execution) {
+	p.reviewSHA = execution.ReviewSHA()
 	if problem := execution.EvidenceProblem(); problem != nil {
 		p.problems = slices.Insert(p.problems, 0, *problem)
 	}
@@ -120,6 +121,7 @@ func phaseEvidenceOf(dir string, normalized []byte, discovery bool) evidenceOutc
 }
 
 type evidencePass struct {
+	reviewSHA string
 	review    *jq.Obj
 	idx       *evidence.DiffIndex
 	run       *config.RunState
@@ -633,6 +635,7 @@ func (p *evidencePass) result() *core.EvidenceReceipt {
 	return &core.EvidenceReceipt{
 		Head:         p.head,
 		DiffSHA256:   p.sha,
+		Reviewed:     readcommon.UncommittedState(p.dir),
 		Quotes:       p.quotes,
 		Gaps:         p.gapList(listed),
 		GapsOmitted:  omitted,
@@ -640,6 +643,8 @@ func (p *evidencePass) result() *core.EvidenceReceipt {
 		Spec:         p.specSummary(),
 		Diagram:      p.diagram.Summary(),
 		Insufficient: p.insufficient(),
+
+		ExecutionOnly: p.executionOnly(),
 	}
 }
 
@@ -670,6 +675,24 @@ func (p *evidencePass) insufficient() bool {
 		}
 	}
 	return false
+}
+
+// executionOnly names the review when nothing but its cross checks is missing.
+func (p *evidencePass) executionOnly() string {
+	found := false
+	for i := range p.problems {
+		if !p.problems[i].BlocksEvidence() {
+			continue
+		}
+		if p.problems[i].Code != core.ProblemCodeExecutionIncomplete {
+			return ""
+		}
+		found = true
+	}
+	if !found {
+		return ""
+	}
+	return p.reviewSHA
 }
 
 func (p *evidencePass) receiptSummary() core.EvidenceReceipts {

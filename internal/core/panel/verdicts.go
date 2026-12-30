@@ -241,12 +241,17 @@ func WithStored(file *File, entries, findings []any) *File {
 	}
 	for _, item := range entries {
 		m, _ := object(item)
-		if !live(m) || !current[jq.StrOf(m[fieldSig])] {
+		if !live(m) || !current[reviewSig(m)] {
 			continue
 		}
 		out.Results = append(out.Results, storedRefutations(m)...)
 	}
 	return out
+}
+
+// reviewSig is [readcommon.ReviewSig] for a decoded entry.
+func reviewSig(entry map[string]any) string {
+	return readcommon.ReviewSig(&jq.Obj{Fields: entry})
 }
 
 func storedRefutations(entry map[string]any) []Result {
@@ -255,7 +260,7 @@ func storedRefutations(entry map[string]any) []Result {
 		m, _ := object(item)
 		if m[fieldVerdict] == refuted {
 			results = append(results, Result{
-				Sig:   jq.StrOf(entry[fieldSig]),
+				Sig:   reviewSig(entry),
 				Model: jq.StrOf(m[fieldModel]), Verdict: refuted, Evidence: jq.StrOf(m[fieldEvidence]),
 			})
 		}

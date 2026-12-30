@@ -772,7 +772,7 @@ func (c *coordinator) fingerprintNow(captured *config.RunState, source string) (
 		ConfigSHA256:      captured.ConfigSHA256,
 		PromptsHash:       recorded,
 		BinaryPromptsHash: binary,
-		HeadSHA:           readcommon.OpenBundle(c.dir).Head(),
+		HeadSHA:           readcommon.OpenBundle(c.dir).Reviewed(),
 		Agent:             c.base.def.Name,
 		AgentSource:       c.base.def.Source,
 		ContextTXTSHA256:  contextTXT,

@@ -25,14 +25,14 @@ func TestClientNext(t *testing.T) {
 		t.Errorf("envelope = repo %q pr %q at %q status %q", next.Repo, next.PR, next.At, next.Status)
 	}
 	assertNextItem(t, next.Item)
-	if !contains(next.Human, "c1111111 [open] notes.txt:2") {
+	if !contains(next.Human, "[open] critical  notes.txt:2  Usable body here with enough substance. (c1111111)") {
 		t.Errorf("human = %q, want the ranked line", next.Human)
 	}
 
 	filtered, err := c.Next(context.Background(), &verdict.NextRequest{Invocation: inv, Status: "addressed"})
 	requireNoError(t, err)
 	assertFilteredItem(t, filtered.Item)
-	if !contains(filtered.Human, "[addressed] notes.txt:2") {
+	if !contains(filtered.Human, "[addressed] important  notes.txt:2") {
 		t.Errorf("addressed human = %q, want the addressed locator line", filtered.Human)
 	}
 

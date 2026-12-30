@@ -90,17 +90,34 @@ func limitDiagnostic(agent, line string) bool {
 }
 
 func claudeLimit(line string) bool {
-	// Claude Code prints the reset time in both subscription variants.
-	// https://github.com/anthropics/claude-code/issues/24687
-	// https://github.com/anthropics/claude-code/issues/93148
 	if message, ok := strings.CutPrefix(line, "You've hit your "); ok {
-		return strings.HasPrefix(strings.TrimPrefix(message, "session "), "limit · resets ")
+		name, _, _ := strings.Cut(message, " · ")
+		return claudeLimitName(name)
 	}
 	// Claude Code 2.1.337 embeds the "API Error: <status>" prefix in the
 	// executable. The API documents the rate_limit_error type for HTTP 429.
 	// https://platform.claude.com/docs/en/api/errors
 	// https://github.com/anthropics/claude-code/issues/66149
 	return strings.HasPrefix(strings.TrimPrefix(line, "API "), "Error: 429 ") && strings.Contains(line, "rate_limit_error")
+}
+
+// claudeLimitName reports whether name is what Claude Code says was hit: a
+// window ("weekly limit", "5-hour limit"), a model ("Opus limit") or a budget
+// ("org's monthly spend limit", "team's shared budget"). It goes by the shape,
+// since the names change with the plans. At most three words may stand in
+// front, so a sentence that happens to end this way is none.
+// https://code.claude.com/docs/en/errors
+// https://github.com/anthropics/claude-code/issues/24687
+func claudeLimitName(name string) bool {
+	const mostBefore = 3
+	words := strings.Split(name, " ")
+	last := len(words) - 1
+	if last > mostBefore || words[last] != "limit" && !strings.HasSuffix(name, " shared budget") {
+		return false
+	}
+	return !slices.ContainsFunc(words, func(word string) bool {
+		return word == "" || strings.ContainsAny(word, ",;:!?\"`()")
+	})
 }
 
 func codexLimit(message string) bool {

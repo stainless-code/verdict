@@ -278,7 +278,7 @@ func assertPayloadOrder(t *testing.T, plan []chunkEntry, cdir string) {
 		_, sections := hunks.Sections(string(raw))
 		got := make([]string, 0, len(sections))
 		for j := range sections {
-			_, newPath := hunks.HeaderPaths(firstLine(sections[j]))
+			newPath := hunks.SectionNames(sections[j]).New
 			got = append(got, newPath)
 		}
 		if want := pathsOf(plan[i].members); !slices.Equal(got, want) {

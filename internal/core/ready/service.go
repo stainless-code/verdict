@@ -124,6 +124,8 @@ type state struct {
 	repo         string
 	provider     string
 	blockers     []Blocker
+	entries      []any
+	gateFindings []string
 	threadsOpen  int
 	bodyLen      int
 	ciTotal      int
@@ -605,6 +607,7 @@ func loadPolicyCompliance(st *state, dir string) {
 	st.retainCrossClause(execution, rs, dir, entries)
 	comp := config.EvaluateReadCompliance(rs, readcommon.PrField(dir, readyHeadSHA), policyFindings(entries))
 	if comp.HasPolicy {
+		st.entries = entries
 		st.policy = &comp
 		st.requiredGaps = requiredProfileGaps(st, dir)
 	}
@@ -673,6 +676,7 @@ func policyFindings(entries []any) []config.FindingView {
 			continue
 		}
 		out = append(out, config.FindingView{
+			Sig:      jq.StrOf(readcommon.FieldOf(entry, "sig")),
 			Path:     jq.StrOf(readcommon.FieldOf(entry, "path")),
 			Category: jq.StrOf(readcommon.FieldOf(entry, "category")),
 			Severity: jq.StrOf(readcommon.FieldOf(entry, "severity")),
@@ -780,6 +784,36 @@ func appendComplianceBlocker(st *state) {
 	}
 }
 
+// clauseFindings are the open findings a block clause stops the change for.
+func (st *state) clauseFindings() []any {
+	if st.policy == nil {
+		return nil
+	}
+	named := make(map[string]bool)
+	for i := range st.policy.Blockers {
+		named[st.policy.Blockers[i].Finding.Sig] = true
+	}
+	return slices.DeleteFunc(slices.Clone(st.entries), func(entry any) bool {
+		return !named[jq.StrOf(readcommon.FieldOf(entry, "sig"))]
+	})
+}
+
+// sayFindings lists the findings behind the no: those gate stops on, or those a
+// block clause names when there is no review of this head to ask gate about.
+func (st *state) sayFindings() {
+	for _, line := range st.gateFindings {
+		st.human(line)
+	}
+	findings := st.clauseFindings()
+	if len(st.gateFindings) > 0 || len(findings) == 0 {
+		return
+	}
+	for _, line := range append(readcommon.BlockingLines(findings, st.repo, st.pr),
+		readcommon.DismissLine(findings, st.repo, st.pr)) {
+		st.human(line)
+	}
+}
+
 func appendDraftBlocker(st *state) {
 	if st.draft {
 		st.blockers = append(st.blockers, Blocker{
@@ -842,6 +876,7 @@ func (st *state) emitHuman() {
 		for _, b := range st.blockers {
 			st.human(core.Msgf("  - [%s] %s — action: %s", b.Kind, b.Detail, b.Action))
 		}
+		st.sayFindings()
 	}
 	switch st.rec {
 	case recWait:

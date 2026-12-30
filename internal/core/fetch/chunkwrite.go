@@ -304,7 +304,7 @@ func terminatedSections(sections []string) bool {
 func sectionsByPath(sections []string) map[string][]int {
 	byPath := make(map[string][]int, len(sections))
 	for i := range sections {
-		_, newPath := hunks.HeaderPaths(firstLine(sections[i]))
+		newPath := hunks.SectionNames(sections[i]).New
 		byPath[newPath] = append(byPath[newPath], i)
 	}
 	return byPath
@@ -352,11 +352,6 @@ func claimSection(candidates []int, used []bool) int {
 	return -1
 }
 
-func firstLine(section string) string {
-	header, _, _ := strings.Cut(section, newline)
-	return header
-}
-
 func chunkIndex(plan []chunkEntry) map[string]int {
 	chunkOf := map[string]int{}
 	for i, ch := range plan {
@@ -370,12 +365,14 @@ func chunkIndex(plan []chunkEntry) map[string]int {
 func sliceLines(raw string, chunkOf map[string]int, n int) [][]string {
 	byChunk := make([][]string, n)
 	current := 0
-	for line := range strings.SplitAfterSeq(raw, "\n") {
-		if line == "" {
-			continue
+	preamble, sections := hunks.Sections(raw)
+	for i, section := range append([]string{preamble}, sections...) {
+		if at, ok := chunkOf[hunks.SectionNames(section).New]; ok && i > 0 {
+			current = at
 		}
-		current = chunkForLine(line, chunkOf, current)
-		byChunk[current] = append(byChunk[current], line)
+		for line := range strings.Lines(section) {
+			byChunk[current] = append(byChunk[current], line)
+		}
 	}
 	return byChunk
 }
@@ -496,14 +493,4 @@ func chunkReceipt(cut bool, returned, total, offset int) *core.Truncation {
 		next = new(offset)
 	}
 	return core.ResultCut("chunk_cap", returned, new(total), next)
-}
-
-func chunkForLine(line string, chunkOf map[string]int, current int) int {
-	if strings.HasPrefix(line, "diff --git ") {
-		_, file := hunks.HeaderPaths(strings.TrimSuffix(line, "\n"))
-		if idx, ok := chunkOf[file]; ok {
-			return idx
-		}
-	}
-	return current
 }

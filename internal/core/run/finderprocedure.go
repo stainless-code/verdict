@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	skillfs "github.com/stainless-code/verdict"
@@ -58,14 +59,15 @@ func finderSections(dir string) []string {
 	return files
 }
 
+// finderHasSpec decides what a finder is asked, not what its answer counts for.
+// Sources without a readable list of their roles may hold a spec.
 func finderHasSpec(dir string) bool {
-	for _, entry := range readcommon.ContextEntries(dir) {
-		if entry.Role == "spec" {
-			return true
-		}
+	entries := readcommon.ContextEntries(dir)
+	if len(entries) == 0 {
+		info, err := os.Stat(filepath.Join(dir, "context.txt"))
+		return err == nil && info.Size() > 0
 	}
-
-	return false
+	return slices.ContainsFunc(entries, func(entry readcommon.ContextEntry) bool { return entry.Role == "spec" })
 }
 
 func finderCheckInstructions(text string) string {

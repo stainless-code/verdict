@@ -63,6 +63,8 @@ func TestRuntimeGateOutputValidates(t *testing.T) {
 
 	var modeled ReportGate
 	unmarshalWire(t, data, &modeled)
+	// What the human advice is made from stays off the wire.
+	resp.Gate.Close, resp.Gate.Contested, resp.Gate.CrossOnly = "", false, false
 	if !reflect.DeepEqual(modeled, *resp.Gate) {
 		t.Errorf("gate = %+v, want %+v", modeled, *resp.Gate)
 	}

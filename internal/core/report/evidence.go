@@ -72,7 +72,9 @@ func evidenceCurrent(st *state, ev *core.EvidenceReceipt) bool {
 }
 
 func receiptIdentity(ev *core.EvidenceReceipt) string {
-	return readcommon.ReceiptIdentity(map[string]any{"head": ev.Head, "diff_sha256": ev.DiffSHA256})
+	return readcommon.ReceiptIdentity(map[string]any{
+		"head": ev.Head, "diff_sha256": ev.DiffSHA256, "reviewed": ev.Reviewed,
+	})
 }
 
 func (st *state) currentEvidenceReceipt() *core.EvidenceReceipt {
@@ -184,6 +186,12 @@ func pendingCrossDimension(st *state) (core.GateDimension, bool) {
 	return core.GateDimension{ID: dimEvidence, Status: dimFail, Count: new(pending), Detail: detail}, true
 }
 
+// crossChecksOnly reports a receipt that has everything but its cross checks.
+func crossChecksOnly(st *state) bool {
+	receipt := st.currentEvidenceReceipt()
+	return receipt != nil && (!receipt.Insufficient || receipt.ExecutionOnly != "")
+}
+
 func gatePendingCross(st *state) int {
 	threshold := core.TierRank(st.flags.Check)
 	pending := 0
@@ -191,7 +199,7 @@ func gatePendingCross(st *state) int {
 		if readcommon.StatusOf(entry) == statusOpen &&
 			(st.flags.Category == "" || core.CategoryOf(entry) == st.flags.Category) &&
 			core.GateRank(readcommon.FieldOf(entry, "severity")) <= threshold &&
-			!approval.CrossEligible(entry) {
+			!approval.CrossEligible(entry) && !st.execution.Carried(entry) {
 			pending++
 		}
 	}

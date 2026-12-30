@@ -62,6 +62,7 @@ var directMutations = map[string]int{
 	"internal/contenttree/files.go":          6,
 	"internal/contenttree/normalize.go":      1,
 	"internal/contenttree/stage.go":          1,
+	"internal/reviewstate/git.go":            2,
 	"internal/core/fetch/providers.go":       1,
 	"internal/core/post/host_azure.go":       1,
 	"internal/core/run/confine.go":           8,

@@ -18,6 +18,7 @@
       "description": "SHA-256 of full.diff at record time.",
       "type": "string"
     },
+    "reviewed": { "type": "string" },
     "review_sha256": { "type": "string" },
     "recorded_at": {
       "description": "UTC timestamp of the record run.",
@@ -233,6 +234,7 @@
       "properties": {
         "head": { "type": "string" },
         "diff_sha256": { "type": "string" },
+        "reviewed": { "type": "string" },
         "quotes": {
           "type": "array",
           "items": { "$ref": "#/$defs/evidenceQuote" }
@@ -252,7 +254,8 @@
           "description": "Settled behavioral-diagram disposition. Every node and edge the block draws cites a real NEW-side diff line inside a hunk (added or context); the relation an edge draws is the agent's claim and is not checked. Counts how many supplied elements anchored, how many were dropped, and why the block was left out when it was. It never withholds approval.",
           "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/evidenceDiagram" }]
         },
-        "insufficient": { "type": "boolean" }
+        "insufficient": { "type": "boolean" },
+        "execution_only": { "type": "string" }
       },
       "required": ["head", "diff_sha256", "receipts", "spec", "insufficient"],
       "additionalProperties": true

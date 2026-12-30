@@ -13,6 +13,7 @@ import (
 	"github.com/stainless-code/verdict/internal/config"
 	"github.com/stainless-code/verdict/internal/controls"
 	"github.com/stainless-code/verdict/internal/core"
+	"github.com/stainless-code/verdict/internal/core/approval"
 	"github.com/stainless-code/verdict/internal/core/coverage"
 	packcore "github.com/stainless-code/verdict/internal/core/pack"
 	panelcore "github.com/stainless-code/verdict/internal/core/panel"
@@ -382,6 +383,12 @@ func (st *svc) identityCommander() core.Commander {
 	return st.req.Commander
 }
 
+func (st *svc) sayHowToDismiss(entries []any) {
+	if blocking := readcommon.OpenAtOrAbove(entries, approval.DefaultApprovalTier); len(blocking) > 0 {
+		st.req.Human(readcommon.DismissLine(blocking, st.req.Repo, st.req.Pr))
+	}
+}
+
 func (st *svc) finalize(ctx context.Context, dir, prov, headFull, now string, res *MergeResult) (*Response, *core.RefusalError) {
 	nOpen := CountStatus(res.Entries, statusOpen)
 	nDeferred := CountStatus(res.Entries, "deferred")
@@ -392,6 +399,7 @@ func (st *svc) finalize(ctx context.Context, dir, prov, headFull, now string, re
 		Status:          prov,
 		Head:            headFull,
 		DiffSHA256:      res.Evidence.DiffSHA256,
+		Reviewed:        res.Evidence.Reviewed,
 		ReviewSHA256:    st.reviewSHA,
 		RecordedAt:      now,
 		Findings:        len(res.Entries),
@@ -439,6 +447,7 @@ func (st *svc) finalize(ctx context.Context, dir, prov, headFull, now string, re
 	}
 	if st.req.Runtime != nil {
 		st.req.Human(strings.TrimSuffix(fmt.Sprintf(msgRecorded, dir, nOpen, dir, posting), "\n"))
+		st.sayHowToDismiss(res.Entries)
 	}
 	return &Response{
 		Repo: st.req.Repo,

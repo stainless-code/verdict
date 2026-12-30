@@ -2,8 +2,9 @@ exit: 0
 --- stdout ---
 » anchors: 1 inline, 0 moved to body
 » findings: 1 sigs -> .verdict/state/local-ch/findings.json
-  b9ae64f9  open  true  c1.txt
+  [open] important  c1.txt:2  Chunk comment. (b9ae64f9)
 recorded: .verdict/state/local-ch/findings.json (1 open) + .verdict/state/local-ch/record.json — report/triage read it; post stays refused (no PR target)
+not a real problem? verdict triage acme/app local-ch --sig b9ae64f9 --status false-positive --rationale "<why, 30 characters or more>"
 --- stderr ---
 warn: evidence: finding 1 at c1.txt:2 cannot be checked from the bundle (ambiguous-path)
 warn: evidence: hunk c1.txt	NEW	1	2 has no matched receipt
@@ -38,7 +39,12 @@ warn: no fetch-time hunk snapshot (.verdict/state/local-ch/hunks.tsv missing) �
         "at": "0000-00-00T00:00:00Z",
         "event": "reported"
       }
-    ]
+    ],
+    "reviewed": {
+      "state": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "file": "diff f6d87d7609395308474544554f85c6da222599c073c724fb57d5fc90d80df500",
+      "lines": false
+    }
   }
 ]
 --- file C/.verdict/state/local-ch/hunks.tsv ---
@@ -59,7 +65,7 @@ c1.txt	NEW	1	2
   "confidence": null,
   "security_summary": null,
   "tool_version": "VERSION",
-  "prompts_hash": "5f673d8540a5d97342e90e6171d38c8de56391c2f1cc8a26be71519014c86ee9",
+  "prompts_hash": "364c9e919e415737ddc1e048cedddcb8a8d8650ad23f37fbf88075e20ddb5f92",
   "model": null,
   "author": null,
   "review_models": [],

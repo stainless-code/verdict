@@ -2,6 +2,7 @@ package untrusted
 
 import (
 	"bytes"
+	"encoding/json"
 	"io"
 	"strings"
 	"testing"
@@ -213,5 +214,68 @@ func checkNoControls(t *testing.T, got, kept string) {
 		if folds(r) && !strings.ContainsRune(kept, r) {
 			t.Fatalf("%q kept control %U", got, r)
 		}
+	}
+}
+
+func writeAll(t *testing.T, w io.Writer, parts ...string) {
+	t.Helper()
+	for _, part := range parts {
+		if n, err := io.WriteString(w, part); err != nil || n != len(part) {
+			t.Fatalf("Write(%q) = %d, %v", part, n, err)
+		}
+	}
+}
+
+// GitHub's runner takes ##[name] for a command anywhere in a line, and Azure
+// Pipelines ##vso[name].
+func TestInertWriterBreaksRunnerCommands(t *testing.T) {
+	t.Parallel()
+	for want, writes := range map[string][]string{
+		"critical  a.js:3  see ## [add-mask]abc ## [error]x\n": {"critical  a.js:3  see ##[add-mask]abc ##[error]x\n"},
+		"##vso [task.setvariable]x ##VSO [task.x]":             {"##vso[task.setvariable]x ##VSO[task.x]"},
+		"a ## [error]x":                        {"a ##", "[error]x"},
+		"b ## [error]x":                        {"b #", "#", "[error]x"},
+		"c ##vso [x]":                          {"c ##", "v", "so", "[x]"},
+		"### [error]x #[link] ## Heading #1\n": {"###[error]x #[link] ## Heading #1\n"},
+		"## [error]x":                          {"##\x1b[error]x"},
+		"##\n[x]":                              {"##\n", "[x]"},
+		"##vs#o[x] ##v## [x]":                  {"##vs#o[x] ##v#", "#[x]"},
+		"##version [x] ##vsx[x] #vso[x]y":      {"##version [x] ##vsx[x] #vso[x]y"},
+	} {
+		var buf bytes.Buffer
+		writeAll(t, NewInertWriter(&buf), writes...)
+		if buf.String() != want {
+			t.Errorf("%q becomes %q, want %q", writes, buf.String(), want)
+		}
+	}
+}
+
+const commandsAndCode = "##[add-mask]abc ##vso[task.x] ${x##[0-9]}"
+
+func TestRunnerCommandsAreEscapedInJSON(t *testing.T) {
+	t.Parallel()
+	envelope, err := json.Marshal(commandsAndCode)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	writeAll(t, NewInertWriterUnless(&buf, func() bool { return true }), string(envelope))
+	if strings.Contains(buf.String(), "##[") || strings.Contains(buf.String(), "vso[") {
+		t.Errorf("the envelope still gives commands: %s", buf.String())
+	}
+	var got string
+	if err := json.Unmarshal(buf.Bytes(), &got); err != nil || got != commandsAndCode {
+		t.Errorf("the envelope reads %q, %v", got, err)
+	}
+}
+
+func TestKeepCodeLeavesTheBracket(t *testing.T) {
+	t.Parallel()
+	var buf bytes.Buffer
+	w := NewInertWriter(&buf)
+	w.KeepCode()
+	writeAll(t, w, commandsAndCode)
+	if buf.String() != commandsAndCode {
+		t.Errorf("code becomes %q", buf.String())
 	}
 }

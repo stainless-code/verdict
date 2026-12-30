@@ -1,9 +1,11 @@
 package run
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
+	panelcore "github.com/stainless-code/verdict/internal/core/panel"
 	"github.com/stainless-code/verdict/internal/jq"
 	"github.com/stainless-code/verdict/internal/readcommon"
 )
@@ -85,6 +87,21 @@ func TestFinderProceduresShareS4ContractAndDistinctMethods(t *testing.T) {
 	assertFinderContract(t, second, ".verdict/state/42/x-finder-2/review.json")
 }
 
+// A finder that is offered spec_checks without its shape guesses one, and the
+// guess costs the repair rounds.
+func TestFinderWithoutASpecIsToldToLeaveItsChecksOut(t *testing.T) {
+	t.Parallel()
+	dir := bundleDir(fixtureRoot(t))
+	raw, ref := finderProcedure(dir, ".verdict/state/42", ".verdict/state/42/x-finder-1/review.json", 0)
+	if ref != nil {
+		t.Fatal(ref)
+	}
+	text := string(raw)
+	if strings.Contains(text, "## Spec checklist") || !strings.Contains(text, "this change has no spec, so leave the key out") {
+		t.Errorf("the procedure offers spec_checks and shows no shape:\n%s", text)
+	}
+}
+
 func assertFinderContract(t *testing.T, raw []byte, outputPath string) {
 	t.Helper()
 	if strings.Contains(string(raw), "verdict record --dry-run") || !strings.Contains(string(raw), "Do not invoke record or post during discovery.") {
@@ -130,33 +147,47 @@ func TestDiscoveryUnionDeduplicatesReceiptTuples(t *testing.T) {
 	}
 }
 
-func TestDiscoveryUnionKeepsOneOriginPerFinder(t *testing.T) {
+// The same words about two places are two findings, each with a name and a
+// check of its own. Which finder says it, and in which order, does not matter.
+func TestDiscoveryUnionKeepsTheSameWordsAboutTwoPlaces(t *testing.T) {
 	t.Parallel()
-	twice := unionInput(t, `{"findings":[`+
-		`{"path":"a.go","line":1,"side":"RIGHT","severity":"important","claim":"Changed value breaks the caller.","quote":"new line 1","confidence":"high"},`+
-		`{"path":"a.go","line":3,"side":"RIGHT","severity":"important","claim":"Changed value breaks the caller.","quote":"old line 3","confidence":"high"}]}`)
-	review, plan, err := discoveryUnion("test", []byte(fixtureDiff), []*jq.Obj{twice, unionInput(t, coordinatorReview)})
+	at := func(line int, quote string) string {
+		return fmt.Sprintf(`{"path":"a.go","line":%d,"side":"RIGHT","severity":"important",`+
+			`"claim":"Changed value breaks the caller.","quote":%q,"confidence":"high"}`, line, quote)
+	}
+	first, third := at(1, "new line 1"), at(3, "old line 3")
+	none := `{"findings":[]}`
+	for name, finders := range map[string][2]string{
+		"one finder":           {`{"findings":[` + first + `,` + third + `]}`, none},
+		"the other way around": {none, `{"findings":[` + third + `,` + first + `]}`},
+		"one each":             {`{"findings":[` + third + `]}`, `{"findings":[` + first + `]}`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			requireTwoPlaces(t, unionInput(t, finders[0]), unionInput(t, finders[1]))
+		})
+	}
+}
+
+func requireTwoPlaces(t *testing.T, finders ...*jq.Obj) {
+	t.Helper()
+	review, plan, err := discoveryUnion("test", []byte(fixtureDiff), finders)
 	if err != nil {
 		t.Fatal(err)
 	}
-	rows := jq.Elements(readcommon.FieldOf(review, "findings"))
-	if got := compactRows(rows); got != `[{"path":"a.go","line":1,"side":"RIGHT","severity":"important","claim":"Changed value breaks the caller.","quote":"new line 1","confidence":"high"}]` {
-		t.Fatalf("findings = %s", got)
+	names := map[string]string{}
+	for _, finding := range panelcore.Findings(review) {
+		names[jq.R(readcommon.FieldOf(finding, "line"))] = jq.StrOf(readcommon.FieldOf(finding, "sig"))
 	}
-	if got := compactRows(jq.Elements(readcommon.FieldOf(plan, "checks"))); got != `[{"sig":"b02621c6e34339ac215c21bbc73527b558e69185","origin":"finder-1","checker":"finder-2"},{"sig":"b02621c6e34339ac215c21bbc73527b558e69185","origin":"finder-2","checker":"finder-1"}]` {
-		t.Fatalf("checks = %s", got)
+	if names["1"] != "b02621c6e34339ac215c21bbc73527b558e69185" || names["3"] == "" || names["3"] == names["1"] {
+		t.Errorf("names = %v, want two, the first by the words alone", names)
 	}
-	sources := jq.Elements(readcommon.FieldOf(plan, "sources"))
-	if len(sources) != 1 {
-		t.Fatalf("sources = %s", compactRows(sources))
+	planned := map[string]bool{}
+	for _, check := range jq.Elements(readcommon.FieldOf(plan, "checks")) {
+		planned[jq.StrOf(readcommon.FieldOf(check, "sig"))] = true
 	}
-	origins := jq.Elements(readcommon.FieldOf(sources[0], "origins"))
-	finders := make([]string, 0, len(origins))
-	for _, origin := range origins {
-		finders = append(finders, jq.StrOf(readcommon.FieldOf(origin, "finder")))
-	}
-	if got := strings.Join(finders, ","); got != "finder-1,finder-2" {
-		t.Fatalf("origins = %s", got)
+	if len(planned) != 2 || !planned[names["1"]] || !planned[names["3"]] {
+		t.Errorf("planned checks for %v, want %v", planned, names)
 	}
 }
 
@@ -211,8 +242,8 @@ func TestDiscoveryUnionKeepsReproductionFromTheDuplicate(t *testing.T) {
 	first := unionInput(t, `{"findings":[{"path":"a.go","line":1,"side":"RIGHT","severity":"important",`+
 		`"claim":"Changed value breaks the caller.","quote":"new line 1","confidence":"high",`+
 		`"rigor":"reproduced","reproduction":`+payload+`}]}`)
-	second := unionInput(t, `{"findings":[{"path":"a.go","line":3,"side":"RIGHT","severity":"critical",`+
-		`"claim":"Changed value breaks the caller.","quote":"old line 3","confidence":"high",`+
+	second := unionInput(t, `{"findings":[{"path":"a.go","line":1,"side":"RIGHT","severity":"critical",`+
+		`"claim":"Changed value breaks the caller.","quote":"new line 1","confidence":"high",`+
 		`"rigor":"reproduced","reproduction":`+payload+`}]}`)
 	review, _, err := discoveryUnion("test", []byte(fixtureDiff), []*jq.Obj{first, second})
 	if err != nil {

@@ -36,11 +36,14 @@ func Inert(s string) string {
 // InertWriter applies Inert to every write before it reaches w, so a
 // diagnostic stream stays plain text whoever writes to it: a warning, a gate
 // check line quoting a spec item, a split candidate naming a diff path, or a
-// line a future caller adds.
+// line a future caller adds. It also breaks a CI runner's command in the
+// middle of a line; see [InertWriter.breakCommands].
 type InertWriter struct {
 	w           io.Writer
 	passThrough func() bool
 	tail        []byte
+	last        []byte
+	keepCode    bool
 	mu          sync.Mutex
 }
 
@@ -53,17 +56,17 @@ func NewInertWriter(w io.Writer) *InertWriter {
 }
 
 // NewInertWriterUnless wraps w like [NewInertWriter] but consults machine on
-// every write and passes the bytes through untouched while it reports true.
-// The runner's stdout uses it: the same stream carries human text, which
-// must be inert, and one JSON envelope under --json, which must stay
-// byte-identical. Asking at write time keeps the answer right however late
-// the output mode settles.
+// every write and folds nothing while it reports true. The runner's stdout
+// uses it: the same stream carries human text, which must be inert, and one
+// JSON envelope under --json, which must keep every value. Only the bracket of
+// a runner's command is written as its JSON escape there. Asking at write time
+// keeps the answer right however late the output mode settles.
 func NewInertWriterUnless(w io.Writer, machine func() bool) *InertWriter {
 	return &InertWriter{w: w, passThrough: machine}
 }
 
-// Write folds p and writes it, reporting len(p) on success: a fold only
-// shortens a multi-byte control to one space, and the caller wrote p. A rune
+// Write folds p and writes it, reporting len(p) on success, whatever the fold
+// and the break made of it: the caller wrote p. A rune
 // whose first bytes end p waits in the writer until the next write (or
 // [InertWriter.Flush]) completes it, because U+202E cut in two would pass
 // both halves unfolded.
@@ -76,14 +79,57 @@ func (iw *InertWriter) Write(p []byte) (int, error) {
 		iw.tail = nil
 	}
 	if iw.passThrough != nil && iw.passThrough() {
-		return iw.send(data, len(p))
+		return iw.send(iw.breakCommands(data, jsonBracket), len(p))
 	}
 	if cut := incompleteTail(data); cut < len(data) {
 		iw.tail = bytes.Clone(data[cut:])
 		data = data[:cut]
 	}
 	out, _ := fold(data)
+	if !iw.keepCode {
+		out = iw.breakCommands(out, spacedBracket)
+	}
 	return iw.send(out, len(p))
+}
+
+// KeepCode leaves `##[` as it is in text a person or an agent copies code from:
+// `${x##[0-9]}` is plain bash. Machine output is still escaped.
+func (iw *InertWriter) KeepCode() { iw.keepCode = true }
+
+// opensCommand reports whether a bracket after before opens a command.
+func opensCommand(before []byte) bool {
+	return bytes.HasSuffix(before, []byte(azureCommand[:2])) ||
+		len(before) >= len(azureCommand) && bytes.EqualFold(before[len(before)-len(azureCommand):], []byte(azureCommand))
+}
+
+// breakCommands puts with in the place of the bracket of `##[` and `##vso[`.
+// GitHub's runner and Azure Pipelines take those for a command anywhere in a
+// line, so quoted text could set a variable or hide words of the log. The start
+// of one may have come with an earlier write.
+func (iw *InertWriter) breakCommands(p []byte, with string) []byte {
+	seen := slices.Concat(iw.last, p)
+	out := make([]byte, 0, len(p))
+	for i := len(iw.last); i < len(seen); i++ {
+		if seen[i] == '[' && opensCommand(seen[:i]) {
+			out = append(out, with...)
+			continue
+		}
+		out = append(out, seen[i])
+	}
+	iw.last = seen[max(0, len(seen)-len(azureCommand)):]
+	return out
+}
+
+const (
+	azureCommand  = "##vso"
+	spacedBracket = " ["
+	jsonBracket   = `\u005b`
+)
+
+// BreakCommands is what the writer does to `##[` and `##vso[`, for a line that
+// goes around it.
+func BreakCommands(s string) string {
+	return string((&InertWriter{}).breakCommands([]byte(s), spacedBracket))
 }
 
 func (iw *InertWriter) send(out []byte, n int) (int, error) {

@@ -17,7 +17,8 @@ set -e
 if [ "$pack_status" -ne 0 ]; then
   bail "npm pack exits $pack_status: $(head -c 200 "$PACK_ERR")"
 fi
-PACK_NAME="$(jq -r '.[0].filename // empty' "$PACK_OUT" 2>/dev/null || true)"
+# npm 12 prints an object by package name, older versions a list.
+PACK_NAME="$(jq -r '[.[]][0].filename // empty' "$PACK_OUT" 2>/dev/null || true)"
 TARBALL="$EVAL_SANDBOX/$PACK_NAME"
 if [ -n "$PACK_NAME" ] && [ -f "$TARBALL" ]; then
   good "real pack lands in the sandbox, never the repo"

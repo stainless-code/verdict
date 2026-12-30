@@ -78,3 +78,48 @@ func TestWarnFoldsANewlineInTheMessage(t *testing.T) {
 		t.Fatalf("stderr = %q; want one line %q", got, want)
 	}
 }
+
+func runnerUnder(cmd, ci string) (r *Runner, out, diag *bytes.Buffer) {
+	out, diag = &bytes.Buffer{}, &bytes.Buffer{}
+	r = NewRunner(cmd, "acme/app", "7", out, diag, func(name string) string {
+		if name == ci {
+			return "true"
+		}
+		return ""
+	})
+	return r, out, diag
+}
+
+func TestNoMessageGivesARunnerACommand(t *testing.T) {
+	for _, cmd := range []string{"gate", "fix"} {
+		for _, color := range []string{colorAlways, colorNever} {
+			r, _, diag := runnerUnder(cmd, "")
+			r.Effective.Color = color
+			r.writeWarning("see ##[add-mask]abc")
+			r.writeErrorLine("see ##vso[task.x]abc")
+			if strings.Contains(diag.String(), "##[") || strings.Contains(diag.String(), "vso[") {
+				t.Errorf("%s, color %s: %q", cmd, color, diag.String())
+			}
+		}
+	}
+}
+
+func TestFixAndShowKeepCodeOutsideOfCI(t *testing.T) {
+	const code = "x=${x##[0-9]}"
+	for _, tc := range []struct {
+		cmd, ci string
+		keeps   bool
+	}{
+		{cmd: "gate"},
+		{cmd: "fix", keeps: true},
+		{cmd: "show", keeps: true},
+		{cmd: "fix", ci: "GITHUB_ACTIONS"},
+		{cmd: "show", ci: "TF_BUILD"},
+	} {
+		r, out, _ := runnerUnder(tc.cmd, tc.ci)
+		r.HumanLine(code)
+		if kept := strings.Contains(out.String(), code); kept != tc.keeps {
+			t.Errorf("%s with %q prints %q", tc.cmd, tc.ci, out.String())
+		}
+	}
+}

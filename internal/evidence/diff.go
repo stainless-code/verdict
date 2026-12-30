@@ -361,11 +361,10 @@ type sectionScanner struct {
 }
 
 func indexSection(sec *hunks.File, allLines []string, positions []diffPosition) *DiffFile {
-	oldPath, newPath := hunks.HeaderPaths(sec.Header)
 	df := &DiffFile{
-		OldPath:   oldPath,
-		Path:      newPath,
-		Canonical: newPath,
+		OldPath:   sec.OldPath,
+		Path:      sec.Path,
+		Canonical: sec.Path,
 		NewLines:  make(map[int]string),
 		OldLines:  make(map[int]string),
 	}

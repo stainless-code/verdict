@@ -129,6 +129,14 @@
           "description": "Deterministic tool result fingerprint used for idempotent SARIF re-ingestion.",
           "type": "string"
         },
+        "place": { "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/place" }] },
+        "reported_as": { "type": "string" },
+        "reviewed": {
+          "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/reviewedCode" }]
+        },
+        "proposal": {
+          "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/proposal" }]
+        },
         "history": {
           "description": "Append-only: reported, claim, reopened, revalidation, addressed, triaged.",
           "type": "array",
@@ -243,6 +251,62 @@
       "required": ["path", "command", "redacted"],
       "additionalProperties": false
     },
+    "place": {
+      "type": "object",
+      "properties": {
+        "file": { "type": "string" },
+        "lines": { "type": "string" },
+        "above": { "type": "string" },
+        "below": { "type": "string" },
+        "up": { "type": "integer" },
+        "down": { "type": "integer" },
+        "before": { "type": "string" },
+        "after": { "type": "string" },
+        "rest": { "type": "integer" },
+        "line": { "type": "integer", "minimum": 1 },
+        "span": { "type": "integer", "minimum": 1 },
+        "alone": { "type": "boolean" },
+        "whole": { "type": "boolean" }
+      },
+      "required": [
+        "file",
+        "lines",
+        "above",
+        "below",
+        "up",
+        "down",
+        "before",
+        "after",
+        "rest",
+        "line",
+        "span",
+        "alone",
+        "whole"
+      ],
+      "additionalProperties": true
+    },
+    "reviewedCode": {
+      "type": "object",
+      "properties": {
+        "state": { "type": "string" },
+        "file": { "type": "string" },
+        "lines": { "type": "boolean" }
+      },
+      "required": ["state", "file", "lines"],
+      "additionalProperties": true
+    },
+    "proposal": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "enum": ["open", "wont-fix", "false-positive", "deferred"]
+        },
+        "rationale": { "type": "string" },
+        "at": { "type": "string" }
+      },
+      "required": ["status", "rationale", "at"],
+      "additionalProperties": true
+    },
     "brief": {
       "description": "The machine form of the finding: affected sites, the required outcome, an optional approach, and open questions.",
       "type": "object",
@@ -294,12 +358,18 @@
             "addressed",
             "triaged",
             "withheld",
-            "validation"
+            "validation",
+            "reported-again",
+            "proposed"
           ]
         },
         "actor": { "type": "string" },
         "note": { "type": "string" },
         "sha": { "type": "string" },
+        "state": { "type": "string" },
+        "file": { "type": "string" },
+        "lines": { "type": "boolean" },
+        "severity": { "type": "string" },
         "kb_credit": {
           "type": "array",
           "items": { "$ref": "#/$defs/kbCredit" }

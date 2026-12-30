@@ -445,6 +445,11 @@ func (b *Bundle) Head() string {
 	return JSONStr(filepath.Join(b.dir, "source.json"), fieldHeadSHA)
 }
 
+// Reviewed names the state the bundle reviewed: the head commit, or for
+// uncommitted work, which has none, [UncommittedState]. It is "" when neither
+// is known.
+func (b *Bundle) Reviewed() string { return cmp.Or(b.Head(), UncommittedState(b.dir)) }
+
 // StrField reads one record field with `jq -r '.<field> // empty'`
 // string-only semantics, bypassing the provider-aware mapping (callers that
 // need a schema-specific field, e.g. a GitHub baseRefOid).
@@ -552,8 +557,11 @@ func ReceiptIdentity(m map[string]any) string {
 	if IsConcreteHead(head) {
 		return head
 	}
+	if reviewed := jq.StrOf(m["reviewed"]); reviewed != "" {
+		return reviewed
+	}
 	if diff := jq.StrOf(m["diff_sha256"]); diff != "" {
-		return "diff:" + diff
+		return diffIdentity + diff
 	}
 	return head
 }

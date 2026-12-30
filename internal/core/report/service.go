@@ -56,6 +56,7 @@ const (
 
 type state struct {
 	execution          *panelcore.Execution
+	local              *readcommon.LocalReview
 	truncation         *core.Truncation
 	provenance         *core.ProvenanceReceipt
 	req                *Request
@@ -183,7 +184,13 @@ func loadGatePolicy(ctx context.Context, st *state) *core.RefusalError {
 	if st.flags.Coverage == "" {
 		return nil
 	}
-	return readcommon.CheckLocalFresh(ctx, st.req.Commander, st.req.RepoRootPath(), st.dir)
+	if ref := readcommon.CheckLocalGate(ctx, st.req.Commander, st.req.RepoRootPath(), st.dir); ref != nil {
+		return ref
+	}
+	if review, ok := readcommon.ReadLocalReview(ctx, st.req.Commander, st.req.RepoRootPath(), st.dir); ok {
+		st.local = &review
+	}
+	return nil
 }
 
 func normalizeFlags(req *Request) Flags {

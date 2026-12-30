@@ -115,8 +115,8 @@ func coverageVerdict(st *state, cov storedCoverage) (string, string, *int) {
 }
 
 func coverageLabel(key string) string {
-	if digest, ok := strings.CutPrefix(key, "diff:"); ok {
-		return "diff " + readcommon.ShortSHA(digest)
+	if kind, digest, uncommitted := strings.Cut(key, ":"); uncommitted {
+		return "uncommitted " + kind + " " + readcommon.ShortSHA(digest)
 	}
 	return "HEAD " + readcommon.ShortSHA(key)
 }
