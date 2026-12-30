@@ -20,2055 +20,1814 @@ These come up most often:
 
 A `no` from the gate isn’t an error and has no code: [What stops a merge?](/rules)
 
-{/* written: errors */}
-
 ## A
 
 ### `adopt-failed`
 
-Merging the local bundle into the fetched PR bundle failed (the message names the write or the step that errored).
+The findings of your own review couldn’t be moved to the pull request. The message names the file that got in the way.
 
-**What to do:** Address the error named above and re-run `verdict adopt`.
+**Do this:** Correct that, then run `verdict adopt` again.
 
 ### `agent-failed`
 
-The launched agent exited non-zero, or `pi`'s JSON output reports a
-failed run while exiting 0. The refusal then names the stop reason; one it could
-not read counts as failed too. If the hint identifies a provider usage limit,
-wait for the reset or re-run with another agent (`--agent <name>`).
+Your agent stopped with an error. Verdict passes on what it said, for example that the limit of your plan is reached.
 
-**What to do:** Read the recorded tail in `launcher.json`. If the agent declined the content, re-run with another agent (`--agent <name>`). Otherwise the fix follows the verb that launched it:
-
-- `run`: the record is `.verdict/state/<bundle>/launcher.json`, or the one under its `x-finder-N/` directory when two finders ran. Fix the invocation (the agent's own flags go after `--`) and re-run.
-- `drain`: the record is `.verdict/state/<pr>/launcher.json`. Fix the invocation (the agent's own flags go after `--`) and re-run.
-- `demo`: the record survives only with `--keep`, which prints where the bundle stayed. `demo` takes no agent arguments, so fix what the agent CLI reports and re-run.
-
-`loop` names the refusal in its stop line and `summary.json`. It also prints
-and records the usage-limit hint when the agent reports a recognized limit.
-`backtest` records the failure as that candidate's row `status`.
+**Do this:** If it’s a limit, wait, or take another agent with `--agent`. Otherwise start the agent once by itself and see whether it works. Its last lines are in `launcher.json`, in the folder of the review.
 
 ### `agent-has-shell`
 
-The agent's model has a shell a review cannot deny, so a prompt injection in the diff could make it run commands. That is a shell verdict has no verified way to turn off, a shell inside a sandbox (`codex`), or an agent you defined in `settings.json` without `"shell": "none"`. Nothing started. [What a review agent's model can run](/agents#what-does-the-consent-mean) lists each agent.
+The model of this agent can run commands, and Verdict can’t forbid it. A pull request could talk it into one. Nothing was started.
 
-**What to do:** Pass `--agent` for one that needs no opt-in, or pass `--allow-agent-shell` to `verdict run`, `loop`, `drain`, `demo`, or `backtest replay` to accept that this one can run commands (in the composite GitHub Action, `allow-agent-shell: true`). For an agent you defined whose model has no shell, say so with `"shell": "none"`.
+**Do this:** Take [an agent that needs no consent](/agents). Or accept it for changes that you trust, with `--allow-agent-shell`. In the GitHub Action: `allow-agent-shell: true`.
 
 ### `agent-mismatch`
 
-The binary resolved for a row with a binary-name clash failed its identity probe (non-zero exit, timeout, or missing match text).
+There is a program with the name of this agent, but it is another program.
 
-**What to do:** Define the agent in settings.json `agents` with an absolute `binary` path, or re-run `verdict run` with `--agent` for the one you meant.
-
-`drain` and `demo` read no `settings.json` agents: put the real agent CLI first on `PATH`, or pass `--agent` for the one you meant.
+**Do this:** Put the right one first in your `PATH`. Or give its full path under [`agents`](/reference/settings#agents) in your settings.
 
 ### `agent-missing`
 
-The named agent binary is not on `PATH`.
+This agent isn’t installed, or Verdict can’t find it.
 
-**What to do:** Install the agent CLI (or put it on `PATH`), or re-run `verdict run --agent <name>` with one you have.
+**Do this:** Install it, or name one that you have: `--agent claude`. In a terminal, `claude --version` has to answer.
 
 ### `agent-record-failed`
 
-The launcher could not write its provenance record.
+Verdict couldn’t write down how it started your agent.
 
-**What to do:** Make the bundle directory writable (or re-fetch the bundle), then re-run `verdict run`.
+**Do this:** Check that you may write into `.verdict/state/`, then run the review again.
 
 ### `agent-runs-code`
 
-The agent starts tooling of its own that can run code from the reviewed tree (a language server, a formatter, a dependency install) and has no switch for it, nobody can tell what it starts, it is defined in `settings.json`, or the settings variable a switch goes in is not a plain JSON object. Nothing started. [Tooling an agent starts by itself](/agents#what-does-the-consent-mean) lists each agent.
+This agent starts programs of its own, such as a language server. They could run code from the change. Nothing was started.
 
-**What to do:** Pass `--agent` for one that needs no opt-in, or pass `--allow-agent-tooling` to `verdict run`, `loop`, `drain`, `demo`, or `backtest replay` to accept that its tooling may run code from the reviewed tree; in the composite Action, set `allow-agent-tooling: true`. For the settings variable, make it a plain JSON object or unset it.
+**Do this:** Take [an agent that needs no consent](/agents). Or accept it for changes that you trust, with `--allow-agent-tooling`.
 
 ### `agent-spawn-failed`
 
-The agent binary resolved but could not be started.
+Your agent is there, but it couldn’t be started. The message says why.
 
-**What to do:** Check the binary runs from your shell (permissions, shebang), then re-run `verdict run`.
+**Do this:** Start it once by hand. If that works, look at the folder that the message names.
 
 ### `agent-timeout`
 
-Git snapshot setup or the agent watchdog reached its deadline. The
-refusal names the operation.
+Your agent didn’t finish in time. The usual limit is 300 seconds.
 
-**What to do:** For a snapshot timeout, check the repository and worktree for a stuck
-Git process, lock files, or large LFS/filter operations. Raise `--timeout`
-if snapshotting the repository legitimately takes longer.
-
-If the agent itself timed out, re-run with a larger `--timeout`, or pass
-the agent's faster flags after `--` on verbs that accept agent arguments.
-
-`drain` takes both flags the same way; `demo` takes `--timeout` and no agent arguments.
+**Do this:** Give it more: `--timeout 900`. If the message is about Git and not about the agent, look for another Git command that hangs in this repository.
 
 ### `already-adopted`
 
-The target bundle already carries `findings.json`; `adopt` merges once into a fresh fetch.
+This pull request has findings already, so the ones of your own review can’t be moved in.
 
-**What to do:** `post` this bundle, or re-fetch for a fresh bundle and `adopt` into that.
+**Do this:** Fetch it again and run `adopt` right after that. Or keep what is there, and post it.
 
 ### `already-learned`
 
-The rule text is already learned.
+This rule is there already, word for word.
 
-**What to do:** Cite the existing rule id instead of learning it twice.
+**Do this:** Nothing to do. `verdict learn --status` shows its name.
 
 ### `already-posted`
 
-An older version used a completed local receipt to refuse a second post. Current `post` compares live remote content and uses `duplicate-payload` only when nothing is missing.
+A review of this commit is on the pull request already.
 
-**What to do:** Re-run with `--force` to override, or `fetch --base-sha <posted-head>` for the delta and review that instead; re-fetch if the earlier review was deleted.
+**Do this:** Look there first. After new commits, fetch and review again. To post twice on purpose, add `--force`.
 
 ### `already-retired`
 
-The rule is already retired.
+This rule was already taken out.
 
-**What to do:** Check the rule status with `learn --status`, then re-run (`learn --restore` brings it back with a `--reason`).
+**Do this:** Nothing to do. To bring it back: `verdict learn --restore <name> --reason "…"`.
 
 ### `already-reviewed-patch`
 
-An older version refused publication based on a same-patch local receipt. Current `post` records a new-head re-arm and compares live remote content instead.
+Exactly this change was reviewed already, under another commit.
 
-**What to do:** Re-run with `--force` to post the same change again, or fetch the delta/base for a new review.
+**Do this:** Nothing to do, if the old review is still right. To post it again, add `--force`.
 
 ### `ambiguous-patch-match`
 
-`--from` matched more than one local bundle.
+More than one of your own reviews fits this pull request.
 
-**What to do:** Pass the exact `--from <local-slug>` named above.
+**Do this:** Name the one that you mean: `--from local-work`.
 
 ### `ambiguous-sig`
 
-The sig prefix matched more than one finding.
+More than one finding begins with these characters.
 
-**What to do:** Copy the full sig prefix from `report` output.
+**Do this:** Write a few more characters of its name. `verdict report` shows the names.
 
 ### `approve-blocked`
 
-A binding `APPROVE` is refused while findings stand open (triage has not cleared them).
+You want to approve, but findings are still open.
 
-**What to do:** Triage the findings or re-run with `--force`.
+**Do this:** [Decide about them](/guides/sort-findings) first. To approve anyway, add `--force`.
 
 ### `artifact-path-unsafe`
 
-A path a launch writes or reads back inside the bundle (`review.json`, `verdicts.json`, `drain.replies.json`, `launcher.json`, `.run.out`, or the loop's `patch.json` and `fix-cost.json`) is a symlink. The agent's scoped write, or verdict's read, would follow it to the file it names; a checked-in `review.json -> ../../../src/main.go` would aim the review's write at source.
+A file in the folder of the review is a link to somewhere else. Your agent could have written into that other file.
 
-**What to do:** Remove the named symlink from the bundle, then re-run.
+**Do this:** Delete the link that the message names, then run the command again.
 
 ### `auth-missing`
 
-The credential the host call needs is not exported.
+Verdict has no login for your code host.
 
-**What to do:** Export the credential named above, then re-run.
+**Do this:** Set the variable that the message names, or log in with `gh` or `glab`. [Your host](/hosts) has the steps, and `verdict doctor` checks them.
 
 ## B
 
 ### `backtest-failed`
 
-A git read failed while mining (git is missing, or the checkout is unreadable).
+Git couldn’t read the history of this repository.
 
-**What to do:** Confirm `git --version` works in the checkout, then re-run.
+**Do this:** Check that `git log` works here, then run it again.
 
 ### `backtest-row-stale`
 
-A scored run's `prs/<NNN>/replay.json` is unreadable, names another run, repeats a candidate another row already scored, or its bundle's `findings.json` is missing or unreadable.
+One of the replayed reviews is damaged or missing.
 
-**What to do:** Delete the named `prs/<NNN>/` directory, then replay the run so it records a fresh row from the same candidate.
+**Do this:** Delete the folder that the message names. Then run `verdict backtest replay` with the same `--run`.
 
 ### `backtest-run-stale`
 
-The run's `mine.json` predates the seed `signal` field, is unreadable, or no longer carries a PR a recorded review names.
+This run was made by an older Verdict, or a part of it is missing.
 
-**What to do:** Re-mine the run in place with the same `--run` and window, then replay and score it again. Deleting the run directory is never required.
+**Do this:** Run `verdict backtest mine` again with the same `--run`, then `replay` and `score`.
 
 ### `bad-adjudication`
 
-An adjudication record is not a versioned per-run file the report can apply: unreadable or multi-document JSON, a schema_version other than `"1"`, an unknown key or verdict, a missing case/sample/sig/adjudicator, a rationale under 30 characters, a verdict that raises a figure without quoting the code in backticks, a `matches-ground-truth` rationale that does not quote the ground-truth note, a bug index the case does not have, a bug the strict run already matched, a finding outside the bug's window, or one finding or bug adjudicated twice.
+Only for people who work on the benchmark: a judgement in the file doesn’t have the right form.
 
-**What to do:** Correct the named entry in the record and re-run `bench/runner -render <report> -adjudication <record>`. The record is separate from `case.json`, which adjudication never edits.
+**Do this:** Correct the entry that the message names, and render the report again.
 
 ### `bad-approve`
 
-`--approve` is not a boolean.
+`--approve` has a value that isn’t yes or no.
 
-**What to do:** Pass `--approve=true|false`.
+**Do this:** Write only `--approve`, or `--approve=false`.
 
 ### `bad-at`
 
-`--at` names a revision the checkout cannot resolve to a tree or commit, or (for `learn --incident`) a timestamp that is not RFC 3339.
+Verdict doesn’t know the commit after `--at`. For `learn --incident`, it is a time in the wrong form.
 
-**What to do:** Pass a ref or tree SHA that exists in the source checkout, then re-run. An incident attach takes an RFC 3339 timestamp (`2026-11-01T09:00:00Z`).
+**Do this:** Use a branch or a commit that exists here. A time looks like `2026-11-01T09:00:00Z`.
 
 ### `bad-attribution`
 
-`--attribution` names an unknown tier.
+`--attribution` has a value that Verdict doesn’t know.
 
-**What to do:** Re-run with one of `off|product|full`.
+**Do this:** Use `off`, `product` or `full`.
 
 ### `bad-base`
 
-The checkout shares no merge-base with `--base`.
+Your branch and the one after `--base` have no commit in common.
 
-**What to do:** Pass a `--base` reachable from this checkout, or run in the right repository.
+**Do this:** Check the name of the branch. In CI, get the whole history: `fetch-depth: 0`.
 
 ### `bad-baseline`
 
-`GET /v1/roots/{root}/bundles/{bundle}/compare` received no `baseline` query parameter, a second query parameter beside it, or a baseline that cannot name a bundle inside the route's own served root; an absolute path, a `..` segment, a path separator, or a path that resolves outside the root.
+A program asked `verdict serve` for a comparison, and didn’t say with which review.
 
-**What to do:** Pass exactly one `baseline` query parameter naming another bundle in the same root, as a bare bundle name (`?baseline=local-previous`, `?baseline=1234`). A name this root does not hold refuses `missing-compare-bundle` instead.
+**Do this:** Send one `baseline` with the name of a review, such as `local-work` or `12`.
 
 ### `bad-budget`
 
-`REVIEW_BUDGET_USD` (or the typed `budget_usd` default) is not above 0, or the scaffolded config fails validation.
+The limit in dollars isn’t a number above zero.
 
-**What to do:** Export a positive `REVIEW_BUDGET_USD` (or set a positive `budget_usd`), then re-run.
+**Do this:** Correct `REVIEW_BUDGET_USD` or `budget_usd`. To have no limit, leave it out.
 
 ### `bad-by`
 
-A `serve` cost or precision route received an unsupported `by` dimension.
+A program asked `verdict serve` for costs or numbers in a grouping that doesn’t exist.
 
-**What to do:** Use `repo|week|model` for cost or `category|tier` for precision.
+**Do this:** Use `repo`, `week` or `model` for costs, and `category` or `tier` for how often findings were right.
 
 ### `bad-category`
 
-`report --category` names an unknown category.
+There is no such kind of finding.
 
-**What to do:** Re-run with one of the valid values named above.
+**Do this:** Use `logic`, `edge-case`, `security`, `performance`, `accidental-commit`, `style`, `docs` or `other`.
 
 ### `bad-color`
 
-`--color` is not a known mode.
+`--color` has a value that Verdict doesn’t know.
 
-**What to do:** Pass `--color auto|always|never`.
+**Do this:** Use `auto`, `always` or `never`.
 
 ### `bad-compare`
 
-`report --compare` names the bundle being reported, a baseline from a different repository or review host, an explicitly empty value, or a value that is neither a bundle directory nor a valid bundle name.
+These two reviews can’t be compared: it’s the same one twice, or they are from different repositories.
 
-**What to do:** Pass a different baseline; a bundle directory, or a PR or `local-<name>` under the same `.verdict/state`; with `--compare <bundle-dir|pr|slug>`.
+**Do this:** Name an older review of the same repository, such as `--compare local-before`.
 
 ### `bad-config`
 
-The repository configuration (or a fragment of it) is malformed or semantically invalid, or the personal settings file cannot be read; a `settings.json` (or its directory) that links to nothing included. A directory under `.verdict` that is a link refuses here too (`is a symlink: refusing to write through it`). The message names the exact key or path.
+There is a mistake in `.verdict/config.json` or in your own settings. The message names the key.
 
-**What to do:** Fix the named key (see `docs/manual.md` for the shape) or the named file, then re-run. For a link, replace it with a real file or directory; verdict never writes, locks, or removes through one, whatever the refusal's code.
+**Do this:** Correct that key: [All settings](/reference/settings) has what can stand there. If the message speaks of a link, put a real file or folder in its place.
 
 ### `bad-config-credentials`
 
-The configuration file carries a credential key (credentials never live there).
+Something in `.verdict/config.json` looks like a password or a token. Everybody with access to the repository could read it.
 
-**What to do:** Remove the credential key named above and export it as an environment credential instead, then re-run.
+**Do this:** Take it out, and set it as a variable instead. If it was committed, make a new one at your provider.
 
 ### `bad-flags`
 
-The flag combination is not valid (e.g. `--range`/`--base`/`--staged`/`--stash` are mutually exclusive, `fix` got `--sig` with `--all` or a batch flag (`--min-severity`, `--verify-cmd`, `--paths`) without `--all`, or `learn` got no mode), or a bundle positional is not one path element (`../other`, `a/b`, `a\b`, `.`, `..`, and an empty name all refuse this way, since a bundle name is a PR number or a fetch-local slug, never a path). `run --stage` joins this list: it renders one stage only, so it wants both `--print` and `--recipe`, an index inside the plan's stages, and no pass-through `--model`/`-m` when that stage declares a hint.
+These options don’t go together, or one is missing. The message says which.
 
-**What to do:** Re-run with a valid combination; the message names the clash.
+**Do this:** Run the command with `--help`, or look at [its page](/reference/commands). A name of a review never has a `/` in it.
 
 ### `bad-from`
 
-`adopt` got no (or a bad) `--from` local slug, or `ingest --from` named a source format this build cannot read.
+`--from` is missing, or it points at something that Verdict can’t read.
 
-**What to do:** For `adopt`, pass `--from <local-slug>` pointing at a `.verdict/state/local-*` directory carrying `findings.json`. For `ingest`, pass `--from sarif <file|->`; that is the one format it reads.
+**Do this:** For `adopt`, name a review of your own: `--from local-work`. For `ingest`, write `--from sarif results.sarif`.
 
 ### `bad-glob`
 
-A bundle-listing pattern is not a portable repository-relative glob; it is absolute, escapes with `..`, carries an empty segment, or carries a backslash.
+A program asked for reviews with a pattern that Verdict can’t use.
 
-**What to do:** Pass a portable `/`-separated glob (for example `local-*`), or omit the pattern to list every bundle.
+**Do this:** Use a simple one, such as `local-*`.
 
 ### `bad-group-validation`
 
-`verify --group` is missing `--group` or `--command`, or the group id cannot name a confined receipt file.
+`verify --group` needs a group and a command, and one is missing or wrong.
 
-**What to do:** Pass both `--group <id>` and `--command <cmd>` with an id matching `[a-z0-9-]` (max 64 chars).
+**Do this:** Pass both: `--group <id> --command "npm test"`. `verdict config --explain` lists the groups.
 
 ### `bad-id`
 
-`--id` breaks the id shape.
+The name after `--id` can’t be used.
 
-**What to do:** Pass an `--id` matching `^[a-z0-9][a-z0-9-]{0,64}$`, or omit `--id`.
+**Do this:** Use small letters, digits and hyphens. Or leave `--id` out, and Verdict makes a name.
 
 ### `bad-ignore`
 
-The trusted exclusion control is unreadable or malformed.
+`.verdict/ignore` can’t be read.
 
-**What to do:** Keep `.verdict/ignore` UTF-8, under 64 KiB and 1,000 patterns. Use one shell glob per line, `#` comments and `!` to re-include, then re-fetch.
+**Do this:** It has to be a plain text file with one pattern on each line: [Leave files out](/rules/leave-out).
 
 ### `bad-judgment`
 
-The `calibrate --probe` judge file is missing or unreadable.
+The file with your judgements is missing or can’t be read.
 
-**What to do:** Write one `{"sig": ..., "agent_verdict": ...}` object per line (or a JSON array of them), then re-run.
+**Do this:** Check its name after `--judge-file`. It has one JSON object on each line.
 
 ### `bad-lock-source`
 
-A `.verdict/verdict.lock` row's `source` is neither a clean `dir:` path nor one of the three allowlisted git remotes pinned to a 40-hex sha. A hand-written row with a one-slash scheme, an upper-case scheme, a `%`-escaped password, or https userinfo refuses here; the message prints the fixed `<invalid source>` placeholder, never the row.
+`.verdict/verdict.lock` names a place from which Verdict takes no packs. Usually somebody has edited it by hand.
 
-**What to do:** Re-run `verdict pack add <dir|git-url>` from the pack's source so the lock records a valid source, then commit the lock.
+**Do this:** Add the pack again with `verdict pack add`, then commit the file.
 
 ### `bad-max-bytes`
 
-`REVIEW_MAX_BYTES` is not a positive byte count.
+`REVIEW_MAX_BYTES` isn’t a number above zero.
 
-**What to do:** Export a positive byte count and re-run.
+**Do this:** Write only digits, such as `900000`.
 
 ### `bad-min-severity`
 
-The post severity floor is not a supported value.
+There is no such weight for a finding.
 
-**What to do:** Pass `--min-severity critical|important|informational|off`, then re-run.
+**Do this:** Use `critical`, `important`, `informational` or `off`.
 
 ### `bad-override`
 
-The named overview/walkthrough override file is unreadable.
+A file of your own for the look of a review can’t be read.
 
-**What to do:** Fix its permissions (or remove it), then re-run.
+**Do this:** Check who may read it, or delete it. Without it, the review looks as usual.
 
 ### `bad-pack`
 
-A lens pack manifest is malformed, a key is spelled in any case but the published lowercase form, two packs in one layer share an id, or a named lens/rule body is missing, empty, or stem-mismatched.
+There is a mistake in a pack of rules. The message names the file.
 
-**What to do:** Fix `pack.json` against `schemas/pack.schema.json` (exact lowercase keys; every lens id equals `lenses/<id>.md` and every rule id `rules/<id>.md`), then re-run.
+**Do this:** Correct `pack.json`: [Share rules as a pack](/build/rule-packs). Each rule needs a file with its name, and keys are written in small letters.
 
 ### `bad-pack-source`
 
-`verdict pack add` named a remote-shaped source the git allowlist rejects. Only `https://host/path` with no userinfo, `ssh://user@host/path`, and `user@host:path` are git sources; a one-slash scheme, `http://`, `git+https://`, a `%`-escaped password, a token-only https user, a second `@`, a query or fragment (`?private_token=…`, `#…`), or userinfo on a bracketed IPv6 host refuses before any git call. The message prints `<invalid source>`, never the bytes supplied.
+Verdict doesn’t take a pack from this address.
 
-**What to do:** Use one of the three forms with a bare ssh user and a public https URL, and put no token in the URL, ref, or path; the source is recorded in the committed lock. Use an ssh key instead. Then re-run.
+**Do this:** Use `https://…` without a password in it, or `git@host:path` with your SSH key.
 
 ### `bad-panel`
 
-`verification/verdicts.json` has malformed results, duplicate `(sig, model)` pairs, unknown or ambiguous sigs, or evidence outside 10–500 characters.
+The file in which the reviewers check each other has a mistake.
 
-**What to do:** Use schema version `1`, unique full signatures, named models, and verdicts `confirmed`, `refuted`, or `insufficient` with evidence. Correct `verification/verdicts.json` and retry.
-
-From `demo`, re-run for a fresh bundle, or with another agent (`--agent <name>`) if this one repeats the problem; `--keep` keeps the bundle to inspect.
+**Do this:** Run the review again. If you write `verification/verdicts.json` yourself, each entry needs a finding, a model, a decision and a reason.
 
 ### `bad-params`
 
-An editor sent `verdict lsp` a `workspace/executeCommand` it does not have, or params it cannot read, such as a write command whose argument is not `{"root", "bundle", "sig"}` (plus `"rationale"` on `verdict.accept` and `verdict.dismiss`). The JSON-RPC error is `-32602` with this code in `error.data`.
+Your editor sent something that `verdict lsp` doesn’t understand.
 
-**What to do:** Send only a command `initialize` listed in `executeCommandProvider.commands` (`verdict.refresh` alone under `--read-only`), then retry. An editor extension built for a newer `verdict lsp` needs that newer binary.
+**Do this:** Usually the extension is newer than the program: update Verdict. For an extension of your own, look at the commands that `initialize` lists.
 
 ### `bad-path`
 
-`pack check` got a path that is not a repository-relative slash path (absolute, `..`, a backslash, a drive-letter spelling, or a control character such as a stray NUL).
+`pack check` needs a path inside the repository.
 
-**What to do:** Pass the path as git spells it, for example `verdict pack check internal/core/pack/pack.go`.
+**Do this:** Write it the way Git does: `src/cart.js`, without `../` and without a `/` in front.
 
 ### `bad-preset`
 
-`--preset` is not a known preset.
+There is no such preset.
 
-**What to do:** Pass `--preset chill|standard|strict`.
+**Do this:** Use `chill`, `standard` or `strict`.
 
 ### `bad-provider`
 
-`--provider` names an unknown host.
+Verdict doesn’t know this code host.
 
-**What to do:** Re-run with one of `github|gitlab|gitcafe|forgejo|bitbucket|azure` (default `github`).
+**Do this:** Use `github`, `gitlab`, `forgejo`, `bitbucket`, `azure` or `gitcafe`.
 
 ### `bad-range`
 
-The `--range` base ref cannot be resolved (or has no merge-base).
+Git doesn’t know the first commit or branch of `--range`.
 
-**What to do:** Pass a resolvable base ref, then re-run.
+**Do this:** Check the name with `git log`. In CI, get the whole history: `fetch-depth: 0`.
 
 ### `bad-reason`
 
-`--retire`/`--restore` lacks a human veto on the record.
+A rule is only taken out or brought back with a reason.
 
-**What to do:** Add `--reason` with 30+ chars.
+**Do this:** Add `--reason` with at least 30 characters.
 
 ### `bad-recipe`
 
-The base `.verdict/recipes.json` document or the selected entry is invalid; an unknown key, a duplicate recipe key, a bad slug, semver, model hint, description length, or cap, a non-positive `budget_usd`, a duplicate lens id, empty `lenses`, or a missing `synthesize` (the message names the JSON path and the key).
+There is a mistake in `.verdict/recipes.json`. The message names the key.
 
-**What to do:** Fix the key named above in `.verdict/recipes.json`, commit it at the base, then re-fetch.
+**Do this:** Correct it on the branch that the change goes into, then fetch again.
 
 ### `bad-requirement`
 
-A requirement clause is invalid or unsatisfiable; the message names the key.
+One of your rules for a merge can’t be used. The message names it.
 
-**What to do:** Fix the clause named above and re-run.
+**Do this:** Correct it under [`requirements`](/reference/settings#requirements) in `.verdict/config.json`.
 
 ### `bad-review-input`
 
-The agent input is malformed (the message names the field). A launch that spends its `--rounds` cap on a malformed `review.json` ends here too.
+Your agent wrote a review that doesn’t have the right form, also after a second try.
 
-**What to do:** Fix the malformed agent input named above; v2 `review.json` wants `{schema_version: "1", findings: [...]}`.
-
-From `demo`, re-run for a fresh bundle, or with another agent (`--agent <name>`) if this one repeats the problem; `--keep` keeps the bundle to inspect.
+**Do this:** Run it again, or take a larger model. If you write `review.json` yourself, the message names the line to correct.
 
 ### `bad-review-schema`
 
-`review.json` does not stamp `"schema_version": "1"`.
+The review doesn’t say which form it has.
 
-**What to do:** Set `"schema_version": "1"` in `review.json`.
-
-From `demo`, re-run for a fresh bundle, or with another agent (`--agent <name>`) if this one repeats the problem; `--keep` keeps the bundle to inspect.
+**Do this:** Add `"schema_version": "1"` to `review.json`, or run the review again.
 
 ### `bad-rigor`
 
-`--rigor` is not a known level.
+There is no such word for how well something is backed.
 
-**What to do:** Re-run with one of `said|pointed|walked|ran|reproduced`.
+**Do this:** Use `said`, `pointed`, `walked`, `ran` or `reproduced`: [What counts as proof](/concepts/evidence).
 
 ### `bad-rigor-policy`
 
-`--require-rigor` is not `<critical|important|informational>=<rung>`, or `rigor_policy` in the trusted-base `.verdict/config.json` names a mode or rung outside the typed vocabulary.
+Your rule for how well a finding has to be backed can’t be read.
 
-**What to do:** Pass `--require-rigor critical=walked` (repeatable, one tier per flag), or fix `rigor_policy` and re-fetch so the base snapshot carries it.
+**Do this:** Write it like this: `--require-rigor critical=walked`. In the file, look at [`rigor_policy`](/reference/settings#rigor_policy).
 
 ### `bad-root`
 
-`serve --root`, `dashboard --root`, `acp --root`, or `lsp --root` names a path that is missing, not a directory, or unreadable. (An `lsp --root` that exists but sits outside any git checkout refuses `not-a-repo` instead.)
+The folder after `--root` doesn’t exist, or you may not read it.
 
-**What to do:** Pass `--root <existing-directory>`, or start `verdict serve` inside a checkout with no `--root`.
+**Do this:** Name a folder that exists, or leave `--root` out and start it inside a repository.
 
 ### `bad-rule`
 
-`learn --rule` got an empty rule.
+The rule is empty.
 
-**What to do:** Pass the one-line rule text to `--rule`.
+**Do this:** Write it after `--rule`, in quotes.
 
 ### `bad-sarif`
 
-The document is not valid UTF-8 JSON conforming to SARIF 2.1.0; a non-object root, trailing data, a `version` other than `"2.1.0"`, a missing or non-array `runs`, a run without `tool.driver.name`, a result without a message, or a `ruleIndex` outside the driver's rules. A single result with an unsafe URI does not refuse the file: that result is skipped (`path-escapes-repo`) instead.
+The file of your scanner isn’t valid SARIF 2.1.0.
 
-**What to do:** Supply valid SARIF 2.1.0 JSON (`"version": "2.1.0"`, a `runs[]` array, one driver name and message per run/result), then re-run `verdict ingest --from sarif <file|->`. Read `data.skipped[]` to see which results the pinned diff could not anchor and why.
+**Do this:** Check that the scanner really wrote SARIF, and not its own format: [Add your other scanners](/guides/other-scanners).
 
 ### `bad-scan`
 
-A `fetch-local --scan <path>` operand is not reviewable: it does not exist, it resolves outside the repository root (`../` or an absolute path), it is a symlink or a link sits between the root and the operand (a scan never follows a link, whatever it points at, and components are validated before any `..` collapses them), it names a managed `.git` or `.verdict` entry at any depth (or a case variant that aliases one on a case-insensitive volume), a file could not be read, or the scanned tree would synthesize more diff bytes than a bundle read can load.
+`--scan` can’t read this: it doesn’t exist, it lies outside the repository, it is a link, or it’s too much at once.
 
-**What to do:** Pass a file or directory inside the repository (a relative path resolves from the current directory) and name the real path rather than a link. Narrow `--scan` to a subdirectory when the tree is too large for one bundle, and re-run on a quiet tree if a file changed while it was being read.
+**Do this:** Name a real file or folder inside the repository. If it was too much, take a smaller folder.
 
 ### `bad-scope`
 
-`--scope` is empty, malformed, or belongs to a different mode (or the scope config key is invalid). Learning proposals also refuse unsafe cited paths or comment identifiers.
+The files for which a rule counts are missing or can’t be read.
 
-**What to do:** Pass a comma-separated glob list (e.g. `src/*.ts`) together with `--rule`, or fix the named scope key. For learnings, use a clean repo-relative cited path of at most 4096 bytes; no control runes or line breaks (U+2028/U+2029 included), parent components, absolute paths, backslashes, colons, commas or glob syntax. Comment IDs allow 1–256 ASCII letters, digits, underscores, hyphens or equals signs. Unsafe metadata is refused before proposing or accepting.
+**Do this:** Write patterns with commas, together with `--rule`: `--scope "src/*.ts,src/*.js"`.
 
 ### `bad-settings`
 
-The settings file is malformed, carries an unknown placeholder, or names an invalid operator-defined agent under `agents` (an unknown key, a blank or relative binary, a name outside `[a-z0-9][a-z0-9-]*`, or a collision with a shipped agent) or an invalid entry under `extensions`: a relative path, a program not named `verdict-<kind>-<name>`, a missing or malformed `sha256`, or a kind verdict does not run.
+There is a mistake in your own settings file. The message names the key.
 
-**What to do:** Keep only the twelve accepted top-level keys (including `$schema`): `$schema/output/layout/color/publish/review/spend/privacy/packs/agents/sandbox/extensions`. Fix the named `$.agents.*` or `$.extensions.*` field (or choose a non-colliding name), then re-run. Agent definitions belong only in the prefs file, never in `.verdict/config.json` (see `docs/manual.md`).
+**Do this:** Correct that key in `~/.config/verdict/settings.json`: [All settings](/reference/settings#for-yourself).
 
 ### `bad-settings-credentials`
 
-The settings file carries a credential key.
+Something in your settings file looks like a password or a token. Verdict doesn’t want to keep it there.
 
-**What to do:** Remove the credential key from the settings file (credentials never live there), then re-run.
+**Do this:** Take it out, and set it as a variable instead.
 
 ### `bad-sig`
 
-The `--sig` prefix matched nothing actionable.
+No open finding begins with these characters.
 
-**What to do:** List open inline sigs with `report --status open --kind inline`, then re-run with the full prefix.
+**Do this:** See the names with `verdict report --status open`, then copy one.
 
 ### `bad-since`
 
-`backtest mine --since` is missing, is a bare month (`18m`), does not resolve, or names a commit that is not an ancestor of `--until`.
+`backtest` can’t use the time after `--since`.
 
-**What to do:** Pass `--since <90d|12w|18mo|2y|ref>` with a unit of `d`, `w`, `mo`, or `y`, or a ref that precedes `--until`.
+**Do this:** Write `90d`, `12w`, `18mo` or `2y`, or an older commit.
 
 ### `bad-slug`
 
-The local bundle name is unusable (it sanitizes to nothing, looks like a PR number, or already carries the `local-` prefix).
+A review can’t have this name.
 
-**What to do:** Pass a usable bundle name; `fetch-local` adds `local-` itself.
+**Do this:** Take a word, not a number, and without `local-` in front: Verdict adds that itself.
 
 ### `bad-stash`
 
-The named `stash@{N}` does not exist.
+There is no such stash.
 
-**What to do:** Pick one from `git stash list` and re-run with `--stash <N>`.
+**Do this:** See them with `git stash list`, then write its number: `--stash 0`.
 
 ### `bad-suppression`
 
-A suppression has an invalid source or locator, no matching exclusion receipt, or an agent reason shorter than 30 characters.
+A finding was held back without a proper reason.
 
-**What to do:** Use source `agent` with a 30-character reason, or `exclusion` with the path and rule id from `excluded.json`, then re-run.
+**Do this:** Run the review again. If you write the file yourself, the reason needs at least 30 characters.
 
 ### `bad-target`
 
-`adopt --from` points at a PR bundle instead of a local one.
+`adopt` takes findings from a review of your own, and this one is of a pull request.
 
-**What to do:** Point `--from` at a `.verdict/state/local-*` directory.
+**Do this:** Name a review that begins with `local-`.
 
 ### `bad-target-url`
 
-A pull or merge request URL could not become a target: credentials, a dot-relative, encoded, or extra path segment, another route, a non-numeric number, an unmapped host (self-hosted GitLab or Forgejo needs `GITLAB_HOST` / `FORGEJO_HOST`), or a `--provider` that conflicts with the URL.
+Verdict can’t read a pull request out of this address.
 
-**What to do:** Paste the plain URL (`https://github.com/<owner>/<repo>/pull/<number>`), or pass `<owner/repo> <pr> --provider <name>`.
-
-`run` and `loop` take no `--provider`: give `run` the `<owner/repo> <pr|local-name>` of a fetched bundle, and `loop` the `<owner/repo>` alone.
+**Do this:** Copy the plain address from the browser, without anything after the number. For a GitLab or Forgejo of your own, set `GITLAB_HOST` or `FORGEJO_HOST`.
 
 ### `bad-timeout`
 
-`--timeout` is not a positive number of seconds.
+`--timeout` isn’t a number above zero.
 
-**What to do:** Pass `--timeout <positive-seconds>` (default 300).
+**Do this:** Write seconds, such as `--timeout 900`.
 
 ### `bad-triage-status`
 
-`--status` is not a known triage state.
+There is no such decision about a finding.
 
-**What to do:** Re-run with one of `open|addressed|wont-fix|false-positive|deferred`.
+**Do this:** Use `open`, `addressed`, `wont-fix`, `false-positive` or `deferred`.
 
 ### `bad-until`
 
-`backtest mine --until` does not resolve, or names a commit that is not an ancestor of `HEAD`.
+`backtest` can’t use the commit after `--until`.
 
-**What to do:** Pass a ref in `HEAD`'s history (the default is `HEAD`), then re-run.
+**Do this:** Name one that is part of the history of your branch, or leave it out.
 
 ### `bad-usage`
 
-The `VERDICT_USAGE` record does not match `schemas/usage.schema.json`.
+The file in `VERDICT_USAGE` doesn’t have the right form.
 
-**What to do:** Fix the usage record named above to match the schema, then re-run.
+**Do this:** Compare it with [its schema](/reference/schemas).
 
 ### `bad-validation`
 
-`validation.json` is malformed: an unknown key, trailing data after the object, a verdict outside `CONFIRMED|REJECTED|DOWNGRADED`, a reason outside 10-500 characters, a `DOWNGRADED` pair that is not exactly one rank or that names a `from_severity` the finding does not carry, a duplicate sig, or a sig that matches no single finding.
+`validation.json` has a mistake. This file only exists when you let somebody check a review once more.
 
-**What to do:** Rewrite the artifact to match `schemas/validation.schema.json`, or delete it to post without a validation pass.
-
-From `demo`, re-run for a fresh bundle, or with another agent (`--agent <name>`) if this one repeats the problem; `--keep` keeps the bundle to inspect.
+**Do this:** Correct what the message names, or delete the file: then the review counts without that check.
 
 ### `bind-required`
 
-The run policy sets `require_bind` and this binding approval lacks `--bind`.
+In this repository, an approval only counts when it is a real one.
 
-**What to do:** Pass `--bind` to bind this approval (binding downgrades never satisfy a required bind, and `--force` cannot bypass it).
+**Do this:** Add `--bind`: [Approve or ask for changes](/guides/approve).
 
 ### `budget-exceeded`
 
-The projected run cost exceeds the budget.
+The review will probably cost more than your limit. Nothing was spent.
 
-**What to do:** Re-run with `--consent-over-budget` once the spend is approved, or raise `REVIEW_BUDGET_USD`/the typed `budget_usd` default.
+**Do this:** To pay it this once, add `--consent-over-budget`. Or raise the limit: [What does a review cost?](/guides/cost)
 
 ### `budget-unknown`
 
-No usable cost projection exists and the operator settings require a known estimate.
+Nobody can say what this review will cost, and your settings want to know.
 
-**What to do:** Re-run with `--consent-over-budget` to consent to the blind run (or relax `require_known_estimate`).
+**Do this:** To run it anyway, add `--consent-over-budget`. After a few reviews, Verdict has numbers of its own.
 
 ### `budget-unpriceable`
 
-A cost cap is set (`loop --max-cost-usd`, or a monthly ceiling with `require_known_estimate` on `run`) and verdict cannot price the agent's launch: it reports only token usage (codex) and its model is unnamed (an `--oss` or `--local-provider` run needs `-m`), the operator has not priced the model it names, or your `--` arguments choose the agent's output format (`--output-format text` for `claude`), which stops verdict requesting the output it measures. Its spend would be unknown, so the cap could not be enforced; verdict refuses before the first spawn instead of paying for one blind; except a `run` whose invocation passes `--consent-over-budget`, which accepts the unknown spend. An agent CLI that reports its own cost (`claude`, `opencode`, `pi`) needs no price, and is refused only for that output-format override.
+You have set a limit in dollars, and this agent doesn’t say what it costs. Nothing was started.
 
-**What to do:** Price the model the launch runs, under `spend.prices` in the operator settings, e.g. `{"spend":{"prices":{"gpt-5.2":{"input":1.25,"cached_input":0.125,"output":10}}}}`; for codex also name the model; `-- -m <model>`, or `model` in its `config.toml`. Remove an output-format override from your `--` arguments. The refusal prints the exact row for the model it resolved. Alternatively review with an agent whose CLI reports its cost, or drop the cap and bound the loop with `--max-rounds` and `--timeout` (on `run`, pass `--consent-over-budget` for the invocation).
+**Do this:** Add the price of your model to your settings. The message prints the line: [What does a review cost?](/guides/cost) Or take `claude`, `opencode` or `pi`, which report it themselves.
 
 ### `bundle-ambiguous`
 
-A served bundle name resolves to a different directory than the discovered one; the bare name shadows an existing `local-<name>` bundle with no `PR.json`.
+In `verdict serve`, two reviews have nearly the same name.
 
-**What to do:** Address the local bundle explicitly as `local-<name>`, or restore the PR bundle's `PR.json` so the bare name resolves to it.
+**Do this:** Use the full name of your own review, with `local-` in front.
 
 ### `bundle-outdated`
 
-The bundle was written by an older verdict, in a shape this build no longer reads: a `run.json` without the integrity binding (`requires_evidence` and `inputs_sha256`), a bundle directory with no `run.json` at all (`config preview`), a `findings.json` whose finding `verification` is a bare array of panel results, or a corpus bundle without `corpus_run.json`. Nothing was read, and nothing was written.
+An older Verdict made this review, and this one doesn’t read it any more. Nothing was changed.
 
-**What to do:** Re-create the bundle with this verdict: re-fetch a review bundle (`verdict fetch <pr>`, or `verdict fetch-local`), re-run the review and `record`, or re-run the benchmark with the current `bench/runner`. Then re-run the command.
+**Do this:** Fetch the change again, and review it again.
 
 ### `bundle-unreadable`
 
-`verdict serve --allow-post` could not fingerprint the bundle for a preview or a confirmed submit, because a bundle file is unreadable or is not a regular file (a FIFO or device is refused without waiting for a writer). Nothing was posted, and a refused submit leaves its preview usable.
+`verdict serve` can’t read a file of this review, so it doesn’t post it.
 
-**What to do:** Make every bundle file a regular, readable file, then re-run the preview.
+**Do this:** Check who may read the files in `.verdict/state/`, then open the preview again.
 
 ## C
 
 ### `calibrate-failed`
 
-`calibrate --probe` could not write its grades file.
+The result couldn’t be saved.
 
-**What to do:** Make the bundle directory writable, then re-run.
+**Do this:** Check that you may write into `.verdict/state/`.
 
 ### `canceled`
 
-The run was canceled (`SIGINT`/`SIGTERM`) before the verb completed.
+You, or your system, stopped the command.
 
-**What to do:** Re-run the same command (a cancel exits 3, never 0). A canceled `run`
-whose bundle no longer matches the interrupted execution says so, and then the
-command to re-run is the one without `--resume`.
+**Do this:** Run it again. A review with two reviewers can go on where it stopped: add `--resume`.
 
 ### `cannot-resume`
 
-`run --resume` found no interrupted two-finder execution to continue: the bundle has no `launcher.json`, its record predates the resume fingerprint, its `run.json` lost the captured execution reference, or the resolved shape is one finder.
+There is nothing to go on with: no stopped review with two reviewers is stored here.
 
-**What to do:** Re-run `verdict run` without `--resume` and pass `--finders 2` explicitly (a fresh two-finder execution retires the interrupted one to `x-superseded/`) then pass the same `--finders 2` when you `--resume` that execution.
+**Do this:** Run it again without `--resume`.
 
 ### `chunk-write-failed`
 
-A chunk diff went missing while slicing `full.diff`.
+A part of a large change got lost while it was being cut up.
 
-**What to do:** Re-run the fetch.
+**Do this:** Fetch the change again.
 
 ### `condition-unmet`
 
-`pr-wait --once` returned its single observation before the requested
-condition held. Exit 1 carries data with `error: null`.
+This is an answer, not an error: you asked once with `pr-wait --once`, and it hasn’t happened yet.
 
-**What to do:** Inspect the snapshot, or remove `--once` and supply a bounded timeout.
-For `review-changed`, each invocation starts a new baseline.
+**Do this:** Ask again later, or leave `--once` out and let it wait: `--timeout 10m`.
 
 ### `config-no-bundle`
 
-`config --explain` found no run bundle to render (a never-fetched run has nothing to explain).
+`config --explain` shows the rules of a review, and there is none yet.
 
-**What to do:** Fetch the run first, then explain it (`config --preview` renders the no-policy layers without a bundle).
+**Do this:** Fetch the change first. To try a file without a review, use `--preview`.
 
 ### `config-too-large`
 
-The configuration (or a control file) is over its parser byte cap.
+A settings file is far too large.
 
-**What to do:** Trim the file named above under its cap, then re-run.
+**Do this:** Shorten the one that the message names.
 
 ### `conflicted-tree`
 
-The checkout carries unresolved merge conflicts. `fetch-local --staged` refuses them too: an index with unmerged paths has no tree to review.
+Your files have merge conflicts.
 
-**What to do:** Resolve the conflicts (or abort the merge), then re-run.
+**Do this:** Resolve them, or stop the merge with `git merge --abort`. Then try again.
 
 ### `context-invalid`
 
-A `fetch` or `fetch-local` `--context` INPUT could not be read or was
-refused: the path is missing, a symlink or special file, too deeply nested, or
-past the 64-file or 1 MiB limit, or the named file is not Markdown, JSON or
-`.txt`. Bundle write failures never carry this code. The message names the
-operand as typed and, for a relative path, its absolute resolution.
+A file after `--context` can’t be read.
 
-**What to do:** Check each `--context` path (relative paths resolve against the current
-directory) then hand over regular supported files under the caps and re-run.
+**Do this:** It has to be Markdown, JSON or text, a real file and no link. At most 64 files, and 1 MiB in all.
 
 ### `controls-stale`
 
-The review controls changed under the bundle.
+The rules of the repository have changed since you fetched the change.
 
-**What to do:** Re-fetch the bundle (controls changed under it), then re-run.
+**Do this:** Fetch it again, so that the review goes by today’s rules.
 
 ### `controls-too-large`
 
-The named control file is over its byte cap.
+A file with rules is too large. The message names it.
 
-**What to do:** Trim the named control file under its cap, commit it at base, then re-fetch.
+**Do this:** Shorten it on the branch that the change goes into, then fetch again.
 
 ### `controls-unavailable`
 
-The checkout lacks the base commit the controls are read from (shallow clone).
+The commit that this change starts from isn’t on this computer, so Verdict can’t read the rules there. This happens in CI.
 
-**What to do:** Check out the PR base (`actions/checkout` with `fetch-depth: 0`, or `git fetch --depth=1 origin <base>`), then re-fetch; `fetch --allow-head-controls` is the explicit opt-out.
-
-From `demo`, which fetches on every run and has no opt-out, make the base commit readable in the checkout and re-run.
+**Do this:** Get the whole history. On GitHub: `actions/checkout` with `fetch-depth: 0`.
 
 ### `corpus-invalid`
 
-The benchmark case manifest is invalid, or a real bundle's reviewed `full.diff` is missing, empty, unreadable, or not a unified diff (no `@@` hunk header and no `---`/`+++` pair); the message names the file and the reason.
+Only for people who work on the benchmark: a case or its change can’t be read.
 
-**What to do:** For a manifest, fix the file named above and re-run. For a `full.diff` that cannot grade, rebuild the bundle (`fetch-local` or `fetch` for a fetched bundle, `backtest replay` for a replay bundle, which the message names), then re-run the verb. An empty or prose diff is a failed capture, not a valid review of no changes.
+**Do this:** Correct the file that the message names, or fetch the change again.
 
 ### `corrupt-compare-bundle`
 
-The `--compare` baseline's `findings.json` is present but unreadable, is not a findings array, or carries an invalid finding entry.
+The findings of the older review can’t be read.
 
-**What to do:** Re-run `record` or `post` on the baseline bundle, or restore its `findings.json` from backup, then re-run `report --compare`.
+**Do this:** Run `verdict record` for that one again, or compare with another.
 
 ### `corrupt-store`
 
-`findings.json` (or the knowledge-base store, the incident ledger `.verdict/incidents.jsonl`, or a bundle's `patch.json` or `verify-history.json`) is present but unreadable, or a bundle home (`.verdict/state`) is not a directory so a listing cannot read it.
+A file in which Verdict keeps findings or rules is damaged. The message names it.
 
-**What to do:** Re-run `post`/`record` to rebuild the store, or restore `findings.json` (or the incident ledger) from backup, then re-run. Move an unreadable `verify-history.json` aside; the next `verify` starts a new one.
+**Do this:** Run `verdict record` again for this review. A file that you have committed, such as `.verdict/kb.jsonl`, comes back with Git.
 
 ### `cost-entry-contradicts-panel`
 
-A cost entry's name or order contradicts the panel that ran.
+The costs name other models than the ones that reviewed, or in another order.
 
-**What to do:** Pass the panel in the order it ran (synthesizer first), or fix the entry's name, then re-run.
+**Do this:** Name them in the order in which they ran: `--cost-names=opus,gpt`.
 
 ### `cost-entry-unnamed`
 
-A cost entry names no model from the panel.
+The costs of a model have no name.
 
-**What to do:** Pass every model that ran: `--cost-names=<lead>,<lens-1>,<lens-2>`.
+**Do this:** Name every model that ran: `--cost-names=opus,gpt`.
 
 ### `cost-models-not-array`
 
-The cost record's `models` is not an array of named entries.
+The file with the costs has an old form.
 
-**What to do:** Rewrite `models` as an array of named entries, then re-run.
+**Do this:** In `cost.json`, `models` has to be a list, with a name in each entry.
 
 ### `cost-panel-unresolved`
 
-The panel that ran cannot be resolved from the cost record.
+Verdict can’t find out which models the costs belong to.
 
-**What to do:** Pass the panel that ran, in order: `--cost-names=<lead>,<lens-1>,<lens-2>`.
+**Do this:** Name them yourself: `--cost-names=opus,gpt`.
 
 ### `cost-unreadable`
 
-The cost record cannot be read.
+The file with the costs can’t be read.
 
-**What to do:** Fix or delete the cost record named above, then re-run.
+**Do this:** Correct `cost.json` in the folder of the review, or delete it. Then the costs are missing in the total.
 
 ### `coverage-incomplete`
 
-`review.json` does not attest coverage for every changed file.
+The review doesn’t say that every changed file was read.
 
-**What to do:** Stamp `review.json` `"coverage": [{"file": "...", "ranges": "1-240"}]` for every changed file, or re-run `next --coverage` to see the gaps, then post again.
-
-From `demo`, re-run for a fresh bundle, or with another agent (`--agent <name>`) if this one repeats the problem; `--keep` keeps the bundle to inspect.
+**Do this:** See what is missing with `verdict next <repository> <review> --coverage`. Then run the review again, perhaps with a larger model.
 
 ### `coverage-stale`
 
-The tracked working tree changed after `fetch-local`, or the dirty bundle
-has no verifiable tracked-tree fingerprint.
+You have changed files since you fetched your change, so the review is about older code.
 
-**What to do:** Re-run `fetch-local` to refresh `.verdict/state/local-<name>/`, review the
-new bundle, then record again. Coverage from the previous snapshot cannot
-certify the current tree.
+**Do this:** Run `fetch-local` again, and review again.
 
 ## D
 
 ### `dashboard-no-tty`
 
-`verdict dashboard` was started without a terminal on both stdin and stdout (a pipe, a redirect, CI, or an agent's shell), or the terminal refused raw mode. The live view waits for keystrokes, so it refuses instead of hanging.
+`dashboard` needs a terminal, and this isn’t one.
 
-**What to do:** Run it in a terminal, or pass `--once` for one plain-text frame on stdout (exit 0). For data rather than a picture, read the same views through `verdict serve` or the MCP query tools.
+**Do this:** For a script, print one view with `--once`.
 
 ### `dashboard-no-vt`
 
-A Windows console refused virtual-terminal processing (`SetConsoleMode` rejected `ENABLE_VIRTUAL_TERMINAL_PROCESSING` or `ENABLE_VIRTUAL_TERMINAL_INPUT`): a console older than Windows 10, or a legacy conhost.
+This Windows console is too old for `dashboard`.
 
-**What to do:** Run `verdict dashboard` in Windows Terminal or a Windows 10+ console, or pass `--once` for one plain-text frame.
+**Do this:** Use Windows Terminal, or print one view with `--once`.
 
 ### `diff-failed`
 
-`git diff` failed for the requested range.
+Git couldn’t make a diff of this.
 
-**What to do:** Fix the range so both refs resolve, then re-run `fetch-local`.
+**Do this:** Check the two names after `--range` with `git log`.
 
 ### `diff-too-large`
 
-The fetched diff is over the cap, measured after exclusions.
+The change is larger than one review reads well.
 
-**What to do:** When the `next:` line offers `--chunk`, re-fetch with it: a single file over the cap is reviewed as line-range slices.
-Otherwise split the range (`--range`/`--base`/`--base-sha`) or exclude files with `--ignore <glob>`, then re-fetch.
-The `next:` line names the two exclusions that fit the review: `--ignore <glob>`
-(repeatable on `fetch` and `fetch-local`), or a `.verdict/ignore` pattern
-committed on the base revision; the ignore file is read from the base snapshot,
-so a rule added on the head never applies to its own review. Paths after `--` on
-`fetch-local` are git pathspecs: they narrow the review to the matching files,
-they never exclude.
-
-From `demo`, which takes no range or ignore flag, review a smaller change or raise `REVIEW_MAX_BYTES` for a deliberate exception; use `fetch` or `fetch-local` to review a range.
+**Do this:** Let it be cut into parts with `--chunk`, or leave files out with `--ignore "dist/**"`. [A very large change](/review/large-changes) helps you choose.
 
 ### `download-failed`
 
-The release download failed (bad version, no download directory, or a fetch error; the message says which).
+The new version couldn’t be downloaded.
 
-**What to do:** Pass a concrete `X.Y.Z` (or `vX.Y.Z`) version with a writable download dir, then re-run `upgrade`.
+**Do this:** Check your connection, and the number after `--version`. Then run `verdict upgrade` again.
 
 ### `drafts-invalid`
 
-`drain.replies.json` names an unknown thread or comment, repeats a thread, carries a bad disposition or body, or has an unknown key; the message names the site.
+The answers that your agent drafted have a mistake. The message names the place.
 
-**What to do:** Edit the named site to match the plan, then re-run `drain --agent <name>`. With no drafts file at all, run the agent first.
+**Do this:** Correct it in `drain.replies.json`, or let your agent draft again: `verdict drain … --agent claude`.
 
 ### `drafts-stale`
 
-The drafts `plan_digest` differs from the plan's; the feed or the pending list moved after drafting.
+Somebody has written on the pull request since the answers were drafted. Nothing was posted.
 
-**What to do:** Re-run `drain` for a fresh plan, then draft replies against its digest.
+**Do this:** Run `drain` again and let your agent draft new ones.
 
 ### `drain-failed`
 
-The bundle, `threads.json`, the login, or the reply ledger could not be read, or the refreshed feed is truncated.
+Verdict couldn’t read the comments of the pull request, or doesn’t know who you are there.
 
-**What to do:** Refresh threads and confirm host auth, then re-run `drain`.
+**Do this:** Check your login with `verdict doctor`, then run it again.
 
 ### `drain-incomplete`
 
-At least one `drain --post` host write failed; `drain.json` names the threads in `failed[]`. Replies that landed are already in `replies.json`.
+Some answers were posted, and some weren’t.
 
-**What to do:** Re-run the same `drain --post` command. The ledger skips replies already posted and only the failed threads are retried; check the host's own error in `failed[]` first.
+**Do this:** Run the same command again. It only sends what is missing.
 
 ### `duplicate-payload`
 
-Every rendered summary part and comment is present in the live remote lists for this reviewed head.
+Everything in this review is on the pull request already.
 
-**What to do:** Re-fetch to refresh remote evidence, or use `--force` to deliberately republish. Retry a partially published review directly; `post` refreshes live remote evidence and writes only missing content.
+**Do this:** Nothing to do. To post it twice on purpose, add `--force`.
 
 ## E
 
 ### `extension-bad-output`
 
-An extension printed something protocol version 1 does not allow: a line that is not one JSON object, a wrong number of lines, an unknown or repeated key, a candidate naming a file or line the view does not hold, or an `incomplete` result with no reason. Nothing it said is kept.
+Your extension printed something that Verdict doesn’t understand. The review doesn’t use it.
 
-**What to do:** Run `verdict extension test <name>` and send its output to the extension's author, or drop `--evidence`.
+**Do this:** Run `verdict extension test <name>`: it shows which case fails. To go on without it, leave `--evidence` out.
 
 ### `extension-content-unavailable`
 
-Verdict could not build the read-only view the extension reads: there is no local checkout, the reviewed commit is not in it, or the content is over 100,000 files or 1 GiB.
+Verdict couldn’t prepare the code for your extension.
 
-**What to do:** Run inside a clone that holds the reviewed commit (`git fetch`), then re-run.
+**Do this:** Run it inside a copy of the repository that has this commit. Get it with `git fetch`.
 
 ### `extension-digest-mismatch`
 
-The program or a tool at a pinned path no longer has the `sha256` your settings file records. It was not run.
+The program has changed since you wrote its checksum into your settings. It wasn’t started.
 
-**What to do:** Read the file now at that path. Record its new `sha256` only if you trust it.
+**Do this:** Was that you, for example with an update? Then write down the new checksum. If not, find out who it was.
 
 ### `extension-failed`
 
-The extension exited non-zero, reported an error of its own, left processes behind, or could not be started.
+Your extension stopped with an error.
 
-**What to do:** Read the message, check the extension's own requirements with `verdict extension test <name>`, then re-run, or drop `--evidence`.
+**Do this:** Read what it says, and try it with `verdict extension test <name>`. To go on without it, leave `--evidence` out.
 
 ### `extension-invalid`
 
-A pinned path is not a readable executable file, or it sits inside the reviewed checkout, where the change under review could replace it. It was not run.
+Your settings point at a program that can’t be started, or that lies inside the repository under review.
 
-**What to do:** Install the program outside the checkout, make it executable, and point the entry at it.
+**Do this:** Install it outside of the repository, and make it executable.
 
 ### `extension-limit`
 
-The extension passed its wall-clock, CPU or memory limit, printed over 1 MiB to stdout or stderr, wrote a file over the size limit, or returned over 200 candidates.
+Your extension took too long, needed too much memory, or printed too much.
 
-**What to do:** Raise `timeout_seconds`, `cpu_seconds` or `memory_mib` on the entry, or review a smaller change. The output and candidate caps are fixed.
+**Do this:** Raise its limits in your settings, or review a smaller change: [Add evidence from a program](/build/extensions).
 
 ### `extension-nonconformant`
 
-`verdict extension test` ran the program and at least one case of the conformance kit failed.
+At least one of the eight cases failed.
 
-**What to do:** Read the `FAIL` lines, fix the program against [the extension protocol](/build/extensions), then re-run.
+**Do this:** Read the lines with `FAIL`, and compare with [a program that passes](/build/extensions).
 
 ### `extension-protocol-mismatch`
 
-The program does not speak protocol version 1, or its handshake names another kind or name than the settings entry.
+This program speaks another version of the protocol, or has another name than in your settings.
 
-**What to do:** Install the release that matches this verdict and the entry.
+**Do this:** Install the release of the extension that fits your Verdict.
 
 ### `extension-sandbox-unavailable`
 
-There is no OS sandbox to run the program in, the sandbox probe failed, or its memory could not be measured. Extensions are never run unsandboxed.
+There is no sandbox here, and Verdict doesn’t start an extension without one.
 
-**What to do:** On Linux, install bubblewrap and allow unprivileged user namespaces. Extensions run on Linux and macOS only.
+**Do this:** On Linux, install `bubblewrap`. On Windows, use WSL.
 
 ### `extension-unlisted`
 
-`--evidence` or `extension test` named an extension your settings file does not list. verdict runs no program it was not told to.
+Your settings don’t list this extension, and Verdict only starts what is listed.
 
-**What to do:** Add it under `extensions` with its kind, absolute path and `sha256` ([the extension protocol](/build/extensions)), then re-run.
+**Do this:** Add it with its path and its checksum: [Add evidence from a program](/build/extensions).
 
 ## F
 
 ### `fetch-failed`
 
-The provider CLI call failed, or verdict could not write a bundle
-context artifact.
+Your code host didn’t give out the pull request.
 
-**What to do:** Run `gh auth status` and confirm the repo/PR spelling for provider failures.
-For a context write failure, make the bundle directory writable and re-run.
+**Do this:** Check the name of the repository and the number, and that you are logged in: `verdict doctor`. If the message is about a file, check that you may write into `.verdict/`.
 
 ### `filtered-out`
 
-`ready --filter` found a trigger predicate in `.verdict/config.json` at the PR base that the PR does not match; the refusal names the failing predicate.
+By the rules of your repository, this pull request gets no review. The message says why, for example because it is a draft.
 
-**What to do:** Review the PR without `--filter`, or change the trigger at the base branch and re-fetch. The decision is recorded in `run.json`.
+**Do this:** That’s often right. To review it anyway, leave out `--filter`. The rules are under [`trigger`](/reference/settings#trigger).
 
 ### `finding-unconfirmed`
 
-`verdict.promote` was asked to turn a finding nobody accepted into a knowledge-base rule.
+Your editor should make a rule out of a finding that nobody has accepted yet.
 
-**What to do:** Accept the finding first (`verdict triage --status addressed`, or the accept action in the editor), then promote it.
+**Do this:** Accept the finding first, then make the rule.
 
 ### `fix-ceiling`
 
-The fix loop hit its pass ceiling without clearing the sig.
+Three tries didn’t fix this finding.
 
-**What to do:** Triage the sig or split the fix; the 3-pass ceiling is hard-coded.
+**Do this:** Look at it yourself. Perhaps it is wrong: [then say so](/reference/commands/triage). Or fix it in smaller steps.
 
 ### `fix-failed`
 
-The fix ledger or the patch output could not be written.
+Verdict couldn’t write down this try.
 
-**What to do:** Make the bundle directory writable, then re-run `fix`.
+**Do this:** Check that you may write into `.verdict/state/`, then run `fix` again.
 
 ### `fix-patch-secret`
 
-The worktree diff `fix` was about to write to `fix.patch` carries a
-secret-shaped value; a private key, an AWS key id, a GitHub, Slack, Stripe,
-Google, Anthropic, or OpenAI token. The bundle keeps that patch, and every later
-agent run reads it.
+Your changed files contain something that looks like a key or a token. Verdict doesn’t save it, because an agent would read it later.
 
-**What to do:** Remove the value from the worktree and rotate it if it was real, then
-re-run `fix`. The pass was not recorded and `fix.patch` was not written, so no
-pass was spent.
+**Do this:** Take it out of your files. If it was real, make a new one at your provider. This try doesn’t count.
 
 ### `fixtures-failed`
 
-`backtest fixtures` could not create or atomically replace
-`.verdict/backtest/fixtures/report.json`, usually because the state directory
-is not writable.
+The result couldn’t be saved.
 
-**What to do:** Make `.verdict/` writable, then re-run `backtest fixtures`. The scores
-are recomputed; nothing is sent to a host.
+**Do this:** Check that you may write into `.verdict/`.
 
 ### `fixtures-invalid`
 
-`backtest fixtures` could not read `bench/quality/fixtures.json`, or the
-catalog is malformed; a missing id, a broken base/head or context pin, an
-empty rule, or a pattern that does not compile.
+Only for people who work on the benchmark: the list of examples can’t be read.
 
-**What to do:** Check the `--fixture` id against the catalog, or repair
-`bench/quality/fixtures.json`, then re-run `backtest fixtures`. The recordings
-were not scored.
+**Do this:** Check the name after `--fixture`, or correct `bench/quality/fixtures.json`.
 
 ### `fixtures-recording-invalid`
 
-A recording under `bench/quality/<fixture>/recordings/` or an explicit
-`--recordings` root has no readable `meta.json`, names another fixture or an
-unknown source file, or names a fixture the catalog does not carry.
+Only for people who work on the benchmark: a recorded review is damaged.
 
-**What to do:** Repair or remove that recording directory, then re-run `backtest fixtures`.
-A recording with `gate_passed: null` is valid: it is counted as an unknown gate
-outcome, not a pass.
+**Do this:** Correct or delete the folder that the message names.
 
 ## H
 
 ### `head-mismatch`
 
-The bundle carries no reviewed head, or the checked-out head is not the reviewed head.
+The files on your computer aren’t at the commit that was reviewed.
 
-**What to do:** Check out the reviewed commit (or re-fetch the bundle), then re-run validation or
-`fix`; on a PR bundle `fix` refuses until the checkout is on the bundle's head.
+**Do this:** Switch to that commit, for example with `gh pr checkout 12`. Or fetch the change again.
 
 ### `host-mismatch`
 
-A host call could not be pinned to the target's host, and the message names the hosts involved. The target is a GitHub host on a non-default port, or a GitLab host on one while `GITLAB_HOST` (with `GITLAB_API_HOST`, `CI_SERVER_FQDN` under CI auto-login, and `GITLAB_REPO`) does not make glab's default host exactly that host; `GITLAB_API_HOST` (or `CI_SERVER_FQDN` under glab's CI auto-login) names another server than a GitLab target, which glab would send its API calls to instead; an SSH GitLab origin's host is one `GITLAB_HOST` serves on another port; `FORGEJO_HOST` names another host than the target; the bundle `post` would publish was fetched from another host than the target, or records no review URL when a real post names only a typed `<owner/repo> <pr>`; or a `gh`/`glab` argv names a host or repository in a spelling the pin cannot control.
+Verdict isn’t sure which server this pull request is on, so it asks none. This happens with a server of your own.
 
-**What to do:** Point the target, the bundle, and the host variable at one host: set `FORGEJO_HOST` and `FORGEJO_TOKEN` (or `GITLAB_HOST`) for the target's host, re-fetch the target before posting, or pass a target on the bundle's host. For a GitLab host on a non-default port (`gitlab.corp.example:8443`), glab's `--hostname` takes no port, so verdict runs `glab` unpinned and lets its default host answer; that is allowed only when the environment glab inherits already makes the default exactly the target. Set `GITLAB_HOST=https://gitlab.corp.example:8443` (the same host and port), unset `GITLAB_API_HOST` or set it to that bare `host:port` (no scheme, no path), under `GLAB_ENABLE_CI_AUTOLOGIN` also set `CI_SERVER_FQDN` to it, and unset `GITLAB_REPO`. An SSH `origin` never qualifies: it names no web port, so pass the pull request URL instead. For a GitHub host on a non-default port, pass `<owner/repo> <pr> --provider github` to let `gh`'s own default decide the reads; `post` refuses a GitHub bundle recorded on such a host even under a typed pair, because `gh`'s `--hostname` takes no port and post never writes to an unpinned host: publish that review from the host's web interface, or serve the host on its default port and re-fetch. For `GITLAB_API_HOST`, unset it or set it to the target's host.
+**Do this:** Set `GITLAB_HOST` or `FORGEJO_HOST` to the server of this pull request, with the port if it has one. Then fetch again. On GitHub Enterprise with a port of its own, `post` doesn’t work.
 
 ### `html-not-export`
 
-The HTML export destination is a file or a non-empty directory without
-Verdict's export file set and static-page marker.
+The folder for the web pages has other files in it.
 
-**What to do:** Choose a new or empty directory, or a previous HTML export directory.
+**Do this:** Name a new or an empty folder.
 
 ### `html-symlink`
 
-The HTML export destination is a symlink.
+The folder for the web pages is a link.
 
-**What to do:** Choose a directory path that is not a symlink. Verdict does not follow the
-export destination link.
+**Do this:** Name a real folder.
 
 ## I
 
 ### `id-taken`
 
-`--id` is already taken.
+Another rule has this name already.
 
-**What to do:** Pass a different `--id`.
+**Do this:** Choose another after `--id`, or leave it out.
 
 ### `ignore-too-large`
 
-The trusted `.verdict/ignore` exceeds 64 KiB or 1,000 patterns.
+`.verdict/ignore` is too long.
 
-**What to do:** Reduce the file below both limits, then re-fetch.
+**Do this:** Shorten it to fewer than 1,000 lines. One pattern for a folder often replaces many.
 
 ### `index-capped`
 
-The tree or shard store crossed the index caps (20,000 files, a 96 MiB
-tree, or a 256 MiB shard cache); the message names the measured number.
+Your repository is larger than the index takes. The message has the number.
 
-**What to do:** Narrow `--from`/`--at` to a smaller tree, or raise the caps deliberately.
+**Do this:** Raise the limit that it names, under [`index.…`](/reference/settings#the-rest).
 
 ### `index-corrupt`
 
-A stored tree or shard is truncated or invalid.
+The index is damaged.
 
-**What to do:** Delete `.verdict/index` and rebuild with `verdict index build`.
+**Do this:** Delete the folder `.verdict/index` and build it again: `verdict index build`.
 
 ### `index-failed`
 
-An index store read or write failed, or git could not be run.
+The index couldn’t be read or written.
 
-**What to do:** Confirm git works in the checkout, make `.verdict/index` writable, then
-re-run.
+**Do this:** Check that Git works here, and that you may write into `.verdict/index`.
 
 ### `ingest-failed`
 
-Reading the SARIF input or writing the updated `findings.json` failed (for example, a symlinked or unreadable SARIF file, or a non-writable bundle directory).
+The file of your scanner couldn’t be read, or its results couldn’t be saved.
 
-**What to do:** Confirm the `--from sarif <file|->` path is a readable regular file (not a symlink) or valid stdin stream and that `.verdict/state/<bundle>` is writable, then re-run `verdict ingest`.
+**Do this:** Check the path. It has to be a real file, not a link.
 
 ### `init-failed`
 
-`init` could not create `.verdict` or write a control file (storage not writable).
+Verdict couldn’t create the folder `.verdict`.
 
-**What to do:** Make the directory writable, then re-run `init`.
+**Do this:** Check that you may write into this repository.
 
 ### `internal`
 
-An unexpected internal error; the message carries the detail.
+Something went wrong inside of Verdict. It isn’t your fault..
 
-**What to do:** Re-run the same command; if it repeats, report it with the full output.
+**Do this:** Run it again. If it stays, [report it](https://github.com/stainless-code/verdict/issues) with the whole message.
 
 ### `issue-invalid`
 
-A `fetch` `--issue` operand is not one of the three accepted shapes; a
-GitHub `owner/repo#12` or issue URL, or a bare `#12`. The message names the
-operand and what was wrong: whitespace, an unrecognised reference, a missing or
-zero number, or a bare `#12` on a non-GitHub provider (there is no repository to
-join the number to there).
+Verdict doesn’t know which issue you mean.
 
-**What to do:** Pass `--issue owner/repo#12`, `--issue '#12'` (GitHub only), or
-`--issue https://github.com/owner/repo/issues/12`, then re-run. A bare number on
-another host refuses because the reference cannot name a repo; spell it out as
-`owner/repo#12`, which reads `gh` on any provider. An issue in another tracker
-(Linear, Jira, ...) is not an issue reference: write that tracker's text to a
-file and pass it as `--spec <file>`.
+**Do this:** Write `--issue owner/repo#12`, or the address of the issue on GitHub. For Jira or Linear, save the text in a file and use `--spec`: [Does it do what was asked?](/rules/issue-or-spec)
 
 ## L
 
 ### `learn-failed`
 
-`learn` could not write the knowledge-base store (or create `.verdict`).
+The rule couldn’t be saved.
 
-**What to do:** Make `.verdict` writable (or restore the knowledge-base store from backup), then re-run.
+**Do this:** Check that you may write into `.verdict/`.
 
 ### `ledger-too-large`
 
-The attach would have pushed `.verdict/incidents.jsonl` past the 8 MiB the reader opens, so it wrote nothing: a ledger that size can never be read again, which would block every later attach and `trend --incidents`.
+The list of incidents is full. Nothing was added.
 
-**What to do:** Trim or archive rows from `.verdict/incidents.jsonl` (it is a plain JSONL file you own), then re-run the attach.
+**Do this:** Move old lines out of `.verdict/incidents.jsonl` into another file.
 
 ## M
 
 ### `manager-failed`
 
-The package manager's update command failed; the message names its exit or error.
+npm, Homebrew or whatever installed Verdict couldn’t update it.
 
-**What to do:** Fix the manager invocation named above (the manager owns the install), then re-run `upgrade`.
+**Do this:** Read its message above, and run its command by hand.
 
 ### `manager-missing`
 
-The channel's package manager is not on `PATH`.
+Verdict was installed with a program that isn’t here any more.
 
-**What to do:** Install it, then re-run the printed update command.
+**Do this:** Install that program again, or install Verdict [in another way](/start/install).
 
 ### `mcp-config-backup-failed`
 
-The existing MCP config could not be backed up.
+Verdict saves the settings of your agent before it changes them, and couldn’t. Nothing was changed.
 
-**What to do:** Check the config path and permissions named above, then re-run.
+**Do this:** Check who may write into the folder that the message names.
 
 ### `mcp-config-foreign`
 
-The file already configures the MCP entry differently.
+Your agent has an entry with the name `verdict` already, and it’s a different one. Nothing was changed.
 
-**What to do:** Remove the existing MCP entry by hand, then re-run.
+**Do this:** Delete that entry by hand, then run the command again.
 
 ### `mcp-config-no-home`
 
-`HOME` is unset or relative (and, for codex, `CODEX_HOME` is unset).
+Verdict doesn’t know where your home folder is.
 
-**What to do:** Set `HOME` to your home directory (or set `CODEX_HOME`), then re-run.
+**Do this:** Set `HOME` to its full path.
 
 ### `mcp-config-read-failed`
 
-The current directory cannot be resolved, or the config path cannot be inspected or read.
+The settings of your agent couldn’t be read.
 
-**What to do:** Check the config path and permissions named above, then re-run.
+**Do this:** Check the path in the message, and who may read it.
 
 ### `mcp-config-unknown-agent`
 
-`mcp config` got no (or an unknown) `--agent`.
+Verdict can’t write the settings of this agent.
 
-**What to do:** Pass `--agent` with one of `claude|cursor|codex|gemini|qwen|windsurf|opencode|goose|copilot`.
+**Do this:** Use one of the nine: `claude`, `cursor`, `codex`, `gemini`, `qwen`, `windsurf`, `opencode`, `goose`, `copilot`. For another, copy the entry of `claude` by hand.
 
 ### `mcp-config-unmergeable`
 
-The host is print-only, or the file's TOML shape cannot be merged (the message names the line).
+Verdict can’t add its entry to this file by itself.
 
-**What to do:** Copy the printed snippet by hand (print-only hosts), or fix the TOML quoting/shape named above and re-run.
+**Do this:** Copy the printed text into it.
 
 ### `mcp-config-unparseable`
 
-The config file's JSON/TOML does not parse.
+The settings of your agent have a mistake, so Verdict leaves them alone.
 
-**What to do:** Fix the JSON/TOML syntax (or move the file aside), then re-run.
+**Do this:** Correct the line that the message names, then run it again.
 
 ### `mcp-config-write-failed`
 
-The config directory cannot be created, the path is a symlink, or the file cannot be written.
+The settings of your agent couldn’t be written.
 
-**What to do:** Check the config path and permissions named above, then re-run.
+**Do this:** Check who may write into that folder. If the file is a link, change the file that it points to.
 
 ### `missing-bundle`
 
-The bundle is absent; nothing fetched it yet. For `backtest score`, the run has no `mine.json` (never mined) or no `prs/` records (never replayed).
+There is no review with this name or number here yet.
 
-**What to do:** Run `fetch` first (`verdict fetch <owner>/<repo> <pr>`, or `verdict fetch-local` for a local bundle). For a backtest run, mine it (`verdict backtest mine --since … --run <id>`) and replay it (`verdict backtest replay --run <id> --agent <name>`) before scoring.
+**Do this:** Get the change first, with `verdict fetch` or `verdict fetch-local`. A review of your own begins with `local-`, such as `local-work`. For `backtest`, run `mine` and `replay` before `score`.
 
 ### `missing-chunk-coverage`
 
-The bundle lacks chunk coverage.
+For a change in parts, the review doesn’t say which parts were read.
 
-**What to do:** Re-fetch the bundle with `--chunk`, then re-synthesize across all chunks and re-run.
-
-From `demo`, re-run for a fresh bundle, or with another agent (`--agent <name>`) if this one repeats the problem; `--keep` keeps the bundle to inspect.
+**Do this:** Fetch it again with `--chunk`, and review it again.
 
 ### `missing-chunk-snapshot`
 
-The bundle lacks the chunk hunk snapshot.
+For a change in parts, one of the files is missing.
 
-**What to do:** Re-fetch the bundle with `--chunk`, then re-synthesize across all chunks and re-run.
-
-From `demo`, re-run for a fresh bundle, or with another agent (`--agent <name>`) if this one repeats the problem; `--keep` keeps the bundle to inspect.
+**Do this:** Fetch it again with `--chunk`, and review it again.
 
 ### `missing-compare-bundle`
 
-`report --compare` names no bundle: the directory does not exist, or a PR/local slug has no directory under `.verdict/state`.
+The older review for the comparison isn’t there.
 
-**What to do:** Pass an existing bundle directory, or the PR number or `local-<name>` the prior run wrote under `.verdict/state`, then re-run.
+**Do this:** Look into `.verdict/state/` for its name.
 
 ### `missing-diff`
 
-`full.diff` is absent.
+The change itself is missing in the folder of the review.
 
-**What to do:** Fetch the PR first, then re-run.
+**Do this:** Fetch it again.
 
 ### `missing-findings`
 
-`findings.json` is absent.
+Nothing is stored for this review yet. Either `record` hasn’t run, or `run` failed before it.
 
-**What to do:** Run `post` or `record` first, then re-run.
+**Do this:** Run `verdict record`. If that complains too, look at what `run` said.
 
 ### `missing-fix-patch`
 
-The bundle holds no `fix.patch`, or the one there is empty: no fix pass has run on it, or the pass changed nothing.
+There is no patch yet: `fix` hasn’t run, or nothing was changed after it.
 
-**What to do:** Run `verdict fix` on the bundle, then preview the patch again.
+**Do this:** Run `verdict fix`, let the finding be fixed, then look again.
 
 ### `missing-index`
 
-No tree file exists for the queried tree.
+There is no index for this version of your code.
 
-**What to do:** Run `verdict index build` at the revision the refusal names (`--at <ref>`,
-or `--from <dir>` for a directory hand-off). The message pairs the ref you
-typed with the tree it resolved to, so `no index for HEAD (tree <tree>)` says
-which tree is unbuilt.
+**Do this:** Build it: `verdict index build`. After new commits, build it again.
 
 ### `missing-patch`
 
-`patch.json` is absent; nothing claimed to verify.
+`verify` doesn’t know what to run.
 
-**What to do:** Produce the patch claim first, then re-run `verify`.
+**Do this:** Write `patch.json` with a command, or let `verdict fix` tell your agent to: [Prove that a fix works](/guides/prove-a-fix).
 
 ### `missing-post`
 
-`post.json` is absent (or carries no review id/head); nothing posted to calibrate.
+This review was never posted, so there is nothing to compare it with.
 
-**What to do:** `post` for real first, then re-run `calibrate`.
+**Do this:** Post it first. For your own reviews, use `calibrate --probe`.
 
 ### `missing-review-file`
 
-The review file is absent.
+There is no review yet: `review.json` is missing.
 
-**What to do:** Have the agent write `{schema_version: "1", findings: [...]}` to the review file first, then re-run.
+**Do this:** Let your agent review: `verdict run … --agent claude`. If you did, look at what it said at the end.
 
 ### `missing-sarif`
 
-`ingest` was invoked without a source (no `--from sarif <file|->`, or an MCP call without `from`) or with an empty path or stdin stream.
+`ingest` doesn’t know which file to read.
 
-**What to do:** Pass `--from sarif <file>`, or `--from sarif -` to read stdin, then re-run `verdict ingest`.
+**Do this:** Write `--from sarif results.sarif`, or `--from sarif -` to read what another command prints.
 
 ### `missing-selection`
 
-`fix --selected` found no `selected.json` in the bundle; nothing recorded
-which sigs a human reacted to.
+Verdict doesn’t know which findings somebody gave a 👍. Only GitHub has that, and only after a fetch.
 
-**What to do:** Re-run the bundle's fetch. Only a GitHub fetch reads reactions, so a
-GitLab or Forgejo bundle never carries the file; use `--all` or `--sig` there.
+**Do this:** Fetch the pull request again. On other hosts, use `--all` or `--sig`.
 
 ### `missing-sig`
 
-`show` got no `--sig`.
+`show` needs to know which finding.
 
-**What to do:** Re-run with `--sig <sig>` (a short prefix works).
+**Do this:** Add `--sig` with the first characters of its name. `verdict report` lists them.
 
 ### `missing-source`
 
-A required record source is absent (the message names it).
+A file of this review is missing. The message names it.
 
-**What to do:** Run the fetch/record step that produces it first, then re-run.
+**Do this:** Fetch the change again, then run `record` again.
 
 ### `missing-tool`
 
-A required external tool is not installed.
+Verdict needs a program that isn’t installed. The message names it.
 
-**What to do:** Install the tool named above (or put it on `PATH`), then re-run.
+**Do this:** Install it. `verdict doctor` shows whether anything else is missing.
 
 ## N
 
 ### `needs-confirm`
 
-`init` would overwrite existing control files without confirmation.
+There are settings already, and `init` doesn’t overwrite them without asking.
 
-**What to do:** Re-run with `--yes` after reviewing the preview.
+**Do this:** Look at the preview. If you want it, add `--yes`.
 
 ### `no-open-findings`
 
-`handoff` projects the open inline findings a `fix` run would take, and
-the bundle holds none at or above the severity floor (and under the `--paths`
-globs, when given).
+There is nothing to hand over: nothing important is open.
 
-**What to do:** Lower `--min-severity` (or pass `off`), widen `--paths`, or read the whole
-bundle with `report --status open`.
+**Do this:** That’s good news. To include small remarks: `--min-severity informational`.
 
 ### `no-patch-match`
 
-No local bundle matched the patch operation.
+None of your own reviews fits this pull request.
 
-**What to do:** Pass `--from <local-slug>`, or re-fetch the target bundle so `identity.json` exists.
+**Do this:** Name one with `--from local-work`. It has to be about the same change.
 
 ### `no-pr-target`
 
-The verb needs a PR bundle (local bundles never post).
+This works only with a pull request, and this review is of your own changes.
 
-**What to do:** `fetch` the PR first; local bundles use `record` and `report`.
+**Do this:** When there is a pull request, [take the findings along](/reference/commands/adopt). Until then, use `report`.
 
 ### `no-reproduction`
 
-`fix --test` needs a reproduced finding's retained artifact, and the sig carries no reproduction receipt or the retained file cannot be read.
+This finding has no program that shows the fault, so there is no test to save.
 
-**What to do:** Re-run `record` with a reproduction block so the bundle retains the artifact, then re-run `verdict fix <owner/repo> <local-slug|pr> --test <sig>`.
+**Do this:** Only findings with the word `reproduced` have one. Write a test yourself, or ask your agent for one.
 
 ### `no-review-artifact`
 
-The agent exited `0` but wrote no usable artifact (`review.json`, or `drain.replies.json` for `drain`): none, or a non-file. A broken invocation and a declined review both end here.
+Your agent ended without an error, but wrote no review. Often it had no permission, or it refused the text.
 
-**What to do:** If the agent declined the content, re-run with another agent (`--agent <name>`). Otherwise the fix follows the verb that launched it:
-
-- `run`: run the printed command yourself (`--print --finders 1`; `--print` renders one command, so two finders refuse it) to see why no `review.json` appeared, then fix the invocation and re-run.
-- `drain`: read the recorded tail in `.verdict/state/<pr>/launcher.json`, then fix the invocation (the agent's own flags go after `--`) and re-run.
-- `demo`: read the recorded tail in `launcher.json`, which survives only with `--keep`, then fix what the agent CLI reports and re-run.
-
-`loop` and `backtest` print no `try:` line for this code: `loop` names it in its stop line and `summary.json`, and `backtest` records it as that candidate's row `status`.
+**Do this:** Run it once with `--print --finders 1`, copy the command, and see what your agent says. Or take another agent.
 
 ### `no-run-bundle`
 
-The bundle has no verified `run.json`.
+A file of this review is missing or was changed.
 
-**What to do:** Re-fetch it before deep validation.
+**Do this:** Fetch the change again.
 
 ### `no-selected-findings`
 
-`selected.json` names sigs, and none of them is an open inline finding in
-the store; they were addressed, deferred, or re-sigged since the fetch. An
-empty `sigs` list lands here too: it selects nothing, so it is never read as
-"every finding".
+None of the findings with a 👍 is still open.
 
-**What to do:** Re-fetch the PR to re-record the current reactions, or triage the sigs
-first. `--min-severity` and `--paths` also narrow a selection to nothing, and a
-hand-edited bundle whose `sigs` is `[]` needs a re-fetch to name any.
+**Do this:** Nothing to do, or fetch again to see new ones.
 
 ### `no-threads`
 
-`calibrate` joins live threads; nothing to settle on a local bundle.
+A review of your own has no comments to compare with.
 
-**What to do:** `adopt` and `post` first, then calibrate the PR.
+**Do this:** Use `--probe`, which goes by your own decisions.
 
 ### `no-verify-cmd`
 
-`patch.json` carries no `verifyCmd` to execute, or an editor asked `verdict lsp` to verify a finding while `patch.json`'s check names another.
+`patch.json` doesn’t say which command proves the fix, or it is about another finding.
 
-**What to do:** Add a `verifyCmd` to the patch claim, then re-run `verify`.
+**Do this:** Add `"verifyCmd": "npm test"`: [Prove that a fix works](/guides/prove-a-fix).
 
 ### `no-verify-history`
 
-`verify --rerun` found no recorded run in the bundle's `verify-history.json`.
+There is no stored run to repeat.
 
-**What to do:** Run `verify` once, then `verify --rerun`.
+**Do this:** Run `verdict verify` once without `--rerun`.
 
 ### `not-a-repo`
 
-The command needs a git worktree and this directory is not one.
+This folder isn’t a Git repository.
 
-**What to do:** Run inside a git worktree, then re-run.
+**Do this:** Change into yours, then run the command again.
 
 ### `not-found`
 
-The MCP dashboard query named a bundle this served root does not hold.
+Your agent asked for a review that isn’t there.
 
-**What to do:** List bundles with `query-bundles` first, then re-issue the call with the right bundle name.
+**Do this:** Ask for the list of reviews first.
 
 ### `not-local`
 
-`record` found neither a local bundle nor a fetched PR record, or `fix` got a corpus bundle.
+There is no change with this name to store a review for.
 
-**What to do:** Run `fetch` or `fetch-local` first, then `record`.
-`fix` runs on PR bundles too (the instructions name the `post` landing there) but
-never on a `corpus-*` bundle, which is a benchmark input, not review work.
+**Do this:** Fetch it first, with `verdict fetch` or `verdict fetch-local`.
 
 ### `not-retired`
 
-The rule is already active.
+This rule is in use already.
 
-**What to do:** Check the rule status with `learn --status`, then re-run.
+**Do this:** Nothing to do. `verdict learn --status` shows all rules.
 
 ### `not-verdict-authored`
 
-The thread is authored by someone (or something) else; only verdict-authored threads resolve.
+Somebody else wrote this comment, and Verdict closes only its own.
 
-**What to do:** Resolve only verdict-authored threads (pass the ids from `threads.json`).
+**Do this:** Close it on the page of the pull request.
 
 ## P
 
 ### `pack-conflict`
 
-A higher-layer pack declares an id a lower-layer pack already declares, without naming that pack in `replace`; or `replace` names a pack that is not loaded or is not below the declaring pack.
+Two packs have a rule or a question with the same name.
 
-**What to do:** Add `"replace": ["<lower pack name>"]` to the higher pack's manifest (replacement is downward only), or rename the id. Then re-run.
+**Do this:** Rename one. If yours should replace the other, name that pack under `replace` in your `pack.json`.
 
 ### `pack-git-failed`
 
-The hermetic `git clone`, the HEAD resolution, the detached checkout `pack add` runs, the pinned `refs/tags/<tag>` or commit `pack sync` fetches, or the `git merge-base` the trusted-base read runs on a default branch that resolves, could not complete: the remote or the ref was not found, the credential was refused, the network is down, the five-minute clone budget ran out, or the default branch shares no merge base with `HEAD` (a shallow or partial clone). git's own error text is never printed, because it can carry the source URL, its query, or the ref.
+Git couldn’t get the pack. For your safety, its own message isn’t shown, because it could contain a password.
 
-**What to do:** Check the source spelling, the `@ref`, your access (an ssh key for an ssh source), and the network, then re-run. For a private remote, use ssh with a key rather than a token in the URL. A merge-base refusal names the branch: fetch the default branch and its history (`git fetch origin <branch>`) so `HEAD` and the branch meet, then re-run.
+**Do this:** Check the address, the version after `@`, and your access: `git ls-remote <address>` tells you more. In CI, also get the whole history of your main branch.
 
 ### `pack-lock-drift`
 
-`.verdict/verdict.lock` no longer matches the vendored repo pack: its tree hash differs, its pack directory is gone, or its `sig` does not match the entry's name, source, version, and hash (plus `org_path` and `org_ref` on a row `pack sync` wrote). When a base-owned `org_pack` pin governs, the vendored central pack was edited (or deleted) after `pack sync`.
+A pack in `.verdict/packs/` isn’t the one that was pinned. Somebody has changed or deleted it.
 
-**What to do:** Re-add the pack with `verdict pack add <dir|git-url>[@ref]` so the lock records the current tree, or restore the pack the lock pins, then re-run. For a central pack, re-sync it with `verdict pack sync` instead. A bundle keeps the lock controls captured at fetch, so repair the trusted base and fetch a fresh bundle before repeating `post` or `record`.
+**Do this:** Was it you? Then add it again with `verdict pack add`. If not, bring the old files back with Git. For the pack of your organisation: `verdict pack sync`.
 
 ### `pack-lock-missing`
 
-A repo pack under `.verdict/packs/` has no `.verdict/verdict.lock` entry, or the lock file is absent while repo packs exist. When a base-owned `org_pack` pin governs, no row synced from the pinned repository exists yet, or the row that exists was synced at another `ref`; a bumped tag such as `v1.0.0` to `v1.1.0` repins the pack, and the vendored tree is still the old ref's.
+A pack in `.verdict/packs/` was never pinned, or a new version was named and not fetched yet.
 
-**What to do:** Run `verdict pack add <dir|git-url>[@ref]` to vendor the pack and write its lock entry, commit both, then re-run. For a central pack, run `verdict pack sync` to vendor the pinned `repo@ref` and lock it. A bundle keeps the lock controls captured at fetch, so repair the trusted base and fetch a fresh bundle before repeating `post` or `record`.
+**Do this:** Add it with `verdict pack add` and commit both. For the pack of your organisation: `verdict pack sync`.
 
 ### `pack-staging-stale`
 
-A crashed re-add left a dot-prefixed `.verdict/packs/.<slug>.tmp-*` staging tree or `.old-*` backup that the next add of that pack cannot remove (usually its permissions), so the add refuses rather than stage beside it.
+An earlier `pack add` was interrupted and left a folder behind.
 
-**What to do:** Delete the path the message names by hand (`rm -rf .verdict/packs/.<slug>.tmp-* .verdict/packs/.<slug>.old-*`), then re-run. The loader already ignores those siblings, so a listed pack is not affected.
+**Do this:** Delete the one that the message names, then try again.
 
 ### `pack-test-cases`
 
-The lens pack has no eval cases under `evals/`.
+This pack has no examples to test it with.
 
-**What to do:** Add `evals/<case>/diff.patch`, `findings.json`, and `expect.json` to the pack, then re-run `verdict pack test`.
+**Do this:** Add one below `evals/`: [Share rules as a pack](/build/rule-packs).
 
 ### `pack-too-large`
 
-A lens pack exceeds the per-file (64 KiB), per-pack (1 MiB), file-count (256), or lens-count (64) cap.
+The pack is too large.
 
-**What to do:** Trim the pack under those caps, then re-run.
+**Do this:** Shorten it: at most 64 KiB for a file, and 1 MiB or 256 files in all.
 
 ### `pack-unsafe-path`
 
-A lens pack root, file, or symlink escapes the pack directory, the pack root itself is a symlink, or a FIFO/device entry sits where a regular pack file belongs.
+A file in the pack is a link, or points outside of the pack.
 
-**What to do:** Keep the pack root a real directory, every body a regular file, and every path relative with no symlink components, then re-run.
+**Do this:** Put real files in their place.
 
 ### `panel-empty`
 
-The bundle has no pinned `panel` roster, fewer than two members, or no known head.
+`panel` needs at least two models, and none are set.
 
-**What to do:** Configure `defaults.panel` with the synthesizer first, re-fetch, then run `verdict panel`.
+**Do this:** Name them under `defaults.panel` in `.verdict/config.json`, then fetch again: [`panel`](/reference/commands/panel).
 
 ### `panel-stale`
 
-`verification/verdicts.json` names a different head from the current bundle.
+The reviewers have checked an older commit.
 
-**What to do:** Dispatch `verification/dispatch.md` against the current head and rewrite `verification/verdicts.json`; then retry `record` or `post`.
-
-From `demo`, re-run for a fresh bundle, or with another agent (`--agent <name>`) if this one repeats the problem; `--keep` keeps the bundle to inspect.
+**Do this:** Review again.
 
 ### `panel-too-large`
 
-More than 100 inline findings or 4 verifiers would exceed the 400-dispatch limit.
+There are too many findings or models for one round.
 
-**What to do:** Narrow the review or pinned roster, re-fetch if the roster changed, then run `verdict panel`.
+**Do this:** Review a smaller change, or name fewer models.
 
 ### `partial-clone`
 
-`backtest mine` ran in a partial clone (`git clone --filter=blob:none`). Blame fetches each missing blob from the promisor remote on its own round-trip, so the run stalls on the network instead of finishing.
+Your copy of the repository has no old file contents, so `backtest` would load each one over the network.
 
-**What to do:** Re-clone without `--filter=blob:none`, or unset the remote's `promisor` and `partialclonefilter` settings and run `git fetch --refetch`, then re-run.
+**Do this:** Clone it again without `--filter=blob:none`.
 
 ### `patch-stale`
 
-Applying `fix.patch` was refused because a file it changes is not at the content the patch was made from (it changed, already holds the patched content, or has unsaved edits in the editor), the patch changed since it was previewed, or the editor did not take the edit. Nothing is fuzzy-applied.
+Your files have changed since this patch was made, so it doesn’t fit any more. Nothing was changed.
 
-**What to do:** Save or restore the named files to the base the patch was made from, or run `verdict fix` again for a patch of the current tree. If every file already holds the patched content, there is nothing to apply. If the editor refused the edit, check the files it names.
+**Do this:** Save your files, then run `verdict fix` again.
 
 ### `patch-unsafe`
 
-`fix.patch` is not a patch verdict will hand to an editor: the repository commits it (or git cannot say whether it does), it names a path outside the checkout, a symlink or `.git`, renames or changes a file mode, adds a binary or text that is not UTF-8, creates a file that starts with a byte order mark, or is too large.
+Verdict doesn’t give this patch to your editor, because it does something unusual, such as writing outside of the repository.
 
-**What to do:** Read `.verdict/state/<bundle>/fix.patch`; apply it by hand with `git apply` only if you trust every path in it.
+**Do this:** Read `fix.patch` in the folder of the review. Apply it by hand only if you trust every line.
 
 ### `post-content-changed`
 
-A confirmed `verdict serve --allow-post` submit built a review different from the one the preview pinned, because a bundle file changed after the verified re-render. The server answers `409 post-content-changed`. Nothing was posted: the check runs before any host write.
+The review has changed since you looked at the preview. Nothing was posted.
 
-**What to do:** Re-run the preview to see the review as it is now, then submit again.
+**Do this:** Open the preview again, read it, then post.
 
 ### `post-failed`
 
-The post submission failed (anchor drift or body size; the message says which).
+Your code host didn’t accept the review. The message says why.
 
-**What to do:** Narrow anchor drift or body size (see above), then re-run.
+**Do this:** If the lines have moved, fetch and review again. If it’s too long, post less: `--min-severity important`.
 
 ### `post-secret-shaped`
 
-A review draft carries a secret-shaped value; `review.json` for `post`, `drain.replies.json` for `drain --post`.
+The text contains something that looks like a key or a token. Nothing was posted.
 
-**What to do:** Remove the value from the draft and re-run. `post` can pass `--allow-secret-values` to publish it anyway; `drain --post` has no override, and `drain --post --dry-run` refuses the same way before any write: remove the value from `drain.replies.json` (rotate it if it was real), then re-run `drain --post`.
+**Do this:** Take it out of the review. If it was real, make a new one at your provider. If it’s harmless, `post` takes `--allow-secret-values`.
 
 ### `post-timeout`
 
-A confirmed `verdict serve --allow-post` submit did not finish within its five-minute bound, so the stalled host call was stopped and the bundle lock released. The host may or may not have recorded the review.
+Your code host didn’t answer in time. The review may be there or not.
 
-**What to do:** Check the pull request for the review. Re-run the preview and submit again only if it is absent.
+**Do this:** Look at the pull request first. Post again only if it isn’t there.
 
 ### `posture-broader`
 
-`verify --rerun` was asked to run a recorded command with less isolation than the run that recorded it, with an `--env-allowlist` name no recorded run passed, or (Linux) with unix sockets open under `sandbox.verify_unix_sockets` when the recorded sandbox had them shut.
+You want to repeat a test with more freedom than it had the first time. Then the result would say something else.
 
-**What to do:** Pass the sandbox flag the message names, drop the extra names, or remove the setting; or run `verify` to record a new run.
+**Do this:** Use the same options as before. Or make a new proof: run `verify` without `--rerun`.
 
 ### `pr-not-open`
 
-The PR is not open (the bundle is stale).
+This pull request is merged or closed.
 
-**What to do:** Re-fetch the PR, then re-run.
+**Do this:** If it was opened again, fetch it again.
 
 ### `pr-read-failed`
 
-The PR could not be read from the host, or a host read kept disagreeing
-with itself (a GraphQL head that is not yet the REST head, a torn view
-document) for the whole bounded wait.
+Your code host didn’t give a clear answer about the pull request. Right after a push, that’s normal.
 
-**What to do:** Run `gh auth status` (GitHub) or `glab auth status` (GitLab), confirm the
-repo/PR spelling, then re-run. A GitLab refusal carries the start of
-`glab`'s own error, so a 403 or a missing token shows there. A bounded
-`pr-wait` retries an inconsistent observation on its next interval and names the
-retried count in this refusal, so a wait right after a push usually recovers by
-itself; rerun once the push settles. `--once` never retries.
+**Do this:** Wait a moment and try again. If it stays, check your login with `verdict doctor`.
 
 ### `privacy-unavailable`
 
-Privacy exclusions are configured but the diff carries no file sections, so applied exclusions cannot be shown.
+You have files that no agent may see, and Verdict can’t tell whether they are in this change.
 
-**What to do:** Re-fetch a bundle with file sections (or drop the exclusions), then re-run.
+**Do this:** Fetch it again. If it stays, the change has no files that Verdict can tell apart.
 
 ### `prompt-dump-failed`
 
-An embedded review Procedure file is missing from the binary. The
-message names the path (`PROCEDURE.md`, `prompts/system.md`,
-`prompts/review.md`, or `prompts/diagrams.md`); the working directory cannot
-supply a replacement, so no partial Procedure is written or printed.
+A part of the program is missing.
 
-**What to do:** Reinstall verdict from a signed release, then re-run.
+**Do this:** Install Verdict again: [Install Verdict](/start/install).
 
 ### `provider-unimplemented`
 
-The provider documents no path for this verb.
+Your code host doesn’t offer this, or Verdict doesn’t support it there yet.
 
-**What to do:** Use the verb named above for this bundle kind (`post` reaches GitHub, GitLab, Forgejo, Bitbucket, and Azure DevOps; the other hosts use `record` and `report`).
+**Do this:** [What works on each host](/hosts) shows it.
 
 ### `provider-unknown`
 
-Origin names an unknown or ambiguously configured host. Supported public hosts are `github.com`, `gitlab.com`, `gitcafe.com`, `codeberg.org`, `bitbucket.org`, `dev.azure.com`, and `ssh.dev.azure.com`.
+Verdict can’t tell which code host this is.
 
-**What to do:** Pass `--provider github|gitlab|gitcafe|forgejo|bitbucket|azure`, or configure `GITLAB_HOST` / `FORGEJO_HOST` for a self-hosted installation. Remote URLs are withheld to protect embedded credentials.
+**Do this:** Add it, such as `--provider gitlab`. For a server of your own, also set `GITLAB_HOST` or `FORGEJO_HOST`.
 
 ## R
 
 ### `rationale-required`
 
-The veto needs a human rationale on the record.
+Your decision needs a reason, so that others understand it later.
 
-**What to do:** Add `--rationale` with 30+ chars, or `--force`.
+**Do this:** Add `--rationale` with at least 30 characters.
 
 ### `read-only-tool`
 
-An MCP call names a tool hidden by `--read-only` because it writes local state, or an editor sent a `--read-only` `verdict lsp` a write command.
+You have started Verdict with `--read-only`, and this would change something.
 
-**What to do:** Restart the server without `--read-only`.
+**Do this:** Start it without that option, if your agent or editor may change things.
 
 ### `record-failed`
 
-`record` could not write its capture, or `fetch`/`fetch-local` could not record a consented run's receipt in the bundle's `budget.json` (the message names the file and the error). `run` and `loop` refuse the same way. A ledger too large to read back with another receipt in it refuses too. The ledger is left as it was.
+A result or a cost couldn’t be saved. The message names the file.
 
-**What to do:** Make the bundle directory writable (or re-fetch the bundle), then re-run. If the message says the ledger would be larger than any spend record, move `budget.json` aside after noting the spend it records, which verdict then stops counting. If the message says the lock is busy, another run is writing the ledger: re-run once it finishes. If it says a `.lock` file `is not a plain lock file` (a symlink, a hard-linked file, or not a regular file), remove that file while no other run is writing. Every verdict lock follows this rule, so `learn-failed`, `triage-failed`, and `drain-failed` can carry the same message. If it says a path `is a symlink: refusing to write through it`, a directory under `.verdict` is a link: replace it with a real directory.
+**Do this:** Check that you may write into it. If another run is busy, wait for it. If the file is a link, put a real one in its place.
 
 ### `record-stale`
 
-The bundle's `record.json` no longer matches the review post is publishing; `review.json`, `full.diff`, or the bundle head moved after `record` wrote its decision, so the stored approval receipt describes a different review.
+The review has changed since it was checked.
 
-**What to do:** Run `verdict record <repo> <slug>` again on the current review (then `post`), so the published body and approval are the decision verdict stored.
+**Do this:** Run `verdict record` again, then `post`.
 
 ### `repair-exhausted`
 
-A repair round repeated the prior `review.json` bytes while it was still malformed, so there was no progress to spend. A run that spends its round cap on a malformed review refuses `bad-review-input` instead.
+Your agent got a list of mistakes and wrote the same review again.
 
-**What to do:** Fix every error named in `error.problems` (the round files show what the agent wrote), then re-run.
-
-From `demo`, re-run for a fresh bundle, or with another agent (`--agent <name>`) if this one repeats the problem; `--keep` keeps the bundle to inspect.
+**Do this:** Run it again, or take a larger model.
 
 ### `report-failed`
 
-`report` could not read the bundle's review input.
+There is no review to show, or it can’t be read.
 
-**What to do:** Run the fetch/record step named above first, then re-run.
+**Do this:** Run `verdict record` first.
 
 ### `requirement-blocked`
 
-A finding violates an applicable block clause.
+An open finding breaks a rule of this repository.
 
-**What to do:** Address it, narrow the clause, or re-fetch without the policy.
+**Do this:** Fix it, or [decide about it](/reference/commands/triage). The rule is under [`requirements`](/reference/settings#requirements).
 
 ### `requirement-unmet`
 
-A required typed check has no passing evidence for the reviewed head.
+This repository asks for a proof that isn’t there yet.
 
-**What to do:** Record the evidence named above (`verify --group <id> --command <cmd>`), then re-run; `--force` cannot satisfy a trusted requirement.
+**Do this:** Run the command that the message names: `verdict verify … --group <id> --command "…"`.
 
 ### `resume-drift`
 
-`run --resume` proved the bundle no longer matches the inputs the interrupted execution recorded (`full.diff`, `run.json` and the controls and config it seals, `prompts_hash`, `context.txt`, the reviewed head, the agent and its launch definition, the finder topology, the resolved finder source or review depth), or a bound finder or cross artifact moved or stopped passing its checks, or a phase path is no longer a plain directory.
+The change, the rules or the agent are different from when the review was stopped.
 
-**What to do:** Re-run `verdict run` without `--resume` to retire the interrupted execution and review the bundle as it stands; `--resume` only ever continues unchanged inputs with intact bound outputs.
+**Do this:** Run it again without `--resume`.
 
 ### `review-insufficient`
 
-The review is not backed by evidence the bundle can check; a missing,
-stale, or unreadable evidence receipt for the decided head, a gating finding
-whose quote is unverified (including a block clause naming one), a missing or
-mismatched changed-hunk receipt, or an unknown, uncovered, or non-code
-specification check. `record` writes the receipt without approval; `run`
-refuses once its repair rounds finish; `gate` fails the
-`evidence` dimension; `report` withholds `data.approval`; and `post` refuses a
-binding approval with it, even under `--force`.
+The review doesn’t back up what it says: a quoted line isn’t in the change, or nothing shows that a part was read.
 
-**What to do:** Run `record --dry-run` and read what it names; the finding quote at `path:line` that `full.diff` does not carry, the `hunks.tsv` row with no receipt, the spec item with no check or no code evidence; rewrite `review.json`, then re-run `record` or `run --rounds`. A quote gets one repair round; a receipt or spec gap re-prompts on every round.
-
-From `demo`, re-run for a fresh bundle, or with another agent (`--agent <name>`) if this one repeats the problem; `--keep` keeps the bundle to inspect.
+**Do this:** Run it again, or take a larger model. `verdict record … --dry-run` names what is missing. [What counts as proof](/concepts/evidence) explains it.
 
 ### `review-sandbox-unavailable`
 
-Verdict could not put a review launch in the OS sandbox, and the agent does not run in a sandbox of its own. The message names why: no `bubblewrap` on Linux, no `sandbox-exec` on macOS, no OS sandbox at all (Windows), a sandbox probe that failed or did not finish (unprivileged user namespaces restricted), `HOME` unset in the child environment, or a state path that would re-open more than the agent's own state (`HOME` itself, or a path holding `~/.ssh` and the rest of the credential table). A policy that cannot be built (an unset or relative `HOME`, a state path or relocation root that fails its checks) refuses every agent outright. A `bwrap` that is installed but does not pass its probe refuses every agent verdict sandboxes. So does a host with no mechanism at all (no `bubblewrap` on Linux, a failing or missing `sandbox-exec` on macOS, Windows): `claude` included, whatever its own settings allow, since its reads and the network would be open. Only `codex` in its own sandbox (off Linux, and unless your `--` arguments decide its permissions) still runs there, warned. On Linux `codex` reviews in verdict's sandbox, so install `bubblewrap`, or pass `--allow-unsandboxed-review` to review in codex's own sandbox, where its commands can read your credentials.
+Verdict can’t shut your agent into a sandbox here, so it doesn’t start it. The message says why.
 
-On Linux a review in verdict's sandbox also runs in a network of its own (`codex` included, unless you keep its own sandbox with `--allow-agent-shell --allow-unsandboxed-review`), and five more causes refuse: `bwrap` or the kernel cannot load the review sandbox's [system call filter](/concepts/sandbox), the agent is not verified to reach its model through verdict's proxy (`claude`, `codex`, `opencode`, and `pi` are; an agent you define needs `egress_hosts`), `bwrap` cannot make a network namespace, `sandbox.loopback_ports` lists a port below 1024, or your `HTTPS_PROXY`/`ALL_PROXY` (for `pi`, also the `httpProxy` of its `settings.json`) is not an `http` or `https` proxy, or names an unspecified, link-local, or metadata address.
-
-On Linux the sandbox also rebuilds each directory a credential could appear in, your home among them, from what it holds ([why](/concepts/sandbox)), and checks the finished sandbox before the agent starts, so more causes refuse:
-
-- `cannot list it (<error>); make it readable` names a directory you can enter but not list;
-- `over its limit of 1500` (or of `1048576` bytes of arguments) names the directory holding the most entries; move files out of it into a subdirectory;
-- `<path> is a hard link to the credential file <credential>` (remove that link, or make it a copy;
-- `<path> shows <credential>, which the sandbox hides, under another name` / `<path> shows <directory>, which holds a credential path, under another name`) a credential, or a directory above one, was linked or moved to a path the sandbox shows, and nothing ran; remove that name, or move it back;
-- `cannot read <credential> (<error>); make it readable` (a directory inside a credential store that you own or can write (your own permissions, a group, or an ACL) cannot be listed or searched, so its files cannot be told apart from others;
-- `<path> cannot be held open while bubblewrap mounts it (<error>)`) verdict holds each bound path open until the sandbox is checked, and nothing ran. The path itself needs no read permission: for `permission denied`, give your user search (`x`) permission on every directory above it; for `too many open files`, raise the open-file limit; then re-run;
-- `the sandbox could not start (<error>): its mounts name every path they hide or bind back` (they and the environment pass what the kernel starts a command with; shrink the environment, or move files out of the rebuilt directories;
-- `the writable path <path> holds the credential path <credential>`) an agent state path contains a credential store, often through a relocation variable such as `GH_CONFIG_DIR`; move the store out of it;
-- `<path> changed while the sandbox was being built` / `the credential path <credential> was relinked while the sandbox was being built` (something moved or relinked the path during the launch, and nothing ran; re-run once it stops;
-- `the sandbox cannot be inspected before the command starts`) let your user read its own processes under `/proc` (a `hidepid` or ptrace restriction can block it).
-
-A launch that runs but cannot reach its model there names the refused host in a warning. Add it under `sandbox.egress_hosts` in your settings if your model setup needs it; a model server on your own machine goes under `sandbox.loopback_ports`. A listed host that is still refused is either a remote endpoint spoken to in plain HTTP, which the proxy does not carry (it needs HTTPS, and no list entry changes that), or a name that resolves to your own machine, a link-local or metadata address, or the shared `100.64.0.0/10` range; for a shared-range or LAN address of your machine's, list the address itself.
-
-**What to do:** On Linux install `bubblewrap`, allow unprivileged user and network namespaces, and review with an agent named above; fix `HOME` or the relocation variable the message names; or re-run with `--allow-unsandboxed-review` for a PR you trust, which runs every review launch without the sandbox (a prompt-injected diff could then write anywhere you can and read your credentials).
-
-`drain` and `demo` offer no `--allow-unsandboxed-review`: fix the sandbox the message names and re-run.
+**Do this:** On Linux, install `bubblewrap` and take `claude`, `codex`, `opencode` or `pi`. More cases are [below this list](#when-the-sandbox-doesnt-start). For a change that you trust: `--allow-unsandboxed-review`.
 
 ### `rigor-below-floor`
 
-A posting finding's evidence rung sits below the floor its severity demands, in gate mode.
+A finding isn’t backed as well as your rules ask for.
 
-**What to do:** Deepen the evidence and re-review, or re-run with `--force` to publish and record the bypass in `post.json`.
+**Do this:** Let your agent look deeper, or lower [`rigor_policy`](/reference/settings#rigor_policy). To post it anyway, add `--force`.
 
 ### `rounds-path-unsafe`
 
-The bundle's `.run.rounds` entry is a symlink or another non-directory, so round evidence would land outside the bundle (or a sweep would delete files there).
+A folder in this review is a link to somewhere else.
 
-**What to do:** Remove the named path from the bundle, then re-run.
+**Do this:** Delete the link that the message names.
 
 ### `run-mismatch`
 
-`.verdict/backtest/<run>/run.json` exists with a different mode or window than this invocation, so replay would grade one resolution against another.
+There is a `backtest` run with this name already, with other settings.
 
-**What to do:** Pick another `--run <slug>`, or delete the existing run directory and mine the window again.
+**Do this:** Choose another name after `--run`.
 
 ## S
 
 ### `sandbox-unavailable`
 
-The sandbox cannot be enforced; on Linux, no `bubblewrap`, no unprivileged user namespaces, or no way to load its [system call filter](/concepts/sandbox) (a kernel without seccomp filtering, an architecture other than amd64 and arm64); on macOS, no working `sandbox-exec`; on any other host, no enforced mechanism at all. The same code covers the inputs the sandbox must resolve before it can hide anything:
+`verify --sandbox` can’t build its sandbox here, so the command didn’t run. The message says why.
 
-- `cannot list it (<error>); make it readable` / `over its limit of 1500` (Linux); the sandbox rebuilds each directory a credential could appear in, your home among them, from what it holds, so one it cannot list, or more entries than `bwrap` can be given and bind in time, refuses. Make the named directory readable, or move files out of it into a subdirectory ([why](/concepts/sandbox)).
-- `the reviewed root <root> holds the credential path <path>` (Linux); the root is bound writable, so it would show a credential created during the command. Verify from a checkout that holds no credential store, and keep variables such as `GH_CONFIG_DIR` or `XDG_CONFIG_HOME` from pointing into it.
-- `verify.share entry "<entry>" is, holds, or sits in the credential path <path>` (Linux); share only dependency directories.
-- `<path> is a hard link to the credential file <credential>` (Linux); a second name of a credential sits beside it; remove that link, or make it a copy.
-- `<path> shows <credential>, which the sandbox hides, under another name` / `<path> shows <directory>, which holds a credential path, under another name` (Linux); a credential, or a directory above one, was linked or moved to a path the sandbox shows, and nothing ran. Remove that name, or move it back.
-- `cannot read <credential> (<error>); make it readable` (Linux); a directory inside a credential store that you own or can write (your own permissions, a group, or an ACL) cannot be listed or searched.
-- `<path> cannot be held open while bubblewrap mounts it (<error>)` (Linux); verdict holds each bound path open until the sandbox is checked, and nothing ran. The path itself needs no read permission: for `permission denied`, give your user search (`x`) permission on every directory above it; for `too many open files`, raise the open-file limit; then re-run.
-- `the sandbox could not start (<error>): its mounts name every path they hide or bind back` (Linux); the mounts and the environment together pass what the kernel starts a command with. Shrink the environment or `verify.share`, or move files out of the rebuilt directories.
-- `<path> changed while the sandbox was being built` / `the credential path <path> was relinked while the sandbox was being built` / `the sandbox cannot be inspected before the command starts` (Linux); verdict checks the finished sandbox before the command starts, and nothing ran. Re-run once nothing is moving or relinking the path, or let your user read its own processes under `/proc`.
-- `HOME is unset in the child environment`; the credential paths under `HOME` cannot be named. Keep `HOME` in the child environment (it is on the default allowlist; a `--env-allowlist` or `.verdict/verify-env` setup must not drop it).
-- `HOME "<value>" in the child environment is not an absolute path`; a relative `HOME` names no fixed location to hide. Export an absolute `HOME`.
-- `the reviewed root <root> is inside the credential path <path>`; hiding the path would hide the code under review, and allowing the root would expose the credential. Verify from a checkout outside your credential stores.
-- `the reviewed root <root> has no .git` (Linux); `bwrap` can make `<root>/.git` read-only only by mounting over it, and creating the missing mount point would write an empty `.git` into your tree, so without one the command could create git hooks or config that run later. Verify from the top of a git checkout, or run the whole review in a throwaway VM or container.
-- `could not inspect <root>/.git (<error>)` (Linux); `.git` exists but cannot be read (permissions, `ENOTDIR`, an I/O error); the error is quoted as reported. Fix the path or its permissions.
-- `<path> names the git directory <dir>, which does not exist as a directory` / `<path> has no readable git pointer line` / `<root>/.git is neither a directory nor a gitdir: file` / `the git location <dir> does not resolve (<error>)` / `the git pointer <path> passes through the symlink <link> inside the reviewed root` (also when `<link>` is reached through a link outside the root) / `the git pointer <path> walks through <dir>, which does not exist inside the reviewed root` (Linux); a `.git` file or a `commondir` points somewhere `bwrap` cannot make read-only, so the command could create or swap the git directory git later runs hooks from. Fix or remove the pointer (`git worktree repair`, or point `gitdir:` at the real directory), or verify a fresh clone.
-- `could not read the git pointer <path> (<error>)` / `the git pointer <path> is a symlink` / `the git location <dir> is the reviewed root or holds it` (Linux and macOS); the pointer cannot be read the way git reads it, its bytes come through a link from a file the command could rewrite, or the git directory is the reviewed root or one of its ancestors, so the writable root would make hooks or config writable. Replace a linked `commondir` with the file itself, verify from a checkout outside its git directory, or verify a fresh clone.
-- `the git pointer <path> reaches <dir>, which is inside the reviewed root <root> under another spelling` (Linux and macOS); the pointer names a path inside the root through a letter-case variant of the root's name or, on macOS, the `/System/Volumes/Data/…` firmlink spelling; a rule or bind in that spelling would not protect it. Rewrite the pointer with the root's own spelling (`git worktree repair`), or verify a fresh clone.
-- `the git control file <path> is a symlink to <target>, which the command could rewrite inside the reviewed root` (Linux and macOS); a file in a protected git directory (its `config`, something under `info/`, a pointer file) is a link into the writable tree, so the command could change what git reads. Replace the link with the file itself, or verify a fresh clone. Links under `hooks/` are allowed: hook code in the tree is your choice, like `core.hooksPath`.
-- `the git control file <path> has another hard link` (Linux and macOS); a file in a protected git directory (its config, a hook, a pointer file) has a second name, which the command could write past every path rule. Remove the extra name, or copy the file and move the copy over the original so it stands alone, or verify a clone made with `--no-hardlinks` (a `--local` clone links only object payload, which is fine: loose objects, packs, and the commit-graph and pack-list caches, in `.git` and in each `.git/modules/<name>`; `objects/info/alternates` is not payload).
-- `the submodule path <path> is missing or not a directory` / `could not read the git index <index> (<reason>), so its submodule paths cannot be protected` / `the reviewed root <root> holds more than 200000 directories, too many to search for nested git repositories` (Linux only: macOS reads no index, since its `.git` component rule already covers every submodule path; the directory cap applies on both); `--sandbox` protects every nested repository and every submodule path in the root's index, so a submodule path it cannot hold read-only, an index it cannot read (a split index, an unknown version), or a tree too large to search refuses instead of leaving part of it unprotected. Check the submodule out (`git submodule update --init`) or remove it, run `git update-index --no-split-index`, or verify a smaller checkout.
-- On Linux, a sandboxed command that removes or renames a directory above a nested repository or submodule (`rm -rf third_party/foo`, `mv vendor vendor.old`) fails with `Device or resource busy` (`EBUSY`). `--sandbox` holds each nested `.git` read-only with a bind mount and self-binds every directory between the root and it, so none can be moved aside to recreate the path with a git directory of the command's own; a mount point cannot be renamed or removed. Do the move outside the sandbox, or verify a checkout without the nested repository.
-- `the reviewed root's <root>/.git is a symlink` (Linux and macOS); only the link's target can be protected, so the link, or a `gitdir:` file it reaches, could send git to a git directory that runs later. Replace the link with the directory or a `gitdir:` file, or verify a fresh clone.
-
-A command that passes outside the sandbox and fails inside it with `operation not permitted` on a socket (Linux) is meeting the [system call filter](/concepts/sandbox): it makes no unix sockets. If the suite needs one and you trust the content, set `sandbox.verify_unix_sockets` in your settings.
-
-**What to do:** Install bubblewrap on Linux and allow unprivileged user namespaces (or, accepting network isolation alone, pass `--sandbox-network-only`, which needs `unshare`), or fix `sandbox-exec` on macOS (`/usr/bin/sandbox-exec -p '(version 1)(allow default)(deny network*)' true` must exit 0), or re-run without `--sandbox` on a command you trust.
-
-`--sandbox` is the enforced half of the split: the static gate is a
-tripwire (see `verify-networked`), and this flag is the boundary. A host
-that cannot enforce it refuses here instead of running the command
-unwrapped.
+**Do this:** On Linux, install `bubblewrap`. More cases are [below this list](#when-the-sandbox-doesnt-start). For a command that you trust, leave `--sandbox` out.
 
 ### `sarif-too-large`
 
-The SARIF input (file or stdin) exceeds the 8 MiB size cap.
+The file of your scanner is larger than 8 MiB.
 
-**What to do:** Split or filter the SARIF output per tool or target under 8 MiB, then re-run `verdict ingest --from sarif <file|->`. Narrowing the analyzer's rules is usually cheaper than splitting the document.
+**Do this:** Let the scanner look at fewer files or rules, or split the file.
 
 ### `scope-escape`
 
-The fix touched files outside the anchor path.
+Files have changed that have nothing to do with this finding.
 
-**What to do:** Revert or stash files outside the anchor path, then re-run `fix`.
+**Do this:** Look at them with `git diff`. Keep or undo them, then run `fix` again.
 
 ### `seed-path-unsafe`
 
-A path a review launch reads to make the agent's throwaway home cannot be copied safely: it is a link, a hard link, unreadable, larger than a login or configuration file, changing as it is read, or not the file or directory it should be. (An opencode database or log that cannot be opened for reading only warns: the review goes on with the copied `auth.json`.) That is the agent's state directory or one above it (`~/.codex`, `~/.local/share`), or the directory an absolute relocation variable names (`CODEX_HOME`); a directory on the way to a seeded file (`opencode/`); or a seeded login or configuration file, opencode's database, or its write-ahead log. Dotfile managers that symlink (stow, chezmoi's symlink mode) make such links. The launch refuses rather than read through one, and a dangling link names nothing. A hard link gives a file a second name, so what is read here may be another file's content; backup and deduplication tools make them. A `HOME` that is unset or relative refuses with this code too, since no real home can be named. In verdict's sandbox, a linked `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME`, `XDG_CONFIG_HOME`, or `XDG_CACHE_HOME` value refuses first, as [`review-sandbox-unavailable`](#review-sandbox-unavailable); claude's state is never seeded, so a linked `~/.claude` has no seed refusal and gets this one.
+The login of your agent can’t be copied into the sandbox safely, because the file is a link or can’t be read. Programs that manage dotfiles make such links.
 
-**What to do:** Apply the remedy the message gives for the path it names, then re-run:
-
-- a linked state directory: replace the link with the directory it names, or point the variable the message names at the real directory;
-- a linked directory on the way to a seeded file: replace the link with the directory it names;
-- a linked login or configuration file: copy the file it names in its place;
-- a linked opencode database: set `OPENCODE_DB` to the real path of the file it names (moving only that file would leave its log behind); a linked log: replace the link with the file it names;
-- a link whose target is missing: remove it, then sign in again if it held your login;
-- a hard-linked file: replace it with a copy of its own (`cp <file> <file>.copy && mv <file>.copy <file>`), leaving an opencode database's log beside it;
-- an unreadable file or directory: make it readable, or move it aside and sign in again;
-- a file larger than a login or configuration file: put the right file back, or move it aside and sign in again;
-- a file that keeps changing: re-run once nothing is rewriting it;
-- an unset or relative `HOME`: set it to your home directory;
-- anything else that is not a regular file, or not a directory where one belongs: replace it with one, or move it aside and sign in again.
+**Do this:** Put the real file in place of the link that the message names. Or point the variable that it names at the real folder.
 
 ### `serve-listen-failed`
 
-The listener cannot bind; the address is in use, unavailable, or not a local interface.
+Another program uses this port, or the address isn’t one of your computer.
 
-**What to do:** Pass `--port 0` for a kernel-assigned port (the default), free the named address, or choose a bind address this machine owns.
+**Do this:** Leave out `--port` and `--host`. Verdict then finds a free port itself.
 
 ### `skill-bad-dir`
 
-`--dir` is not absolute.
+`--dir` needs a full path.
 
-**What to do:** Pass an absolute `--dir`.
+**Do this:** Begin it with `/`, or use `--agent claude` instead.
 
 ### `skill-dir-foreign`
 
-The target is a non-verdict skill dir (no `.verdict-managed` receipt); `skill install` and `skill uninstall` both raise it.
+There is a skill with the name `verdict` in this folder, and it’s from somebody else.
 
-**What to do:** For install, re-run with `--force` to write only verdict's payload files, or pick an empty dir; for uninstall, re-run with `--force` to remove only verdict's payload files and the receipt.
+**Do this:** Look at it first. To write or remove only Verdict’s own files there, add `--force`.
 
 ### `skill-foreign-conflict`
 
-A payload path or the `.verdict-managed` receipt collides with a file or
-directory in the way.
+A file or folder is in the way. The message names it.
 
-**What to do:** Remove the colliding path by hand, then re-run.
+**Do this:** Move or delete it, then try again.
 
 ### `skill-install-failed`
 
-The skill payload could not be inspected, created, or written; including a
-target or payload dir that is not writable. On POSIX `skill install` probes every
-directory it will write before the first byte, so an unwritable target or payload
-dir refuses there instead; a target that changes between that probe and the write
-still fails here, at write time. On Windows the probe only stats the directory, so
-an ACL-denied dir or a read-only payload file also fails here, after the files and
-targets ahead of it landed.
+The skill couldn’t be written.
 
-**What to do:** Check the target path and permissions named above, then re-run.
+**Do this:** Check who may write into the folder that the message names.
 
 ### `skill-no-detected-agent`
 
-No agent could be detected for `skill install`.
+Verdict found no agent on this computer.
 
-**What to do:** Name the agent explicitly with `verdict skill install --agent <name>`.
+**Do this:** Name yours: `verdict skill install --agent claude`.
 
 ### `skill-no-home`
 
-`HOME` is unset or relative, and no `CLAUDE_CONFIG_DIR`/`CODEX_HOME` resolves the agent skills dir.
+Verdict doesn’t know where your home folder is.
 
-**What to do:** Set `HOME` to your home directory, or pass `--dir` instead.
+**Do this:** Set `HOME` to its full path, or name a folder with `--dir`.
 
 ### `skill-not-installed`
 
-The skill is not installed at the target.
+The skill isn’t there.
 
-**What to do:** Install first with `verdict skill install --dir <skills-dir>`, or check the target.
+**Do this:** Install it first: `verdict skill install --agent claude`.
 
 ### `skill-path-not-inventory`
 
-The path is not in the embedded inventory.
+The skill has no file with this name.
 
-**What to do:** Run `verdict skill files` to list every embedded path.
+**Do this:** See all of them with `verdict skill files`.
 
 ### `skill-read-failed`
 
-The embedded skill payload could not be read.
+A part of the program is missing.
 
-**What to do:** Reinstall the binary (the payload ships inside it) and re-run.
+**Do this:** Install Verdict again: [Install Verdict](/start/install).
 
 ### `skill-target-file`
 
-The target exists but is not a plain directory; it is a file, or a symlink to a directory; `skill install` and `skill uninstall` both refuse it.
+There is a file or a link where the folder of the skill should be.
 
-**What to do:** Point `--dir` or the agent config at the real skills directory instead of the symlink, or remove the file, then re-run.
+**Do this:** Delete it, or name the real folder with `--dir`.
 
 ### `skill-unknown-agent`
 
-`--agent` names an unknown agent.
+Verdict doesn’t know this agent.
 
-**What to do:** Re-run with one of the known agent names listed above.
+**Do this:** Use one of the names in the message, or name its folder with `--dir`.
 
 ### `spec-too-large`
 
-The combined `--spec` checklist sources enumerate more than 150 specification items; `fetch` and `fetch-local` refuse before writing any bundle files.
+The issue or text has more than 150 points.
 
-**What to do:** Narrow the `--spec` file under 150 checklist items or split the PR, then re-fetch.
+**Do this:** Pass a shorter one, with only the points for this change.
 
 ### `spend-capped`
 
-The projected run cost exceeds the personal spend ceiling (`spend.budget_usd`, checked by `fetch`), or month-to-date spend plus the pending projection exceeds the monthly ceiling (`monthly_budget_usd`, checked by `run`). The message names which.
+This review would go over your limit in dollars. Nothing was spent.
 
-**What to do:** Re-run with `--consent-over-budget` once the spend is approved, or raise the ceiling the message names, then re-run. The monthly ceiling is the lower of `spend.monthly_budget_usd` in the operator settings and `defaults.monthly_budget_usd` in `.verdict/config.json`, so raise the lower one.
+**Do this:** To pay it this once, add `--consent-over-budget`. Or raise the limit that the message names: [What does a review cost?](/guides/cost)
 
 ### `spend-unreadable`
 
-A spend receipt (`budget.json`, `cost.json`, a chunk cost record, or the bundle or `.verdict/state` directory holding it) is there but cannot be counted, so verdict refuses instead of reading it as $0. The message names each file and what is wrong with it. `--consent-over-budget` does not lift this.
+Verdict can’t read what an earlier review has cost, and doesn’t want to count it as nothing. The message names the file.
 
-**What to do:** Apply the remedy for what the message says, then re-run.
-
-- `is a symlink`: replace the link with a file or directory of its own.
-- `is a symlink or sits below one`: the directory named, or one above it under `.verdict`, is a link; replace that link with a real directory.
-- `cannot be read (…)`: make it readable; check its permissions and the disk.
-- `is not a regular file` or `is not a directory`: move it aside.
-- `is not a JSON spend record` or `is larger than any spend record`: repair the JSON. Or move the file aside after noting what it records, because verdict then stops counting it.
-- `changed while it was read`: wait for whatever is writing it.
+**Do this:** Correct that file. Or note its number, then move it away: Verdict doesn’t count it any more.
 
 ### `stale-review-artifact`
 
-`review.json` predates the launch (an earlier run's).
+Your agent wrote no new review, and the one that is there is old.
 
-**What to do:** Delete the stale `review.json` (or let the agent overwrite it), then re-run.
-
-From `drain`, the file is `drain.replies.json`. From `demo`, re-run for a fresh bundle, or with another agent (`--agent <name>`) if this one repeats the problem; `--keep` keeps the bundle to inspect.
+**Do this:** Delete `review.json` in the folder of the review, then run it again.
 
 ### `store-busy`
 
-Another write held the store's lock; `.verdict/incidents.jsonl.lock` for `--incident`, `.verdict/kb.jsonl.lock` for `--rule`, `--pack`, `--retire`, and `--restore`, the same `kb.jsonl.lock` for the credit rewrite a `record` or `triage` flip performs, and `.verdict/reverts.jsonl.lock` for `backtest reverts`; for the whole five-second wait, so this write did nothing. The lock is the operating system's and its holder is alive, so nothing is stale to clear.
+Another Verdict is writing into the same file.
 
-**What to do:** Re-run the write once the other one finishes; a holder that crashed or was killed already released the lock, so a retry succeeds at once. Deleting the lock file never helps; it carries no state, and the next write creates it again.
+**Do this:** Wait a moment and try again. Don’t delete the lock file, that doesn’t help.
 
 ## T
 
 ### `target-unresolved`
 
-No `<owner/repo> <pr>` was given and none could be settled: no checkout or `origin`, a detached HEAD, no or several bundles recording the branch, or a host lookup that found none, several, or failed. Exits 2.
+Verdict doesn’t know which pull request you mean.
 
-**What to do:** Pass the target the message names (`verdict <verb> <owner/repo> <pr>`) or a pull request URL.
-
-`loop` takes `<owner/repo>` alone.
+**Do this:** Name it: `verdict gate acme/shop 12 …`. Or give its address.
 
 ### `test-conflict`
 
-`fix --test` would overwrite a promoted target at `.verdict/tests/` that already holds different bytes (or is not a regular file), or `.verdict` / `.verdict/tests` is a symlink; the refusal names the target.
+There is a test with this name already, and it’s different.
 
-**What to do:** Resolve the named target or symlink by hand (promote the retained bytes, or remove the divergent file or link), then re-run `verdict fix <owner/repo> <local-slug|pr> --test <sig>`.
+**Do this:** Compare the two. Delete or rename the old one, then try again.
 
 ### `threads-failed`
 
-The thread list could not be read from the host.
+The comments of the pull request couldn’t be read.
 
-**What to do:** Run `gh auth status`, confirm the repo/PR spelling, then re-run.
+**Do this:** Check your login with `verdict doctor`, and the name and number.
 
 ### `triage-failed`
 
-`triage` could not write `findings.json`.
+Your decision couldn’t be saved.
 
-**What to do:** Make the bundle directory writable, then re-run.
+**Do this:** Check that you may write into `.verdict/state/`.
 
 ### `trigger-failed`
 
-The trigger could not read its trusted-base policy or record the decision in `run.json`.
+The rules that say which pull requests get a review couldn’t be read.
 
-**What to do:** Re-fetch the bundle so its base snapshot is complete, then re-run `ready --filter`.
+**Do this:** Fetch the pull request again.
 
 ## U
 
 ### `uninstall-foreign`
 
-The binary is not installer-managed.
+This Verdict came from npm, Homebrew or another program, and that one has to remove it.
 
-**What to do:** Remove it with the printed manager command.
+**Do this:** Run the command in the message.
 
 ### `uninstall-no-receipt`
 
-No installer receipt sits in the install dir (not installed by `install.sh`).
+Verdict can’t tell how it was installed here, so it doesn’t delete anything.
 
-**What to do:** Reinstall with the printed installer command.
+**Do this:** If you copied the file there yourself, delete it yourself.
 
 ### `unknown-agent`
 
-The agent name is not in the agent table.
+Verdict doesn’t know an agent with this name.
 
-**What to do:** Re-run with one of the known agent names listed above.
+**Do this:** Use one from [the list](/agents), or [add your own](/agents/your-own).
 
 ### `unknown-group`
 
-The run has no plan group with that id.
+There is no group of files with this name in the review.
 
-**What to do:** Pass a group id from the list named above.
+**Do this:** Use one of the names in the message.
 
 ### `unknown-judgment`
 
-A judge entry's sig matches no finding in `findings.json`.
+You have judged a finding that this review doesn’t have.
 
-**What to do:** Copy the full sig prefix from `report` output.
+**Do this:** Copy its name from `verdict report`.
 
 ### `unknown-recipe`
 
-`run --recipe <slug>` names no entry in the base `.verdict/recipes.json` and no built-in recipe.
+There is no recipe with this name.
 
-**What to do:** Pass `--recipe` one of the names listed above; recipes live in `.verdict/recipes.json` at the PR base, so commit the entry there and re-fetch.
+**Do this:** Use one from the message. A new one has to be on the branch that the change goes into, then fetch again.
 
 ### `unknown-rule`
 
-No rule carries that id.
+There is no rule with this name.
 
-**What to do:** List rules with `learn --status`, then re-run.
+**Do this:** See them with `verdict learn --status`.
 
 ### `unknown-sig`
 
-The sig prefix matched nothing known.
+This review has no finding with this name.
 
-**What to do:** Copy the full sig prefix from `report` output.
+**Do this:** Copy it from `verdict report`.
 
 ### `unknown-thread`
 
-No thread with that id sits in `threads.json`.
+There is no comment with this number.
 
-**What to do:** Refresh threads first, then re-run with an id from the list.
+**Do this:** Read them again with `verdict threads`, then take a number from there.
 
 ### `unrecorded-compare-bundle`
 
-The `--compare` baseline has no `findings.json`, so it was never recorded or posted and has nothing to compare.
+Nothing is stored for the older review, so there is nothing to compare.
 
-**What to do:** `record` or `post` the baseline bundle first, then re-run `report --compare`.
+**Do this:** Run `verdict record` for that one first.
 
 ### `unsafe-compare-bundle`
 
-The `--compare` baseline or one of its inputs (the directory (with or without a trailing separator) `findings.json`, or a chunk diff) is a symlink, a file, or a device; the comparison reads regular files only.
+The older review, or a file in it, is a link.
 
-**What to do:** Pass the bundle directory itself (not a symlink, a file, or a device) then re-run.
+**Do this:** Name the real folder.
 
 ### `unsupported-cap`
 
-`spend.enforce_cap` requests a hard-cap model this build does not implement.
+`enforce_cap` can’t be switched on: Verdict can’t stop an agent in the middle of a review.
 
-**What to do:** Remove it from the operator settings; budget, force, and consent cannot authorize an unsupported cap.
+**Do this:** Take it out of your settings. The limits in dollars are checked before a review starts.
 
 ### `unsupported-platform`
 
-No release asset exists for this `GOOS`/`GOARCH`.
+There is no Verdict for this system.
 
-**What to do:** Run on a supported platform (darwin/linux/windows, amd64/arm64).
+**Do this:** It runs on macOS, Linux and Windows, on Intel, AMD and ARM with 64 bits.
 
 ### `upgrade-bad-method`
 
-`VERDICT_INSTALL_METHOD` names an unknown channel.
+`VERDICT_INSTALL_METHOD` has a value that Verdict doesn’t know.
 
-**What to do:** Set it to one of `installer-managed|npm|pnpm|bun|yarn|homebrew|project-local|skill|unknown`.
+**Do this:** Leave the variable out. Verdict finds out by itself how it was installed.
 
 ### `upgrade-bad-version`
 
-`--version` is not a releasable version.
+This isn’t the number of a version.
 
-**What to do:** Pass `--version X.Y.Z` (or `vX.Y.Z`).
+**Do this:** Write it like `--version 0.9.1`.
 
 ### `upgrade-failed`
 
-The upgrade could not resolve, stage, or install the release; the message says which step.
+The new version couldn’t be installed. The old one still works.
 
-**What to do:** Address the error named above and re-run `upgrade`.
+**Do this:** Read which step failed. You can also [install it again](/start/install).
 
 ### `upgrade-needs-privilege`
 
-`upgrade` runs as root/admin, or the install dir is not writable.
+You are root, or you may not write into the folder of the program.
 
-**What to do:** Run the installer as the owning user; reinstall without sudo using the printed command.
+**Do this:** Run it as the user who installed it, without `sudo`.
 
 ### `upgrade-project-local`
 
-The binary is a project-local install; the upgrade belongs in the project manifest/lockfile.
+This Verdict belongs to a project, and its version is in the `package.json` there.
 
-**What to do:** Run `npm install @stainless-code/verdict@latest` in the project root.
+**Do this:** Update it there: `npm install @stainless-code/verdict@latest`.
 
 ### `upgrade-skill-copy`
 
-The binary is a skill copy.
+This Verdict lies in the folder of a skill.
 
-**What to do:** Update the skill with `npx skills update`, or bootstrap with `./scripts/verdict bootstrap`.
+**Do this:** Update the skill: `npx skills update`.
 
 ### `upgrade-unidentified`
 
-The running binary (or its install channel) could not be identified.
+Verdict can’t tell how it was installed.
 
-**What to do:** Reinstall with the printed installer command.
+**Do this:** Install it again, with the command in the message.
 
 ### `upgrade-version-unsupported`
 
-The Homebrew formula owns version selection.
+Homebrew only has the newest version.
 
-**What to do:** Run `brew upgrade` on the formula instead of pinning `--version`.
+**Do this:** Leave out `--version`. For an older one, use npm: `npm i -g @stainless-code/verdict@0.9.1`.
 
 ### `upstream-diff-too-large`
 
-The upstream diff is over the cap.
+The pull request is larger than one review reads well.
 
-**What to do:** Re-fetch narrowed to a range via `--base-sha`/`--since`, or narrow with a paths filter, then re-run.
-
-From `demo`, pick a smaller pull request; to review part of this one, fetch a range of it with `verdict fetch`.
+**Do this:** Cut it into parts with `--chunk`, or look only at the newest commits with `--since`: [A very large change](/review/large-changes).
 
 ## V
 
 ### `validation-stale`
 
-`validation.json` was written for a head that is not the bundle head, usually after a push that moved it.
+The last check of the review is about an older commit.
 
-**What to do:** Re-run the validation pass against the current head, or delete the artifact to post unreviewed.
-
-From `demo`, re-run for a fresh bundle, or with another agent (`--agent <name>`) if this one repeats the problem; `--keep` keeps the bundle to inspect.
+**Do this:** Let it be checked again, or delete `validation.json`.
 
 ### `verify-credential-read`
 
-`verifyCmd` reads credential paths (or pipes env into the network).
+The command for the test reads keys or passwords. It didn’t run.
 
-**What to do:** Rewrite `verifyCmd` without reading credential paths or piping env into the network, then re-run.
+**Do this:** Write it without them. If the test needs a value, pass it with `--env-allowlist NAME`.
 
 ### `verify-destructive`
 
-`verifyCmd` is destructive (a `rm`/`mkfs`/`dd`-class command).
+The command for the test could delete a lot. It didn’t run.
 
-**What to do:** Rewrite `verifyCmd` to stay in-repo and non-destructive (run the test runner, not `rm`/`mkfs`/`dd`), then re-run.
+**Do this:** Let it only run the test, such as `npm test`.
 
 ### `verify-failed`
 
-The verification command (or the receipt/head read around it) failed; the message says which.
+The test didn’t pass, or Verdict couldn’t prepare a clean copy for it. The message says which.
 
-**What to do:** Fix the command or the evidence named above, then re-run `verify`.
+**Do this:** If the test failed, the bug isn’t fixed yet. If it only fails in the copy, a folder such as `node_modules` may be missing: [Prove that a fix works](/guides/prove-a-fix#it-needs-node_modules).
 
 ### `verify-indirection`
 
-`verifyCmd` invokes a command word the gate cannot read; a plain
-variable (`E=curl; $E -o ./f http://host/x`), the braced (`${E}`) or quoted
-(`"$E"`) spelling, an `export`, an assignment prefix, a loop variable, the
-same spelling on its own line, after a leading redirection (`</dev/null $E`,
-`2>&1 $E`, `>> f $E`), or inside a substitution (`echo $($E pwned)`, backticks,
-`cat <($E pwned)`), whose body is judged as its own command; quotes included,
-so `$($E "(")` is read the way bash reads it. The value may
-come from the command's own environment, so the gate refuses the shape instead
-of guessing what the variable holds.
+The command for the test hides what it runs behind a variable, such as `$TOOL test`. It didn’t run.
 
-A wrapper's own option grammar decides which later word bash runs, so after
-`builtin`, `command`, `env`, `exec`, `nice`, `nohup`, `stdbuf`, `time`,
-`timeout`, or `xargs` any variable in that command refuses: `timeout 300 make
-test` stays clean, `timeout 300 make test $TARGET` does not. A shell counts
-the same way when it carries an inline command; any short-flag cluster with a
-`c` in it (`sh -c`, `bash -c`, `bash -ec`, `sh -cu`): the inline command string
-is judged as its own command, so `sh -c "$E pwned"` refuses while
-`sh -c "echo $E"` stays clean. `eval` and `sudo` refuse earlier, as
-`verify-destructive`, whatever their arguments. A quoted word stays one word:
-`LABEL="hello world" $E ok` and `>"out file" $E` refuse, because quote removal
-would otherwise put `world` in command position.
-
-The gate is a tripwire, not a boundary, and it runs before the sandbox
-wrapper: `verify --sandbox` refuses an indirection the same way, so the remedy
-is to write the command plainly. A variable holding a whole command line
-(`sh "$V"`, a file written and then run) is a shape the gate has not learned.
-
-**What to do:** Write the tool word plainly (`E=curl; $E -o ./f http://host/x` becomes
-`curl -o ./f http://host/x`, or the test runner directly) and keep variables
-for arguments of a command written plainly, then re-run.
+**Do this:** Write the name of the program out. Variables that come after it are mostly fine, but not after words such as `env` or `timeout`.
 
 ### `verify-networked`
 
-`verifyCmd` fetches the network or pipes to a shell.
+The command for the test goes online. It didn’t run.
 
-The gate is a tripwire, not a boundary: it refuses the spellings it knows,
-and a shape it has not learned executes. For a boundary, run the step
-under `verify --sandbox`: `bubblewrap` on Linux removes the route out, and
-`sandbox-exec` on macOS denies the network and every Mach service; a host
-that can enforce neither refuses `sandbox-unavailable`.
-
-**What to do:** Rewrite `verifyCmd` without network fetches or pipe-to-shell (fetch fixtures first, run offline), then re-run.
+**Do this:** Install and download before, and let the command only run the test.
 
 ### `verify-repo-escape`
 
-`verifyCmd` escapes the repo root.
+The command for the test leaves the repository. It didn’t run.
 
-**What to do:** Rewrite `verifyCmd` with repo-relative paths (`/tmp` for scratch), then re-run.
+**Do this:** Use paths inside of it. For temporary files, `/tmp` is allowed.
 
 ## W
 
 ### `wait-timeout`
 
-A bounded `pr-wait` or `ready --wait-for build` call exhausted its budget.
-This is a result in `data`, not an envelope refusal code. `pr-wait` exits 1
-with `error: null`; `ready` reports not-ready and a `wait-timeout` blocker,
-exiting 0 unless `--check` requests exit 1.
+This is an answer, not an error: the time is over, and it hasn’t happened yet.
 
-**What to do:** Inspect the last snapshot and CI state, then make another bounded call if
-needed. Use MCP `pr_wait` instead of an agent sleep loop. A missing or unreadable
-check rollup never counts as complete. A host outside the capability table
-(GitCafe) refuses `provider-unimplemented` before any host
-command; hard read failures, and a state still inconsistent when the budget
-expires, refuse `pr-read-failed`. CLI timeouts
-accept 1s–30m; MCP timeouts cannot exceed 50s.
+**Do this:** Look at the pull request. Then wait again, up to 30 minutes at a time: `--timeout 30m`.
 
 ### `window-too-large`
 
-The `--since..--until` commit list is larger than one 16 MiB capture.
+There are too many commits in this time for `backtest`.
 
-**What to do:** Narrow `--since` to a shorter span or a later ref, then re-run.
+**Do this:** Take a shorter one, such as `--since 90d`.
 
 ### `worktree-failed`
 
-The isolated worktree checkout failed; the message carries the git error.
+Git couldn’t make a second copy of your repository. The message has its words.
 
-**What to do:** Fix the git state named above and re-run `fetch-local`.
+**Do this:** Clean up with `git worktree prune`, then try again. Or leave out `--worktree`.
 
-{/* end */}
+## When the sandbox doesn’t start
+
+For [`review-sandbox-unavailable`](#review-sandbox-unavailable) and [`sandbox-unavailable`](#sandbox-unavailable), the message has one more sentence. Look for its words here:
+
+| The message says | Do this |
+| --- | --- |
+| `bubblewrap`, or `bwrap` isn’t there | Install it: `sudo apt-get install bubblewrap` |
+| `Operation not permitted`, or user namespaces | Your system forbids sandboxes for normal users. On Ubuntu: `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0` |
+| Windows, or no sandbox on this system | Work in WSL, or accept a review without one |
+| the agent isn’t verified | On Linux, use `claude`, `codex`, `opencode` or `pi`. For [an agent of your own](/agents/your-own), list its servers under `egress_hosts` |
+| `HOME` | Set it to the full path of your home folder |
+| `cannot list it`, `cannot read` | You may not read a folder in your home folder. Change that, or move it |
+| `over its limit of 1500` | A folder has too many files. Move some into a folder below |
+| `hard link`, `under another name` | A login has a second name somewhere. Delete that one, or make it a copy |
+| `changed while the sandbox was being built` | Something is writing there. Run it again when it is done |
+| the `.git` folder, or a `git pointer` | Your copy of the repository is unusual, for example a damaged worktree. Try `git worktree repair`, or a fresh clone |
+| a submodule | Get it first: `git submodule update --init` |
+| a port below 1024 | On Linux, your local model has to use a higher one |
+| a proxy | `HTTPS_PROXY` has to begin with `http://` or `https://` |
+
+A review can also start and then not reach its model. Then a warning names the server. Add it under [`sandbox`](/reference/settings#sandbox) in your settings, if your model really is there.
+
+[What the agent can reach](/concepts/sandbox) says what the sandbox is for. All details of every message are in [the list for people who work on Verdict](https://github.com/stainless-code/verdict/blob/main/docs/troubleshooting.md).

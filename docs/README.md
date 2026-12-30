@@ -9,7 +9,7 @@ work on it, and hold the whole contract.
 `bun run write:reference` in `apps/docs` writes them into the site, and
 `check:reference` fails when the two differ.
 
-- [Refusal codes](troubleshooting.md): every refusal code the binary can emit, with its cause and its fix, kept in sync with the registry by the archtest guard. It becomes the page with all errors.
+- [Refusal codes](troubleshooting.md): every refusal code the binary can emit, with its cause and its fix, kept in sync with the registry by the archtest guard. The site has the same codes in words for somebody who has just seen one (`reference/errors.mdx`, written by hand), and the check fails when a code is missing there.
 - [Manual](manual.md): the operator contract: the --json envelope, exit codes, store files, refusal codes, control files, model wiring, and every provider. The site compares its defaults with the table in it.
 
 ## Only here

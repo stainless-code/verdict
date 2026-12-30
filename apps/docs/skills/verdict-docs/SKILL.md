@@ -29,8 +29,7 @@ You can skip the first step for these:
 | JSON output, TypeScript, Go, other languages                      | `/build.md`                                                                    |
 | What an update breaks                                             | `/reference/updating.md`                                                       |
 
-https://stainless-code.com/verdict/llms-full.txt has almost all pages in one file. The
-list of errors isn’t in it.
+https://stainless-code.com/verdict/llms-full.txt has all pages in one file.
 
 ## What the examples assume
 

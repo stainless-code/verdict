@@ -1,7 +1,8 @@
 /**
- * Writes the pages of the reference that say what the source says: errors, settings, the
- * GitHub Action, and the schemas. The words for keys and files are in `settings.ts` and
+ * Writes the pages of the reference that say what the source says: settings, the GitHub
+ * Action, and the schemas. The words for keys and files are in `settings.ts` and
  * `files.ts`, and this fails when a name is missing there, or when there is one too many.
+ * The errors are written by hand, and it only checks that none is missing.
  * With `--check`, it fails when a page says something else than the source.
  */
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -42,92 +43,26 @@ function compare(what: string, here: string[], there: string[]): void {
     problems.push(`${what}: ${name} isn't in the source`);
 }
 
-/* Errors */
+/* Errors. The page is written by hand: the list in the repository is for people who work
+   on Verdict. Here, somebody has just seen the code and wants to go on. */
 
-/** Where a page of the site explains what the text of the repository links to. */
-const PAGES: Record<string, string> = {
-  "docs/manual.md#what-a-review-agents-model-can-run":
-    "/agents#what-does-the-consent-mean",
-  "docs/manual.md#tooling-an-agent-starts-by-itself":
-    "/agents#what-does-the-consent-mean",
-  "docs/manual.md#unix-sockets-and-kernel-keyrings-linux": "/concepts/sandbox",
-  "docs/manual.md#credentials-created-during-a-launch-linux":
-    "/concepts/sandbox",
-  "extensions.md": "/build/extensions",
-};
-
-/** Plain text: outside of code, `<` and `{` would be markup on a page. */
-const plain = (text: string): string =>
-  text
-    .split(/(`[^`]+`)/u)
-    .map((part, index) =>
-      index % 2 === 1 ? part : part.replaceAll(/[<{]/gu, String.raw`\$&`),
-    )
-    .join("");
-
-/** A pair of dashes becomes brackets, and a single one a semicolon. */
-const withoutDashes = (text: string): string =>
-  text.replaceAll(/ — ([^—.]+) — /gu, " ($1) ").replaceAll(/ — /gu, "; ");
-
-const begin = (text: string): string =>
-  text.replace(/^[a-z]/u, (letter) => letter.toUpperCase());
-
-function textOf(paragraphs: string): string {
-  return withoutDashes(plain(paragraphs)).replaceAll(
-    /\]\(([^)]+)\)/gu,
-    (_, link: string) => {
-      if (link.startsWith("#")) return `](${link})`;
-      const page = PAGES[link.replace(`${product.repository}/blob/main/`, "")];
-      if (!page) problems.push(`errors: which page is ${link}?`);
-      return `](${page})`;
-    },
-  );
-}
-
-const entries = read("docs/troubleshooting.md")
-  .split(/\n(?=##+ )/u)
-  .flatMap((entry) => {
-    const [, code, rest = ""] =
-      /^## `([a-z-]+)`(?: \(data outcome\))?\n([\s\S]+)$/u.exec(entry) ?? [];
-    if (!code) return [];
-    const [cause = "", ...fix] = rest.trim().split(/\nFix: /u);
-    if (!cause.startsWith("Cause: ") || fix.length === 0)
-      problems.push(`errors: ${code} has no cause or no fix`);
-    return [
-      {
-        cause: textOf(begin(cause.slice("Cause: ".length).trim())),
-        code,
-        fix: textOf(begin(fix.join("\n\n").trim())),
-      },
-    ];
-  })
-  .toSorted((a, b) => (a.code < b.code ? -1 : 1));
-/** Two that are an answer and no error, and one whose name is a constant in the source. */
+/** An answer and no error, and one whose name is a constant in the source. */
 const APART = ["condition-unmet", "wait-timeout", "provider-unknown"];
+const errors = [
+  ...readFileSync(
+    join(import.meta.dirname, "../content/reference/errors.mdx"),
+    "utf8",
+  ).matchAll(/^### `([a-z-]+)`$/gmu),
+].map(([, code = ""]) => code);
 compare(
   "errors",
-  entries.map(({ code }) => code).filter((code) => !APART.includes(code)),
+  errors.filter((code) => !APART.includes(code)),
   [
     ...read("internal/core/refusalcodes.go")
       .split("var refusalCodes")[1]!
       .split("\n}")[0]!
       .matchAll(/^\t"([a-z-]+)",$/gmu),
   ].map(([, code = ""]) => code),
-);
-put(
-  "errors",
-  "errors",
-  [...Map.groupBy(entries, ({ code }) => code[0]!)]
-    .map(
-      ([letter, group]) =>
-        `## ${letter.toUpperCase()}\n\n${group
-          .map(
-            ({ cause, code, fix }) =>
-              `### \`${code}\`\n\n${cause}\n\n**What to do:** ${fix}`,
-          )
-          .join("\n\n")}`,
-    )
-    .join("\n\n"),
 );
 
 /* Settings */
@@ -332,5 +267,5 @@ if (problems.length > 0) {
   process.exit(1);
 }
 console.log(
-  `write-reference: ${entries.length} errors, ${namesOf(repository).length + namesOf(personal).length} keys, ${namesOf(variables).length} variables, ${files.flatMap(({ schemas }) => Object.keys(schemas)).length} schemas`,
+  `write-reference: ${errors.length} errors, ${namesOf(repository).length + namesOf(personal).length} keys, ${namesOf(variables).length} variables, ${files.flatMap(({ schemas }) => Object.keys(schemas)).length} schemas`,
 );
