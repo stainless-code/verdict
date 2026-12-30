@@ -2,10 +2,12 @@ package reportcore
 
 import (
 	"context"
+	"strings"
 
 	"github.com/stainless-code/verdict/internal/core"
 	"github.com/stainless-code/verdict/internal/jq"
 	"github.com/stainless-code/verdict/internal/readcommon"
+	"github.com/stainless-code/verdict/internal/shellquote"
 )
 
 // RunNext returns the top-ranked actionable finding plus the command to act
@@ -45,17 +47,25 @@ func RunNext(ctx context.Context, req *core.NextRequest) (*core.NextResponse, *c
 	}
 	top := reportResp.Data.Items[0]
 	resp.Item = &top
-	resp.Human = nextTopLine(&top)
+	resp.Human = nextTopLines(&top, req.Repo, req.Pr)
 	return resp, nil
 }
 
-func nextTopLine(top *core.FindingItem) string {
-	locator := top.Locator
-	if locator == "" {
-		locator = "?"
+// nextTopLines names the finding and a command that works on every bundle, a
+// local one included.
+func nextTopLines(top *core.FindingItem, repo, pr string) string {
+	entry := any(top.Raw)
+	target := shellquote.Arg(repo) + " " + shellquote.Arg(pr) + " --sig " + sigOf(top)
+	lines := []string{core.Msgf("next: [%s] %s", statusOf(top), readcommon.FindingLine(entry))}
+	if statusOf(top) == statusOpen && readcommon.KindOf(entry) == kindInline {
+		lines = append(lines, "to fix it, give your agent what this prints: verdict fix "+target)
+	} else {
+		lines = append(lines, "all of it: verdict show "+target)
 	}
-	return core.Msgf("next: %s [%s] %s — address via address-reviews mode, then post",
-		sigOf(top), statusOf(top), locator)
+	if statusOf(top) == statusOpen {
+		lines = append(lines, readcommon.DismissLine([]any{entry}, repo, pr))
+	}
+	return strings.Join(lines, "\n")
 }
 
 func sigOf(top *core.FindingItem) string {

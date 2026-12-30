@@ -122,17 +122,18 @@ warn: rigor said below important floor pointed on daea615 (advisory)
 warn: reproduced finding e8e306834f388a5f07f0042bf9d10155c20bc0cc has no runnable artifact: reproduction: supply reproduction.path and reproduction.command
 warn: reproduced finding 65c5e5ce7a39de7e90426bb1b07a7de7087d3ab6 has no runnable artifact: reproduction: supply reproduction.path and reproduction.command
 » findings: 10 sigs -> .verdict/state/local-mx/findings.json
-  c7bc06e4  open  true  notes.txt
-  63b8aa5b  open  true  notes.txt
-  748484cb  open  true  notes.txt
-  71eb69f4  open  true  notes.txt
-  e8e30683  open  true  notes.txt
-  daea6153  open  true  notes.txt
-  c84ffef9  open  true  notes.txt
-  5ae01706  open  true  notes.txt
-  c2009016  open  true  notes.txt
-  65c5e5ce  open  true  notes.txt
+  [open] critical  notes.txt:3  Comment 0 body with enough substance to read as a finding. (c7bc06e4)
+  [open] important  notes.txt:73  Comment 1 body with enough substance to read as a finding. (63b8aa5b)
+  [open] important  notes.txt:143  Comment 2 body with enough substance to read as a finding. (748484cb)
+  [open] critical  notes.txt:213  Comment 3 body with enough substance to read as a finding. (71eb69f4)
+  [open] important  notes.txt:283  Comment 4 body with enough substance to read as a finding. (e8e30683)
+  [open] important  notes.txt:353  Comment 5 body with enough substance to read as a finding. (daea6153)
+  [open] critical  notes.txt:423  Comment 6 body with enough substance to read as a finding. (c84ffef9)
+  [open] important  notes.txt:493  Comment 7 body with enough substance to read as a finding. (5ae01706)
+  [open] important  notes.txt:563  Comment 8 body with enough substance to read as a finding. (c2009016)
+  [open] critical  notes.txt:633  Comment 9 body with enough substance to read as a finding. (65c5e5ce)
 recorded: .verdict/state/local-mx/findings.json (10 open) + .verdict/state/local-mx/record.json — report/triage read it; post stays refused (no PR target)
+not a real problem? verdict triage acme/app local-mx --sig <the id at the end of its line> --status false-positive --rationale "<why, 30 characters or more>"
 --- files ---
 --- file C/.verdict/state/local-mx/findings.json ---
 [

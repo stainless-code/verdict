@@ -320,17 +320,7 @@ func reportFindings(st *state) {
 		if !ok || m == nil {
 			continue
 		}
-		sv, _ := m.Get("sig")
-		tv, _ := m.Get("status")
-		av, _ := m.Get("anchored")
-		pv, _ := m.Get(fieldPath)
-		hv, _ := m.Get("heading")
-		st.human(core.Msgf("  %s  %s  %s  %s",
-			readcommon.Prefix(jq.Interp(sv)),
-			jq.Interp(tv),
-			jq.Interp(av),
-			jq.Interp(jq.Alt(jq.Alt(pv, hv), "?")),
-		))
+		st.human(core.Msgf("  [%s] %s", jq.Interp(readcommon.FieldOf(m, "status")), readcommon.FindingLine(m)))
 	}
 }
 

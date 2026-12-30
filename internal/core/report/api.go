@@ -36,13 +36,17 @@ type Request struct { //nolint:govet // request grouping; the struct is one call
 
 // Response carries the report's typed data, warnings, and render inputs.
 type Response struct { //nolint:govet // field grouping documents the response surface
-	Repo       string
-	Pr         string
-	At         string
-	Data       *core.ReportData
-	Warnings   []string
-	Next       string
-	Human      []string
+	Repo     string
+	Pr       string
+	At       string
+	Data     *core.ReportData
+	Warnings []string
+	Next     string
+	Human    []string
+	// Blocking says which findings a failed gate stands on, and Dismiss how one
+	// of them is closed as no real problem.
+	Blocking   []string
+	Dismiss    string
 	Gate       *core.ReportGate
 	GateFailed bool
 	Output     *core.FileArtifact

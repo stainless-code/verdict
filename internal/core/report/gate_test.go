@@ -123,7 +123,8 @@ func assertGateNext(t *testing.T, resp *reportcore.Response, gateFailed bool, wa
 	if resp.Next != wantNext {
 		t.Errorf("Next = %q, want %q", resp.Next, wantNext)
 	}
-	if got, want := resp.Human[len(resp.Human)-1], "next: "+wantNext; got != want {
+	const want = "next: fix the open findings or dismiss them, then post the review"
+	if got := resp.Human[len(resp.Human)-1]; got != want {
 		t.Errorf("human footer = %q, want %q", got, want)
 	}
 }

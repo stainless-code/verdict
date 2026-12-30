@@ -2672,17 +2672,21 @@ posture alone is not a dimension, so `--coverage` alone is still a usage error.
 The gate reads the receipt and never re-evaluates `review.json`, so it cannot
 publish a number the store does not hold.
 
-The human tail is one line per dimension plus the verdict and a single
-`try:` hint naming every failing dimension's recovery in order:
+The human tail is one line per dimension plus the verdict, the findings a no
+stands on (severity, place, first sentence, and the id every command takes; at
+most ten), and a single `try:` hint naming every failing dimension's recovery in
+order. `record`, `report`, `next`, and `ready` print a finding the same way:
 
 ```text
-gate: findings     fail    2 open finding(s) at-or-above critical: src/a.go:12 (1f0c9a7e), …
-gate: live_threads fail    3 live open thread(s) vs 2 local open finding(s)
+gate: findings     fail    1 open finding(s) at-or-above critical: src/paginate.js:5 (85e38a8f)
+gate: live_threads fail    3 live open thread(s) vs 1 local open finding(s)
 gate: FAIL (2 fail)
+  critical  src/paginate.js:5  The first page is skipped. (85e38a8f)
 try: address or triage the open findings: fix, review the fix (fetch, run,
-record), then close it with verdict triage acme/app 42 --sig 1f0c9a7e --status
-addressed --rationale "<why>" — a fix alone closes nothing, then resolve or reply
-to the live threads, then re-run gate
+record), then close it with verdict triage acme/app 42 --sig 85e38a8f --status
+addressed --rationale "<why>" (or --status false-positive when it is no real
+problem) — a fix alone closes nothing, then resolve or reply to the live
+threads, then re-run gate
 ```
 
 `--json` publishes the same verdict as `data.passed` plus `data.dimensions[]`

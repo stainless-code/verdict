@@ -45,6 +45,9 @@ func buildResponse(st *state) *Response {
 		resp.Data.ProvenanceTruncated = provenance.MergeTruncated(st.provenance, readcommon.BundleTruncation(st.dir))
 	}
 	resp.GateFailed, resp.Gate = gateFailed, gate
+	if gateFailed {
+		resp.Blocking, resp.Dismiss = behindTheNo(st)
+	}
 	return resp
 }
 
@@ -318,9 +321,8 @@ func buildHuman(st *state) []string {
 	lines = append(lines, specPointsHuman(st.specPoints)...)
 	for _, item := range view {
 		lines = append(lines, readcommon.CitationLines(item.Entry)...)
-		lines = append(lines, fmt.Sprintf("%d. [%s] %s (%s)",
-			item.Rank, jq.Str(readcommon.FieldOf(item.Entry, "status")),
-			untrusted.Line(readcommon.Locator(item.Entry)), sigHuman(item.Entry))+reproductionOutput(item.Entry))
+		lines = append(lines, fmt.Sprintf("%d. [%s] %s", item.Rank, jq.Str(readcommon.FieldOf(item.Entry, "status")),
+			readcommon.FindingLine(item.Entry))+reproductionOutput(item.Entry))
 		lines = append(lines, loweredHuman(item.Entry)...)
 		lines = append(lines, decisionHuman(item.Entry)...)
 		lines = append(lines, proposalHuman(st, item.Entry)...)
@@ -374,7 +376,10 @@ func finalizeHuman(st *state, view []readcommon.Ranked, lines []string) []string
 	if st.flags.Output != "" {
 		return append(lines, "wrote "+st.flags.Output)
 	}
-	return append(lines, "next: "+nextStep(viewOpen(view)))
+	if shown := readcommon.OpenAtOrAbove(viewEntries(st), approval.DefaultApprovalTier); len(shown) > 0 {
+		lines = append(lines, readcommon.DismissLine(shown, st.req.Repo, st.req.Pr))
+	}
+	return append(lines, "next: "+humanNext(st, viewOpen(view)))
 }
 
 func appendHumanTail(st *state, lines []string) []string {
@@ -465,13 +470,6 @@ func riskScoreHuman(s *core.RiskScore) string {
 	return fmt.Sprintf("risk score: %d/100 (reach %dw%d churn %dw%d category %dw%d rung %dw%d, measured %d/4)",
 		s.Value, s.Reach.Points, s.Reach.Weight, s.Churn.Points, s.Churn.Weight,
 		s.Category.Points, s.Category.Weight, s.Rung.Points, s.Rung.Weight, s.Measured)
-}
-
-func sigHuman(entry any) string {
-	if sig, ok := readcommon.FieldOf(entry, "sig").(string); ok {
-		return readcommon.Prefix(sig)
-	}
-	return jq.Str(readcommon.FieldOf(entry, "sig"))
 }
 
 func categoryHuman(counts map[string]int) string {

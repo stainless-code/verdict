@@ -1,14 +1,15 @@
 exit: 0
 --- stdout ---
 report: .verdict/state/5101 (6 shown) open=4 head=aaaaaaa
-1. [open] notes.txt:2 (c1111111)
-2. [open] notes.txt:2 (b2222222)
-3. [open] notes.txt:2 (f6666666)
-4. [open] notes.txt:2 (a3333333)
-5. [deferred] notes.txt:2 (e5555555) [reproduction missing]
-6. [addressed] notes.txt:2 (d4444444)
+1. [open] critical  notes.txt:2  Usable body here with enough substance. (c1111111)
+2. [open] important  notes.txt:2  Usable body here with enough substance. (b2222222)
+3. [open] informational  notes.txt:2  Usable body here with enough substance. (f6666666)
+4. [open] informational  notes.txt:2  Usable body here with enough substance. (a3333333)
+5. [deferred] critical  notes.txt:2  Usable body here with enough substance. (e5555555) [reproduction missing]
+6. [addressed] important  notes.txt:2  Usable body here with enough substance. (d4444444)
 by category: untagged 6
-next: address open threads
+not a real problem? verdict triage acme/app 5101 --sig <the id at the end of its line> --status false-positive --rationale "<why, 30 characters or more>"
+next: fix the open findings or dismiss them, then post the review
 --- stderr ---
 warn: run bundle has no typed evidence (pre-typed bundle?) — rendering without policy floors
 warn: reproduced finding e555555555555555555555555555555555555555 has no runnable artifact: reproduction: reproduction missing

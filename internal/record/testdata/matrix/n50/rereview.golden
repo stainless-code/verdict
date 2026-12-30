@@ -392,57 +392,58 @@ warn: reproduced finding d2ca3f8acc3763fbb3d42e887cc8b59a469c3e4b has no runnabl
 warn: reproduced finding 4629ed12dc60e25bc29f601351e2b87802cdcb56 has no runnable artifact: reproduction: supply reproduction.path and reproduction.command
 warn: reproduced finding d00d2dbb6055691a3c930a1a9c6cfa2e69a41275 has no runnable artifact: reproduction: supply reproduction.path and reproduction.command
 » findings: 50 sigs -> .verdict/state/local-mx/findings.json
-  c7bc06e4  open  true  notes.txt
-  63b8aa5b  open  true  notes.txt
-  748484cb  open  true  notes.txt
-  71eb69f4  open  true  notes.txt
-  e8e30683  open  true  notes.txt
-  daea6153  open  true  notes.txt
-  c84ffef9  open  true  notes.txt
-  5ae01706  open  true  notes.txt
-  c2009016  open  true  notes.txt
-  65c5e5ce  open  true  notes.txt
-  271ee089  open  true  notes.txt
-  3799f659  open  true  notes.txt
-  b874f950  open  true  notes.txt
-  b280b3f8  open  true  notes.txt
-  fdd8e950  open  true  notes.txt
-  303ba953  open  true  notes.txt
-  c73d3658  open  true  notes.txt
-  351a716c  open  true  notes.txt
-  1d4351dd  open  true  notes.txt
-  afb9e47b  open  true  notes.txt
-  b6beaf97  open  true  notes.txt
-  4c8167c8  open  true  notes.txt
-  5cf0bb2c  open  true  notes.txt
-  6b75f645  open  true  notes.txt
-  f4ddf17b  open  true  notes.txt
-  6bce9b05  open  true  notes.txt
-  f1d10005  open  true  notes.txt
-  1af55343  open  true  notes.txt
-  f8c039fe  open  true  notes.txt
-  102a5d93  open  true  notes.txt
-  3b89d802  open  true  notes.txt
-  0b7162fe  open  true  notes.txt
-  a9d91e98  open  true  notes.txt
-  4ea3408f  open  true  notes.txt
-  41d2d9c4  open  true  notes.txt
-  5dd4393f  open  true  notes.txt
-  3aa1a65c  open  true  notes.txt
-  5d41f301  open  true  notes.txt
-  97782a5d  open  true  notes.txt
-  7c9fd8b4  open  true  notes.txt
-  795174ab  open  true  notes.txt
-  2d784bc7  open  true  notes.txt
-  060dd3de  open  true  notes.txt
-  a045e2bc  open  true  notes.txt
-  ab7a49a1  open  true  notes.txt
-  d2ca3f8a  open  true  notes.txt
-  4629ed12  open  false  notes.txt
-  d00d2dbb  open  false  notes.txt
-  29e0cb91  open  false  notes.txt
-  7b2b8bff  open  false  notes.txt
+  [open] critical  notes.txt:3  Comment 0 body with enough substance to read as a finding. (c7bc06e4)
+  [open] important  notes.txt:73  Comment 1 body with enough substance to read as a finding. (63b8aa5b)
+  [open] important  notes.txt:143  Comment 2 body with enough substance to read as a finding. (748484cb)
+  [open] critical  notes.txt:213  Comment 3 body with enough substance to read as a finding. (71eb69f4)
+  [open] important  notes.txt:283  Comment 4 body with enough substance to read as a finding. (e8e30683)
+  [open] important  notes.txt:353  Comment 5 body with enough substance to read as a finding. (daea6153)
+  [open] critical  notes.txt:423  Comment 6 body with enough substance to read as a finding. (c84ffef9)
+  [open] important  notes.txt:493  Comment 7 body with enough substance to read as a finding. (5ae01706)
+  [open] important  notes.txt:563  Comment 8 body with enough substance to read as a finding. (c2009016)
+  [open] critical  notes.txt:633  Comment 9 body with enough substance to read as a finding. (65c5e5ce)
+  [open] important  notes.txt:103  Comment 10 body with enough substance to read as a finding. (271ee089)
+  [open] important  notes.txt:1  Comment 11 body with enough substance to read as a finding. (3799f659)
+  [open] important  notes.txt:133  Comment 13 body with enough substance to read as a finding. (b874f950)
+  [open] critical  notes.txt:153  Comment 15 body with enough substance to read as a finding. (b280b3f8)
+  [open] important  notes.txt:1123  Comment 16 body with enough substance to read as a finding. (fdd8e950)
+  [open] important  notes.txt:1193  Comment 17 body with enough substance to read as a finding. (303ba953)
+  [open] critical  notes.txt:1263  Comment 18 body with enough substance to read as a finding. (c73d3658)
+  [open] important  notes.txt:1333  Comment 19 body with enough substance to read as a finding. (351a716c)
+  [open] important  notes.txt:1403  Comment 20 body with enough substance to read as a finding. (1d4351dd)
+  [open] critical  notes.txt:1473  Comment 21 body with enough substance to read as a finding. (afb9e47b)
+  [open] important  notes.txt:1543  Comment 22 body with enough substance to read as a finding. (b6beaf97)
+  [open] important  notes.txt:1613  Comment 23 body with enough substance to read as a finding. (4c8167c8)
+  [open] critical  notes.txt:1683  Comment 24 body with enough substance to read as a finding. (5cf0bb2c)
+  [open] important  notes.txt:1753  Comment 25 body with enough substance to read as a finding. (6b75f645)
+  [open] important  notes.txt:1823  Comment 26 body with enough substance to read as a finding. (f4ddf17b)
+  [open] critical  notes.txt:1893  Comment 27 body with enough substance to read as a finding. (6bce9b05)
+  [open] important  notes.txt:1963  Comment 28 body with enough substance to read as a finding. (f1d10005)
+  [open] important  notes.txt:2033  Comment 29 body with enough substance to read as a finding. (1af55343)
+  [open] critical  notes.txt:303  Comment 30 body with enough substance to read as a finding. (f8c039fe)
+  [open] important  notes.txt:1  Comment 31 body with enough substance to read as a finding. (102a5d93)
+  [open] critical  notes.txt:333  Comment 33 body with enough substance to read as a finding. (3b89d802)
+  [open] important  notes.txt:353  Comment 35 body with enough substance to read as a finding. (0b7162fe)
+  [open] critical  notes.txt:323  Comment 36 body with enough substance to read as a finding. (a9d91e98)
+  [open] important  notes.txt:393  Comment 37 body with enough substance to read as a finding. (4ea3408f)
+  [open] important  notes.txt:463  Comment 38 body with enough substance to read as a finding. (41d2d9c4)
+  [open] critical  notes.txt:533  Comment 39 body with enough substance to read as a finding. (5dd4393f)
+  [open] important  notes.txt:603  Comment 40 body with enough substance to read as a finding. (3aa1a65c)
+  [open] important  notes.txt:673  Comment 41 body with enough substance to read as a finding. (5d41f301)
+  [open] critical  notes.txt:743  Comment 42 body with enough substance to read as a finding. (97782a5d)
+  [open] important  notes.txt:813  Comment 43 body with enough substance to read as a finding. (7c9fd8b4)
+  [open] important  notes.txt:883  Comment 44 body with enough substance to read as a finding. (795174ab)
+  [open] critical  notes.txt:953  Comment 45 body with enough substance to read as a finding. (2d784bc7)
+  [open] important  notes.txt:1023  Comment 46 body with enough substance to read as a finding. (060dd3de)
+  [open] important  notes.txt:1093  Comment 47 body with enough substance to read as a finding. (a045e2bc)
+  [open] critical  notes.txt:1163  Comment 48 body with enough substance to read as a finding. (ab7a49a1)
+  [open] important  notes.txt:1233  Comment 49 body with enough substance to read as a finding. (d2ca3f8a)
+  [open] important  notes.txt:143  Comment 14 body with enough substance to read as a finding. (4629ed12)
+  [open] important  notes.txt:343  Comment 34 body with enough substance to read as a finding. (d00d2dbb)
+  [open] critical  notes.txt:99991  Comment 12 body with enough substance to read as a finding. (29e0cb91)
+  [open] important  notes.txt:99991  Comment 32 body with enough substance to read as a finding. (7b2b8bff)
 recorded: .verdict/state/local-mx/findings.json (50 open) + .verdict/state/local-mx/record.json — report/triage read it; post stays refused (no PR target)
+not a real problem? verdict triage acme/app local-mx --sig <the id at the end of its line> --status false-positive --rationale "<why, 30 characters or more>"
 --- files ---
 --- file C/.verdict/state/local-mx/findings.json ---
 [

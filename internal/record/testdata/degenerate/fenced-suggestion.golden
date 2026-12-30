@@ -59,8 +59,9 @@ warn: no fetch-time hunk snapshot (.verdict/state/local-dg/hunks.tsv missing) �
   - `notes.txt:3-3` (suggestion contains a fence — posted as plain text instead): A fenced suggestion demotes to the body.
 warn: rigor said below important floor pointed on 9525439 (advisory)
 » findings: 1 sigs -> .verdict/state/local-dg/findings.json
-  95254396  open  false  notes.txt
+  [open] important  notes.txt:3  A fenced suggestion demotes to the body. (95254396)
 recorded: .verdict/state/local-dg/findings.json (1 open) + .verdict/state/local-dg/record.json — report/triage read it; post stays refused (no PR target)
+not a real problem? verdict triage acme/app local-dg --sig 95254396 --status false-positive --rationale "<why, 30 characters or more>"
 --- files ---
 --- file C/.verdict/state/local-dg/findings.json ---
 [

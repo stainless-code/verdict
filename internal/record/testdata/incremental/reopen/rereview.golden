@@ -52,8 +52,9 @@ warn: evidence: +1 more gap(s) — see record.json evidence.gaps
 warn: coverage: incremental bundle has no recorded prior coverage — grading against full hunks
 » anchors: 1 inline, 0 moved to body
 » findings: 1 sigs -> .verdict/state/local-kb/findings.json
-  bfd750df  open  true  notes.txt
+  [open] important  notes.txt:2  Cited finding here. (bfd750df)
 recorded: .verdict/state/local-kb/findings.json (1 open) + .verdict/state/local-kb/record.json — report/triage read it; post stays refused (no PR target)
+not a real problem? verdict triage acme/app local-kb --sig bfd750df --status false-positive --rationale "<why, 30 characters or more>"
 --- files ---
 --- file C/.verdict/state/local-kb/findings.json ---
 [

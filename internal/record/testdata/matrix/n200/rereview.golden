@@ -1432,207 +1432,208 @@ warn: reproduced finding 41040d39782161fefd4a29ec6a0ee8cf36b8ef77 has no runnabl
 warn: reproduced finding 3ac501dc686bda02bf3988c4ed27bb159a53ea53 has no runnable artifact: reproduction: supply reproduction.path and reproduction.command
 warn: reproduced finding 85f1aca7c210a828396ae08c6adfd4e6a2fe44c4 has no runnable artifact: reproduction: supply reproduction.path and reproduction.command
 » findings: 200 sigs -> .verdict/state/local-mx/findings.json
-  c7bc06e4  open  true  notes.txt
-  63b8aa5b  open  true  notes.txt
-  748484cb  open  true  notes.txt
-  71eb69f4  open  true  notes.txt
-  e8e30683  open  true  notes.txt
-  daea6153  open  true  notes.txt
-  c84ffef9  open  true  notes.txt
-  5ae01706  open  true  notes.txt
-  c2009016  open  true  notes.txt
-  65c5e5ce  open  true  notes.txt
-  271ee089  open  true  notes.txt
-  3799f659  open  true  notes.txt
-  b874f950  open  true  notes.txt
-  b280b3f8  open  true  notes.txt
-  fdd8e950  open  true  notes.txt
-  303ba953  open  true  notes.txt
-  c73d3658  open  true  notes.txt
-  351a716c  open  true  notes.txt
-  1d4351dd  open  true  notes.txt
-  afb9e47b  open  true  notes.txt
-  b6beaf97  open  true  notes.txt
-  4c8167c8  open  true  notes.txt
-  5cf0bb2c  open  true  notes.txt
-  6b75f645  open  true  notes.txt
-  f4ddf17b  open  true  notes.txt
-  6bce9b05  open  true  notes.txt
-  f1d10005  open  true  notes.txt
-  1af55343  open  true  notes.txt
-  f8c039fe  open  true  notes.txt
-  102a5d93  open  true  notes.txt
-  3b89d802  open  true  notes.txt
-  0b7162fe  open  true  notes.txt
-  a9d91e98  open  true  notes.txt
-  4ea3408f  open  true  notes.txt
-  41d2d9c4  open  true  notes.txt
-  5dd4393f  open  true  notes.txt
-  3aa1a65c  open  true  notes.txt
-  5d41f301  open  true  notes.txt
-  97782a5d  open  true  notes.txt
-  7c9fd8b4  open  true  notes.txt
-  795174ab  open  true  notes.txt
-  2d784bc7  open  true  notes.txt
-  060dd3de  open  true  notes.txt
-  a045e2bc  open  true  notes.txt
-  ab7a49a1  open  true  notes.txt
-  d2ca3f8a  open  true  notes.txt
-  2f7dca05  open  true  notes.txt
-  3727577a  open  true  notes.txt
-  0b10e9a5  open  true  notes.txt
-  e12cb642  open  true  notes.txt
-  60545b41  open  true  notes.txt
-  e00988e1  open  true  notes.txt
-  6861a0f5  open  true  notes.txt
-  31d6f2a6  open  true  notes.txt
-  2434239d  open  true  notes.txt
-  2a743cad  open  true  notes.txt
-  4a803d46  open  true  notes.txt
-  140e89ff  open  true  notes.txt
-  a1d3837a  open  true  notes.txt
-  0f4bbd69  open  true  notes.txt
-  5518f3c8  open  true  notes.txt
-  7ad05197  open  true  notes.txt
-  0b511800  open  true  notes.txt
-  73927a00  open  true  notes.txt
-  a4ddf07b  open  true  notes.txt
-  9cac678b  open  true  notes.txt
-  a08abaa7  open  true  notes.txt
-  d0bb6bf4  open  true  notes.txt
-  8ee0fb9a  open  true  notes.txt
-  58a765bf  open  true  notes.txt
-  ed6b9ec5  open  true  notes.txt
-  556fc306  open  true  notes.txt
-  5cc8bdf2  open  true  notes.txt
-  bbd92c18  open  true  notes.txt
-  0ac6a758  open  true  notes.txt
-  d5eff8e3  open  true  notes.txt
-  6c4f5eca  open  true  notes.txt
-  904c1585  open  true  notes.txt
-  161a007a  open  true  notes.txt
-  5fa2d5d3  open  true  notes.txt
-  65569d06  open  true  notes.txt
-  edddefc4  open  true  notes.txt
-  d304381b  open  true  notes.txt
-  4d031461  open  true  notes.txt
-  4f591ac7  open  true  notes.txt
-  c69bd007  open  true  notes.txt
-  b2e672ac  open  true  notes.txt
-  ca825269  open  true  notes.txt
-  f4426fc0  open  true  notes.txt
-  3e93d47c  open  true  notes.txt
-  cb2b45f4  open  true  notes.txt
-  16e3196a  open  true  notes.txt
-  34850a6f  open  true  notes.txt
-  de8bc3e7  open  true  notes.txt
-  eae4e80a  open  true  notes.txt
-  da575fdf  open  true  notes.txt
-  9777b462  open  true  notes.txt
-  723ffecb  open  true  notes.txt
-  ce1e511d  open  true  notes.txt
-  7f0f0b1f  open  true  notes.txt
-  6a6b1794  open  true  notes.txt
-  654f7a3d  open  true  notes.txt
-  7596d641  open  true  notes.txt
-  7e9838fd  open  true  notes.txt
-  e5235db2  open  true  notes.txt
-  0d7305b2  open  true  notes.txt
-  c5ee448c  open  true  notes.txt
-  a9f71ad6  open  true  notes.txt
-  6a5db2e2  open  true  notes.txt
-  73e4c719  open  true  notes.txt
-  5d016e38  open  true  notes.txt
-  9621e905  open  true  notes.txt
-  450d48be  open  true  notes.txt
-  99f0444b  open  true  notes.txt
-  c124b80b  open  true  notes.txt
-  745c0fa1  open  true  notes.txt
-  6528ccd0  open  true  notes.txt
-  bab6667c  open  true  notes.txt
-  a85bc23d  open  true  notes.txt
-  ef443857  open  true  notes.txt
-  24f4279f  open  true  notes.txt
-  27232165  open  true  notes.txt
-  971f9427  open  true  notes.txt
-  55f81897  open  true  notes.txt
-  45dcc20f  open  true  notes.txt
-  316ce35e  open  true  notes.txt
-  4a045b08  open  true  notes.txt
-  ffe27ec1  open  true  notes.txt
-  503a0fcd  open  true  notes.txt
-  4d9df5c2  open  true  notes.txt
-  bee33c09  open  true  notes.txt
-  a390ec7a  open  true  notes.txt
-  3b11b28d  open  true  notes.txt
-  aa45820e  open  true  notes.txt
-  6604f70c  open  true  notes.txt
-  fecf6472  open  true  notes.txt
-  f42de78c  open  true  notes.txt
-  3f118694  open  true  notes.txt
-  361934d3  open  true  notes.txt
-  2cb91f12  open  true  notes.txt
-  393344e2  open  true  notes.txt
-  b0083b5d  open  true  notes.txt
-  87b204f2  open  true  notes.txt
-  a0d99416  open  true  notes.txt
-  4dabe427  open  true  notes.txt
-  363a9535  open  true  notes.txt
-  3cbc8fb7  open  true  notes.txt
-  8ed138d1  open  true  notes.txt
-  26462cde  open  true  notes.txt
-  7a93f337  open  true  notes.txt
-  e363ad54  open  true  notes.txt
-  bcc8913c  open  true  notes.txt
-  e904ff3b  open  true  notes.txt
-  cde0138e  open  true  notes.txt
-  b4b0687e  open  true  notes.txt
-  cf2cfdad  open  true  notes.txt
-  6f8a15cb  open  true  notes.txt
-  84a8fdb9  open  true  notes.txt
-  7e34d40d  open  true  notes.txt
-  5c432157  open  true  notes.txt
-  6ca1566f  open  true  notes.txt
-  2201f14b  open  true  notes.txt
-  71358a4f  open  true  notes.txt
-  8d8315ae  open  true  notes.txt
-  cc067fbb  open  true  notes.txt
-  453eb2d1  open  true  notes.txt
-  5c1ee2e7  open  true  notes.txt
-  3cf8d26a  open  true  notes.txt
-  afc103b8  open  true  notes.txt
-  e5e86986  open  true  notes.txt
-  c416cecf  open  true  notes.txt
-  c054b504  open  true  notes.txt
-  79fb98eb  open  true  notes.txt
-  b3e169dc  open  true  notes.txt
-  d8ca9065  open  true  notes.txt
-  a5c35e45  open  true  notes.txt
-  a241e862  open  true  notes.txt
-  042bb991  open  true  notes.txt
-  bdc469b7  open  true  notes.txt
-  09d3e683  open  true  notes.txt
-  4629ed12  open  false  notes.txt
-  d00d2dbb  open  false  notes.txt
-  ce238ee6  open  false  notes.txt
-  27aad97f  open  false  notes.txt
-  dd42c118  open  false  notes.txt
-  b28e91e6  open  false  notes.txt
-  46226d74  open  false  notes.txt
-  41040d39  open  false  notes.txt
-  3ac501dc  open  false  notes.txt
-  85f1aca7  open  false  notes.txt
-  29e0cb91  open  false  notes.txt
-  7b2b8bff  open  false  notes.txt
-  795db78f  open  false  notes.txt
-  07aa8572  open  false  notes.txt
-  b4cc44e3  open  false  notes.txt
-  cbf9b6ea  open  false  notes.txt
-  ec359a36  open  false  notes.txt
-  a859c615  open  false  notes.txt
-  90c9d255  open  false  notes.txt
-  5c088656  open  false  notes.txt
+  [open] critical  notes.txt:3  Comment 0 body with enough substance to read as a finding. (c7bc06e4)
+  [open] important  notes.txt:73  Comment 1 body with enough substance to read as a finding. (63b8aa5b)
+  [open] important  notes.txt:143  Comment 2 body with enough substance to read as a finding. (748484cb)
+  [open] critical  notes.txt:213  Comment 3 body with enough substance to read as a finding. (71eb69f4)
+  [open] important  notes.txt:283  Comment 4 body with enough substance to read as a finding. (e8e30683)
+  [open] important  notes.txt:353  Comment 5 body with enough substance to read as a finding. (daea6153)
+  [open] critical  notes.txt:423  Comment 6 body with enough substance to read as a finding. (c84ffef9)
+  [open] important  notes.txt:493  Comment 7 body with enough substance to read as a finding. (5ae01706)
+  [open] important  notes.txt:563  Comment 8 body with enough substance to read as a finding. (c2009016)
+  [open] critical  notes.txt:633  Comment 9 body with enough substance to read as a finding. (65c5e5ce)
+  [open] important  notes.txt:103  Comment 10 body with enough substance to read as a finding. (271ee089)
+  [open] important  notes.txt:1  Comment 11 body with enough substance to read as a finding. (3799f659)
+  [open] important  notes.txt:133  Comment 13 body with enough substance to read as a finding. (b874f950)
+  [open] critical  notes.txt:153  Comment 15 body with enough substance to read as a finding. (b280b3f8)
+  [open] important  notes.txt:1123  Comment 16 body with enough substance to read as a finding. (fdd8e950)
+  [open] important  notes.txt:1193  Comment 17 body with enough substance to read as a finding. (303ba953)
+  [open] critical  notes.txt:1263  Comment 18 body with enough substance to read as a finding. (c73d3658)
+  [open] important  notes.txt:1333  Comment 19 body with enough substance to read as a finding. (351a716c)
+  [open] important  notes.txt:1403  Comment 20 body with enough substance to read as a finding. (1d4351dd)
+  [open] critical  notes.txt:1473  Comment 21 body with enough substance to read as a finding. (afb9e47b)
+  [open] important  notes.txt:1543  Comment 22 body with enough substance to read as a finding. (b6beaf97)
+  [open] important  notes.txt:1613  Comment 23 body with enough substance to read as a finding. (4c8167c8)
+  [open] critical  notes.txt:1683  Comment 24 body with enough substance to read as a finding. (5cf0bb2c)
+  [open] important  notes.txt:1753  Comment 25 body with enough substance to read as a finding. (6b75f645)
+  [open] important  notes.txt:1823  Comment 26 body with enough substance to read as a finding. (f4ddf17b)
+  [open] critical  notes.txt:1893  Comment 27 body with enough substance to read as a finding. (6bce9b05)
+  [open] important  notes.txt:1963  Comment 28 body with enough substance to read as a finding. (f1d10005)
+  [open] important  notes.txt:2033  Comment 29 body with enough substance to read as a finding. (1af55343)
+  [open] critical  notes.txt:303  Comment 30 body with enough substance to read as a finding. (f8c039fe)
+  [open] important  notes.txt:1  Comment 31 body with enough substance to read as a finding. (102a5d93)
+  [open] critical  notes.txt:333  Comment 33 body with enough substance to read as a finding. (3b89d802)
+  [open] important  notes.txt:353  Comment 35 body with enough substance to read as a finding. (0b7162fe)
+  [open] critical  notes.txt:323  Comment 36 body with enough substance to read as a finding. (a9d91e98)
+  [open] important  notes.txt:393  Comment 37 body with enough substance to read as a finding. (4ea3408f)
+  [open] important  notes.txt:463  Comment 38 body with enough substance to read as a finding. (41d2d9c4)
+  [open] critical  notes.txt:533  Comment 39 body with enough substance to read as a finding. (5dd4393f)
+  [open] important  notes.txt:603  Comment 40 body with enough substance to read as a finding. (3aa1a65c)
+  [open] important  notes.txt:673  Comment 41 body with enough substance to read as a finding. (5d41f301)
+  [open] critical  notes.txt:743  Comment 42 body with enough substance to read as a finding. (97782a5d)
+  [open] important  notes.txt:813  Comment 43 body with enough substance to read as a finding. (7c9fd8b4)
+  [open] important  notes.txt:883  Comment 44 body with enough substance to read as a finding. (795174ab)
+  [open] critical  notes.txt:953  Comment 45 body with enough substance to read as a finding. (2d784bc7)
+  [open] important  notes.txt:1023  Comment 46 body with enough substance to read as a finding. (060dd3de)
+  [open] important  notes.txt:1093  Comment 47 body with enough substance to read as a finding. (a045e2bc)
+  [open] critical  notes.txt:1163  Comment 48 body with enough substance to read as a finding. (ab7a49a1)
+  [open] important  notes.txt:1233  Comment 49 body with enough substance to read as a finding. (d2ca3f8a)
+  [open] important  notes.txt:503  Comment 50 body with enough substance to read as a finding. (2f7dca05)
+  [open] critical  notes.txt:1  Comment 51 body with enough substance to read as a finding. (3727577a)
+  [open] important  notes.txt:533  Comment 53 body with enough substance to read as a finding. (0b10e9a5)
+  [open] important  notes.txt:553  Comment 55 body with enough substance to read as a finding. (e12cb642)
+  [open] important  notes.txt:1723  Comment 56 body with enough substance to read as a finding. (60545b41)
+  [open] critical  notes.txt:1793  Comment 57 body with enough substance to read as a finding. (e00988e1)
+  [open] important  notes.txt:1863  Comment 58 body with enough substance to read as a finding. (6861a0f5)
+  [open] important  notes.txt:1933  Comment 59 body with enough substance to read as a finding. (31d6f2a6)
+  [open] critical  notes.txt:2003  Comment 60 body with enough substance to read as a finding. (2434239d)
+  [open] important  notes.txt:2073  Comment 61 body with enough substance to read as a finding. (2a743cad)
+  [open] important  notes.txt:2143  Comment 62 body with enough substance to read as a finding. (4a803d46)
+  [open] critical  notes.txt:13  Comment 63 body with enough substance to read as a finding. (140e89ff)
+  [open] important  notes.txt:83  Comment 64 body with enough substance to read as a finding. (a1d3837a)
+  [open] important  notes.txt:153  Comment 65 body with enough substance to read as a finding. (0f4bbd69)
+  [open] critical  notes.txt:223  Comment 66 body with enough substance to read as a finding. (5518f3c8)
+  [open] important  notes.txt:293  Comment 67 body with enough substance to read as a finding. (7ad05197)
+  [open] important  notes.txt:363  Comment 68 body with enough substance to read as a finding. (0b511800)
+  [open] critical  notes.txt:433  Comment 69 body with enough substance to read as a finding. (73927a00)
+  [open] important  notes.txt:703  Comment 70 body with enough substance to read as a finding. (a4ddf07b)
+  [open] important  notes.txt:1  Comment 71 body with enough substance to read as a finding. (9cac678b)
+  [open] important  notes.txt:733  Comment 73 body with enough substance to read as a finding. (a08abaa7)
+  [open] critical  notes.txt:753  Comment 75 body with enough substance to read as a finding. (d0bb6bf4)
+  [open] important  notes.txt:923  Comment 76 body with enough substance to read as a finding. (8ee0fb9a)
+  [open] important  notes.txt:993  Comment 77 body with enough substance to read as a finding. (58a765bf)
+  [open] critical  notes.txt:1063  Comment 78 body with enough substance to read as a finding. (ed6b9ec5)
+  [open] important  notes.txt:1133  Comment 79 body with enough substance to read as a finding. (556fc306)
+  [open] important  notes.txt:1203  Comment 80 body with enough substance to read as a finding. (5cc8bdf2)
+  [open] critical  notes.txt:1273  Comment 81 body with enough substance to read as a finding. (bbd92c18)
+  [open] important  notes.txt:1343  Comment 82 body with enough substance to read as a finding. (0ac6a758)
+  [open] important  notes.txt:1413  Comment 83 body with enough substance to read as a finding. (d5eff8e3)
+  [open] critical  notes.txt:1483  Comment 84 body with enough substance to read as a finding. (6c4f5eca)
+  [open] important  notes.txt:1553  Comment 85 body with enough substance to read as a finding. (904c1585)
+  [open] important  notes.txt:1623  Comment 86 body with enough substance to read as a finding. (161a007a)
+  [open] critical  notes.txt:1693  Comment 87 body with enough substance to read as a finding. (5fa2d5d3)
+  [open] important  notes.txt:1763  Comment 88 body with enough substance to read as a finding. (65569d06)
+  [open] important  notes.txt:1833  Comment 89 body with enough substance to read as a finding. (edddefc4)
+  [open] critical  notes.txt:903  Comment 90 body with enough substance to read as a finding. (d304381b)
+  [open] important  notes.txt:1  Comment 91 body with enough substance to read as a finding. (4d031461)
+  [open] critical  notes.txt:933  Comment 93 body with enough substance to read as a finding. (4f591ac7)
+  [open] important  notes.txt:953  Comment 95 body with enough substance to read as a finding. (c69bd007)
+  [open] critical  notes.txt:123  Comment 96 body with enough substance to read as a finding. (b2e672ac)
+  [open] important  notes.txt:193  Comment 97 body with enough substance to read as a finding. (ca825269)
+  [open] important  notes.txt:263  Comment 98 body with enough substance to read as a finding. (f4426fc0)
+  [open] critical  notes.txt:333  Comment 99 body with enough substance to read as a finding. (3e93d47c)
+  [open] important  notes.txt:403  Comment 100 body with enough substance to read as a finding. (cb2b45f4)
+  [open] important  notes.txt:473  Comment 101 body with enough substance to read as a finding. (16e3196a)
+  [open] critical  notes.txt:543  Comment 102 body with enough substance to read as a finding. (34850a6f)
+  [open] important  notes.txt:613  Comment 103 body with enough substance to read as a finding. (de8bc3e7)
+  [open] important  notes.txt:683  Comment 104 body with enough substance to read as a finding. (eae4e80a)
+  [open] critical  notes.txt:753  Comment 105 body with enough substance to read as a finding. (da575fdf)
+  [open] important  notes.txt:823  Comment 106 body with enough substance to read as a finding. (9777b462)
+  [open] important  notes.txt:893  Comment 107 body with enough substance to read as a finding. (723ffecb)
+  [open] critical  notes.txt:963  Comment 108 body with enough substance to read as a finding. (ce1e511d)
+  [open] important  notes.txt:1033  Comment 109 body with enough substance to read as a finding. (7f0f0b1f)
+  [open] important  notes.txt:1103  Comment 110 body with enough substance to read as a finding. (6a6b1794)
+  [open] critical  notes.txt:1  Comment 111 body with enough substance to read as a finding. (654f7a3d)
+  [open] important  notes.txt:1133  Comment 113 body with enough substance to read as a finding. (7596d641)
+  [open] important  notes.txt:1153  Comment 115 body with enough substance to read as a finding. (7e9838fd)
+  [open] important  notes.txt:1523  Comment 116 body with enough substance to read as a finding. (e5235db2)
+  [open] critical  notes.txt:1593  Comment 117 body with enough substance to read as a finding. (0d7305b2)
+  [open] important  notes.txt:1663  Comment 118 body with enough substance to read as a finding. (c5ee448c)
+  [open] important  notes.txt:1733  Comment 119 body with enough substance to read as a finding. (a9f71ad6)
+  [open] critical  notes.txt:1803  Comment 120 body with enough substance to read as a finding. (6a5db2e2)
+  [open] important  notes.txt:1873  Comment 121 body with enough substance to read as a finding. (73e4c719)
+  [open] important  notes.txt:1943  Comment 122 body with enough substance to read as a finding. (5d016e38)
+  [open] critical  notes.txt:2013  Comment 123 body with enough substance to read as a finding. (9621e905)
+  [open] important  notes.txt:2083  Comment 124 body with enough substance to read as a finding. (450d48be)
+  [open] important  notes.txt:2153  Comment 125 body with enough substance to read as a finding. (99f0444b)
+  [open] critical  notes.txt:23  Comment 126 body with enough substance to read as a finding. (c124b80b)
+  [open] important  notes.txt:93  Comment 127 body with enough substance to read as a finding. (745c0fa1)
+  [open] important  notes.txt:163  Comment 128 body with enough substance to read as a finding. (6528ccd0)
+  [open] critical  notes.txt:233  Comment 129 body with enough substance to read as a finding. (bab6667c)
+  [open] important  notes.txt:1303  Comment 130 body with enough substance to read as a finding. (a85bc23d)
+  [open] important  notes.txt:1  Comment 131 body with enough substance to read as a finding. (ef443857)
+  [open] important  notes.txt:1333  Comment 133 body with enough substance to read as a finding. (24f4279f)
+  [open] critical  notes.txt:1353  Comment 135 body with enough substance to read as a finding. (27232165)
+  [open] important  notes.txt:723  Comment 136 body with enough substance to read as a finding. (971f9427)
+  [open] important  notes.txt:793  Comment 137 body with enough substance to read as a finding. (55f81897)
+  [open] critical  notes.txt:863  Comment 138 body with enough substance to read as a finding. (45dcc20f)
+  [open] important  notes.txt:933  Comment 139 body with enough substance to read as a finding. (316ce35e)
+  [open] important  notes.txt:1003  Comment 140 body with enough substance to read as a finding. (4a045b08)
+  [open] critical  notes.txt:1073  Comment 141 body with enough substance to read as a finding. (ffe27ec1)
+  [open] important  notes.txt:1143  Comment 142 body with enough substance to read as a finding. (503a0fcd)
+  [open] important  notes.txt:1213  Comment 143 body with enough substance to read as a finding. (4d9df5c2)
+  [open] critical  notes.txt:1283  Comment 144 body with enough substance to read as a finding. (bee33c09)
+  [open] important  notes.txt:1353  Comment 145 body with enough substance to read as a finding. (a390ec7a)
+  [open] important  notes.txt:1423  Comment 146 body with enough substance to read as a finding. (3b11b28d)
+  [open] critical  notes.txt:1493  Comment 147 body with enough substance to read as a finding. (aa45820e)
+  [open] important  notes.txt:1563  Comment 148 body with enough substance to read as a finding. (6604f70c)
+  [open] important  notes.txt:1633  Comment 149 body with enough substance to read as a finding. (fecf6472)
+  [open] critical  notes.txt:1503  Comment 150 body with enough substance to read as a finding. (f42de78c)
+  [open] important  notes.txt:1  Comment 151 body with enough substance to read as a finding. (3f118694)
+  [open] critical  notes.txt:1533  Comment 153 body with enough substance to read as a finding. (361934d3)
+  [open] important  notes.txt:1553  Comment 155 body with enough substance to read as a finding. (2cb91f12)
+  [open] critical  notes.txt:2123  Comment 156 body with enough substance to read as a finding. (393344e2)
+  [open] important  notes.txt:2193  Comment 157 body with enough substance to read as a finding. (b0083b5d)
+  [open] important  notes.txt:63  Comment 158 body with enough substance to read as a finding. (87b204f2)
+  [open] critical  notes.txt:133  Comment 159 body with enough substance to read as a finding. (a0d99416)
+  [open] important  notes.txt:203  Comment 160 body with enough substance to read as a finding. (4dabe427)
+  [open] important  notes.txt:273  Comment 161 body with enough substance to read as a finding. (363a9535)
+  [open] critical  notes.txt:343  Comment 162 body with enough substance to read as a finding. (3cbc8fb7)
+  [open] important  notes.txt:413  Comment 163 body with enough substance to read as a finding. (8ed138d1)
+  [open] important  notes.txt:483  Comment 164 body with enough substance to read as a finding. (26462cde)
+  [open] critical  notes.txt:553  Comment 165 body with enough substance to read as a finding. (7a93f337)
+  [open] important  notes.txt:623  Comment 166 body with enough substance to read as a finding. (e363ad54)
+  [open] important  notes.txt:693  Comment 167 body with enough substance to read as a finding. (bcc8913c)
+  [open] critical  notes.txt:763  Comment 168 body with enough substance to read as a finding. (e904ff3b)
+  [open] important  notes.txt:833  Comment 169 body with enough substance to read as a finding. (cde0138e)
+  [open] important  notes.txt:1703  Comment 170 body with enough substance to read as a finding. (b4b0687e)
+  [open] critical  notes.txt:1  Comment 171 body with enough substance to read as a finding. (cf2cfdad)
+  [open] important  notes.txt:1733  Comment 173 body with enough substance to read as a finding. (6f8a15cb)
+  [open] important  notes.txt:1753  Comment 175 body with enough substance to read as a finding. (84a8fdb9)
+  [open] important  notes.txt:1323  Comment 176 body with enough substance to read as a finding. (7e34d40d)
+  [open] critical  notes.txt:1393  Comment 177 body with enough substance to read as a finding. (5c432157)
+  [open] important  notes.txt:1463  Comment 178 body with enough substance to read as a finding. (6ca1566f)
+  [open] important  notes.txt:1533  Comment 179 body with enough substance to read as a finding. (2201f14b)
+  [open] critical  notes.txt:1603  Comment 180 body with enough substance to read as a finding. (71358a4f)
+  [open] important  notes.txt:1673  Comment 181 body with enough substance to read as a finding. (8d8315ae)
+  [open] important  notes.txt:1743  Comment 182 body with enough substance to read as a finding. (cc067fbb)
+  [open] critical  notes.txt:1813  Comment 183 body with enough substance to read as a finding. (453eb2d1)
+  [open] important  notes.txt:1883  Comment 184 body with enough substance to read as a finding. (5c1ee2e7)
+  [open] important  notes.txt:1953  Comment 185 body with enough substance to read as a finding. (3cf8d26a)
+  [open] critical  notes.txt:2023  Comment 186 body with enough substance to read as a finding. (afc103b8)
+  [open] important  notes.txt:2093  Comment 187 body with enough substance to read as a finding. (e5e86986)
+  [open] important  notes.txt:2163  Comment 188 body with enough substance to read as a finding. (c416cecf)
+  [open] critical  notes.txt:33  Comment 189 body with enough substance to read as a finding. (c054b504)
+  [open] important  notes.txt:1903  Comment 190 body with enough substance to read as a finding. (79fb98eb)
+  [open] important  notes.txt:1  Comment 191 body with enough substance to read as a finding. (b3e169dc)
+  [open] important  notes.txt:1933  Comment 193 body with enough substance to read as a finding. (d8ca9065)
+  [open] critical  notes.txt:1953  Comment 195 body with enough substance to read as a finding. (a5c35e45)
+  [open] important  notes.txt:523  Comment 196 body with enough substance to read as a finding. (a241e862)
+  [open] important  notes.txt:593  Comment 197 body with enough substance to read as a finding. (042bb991)
+  [open] critical  notes.txt:663  Comment 198 body with enough substance to read as a finding. (bdc469b7)
+  [open] important  notes.txt:733  Comment 199 body with enough substance to read as a finding. (09d3e683)
+  [open] important  notes.txt:143  Comment 14 body with enough substance to read as a finding. (4629ed12)
+  [open] important  notes.txt:343  Comment 34 body with enough substance to read as a finding. (d00d2dbb)
+  [open] critical  notes.txt:543  Comment 54 body with enough substance to read as a finding. (ce238ee6)
+  [open] important  notes.txt:743  Comment 74 body with enough substance to read as a finding. (27aad97f)
+  [open] important  notes.txt:943  Comment 94 body with enough substance to read as a finding. (dd42c118)
+  [open] critical  notes.txt:1143  Comment 114 body with enough substance to read as a finding. (b28e91e6)
+  [open] important  notes.txt:1343  Comment 134 body with enough substance to read as a finding. (46226d74)
+  [open] important  notes.txt:1543  Comment 154 body with enough substance to read as a finding. (41040d39)
+  [open] critical  notes.txt:1743  Comment 174 body with enough substance to read as a finding. (3ac501dc)
+  [open] important  notes.txt:1943  Comment 194 body with enough substance to read as a finding. (85f1aca7)
+  [open] critical  notes.txt:99991  Comment 12 body with enough substance to read as a finding. (29e0cb91)
+  [open] important  notes.txt:99991  Comment 32 body with enough substance to read as a finding. (7b2b8bff)
+  [open] important  notes.txt:99991  Comment 52 body with enough substance to read as a finding. (795db78f)
+  [open] critical  notes.txt:99991  Comment 72 body with enough substance to read as a finding. (07aa8572)
+  [open] important  notes.txt:99991  Comment 92 body with enough substance to read as a finding. (b4cc44e3)
+  [open] important  notes.txt:99991  Comment 112 body with enough substance to read as a finding. (cbf9b6ea)
+  [open] critical  notes.txt:99991  Comment 132 body with enough substance to read as a finding. (ec359a36)
+  [open] important  notes.txt:99991  Comment 152 body with enough substance to read as a finding. (a859c615)
+  [open] important  notes.txt:99991  Comment 172 body with enough substance to read as a finding. (90c9d255)
+  [open] critical  notes.txt:99991  Comment 192 body with enough substance to read as a finding. (5c088656)
 recorded: .verdict/state/local-mx/findings.json (200 open) + .verdict/state/local-mx/record.json — report/triage read it; post stays refused (no PR target)
+not a real problem? verdict triage acme/app local-mx --sig <the id at the end of its line> --status false-positive --rationale "<why, 30 characters or more>"
 --- files ---
 --- file C/.verdict/state/local-mx/findings.json (size=198447 sha256=6d19698592e344c924c70e36c1a166a1943458edf52cc028b7939e92364dda34) ---
 --- file C/.verdict/state/local-mx/record.json ---

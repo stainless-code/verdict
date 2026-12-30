@@ -7,7 +7,8 @@ gate: spec         pass  no violated spec check
 gate: evidence     pass  evidence checks satisfied (0 quotes verified, 0/0 hunks receipted, 0/0 spec items checked)
 gate: FAIL (1 fail, 3 pass, 1 skip)
 gate: skipped live_threads
-try: address or triage the open findings: fix, review the fix (fetch, run, record), then close it with verdict triage acme/app 5201 --sig c1111111 --status addressed --rationale "<why>" — a fix alone closes nothing, then re-run gate
+  critical  notes.txt:2  Usable body here with enough substance. (c1111111)
+try: address or triage the open findings: fix, review the fix (fetch, run, record), then close it with verdict triage acme/app 5201 --sig c1111111 --status addressed --rationale "<why>" (or --status false-positive when it is no real problem) — a fix alone closes nothing, then re-run gate
 --- stderr ---
 warn: run bundle has no typed evidence (pre-typed bundle?) — rendering without policy floors
 warn: live recheck skipped (--live skip requested — gating on local dimensions only)

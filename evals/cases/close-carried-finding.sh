@@ -168,7 +168,7 @@ for form in local pr; do
   assert_file_grep "$form: the advice names the finding and the command, and that a fix is not enough" "$EVAL_OUT" \
     "try: .*: fix, review the fix (fetch, run, record), then close it with verdict triage acme/app $SLUG --sig $(
       jq -r '.[0].sig[0:8]' "$STORE"
-    ) --status addressed --rationale \"<why>\" — a fix alone closes nothing, then re-run gate" ""
+    ) --status addressed --rationale \"<why>\" (or --status false-positive when it is no real problem) — a fix alone closes nothing, then re-run gate" ""
   close
   gate "closed by a person" 0 "$CLEAN"
   v report acme/app "$SLUG"

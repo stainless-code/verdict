@@ -2,8 +2,9 @@ exit: 0
 --- stdout ---
 » anchors: 1 inline, 0 moved to body
 » findings: 1 sigs -> .verdict/state/4251/findings.json
-  72f76347  open  true  notes.txt
+  [open] important  notes.txt:2  GitHub comment. (72f76347)
 recorded: .verdict/state/4251/findings.json (1 open) + .verdict/state/4251/record.json — report/triage read it; nothing was posted
+not a real problem? verdict triage acme/app 4251 --sig 72f76347 --status false-positive --rationale "<why, 30 characters or more>"
 --- stderr ---
 warn: evidence: finding 1 quote does not match full.diff at notes.txt:2 (text-differs) — quote matches no line in notes.txt
 warn: evidence: hunk notes.txt	NEW	1	7 has no matched receipt

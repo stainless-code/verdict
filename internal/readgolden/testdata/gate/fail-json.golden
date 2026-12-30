@@ -6,7 +6,7 @@ exit: 1
   "repo": "acme/app",
   "pr": 5201,
   "at": "0000-00-00T00:00:00Z",
-  "next": "address or triage the open findings: fix, review the fix (fetch, run, record), then close it with verdict triage acme/app 5201 --sig c1111111 --status addressed --rationale \"<why>\" — a fix alone closes nothing",
+  "next": "address or triage the open findings: fix, review the fix (fetch, run, record), then close it with verdict triage acme/app 5201 --sig c1111111 --status addressed --rationale \"<why>\" (or --status false-positive when it is no real problem) — a fix alone closes nothing",
   "warnings": [
     "run bundle has no typed evidence (pre-typed bundle?) — rendering without policy floors",
     "live recheck skipped (--live skip requested — gating on local dimensions only)"

@@ -113,7 +113,7 @@ func TestGateExitTable(t *testing.T) {
 				"gate: FAIL (1 fail, 2 pass, 2 skip)",
 				"try: address or triage the open findings: fix, review the fix (fetch, run, record), then close it with " +
 					"verdict triage acme/app 5101 --sig 22222222 --status addressed --rationale \"<why>\"" +
-					" — a fix alone closes nothing, then re-run gate",
+					" (or --status false-positive when it is no real problem) — a fix alone closes nothing, then re-run gate",
 			},
 		},
 		{

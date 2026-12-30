@@ -107,6 +107,11 @@ func emit(r *cli.Runner, req Request, resp *reportcore.Response) {
 			resp.Warnings, gate.Wire())
 		return
 	}
+	r.HumanLines(resp.Blocking)
+	// The hint names the way to close a finding in the requested tier.
+	if resp.Dismiss != "" && gate.Close == "" {
+		fmt.Fprintln(r.Human, resp.Dismiss)
+	}
 	if hint := gateHint(gate); hint != "" {
 		fmt.Fprintln(r.Human, core.Msgf("try: %s", hint))
 	}
@@ -189,7 +194,7 @@ func findingsAction(gate *core.ReportGate) string {
 			gate.Close + " (or --status false-positive)"
 	}
 	return actionFindings + ": fix, review the fix (fetch, run, record), then close it with " + gate.Close +
-		" — a fix alone closes nothing"
+		" (or --status false-positive when it is no real problem) — a fix alone closes nothing"
 }
 
 func gateActions(gate *core.ReportGate) []string {
