@@ -5,6 +5,135 @@ seo:
 description: Install Verdict, change a file, and let the coding agent you already have review it. One command to try it, four for the real thing.
 ---
 
-{/* stub */}
 
-This page isn’t written yet.
+You need a repository, and a coding agent that is installed and signed in. This page uses Claude Code. [Which agent reviews?](/agents) lists the others.
+
+## Install Verdict
+
+{/* not run: installs */}
+
+```sh
+npm i -g @stainless-code/verdict
+```
+
+[Homebrew and single files](/start/install) work as well. On Linux, also install `bubblewrap`: a review runs in its sandbox.
+
+## Try it on what you have open
+
+This page uses a small shop. Somebody has just added a coupon to the total:
+
+{/* shop: change */}
+
+```js title="cart.js"
+export function total(items, coupon) {
+  let sum = 0;
+  for (const item of items) {
+    sum += item.price * item.quantity;
+  }
+  return sum - coupon.amount;
+}
+```
+
+In your own repository, change a file. One command reviews it:
+
+```sh
+verdict demo
+```
+
+```text wrap
+…
+**Findings**
+
+1. ⚠️ **important** `cart.js:6` (`walked`) — Without a coupon this throws, so every normal cart fails.
+…
+```
+
+`demo` starts your agent once and prints the review. It writes nothing into your repository, and it can't post. What your agent finds, and how it says it, is different each time.
+
+## Review it for real
+
+For a review that counts, stage the change and use four commands. The first three do the review:
+
+```sh
+git add cart.js
+verdict fetch-local acme/shop coupon --staged
+verdict run acme/shop local-coupon --agent claude
+verdict record acme/shop local-coupon
+```
+
+```text wrap
+…
+» findings: 1 sigs -> .verdict/state/local-coupon/findings.json
+  6a0a0aed  open  true  cart.js
+…
+```
+
+1. `fetch-local` puts your change into a folder. `acme/shop` stands for your repository, and `coupon` is a name that you choose. From here on, the review is called `local-coupon`.
+2. `run` starts your agent twice, and neither knows of the other. Then each one checks what the other found.
+3. `record` compares every quoted line with your change, and writes down what holds.
+
+All of it stays on your computer, in `.verdict/state`. Add that folder to your `.gitignore`. Your agent talks to its model as always, and [that is what a review costs](/guides/cost).
+
+## Can this merge?
+
+The fourth command answers. Here, a finding that is important or worse stops the merge:
+
+```sh
+verdict gate acme/shop local-coupon --max-severity important
+echo "exit $?"
+```
+
+```text wrap
+…
+gate: findings     fail  1 open finding(s) at-or-above important
+gate: coverage     pass  100% of full hunk spans, both sides and context attested (7/7 lines)
+gate: live_threads skip  live recheck skipped: local bundle threads unreadable here
+gate: spec         pass  no violated spec check
+gate: evidence     pass  evidence checks satisfied (1 quotes verified, 0/1 hunks receipted, 0/0 spec items checked)
+gate: FAIL (1 fail, 3 pass, 1 skip)
+gate: skipped live_threads
+try: address or triage the open findings, then re-run gate
+exit 1
+```
+
+No, because of the first line: the finding is still open. The whole change was read, and the quoted line is there. A script or a CI job only needs the last line, `exit 1`.
+
+## Fix it, and ask again
+
+Without a coupon, nothing should come off:
+
+```js title="cart.js"
+export function total(items, coupon) {
+  let sum = 0;
+  for (const item of items) {
+    sum += item.price * item.quantity;
+  }
+  return sum - (coupon?.amount ?? 0);
+}
+```
+
+Then review again, under another name. That way the answer is only about the code as it is now:
+
+```sh
+git add cart.js
+verdict fetch-local acme/shop coupon-fixed --staged
+verdict run acme/shop local-coupon-fixed --agent claude
+verdict record acme/shop local-coupon-fixed
+verdict gate acme/shop local-coupon-fixed --max-severity important
+echo "exit $?"
+```
+
+```text wrap
+…
+gate: PASS
+gate: skipped live_threads
+exit 0
+```
+
+Yes. Now it can merge, and you decide whether it does.
+
+## What next?
+
+- [What stops a merge?](/rules) explains every line of the answer.
+- [Fix and review again](/guides/fix-and-review-again) lets your agent do the last part, with `verdict loop`.
+- [One pull request](/review/pull-request) reviews somebody else’s work, and [every pull request](/review/every-pull-request) puts Verdict into your CI.
