@@ -141,21 +141,25 @@ func TestAPageThatLeadsElsewhereIsGone(t *testing.T) {
 	}
 }
 
+// builtSite writes empty pages the way the docs build lays them out.
+func builtSite(t *testing.T) string {
+	t.Helper()
+	site := t.TempDir()
+	for _, page := range []string{"index.html", "rules.html", "start/quickstart/index.html", "llms.txt"} {
+		path := filepath.Join(site, filepath.FromSlash(page))
+		if err := errors.Join(os.MkdirAll(filepath.Dir(path), 0o750), os.WriteFile(path, nil, 0o600)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return site
+}
+
 // A pull request brings a page of the docs and the link to it together too, so
 // with a built site an address of the docs is looked up there.
 func TestAskReadsOwnDocsFromTheBuiltSite(t *testing.T) {
 	t.Parallel()
-	site := t.TempDir()
-	for _, page := range []string{"index.html", "rules.html", "start/quickstart/index.html", "llms.txt"} {
-		path := filepath.Join(site, filepath.FromSlash(page))
-		if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(path, nil, 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
 	const docs = "https://stainless-code.com/verdict"
+	site := builtSite(t)
 	for _, tc := range []struct {
 		url     string
 		problem string
