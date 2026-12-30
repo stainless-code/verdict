@@ -7,13 +7,13 @@ description: Every key of the two settings files and every environment variable,
 
 Without any file, everything works. There are two files for settings: one for a repository, which you commit, and one of your own for all repositories.
 
-| Which one wins? | |
+| Which one wins? | Example |
 | --- | --- |
 | 1. The option of the command | `--finders 1` |
 | 2. A variable | `REVIEW_MAX_BYTES=900000` |
 | 3. The repository | `.verdict/config.json` |
 | 4. You | `~/.config/verdict/settings.json` |
-| 5. What is built in | |
+| 5. What is built in | Two reviewers |
 
 Your own limits in dollars and your list of private files are different: nothing can loosen them. For what Verdict prints and posts, your file wins over a variable.
 

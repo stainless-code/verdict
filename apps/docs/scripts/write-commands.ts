@@ -85,7 +85,7 @@ for (const name of commands) {
   const about = commandsOf[name];
   if (!about) continue;
   put(name, join(folder, `${pageOf(name)}.mdx`), {
-    facts: `| At a glance | |
+    facts: `| At a glance | \`${name}\` |
 | --- | --- |
 | It writes | ${about.writes} |
 | It goes online | ${about.online} |
