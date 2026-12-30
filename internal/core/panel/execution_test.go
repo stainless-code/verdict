@@ -429,6 +429,25 @@ func withStoredCross(t *testing.T) *jq.Obj {
 	return entry
 }
 
+// A receipt of uncommitted work carries no commit, only the diff it covers.
+func TestExecutionReceiptOfUncommittedWorkKeepsCapture(t *testing.T) {
+	const diff = "a diff of uncommitted work\n"
+	sum := sha256.Sum256([]byte(diff))
+	reviewed := hex.EncodeToString(sum[:])
+	dir := filepath.Join(t.TempDir(), "local-work")
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	writeExecutionFile(t, dir, "full.diff", []byte(diff))
+	writeExecutionFile(t, dir, "source.json", []byte(`{"kind":"worktree","dirty":true,"head_sha":null,"diff_sha256":"`+reviewed+`"}`))
+	for recorded, required := range map[string]bool{reviewed: true, strings.Repeat("0", 64): false} {
+		writeExecutionFile(t, dir, "record.json", []byte(`{"head":"dirty","diff_sha256":"`+recorded+`","verification":{"finders":{"completed":2}}}`))
+		if state := CheckExecution(dir, nil); state.CrossRequired != required {
+			t.Errorf("record of %s: CrossRequired = %v, want %v", recorded, state.CrossRequired, required)
+		}
+	}
+}
+
 func requirePendingCross(t *testing.T, dir string) {
 	t.Helper()
 	state := CheckExecution(dir, nil)

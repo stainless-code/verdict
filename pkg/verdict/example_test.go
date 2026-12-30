@@ -426,6 +426,8 @@ func sdkGitAnswer(cmd *verdict.Command) (verdict.CommandResult, bool) {
 		return verdict.CommandResult{}, true
 	case "read-tree", "ls-files", "update-index", "hash-object":
 		return verdict.CommandResult{}, true
+	case "add", "diff":
+		return verdict.CommandResult{}, isContentRead(cmd)
 	}
 	return verdict.CommandResult{}, false
 }

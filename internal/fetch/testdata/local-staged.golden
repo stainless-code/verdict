@@ -528,6 +528,13 @@ rather than becoming ground truth.
     },
     {
       "kind": "bundle",
+      "name": "reviewed-state.json",
+      "status": "included",
+      "sha256": "fc5e01157eb24d9af64a9540c772bf950fc87cc310983245e6eff2fab05ada58",
+      "bytes": 202
+    },
+    {
+      "kind": "bundle",
       "name": "roles.txt",
       "status": "included",
       "sha256": "ad41af0da675b61f275911fd8d3dae0966ee3c0ab082b1162cf19decdb66d7ca",
@@ -674,6 +681,16 @@ rather than becoming ground truth.
 <embedded ref refs/reviewer-subagent.md>
 --- file C/.verdict/state/local-demo/refs/system-boundaries.md ---
 <embedded ref refs/system-boundaries.md>
+--- file C/.verdict/state/local-demo/reviewed-state.json ---
+{
+  "index": {
+    "\"notes.txt\"": "100644 d8410b640640463e41e29e4cea3a83ba840947d0"
+  },
+  "worktree": {},
+  "reviewed": {
+    "\"notes.txt\"": "100644 d8410b640640463e41e29e4cea3a83ba840947d0"
+  }
+}
 --- file C/.verdict/state/local-demo/roles.txt ---
 ## docs
 - notes.txt
@@ -999,8 +1016,12 @@ rather than becoming ground truth.
   "head_sha": "cdc85319769f77fede3d48aec54e0e0f7e02817b",
   "range": "HEAD:index",
   "dirty": false,
-  "worktree_diff_sha256": null,
+  "reviewed_state_sha256": "fc5e01157eb24d9af64a9540c772bf950fc87cc310983245e6eff2fab05ada58",
   "content_tree": null,
+  "ends_at": null,
+  "fetch_options": [
+    "--staged"
+  ],
   "diff_sha256": "94d2a258c8308641db7b0ada6e81eda8fae398466cb7652b30a837ba95076caa",
   "patch_id": "a863c33cd4682ef075547bb98dc86ccb02717e33",
   "patch_id_kind": "git-patch-id",

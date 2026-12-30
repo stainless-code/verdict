@@ -16,7 +16,10 @@ import (
 const (
 	dirtyCoverageDigest = "318d35b3738f5e9aadfdaef4e9c0f2b1772e60605db9a0b29f7008fd67c6e268"
 	dirtyCoverageDir    = ".verdict/state/local-cov"
-	dirtyCoverageSource = `{"kind":"worktree","dirty":true,"worktree_diff_sha256":"318d35b3738f5e9aadfdaef4e9c0f2b1772e60605db9a0b29f7008fd67c6e268","head_sha":null,"base_sha":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","diff_sha256":"318d35b3738f5e9aadfdaef4e9c0f2b1772e60605db9a0b29f7008fd67c6e268"}`
+	dirtyCoverageBlob   = "1111111111111111111111111111111111111111"
+	dirtyCoverageState  = `{"index":{},"worktree":{"\"notes.txt\"":"100644 ` + dirtyCoverageBlob + `"},"reviewed":{"\"notes.txt\"":"100644 ` + dirtyCoverageBlob + `"}}`
+	dirtyCoverageSource = `{"kind":"worktree","dirty":true,"reviewed_state_sha256":"c224537815a03bdde3116e11e2324919cbaa2739e4f969a6f2608d0ad03bb645",` +
+		`"head_sha":null,"base_sha":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","diff_sha256":"` + dirtyCoverageDigest + `"}`
 )
 
 func dirtyCoverageBundle(t *testing.T, attestation string) {
@@ -25,11 +28,12 @@ func dirtyCoverageBundle(t *testing.T, attestation string) {
 		`"receipts":[{"hunk":"notes.txt\tNEW\t1\t3","quote":"new line"}],"coverage":` + attestation + `}`
 	coverageBundle(t, coverageDiff, review)
 	testkit.WriteFile(t, dirtyCoverageDir+"/source.json", dirtyCoverageSource)
+	testkit.WriteFile(t, dirtyCoverageDir+"/reviewed-state.json", dirtyCoverageState)
 }
 
 func TestRequiredCoverageDirtyLocalEmptyReview(t *testing.T) {
 	dirtyCoverageBundle(t, `[]`)
-	ref := runDirtyCoverage(t, &dirtyDiffCommander{diff: coverageDiff})
+	ref := runDirtyCoverage(t, &dirtyCheckout{blob: dirtyCoverageBlob})
 	if ref == nil || ref.Code != "coverage-incomplete" {
 		t.Fatalf("record refusal = %v, want coverage-incomplete", ref)
 	}
@@ -37,7 +41,7 @@ func TestRequiredCoverageDirtyLocalEmptyReview(t *testing.T) {
 
 func TestRequiredCoverageDirtyLocalBundle(t *testing.T) {
 	dirtyCoverageBundle(t, `[{"file":"notes.txt","ranges":"all"}]`)
-	if ref := runDirtyCoverage(t, &dirtyDiffCommander{diff: coverageDiff}); ref != nil {
+	if ref := runDirtyCoverage(t, &dirtyCheckout{blob: dirtyCoverageBlob}); ref != nil {
 		t.Fatalf("record refusal: %v", ref)
 	}
 	assertDirtyCoverageGate(t, false)
@@ -54,7 +58,7 @@ func TestRequiredCoverageDirtyLocalBundle(t *testing.T) {
 func assertDirtyCoverageGate(t *testing.T, wantFail bool) {
 	t.Helper()
 	rt := testRuntime(&testkit.Collector{})
-	rt.Commander = &dirtyDiffCommander{diff: coverageDiff}
+	rt.Commander = &dirtyCheckout{blob: dirtyCoverageBlob}
 	read := core.ReadRequest{Runtime: rt, Repo: "acme/app", Pr: coverageSlug}
 	resp, refusal := reportcore.Run(context.Background(), &reportcore.Request{
 		ReadRequest: read,
@@ -71,13 +75,17 @@ func assertDirtyCoverageGate(t *testing.T, wantFail bool) {
 	}
 }
 
-type dirtyDiffCommander struct{ diff string }
+// dirtyCheckout answers for a checkout whose notes.txt holds blob, with nothing
+// staged and no new commit.
+type dirtyCheckout struct{ blob string }
 
-func (c *dirtyDiffCommander) Run(_ context.Context, cmd *core.Command) (core.Result, error) {
-	if _, args, ok := gitcmd.Split(cmd.Argv); !ok || !slices.Equal(args, []string{"diff", "HEAD"}) {
-		return core.Result{ExitCode: 1}, nil
+func (c *dirtyCheckout) Run(_ context.Context, cmd *core.Command) (core.Result, error) {
+	_, args, _ := gitcmd.Split(cmd.Argv)
+	copied := slices.ContainsFunc(cmd.Env, func(e string) bool { return strings.HasPrefix(e, "GIT_INDEX_FILE=") })
+	if copied && slices.Contains(args, "--cached") {
+		return core.Result{Stdout: ":100644 100644 0 " + c.blob + " M\x00notes.txt\x00"}, nil
 	}
-	return core.Result{Stdout: c.diff}, nil
+	return core.Result{}, nil
 }
 
 func runDirtyCoverage(t *testing.T, cmd core.Commander) *core.RefusalError {
@@ -91,11 +99,11 @@ func runDirtyCoverage(t *testing.T, cmd core.Commander) *core.RefusalError {
 
 func TestDirtyCoverageEditAfterFetch(t *testing.T) {
 	dirtyCoverageBundle(t, `[{"file":"notes.txt","ranges":"all"}]`)
-	cmd := &dirtyDiffCommander{diff: coverageDiff}
+	cmd := &dirtyCheckout{blob: dirtyCoverageBlob}
 	if ref := runDirtyCoverage(t, cmd); ref != nil {
 		t.Fatal(ref)
 	}
-	cmd.diff = "unreviewed tracked edit"
+	cmd.blob = strings.Repeat("2", 40)
 	if ref := runDirtyCoverage(t, cmd); ref == nil || ref.Code != "coverage-stale" {
 		t.Fatalf("record refusal = %v, want coverage-stale", ref)
 	}

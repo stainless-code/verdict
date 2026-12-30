@@ -560,8 +560,9 @@ read as the operator's own through an unset or relative `HOME` is in scope.
   non-default port that glab cannot pin, runs unpinned only when the
   environment provably names that exact host and port. A typed `<owner/repo> <pr>` read names
   no host and follows the CLI's default (`docs/manual.md` § Targets). A `git`
-  call inherits the environment minus git's location variables,
-  `GIT_EXEC_PATH`, and `GIT_CONFIG_PARAMETERS`, with hooks and fsmonitor off
+  call inherits the environment minus every `GIT_*` variable but a short list
+  (transport and sign-in, where git finds its settings, names, logging), with
+  hooks and fsmonitor off
   (`internal/gitcmd`). A syntactic guard in `internal/archtest` fails on a
   `git` argv spelled outside it — a `"git"` literal, a constant concatenation,
   a `sh`/`bash` script naming git — but not on a name computed at run time.

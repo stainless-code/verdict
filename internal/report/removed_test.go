@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -136,12 +137,13 @@ func assertEquivalent(t *testing.T, tc *equivCase) {
 	if err := os.WriteFile(findings, []byte(tc.findings), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	bundle := bundleFor(t, tc.gateArgs)
 	var out, diag bytes.Buffer
-	r := cli.NewRunner("gate", "acme/app", "local-risk-cli", &out, &diag, func(string) string { return "" })
+	r := cli.NewRunner("gate", "acme/app", bundle, &out, &diag, func(string) string { return "" })
 	r.Effective = cli.Defaults()
 	r.JSONMode = true
 	r.RouteHuman()
-	code := gate.Run(context.Background(), r, tc.gateArgs, Request{Repo: "acme/app", Pr: "local-risk-cli"})
+	code := gate.Run(context.Background(), r, tc.gateArgs, Request{Repo: "acme/app", Pr: bundle})
 	if code != tc.wantExit {
 		t.Fatalf("%s as gate %v: exit = %d, want %d\nstdout: %s\nstderr: %s",
 			tc.oldReport, tc.gateArgs, code, tc.wantExit, out.String(), diag.String())
@@ -159,6 +161,25 @@ func assertEquivalent(t *testing.T, tc *equivCase) {
 			t.Errorf("dimension %s = %q, want %q (all: %v)", id, got[id], want, got)
 		}
 	}
+}
+
+// bundleFor makes a pull request of the bundle where the gate asks for a
+// completed post, because a local review has none.
+func bundleFor(t *testing.T, gateArgs []string) string {
+	t.Helper()
+	const bundle = "local-risk-cli"
+	if !slices.Contains(gateArgs, "--require-head") {
+		return bundle
+	}
+	state := filepath.Join(".verdict", "state")
+	if err := os.Rename(filepath.Join(state, bundle), filepath.Join(state, "7")); err != nil {
+		t.Fatal(err)
+	}
+	meta := `{"state":"OPEN","headRefOid":"` + depHead + `","baseRefOid":"` + strings.Repeat("b", 40) + `"}`
+	if err := os.WriteFile(filepath.Join(state, "7", "PR.json"), []byte(meta), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return "7"
 }
 
 func decodeGate(t *testing.T, raw []byte) gateEnvelope {

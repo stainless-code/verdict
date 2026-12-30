@@ -701,11 +701,12 @@ From `demo`, re-run for a fresh bundle, or with another agent (`--agent <name>`)
 
 ## `coverage-stale`
 
-Cause: the tracked working tree changed after `fetch-local`, or the dirty bundle
-has no verifiable tracked-tree fingerprint.
+Cause: the checkout holds something the review did not read. The message names the first path and the place: the working tree changed after `fetch-local`, or HEAD or the index holds a version that was not reviewed. `run` refuses before it launches an agent; `record` and a coverage gate refuse a review that finished before the change. Staging or committing what was reviewed does not cause it ([the rule](https://github.com/stainless-code/verdict/blob/main/docs/manual.md#what-a-review-of-uncommitted-work-counts-for)). For a review of commits that ended at HEAD, the gate refuses once HEAD holds other content. A bundle that an older version fetched refuses too.
 
-Fix: re-run `fetch-local` to refresh `.verdict/state/local-<name>/`, review the
-new bundle, then record again. Coverage from the previous snapshot cannot
+When the gate alone refuses and names the index, the path was staged in another version before the review: stage it as it was reviewed, or unstage it.
+
+Fix: run the `fetch-local` command that the message ends with, to refresh
+`.verdict/state/local-<name>/`, review the new bundle, then record again. Coverage from the previous snapshot cannot
 certify the current tree.
 
 ## `dashboard-no-tty`

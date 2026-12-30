@@ -21,6 +21,7 @@ const (
 type EvidenceReceipt struct { //nolint:govet // field order is the published property order
 	Head         string           `json:"head"`
 	DiffSHA256   string           `json:"diff_sha256"`
+	Reviewed     string           `json:"reviewed,omitempty"`
 	Quotes       []EvidenceQuote  `json:"quotes,omitempty"`
 	Gaps         []string         `json:"gaps,omitempty"`
 	GapsOmitted  int              `json:"gaps_omitted,omitempty" min:"0"`

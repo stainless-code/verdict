@@ -194,6 +194,11 @@ func (l Layout) managedRoot() (string, *stateError) {
 	return root, nil
 }
 
+// GeneratedGitignore is the ignore file EnsureStateIgnore writes into a
+// checkout that has none.
+const GeneratedGitignore = gitignoreStateLine + gitignoreBacktestLine +
+	gitignoreIndexLine + gitignoreIncidentLock + gitignoreKBLock + gitignoreRevertLock
+
 // EnsureStateIgnore creates the `.verdict` directory and its `.gitignore`
 // with the `/state/`, `/backtest/`, `/index/`, and lock-file lines before any
 // generated file is written, so review state, mined artifacts, the local
@@ -221,8 +226,7 @@ func (l Layout) EnsureStateIgnore() *stateError {
 func ensureStateLine(ignorePath string) *stateError {
 	raw, err := atomic.ReadFileRetry(ignorePath)
 	if errors.Is(err, os.ErrNotExist) {
-		if werr := atomic.WriteFile(ignorePath, []byte(gitignoreStateLine+gitignoreBacktestLine+
-			gitignoreIndexLine+gitignoreIncidentLock+gitignoreKBLock+gitignoreRevertLock)); werr != nil {
+		if werr := atomic.WriteFile(ignorePath, []byte(GeneratedGitignore)); werr != nil {
 			return &stateError{msg: "could not write " + ignorePath, cause: werr}
 		}
 		return nil

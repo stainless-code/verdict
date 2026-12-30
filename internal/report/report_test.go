@@ -189,7 +189,7 @@ func setupRiskCLIBundle(t *testing.T, postJSON string) {
 		t.Fatal(err)
 	}
 	for name, body := range map[string]string{
-		"source.json":   `{"head_sha":"` + testRiskHeadSHA + `","base_sha":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","head_ref":"work"}`,
+		"source.json":   `{"kind":"range","ends_at":"elsewhere","head_sha":"` + testRiskHeadSHA + `","base_sha":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","head_ref":"work"}`,
 		"findings.json": "[]",
 		"record.json": `{"schema_version":"1","status":"local","head":"` + testRiskHeadSHA + `",` +
 			passingEvidence() + `}`,

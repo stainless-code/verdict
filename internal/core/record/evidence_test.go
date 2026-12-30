@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -276,6 +277,15 @@ func assertReportedTranslation(t *testing.T, req core.ReadRequest, locator, note
 
 func assertGateTranslation(t *testing.T, req core.ReadRequest, note string) {
 	t.Helper()
+	source := filepath.Join(".verdict", "state", req.Pr, "source.json")
+	fetched, err := os.ReadFile(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fetched = bytes.Replace(fetched, []byte("{"), []byte(`{"kind":"range","ends_at":"elsewhere",`), 1)
+	if err := os.WriteFile(source, fetched, 0o600); err != nil {
+		t.Fatal(err)
+	}
 	var out, diag bytes.Buffer
 	r := &cli.Runner{Out: &out, Human: &diag, Diag: &diag, JSONMode: true, Now: testkit.FixedNow}
 	gateReq := gate.Request{Repo: req.Repo, Pr: req.Pr}

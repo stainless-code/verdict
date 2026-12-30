@@ -248,6 +248,7 @@
       "properties": {
         "head": { "type": "string" },
         "diff_sha256": { "type": "string" },
+        "reviewed": { "type": "string" },
         "quotes": {
           "type": "array",
           "items": { "$ref": "#/$defs/evidenceQuote" }

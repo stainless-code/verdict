@@ -10,9 +10,9 @@ const gitQuote = "\""
 // HeaderPaths parses one `diff --git` header into its old and new paths.
 // Git C-quotes a path that carries a quote, backslash, control byte, or (with
 // core.quotePath=true) a non-ASCII byte: `diff --git "a/h\303\251llo" "b/…"`.
-// Quoted tokens decode in pairs; the unquoted form has no reliable delimiter
-// other than the last " b/" (paths may contain spaces), which is what the
-// awk port used and what git's own output makes unambiguous from the right.
+// Quoted tokens decode in pairs. The unquoted form has no delimiter, because a
+// path may hold " b/" itself: one name twice is a file that was not renamed,
+// and for any other the last " b/" is a guess that [SectionPaths] does without.
 func HeaderPaths(line string) (oldPath, newPath string) {
 	rest, ok := strings.CutPrefix(line, "diff --git ")
 	if !ok {
@@ -27,10 +27,48 @@ func HeaderPaths(line string) (oldPath, newPath string) {
 		}
 		return oldPath, stripGitPrefix(strings.TrimSpace(after), "b/")
 	}
+	if path, ok := sameTwice(rest); ok {
+		return path, path
+	}
 	if before, after, ok := strings.CutLast(rest, " b/"); ok {
 		return stripGitPrefix(before, "a/"), after
 	}
 	return stripGitPrefix(rest, "a/"), ""
+}
+
+// sameTwice is P of "a/P b/P".
+func sameTwice(names string) (path string, ok bool) {
+	const prefix = "a/"
+	half := len(names) / len(prefix)
+	if len(names)%len(prefix) == 0 || half < len(prefix) || names[half] != ' ' {
+		return "", false
+	}
+	path, ok = strings.CutPrefix(names[:half], prefix)
+	return path, ok && names[half+1:] == "b/"+path
+}
+
+// SectionPaths is [HeaderPaths] for a whole file section, where git writes the
+// two names of a renamed or copied file on lines of their own.
+func SectionPaths(section string) (oldPath, newPath string) {
+	header, rest, _ := strings.Cut(section, newline)
+	oldPath, newPath = HeaderPaths(header)
+	about, _, _ := strings.Cut(newline+rest, newline+"@@")
+	about, _, _ = strings.Cut(about, newline+"--- ")
+	for _, verb := range []string{"rename ", "copy "} {
+		if from, ok := namedAfter(about, verb+"from "); ok {
+			oldPath = from
+		}
+		if to, ok := namedAfter(about, verb+"to "); ok {
+			newPath = to
+		}
+	}
+	return oldPath, newPath
+}
+
+func namedAfter(about, words string) (path string, ok bool) {
+	_, path, ok = strings.Cut(about, newline+words)
+	path, _, _ = strings.Cut(path, newline)
+	return UnquotePath(path), ok
 }
 
 func cutGitPath(s string) (token, rest string, quoted bool) {

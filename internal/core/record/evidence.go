@@ -633,6 +633,7 @@ func (p *evidencePass) result() *core.EvidenceReceipt {
 	return &core.EvidenceReceipt{
 		Head:         p.head,
 		DiffSHA256:   p.sha,
+		Reviewed:     readcommon.UncommittedState(p.dir),
 		Quotes:       p.quotes,
 		Gaps:         p.gapList(listed),
 		GapsOmitted:  omitted,

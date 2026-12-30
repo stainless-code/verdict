@@ -133,13 +133,13 @@ func executionState(dir string) *Execution {
 }
 
 func storedTwoFinders(dir string) bool {
-	head := readcommon.OpenBundle(dir).Head()
-	if head == "" {
+	reviewed := readcommon.OpenBundle(dir).Reviewed()
+	if reviewed == "" {
 		return false
 	}
 	for _, name := range []string{recordFile, postFile} {
 		doc, _ := readObject(dir, name)
-		if jq.StrOf(readcommon.FieldOf(doc, "head")) != head {
+		if receiptIdentity(doc) != reviewed {
 			continue
 		}
 		if readcommon.FieldOf(readcommon.FieldOf(doc, executionVerification), fieldFinders) != nil {
@@ -147,6 +147,13 @@ func storedTwoFinders(dir string) bool {
 		}
 	}
 	return false
+}
+
+func receiptIdentity(doc *jq.Obj) string {
+	return readcommon.ReceiptIdentity(map[string]any{
+		"head": readcommon.FieldOf(doc, "head"), "diff_sha256": readcommon.FieldOf(doc, executionDiffSHA),
+		"reviewed": readcommon.FieldOf(doc, "reviewed"),
+	})
 }
 
 func (s *Execution) captureFinders(count int) {
@@ -270,7 +277,7 @@ func (s *Execution) checkFiles(dir string, review *jq.Obj, raw []byte) string {
 	if gap != "" {
 		return gap
 	}
-	head := readcommon.OpenBundle(dir).Head()
+	head := readcommon.OpenBundle(dir).Reviewed()
 	s.head = head
 	bindings := map[string]string{
 		executionIDKey: s.ID, executionHead: head, executionDiffSHA: digest(diff),
@@ -658,7 +665,7 @@ func identityDrift(dir, bundled string, recorded func(string) string) string {
 		return "the bundle's prompts_hash changed since the interrupted run"
 	case binary != recorded("binary_prompts_hash"):
 		return "this binary's Procedure prompts differ from the interrupted run's"
-	case readcommon.OpenBundle(dir).Head() != recorded(executionHead):
+	case readcommon.OpenBundle(dir).Reviewed() != recorded(executionHead):
 		return "the reviewed head changed since the interrupted run"
 	}
 	return ""
@@ -877,7 +884,7 @@ func (s *Execution) refreshCapture() {
 	if s.Gap != "" {
 		return
 	}
-	if readcommon.OpenBundle(s.dir).Head() != s.head {
+	if readcommon.OpenBundle(s.dir).Reviewed() != s.head {
 		s.seal("bundle head changed before applying cross checks")
 		return
 	}

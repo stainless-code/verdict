@@ -123,7 +123,7 @@ func prDoc(head string) string {
 // sourceDoc renders a local bundle source.json.
 func sourceDoc(head string) string {
 	return fmt.Sprintf(
-		`{"schema_version":"1","kind":"range","repo":"acme/app","slug":"work",`+
+		`{"schema_version":"1","kind":"range","ends_at":"elsewhere","repo":"acme/app","slug":"work",`+
 			`"head_ref":"v2","base_sha":%q,"head_sha":%q,"dirty":false}`,
 		headB, head)
 }

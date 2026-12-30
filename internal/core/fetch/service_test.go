@@ -39,6 +39,11 @@ const testPatchID = "9f3c2a1b7d9f3c2a1b7d9f3c2a1b7d9f3c2a1b7d 000000000000000000
 
 const patchIDKey = "git\x00patch-id\x00--stable"
 
+const (
+	emptyTreeSHA1   = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+	emptyTreeSHA256 = "6ef19b41225c5369f1c104d45d8d85efa9b057b53b14b4b9b426cc2f4a0ec5bc"
+)
+
 const testContentTree = "c0ffee0000000000000000000000000000000000"
 
 func (s *scriptCommander) contentTreeAnswer(cmd *core.Command) (core.Result, bool) {
@@ -54,7 +59,7 @@ func (s *scriptCommander) contentTreeAnswer(cmd *core.Command) (core.Result, boo
 		return core.Result{Stdout: testContentTree + "\n"}, true
 	case "rev-parse":
 		return core.Result{Stdout: testContentTree + "\n"}, true
-	case "read-tree":
+	case "read-tree", "add", "diff", "hash-object":
 		return core.Result{}, true
 	}
 	return core.Result{}, false
@@ -62,6 +67,8 @@ func (s *scriptCommander) contentTreeAnswer(cmd *core.Command) (core.Result, boo
 
 func (s *scriptCommander) listAnswer(argv []string) (core.Result, bool) {
 	switch {
+	case slices.Contains(argv, "-v"):
+		return core.Result{}, true
 	case len(argv) < 5 || argv[4] != "-z":
 		return core.Result{}, false
 	case s.untreeable:
@@ -118,23 +125,42 @@ func (s *scriptCommander) scriptArgv(cmd *core.Command) []string {
 	}
 	root, args, ok := gitcmd.Split(cmd.Argv)
 	if !ok || cmd.Env == nil || slices.ContainsFunc(cmd.Env, func(e string) bool {
-		return strings.HasPrefix(e, "GIT_CONFIG_PARAMETERS=") || strings.HasPrefix(e, "GIT_INDEX_FILE=")
+		return strings.HasPrefix(e, "GIT_CONFIG_PARAMETERS=") ||
+			strings.HasPrefix(e, "GIT_INDEX_FILE=") && !slices.Contains(args, "--cached")
 	}) {
 		s.t.Errorf("git call %q is not hook-free", cmd.Argv)
 		return slices.Clone(cmd.Argv)
 	}
 	if root == "." {
-		return slices.Concat([]string{"git"}, args)
+		return shownDiffArgv(slices.Concat([]string{"git"}, args))
 	}
-	return slices.Concat([]string{"git", "-C", root}, args)
+	return shownDiffArgv(slices.Concat([]string{"git", "-C", root}, args))
 }
 
+// shownDiffArgv leaves out what every diff under review carries: the flag for
+// submodules, and the selection of everything but verdict's own state.
+func shownDiffArgv(argv []string) []string {
+	argv = slices.DeleteFunc(argv, func(arg string) bool {
+		return arg == flagEverySubmodule || arg == ":(top)" || strings.HasPrefix(arg, ":(top,icase,exclude)")
+	})
+	if last := len(argv) - 1; argv[last] == pathspecSep {
+		return argv[:last]
+	}
+	return argv
+}
+
+// liveDiffArgv names a diff of the throwaway index as one of the working tree,
+// which that index holds.
 func liveDiffArgv(argv []string) []string {
-	tree := slices.Index(argv, testContentTree)
-	if len(argv) < 3 || argv[1] != "diff" || tree < 1 {
+	cached := slices.Index(argv, "--cached")
+	if len(argv) < 3 || argv[1] != "diff" || cached < 1 || cached+1 == len(argv) {
 		return argv
 	}
-	return slices.Concat(argv[:tree-1], []string{"HEAD"}, argv[tree+1:])
+	base := argv[cached+1]
+	if base != emptyTreeSHA1 && base != emptyTreeSHA256 {
+		base = "HEAD"
+	}
+	return slices.Concat(argv[:cached], []string{base}, argv[cached+2:])
 }
 
 func readTestStdin(t *testing.T, r io.Reader) string {
@@ -565,7 +591,7 @@ func TestRunLocalWorktree(t *testing.T) {
 		"git rev-parse --is-inside-work-tree",
 		"git branch --show-current",
 		"git rev-parse HEAD",
-		"git diff HEAD",
+		"git diff --cached " + head,
 	})
 	assertLocalBundle(t, resp, &human, diff, head)
 }

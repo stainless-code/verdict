@@ -84,7 +84,7 @@ func TestRunLocalWorktreeDirty(t *testing.T) {
 	assertWorktreeLifecycle(t, cmdr, wt, worktreeTestStash)
 	assertArgvContains(t, cmdr, []string{
 		"git stash create",
-		"git diff " + worktreeTestHead + " " + testContentTree,
+		"git diff --cached " + worktreeTestHead,
 	})
 }
 
@@ -134,8 +134,8 @@ func TestRunLocalUnnameableContentStillBundles(t *testing.T) {
 
 func TestRunLocalUnbornWorktreeReadsTheEmptyTree(t *testing.T) {
 	for name, empty := range map[string]string{
-		"sha1":   "4b825dc642cb6eb9a060e54bf8d69288fbee4904",
-		"sha256": "6ef19b41225c5369f1c104d45d8d85efa9b057b53b14b4b9b426cc2f4a0ec5bc",
+		"sha1":   emptyTreeSHA1,
+		"sha256": emptyTreeSHA256,
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Chdir(t.TempDir())
@@ -191,6 +191,7 @@ func TestRunLocalWorktreeRange(t *testing.T) {
 			"git\x00branch\x00--show-current":                                                           {stdout: "main\n"},
 			"git\x00rev-parse\x00--verify\x00a^{commit}":                                                {stdout: base + "\n"},
 			"git\x00rev-parse\x00--verify\x00b^{commit}":                                                {stdout: head + "\n"},
+			"git\x00rev-parse\x00HEAD":                                                                  {stdout: base + "\n"},
 			"git\x00worktree\x00add\x00--detach\x00" + wt + "\x00" + head:                               {stdout: ""},
 			"git\x00-C\x00" + wt + "\x00diff\x00" + base + "\x00" + head:                                {stdout: worktreeTestDiff},
 			"git\x00-C\x00" + wt + "\x00diff\x00--no-renames\x00--name-only\x00" + base + "\x00" + head: {stdout: "a.txt\n"},
@@ -249,13 +250,13 @@ func TestRunLocalWorktreeStaged(t *testing.T) {
 			"git\x00branch\x00--show-current":           {stdout: "main\n"},
 			"git\x00rev-parse\x00HEAD":                  {stdout: worktreeTestHead + "\n"},
 			"git\x00write-tree":                         {stdout: tree + "\n"},
-			"git\x00commit-tree\x00" + tree + "\x00-p\x00" + worktreeTestHead + "\x00-m\x00" + msgWorktreeCommit:     {stdout: synth + "\n"},
-			"git\x00worktree\x00add\x00--detach\x00" + wt + "\x00" + synth:                                           {stdout: ""},
-			"git\x00-C\x00" + wt + "\x00diff\x00" + worktreeTestHead + "\x00" + synth:                                {stdout: worktreeTestDiff},
-			"git\x00-C\x00" + wt + "\x00diff\x00--no-renames\x00--name-only\x00" + worktreeTestHead + "\x00" + synth: {stdout: "a.txt\n"},
-			"git\x00-C\x00" + wt + "\x00diff\x00--numstat\x00" + worktreeTestHead + "\x00" + synth:                   {stdout: "1\t1\ta.txt\n"},
-			"git\x00ls-files\x00--others\x00--exclude-standard\x00--full-name\x00:/":                                 {stdout: ""},
-			"git\x00worktree\x00remove\x00--force\x00" + wt:                                                          {stdout: ""},
+			"git\x00commit-tree\x00" + tree + "\x00-p\x00" + worktreeTestHead + "\x00-m\x00" + msgWorktreeCommit: {stdout: synth + "\n"},
+			"git\x00worktree\x00add\x00--detach\x00" + wt + "\x00" + synth:                                       {stdout: ""},
+			"git\x00diff\x00" + worktreeTestHead + "\x00" + tree:                                                 {stdout: worktreeTestDiff},
+			"git\x00diff\x00--no-renames\x00--name-only\x00" + worktreeTestHead + "\x00" + tree:                  {stdout: "a.txt\n"},
+			"git\x00diff\x00--numstat\x00" + worktreeTestHead + "\x00" + tree:                                    {stdout: "1\t1\ta.txt\n"},
+			"git\x00ls-files\x00--others\x00--exclude-standard\x00--full-name\x00:/":                             {stdout: ""},
+			"git\x00worktree\x00remove\x00--force\x00" + wt:                                                      {stdout: ""},
 		},
 	}
 	scriptEmptyBasePolicy(cmdr, worktreeTestHead)
@@ -287,7 +288,7 @@ func TestRunLocalWorktreeStaged(t *testing.T) {
 	assertArgvContains(t, cmdr, []string{
 		"git commit-tree " + tree + " -p " + worktreeTestHead + " -m " + msgWorktreeCommit,
 		"git worktree add --detach " + wt + " " + synth,
-		"git -C " + wt + " diff " + worktreeTestHead + " " + synth,
+		"git diff " + worktreeTestHead + " " + tree,
 		"git worktree remove --force " + wt,
 	})
 }

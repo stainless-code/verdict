@@ -500,7 +500,7 @@ func exists(path string) bool {
 var markerRe = regexp.MustCompile(`(?m)^> (✅|ℹ️|⚠️|⛔|\[!IMPORTANT\]|\[!CAUTION\])`)
 
 func (st *state) loadPanel(in *MergeParams) (*panelcore.File, error) {
-	file, warnings, err := panelcore.Load(in.Dir, in.HeadFull, panelcore.Findings(in.Review))
+	file, warnings, err := panelcore.Load(in.Dir, readcommon.OpenBundle(in.Dir).Reviewed(), panelcore.Findings(in.Review))
 	for _, warning := range warnings {
 		st.warn(warning)
 	}

@@ -2602,7 +2602,8 @@ At least one dimension is required: `--max-severity critical|important|
 informational` (open findings at-or-above the tier; a finding whose severity the
 review left out counts as `important`; `--category <cat>` narrows it to one finding kind and gates
 nothing without a tier), `--require-head` (a completed post for the fetched
-HEAD, the record `post.json` stores), `--max-risk low|medium|high|critical`
+HEAD, the record `post.json` stores; on a local review, HEAD holds all that was
+reviewed), `--max-risk low|medium|high|critical`
 (the reported change-risk band: `risk` passes at or under the level, fails when
 it is higher, and reads `unknown` — failing closed — when no claim backs it;
 `report --risk` shows the inputs), and `--live auto|strict|skip`
@@ -4685,6 +4686,96 @@ as a fallback. The value is captured at fetch time; scopes cannot override it.
 `--print` and `--stage` require `--finders 1`; two-finder rendering refuses
 without writing or launching. An explicit recipe is declarative context;
 the lean finder procedures control automatic discovery.
+
+Every result is bound to the state the bundle reviewed: `launcher.json`,
+`verification/plan.json`, and `verification/verdicts.json` name it in
+`head_sha`. That is the head commit. Uncommitted work and a `--scan` have none
+(`source.json` records `null`), so they are named `state:<digest>`, a digest of
+the base commit, the index, the working tree, and the diff `fetch-local`
+recorded. A `--staged` review is named by the tree that `git write-tree` makes of
+the index. The coverage receipt of either carries the same name in `reviewed`. A
+bundle that names neither refuses `missing-bundle` before a launch.
+
+`run` launches no agent on uncommitted work that changed since `fetch-local`,
+with one finder or two, and with `--resume`: it refuses `coverage-stale`. The
+agents read a snapshot taken at the launch. When the files change while they
+run, `run` warns, and `record` refuses the review until the files are back in
+that state.
+
+#### What a review of uncommitted work counts for
+
+A review of uncommitted work counts for the content it read and for no other.
+`run`, `record`, and `gate --coverage require` go through every path in all three
+places git keeps content in, and refuse `coverage-stale` at the first that does
+not fit:
+
+| place        | what each path must hold                                                            |
+| ------------ | ----------------------------------------------------------------------------------- |
+| HEAD         | the version of the base commit, or the version the review read                      |
+| index        | the same. `run` and `record` also accept what was staged at the fetch               |
+| working tree | what it held at the fetch. A `--staged` review reads the index and skips this place |
+
+- **What the review read** is what it selected: every tracked change, the paths
+  after `--`, or the files of a `--scan`. A path it did not select may hold the
+  base version alone.
+- **Versions are compared as git would commit them:** content, mode, and link
+  target, after line endings and filters such as git-lfs. The diff a reviewer
+  sees comes from the same place, so nothing counts as read that it does not
+  show. The fetch compares the two lists and stops at the first changed file that the
+  diff lacks, and the gate refuses an empty diff over a changed checkout. Your own
+  `diff.*` settings decide only how much context surrounds a change
+  and how its lines are matched. Staging or committing what was reviewed keeps the review, and so do an
+  empty commit and a reworded message.
+- **A scan also needs the same bytes on disk.** Text that a `--scan` read must not
+  change its line endings either, because the scan showed the file as it was.
+- **A sparse checkout hides nothing.** A file outside of it that is on disk again
+  is read like any other, and one that is not on disk does not count as deleted.
+- **A file behind a filter is shown as text.** git-lfs commits an id and a size,
+  and git-crypt a secret, so for such a file the diff shows the text on disk, all
+  of it as added, and `fetch-local` says so. What cannot be shown is named: a
+  binary file, one above 8 MiB behind a filter, or one that changed on disk since
+  it was staged. `fetch-local` warns, and the gate says `gate: PASS — changed, but
+the review could not show the content: logo.png`. A review of commits or of a
+  pull request shows what git holds, for git-lfs its pointer.
+- **A part of it may be committed, by whole files.** The gate then names the
+  reviewed files that HEAD does not hold: `gate: PASS — reviewed, but not in
+HEAD: b.go`. Some hunks of a file (`git add -p`) make a version that nobody
+  read, so they end the review.
+- **A `--staged` review** also needs the index to hold still what it read.
+- **Work staged before the review** in a version it does not read is accepted by
+  `record` and refused by the gate, because the next commit would take it.
+  `fetch-local` warns about it.
+- **The files that were withheld** from a review (`excluded.json`) count as
+  selected, as they do on a pull request. A `--scan` counts for the files it
+  shows, so a withheld one that is staged or committed later ends that review.
+
+A commit of anything else ends the review. HEAD is judged by its content, not by
+its history: after a `git revert` it holds the reviewed content again and the
+review counts again, while the reverted commit stays in the history unread.
+
+**A review of commits** counts by its content too:
+
+- When it ended at HEAD at the fetch (`--base`, or a `--range` whose end is the
+  checked-out commit), the gate says yes only while HEAD holds the same content.
+  After another commit it refuses and names what differs.
+- When it was given another end, or is a `--stash`, a yes is about exactly those
+  commits, and the gate says so: `gate: PASS — for a1b2c3d..d4e5f6a, not for what
+is checked out now`. `--json` carries it as `data.note`. The editor and the
+  dashboard run no git, so the gate they show says `not compared with what is checked
+out`.
+
+`gate --require-head` on a local review asks that HEAD holds all that was
+reviewed. It never asks for a `post`, which a local review cannot have.
+
+The files in `.verdict/state` are verdict's own. No review reads them, so where a
+repository tracks them, a commit that changes one ends the review.
+
+`fetch-local` writes the versions it read to `reviewed-state.json` in
+the bundle. It refuses when the checkout changes while it reads. A bundle of an
+older version has no such file; the refusal says which command makes it again.
+
+Two changes go unseen: a file added to a scanned directory after the scan, and a
+further edit inside a submodule that had uncommitted edits at the fetch already.
 
 Before a rerun, the launcher moves an existing automatic execution and its
 receipts into `x-superseded/<id>` inside the bundle. The old manifest, isolated
@@ -7953,7 +8044,8 @@ commit as `base_sha`; only an honestly unborn HEAD (a branch with no commit
 yet) records `null`, and any other failure to resolve HEAD refuses the run
 instead of reviewing with the controls skipped. With that record,
 `record`, `report` (including `--sarif`), `gate`, and `serve` read the bundle
-unchanged; its coverage receipt keys to the bundle's own diff digest.
+unchanged; its coverage receipt keys to the bundle's own state
+([What a review of uncommitted work counts for](#what-a-review-of-uncommitted-work-counts-for)).
 
 `record owner/repo local-<name>` runs the validate+merge half of `post` with no
 POST: hunk index, keep-biased anchor partition, sig merge with append-only history,
@@ -8837,12 +8929,13 @@ environment, and the split is deliberate (the security rationale is in
   That is the point: they must use your `gh` auth and your git config,
   because verdict is a local CLI working on your behalf.
 - Every `git` call verdict issues also runs **no code the checkout
-  chooses**: it names the repository with `-C`, drops inherited
-  `GIT_INDEX_FILE`, `GIT_DIR`, and git's other location variables plus
-  `GIT_CONFIG_PARAMETERS`, and sets `core.hooksPath` to a path with no hooks
+  chooses**: it names the repository with `-C`, drops every
+  inherited `GIT_*` variable but those for signing in and transport, for where git
+  finds its settings, for names, and for logging, and sets `core.hooksPath` to a path with no hooks
   and `core.fsmonitor=false`, so no hook runs (not `.git/hooks`, not a
   `.husky/` the tree points `core.hooksPath` at). A diff runs no external
-  diff or textconv driver. A checkout verdict writes from reviewed content
+  diff or textconv driver, and your own `diff.*` settings hide no part of a
+  change and do not alter its format. A checkout verdict writes from reviewed content
   (`fetch-local --worktree`, `backtest` replay) runs no filter, git-lfs
   included; status, diffs, and `add` on your working tree keep your clean
   and process filters (a driver's `clean` or `process` command), so a file
@@ -10653,8 +10746,8 @@ provider identity is operator-supplied, never inferred by Verdict.
 After writing `review.json`, run `panel` and dispatch each section of
 `.verdict/state/<bundle>/verification/dispatch.md` to its named verifier.
 The machine plan is `verification/plan.json`. The invoker collects results in
-`verification/verdicts.json`: `schema_version: "2"`, the bundle `head_sha`, and
-`results[]` containing `sig`, the assigned `checker` seat, optional `model`,
+`verification/verdicts.json`: `schema_version: "2"`, the `head_sha` that
+`verification/plan.json` names, and `results[]` containing `sig`, the assigned `checker` seat, optional `model`,
 `provider`, and `at`, `verdict`
 (`confirmed|refuted|insufficient`), and `evidence` (10–500 characters).
 `schemas/panel.schema.json` describes verdicts; `schemas/panel-plan.schema.json`

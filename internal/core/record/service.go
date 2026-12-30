@@ -392,6 +392,7 @@ func (st *svc) finalize(ctx context.Context, dir, prov, headFull, now string, re
 		Status:          prov,
 		Head:            headFull,
 		DiffSHA256:      res.Evidence.DiffSHA256,
+		Reviewed:        res.Evidence.Reviewed,
 		ReviewSHA256:    st.reviewSHA,
 		RecordedAt:      now,
 		Findings:        len(res.Entries),

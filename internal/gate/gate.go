@@ -117,8 +117,15 @@ func gateLines(gate *core.ReportGate) []string {
 		lines = append(lines, fmt.Sprintf("gate: %-*s %s  %s", idWidth, dim.ID, dim.Status, untrusted.Line(dim.Detail)))
 	}
 	verdict := "gate: PASS"
+	if gate.Note != "" {
+		verdict += " — " + untrusted.Line(gate.Note)
+	}
 	if gate.Unreviewed != "" {
-		verdict += ", but " + untrusted.Line(gate.Unreviewed)
+		joint := ", but "
+		if gate.Note != "" {
+			joint = "; "
+		}
+		verdict += joint + untrusted.Line(gate.Unreviewed)
 	}
 	if !gate.Passed {
 		verdict = "gate: FAIL (" + gateTally(gate) + ")"
@@ -179,11 +186,20 @@ func gateActions(gate *core.ReportGate) []string {
 		if coveredElsewhere(gate, dim) {
 			continue
 		}
-		if action := gateAction(gate, dim); action != "" && !slices.Contains(actions, action) {
+		if action := actionFor(gate, dim); action != "" && !slices.Contains(actions, action) {
 			actions = append(actions, action)
 		}
 	}
 	return actions
+}
+
+// actionFor is the dimension's usual advice, unless the gate knows better.
+func actionFor(gate *core.ReportGate, dim core.GateDimension) string {
+	action := gateAction(gate, dim)
+	if action != "" && dim.ID == idHead && gate.HeadAction != "" {
+		return gate.HeadAction
+	}
+	return action
 }
 
 func stoppedAction(gate *core.ReportGate) string {

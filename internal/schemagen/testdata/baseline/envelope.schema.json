@@ -1470,7 +1470,8 @@
         "dimensions": {
           "type": "array",
           "items": { "$ref": "#/$defs/gateDimension" }
-        }
+        },
+        "note": { "type": "string" }
       },
       "required": ["passed", "dimensions"],
       "additionalProperties": true
@@ -1777,6 +1778,7 @@
       "properties": {
         "head": { "type": "string" },
         "diff_sha256": { "type": "string" },
+        "reviewed": { "type": "string" },
         "quotes": {
           "type": "array",
           "items": { "$ref": "#/$defs/evidenceQuote" }

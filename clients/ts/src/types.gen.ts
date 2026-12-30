@@ -765,6 +765,7 @@ export interface ReportGate {
   /** The gate verdict the exit code follows: exit 0 when true, exit 1 when false. */
   passed: boolean;
   dimensions: Array<GateDimension>;
+  note?: string;
   [key: string]: unknown;
 }
 
@@ -901,6 +902,7 @@ export interface ApprovalReceipt {
 export interface EvidenceReceipt {
   head: string;
   diff_sha256: string;
+  reviewed?: string;
   quotes?: Array<EvidenceQuote>;
   gaps?: Array<string>;
   /** How many gaps the 50-problem cap left out of gaps; absent when the list is complete. The cap limits only the list: insufficient is decided over every gap problem, and an omitted one need not be blocking. */

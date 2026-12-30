@@ -75,7 +75,7 @@ func prepare(req readcommon.Request) (*planned, error) {
 	if err != nil {
 		return nil, panelError(err)
 	}
-	head := readcommon.OpenBundle(dir).Head()
+	head := readcommon.OpenBundle(dir).Reviewed()
 	plan, dispatch, warnings, err := panelcore.Plan(dir, head, req.TimeUTC(), string(roster), string(prompt), review)
 	if err != nil {
 		return nil, panelError(err)

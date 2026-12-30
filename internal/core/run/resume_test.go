@@ -34,7 +34,7 @@ func resumeFixture(t *testing.T, slug string) (*core.RunRequest, *phaseCommander
 	}
 	req.Pr = slug
 	const headSHA, baseSHA = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
-	writeUnder(t, dir, "source.json", `{"head_sha":"`+headSHA+`","base_sha":"`+baseSHA+`"}`)
+	writeUnder(t, dir, "source.json", `{"kind":"range","ends_at":"elsewhere","head_sha":"`+headSHA+`","base_sha":"`+baseSHA+`"}`)
 	root := req.RepoRoot
 	req.Root = &root
 	snap, ref := controls.Resolve(t.Context(), nil, &controls.Request{

@@ -287,6 +287,7 @@ type Record struct { //nolint:govet // field order is the published property ord
 	Status           string           `json:"status"`
 	Head             string           `json:"head"`
 	DiffSHA256       string           `json:"diff_sha256"`
+	Reviewed         string           `json:"reviewed,omitempty"`
 	ReviewSHA256     string           `json:"review_sha256,omitempty"`
 	RecordedAt       string           `format:"date-time"                json:"recorded_at"`
 	Findings         int              `json:"findings"                   min:"0"`
@@ -632,6 +633,9 @@ func wireRecordEdits(r *Record, o *jq.Obj) {
 }
 
 func wireRecordEvidence(r *Record, o *jq.Obj) {
+	if r.Reviewed != "" {
+		o.Set("reviewed", r.Reviewed)
+	}
 	if r.Verification != nil {
 		o.Set("verification", r.Verification)
 	}

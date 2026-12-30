@@ -346,7 +346,7 @@ func (c *coordinator) deriveUnion() *core.RefusalError {
 	if unionErr != nil {
 		return c.st.refuse(codeBadFlags, unionErr.Error())
 	}
-	head := readcommon.OpenBundle(c.dir).Head()
+	head := readcommon.OpenBundle(c.dir).Reviewed()
 	c.plan.Set("schema_version", "2")
 	c.plan.Set("execution_id", c.id)
 	c.plan.Set("head_sha", head)

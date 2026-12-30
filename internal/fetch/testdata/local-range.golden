@@ -996,8 +996,13 @@ rather than becoming ground truth.
   "head_sha": "5ce5b4084acaa7aa1c31d2b0d10896ef6ad3defd",
   "range": "HEAD~1..HEAD",
   "dirty": false,
-  "worktree_diff_sha256": null,
+  "reviewed_state_sha256": null,
   "content_tree": "cdc85319769f77fede3d48aec54e0e0f7e02817b",
+  "ends_at": "HEAD",
+  "fetch_options": [
+    "--range",
+    "HEAD~1..HEAD"
+  ],
   "diff_sha256": "94d2a258c8308641db7b0ada6e81eda8fae398466cb7652b30a837ba95076caa",
   "patch_id": "a863c33cd4682ef075547bb98dc86ccb02717e33",
   "patch_id_kind": "git-patch-id",

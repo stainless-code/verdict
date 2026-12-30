@@ -23,9 +23,13 @@ func (st *state) launchSelected(ctx context.Context, args *launchArgs, rounds in
 	if ref := st.reuseRefusal(); ref != nil {
 		return nil, ref
 	}
+	if ref := st.refuseMovedState(ctx, args.target.evidence); ref != nil {
+		return nil, ref
+	}
 	if ref := st.maybeSupersede(args); ref != nil {
 		return nil, ref
 	}
+	defer st.warnMovedState(ctx, args.target.evidence)
 	if st.twoFinders {
 		return st.coordinate(ctx, args, rounds)
 	}

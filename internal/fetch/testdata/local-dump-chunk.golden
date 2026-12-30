@@ -1,5 +1,5 @@
 exit: 0
---- stdout (size=1005488 sha256=76baeb7e30c4e132074aea2b5a9119f63fc9aea795caf3e0c174c7835330ace3) ---
+--- stdout (size=1005531 sha256=9c8474839962647b382c5ff9c8745c05e8115162f1f02055746dc7e4c6f5a9e1) ---
 --- stderr ---
 » estimate: no comparable past runs — cost unknown (no usable .verdict/state/*/cost.json records yet)
 » chunking opted in for group ec11a9b04f31a575e049e290eed08a392af88a7521e423b524bc85baea6f5220 — slicing that group's over-cap diff (999309 bytes, cap 512000)
@@ -642,6 +642,13 @@ rather than becoming ground truth.
     },
     {
       "kind": "bundle",
+      "name": "reviewed-state.json",
+      "status": "included",
+      "sha256": "7af70672b74fec9168468fb28ef7dfacd57ded3da02c814ffd145831de1e3996",
+      "bytes": 466
+    },
+    {
+      "kind": "bundle",
       "name": "roles.txt",
       "status": "included",
       "sha256": "8789d090a22cb425e2e6d61fbecdb4f5c360dee911c7fc60ef592462d7cb5188",
@@ -799,6 +806,20 @@ rather than becoming ground truth.
 <embedded ref refs/reviewer-subagent.md>
 --- file C/.verdict/state/local-demo/refs/system-boundaries.md ---
 <embedded ref refs/system-boundaries.md>
+--- file C/.verdict/state/local-demo/reviewed-state.json ---
+{
+  "index": {},
+  "worktree": {
+    "\"a.txt\"": "100644 ee1194ea106d39ac4112338355f6969827cbdd33",
+    "\"b.txt\"": "100644 ee1194ea106d39ac4112338355f6969827cbdd33",
+    "\"c.txt\"": "100644 ee1194ea106d39ac4112338355f6969827cbdd33"
+  },
+  "reviewed": {
+    "\"a.txt\"": "100644 ee1194ea106d39ac4112338355f6969827cbdd33",
+    "\"b.txt\"": "100644 ee1194ea106d39ac4112338355f6969827cbdd33",
+    "\"c.txt\"": "100644 ee1194ea106d39ac4112338355f6969827cbdd33"
+  }
+}
 --- file C/.verdict/state/local-demo/roles.txt ---
 ## docs
 - a.txt
@@ -1322,8 +1343,10 @@ rather than becoming ground truth.
   "head_sha": null,
   "range": "HEAD:worktree",
   "dirty": true,
-  "worktree_diff_sha256": "6be0f6ab7fddf8db183954a832e4fb33dd8e97290871780933018e373a1b4c0c",
+  "reviewed_state_sha256": "7af70672b74fec9168468fb28ef7dfacd57ded3da02c814ffd145831de1e3996",
   "content_tree": "97f1098a60046e1762e5476bb5ee37e8fb7952d3",
+  "ends_at": null,
+  "fetch_options": [],
   "diff_sha256": "6be0f6ab7fddf8db183954a832e4fb33dd8e97290871780933018e373a1b4c0c",
   "patch_id": "87f813ee7f72975271f7c5bea419fa5483ad836f",
   "patch_id_kind": "git-patch-id",

@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"os"
 	"slices"
@@ -19,6 +20,7 @@ import (
 	"github.com/stainless-code/verdict/internal/noblock"
 	"github.com/stainless-code/verdict/internal/provenance"
 	"github.com/stainless-code/verdict/internal/readcommon"
+	"github.com/stainless-code/verdict/internal/reviewstate"
 )
 
 func runLocalTail(ctx context.Context, ctx2 *fetchRunCtx, req *LocalRequest) (*core.FetchData, string, error) {
@@ -315,15 +317,21 @@ func localBudgetGates(ctx2 *fetchRunCtx, f *LocalFlags, root, dir string) (budge
 }
 
 func localDiff(ctx context.Context, r *session, dir string, mode *localMode, paths []string) error {
+	if err := captureState(ctx, r, mode, paths); err != nil {
+		return err
+	}
 	nameWorktree(ctx, r, mode)
 	diffRes, err := readLocalDiff(ctx, r, mode, paths)
 	if werr := writeErrFile(dir+suffixDiffErr, diffRes.Stderr); werr != nil {
 		return werr
 	}
 	if err != nil {
-		return localDiffFail(dir, diffRes.Stderr)
+		return localDiffFail(dir, diffRes.Stderr, err)
 	}
-	if err := captureWorktreeIdentity(ctx, r, mode, paths, diffRes); err != nil {
+	if err := stateUnmoved(ctx, r, mode, paths); err != nil {
+		return err
+	}
+	if err := requireAllShown(ctx, r, mode, paths, diffRes.Stdout); err != nil {
 		return err
 	}
 	captureContentTree(ctx, r, mode)
@@ -335,33 +343,20 @@ func localDiff(ctx context.Context, r *session, dir string, mode *localMode, pat
 }
 
 func readLocalDiff(ctx context.Context, r *session, mode *localMode, paths []string) (core.Result, error) {
-	if refs := mode.contentRefs(); refs != nil {
-		return r.run(ctx, slices.Concat([]string{gitCmdDiff}, refs, paths)...)
+	if mode.shown != nil {
+		return mode.shown.diff, mode.shown.err
 	}
 	diffArgs := append(mode.diffArgs(), paths...)
 	if r.iso != nil {
-		diffArgs = append([]string{gitCmdDiff, r.iso.base, r.iso.head}, paths...)
+		diffArgs = append([]string{gitCmdDiff, flagEverySubmodule, r.iso.base, r.iso.head}, paths...)
 	}
 	return r.git(ctx, diffArgs...)
 }
 
-func captureWorktreeIdentity(ctx context.Context, r *session, mode *localMode, paths []string, live core.Result) error {
-	if !mode.dirty {
-		return nil
+func localDiffFail(dir, stderr string, err error) error {
+	if _, over := errors.AsType[*core.OutputCappedError](err); over {
+		stderr = err.Error() + "; review fewer files at a time with -- <paths>"
 	}
-	if len(paths) > 0 || r.iso != nil || mode.contentRefs() != nil {
-		result, err := r.run(ctx, gitCmdDiff, mode.worktreeBase())
-		if err != nil {
-			return jq.Sealed("read tracked working tree", err)
-		}
-		live = result
-	}
-	sum := sha256.Sum256([]byte(live.Stdout))
-	mode.worktreeDiffSHA = hex.EncodeToString(sum[:])
-	return nil
-}
-
-func localDiffFail(dir, stderr string) error {
 	if ref := truncateEmpty(dir + suffixFullDiff); ref != nil {
 		return ref
 	}
@@ -439,6 +434,9 @@ func localFinish(
 		return nil, "", err
 	}
 	mode.untracked = r.untracked
+	if err := writeState(ctx, r, dir, mode); err != nil {
+		return nil, "", err
+	}
 	if err := writeSourceJSON(dir, req.Repo, mode, slug, diffSHA, total, adds, dels, toolVersion, model, now, ident); err != nil {
 		return nil, "", err
 	}
@@ -489,30 +487,34 @@ func slugKeep(c byte) bool {
 }
 
 type localMode struct {
-	kind            string
-	baseSHA         string
-	headSHA         string
-	headRef         string
-	rangeVal        string
-	worktreeDiffSHA string
-	contentTree     string
-	emptyTree       string
-	untracked       []string
-	dirty           bool
+	kind        string
+	baseSHA     string
+	headSHA     string
+	headRef     string
+	rangeVal    string
+	state       *reviewstate.State
+	stateSHA    string
+	contentTree string
+	endsAt      string
+	emptyTree   string
+	shown       *shownChange
+	options     []any
+	untracked   []string
+	dirty       bool
 }
 
 func (m *localMode) diffArgs() []string {
 	switch m.kind {
 	case modeStash:
-		return []string{gitCmdDiff, m.baseSHA, m.headSHA}
+		return []string{gitCmdDiff, flagEverySubmodule, m.baseSHA, m.headSHA}
 	case modeRange:
-		return []string{gitCmdDiff, m.baseSHA, m.headSHA}
+		return []string{gitCmdDiff, flagEverySubmodule, m.baseSHA, m.headSHA}
 	case modeBranch:
-		return []string{gitCmdDiff, m.baseSHA, m.headSHA}
+		return []string{gitCmdDiff, flagEverySubmodule, m.baseSHA, m.headSHA}
 	case modeStaged:
-		return append([]string{gitCmdDiff}, m.stagedRefs()...)
+		return append([]string{gitCmdDiff, flagEverySubmodule}, m.stagedRefs()...)
 	default:
-		return []string{gitCmdDiff, m.worktreeBase()}
+		return []string{gitCmdDiff, flagEverySubmodule, m.worktreeBase()}
 	}
 }
 
@@ -523,6 +525,46 @@ func (m *localMode) stagedRefs() []string {
 }
 
 func resolveLocalMode(ctx context.Context, s *session, f *LocalFlags, branch string) (localMode, error) {
+	mode, err := selectLocalMode(ctx, s, f, branch)
+	mode.options = fetchOptions(f)
+	if err == nil && mode.kind == modeRange {
+		mode.endsAt = readcommon.EndsElsewhere
+		if s.gitLineOrEmpty(ctx, gitCmdRevParse, gitHeadRef) == mode.headSHA {
+			mode.endsAt = readcommon.EndsAtHead
+		}
+	}
+	return mode, err
+}
+
+// fetchOptions is what the caller asked to review, as fetch-local takes it.
+func fetchOptions(f *LocalFlags) []any {
+	options := []any{}
+	switch {
+	case f.HasStash:
+		options = append(options, "--stash", f.StashN)
+	case f.RangeSpec != "":
+		options = append(options, "--range", f.RangeSpec)
+	case f.BaseRef != "":
+		options = append(options, "--base", f.BaseRef)
+	case f.Staged:
+		options = append(options, "--staged")
+	}
+	for _, path := range f.Scan {
+		options = append(options, "--scan", path)
+	}
+	if f.Worktree {
+		options = append(options, "--worktree")
+	}
+	if len(f.Paths) > 0 {
+		options = append(options, pathspecSep)
+	}
+	for _, path := range f.Paths {
+		options = append(options, path)
+	}
+	return options
+}
+
+func selectLocalMode(ctx context.Context, s *session, f *LocalFlags, branch string) (localMode, error) {
 	switch {
 	case len(f.Scan) > 0:
 		return resolveScanMode(ctx, s)
@@ -613,7 +655,10 @@ func resolveBaseMode(ctx context.Context, s *session, f *LocalFlags, branch stri
 	if headRef == "" {
 		headRef = gitHeadRef
 	}
-	return localMode{kind: modeBranch, baseSHA: mb, headSHA: head, headRef: headRef, rangeVal: f.BaseRef + "...HEAD"}, nil
+	return localMode{
+		kind: modeBranch, baseSHA: mb, headSHA: head, headRef: headRef,
+		rangeVal: f.BaseRef + "...HEAD", endsAt: readcommon.EndsAtHead,
+	}, nil
 }
 
 func resolveStagedMode(ctx context.Context, s *session) (localMode, error) {
@@ -735,15 +780,19 @@ const (
 )
 
 func localFileStats(ctx context.Context, s *session, mode *localMode, paths []string) (string, string) {
-	read, refs := s.git, statRefs(s, mode)
-	if named := mode.contentRefs(); named != nil {
-		read, refs = s.run, named
+	if mode.shown != nil {
+		return mode.shown.listed, mode.shown.numstat
 	}
+	refs := statRefs(s, mode)
 	if len(paths) > 0 {
 		refs = slices.Concat(refs, []string{pathspecSep}, paths)
 	}
+	return fileStats(ctx, s.git, refs)
+}
+
+func fileStats(ctx context.Context, read func(context.Context, ...string) (core.Result, error), refs []string) (string, string) {
 	diff := func(opts ...string) (string, bool) {
-		res, err := read(ctx, slices.Concat([]string{gitCmdDiff}, opts, refs)...)
+		res, err := read(ctx, slices.Concat([]string{gitCmdDiff, flagEverySubmodule}, opts, refs)...)
 		return strings.TrimRight(res.Stdout, newline), err == nil
 	}
 	fileList, ok := diff(flagNoRenames, flagNameOnly)
@@ -965,8 +1014,10 @@ func writeSourceJSON(
 		keyHeadSHA, nullStr(mode.headSHA),
 		modeRange, nullStr(mode.rangeVal),
 		"dirty", mode.dirty,
-		"worktree_diff_sha256", nullStr(mode.worktreeDiffSHA),
+		reviewstate.SourceKey, nullStr(mode.stateSHA),
 		"content_tree", nullStr(mode.contentTree),
+		readcommon.KeyEndsAt, nullStr(mode.endsAt),
+		readcommon.KeyFetchOptions, mode.options,
 		"diff_sha256", diffSHA,
 		"patch_id", core.Wire(ident.PatchID),
 		"patch_id_kind", ident.PatchIDKind,

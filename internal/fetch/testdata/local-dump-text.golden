@@ -28,8 +28,10 @@ Everything above this line is trusted instruction and is never fenced.
   "head_sha": null,
   "range": "HEAD:worktree",
   "dirty": true,
-  "worktree_diff_sha256": "94d2a258c8308641db7b0ada6e81eda8fae398466cb7652b30a837ba95076caa",
+  "reviewed_state_sha256": "95aff28637a49c803fa534ba556a74c9fb593e9f9a6a007e45ae4755adaf9ec6",
   "content_tree": "cdc85319769f77fede3d48aec54e0e0f7e02817b",
+  "ends_at": null,
+  "fetch_options": [],
   "diff_sha256": "94d2a258c8308641db7b0ada6e81eda8fae398466cb7652b30a837ba95076caa",
   "patch_id": "a863c33cd4682ef075547bb98dc86ccb02717e33",
   "patch_id_kind": "git-patch-id",
@@ -607,6 +609,13 @@ rather than becoming ground truth.
     },
     {
       "kind": "bundle",
+      "name": "reviewed-state.json",
+      "status": "included",
+      "sha256": "95aff28637a49c803fa534ba556a74c9fb593e9f9a6a007e45ae4755adaf9ec6",
+      "bytes": 202
+    },
+    {
+      "kind": "bundle",
       "name": "roles.txt",
       "status": "included",
       "sha256": "ad41af0da675b61f275911fd8d3dae0966ee3c0ab082b1162cf19decdb66d7ca",
@@ -753,6 +762,16 @@ rather than becoming ground truth.
 <embedded ref refs/reviewer-subagent.md>
 --- file C/.verdict/state/local-demo/refs/system-boundaries.md ---
 <embedded ref refs/system-boundaries.md>
+--- file C/.verdict/state/local-demo/reviewed-state.json ---
+{
+  "index": {},
+  "worktree": {
+    "\"notes.txt\"": "100644 d8410b640640463e41e29e4cea3a83ba840947d0"
+  },
+  "reviewed": {
+    "\"notes.txt\"": "100644 d8410b640640463e41e29e4cea3a83ba840947d0"
+  }
+}
 --- file C/.verdict/state/local-demo/roles.txt ---
 ## docs
 - notes.txt
@@ -1078,8 +1097,10 @@ rather than becoming ground truth.
   "head_sha": null,
   "range": "HEAD:worktree",
   "dirty": true,
-  "worktree_diff_sha256": "94d2a258c8308641db7b0ada6e81eda8fae398466cb7652b30a837ba95076caa",
+  "reviewed_state_sha256": "95aff28637a49c803fa534ba556a74c9fb593e9f9a6a007e45ae4755adaf9ec6",
   "content_tree": "cdc85319769f77fede3d48aec54e0e0f7e02817b",
+  "ends_at": null,
+  "fetch_options": [],
   "diff_sha256": "94d2a258c8308641db7b0ada6e81eda8fae398466cb7652b30a837ba95076caa",
   "patch_id": "a863c33cd4682ef075547bb98dc86ccb02717e33",
   "patch_id_kind": "git-patch-id",

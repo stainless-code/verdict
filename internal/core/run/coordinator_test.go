@@ -1244,3 +1244,25 @@ func TestRecordCrossPersistRefusalWinsOverOutcome(t *testing.T) {
 // SimulatesProcesses marks a test double: it starts no host process,
 // so no review launch through it is OS-sandboxed.
 func (*phaseCommander) SimulatesProcesses() bool { return true }
+
+// Two finders bind every result to what the bundle reviewed. A bundle that
+// names neither a head nor an uncommitted state has nothing to bind to, and
+// that has to come out before an agent is paid for, not after.
+func TestTwoFindersRefuseANamelessBundleBeforeLaunch(t *testing.T) {
+	t.Parallel()
+	req, commander := coordinatorFixture(t)
+	req.FindersRaw = "2"
+	writeUnder(t, commander.dir, "PR.json", `{"number":42,"state":"OPEN"}`)
+	_, ref := Run(t.Context(), req)
+	want := "the bundle names neither a head commit nor the uncommitted state it holds, " +
+		"so the results of two finders cannot be bound to it"
+	if ref == nil || ref.Code != "missing-bundle" || ref.Message != want {
+		t.Fatalf("refusal = %v, want missing-bundle %q", ref, want)
+	}
+	if launched := commander.launched(); len(launched) != 0 {
+		t.Fatalf("launched %q for a run that cannot succeed", launched)
+	}
+	if _, err := os.Stat(filepath.Join(commander.dir, "x-finder-1")); !os.IsNotExist(err) {
+		t.Errorf("the refusal left a phase directory: %v", err)
+	}
+}

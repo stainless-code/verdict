@@ -627,10 +627,21 @@ func gateTail(st *state) (bool, *core.ReportGate) {
 			failed = true
 		}
 	}
-	return failed, stoppedGate(st, &core.ReportGate{
+	gate := &core.ReportGate{
 		Passed: !failed, Dimensions: dims, EvidenceIsSpec: evidenceIsSpec(st), Try: gateTries(st),
 		Unreviewed: readcommon.UntrackedNote(st.dir),
-	})
+	}
+	switch {
+	case failed:
+	case st.local != nil:
+		gate.Note = st.local.Note()
+	case st.req.Commander == nil && readcommon.IsLocalBundleDir(st.dir):
+		gate.Note = "not compared with what is checked out"
+	}
+	if readcommon.IsLocalBundleDir(st.dir) {
+		gate.HeadAction = localHeadAction(st)
+	}
+	return failed, stoppedGate(st, gate)
 }
 
 func stoppedGate(st *state, gate *core.ReportGate) *core.ReportGate {
@@ -764,7 +775,31 @@ func inCategory(st *state) string {
 	return " in " + st.flags.Category
 }
 
+// localHeadCheck is --require-head for a review that is never posted: HEAD has
+// to hold all that was reviewed. That it holds nothing else is checked before.
+func localHeadCheck(st *state) core.GateDimension {
+	switch {
+	case st.local == nil:
+		return core.GateDimension{ID: dimHead, Status: dimUnknown, Detail: "HEAD cannot be compared with this review"}
+	case st.local.Elsewhere != "":
+		return core.GateDimension{ID: dimHead, Status: dimFail, Detail: "this review is of " + st.local.Elsewhere + ", not of HEAD"}
+	case len(st.local.Missing) > 0:
+		return core.GateDimension{ID: dimHead, Status: dimFail, Count: new(len(st.local.Missing)), Detail: st.local.MissingNote()}
+	}
+	return core.GateDimension{ID: dimHead, Status: dimPass, Detail: "HEAD holds what was reviewed"}
+}
+
+func localHeadAction(st *state) string {
+	if st.local != nil && st.local.Elsewhere == "" {
+		return "commit what was reviewed"
+	}
+	return "review what is checked out: verdict fetch-local " + st.req.Repo + " <name> --base <branch>"
+}
+
 func gateCompletenessCheck(st *state) core.GateDimension {
+	if readcommon.IsLocalBundleDir(st.dir) {
+		return localHeadCheck(st)
+	}
 	short := readcommon.ShortSHA(st.headSHA)
 	if st.compOK {
 		return core.GateDimension{ID: dimHead, Status: dimPass, Detail: "HEAD " + short + " reviewed (post matches fetch)"}

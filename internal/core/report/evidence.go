@@ -72,7 +72,9 @@ func evidenceCurrent(st *state, ev *core.EvidenceReceipt) bool {
 }
 
 func receiptIdentity(ev *core.EvidenceReceipt) string {
-	return readcommon.ReceiptIdentity(map[string]any{"head": ev.Head, "diff_sha256": ev.DiffSHA256})
+	return readcommon.ReceiptIdentity(map[string]any{
+		"head": ev.Head, "diff_sha256": ev.DiffSHA256, "reviewed": ev.Reviewed,
+	})
 }
 
 func (st *state) currentEvidenceReceipt() *core.EvidenceReceipt {

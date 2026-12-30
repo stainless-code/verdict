@@ -18,6 +18,7 @@
       "description": "SHA-256 of full.diff at record time.",
       "type": "string"
     },
+    "reviewed": { "type": "string" },
     "review_sha256": { "type": "string" },
     "recorded_at": {
       "description": "UTC timestamp of the record run.",
@@ -233,6 +234,7 @@
       "properties": {
         "head": { "type": "string" },
         "diff_sha256": { "type": "string" },
+        "reviewed": { "type": "string" },
         "quotes": {
           "type": "array",
           "items": { "$ref": "#/$defs/evidenceQuote" }
