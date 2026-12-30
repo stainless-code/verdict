@@ -1049,7 +1049,7 @@ func TestReplayPassThroughReachesTheAgent(t *testing.T) {
 	f.plant(t, "write", "0.6")
 	runReplayOK(t, f.request(t, func(r *ReplayRequest) { r.PassThrough = []string{"--model", "fast"} }))
 	lines := f.launchLines(t)
-	if lines[0][2] != "claude -p --disallowedTools=Bash,PowerShell,LSP --setting-sources=user --strict-mcp-config "+
+	if lines[0][2] != "claude -p --disallowedTools=Bash,PowerShell,LSP,WebFetch,WebSearch --setting-sources=user --strict-mcp-config "+
 		"--permission-mode default --allowedTools=Edit(./.verdict/state/local-bt-1-ra/**/*.json) --model fast" {
 		t.Errorf("agent argv = %q; want the restriction, the bundle grant, then the pass-through", lines[0][2])
 	}

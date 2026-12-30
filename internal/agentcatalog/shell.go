@@ -76,17 +76,27 @@ func boundedShell(citation string) Shell { return Shell{Posture: ShellConfined, 
 
 const reviewAgentName = "verdict-review"
 
-func noShellAgent(citation, variable, denied string) Shell {
+// readAndEdit is the permission set of opencode and its fork kilo. It
+// names what a review needs and denies the rest, because the rest
+// changes with every version and hides behind other tools: opencode
+// 2.6.7 offers `execute`, which fetches any address and starts a session
+// under an agent that has a shell. The last match wins, so the order is
+// part of the meaning. An .env file stays unread, which is the CLIs' own
+// default for a run nobody watches.
+const readAndEdit = `{"*":"deny","edit":"allow","glob":"allow","grep":"allow","list":"allow",` +
+	`"read":{"*":"allow","*.env":"deny","*.env.*":"deny","*.env.example":"allow"},"skill":"allow"}`
+
+func noShellAgent(citation, variable string) Shell {
 	return Shell{
 		Posture: ShellNone, Citation: citation, ConfigVar: variable,
-		Config: `{"agent":{"` + reviewAgentName + `":{"mode":"primary","permission":` + denied +
+		Config: `{"agent":{"` + reviewAgentName + `":{"mode":"primary","permission":` + readAndEdit +
 			`}},"default_agent":"` + reviewAgentName + `"}`,
 	}
 }
 
 func kiloShell() Shell {
 	shell := noShellAgent("https://github.com/Kilo-Org/kilocode/blob/main/packages/opencode/src/config/config.ts",
-		"KILO_CONFIG_CONTENT", `{"background_process":"deny","bash":"deny","task":"deny"}`)
+		"KILO_CONFIG_CONTENT")
 	shell.SkipsWhole = true
 	return shell
 }

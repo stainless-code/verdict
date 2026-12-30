@@ -53,7 +53,7 @@ func TestAllowAgentShellSaysNothingForADeniedShell(t *testing.T) {
 	if ref != nil {
 		t.Fatalf("refused: %v", ref)
 	}
-	if argv := agent.launches()[0].Argv; !slices.Contains(argv, "--disallowedTools=Bash,PowerShell,LSP") {
+	if argv := agent.launches()[0].Argv; !slices.Contains(argv, "--disallowedTools=Bash,PowerShell,LSP,WebFetch,WebSearch") {
 		t.Errorf("argv = %q lacks claude's denial", argv)
 	}
 	if slices.ContainsFunc(resp.Warnings, func(w string) bool { return strings.Contains(w, warnedShell) }) {

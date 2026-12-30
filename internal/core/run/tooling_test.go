@@ -15,7 +15,7 @@ func optIn(req *core.RunRequest) {
 	req.AllowAgentShell = true
 }
 
-const openCodeAgent = `"agent":{"verdict-review":{"mode":"primary","permission":{"bash":"deny","task":"deny"}}},` +
+const openCodeAgent = `"agent":{"verdict-review":{"mode":"primary","permission":{"*":"deny","edit":"allow","glob":"allow","grep":"allow","list":"allow","read":{"*":"allow","*.env":"deny","*.env.*":"deny","*.env.example":"allow"},"skill":"allow"}}},` +
 	`"default_agent":"verdict-review"`
 
 func TestReviewTurnsAgentToolingOff(t *testing.T) {
@@ -41,7 +41,7 @@ func TestReviewTurnsAgentToolingOff(t *testing.T) {
 			name: "kilo, which takes no value of yours", agent: "kilo", match: "--cloud-fork",
 			have: "KILO_CONFIG_CONTENT=",
 			want: `KILO_CONFIG_CONTENT={"agent":{"verdict-review":{"mode":"primary","permission":` +
-				`{"background_process":"deny","bash":"deny","task":"deny"}}},"default_agent":"verdict-review",` +
+				`{"*":"deny","edit":"allow","glob":"allow","grep":"allow","list":"allow","read":{"*":"allow","*.env":"deny","*.env.*":"deny","*.env.example":"allow"},"skill":"allow"}}},"default_agent":"verdict-review",` +
 				`"formatter":false,"lsp":false}`,
 		},
 		{
@@ -98,7 +98,7 @@ func TestReviewDeniesClaudeItsLanguageServers(t *testing.T) {
 	t.Parallel()
 	argv := toolingRun(t, "claude", "", "UNRELATED=1", false).launches()[0].Argv
 	for _, want := range []string{
-		"--disallowedTools=Bash,PowerShell,LSP",
+		"--disallowedTools=Bash,PowerShell,LSP,WebFetch,WebSearch",
 		"--allowedTools=Edit(./.verdict/state/42/**/*.json)",
 	} {
 		if !slices.Contains(argv, want) {

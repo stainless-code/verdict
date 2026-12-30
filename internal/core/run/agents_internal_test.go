@@ -66,8 +66,8 @@ func builtinRows() []builtinRow {
 		{
 			name: "claude", binary: "claude", args: []string{"-p"}, promptFlag: "",
 			install:       "curl -fsSL https://claude.ai/install.sh | bash",
-			wantArgv:      []string{"claude", "-p", "--disallowedTools=Bash,PowerShell,LSP", "--model", "M", "--x", "PROMPT"},
-			wantPrintArgv: []string{"claude", "-p", "--disallowedTools=Bash,PowerShell,LSP", settingsFlag, mcpFlag, modeFlag, modeDefault, reviewGrantFlag, "--model", "M", "PROMPT"},
+			wantArgv:      []string{"claude", "-p", "--disallowedTools=Bash,PowerShell,LSP,WebFetch,WebSearch", "--model", "M", "--x", "PROMPT"},
+			wantPrintArgv: []string{"claude", "-p", "--disallowedTools=Bash,PowerShell,LSP,WebFetch,WebSearch", settingsFlag, mcpFlag, modeFlag, modeDefault, reviewGrantFlag, "--model", "M", "PROMPT"},
 		},
 		{
 			name: "cline", binary: "cline", args: []string{}, promptFlag: "",
@@ -91,7 +91,7 @@ func builtinRows() []builtinRow {
 			name: "codex", binary: "codex", args: []string{"exec"}, promptFlag: "",
 			install:       "npm install -g @openai/codex",
 			wantArgv:      []string{"codex", "exec", "--model", "M", "--x", "PROMPT"},
-			wantPrintArgv: []string{"codex", "exec", "--ephemeral", "--model", "M", "PROMPT"},
+			wantPrintArgv: []string{"codex", "exec", "--ephemeral", "-c", "web_search=disabled", "--model", "M", "PROMPT"},
 		},
 		{
 			name: "commandcode", binary: "commandcode", args: []string{}, promptFlag: "-p",
@@ -102,8 +102,8 @@ func builtinRows() []builtinRow {
 		{
 			name: "continue", binary: "cn", args: []string{"-p"}, promptFlag: "",
 			install:       "npm i -g @continuedev/cli",
-			wantArgv:      []string{"cn", "-p", "--exclude", "Bash", "--model", "M", "--x", "PROMPT"},
-			wantPrintArgv: []string{"cn", "-p", "--exclude", "Bash", "--model", "M", "PROMPT"},
+			wantArgv:      []string{"cn", "-p", "--exclude", "Bash", "--exclude", "Fetch", "--model", "M", "--x", "PROMPT"},
+			wantPrintArgv: []string{"cn", "-p", "--exclude", "Bash", "--exclude", "Fetch", "--model", "M", "PROMPT"},
 		},
 		{
 			name: "copilot", binary: "copilot", args: []string{}, promptFlag: "-p",
@@ -185,8 +185,8 @@ func builtinRows() []builtinRow {
 			name: "grok", binary: "grok", args: []string{}, promptFlag: "-p",
 			probeArgs: []string{"--help"}, probeMatch: "--prompt-json",
 			install:       "curl -fsSL https://x.ai/cli/install.sh | bash",
-			wantArgv:      []string{"grok", "--deny=Bash", "--disallowed-tools=Agent", "--model", "M", "--x", "-p", "PROMPT"},
-			wantPrintArgv: []string{"grok", "--deny=Bash", "--disallowed-tools=Agent", "--model", "M", "-p", "PROMPT"},
+			wantArgv:      []string{"grok", "--deny=Bash", "--disallowed-tools=Agent", "--disable-web-search", "--model", "M", "--x", "-p", "PROMPT"},
+			wantPrintArgv: []string{"grok", "--deny=Bash", "--disallowed-tools=Agent", "--disable-web-search", "--model", "M", "-p", "PROMPT"},
 		},
 		{
 			name: "hermes", binary: "hermes", args: []string{}, promptFlag: "-z",
@@ -247,8 +247,8 @@ func builtinRows() []builtinRow {
 		{
 			name: "neovate", binary: "neovate", args: []string{"-q"}, promptFlag: "",
 			install:       "npm install -g @neovate/code",
-			wantArgv:      []string{"neovate", "-q", `--tools={"bash":false,"bash_output":false,"kill_bash":false}`, "--model", "M", "--x", "PROMPT"},
-			wantPrintArgv: []string{"neovate", "-q", `--tools={"bash":false,"bash_output":false,"kill_bash":false}`, "--model", "M", "PROMPT"},
+			wantArgv:      []string{"neovate", "-q", `--tools={"bash":false,"bash_output":false,"kill_bash":false,"fetch":false}`, "--model", "M", "--x", "PROMPT"},
+			wantPrintArgv: []string{"neovate", "-q", `--tools={"bash":false,"bash_output":false,"kill_bash":false,"fetch":false}`, "--model", "M", "PROMPT"},
 		},
 		{
 			name: "openclaw", binary: "openclaw", args: []string{"agent", "exec"}, promptFlag: "",
@@ -292,8 +292,8 @@ func builtinRows() []builtinRow {
 		{
 			name: "qwen", binary: "qwen", args: []string{}, promptFlag: "",
 			install:       "npm install -g @qwen-code/qwen-code@latest",
-			wantArgv:      []string{"qwen", "--exclude-tools=run_shell_command,monitor", "--input-format=text", "--model", "M", "--x", "PROMPT"},
-			wantPrintArgv: []string{"qwen", "--exclude-tools=run_shell_command,monitor", "--input-format=text", "--model", "M", "PROMPT"},
+			wantArgv:      []string{"qwen", "--exclude-tools=run_shell_command,monitor,web_fetch,web_search", "--input-format=text", "--model", "M", "--x", "PROMPT"},
+			wantPrintArgv: []string{"qwen", "--exclude-tools=run_shell_command,monitor,web_fetch,web_search", "--input-format=text", "--model", "M", "PROMPT"},
 		},
 		{
 			name: "rovodev", binary: "acli", args: []string{"rovodev", "run"}, promptFlag: "",

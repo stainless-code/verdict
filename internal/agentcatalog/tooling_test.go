@@ -88,7 +88,7 @@ func TestToolingSwitches(t *testing.T) {
 	t.Parallel()
 	want := map[string][]string{
 		"claude": {
-			"--disallowedTools=Bash,PowerShell,LSP", "--allowedTools=Edit({review-dir}/**/*.json)",
+			"--disallowedTools=Bash,PowerShell,LSP,WebFetch,WebSearch", "--allowedTools=Edit({review-dir}/**/*.json)",
 		},
 		"kilo":     {"KILO_CONFIG_CONTENT: formatter lsp"},
 		"opencode": {"OPENCODE_CONFIG_CONTENT: formatter lsp"},

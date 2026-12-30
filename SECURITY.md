@@ -204,7 +204,8 @@ In scope (highest priority first):
   any wrapper around them — only a test double that declares it simulates
   its processes skips it. On macOS the launch runs under `sandbox-exec` with
   a generated profile; the network stays open so the agent reaches its model
-  API, but it reaches no loopback service by default (below). On Linux it runs
+  API, but it reaches no loopback service by default (below), and the launch
+  leaves the model no tool to search or fetch the web with. On Linux it runs
   under `bwrap` in a network namespace of its own with no route anywhere, and
   holds no capability there, even when verdict runs as root. The
   one way out is a CONNECT proxy verdict runs for that launch, behind a token

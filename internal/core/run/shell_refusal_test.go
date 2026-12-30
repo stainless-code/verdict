@@ -69,10 +69,10 @@ func TestReviewDeniesTheModelItsShell(t *testing.T) {
 	for _, tc := range []struct {
 		agent, probe, want string
 	}{
-		{agent: "continue", want: "--exclude Bash"},
-		{agent: "neovate", want: `--tools={"bash":false,"bash_output":false,"kill_bash":false}`},
+		{agent: "continue", want: "--exclude Bash --exclude Fetch"},
+		{agent: "neovate", want: `--tools={"bash":false,"bash_output":false,"kill_bash":false,"fetch":false}`},
 		{agent: "kode", want: "--tools=Read,Glob,Grep,Edit,Write"},
-		{agent: "qwen", want: "--exclude-tools=run_shell_command,monitor --input-format=text"},
+		{agent: "qwen", want: "--exclude-tools=run_shell_command,monitor,web_fetch,web_search --input-format=text"},
 	} {
 		t.Run(tc.agent, func(t *testing.T) {
 			t.Parallel()
@@ -89,7 +89,7 @@ func TestReviewRunsOpenCodeAsAnAgentWithoutAShell(t *testing.T) {
 	have := `OPENCODE_CONFIG_CONTENT={"agent":{"mine":{"mode":"primary"}},"default_agent":"mine","model":"mine/one"}`
 	env := unnamed(toolingRun(t, "opencode", "", have, false).launches()[0].Env)
 	want := `OPENCODE_CONFIG_CONTENT={"agent":{"mine":{"mode":"primary"},"verdict-review":` +
-		`{"mode":"primary","permission":{"bash":"deny","task":"deny"}}},"default_agent":"verdict-review",` +
+		`{"mode":"primary","permission":{"*":"deny","edit":"allow","glob":"allow","grep":"allow","list":"allow","read":{"*":"allow","*.env":"deny","*.env.*":"deny","*.env.example":"allow"},"skill":"allow"}}},"default_agent":"verdict-review",` +
 		`"formatter":false,"lsp":false,"model":"mine/one"}`
 	if !slices.Contains(env, want) {
 		got := slices.DeleteFunc(slices.Clone(env), func(kv string) bool {

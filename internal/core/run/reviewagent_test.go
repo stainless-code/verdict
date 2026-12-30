@@ -45,7 +45,7 @@ func TestReviewAgentIsOneNoSettingsCanHaveAnEntryFor(t *testing.T) {
 	for _, tc := range []struct{ agent, variable, match, denied, have string }{
 		{
 			agent: "opencode", variable: "OPENCODE_CONFIG_CONTENT",
-			denied: `{"mode":"primary","permission":{"bash":"deny","task":"deny"}}`,
+			denied: `{"mode":"primary","permission":{"*":"deny","edit":"allow","glob":"allow","grep":"allow","list":"allow","read":{"*":"allow","*.env":"deny","*.env.*":"deny","*.env.example":"allow"},"skill":"allow"}}`,
 			have:   `{"agent":` + granting + `,"agents":` + granting + `,"mode":` + granting + `}`,
 		},
 	} {
