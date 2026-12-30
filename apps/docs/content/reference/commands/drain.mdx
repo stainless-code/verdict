@@ -1,0 +1,42 @@
+---
+title: verdict drain
+seo:
+  title: "verdict drain: answer the open comments"
+description: Let your agent draft a reply to each comment that waits for one, read the drafts, and post them with a second command.
+sidebar:
+  label: drain
+---
+
+{/* stub */}
+
+## All options
+
+{/* help */}
+
+```text
+drain <owner/repo> <pr> [--provider <p>] [--max-threads <1-100>] [--json]
+      [--agent <name> [--timeout <secs>] [--allow-agent-tooling] [--allow-agent-shell]
+      [-- <agent args>...]]
+      [--post] [--dry-run]
+  answer every review thread waiting on verdict: refresh threads, then write
+  .verdict/state/<pr>/drain.json with the pending list, typed skips, and a plan digest.
+  Zero pending is success and launches no agent. --max-threads defaults to 20;
+  older questions are taken first and the rest are deferred. --agent drafts one
+  drain.replies.json through the run launcher. --timeout gives Git snapshot setup
+  and the agent launch separate budgets (default 300s). --allow-agent-tooling and
+  --allow-agent-shell are run's: without them an agent that needs either refuses
+  agent-runs-code or agent-has-shell, and thread replies are text anyone on the pull
+  request can write. --post validates those drafts,
+  re-reads threads, posts one marked reply per draft, and appends replies.json
+  after each write; withdraw also resolves its thread. GitHub, GitLab, Forgejo,
+  Bitbucket, and Azure carry replies; other hosts refuse provider-unimplemented. A failed write records
+  failed[] and refuses drain-incomplete so a re-run finishes the rest. A
+  truncated feed or unreadable login refuses drain-failed before any write.
+  --dry-run requires --post: it runs every post gate and live read, writes
+  drain.dryrun.json with planned[] (final marked bodies) and skipped[], and
+  posts nothing. replies.json, drain.json and threads.json keep their bytes.
+  --agent --post --dry-run plans, drafts, then previews. Human output reads
+  `» N planned, M skipped (dry run; nothing posted) -> <path>`.
+```
+
+{/* end */}

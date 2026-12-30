@@ -1,0 +1,23 @@
+---
+title: verdict pr-wait
+seo:
+  title: "verdict pr-wait: wait for a pull request"
+description: Wait until the checks of a pull request are done or green, until it is merged or closed, or until its review changes.
+sidebar:
+  label: pr-wait
+---
+
+{/* stub */}
+
+## All options
+
+{/* help */}
+
+```text
+pr-wait <owner/repo> <N> --until merged|closed|checks-green|checks-done|review-changed --timeout D
+  [--once] [--interval D] [--json] [--provider azure|bitbucket|forgejo|github|gitlab]
+  Foreground wait: timeout 1s–30m; interval >=1s. Exit 0 on condition,
+  exit 1 with wait-timeout or condition-unmet data; no local writes.
+```
+
+{/* end */}

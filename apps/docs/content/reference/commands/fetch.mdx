@@ -1,0 +1,59 @@
+---
+title: verdict fetch
+seo:
+  title: "verdict fetch: get a pull request"
+description: Get a pull request from GitHub, GitLab, Forgejo, Bitbucket, Azure DevOps or GitCafe, with its comments and the issue that it closes.
+sidebar:
+  label: fetch
+---
+
+{/* stub */}
+
+## All options
+
+{/* help */}
+
+```text
+fetch <owner/repo> <pr> [--base-sha|--since <sha>] [--provider github|gitlab|gitcafe|forgejo|bitbucket|azure] [--index <ref|dir>] [--context <file|dir>] [--spec <file>] [--issue <ref>] [--evidence <name>] [--ignore <glob>] [--no-default-excludes] [--preview] [--consent-over-budget] [--show-prompts] [--chunk] [--json]
+  <owner/repo> <pr> may be one pull/merge request URL (it implies --provider), or omitted: the pair is then read
+  from the origin remote and the bundle recorded for the current branch, or, when none records it, the
+  host CLI's open PR for that branch (docs/manual.md § Targets).
+  write .verdict/state/<pr>/{PR.json,full.diff,toc.txt,roles.txt,reviews.json,inline.json[,incremental.diff]} (PR.json normalized for non-github providers)
+  --index <ref|dir> hands one index the operator built to the bundle: impact.json plus a
+  capped "## impact" section on toc.txt (nothing is built or discovered; omit for no section).
+  --preview prints the reviewed file list, every withheld section with its rule, the byte
+  totals, and the resolved review budget tier (light|standard|deep), then stops: no bundle
+  directory is written and no agent runs. Built-in secret paths stay withheld whatever
+  --ignore and --no-default-excludes say.
+  Provider scope: record/report/triage/show/next run on any provider bundle; post submits to GitHub,
+  GitLab, Forgejo, Bitbucket, and Azure (GitLab takes an approval but has no request-changes event — a bound
+  request-changes posts as a comment; post.json records the withheld capability in withheld[]); live
+  calibrate and ready run on GitHub, GitLab, Forgejo, Bitbucket, and Azure; adopt needs one verdict can post to (azure,
+  bitbucket, forgejo, github, gitlab); the rest refuse typed (provider-unimplemented; a local bundle has its
+  own code — post/ready no-pr-target, calibrate no-threads, adopt bad-target). calibrate --probe is offline and runs on any
+  bundle. Incremental re-review (--base-sha/--since) runs on GitHub and GitLab; other providers write
+  incremental.diff.note.
+  diffs over 512000 bytes refuse with a split, narrow, or exclude hint, then the two exclusions that
+  fit the review (--ignore <glob>, or a .verdict/ignore pattern committed on the base revision; empty
+  diffs warn, never fail). Paths after -- on fetch-local narrow the review to the matching files — they
+  select, they never exclude.
+  Deliberate exceptions only: REVIEW_MAX_BYTES=<n> (or the typed max_bytes default) overrides the cap.
+  Linked issues: on GitHub, a PR body or title naming an issue with a closing keyword ("Fixes #12")
+  pulls that issue's title and body into the bundle as a spec source, beside --spec. --issue <ref>
+  (repeatable) adds one explicitly: owner/repo#12 or a GitHub issue URL (read with gh on any
+  provider), or a bare #12 (GitHub only). An unreadable issue warns (issue-unavailable,
+  issue-truncated, issue-over-cap) and never fails the fetch; a malformed ref refuses issue-invalid.
+  A GitHub link that carries no closing keyword (the sidebar "Linked issues" form) needs
+  --issue '#12'. Other hosts have no linked-issue read in this build: a PR body with closing keywords
+  warns issue-unavailable (unsupported). An issue in another tracker (Linear, Jira, ...)
+  reaches the review as text through --spec <file>, written by that tracker's own CLI.
+  Chunking opt-in only: --chunk (or the typed chunk default) cuts an over-cap fetch into cap-sized
+  chunks, and a single file over the cap into line ranges (an overridden cap turns chunking off;
+  without the opt-in the fetch refuses).
+  With REVIEW_BUDGET_USD (or the typed budget_usd default) set, fetch prints a pre-run
+  cost estimate from comparable past runs and refuses projected-over-budget
+  runs unless --consent-over-budget is given (consent lands in budget.json,
+  surfaced by report --cost). Unset: estimate off, fetch as today.
+```
+
+{/* end */}

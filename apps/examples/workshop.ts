@@ -14,9 +14,10 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
+import { verdict } from "./released";
 
 const HERE = import.meta.dirname;
 const HOSTS = ["gh", "glab", "cafe", "az", "curl"];
@@ -52,15 +53,6 @@ const isSituation = (name: string): name is Situation =>
 export const changeOf = (review: Review): "change" | "fixed" =>
   review === "fixed" || review === "not-asked" ? "fixed" : "change";
 
-function released(): string {
-  if (process.env.VERDICT_BIN) return process.env.VERDICT_BIN;
-  const require = createRequire(join(HERE, "../docs/package.json"));
-  const wrapper = require.resolve("@stainless-code/verdict/package.json");
-  return createRequire(wrapper).resolve(
-    `@stainless-code/verdict-${process.platform}-${process.arch}/bin/verdict`,
-  );
-}
-
 export interface Result {
   output: string;
   exit: number;
@@ -84,7 +76,7 @@ export async function openWorkshop(name: string): Promise<Workshop> {
   const calls = join(root, "calls");
   for (const folder of [shop, bin, home]) mkdirSync(folder);
 
-  copyFileSync(released(), join(bin, "verdict"));
+  copyFileSync(verdict(), join(bin, "verdict"));
   copyFileSync(join(HERE, "agent.py"), join(bin, "claude"));
   for (const review of ["real.json", "fixed.json"]) {
     copyFileSync(join(HERE, "reviews", review), join(bin, review));

@@ -1,0 +1,25 @@
+---
+title: verdict record
+seo:
+  title: "verdict record: check what the agent wrote"
+description: Compare a written review with the change, line by line, and store what holds. Works on your computer and never posts anything.
+sidebar:
+  label: record
+---
+
+{/* stub */}
+
+## All options
+
+{/* help */}
+
+```text
+record <owner/repo> <local-slug|pr> [--dry-run] [--strict] [--cost-names[=<names>]]
+       [--require-coverage] [--json]
+  validate + merge a bundle's review.json into findings.json + record.json, locally. No post.
+  --dry-run runs every check and writes nothing; --strict promotes warnings to errors.
+  --cost-names names the cost record's models[] entries from the panel, in order, and
+  changes no count; bare, it reads the panel pinned in the bundle and refuses without one.
+```
+
+{/* end */}

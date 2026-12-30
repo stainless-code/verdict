@@ -1,0 +1,31 @@
+---
+title: verdict demo
+seo:
+  title: "verdict demo: one review without any setup"
+description: Review a public pull request or your own open changes with one command. Nothing is posted, and nothing is left behind in your repository.
+sidebar:
+  label: demo
+---
+
+{/* stub */}
+
+## All options
+
+{/* help */}
+
+```text
+demo [<public-github-pr-url>] [--agent <name>] [--keep] [--timeout <secs>] [--allow-agent-tooling]
+    [--allow-agent-shell] [--json]
+  one review, zero setup: a public GitHub pull request by URL (gh when signed in for
+  github.com, the anonymous API otherwise) or your own working tree when the argument
+  is omitted. Every artifact lands in one disposable temp directory, removed on exit
+  unless --keep, so nothing is written in your repository. The first installed agent
+  CLI on PATH is used with a single finder; --agent names one instead. --timeout
+  gives Git snapshot setup and each agent launch separate budgets (default 300s). It records the
+  review and prints it — posting is structurally out of reach. --allow-agent-tooling and
+  --allow-agent-shell are run's: without them an agent whose own tooling cannot be turned off
+  refuses agent-runs-code and one whose model has a shell refuses agent-has-shell, and demo
+  never picks either by itself. Exit 2 is usage, 1 a typed refusal, 3 a cancel.
+```
+
+{/* end */}

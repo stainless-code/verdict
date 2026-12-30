@@ -1,0 +1,29 @@
+---
+title: verdict doctor
+seo:
+  title: "verdict doctor: check your setup"
+description: Check whether the tool and the login for your code host are there, and whether Verdict can write its folder. Changes nothing.
+sidebar:
+  label: doctor
+---
+
+{/* stub */}
+
+## All options
+
+{/* help */}
+
+```text
+doctor [--provider github|gitlab|gitcafe|forgejo|bitbucket|azure] [--json]
+  preflight the configured host: its CLI and auth, plus .verdict storage
+  writability, hard-fail the run; scopes, git, and API reachability warn
+  only (never fail). --provider picks the host (default github); github reads
+  through gh, gitlab through glab, gitcafe through cafe, and
+  forgejo/bitbucket/azure check curl or az plus the credential variables
+  their fetch paths read (presence only, never a value). A token granting
+  more than runs need warns on a token-scopes-excess row naming the excess
+  scopes. Exit 0 unless a hard check fails. No repo/PR args, no writes, no
+  network beyond the host CLI reads.
+```
+
+{/* end */}

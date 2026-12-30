@@ -1,0 +1,42 @@
+---
+title: verdict gate
+seo:
+  title: "verdict gate: a yes or a no for CI"
+description: "Ask one question about a stored review and get an exit code: 0 for yes, 1 for no, with a line for each thing that was checked."
+sidebar:
+  label: gate
+---
+
+{/* stub */}
+
+## All options
+
+{/* help */}
+
+```text
+gate <owner/repo> <pr> [--max-severity critical|important|informational [--category <cat>]]
+      [--require-head] [--max-risk low|medium|high|critical]
+      [--live auto|strict|skip] [--coverage require|warn] [--json]
+  the one gating verb: a composed local gate over the dimensions report computes. Open
+  findings at-or-above a tier (--max-severity, narrowed to one finding kind by --category),
+  a completed post for the fetched HEAD (--require-head), the reported change-risk band
+  (--max-risk), the stored diff-coverage receipt for that HEAD
+  (--coverage, default require), live unresolved threads (--live, default auto),
+  the captured compliance verdict when the bundle carries a typed policy, the
+  spec checks the stored record graded (always on: a violated check withholds
+  the derived approval, so the gate fails on it), and
+  the evidence receipt for the gated HEAD (always on: no gate passes without it).
+  At least one dimension is required; --live, --coverage, and --category alone are not.
+  Exits 0 pass, 1 gate failed or unknown, 2 usage, 3 tool error; a gate failure
+  carries data.passed false with error null. data.dimensions[] lists findings,
+  head, coverage, live_threads, compliance, risk, spec, evidence with id, status,
+  detail, count.
+  --coverage require fails on an absent or partial attestation for the gated
+  HEAD; --coverage warn reports the same and never fails the gate. --live skip
+  makes zero network calls; auto keeps the fail-open skip. Never posts,
+  approves, merges, or writes a store: the exit code is the whole integration,
+  and the merge stays the human's. Use report for the ranked items, cost, and
+  artifacts; report never gates.
+```
+
+{/* end */}

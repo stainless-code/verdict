@@ -10,6 +10,57 @@ export const header = [
   { label: "Changelog", path: "/changelog" },
 ];
 
+/** Every command, in the order in which a reader meets them. */
+export const commands = [
+  "demo",
+  "fetch-local",
+  "fetch",
+  "run",
+  "record",
+  "gate",
+  "loop",
+  "panel",
+  "report",
+  "next",
+  "show",
+  "triage",
+  "risk",
+  "serve",
+  "dashboard",
+  "fix",
+  "handoff",
+  "verify",
+  "ready",
+  "pr-wait",
+  "post",
+  "threads",
+  "drain",
+  "adopt",
+  "init",
+  "config",
+  "learn",
+  "pack",
+  "extension",
+  "ingest",
+  "index",
+  "check-tree",
+  "calibrate",
+  "trend",
+  "backtest",
+  "journal",
+  "skill",
+  "mcp",
+  "acp",
+  "lsp",
+  "doctor",
+  "upgrade",
+  "uninstall",
+];
+
+/** The page of a command. An address that ends with `index` is the one of the folder. */
+export const pageOf = (command: string): string =>
+  command === "index" ? "code-index" : command;
+
 export const sidebar = [
   {
     label: "Start",
@@ -117,5 +168,9 @@ export const sidebar = [
       "/reference/updating",
       "/reference/words",
     ],
+  },
+  {
+    label: "Commands",
+    items: commands.map((name) => `/reference/commands/${pageOf(name)}`),
   },
 ];

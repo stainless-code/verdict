@@ -1,0 +1,32 @@
+---
+title: verdict ready
+seo:
+  title: "verdict ready: is it ready for review?"
+description: "Ask whether a pull request is worth a review yet: checks, open comments, conflicts, drafts and an empty description."
+sidebar:
+  label: ready
+---
+
+{/* stub */}
+
+## All options
+
+{/* help */}
+
+```text
+ready <owner/repo> <pr> [--json] [--check] [--filter] [--wait-for build --timeout D]
+  advisory by default (exit 0): CI state, open threads, draft/conflict,
+  description completeness. Prints blockers with actions + recommendation
+  (review/wait/nudge-author). GitHub, GitLab, Forgejo, Bitbucket, and Azure PR bundles; local bundles refuse
+  (no-pr-target) and other providers refuse typed (provider-unimplemented).
+  --check opts into gating (same output, machine exits): 0 when the
+  recommendation is review (a blocker only the review can clear still
+  exits 0), 1 for wait or nudge-author, 2 usage, 3 tool error. Without
+  --check the run stays advisory:
+  exit 0 with blockers listed (typed errors exit 1, usage exits 2).
+  --filter applies the closed trigger in .verdict/config.json at the PR base
+  before any live read: a non-matching PR refuses filtered-out naming the
+  predicate; both outcomes are recorded in the bundle's run.json.
+```
+
+{/* end */}

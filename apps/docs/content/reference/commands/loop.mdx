@@ -1,0 +1,49 @@
+---
+title: verdict loop
+seo:
+  title: "verdict loop: review, fix, and review again"
+description: Let your agent review your working tree, fix what it found and review again, until nothing serious is left or a limit is reached.
+sidebar:
+  label: loop
+---
+
+{/* stub */}
+
+## All options
+
+{/* help */}
+
+```text
+loop <owner/repo> --agent <name> [--max-rounds <1-20, default 3>] [--max-cost-usd <usd>]
+      [--max-severity <critical|important|informational, default important>]
+      [--timeout <duration, default 600s>] [--output <dir>] [--fix-prompt <file>]
+      [--sandbox | --sandbox-network-only | --no-sandbox] [--allow-unsandboxed-review]
+      [--allow-agent-tooling] [--allow-agent-shell] [--print]
+      [-- <model flag> <m>] [--json]
+  the agent self-review loop over your working tree: each round runs fetch-local into a
+  fresh local bundle, run (review only, one finder, --require-coverage), record
+  --require-coverage, and gate (open findings at or above --max-severity; informational ones
+  still show; coverage required, live checks skipped). A failed gate starts the fix
+  phase: the agent fixes the open findings in the working tree (the built-in instructions, or
+  --fix-prompt's text), then verify runs the command it declared in the bundle's patch.json
+  (sandboxed by default, --sandbox confirming it; --sandbox-network-only or --no-sandbox, which
+  warns, opt out; no sandbox on the host refuses sandbox-unavailable). The review runs in run's
+  OS review sandbox; --allow-unsandboxed-review runs it without, as on run (--no-sandbox is
+  verify's alone). The fix spawn is never sandboxed: editing the working tree is its job.
+  The fix spawn carries the row's documented edit grant (claude --permission-mode acceptEdits
+  with the shell still denied, codex --sandbox workspace-write, none elsewhere); arguments after
+  '--' reach every spawn and take only the agent's model flag (anything else: bad-flags). The next
+  round re-fetches and re-reviews the fixes. --agent takes any
+  agent table row or settings.json agent. Stops: pass, max-rounds, timeout (--timeout bounds
+  every phase and spawn, including Git snapshot setup; exit 1),
+  cost-budget (--max-cost-usd over the summed round cost_usd receipts, a round
+  whose spend could not be measured while --max-cost-usd is set, or the monthly spend ceiling
+  refusing a spawn — every review attempt and fix leaves a budget.json receipt), no-progress (no
+  finding open after the previous round was resolved), agent-failed, refused. Receipts:
+  round-N.json and summary.json under --output (a new directory; default
+  .verdict/loop/<stamp>). --print renders every planned command and the fix prompt without
+  running anything. Never commits, pushes, or posts. Exits 0 pass or --print, 1 any other stop
+  or refusal, 2 usage, 3 an operator cancel.
+```
+
+{/* end */}

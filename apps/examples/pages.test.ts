@@ -20,9 +20,7 @@ test("a page is a story of files and commands", () => {
 });
 
 test("what follows a situation is what the gate says about it", () => {
-  expect(
-    stepsOf("{/* shop: real */}\n\n```text wrap\ngate: FAIL\n```"),
-  ).toEqual([
+  expect(stepsOf("{/* shop: real */}\n\n```text\ngate: FAIL\n```")).toEqual([
     { kind: "shop", name: "real" },
     { kind: "run", command: GATE, printed: "gate: FAIL" },
   ]);

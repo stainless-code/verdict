@@ -1,0 +1,60 @@
+---
+title: verdict pack
+seo:
+  title: "verdict pack: share rules between repositories"
+description: List, add, update and test packs of rules. Each pack is copied into your repository and pinned to an exact version.
+sidebar:
+  label: pack
+---
+
+{/* stub */}
+
+## All options
+
+{/* help */}
+
+```text
+pack <list|add|sync|test> [--json]
+  list: read-only lens-pack inventory in precedence order: built-in, org
+  (explicit packs[] paths in personal settings), and repo
+  (.verdict/packs/<name>/). Lists the packs in this checkout; a review
+  reads repo packs from the PR's base, so a pack the PR adds or edits
+  is listed here but not used. Rows carry name, version, layer,
+  source, tree hash, lens and rule ids, and drift (null when the
+  pack matches .verdict/verdict.lock, else the refusal code).
+  Duplicate ids inside one layer refuse bad-pack; overriding a lower
+  layer needs replace[] naming it, else pack-conflict.
+  add <dir|git-url>[@ref]: validate with the same loader, vendor the
+  loaded tree under .verdict/packs/<slug>/, and pin it in
+  .verdict/verdict.lock (strict JSON, entries sorted by name).
+  dir:<path> records the directory as given; git:<url>@<sha> records
+  a hermetic shallow clone at the resolved HEAD commit. https URLs
+  carry no userinfo; use ssh://git@host/path, git@host:path, or a
+  public https URL. Re-adding a
+  name replaces its tree and prints old -> new. A source inside
+  .verdict/packs/ refuses: it is already vendored. fetch, post, and
+  record refuse pack-lock-missing (a repo pack with no entry) and
+  pack-lock-drift (a tree hash, gone entry, or sig mismatch) from the
+  trusted-base snapshot; the lock joins the controls inventory, so an
+  edited snapshot copy refuses controls-stale. Built-in packs are
+  pinned by the binary and org packs live in personal settings, so
+  neither is locked.
+  sync: vendor the base-owned org pin (packs.org_pack in
+  .verdict/config.json: repo, ref, path) the way add would, then
+  hash-lock it. ref is a 40-hex commit SHA or a semver tag like
+  v1.2.3 — a branch name is refused — and path is a confined
+  relative pack root inside that repository. This is the only
+  fetch: reviews never touch the network; they verify the vendored
+  tree against verdict.lock and refuse pack-lock-missing or
+  pack-lock-drift instead of falling back. The pin is read from
+  the trusted base, so a PR cannot change or drop it; the
+  governing pack version shows in report (org_pack) and in the
+  provenance receipt.
+  test <name> runs the pack's offline eval cases. Use --dir <path> for an
+  unpacked pack. Each evals/<case>/ directory has diff.patch,
+  findings.json (review comments[]), and expect.json with rules[] and
+  optional not_rules[]. A missing case file or required command skips
+  the case; any skip or failure makes the command exit 1.
+```
+
+{/* end */}

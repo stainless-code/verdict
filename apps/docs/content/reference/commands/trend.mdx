@@ -1,0 +1,38 @@
+---
+title: verdict trend
+seo:
+  title: "verdict trend: reviews over time"
+description: "Add up all of your reviews: what was found, what was fixed, which rules helped, and which mistakes no review had caught."
+sidebar:
+  label: trend
+---
+
+{/* stub */}
+
+## All options
+
+{/* help */}
+
+```text
+trend <owner/repo> [--rules] [--overlap] [--incidents] [--resolution] [--json]
+  portfolio rollup over existing bundle stores (no network, writes nothing):
+  findings opened/addressed/closed over time, broken down by severity tier
+  and status, with per-bundle models/effort for the calibration join.
+  Recomputed every run (manual edits stay truthful); missing/unreadable
+  stores warn and skip, never fail. `closed` means no longer actionable
+  (wont-fix/false-positive/deferred); null severity reads untagged.
+  --overlap adds the KB overlap audit: an offline join of kb-recall.json
+  manifests, findings kb cites, and kb-joins.jsonl into recall precision,
+  recall coverage of cites, and the cited-finding outcome split
+  (addressed vs false-positive); missing manifests read unmeasured (never
+  zero) and stay out of both denominators. Default output is byte-identical
+  without the flag.
+  --incidents joins .verdict/incidents.jsonl to the bundle stores and reports
+  the incident miss rate: an incident is a hit when one non-false-positive
+  finding covers one of its paths (exact, or the finding under it by
+  directory), a miss otherwise. A bundle whose store will not read is
+  unmeasured, out of the rate, never a miss; miss_rate is null until something
+  measures. Default output is byte-identical without the flag.
+```
+
+{/* end */}

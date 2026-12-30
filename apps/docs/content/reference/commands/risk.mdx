@@ -1,0 +1,28 @@
+---
+title: verdict risk
+seo:
+  title: "verdict risk: which change needs a person"
+description: Sort all the changes that you have fetched by how risky they are, with the reasons for the score, and see which ones need a person.
+sidebar:
+  label: risk
+---
+
+{/* stub */}
+
+## All options
+
+{/* help */}
+
+```text
+risk <owner/repo> [--status open|all] [--limit <n, default 50, max 200>] [--json]
+  advisory triage queue over every bundle under .verdict/state (no host read,
+  nothing written): each row's recomputed band, its 0-100 score (reach 35,
+  churn 25, category 25, rung 15), and whether it needs a human. Rows sort by
+  band, then score, then bundle name; --status open keeps live bundles and
+  names the merged/closed ones it skipped, --status all keeps everything. A
+  bundle with no findings.json is queued, never dropped; a missing or unusable
+  impact.json reads reach unmeasured with a counted warning. Gating one bundle
+  stays gate --max-risk.
+```
+
+{/* end */}

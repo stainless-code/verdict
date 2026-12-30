@@ -1,0 +1,82 @@
+---
+title: verdict backtest
+seo:
+  title: "verdict backtest: try it on old changes"
+description: Find old changes that probably caused bugs, review them again, and see whether the bug would have been found this time.
+sidebar:
+  label: backtest
+---
+
+{/* stub */}
+
+## All options
+
+{/* help */}
+
+```text
+backtest mine --since <90d|12w|18mo|2y|<ref>> [--until <ref>] [--run <slug>] [--json]
+  mine SZZ bug-introducing PR candidates from the local clone: seeds are fix:,
+  bugfix:, hotfix:, Fixes #N, and Revert "..." commits in the window; each locked
+  line is blamed to its introducing commit and mapped to the merge or squash PR
+  that carried it. Zero model calls, zero network. Writes
+  .verdict/backtest/<run>/{run.json,mine.json}; a rerun of the same window is
+  byte-identical. --until defaults to HEAD and must be an ancestor of HEAD;
+  --since takes a duration against --until's commit date or a ref. Skipped fixes are
+  counted with reasons, never refused. Candidates are not citable: SZZ-derived,
+  unverified.
+backtest reverts [--since <90d|12w|18mo|2y|<ref>>] [--until <ref>] [--json]
+  record the window's revert commits as memory, not as candidates: subject
+  Revert "...", no blame, no model call. --since defaults to 12mo and --until to
+  HEAD. Writes .verdict/reverts.jsonl (tracked, one row per revert, upserted by
+  sha so an older window survives a narrower scan) and .verdict/reverts.md, where
+  the subject and paths are quoted inside an untrusted fence. A revert of a
+  merge, one wider than 200 files or 5000 lines, a binary one, and one git cannot
+  read are counted by reason, never refused. Attach one deliberately with
+  learn --incident.
+backtest replay --run <id> --agent <name> [--max-reviews <n>] [--budget-usd <usd>]
+      [--timeout <secs>] [--rounds <n>] [--allow-agent-tooling] [--allow-agent-shell]
+      [-- <agent args>] [--json]
+  replay the mined candidates, newest merge first: each one gets a fresh local
+  bundle at its own base...head, a detached checkout of that head, one agent
+  launch (the same table run uses; everything after -- goes to it), and a
+  record pass, so findings.json carries the historical review. This is the
+  backtest step that spends: the ceiling is --max-reviews, --budget-usd (stops
+  before a review whose projected cost would cross it).
+  --timeout gives Git snapshot setup and each agent launch separate budgets.
+  --allow-agent-tooling and --allow-agent-shell are run's, for every replayed
+  review: without them an agent that needs either refuses agent-runs-code or
+  agent-has-shell.
+  A priced review is the agent-reported estimate; an agent that reports none is
+  unknown spend, never $0. Writes .verdict/backtest/<run>/prs/<NNN>/replay.json
+  plus a backtest.json marker in every bundle it builds: trend skips a marked
+  bundle and names the count, so the rollup stays your own history. Rerunning
+  the same --run replays only what produced no review; a stored PR replayed
+  with another agent or other pass-through arguments refuses run-mismatch.
+  Checkouts live under .verdict/state and are removed after each review.
+  Replays are not citable.
+backtest score --run <id> [--json]
+  grade a replay's bundles against the SZZ bugs the run mined: catch rate,
+  off-target findings per PR, cost per review, and a fix/revert signal table.
+  A pure read of the run directory and the bundles it names: no agent, no
+  bundle build, no corpus store. Writes .verdict/backtest/<run>/report.json.
+  Catch rate is a match rate over SZZ candidates, not a measured catch rate:
+  a deleted cleanup line beside the real bug is a candidate that was never
+  defective, and an unmatched finding is not proven false. Scores are not
+  citable.
+backtest fixtures [--fixture <id>] [--recordings <dir>] [--json]
+  grade the shipped recordings against hand-known defects: recall per run,
+  mean and union over N, bonus union, false-green rate, hallucination rate
+  and review-insufficient count. Read-only: no agent, no host, no corpus
+  store. --fixture limits the report to one catalog id; --recordings is an
+  opt-in root of live recordings to score, relative to the checkout by
+  default. The eight shipped recordings are always the calibration, even
+  with --recordings: 8/8 rows must reproduce. Writes
+  .verdict/backtest/fixtures/report.json. Rates describe recorded reviews,
+  not a model claim.
+backtest --since <90d|12w|18mo|2y|<ref>> --agent <name> [replay flags] [--json]
+  mine, replay, and score in one run: the miner resolves --run (or derives it),
+  then the replay and the score read that id. --agent is required because the
+  composed run replays; every replay flag and the bare -- pass-through apply.
+```
+
+{/* end */}

@@ -1,0 +1,24 @@
+---
+title: verdict journal
+seo:
+  title: "verdict journal: what was run on a review"
+description: List every command that was run on a review, in order, and see which ones did not finish. Reads the log and changes nothing.
+sidebar:
+  label: journal
+---
+
+{/* stub */}
+
+## All options
+
+{/* help */}
+
+```text
+journal <owner/repo> <pr|local-name> [--json]
+  read the bundle's append-only invocation journal (<state>/verdict/journal/<repo-key>/<pr>.jsonl), folding
+  start/end lines into ordered steps, listing unfinished (crashed or in-flight) calls
+  and content-digest chain breaks between steps. Read-only: takes no lock, writes nothing;
+  an absent journal on an existing bundle exits 0 with zero steps.
+```
+
+{/* end */}

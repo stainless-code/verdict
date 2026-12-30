@@ -1,0 +1,55 @@
+---
+title: verdict lsp
+seo:
+  title: "verdict lsp: findings in your editor"
+description: Show findings as warnings in any editor that speaks LSP, and accept, dismiss or check one of them where it stands.
+sidebar:
+  label: lsp
+---
+
+{/* stub */}
+
+## All options
+
+{/* help */}
+
+```text
+usage: verdict lsp [--root <dir>]... [--bundle <name>] [--check <tier>] [--max-bundles <n>]
+                   [--max-roots <n>] [--interval <duration>] [--sweep <duration>] [--no-watch] [--read-only] [--json]
+  Serve a review bundle's findings as LSP 3.17 diagnostics over stdio
+  (JSON-RPC 2.0, Content-Length framed). stdout is the protocol channel;
+  warnings go to stderr.
+  Capabilities: textDocumentSync (open/close, full change, save with text),
+  push textDocument/publishDiagnostics, textDocument/hover, textDocument/codeAction
+  (accept, dismiss as a false positive, verify), workspace/executeCommand
+  verdict.refresh, verdict.bundles, verdict.findings, verdict.threads (the last
+  three list reviews, findings, and stored threads), verdict.accept,
+  verdict.dismiss, verdict.verify.
+  Diagnostics move on didOpen, didSave, a bundle watch change, a write command, and
+  verdict.refresh; never on didChange. Nothing is written until the client runs a
+  write command; verify runs the check as `verify --sandbox` does. No model calls,
+  no workspace file reads; the process exits on exit or when stdin closes.
+  --root <dir>  serve the bundles under <dir>, which must be inside a git checkout;
+                repeat for several roots. Without it the client's workspace folders
+                are served (each must be inside a checkout), else the checkout the
+                server started in; workspace folder changes are followed
+  --bundle <name>  publish this bundle (default: the newest local- bundle with findings,
+                   then the newest PR bundle)
+  --check <tier>  gate tier the detail composes (critical|important|informational;
+                  default informational); it never filters findings
+  --max-bundles <n>  bundle listing cap per root (default 500)
+  --max-roots <n>  refuse more than <n> --root values and serve at most <n> workspace
+                   folders (default 8, at most 16)
+  --interval <duration>  watch tick (default 1s, at least 100ms)
+  --sweep <duration>  watch content sweep (default 30s, at least --interval)
+  --no-watch  publish on open, save, and verdict.refresh only; a bundle recorded
+              after start is then picked up by verdict.refresh
+  --read-only  no local writes, as on mcp and serve (see the manual's write posture
+               rule): no code actions, and the write commands refuse read-only-tool
+  --json  accepted for CLI-convention parity; stdio is LSP either way
+  Exit 0 after shutdown+exit or on stdin EOF, 1 on exit without shutdown or a start
+  refusal, 2 on argv shape, 3 on a signal that interrupted a running session (a signal
+  after the session already ended keeps its code).
+```
+
+{/* end */}

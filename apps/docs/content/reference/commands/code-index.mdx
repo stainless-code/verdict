@@ -1,0 +1,58 @@
+---
+title: verdict index
+seo:
+  title: "verdict index: callers, tests and owners"
+description: Find who calls a function, which tests are worth reading, who owns a file and which files usually change together.
+sidebar:
+  label: index
+---
+
+{/* stub */}
+
+## All options
+
+{/* help */}
+
+```text
+index build [--from <dir>] [--at <ref>] [--json]
+  build the code index for one tree under .verdict/index/: Go parsed with
+  go/parser, TypeScript, JavaScript, and Python by two lexical scanners.
+  --from reads another checkout; --at names a ref (default HEAD). Shards are
+  content-addressed by blob, so a rename parses nothing and an edit parses one.
+index status [--json]
+  stored trees and shards, and whether HEAD's tree is indexed.
+index prune [--json]
+  keep the newest 4 trees and the shards they reference.
+index callers <symbol> [--at <tree>] [--limit <n, default 50, max 200>] [--json]
+  call sites of one symbol: exact within its package, lexical across packages
+  only through an import edge. A qualified symbol names the package (a.Target);
+  rows are truncated with a count, never silently, and unresolved candidates
+  (methods, dynamic dispatch, generic instantiation) are counted, never guessed.
+index tests-for <path>|--symbol <pkg.Name> [--at <tree>] [--depth <n, default 3, max 8>]
+  [--limit <n, default 50, max 200>] [--json]
+  candidate tests to read for one source file or qualified symbol, labeled
+  same-package, references, imports-module, or transitive-import (a test whose
+  own package reaches the declaring package through imports of its own, within
+  --depth import hops and counted past the cap). Candidates are not coverage:
+  a row names a test worth reading, not proof, and only that language's own
+  test names appear.
+index co-changed <path> [--commits <n, default 2000>] [--since <90d|12w|18mo|2y|ref>]
+  [--min-count <n, default 2>] [--limit <n, default 20, max 200>] [--json]
+  paths that moved with one path, with their co-change count and jaccard, from
+  one bounded git log window (merges excluded; a rename counts as two paths).
+  The window's first/last commit and count are echoed; a shallow clone warns.
+index owners <path> [--at <tree>] [--json]
+  the CODEOWNERS rule that owns one path at HEAD, read from the git tree (never
+  the worktree): GitHub's file order, last matching rule wins, no rule reads as
+  owners null, an ownerless rule reads as owners [] (it clears an earlier
+  match), never nobody.
+index blast-radius --pr <n>|--paths <path> [--paths <path>...] [--at <tree>]
+    [--limit <n, default 50, max 200>] [--commits <n, default 2000>]
+    [--since <90d|12w|18mo|2y|ref>] [--min-count <n, default 2>] [--json]
+  the changed declarations and their callers to depth 2, plus candidate tests,
+  co-change partners, and owners. --pr reads the fetched bundle's full.diff (no
+  host call); --paths needs no bundle. Each list carries its count and truncation
+  count; without an index the symbol, caller, and test counts are null, never 0.
+```
+
+{/* end */}

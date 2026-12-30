@@ -1,0 +1,27 @@
+---
+title: verdict ingest
+seo:
+  title: "verdict ingest: results of other scanners"
+description: Add the results of Semgrep, CodeQL, Trivy or any other tool that writes SARIF to a review, next to what your agent found.
+sidebar:
+  label: ingest
+---
+
+{/* stub */}
+
+## All options
+
+{/* help */}
+
+```text
+ingest <owner/repo> <pr> --from sarif <file|-> [--json]
+  import OASIS SARIF 2.1.0 results from any static analyzer into the target bundle's
+  findings.json through the shared dedupe, hunk anchoring, and path-exclusion
+  withholding paths. No network, no URI followed, input capped at 8 MiB. A result the
+  pinned diff cannot anchor (no location, no usable line, a path outside the
+  repository, or a line the changed hunks do not carry) comes back in data.skipped[]
+  with a typed reason instead of being dropped or stored at line 0; an anchored
+  finding grades pointed against the verified diff line, never verified.
+```
+
+{/* end */}

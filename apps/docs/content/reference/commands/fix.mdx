@@ -1,0 +1,56 @@
+---
+title: verdict fix
+seo:
+  title: "verdict fix: one finding at a time"
+description: Give your agent one finding with everything it needs to fix it, and stop when it changes files that have nothing to do with it.
+sidebar:
+  label: fix
+---
+
+{/* stub */}
+
+## All options
+
+{/* help */}
+
+```text
+fix <owner/repo> <local-slug|pr> [--sig <s> | --all|--selected|--recipe <name> [--min-severity <s>]
+      [--verify-cmd <cmd>] [--paths <glob>]... | --test <sig> [--commit]] [--json]
+  one bounded pass over a bundle: picks the top open inline sig
+  (or --sig), prints finding + kb.txt context with verify/land/re-run
+  instructions (on a PR bundle the landing is push, re-fetch, then post;
+  corpus bundles refuse not-local). Max 3 passes per sig
+  (ledger .verdict/state/<bundle>/fix.json); touching files outside the
+  anchor stops the loop (scope-escape).
+  --all takes one pass on every open inline finding at or above --min-severity
+  (default important; off reads no floor) and names each sig's outcome: ready,
+  ceiling, scope-escape, or no-anchor. It needs the command that proves the
+  passes: --verify-cmd <cmd>, or verifyCmd in the bundle's patch.json.
+  --paths <glob> (repeatable) scopes the batch to matching finding paths.
+  --selected takes the same batch shape over the sigs a github fetch recorded in
+  the bundle's selected.json — the root review comments a human reacted 👍 to —
+  and prints the selection it read, which only a github fetch writes:
+  absent selected.json refuses missing-selection, and a selection that names no
+  open inline finding refuses no-selected-findings. Its default floor is off, so
+  the reaction, not the severity, decides; --min-severity narrows it.
+  --recipe <name> takes the same batch shape over the findings a named recipe
+  owns: the recipe resolves from the bundle's base snapshot and selects the
+  findings whose stored `lens` matches the recipe's lens set. A recipe that
+  declares no lenses owns nothing, so the run reports the empty scope
+  instead of widening to every finding. Findings carry `lens` from record;
+  a finding without one never matches. --recipe composes with --selected,
+  --paths, and --min-severity, but not --sig or --test (bad-flags).
+  --test <sig> promotes instead of passing: it copies one reproduced inline
+  finding's retained artifact into the worktree at
+  .verdict/tests/<sig>-<hash>.<ext> with the receipt command rewritten, and
+  writes no ledger. --commit stages that one file and commits it as
+  'test: regression for <sig>' through a pathspec commit, so work already
+  staged in the index stays staged and out of the commit. It needs --test.
+  An existing target holding different bytes refuses (test-conflict), and so
+  does a .verdict or .verdict/tests that is a symlink.
+  Every pass writes fix.patch beside the ledger — the worktree's diff against HEAD,
+  never applied and never pushed — and refuses (fix-patch-secret) rather than write
+  a secret-shaped value into the bundle.
+```
+
+{/* end */}

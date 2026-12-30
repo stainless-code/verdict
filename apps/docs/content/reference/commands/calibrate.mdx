@@ -1,0 +1,31 @@
+---
+title: verdict calibrate
+seo:
+  title: "verdict calibrate: compare with what happened"
+description: Compare the findings of a review with what became of them on the pull request, and see how often each kind was right.
+sidebar:
+  label: calibrate
+---
+
+{/* stub */}
+
+## All options
+
+{/* help */}
+
+```text
+calibrate <owner/repo> <pr> [--reactions [--reaction-reason TEXT]] [--probe [--judge SIG:VERDICT[:HELPFUL]]... [--judge-file PATH]] [--json]
+  join findings against live ground truth (thread states + files changed since the
+  review head). Read-only; reports outcomes + tier precision, never auto-tunes.
+  --probe grades closed findings offline against recorded triage dispositions
+  (addressed = real, false-positive = false, else unknown — never forced)
+  into additive .verdict/state/<bundle>/kb-grades.jsonl rows; writes nothing else,
+  needs no post record, touches no network. Baseline columns
+  (verdict/rule/helpful) regenerate from findings.json every run; agent
+  judgments arrive via --judge/--judge-file, are validated against known
+  sigs (unknown sigs refuse typed), and merge as agent_verdict/agent_helpful/
+  agreement columns that may diverge from the baseline — the agreement rate
+  over judged rows is the evidence number.
+```
+
+{/* end */}

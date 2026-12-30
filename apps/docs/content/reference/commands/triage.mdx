@@ -1,0 +1,22 @@
+---
+title: verdict triage
+seo:
+  title: "verdict triage: decide about a finding"
+description: Mark a finding as wrong, as not worth fixing, as something for later or as fixed, with your reason. Later reviews remember it.
+sidebar:
+  label: triage
+---
+
+{/* stub */}
+
+## All options
+
+{/* help */}
+
+```text
+triage <owner/repo> <pr> --sig <sig> --status <open|addressed|wont-fix|false-positive|deferred>
+      --rationale "..." [--force] [--dry-run]
+  mutate .verdict/state/<pr>/findings.json directly. No network. Rationale required unless --force.
+```
+
+{/* end */}
