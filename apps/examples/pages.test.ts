@@ -1,0 +1,45 @@
+import { expect, test } from "bun:test";
+
+import { difference, GATE, stepsOf } from "./pages";
+
+test("a page is a story of files and commands", () => {
+  const page = [
+    "{/* shop: change */}",
+    '```js title="cart.js"\nconst a = 1;\n```',
+    "```sh\nverdict gate\n```",
+    "```text\ngate: PASS\n```",
+    "{/* not run: posts */}",
+    "```sh\nverdict post\n```",
+  ].join("\n\n");
+  expect(stepsOf(page)).toEqual([
+    { kind: "shop", name: "change" },
+    { kind: "file", name: "cart.js", text: "const a = 1;\n" },
+    { kind: "run", command: "verdict gate", printed: "gate: PASS" },
+    { kind: "skipped", reason: "posts", command: "verdict post" },
+  ]);
+});
+
+test("what follows a situation is what the gate says about it", () => {
+  expect(
+    stepsOf("{/* shop: real */}\n\n```text wrap\ngate: FAIL\n```"),
+  ).toEqual([
+    { kind: "shop", name: "real" },
+    { kind: "run", command: GATE, printed: "gate: FAIL" },
+  ]);
+  expect(() => stepsOf("```text\ngate: FAIL\n```")).toThrow("nothing printed");
+});
+
+test("a block needs one of the known reasons not to be run", () => {
+  expect(() => stepsOf("{/* not run: too slow */}")).toThrow("none of");
+});
+
+test("a line that wasn't printed is found", () => {
+  const output = "one\ntwo at 2026-12-30T10:00:00Z\nthree";
+  expect(difference("one\ntwo at 2027-01-01T00:00:00Z\nthree", output)).toBe(
+    undefined,
+  );
+  expect(difference("one\n…\nthree", output)).toBe(undefined);
+  expect(difference("…\ntwo hundred\n…", output)).toBe("two hundred");
+  expect(difference("one\nthree", output)).toBe("three");
+  expect(difference("one", output)).toContain("more:");
+});

@@ -1,0 +1,12 @@
+{
+  "schema_version": "1",
+  "summary": "Looks good to me.",
+  "findings": [],
+  "receipts": [
+    {
+      "hunk": "cart.js\tNEW\t1\t7",
+      "quote": "return sum - (coupon?.amount ?? 0);"
+    }
+  ],
+  "coverage": [{ "file": "cart.js", "ranges": "all" }]
+}

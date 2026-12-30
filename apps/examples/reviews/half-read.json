@@ -1,0 +1,7 @@
+{
+  "schema_version": "1",
+  "summary": "Looks good to me.",
+  "findings": [],
+  "receipts": [{ "hunk": "cart.js\tNEW\t1\t7", "quote": "let sum = 0;" }],
+  "coverage": [{ "file": "cart.js", "ranges": "1-4" }]
+}

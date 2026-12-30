@@ -1,0 +1,16 @@
+{
+  "schema_version": "1",
+  "summary": "Takes a coupon off the total.",
+  "findings": [
+    {
+      "path": "cart.js",
+      "line": 6,
+      "severity": "important",
+      "claim": "Without a coupon this throws, so every normal cart fails.",
+      "quote": "return sum - coupon.amount;",
+      "confidence": "high",
+      "rigor": "walked"
+    }
+  ],
+  "coverage": [{ "file": "cart.js", "ranges": "all" }]
+}

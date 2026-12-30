@@ -1,0 +1,98 @@
+/**
+ * What the commands on a page say. In a page of the docs, code blocks are a story that can
+ * be run from top to bottom in the shop of `workshop.ts`:
+ *
+ *     {/* shop: change *\/}     starts again, in that situation
+ *     ```js title="cart.js"    is written into the file
+ *     ```sh                    is run
+ *     ```text                  is what the block before it printed. `…` on a line of its
+ *                              own stands for lines that are left out. Right after a
+ *                              situation, it is what the gate says about it
+ *     {/* not run: posts *\/}  the next block isn't run, for one of four reasons
+ */
+export const REASONS = ["account", "installs", "system", "posts"] as const;
+
+/** The question of almost every page. */
+export const GATE =
+  "verdict gate acme/shop local-work --max-severity important";
+
+export type Step =
+  | { kind: "shop"; name: string }
+  | { kind: "file"; name: string; text: string }
+  | { kind: "run"; command: string; printed?: string }
+  | { kind: "skipped"; reason: string; command: string };
+
+const PART =
+  /\{\/\* (shop|not run): ([^*]+?) \*\/\}|^( *)```(\w+)([^\n]*)\n([\s\S]*?)^\3```$/gmu;
+
+export function stepsOf(page: string): Step[] {
+  const steps: Step[] = [];
+  let reason: string | undefined;
+  for (const match of page.matchAll(PART)) {
+    const [, mark, value = "", indent = "", language, meta = "", inner = ""] =
+      match;
+    if (mark === "shop") {
+      steps.push({ kind: "shop", name: value });
+      continue;
+    }
+    if (mark === "not run") {
+      if (!(REASONS as readonly string[]).includes(value)) {
+        throw new Error(`"not run: ${value}" is none of ${REASONS.join(", ")}`);
+      }
+      reason = value;
+      continue;
+    }
+    const text = inner
+      .replaceAll(new RegExp(`^${indent}`, "gmu"), "")
+      .trimEnd();
+    const file = /title="([^"]+)"/u.exec(meta)?.[1];
+    const last = steps.at(-1);
+    if (reason !== undefined) {
+      steps.push({ kind: "skipped", reason, command: text });
+      reason = undefined;
+    } else if (language === "sh") {
+      steps.push({ kind: "run", command: text });
+    } else if (language === "text") {
+      if (last?.kind === "run") last.printed = text;
+      else if (last?.kind === "shop") {
+        steps.push({ kind: "run", command: GATE, printed: text });
+      } else if (last?.kind !== "skipped") {
+        throw new Error(`nothing printed this: ${text.slice(0, 60)}`);
+      }
+    } else if (file) {
+      steps.push({ kind: "file", name: file, text: `${text}\n` });
+    } else {
+      throw new Error(
+        `a ${language} block that isn't run and has no file name`,
+      );
+    }
+  }
+  return steps;
+}
+
+/** Times, ids and folders are different in every run. */
+const same = (line: string): string =>
+  line
+    .replaceAll(/\d{4}-\d\d-\d\dT[\d:.]+Z/gu, "<time>")
+    .replaceAll(/\b(?=[0-9a-f]*\d)[0-9a-f]{7,64}\b/gu, "<id>")
+    .replaceAll(/\b\d+(?:\.\d+)?m?s\b/gu, "<duration>")
+    .replaceAll(/\/\S*verdict-shop-\w+/gu, "<folder>")
+    .trimEnd();
+
+/** The first line of a page that wasn't printed there, or nothing. */
+export function difference(shown: string, output: string): string | undefined {
+  const lines = output.split("\n").map(same);
+  let at = 0;
+  let isLoose = false;
+  for (const line of shown.split("\n")) {
+    if (line.trim() === "…") {
+      isLoose = true;
+      continue;
+    }
+    const found = isLoose ? lines.indexOf(same(line), at) : at;
+    if (found === -1 || lines[found] !== same(line)) return line;
+    at = found + 1;
+    isLoose = false;
+  }
+  return isLoose || at === lines.length ? undefined : `(more: ${lines[at]})`;
+}
