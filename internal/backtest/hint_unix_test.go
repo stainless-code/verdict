@@ -59,7 +59,7 @@ func TestReplayHintForAgentToolingOffersTheOptIn(t *testing.T) {
 		t.Fatalf("exit = %d, want the agent-tooling refusal:\n%s", code, printed)
 	}
 	const want = "try: pass --agent for one that needs no opt-in (the manual's Review configuration lists them), " +
-		"or pass --allow-agent-tooling to accept that this one may run code from the reviewed tree\n"
+		"or pass --allow-agent-tooling to accept that this one may run code from the reviewed tree, or use the MCP servers you set up for it\n"
 	if !strings.Contains(printed, want) {
 		t.Errorf("replay hint is not the one it can follow:\n%s", printed)
 	}

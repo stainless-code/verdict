@@ -63,9 +63,9 @@ Fix: make the bundle directory writable (or re-fetch the bundle), then re-run `v
 
 ## `agent-runs-code`
 
-Cause: the agent starts tooling of its own that can run code from the reviewed tree (a language server, a formatter, a dependency install) and has no switch for it, nobody can tell what it starts, it is defined in `settings.json`, or the settings variable a switch goes in is not a plain JSON object. Nothing started. [Tooling an agent starts by itself](https://github.com/stainless-code/verdict/blob/main/docs/manual.md#tooling-an-agent-starts-by-itself) lists each agent.
+Cause: the agent starts tooling of its own that can run code from the reviewed tree (a language server, a formatter, a dependency install), or gives its model the tools of your MCP servers, and has no switch for it, nobody can tell what it starts, it is defined in `settings.json`, or the settings variable a switch goes in is not a plain JSON object. Nothing started. [Tooling an agent starts by itself](https://github.com/stainless-code/verdict/blob/main/docs/manual.md#tooling-an-agent-starts-by-itself) lists each agent.
 
-Fix: pass `--agent` for one that needs no opt-in, or pass `--allow-agent-tooling` to `verdict run`, `loop`, `drain`, `demo`, or `backtest replay` to accept that its tooling may run code from the reviewed tree; in the composite Action, set `allow-agent-tooling: true`. For the settings variable, make it a plain JSON object or unset it.
+Fix: pass `--agent` for one that needs no opt-in, or pass `--allow-agent-tooling` to `verdict run`, `loop`, `drain`, `demo`, or `backtest replay` to accept that its tooling may run code from the reviewed tree, or use the MCP servers you set up for it; in the composite Action, set `allow-agent-tooling: true`. For the settings variable, make it a plain JSON object or unset it.
 
 ## `agent-spawn-failed`
 

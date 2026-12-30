@@ -185,8 +185,8 @@ func builtinRows() []builtinRow {
 			name: "grok", binary: "grok", args: []string{}, promptFlag: "-p",
 			probeArgs: []string{"--help"}, probeMatch: "--prompt-json",
 			install:       "curl -fsSL https://x.ai/cli/install.sh | bash",
-			wantArgv:      []string{"grok", "--deny=Bash", "--disallowed-tools=Agent", "--disable-web-search", grokTools, "--model", "M", "--x", "-p", "PROMPT"},
-			wantPrintArgv: []string{"grok", "--deny=Bash", "--disallowed-tools=Agent", "--disable-web-search", grokTools, "--model", "M", "-p", "PROMPT"},
+			wantArgv:      []string{"grok", "--deny=Bash", "--deny=MCPTool", "--disallowed-tools=Agent,search_tool,use_tool", "--disable-web-search", grokTools, "--model", "M", "--x", "-p", "PROMPT"},
+			wantPrintArgv: []string{"grok", "--deny=Bash", "--deny=MCPTool", "--disallowed-tools=Agent,search_tool,use_tool", "--disable-web-search", grokTools, "--model", "M", "-p", "PROMPT"},
 		},
 		{
 			name: "hermes", binary: "hermes", args: []string{}, promptFlag: "-z",
@@ -293,8 +293,8 @@ func builtinRows() []builtinRow {
 		{
 			name: "qwen", binary: "qwen", args: []string{}, promptFlag: "",
 			install:       "npm install -g @qwen-code/qwen-code@latest",
-			wantArgv:      []string{"qwen", "--exclude-tools=run_shell_command,monitor,web_fetch,web_search", "--input-format=text", "--model", "M", "--x", "PROMPT"},
-			wantPrintArgv: []string{"qwen", "--exclude-tools=run_shell_command,monitor,web_fetch,web_search", "--input-format=text", "--model", "M", "PROMPT"},
+			wantArgv:      []string{"qwen", "--allowed-mcp-server-names=none-in-a-review", "--exclude-tools=run_shell_command,monitor,web_fetch,web_search", "--input-format=text", "--model", "M", "--x", "PROMPT"},
+			wantPrintArgv: []string{"qwen", "--allowed-mcp-server-names=none-in-a-review", "--exclude-tools=run_shell_command,monitor,web_fetch,web_search", "--input-format=text", "--model", "M", "PROMPT"},
 		},
 		{
 			name: "rovodev", binary: "acli", args: []string{"rovodev", "run"}, promptFlag: "",

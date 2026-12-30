@@ -71,7 +71,7 @@ func TestReviewDeniesTheModelItsShell(t *testing.T) {
 	}{
 		{agent: "neovate", probe: "--tools <json>", want: `--tools={"bash":false,"bash_output":false,"kill_bash":false,"fetch":false}`},
 		{agent: "kode", want: "--tools=Read,Glob,Grep,Edit,Write"},
-		{agent: "qwen", want: "--exclude-tools=run_shell_command,monitor,web_fetch,web_search --input-format=text"},
+		{agent: "qwen", want: "--allowed-mcp-server-names=none-in-a-review --exclude-tools=run_shell_command,monitor,web_fetch,web_search --input-format=text"},
 	} {
 		t.Run(tc.agent, func(t *testing.T) {
 			t.Parallel()

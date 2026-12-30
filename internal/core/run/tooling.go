@@ -32,7 +32,8 @@ func (st *state) settleTooling(def *agentcatalog.Launch) *core.RefusalError {
 	case why == "":
 		return nil
 	case st.req.AllowAgentTooling:
-		st.warn(fmt.Sprintf("%s: agent '%s' %s — it may run code from the reviewed tree", flagAllowTooling, def.Name, why))
+		st.warn(fmt.Sprintf("%s: agent '%s' %s — it may run code from the reviewed tree, or use your MCP servers",
+			flagAllowTooling, def.Name, why))
 		return nil
 	}
 	return st.refuseTooling(def, why)
@@ -42,7 +43,8 @@ const flagAllowTooling = "--allow-agent-tooling"
 
 func (st *state) refuseTooling(def *agentcatalog.Launch, why string) *core.RefusalError {
 	return st.refuse(codeAgentRunsCode, fmt.Sprintf(
-		"agent '%s' %s; a review with the shell denied starts no tooling that runs code from the reviewed tree%s",
+		"agent '%s' %s; a review with the shell denied starts no tooling that runs code from the reviewed tree, "+
+			"and gives its model no MCP tool of yours%s",
 		def.Name, why, st.alsoHasShell(def)))
 }
 

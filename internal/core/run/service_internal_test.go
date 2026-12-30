@@ -1413,6 +1413,9 @@ func (*warnSpy) Human(string)      {}
 func (w *warnSpy) Warn(msg string) { w.warns = append(w.warns, msg) }
 func (*warnSpy) Diag(string)       {}
 
+// agyOpen is what every launch with --allow-shell says first.
+const agyOpen = "--allow-shell: agent 'agy' has all its own tools, and can write its whole review copy"
+
 func TestRunAgyEmitsLaunchWarningBeforeSpawn(t *testing.T) {
 	const wantWarning = "agy print mode (-p) soft-denies file edits outside trusted workspaces, and a review runs in a fresh copy outside them, " +
 		"so review.json may never be written; review with claude instead, or opt into a trade-off the manual names " +
@@ -1455,7 +1458,7 @@ func assertAgyOneShotWarning(t *testing.T, wantWarning string) {
 	if cmdr.calls != 1 {
 		t.Fatalf("calls = %d, want 1", cmdr.calls)
 	}
-	want := []string{wantWarning}
+	want := []string{agyOpen, wantWarning}
 	if !slices.Equal(warnsAtSpawn, want) {
 		t.Errorf("warnings before spawn = %q, want %q", warnsAtSpawn, want)
 	}
@@ -1488,7 +1491,7 @@ func assertAgyRepairLoopWarning(t *testing.T, wantWarning string) {
 	if cmdr.calls != 2 {
 		t.Fatalf("calls = %d, want 2", cmdr.calls)
 	}
-	want := []string{wantWarning}
+	want := []string{agyOpen, wantWarning}
 	if !slices.Equal(spy.warns, want) {
 		t.Errorf("emitted warnings = %q, want %q", spy.warns, want)
 	}
@@ -1511,7 +1514,8 @@ func assertNoLaunchWarning(t *testing.T, agent string, printOnly bool, pass ...s
 	if ref != nil {
 		t.Fatalf("Run refused: %v", ref)
 	}
-	if len(spy.warns) != 0 || len(resp.Warnings) != 0 {
+	other := func(warning string) bool { return warning != agyOpen }
+	if slices.ContainsFunc(spy.warns, other) || slices.ContainsFunc(resp.Warnings, other) {
 		t.Errorf("%s (print=%v) warnings = spy %q resp %q, want none", agent, printOnly, spy.warns, resp.Warnings)
 	}
 }

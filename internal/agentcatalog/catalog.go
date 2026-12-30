@@ -66,6 +66,7 @@ type ServerAttach struct {
 type Launch struct {
 	Shell              Shell
 	BoxedArgs          []string
+	OwnBox             OwnBox
 	Usage              *Usage
 	Project            ProjectConfig
 	Tooling            Tooling
@@ -693,7 +694,15 @@ var catalog = []Agent{
 			},
 			SnapshotWriteCitation: docCodexConfig,
 			BoxedArgs:             []string{flagSandbox, "danger-full-access"},
-			ReviewArgs:            []string{"--ephemeral", "-c", codexNoSearch},
+			OwnBox: OwnBox{
+				Mounts: []string{configAgents, ".aws", configCodex},
+				Check: []string{
+					"sandbox", "-c", `sandbox_mode="workspace-write"`, "-c", "sandbox_workspace_write.exclude_slash_tmp=true",
+					"-c", "sandbox_workspace_write.writable_roots=[]", "--", "/bin/sh", "-c", "exit 0",
+				},
+				Citation: "https://github.com/openai/codex/tree/main/codex-rs/linux-sandbox",
+			},
+			ReviewArgs: []string{"--ephemeral", "-c", codexNoSearch},
 			ReviewOwnedFlags: []string{
 				"-C", "--cd", "--worktree", "--approve-for-me", "--dangerously-bypass-hook-trust", "--ephemeral",
 				"--ignore-user-config",
@@ -794,7 +803,7 @@ var catalog = []Agent{
 			// --exclude pattern covers them.
 			Tooling: startsUnstoppably(
 				"https://github.com/continuedev/continue/blob/main/extensions/cli/src/services/MCPService.ts",
-				"the MCP servers you configure"),
+				"the MCP servers you configure, and gives their tools to the model"),
 			Project: ProjectConfig{
 				Paths:    []string{".continue", ".continuerc.json", ".continueignore", configClaude},
 				Citation: "https://github.com/continuedev/continue/blob/main/extensions/cli/src/hooks/hookConfig.ts",
@@ -1167,15 +1176,16 @@ var catalog = []Agent{
 			// by a headless run):
 			// https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-pager/docs/user-guide/14-headless-mode.md
 			// Without the list it also offers tools that take an address and pass
-			// it to the provider, such as image_to_video.
+			// it to the provider, such as image_to_video. The list does not cover the
+			// two tools that search and call those of MCP servers.
 			DiscoveryArgs: []string{
-				"--deny=Bash", "--disallowed-tools=Agent", "--disable-web-search", grokTools,
+				"--deny=Bash", "--deny=MCPTool", "--disallowed-tools=Agent,search_tool,use_tool", "--disable-web-search", grokTools,
 			},
 			DiscoveryCitation:   "https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-tools/src/permission_access.rs",
 			DiscoveryOwnedFlags: []string{"--deny", "--disallowed-tools", flagTools},
 			Tooling: startsUnstoppably(
 				"https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-pager/docs/user-guide/05-configuration.md",
-				"the language servers you or its trusted plugins configure"),
+				"the MCP servers and language servers you or its trusted plugins configure"),
 			Project: ProjectConfig{
 				Paths:    []string{".grok", ".envrc", configCursor, configClaude, configAgents, configMCP},
 				Citation: "https://docs.grok.com/build/features/hooks.md",
@@ -1721,9 +1731,13 @@ var catalog = []Agent{
 				"web_fetch,web_search"),
 			// An exclusion beats the operator's allow rules and --yolo. The option
 			// takes a list, so another option has to follow it, or it reads the prompt.
-			DiscoveryArgs:       []string{"--exclude-tools=run_shell_command,monitor,web_fetch,web_search", "--input-format=text"},
+			// No MCP server but one of that name is allowed, so none is.
+			DiscoveryArgs: []string{
+				"--allowed-mcp-server-names=none-in-a-review",
+				"--exclude-tools=run_shell_command,monitor,web_fetch,web_search", "--input-format=text",
+			},
 			DiscoveryCitation:   "https://github.com/QwenLM/qwen-code/blob/main/packages/cli/src/config/config.ts",
-			DiscoveryOwnedFlags: []string{flagExcludeTools},
+			DiscoveryOwnedFlags: []string{flagExcludeTools, "--allowed-mcp-server-names", flagMCPConfig},
 			Tooling: Tooling{
 				Citation: "https://github.com/QwenLM/qwen-code/blob/main/packages/cli/src/config/lsp-opt-in.ts",
 				Off:      "language servers",
@@ -1936,6 +1950,7 @@ func All() []Agent {
 			v.ReviewWriteArgs = slices.Clone(v.ReviewWriteArgs)
 			v.SnapshotWriteArgs = slices.Clone(v.SnapshotWriteArgs)
 			v.BoxedArgs = slices.Clone(v.BoxedArgs)
+			v.OwnBox = OwnBox{Mounts: slices.Clone(v.OwnBox.Mounts), Check: slices.Clone(v.OwnBox.Check), Citation: v.OwnBox.Citation}
 			v.StateWritable = slices.Clone(v.StateWritable)
 			v.StateReadOnly = slices.Clone(v.StateReadOnly)
 			v.StateDirs = slices.Clone(v.StateDirs)

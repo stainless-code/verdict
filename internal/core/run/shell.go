@@ -22,6 +22,9 @@ const reviewAgentIDLen = 8
 func (st *state) settleShell(def *agentcatalog.Launch) *core.RefusalError {
 	if st.req.AllowShell {
 		def.Shell.ConfigVar = ""
+		if !st.req.Print {
+			st.warn(fmt.Sprintf("%s: agent '%s' has all its own tools, and can write its whole review copy", flagAllowShell, def.Name))
+		}
 		return nil
 	}
 	if st.req.Print {

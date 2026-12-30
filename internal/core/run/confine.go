@@ -1191,7 +1191,7 @@ func (st *state) spawnReview(ctx context.Context, args *launchArgs, argv []strin
 		return nil, st.viewFailure(ctx, err)
 	}
 	defer v.closeRoot()
-	if err := v.shutUnless(st.req.AllowShell); err != nil {
+	if err := st.shut(args, v); err != nil {
 		return nil, st.viewFailure(ctx, errors.Join(err, v.discard()))
 	}
 	st.warnDropped(v.dropped)
@@ -1228,7 +1228,7 @@ func (st *state) spawnBoxed(ctx context.Context, args *launchArgs, argv []string
 		return nil, err
 	}
 	if !st.box.sandboxed() {
-		return st.spawnBare(ctx, args, argv, tap, v.cwd, env)
+		return st.spawnBare(ctx, args, argv, tap, v, env)
 	}
 	env = hostsandbox.OverrideEnv(env, st.box.trustEnv(env))
 	launch, err := st.box.launch(v.cwd)
@@ -1239,13 +1239,16 @@ func (st *state) spawnBoxed(ctx context.Context, args *launchArgs, argv []string
 	return st.spawnHeld(ctx, args, argv, tap, v, launch.box, env)
 }
 
-func (st *state) spawnBare(ctx context.Context, args *launchArgs, argv []string, tap *agentusage.Tap, cwd string,
+func (st *state) spawnBare(ctx context.Context, args *launchArgs, argv []string, tap *agentusage.Tap, v *view,
 	env []string,
 ) (*core.Result, error) {
-	if err := st.refuseShared(cwd); err != nil {
+	if err := st.refuseShared(v.cwd); err != nil {
 		return nil, &core.StartError{Err: err}
 	}
-	return st.spawnAt(ctx, args.bin, argv, args.timeout, tap, cwd, env, false)
+	if err := st.checkOwnBox(ctx, args, v, env); err != nil {
+		return nil, err
+	}
+	return st.spawnAt(ctx, args.bin, argv, args.timeout, tap, v.cwd, env, false)
 }
 
 // answers are the folders of the copy that stay writable, none for all of it.

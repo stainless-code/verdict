@@ -155,7 +155,7 @@ func TestDiscoveryRestrictionsCiteAgentDocs(t *testing.T) {
 			"--only-tools=Read,LS,Grep,Glob,Create,Edit",
 			"https://docs.factory.com/droid-cli/cli-reference.md", "--only-tools --add-tools",
 		},
-		"grok": {"--deny=Bash --disallowed-tools=Agent --disable-web-search " + grokTools, "https://github.com/xai-org/grok-build/blob/main/crates/codegen/" +
+		"grok": {"--deny=Bash --deny=MCPTool --disallowed-tools=Agent,search_tool,use_tool --disable-web-search " + grokTools, "https://github.com/xai-org/grok-build/blob/main/crates/codegen/" +
 			"xai-grok-tools/src/permission_access.rs", "--deny --disallowed-tools --tools"},
 		"kimchi": {"--deny-tool bash", "https://docs.kimchi.dev/docs/coding-headless.md", "--deny-tool"},
 		"kode": {"--tools=Read,Glob,Grep,Edit,Write", "https://github.com/shareAI-lab/Kode-CLI/blob/main/" +
@@ -169,8 +169,10 @@ func TestDiscoveryRestrictionsCiteAgentDocs(t *testing.T) {
 			"https://github.com/openclaw/openclaw/blob/main/docs/cli/agent.md", "--config-override",
 		},
 		"qwen": {
-			"--exclude-tools=run_shell_command,monitor,web_fetch,web_search --input-format=text",
-			"https://github.com/QwenLM/qwen-code/blob/main/packages/cli/src/config/config.ts", "--exclude-tools",
+			"--allowed-mcp-server-names=none-in-a-review " +
+				"--exclude-tools=run_shell_command,monitor,web_fetch,web_search --input-format=text",
+			"https://github.com/QwenLM/qwen-code/blob/main/packages/cli/src/config/config.ts",
+			"--exclude-tools --allowed-mcp-server-names --mcp-config",
 		},
 		"vibe": {
 			"--enabled-tools=read_file --enabled-tools=grep --enabled-tools=write_file --enabled-tools=edit",

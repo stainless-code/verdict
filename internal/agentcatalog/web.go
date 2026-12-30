@@ -22,6 +22,15 @@ type MCPOff struct {
 	Citation string
 }
 
+// OwnBox is what a CLI's own OS sandbox on Linux needs in a folder that it may
+// not write. Mounts are the names it mounts over there, and creates if they are
+// missing. Check are arguments that start that sandbox without a model.
+type OwnBox struct {
+	Citation string
+	Mounts   []string
+	Check    []string
+}
+
 // grokTools are the only tools of its own that grok offers a review.
 const grokTools = "--tools=read_file,list_dir,grep,search_replace,write,todo_write"
 

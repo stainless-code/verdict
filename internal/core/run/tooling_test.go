@@ -159,7 +159,8 @@ func TestEnvValueReadsTheEntryAChildWould(t *testing.T) {
 
 func TestReviewNeedsAnOptInForToolingNothingTurnsOff(t *testing.T) {
 	t.Parallel()
-	const tail = "; a review with the shell denied starts no tooling that runs code from the reviewed tree"
+	const tail = "; a review with the shell denied starts no tooling that runs code from the reviewed tree, " +
+		"and gives its model no MCP tool of yours"
 	const shell = " (its model also has a shell a review cannot deny, which needs --allow-agent-shell)"
 	for _, tc := range []struct {
 		agent string
@@ -214,7 +215,7 @@ func TestAllowAgentToolingAcceptsTheRowAndNothingElse(t *testing.T) {
 	}
 	assertWarned(t, bob.warnings, "--allow-agent-tooling: agent 'bob' may start tooling of its own: "+
 		"its source is closed, and nothing read says what it starts or how to stop it — "+
-		"it may run code from the reviewed tree")
+		"it may run code from the reviewed tree, or use your MCP servers")
 
 	qwen := toolingOptInRun(t, "qwen", "QWEN_CODE_DISABLE_LSP=0")
 	assertEnvScrubbed(t, "qwen's launch", qwen.agent.launches()[0].Env, []string{"QWEN_CODE_DISABLE_LSP=1"})
