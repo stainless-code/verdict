@@ -26,11 +26,11 @@ Verdict starts the same agent, and doesn’t believe it. It compares every quote
 | **Where your code goes** | To the maker of your agent | To the maker of your agent | To the service | To the maker of the model |
 | **Without a pull request** | Yes | Yes | CodeRabbit and Copilot: yes | Yes, with a setting |
 | **What you get** | A yes or a no with reasons, files, and a review if you post it | A text | Comments on the pull request | Comments on the pull request |
-| **Stops a merge** | When a rule of yours is broken | No | Copilot only comments unless you change that. CodeRabbit has checks for it | Not its job |
+| **Stops a merge** | When a rule of yours is broken | No | Copilot only comments unless you change that. CodeRabbit has checks for it | Not by itself. A setting turns the opinion of the model into a check that can fail |
 | **Costs** | Nothing, besides your agent | Nothing, besides your agent | For each review, or in a plan | Nothing, besides the model |
 | **Set up** | One program for each person, one file for CI | Nothing | Once for the whole team | One file for CI |
 
-Read in the documentation of [CodeRabbit](https://docs.coderabbit.ai/cli) and its [prices](https://www.coderabbit.ai/pricing), of [GitHub Copilot](https://docs.github.com/en/copilot/concepts/agents/code-review) and of [PR-Agent](https://github.com/The-PR-Agent/pr-agent) on 30 December 2026. Something is wrong or out of date? [Say so on GitHub](https://github.com/stainless-code/verdict/issues).
+Read in the documentation of [CodeRabbit](https://docs.coderabbit.ai/cli), of [GitHub Copilot](https://docs.github.com/en/copilot/concepts/agents/code-review) and of [PR-Agent](https://github.com/The-PR-Agent/pr-agent/blob/main/docs/docs/commands/review.md) on 30 December 2026. Something is wrong or out of date? [Say so on GitHub](https://github.com/stainless-code/verdict/issues).
 
 ## Take your agent in a chat
 
@@ -42,7 +42,12 @@ It knows what you have just talked about, which Verdict doesn’t. For the same 
 
 …when a whole team should get reviews without installing anything. A service such as CodeRabbit or Copilot works as soon as somebody has turned it on. It knows more than one change: your repository, other repositories, and what your team has said before.
 
-Your code goes to one more company, and you pay for the reviews. CodeRabbit asks for 1 or 3 dollars each, and gives a single developer 50 dollars a month for free. GitHub says that a Copilot review costs about 0.25 dollars with the lowest effort and about 10 with the highest.
+Your code goes to one more company, and you pay for the reviews:
+
+| Read on 30 December 2026 | What a review costs |
+| --- | --- |
+| [CodeRabbit](https://www.coderabbit.ai/pricing) | 1 or 3 dollars. A single developer gets 50 dollars a month for free |
+| [GitHub Copilot](https://docs.github.com/en/copilot/concepts/agents/code-review) | On average 0.25 dollars with the lowest effort, 1.50 in the middle and 10 with the highest, by GitHub’s own estimate |
 
 ## Take PR-Agent
 
