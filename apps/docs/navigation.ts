@@ -126,6 +126,7 @@ export const sidebar = [
       "/guides/answer-comments",
       "/guides/second-opinion",
       "/guides/what-else-breaks",
+      "/guides/issues-from-any-tracker",
       "/guides/other-scanners",
       "/guides/cost",
       "/guides/wait-for-checks",

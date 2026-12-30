@@ -88,6 +88,9 @@ const never = [
                     <li id={part.id}>
                       <h3>{part.question}</h3>
                       <p>{part.text}</p>
+                      {part.today && (
+                        <a href={contentHref(part.today)}>What works today</a>
+                      )}
                       <a href={linkOf(part)}>
                         {STATES[state].link}
                         <span class="sr-only">: {part.name}</span>
@@ -251,6 +254,10 @@ const never = [
     text-decoration: underline;
     text-decoration-color: var(--sc-ghost);
     text-underline-offset: 0.3em;
+  }
+
+  li a + a {
+    margin-left: 1.5rem;
   }
 
   li a:hover {

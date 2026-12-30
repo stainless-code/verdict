@@ -10,6 +10,8 @@ export interface Part {
   text: string;
   /** A page of the docs, for what works today. */
   page?: string;
+  /** For an idea: the page that says how to do it until then. */
+  today?: string;
   /** The issue or pull request, when there is one. */
   work?: number;
 }
@@ -111,7 +113,8 @@ export const parts: Part[] = [
     id: "issues",
     name: "Your tracker",
     state: "idea",
-    question: "Can it read the issue from Jira or Linear?",
-    text: "Today, it reads the ones on GitHub by itself. For others, you save the text in a file and pass it along.",
+    question: "Can it read the issue in my tracker?",
+    text: "You would name a command that prints an issue, in your own settings, and --issue SHOP-12 would run it. So it works with every tracker, also with one that your company has built itself.",
+    today: "/guides/issues-from-any-tracker",
   },
 ];

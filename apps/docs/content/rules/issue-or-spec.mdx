@@ -52,11 +52,11 @@ try: satisfy or correct the violated spec check in review.json, then re-record, 
 | GitHub, and the pull request doesn’t say so | With `--issue 7`, or `--issue acme/shop#7` for another repository |
 | Linear, Jira, GitLab or anywhere else | As a file, with `--spec` |
 
-For the last one, let the tool of your tracker write the text into a file, or paste it. Verdict asks no tracker itself, so it needs no login for one.
+For the last one, [Issues from any tracker](/guides/issues-from-any-tracker) has the commands. Verdict asks no tracker itself, so it needs no login for one.
 
 ## What counts as a point?
 
-Each line of a list, and each checkbox. Text around it comes along, but nobody has to answer it. So an issue that is one long paragraph checks nothing. Write what must be true at the end, one thing in each line. An issue can have up to 150 points.
+Each line of a list, and each checkbox. Text around it comes along, but nobody has to answer it. An issue without any list has a single point: its first heading, or its first line. So write what must be true at the end, one thing in each line. An issue can have up to 150 points.
 
 `--context` brings a file along without any points: a decision, a description of the interface. You can use both options several times.
 
