@@ -660,8 +660,10 @@ func usageText() string {
 		"    Presets map to panel strictness + KB retirement thresholds:\n" +
 		"    chill (no pinned panel, MIN_JUDGED=10 MAX_FP_RATE=0.7),\n" +
 		"    standard (lead + 1 lens, 5 / 0.5), strict (lead + 2 lenses, 3 / 0.3).\n" +
-		"    Never touches network. Existing files print a preview and need\n" +
-		"    --yes/--force (or an interactive confirm) before overwrite.\n" +
+		"    Never touches network. Your settings and rules stay: a file that\n" +
+		"    exists only gains what it lacks, after --yes or an interactive confirm.\n" +
+		"    --force replaces instead, and prints every line that gets lost first:\n" +
+		"    the CI file on a --ci run, the .verdict files otherwise.\n" +
 		"    --ci github also writes .github/workflows/verdict-review.yml and\n" +
 		"    --ci forgejo writes .forgejo/workflows/verdict-review.yml: one workflow\n" +
 		"    whose steps fetch, review with your agent, post, report, and gate on\n" +
@@ -673,6 +675,8 @@ func usageText() string {
 		"    pipeline and, only when the project has no root pipeline, a minimal\n" +
 		"    .gitlab-ci.yml that includes it. An existing root is never touched,\n" +
 		"    with or without --force; the include to add is printed instead.\n" +
+		"    A CI file that is already there stays too. --force writes what the flags\n" +
+		"    say, and init prints the command that keeps the old agent, key and trigger.\n" +
 		"    --comment-trigger adds GitHub's opt-in `/verdict` pull-request comment\n" +
 		"    re-run: issue_comment on a pull request, gated on a maintainer's\n" +
 		"    comment body and keyed so any other comment cancels nothing. It needs\n" +

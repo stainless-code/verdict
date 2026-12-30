@@ -1255,7 +1255,9 @@ describe("integration: real binary", () => {
         ".gitignore:create",
       ]);
       const cfg = readFileSync(join(dir, ".verdict", "config.json"), "utf8");
-      assert.ok(cfg.includes("0.10"));
+      assert.equal(JSON.parse(cfg).defaults.kb_policy.min_judged, 10);
+      // init sets no spending limit nobody asked for.
+      assert.ok(!cfg.includes("budget_usd"));
     },
   );
 

@@ -70,6 +70,12 @@ func (p *ciProvider) header() string {
 		p.headerNote
 }
 
+// workflowHeader is header with the command that renews this very file.
+func (p *ciProvider) workflowHeader(renew string) string {
+	return strings.Replace(p.header(), "key. Regenerate after upgrading verdict.\n",
+		"key. After upgrading verdict, renew it with"+newlineStr+"#   "+renew+newlineStr, 1)
+}
+
 func (p *ciProvider) prNoun() string { return firstNonEmpty(p.subject, "pull request") }
 
 func (p *ciProvider) variableStore() string {
@@ -290,6 +296,7 @@ type renderOptions struct {
 	permission    string
 	reviewGrant   string
 	install       string
+	renew         string
 	keyDocumented bool
 	needsTooling  bool
 	needsShell    bool
@@ -300,12 +307,16 @@ func (st *state) workflowFor() ([]byte, *core.RefusalError) {
 	if st.req.CI == "" {
 		return nil, nil
 	}
-	return RenderWorkflowSpec(WorkflowSpec{
+	return RenderWorkflowSpec(st.spec())
+}
+
+func (st *state) spec() WorkflowSpec {
+	return WorkflowSpec{
 		CI:             st.ci.name,
 		Agent:          firstNonEmpty(st.req.Agent, defaultAgent),
 		KeySecret:      st.req.KeySecret,
 		CommentTrigger: st.req.CommentTrigger,
-	})
+	}
 }
 
 // WorkflowSpec is one generated workflow's inputs.
@@ -314,6 +325,24 @@ type WorkflowSpec struct {
 	Agent          string
 	KeySecret      string
 	CommentTrigger bool
+}
+
+const forceFlag = " --force"
+
+// command is the init run that writes this workflow. A key under the name the
+// agent's catalog row has needs no flag.
+func (s WorkflowSpec) command() string {
+	argv := []string{"verdict init --ci", s.CI}
+	if s.Agent != defaultAgent {
+		argv = append(argv, flagAgent, s.Agent)
+	}
+	if row, ok := agentcatalog.Lookup(s.Agent); s.KeySecret != "" && (!ok || row.Launch == nil || row.Launch.KeyEnv != s.KeySecret) {
+		argv = append(argv, flagKeySecret, s.KeySecret)
+	}
+	if s.CommentTrigger {
+		argv = append(argv, flagCommentTrigger)
+	}
+	return strings.Join(argv, " ")
 }
 
 // RenderWorkflow renders one provider's every-PR workflow for one shipped
@@ -346,6 +375,7 @@ func RenderWorkflowSpec(spec WorkflowSpec) ([]byte, *core.RefusalError) {
 	if ref != nil {
 		return nil, ref
 	}
+	opts.renew = spec.command() + forceFlag
 	return provider.render(provider, &opts), nil
 }
 
@@ -484,7 +514,7 @@ func renderWorkflow(ci *ciProvider, opts *renderOptions) []byte {
 		runnerHint(opts, githubRunIndent), permissionComment(opts, githubRunIndent),
 		opts.modelFlag, ci.vars.events, ci.vars.concurrencyGroup, ci.vars.concurrencyNote,
 	)
-	return append([]byte(ci.header()), body...)
+	return append([]byte(ci.workflowHeader(opts.renew)), body...)
 }
 
 const workflowTemplate = `
@@ -579,7 +609,7 @@ func renderGitLabWorkflow(ci *ciProvider, opts *renderOptions) []byte {
 		runnerHint(opts, gitlabRunIndent), permissionComment(opts, gitlabRunIndent),
 		opts.modelFlag,
 	)
-	return append([]byte(ci.header()), body...)
+	return append([]byte(ci.workflowHeader(opts.renew)), body...)
 }
 
 func gitlabVariables(opts *renderOptions) string {

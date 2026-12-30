@@ -192,7 +192,7 @@ missing-selection	try: run the fetch/record step named above first, then re-run
 missing-sig	try: run the fetch/record step named above first, then re-run
 missing-source	try: run the fetch/record step named above first, then re-run
 missing-tool	try: run the fetch/record step named above first, then re-run
-needs-confirm	try: re-run with --yes after reviewing the preview, then re-run
+needs-confirm	try: re-run with --yes to add what is missing, or with --print to see a newer CI file; neither overwrites anything
 no-open-findings	try: lower --min-severity, widen --paths, or read the bundle with report
 no-patch-match	try: pass --from <local-slug>, or re-fetch the target bundle so identity.json exists
 no-pr-target	try: run the fetch/record step named above first, then re-run

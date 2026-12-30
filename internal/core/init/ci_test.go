@@ -582,7 +582,7 @@ func TestGitLabWorkflowCarriesTheAgentKeyWiring(t *testing.T) {
 				"      #   npm install -g @ampcode/cli",
 			},
 			absent:    []string{"ANTHROPIC_API_KEY", "AMP_API_KEY: $AMP_API_KEY"},
-			keyCount:  1,
+			keyCount:  2,
 			keyInFile: "AMP_API_KEY",
 		},
 	} {

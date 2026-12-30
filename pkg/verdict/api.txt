@@ -406,7 +406,11 @@ type InitRequest struct {
 	CommentTrigger bool
 	// Print renders the workflow without writing it.
 	Print bool
-	Yes   bool
+	// Yes confirms: files that exist gain what they lack and lose nothing.
+	Yes bool
+	// Force replaces, the CI file when CI is set and the .verdict files
+	// otherwise. The lines that get lost arrive on the progress stream first.
+	Force bool
 }
     InitRequest scaffolds .verdict control files from a style preset, and
     with CI set, the every-PR workflow too. Non-interactive only: pass Yes to

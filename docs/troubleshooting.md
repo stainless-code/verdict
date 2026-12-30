@@ -1172,9 +1172,9 @@ Fix: install the tool named above (or put it on `PATH`), then re-run.
 
 ## `needs-confirm`
 
-Cause: `init` would overwrite existing control files without confirmation.
+Cause: `init` would change files that exist, and nobody confirmed it, or your CI file is not what this version writes. The message names which.
 
-Fix: re-run with `--yes` after reviewing the preview.
+Fix: to add what is missing, re-run with `--yes`; it overwrites nothing. For the CI file, `verdict init --ci <host> --print` shows the new one and writes nothing. `--force` replaces yours with it and writes what its flags say; the message has the full command when your file runs another agent, key or trigger.
 
 ## `no-open-findings`
 

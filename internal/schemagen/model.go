@@ -704,7 +704,6 @@ type LearnIncident struct { //nolint:govet // field order is the published prope
 // the include an operator adds to a root pipeline init left alone.
 type InitData struct { //nolint:govet // field order is the published property order
 	Preset         string   `json:"preset"`
-	BudgetUSD      string   `json:"budget_usd"`
 	KBMinJudged    float64  `json:"kb_min_judged"`
 	KBMaxFPRate    float64  `json:"kb_max_fp_rate"`
 	Files          []string `json:"files"`

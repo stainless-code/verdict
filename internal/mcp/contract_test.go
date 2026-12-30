@@ -27,7 +27,7 @@ var wantAnnotations = map[string]toolAnnotations{
 	"index":       {Title: "Query code index", ReadOnlyHint: true, IdempotentHint: true},
 	"ingest":      {Title: "Ingest SARIF findings", IdempotentHint: true},
 	"init": {
-		Title: "Scaffold controls", DestructiveHint: true, IdempotentHint: true,
+		Title: "Scaffold controls", IdempotentHint: true,
 	},
 	"journal":        {Title: "Read bundle journal", ReadOnlyHint: true, IdempotentHint: true},
 	"learn":          {Title: "Manage knowledge base", IdempotentHint: true},

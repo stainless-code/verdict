@@ -60,7 +60,7 @@ var (
 	omitPositionals = map[string]bool{fieldRepo: true, fieldPr: true}
 	omitWorkflow    = map[string]bool{
 		fieldRepo: true, fieldPr: true, "CI": true, "Agent": true, "KeySecret": true, "Print": true,
-		"CommentTrigger": true,
+		"CommentTrigger": true, "Force": true,
 	}
 )
 
@@ -227,10 +227,10 @@ func allTools(rule posture.Rule) []*tool {
 		dataTool(&toolSpec{
 			name: "init",
 			description: "Scaffold .verdict control files from a style preset. Call once in a " +
-				"new repository; yes=true overwrites existing controls. Writes controls and " +
-				"runs a tree check.",
+				"new repository; yes=true adds what existing controls lack and overwrites nothing. " +
+				"Writes controls and runs a tree check.",
 			omit: omitWorkflow,
-			meta: toolMeta{title: "Scaffold controls", mutates: localWrites, destructive: true, idempotent: true},
+			meta: toolMeta{title: "Scaffold controls", mutates: localWrites, idempotent: true},
 		}, toolDeps{commander: fetchRunner}, decodeInit, wireInit, initcore.Run,
 			func(resp *initcore.Response) *jq.Obj { return wireData(resp.Data) }),
 		dataTool(&toolSpec{

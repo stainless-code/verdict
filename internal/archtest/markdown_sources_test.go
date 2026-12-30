@@ -92,6 +92,7 @@ var markdownSources = map[string]markdownSource{
 	"internal/core/demo/summary.go":    {inert: "shell comment"},
 	"internal/core/fetch/scan.go":      {inert: "git porcelain header"},
 	"internal/core/init/ci.go":         {inert: "YAML comments"},
+	"internal/core/init/ciold.go":      {inert: "matches YAML comments"},
 	"internal/core/report/coverage.go": {inert: "terminal message"},
 	"internal/core/report/service.go":  {inert: "diff and list prefixes it reads"},
 	"internal/core/upgrade/service.go": {inert: "shell comment"},

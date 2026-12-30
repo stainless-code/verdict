@@ -7170,25 +7170,40 @@ answer it, which is what keeps CI, evals, and scripts on the documented contract
 Ctrl-D aborts before anything is written.
 
 `init` writes the standard local control files, then runs check-tree
-validation (same filter: own `.verdict/state/` scratch ignored). Existing files
-print a preview and need `--yes`/`--force` (or, in human mode, an
-interactive confirm when stdin is a tty) before overwrite — under `--json`
-there is no prompt: the run refuses typed `needs-confirm` instead. The same
-preview-then-confirm idiom the installer uses. Re-running with the same preset reads as `keep` (idempotent).
+validation (same filter: own `.verdict/state/` scratch ignored). What your team
+wrote stays. A file that exists only gains what it lacks: settings the preset
+has and yours does not, starter rules whose `id` is missing, ignore lines. That
+needs `--yes`, or an interactive confirm when stdin is a tty. Without either,
+and always under `--json`, the run refuses typed `needs-confirm`, says what it
+would add, and writes nothing. A missing `verify.share` is not added to a config
+that exists, because deleting it is how a team asks for clean snapshots. A
+control file `init` cannot parse, one a newer version wrote included, refuses
+`bad-config` and nothing is written: repair that file, or move it away and run
+`init --yes` again, which writes a new one and only adds what the others lack. A control file
+that is a link is left alone, with a warning.
+
+`--force` replaces instead, and prints every line that gets lost before it
+writes. With `--ci` it replaces the CI file alone; without it, the three
+`.verdict/` files. On a terminal it asks first, unless `--yes` is there too.
+Without a terminal, and under `--json`, `--force` is the answer: it writes
+without asking.
+Re-running with the same preset reads as `keep` (idempotent).
 
 Style presets map to panel strictness plus KB retirement thresholds (the KB
 starter is identical across presets):
 
-| preset     | `defaults.budget_usd` | `defaults.panel` members   | `defaults.kb_policy`                                  |
-| ---------- | --------------------- | -------------------------- | ----------------------------------------------------- |
-| `chill`    | `0.10` (smallest)     | none (comments only)       | `min_judged: 10`, `max_fp_rate: 0.7` (retires rarely) |
-| `standard` | `0.50` (default)      | `lead`, `lens-1`           | `min_judged: 5`, `max_fp_rate: 0.5` (code defaults)   |
-| `strict`   | `2.00` (largest)      | `lead`, `lens-1`, `lens-2` | `min_judged: 3`, `max_fp_rate: 0.3` (retires quickly) |
+| preset     | `defaults.panel` members   | `defaults.kb_policy`                                  |
+| ---------- | -------------------------- | ----------------------------------------------------- |
+| `chill`    | none (comments only)       | `min_judged: 10`, `max_fp_rate: 0.7` (retires rarely) |
+| `standard` | `lead`, `lens-1`           | `min_judged: 5`, `max_fp_rate: 0.5` (code defaults)   |
+| `strict`   | `lead`, `lens-1`, `lens-2` | `min_judged: 3`, `max_fp_rate: 0.3` (retires quickly) |
 
-The budget guard grows with the panel it has to cover: every extra member is
-another model per review, so a tighter guard on a deeper preset would refuse
-its own runs. Each pinned roster is one synthesizer plus at least one verifier,
-which is the shape `verdict panel` requires.
+Each pinned roster is one synthesizer plus at least one verifier, which is the
+shape `verdict panel` requires. No preset sets a spend limit: `budget_usd` in
+this file would count for every developer, on a subscription too. Set
+`REVIEW_BUDGET_USD` or `defaults.budget_usd` yourself when you want one (see
+_Cost control_). It compares with earlier runs in `.verdict/state/`, so on a CI
+runner that starts empty it has nothing to compare with.
 
 `.verdict/kb.jsonl` starts with two starter rules (`check-error-paths`,
 `verify-before-claim`, both `status: active`, counters zeroed) ready for
@@ -10687,8 +10702,20 @@ baked into argv: add it yourself after `--` when the run needs it.
 
 `--print` prints the file and writes nothing — no `.verdict/`, no `.github/`,
 no check-tree — so it is the safe way to read a change before committing. An
-existing workflow needs `--yes`/`--force` (or an interactive confirm) like the
-control files, and a refused run writes nothing at all.
+existing workflow that is not what this version writes stays as it is: `--yes`
+leaves it alone and warns, and a run without a flag refuses `needs-confirm` and
+writes nothing at all. `--force` replaces it and prints the lines that get lost
+first. It writes what its flags say, so without `--agent` the new file runs
+`claude`. When the old file runs another agent, reads its key from another
+secret, or has the comment trigger, `init` prints the full command that keeps
+that; the first lines of a generated file name it too. `init` only reads the old
+file for this hint. It names the secret only when the step that runs the agent
+(on GitLab the review job) reads that one secret alone and the command in the
+first lines of the file names the same one. Otherwise it prints `<NAME>` and says
+why.
+
+A `--ci` run leaves every `.verdict/` file that exists alone, whatever is in it.
+Only where there are neither settings nor rules yet does it write them too.
 
 Fork pull requests are skipped. The job carries
 `if: github.event.pull_request.head.repo.full_name == github.repository`

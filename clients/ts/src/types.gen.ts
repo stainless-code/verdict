@@ -1801,7 +1801,6 @@ export interface LearnIncident {
 /** init --json data: the applied preset values and the files they were written to. */
 export interface InitData {
   preset: string;
-  budget_usd: string;
   kb_min_judged: number;
   kb_max_fp_rate: number;
   files: Array<string>;

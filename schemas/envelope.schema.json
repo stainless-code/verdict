@@ -3506,7 +3506,6 @@
       "type": "object",
       "properties": {
         "preset": { "type": "string" },
-        "budget_usd": { "type": "string" },
         "kb_min_judged": { "type": "number" },
         "kb_max_fp_rate": { "type": "number" },
         "files": {
@@ -3525,7 +3524,6 @@
       },
       "required": [
         "preset",
-        "budget_usd",
         "kb_min_judged",
         "kb_max_fp_rate",
         "files",

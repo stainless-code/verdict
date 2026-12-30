@@ -1,17 +1,11 @@
 exit: 0
 --- stdout ---
 init: preset chill (chill: unpinned/10/0.7, standard: lead+1 lens/5/0.5, strict: lead+2 lenses/3/0.3)
---- .verdict/config.json (overwrite) ---
-{
-  "schema_version": "1",
-  "defaults": {
-    "budget_usd": 0.10,
+--- .verdict/config.json (add) ---
     "kb_policy": {
       "min_judged": 10,
       "max_fp_rate": 0.7
     }
-  }
-}
 --- .verdict/kb.jsonl (create) ---
 {"id":"check-error-paths","rule":"Check error paths on every awaited call before approving","scope":"src/*.ts,src/*.js","provenance":"starter","rigor":"pointed","hits":0,"false_hits":0,"judged":0,"status":"active"}
 {"id":"verify-before-claim","rule":"Verify every addressed claim with the repo's own verify command before marking addressed","scope":"*","provenance":"starter","rigor":"walked","hits":0,"false_hits":0,"judged":0,"status":"active"}
@@ -22,14 +16,14 @@ init: preset chill (chill: unpinned/10/0.7, standard: lead+1 lens/5/0.5, strict:
 incidents.jsonl.lock
 kb.jsonl.lock
 reverts.jsonl.lock
-wrote: .verdict/config.json
+added to .verdict/config.json: defaults.kb_policy
 wrote: .verdict/kb.jsonl
 wrote: .verdict/.gitignore
 check-tree: dirty worktree — commit or stash first:
 ?? .verdict/.gitignore
 ?? .verdict/config.json
 ?? .verdict/kb.jsonl
-next: pin real panel slugs in .verdict/config.json, tune defaults.budget_usd, then fetch
+next: pin real panel slugs in .verdict/config.json, then fetch
 --- stderr ---
 warn: init completed; the worktree has uncommitted changes (see check-tree above)
 --- files ---
@@ -41,16 +35,12 @@ incidents.jsonl.lock
 kb.jsonl.lock
 reverts.jsonl.lock
 --- file C/.verdict/config.json ---
-{
-  "schema_version": "1",
-  "defaults": {
-    "budget_usd": 0.10,
+{"schema_version":"1","defaults":{"budget_usd":9.99,
     "kb_policy": {
       "min_judged": 10,
       "max_fp_rate": 0.7
     }
-  }
-}
+  }}
 --- file C/.verdict/kb.jsonl ---
 {"id":"check-error-paths","rule":"Check error paths on every awaited call before approving","scope":"src/*.ts,src/*.js","provenance":"starter","rigor":"pointed","hits":0,"false_hits":0,"judged":0,"status":"active"}
 {"id":"verify-before-claim","rule":"Verify every addressed claim with the repo's own verify command before marking addressed","scope":"*","provenance":"starter","rigor":"walked","hits":0,"false_hits":0,"judged":0,"status":"active"}

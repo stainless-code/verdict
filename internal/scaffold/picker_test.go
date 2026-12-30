@@ -106,10 +106,10 @@ func TestPickFlagsResolvesTheScriptedAnswers(t *testing.T) {
 			prompts:   []string{"ci workflow (none|github|forgejo|gitlab) [gitlab]: "},
 		},
 		{
-			name:    "nothing installed keeps the built-in agent default",
+			name:    "nothing installed names no agent, so init keeps its own default",
 			answers: "\n\n\n",
 			remote:  githubRemote,
-			want:    flags{preset: "standard", ci: "github", agent: "claude"},
+			want:    flags{preset: "standard", ci: "github"},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -336,7 +336,7 @@ func assertPresetWritten(t *testing.T, dir, preset string) {
 	if err != nil {
 		t.Fatalf("no config written: %v", err)
 	}
-	want := map[string]string{"standard": `"budget_usd": 0.50`, "chill": `"budget_usd": 0.10`}[preset]
+	want := map[string]string{"standard": `"min_judged": 5`, "chill": `"min_judged": 10`}[preset]
 	if !strings.Contains(string(body), want) {
 		t.Fatalf("config = %q, want %s", body, want)
 	}

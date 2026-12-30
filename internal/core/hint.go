@@ -347,7 +347,8 @@ var hintRules = []HintRule{
 	},
 	{codes: []string{codeProviderUnknown}, hint: "try: pass --provider github|gitlab|gitcafe|forgejo|bitbucket|azure"},
 	{codes: []string{"already-adopted", "provider-unimplemented"}, hint: "try: use the verb named above for this bundle kind"},
-	{codes: []string{"needs-confirm"}, hint: "try: re-run with --yes after reviewing the preview, then re-run"},
+	{codes: []string{"needs-confirm"}, hint: "try: re-run with --yes to add what is missing, " +
+		"or with --print to see a newer CI file; neither overwrites anything"},
 	{codes: []string{"bad-settings-credentials"}, hint: "try: remove the credential key from the settings file " +
 		"(credentials never live there), then re-run"},
 	{codes: []string{"bad-settings"}, hint: "try: keep only " +

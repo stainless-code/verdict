@@ -5,7 +5,6 @@ init: preset chill (chill: unpinned/10/0.7, standard: lead+1 lens/5/0.5, strict:
 {
   "schema_version": "1",
   "defaults": {
-    "budget_usd": 0.10,
     "kb_policy": {
       "min_judged": 10,
       "max_fp_rate": 0.7
@@ -29,7 +28,7 @@ check-tree: dirty worktree — commit or stash first:
 ?? .verdict/.gitignore
 ?? .verdict/config.json
 ?? .verdict/kb.jsonl
-next: pin real panel slugs in .verdict/config.json, tune defaults.budget_usd, then fetch
+next: pin real panel slugs in .verdict/config.json, then fetch
 --- stderr ---
 warn: init completed; the worktree has uncommitted changes (see check-tree above)
 --- files ---
@@ -44,7 +43,6 @@ reverts.jsonl.lock
 {
   "schema_version": "1",
   "defaults": {
-    "budget_usd": 0.10,
     "kb_policy": {
       "min_judged": 10,
       "max_fp_rate": 0.7
