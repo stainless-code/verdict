@@ -96,7 +96,7 @@ func TestLegacyRunIDIsBitIdenticalWithoutAnOrgPack(t *testing.T) {
 	const ctrlV1 = `{"defaults":{"kb_policy":{"max_chars":120}}}`
 	_, dir := seedReceiptFixture(t, ctrlV1)
 	r := BuildReceipt(baseBuildInput(dir, ctrlV1))
-	if got, want := r.RunID, "353aed72d41e886e611745cc6b485a33cc38508fbdac0e7f4862ccfb4507d28b"; got != want {
+	if got, want := r.RunID, "041fb5624129aee4eac222dc37e4ae1b04c111202e2f32527bfe41dfa44d20c5"; got != want {
 		t.Fatalf("run_id = %s, want the legacy digest %s", got, want)
 	}
 }

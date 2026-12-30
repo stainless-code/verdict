@@ -32,6 +32,7 @@ func specCrossBundle(t *testing.T, partial bool, rows ...core.SpecCheck) {
 	} else {
 		crossBundle(t, "")
 	}
+	writeFile(t, crossStore+"/context.json", `[{"source":"issue-1","role":"spec"}]`)
 	raw, err := json.Marshal(rows)
 	if err != nil {
 		t.Fatal(err)

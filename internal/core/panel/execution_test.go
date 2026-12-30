@@ -200,6 +200,7 @@ func TestExecutionIgnoresAddressedHistory(t *testing.T) {
 
 func TestFailedResultsPublishNoSpecGap(t *testing.T) {
 	dir := executionFixture(t, "confirmed", "finder-2", "return unsafeValue", false)
+	writeExecutionFile(t, dir, "context.json", []byte(`[{"source":"issue-1","role":"spec"}]`))
 	review := strings.TrimSuffix(executionReview, "}") + `,"spec_checks":[{"item":"item-1","status":"violated","finding_sig":"1fd35ceaaa1fc0a98e1486617b35249c646ee577"}]}`
 	writeExecutionFile(t, dir, "review.json", []byte(review))
 	manifest, _ := readObject(dir, "launcher.json")
@@ -218,22 +219,39 @@ func TestFailedResultsPublishNoSpecGap(t *testing.T) {
 	}
 }
 
-// An unfinished review has one thing to say: finish it.
-func TestAnUnfinishedExecutionNamesNoPoint(t *testing.T) {
+// violatedUnion is a joint review in which a point is not met.
+func violatedUnion(t *testing.T, status string, spec bool) string {
+	t.Helper()
 	dir := executionFixture(t, "confirmed", "finder-2", "return unsafeValue", false)
+	if spec {
+		writeExecutionFile(t, dir, "context.json", []byte(`[{"source":"issue-1","role":"spec"}]`))
+	}
 	review := strings.TrimSuffix(executionReview, "}") + `,"spec_checks":[{"item":"item-1","status":"violated"}]}`
 	writeExecutionFile(t, dir, "review.json", []byte(review))
 	for _, name := range []string{"launcher.json", filepath.Join("verification", "verdicts.json")} {
 		doc, _ := readObject(dir, name)
 		doc.Set("review_sha256", testDigest([]byte(review)))
-		if name == "launcher.json" {
-			doc.Set("status", "partial")
+		if name == "launcher.json" && status != "" {
+			doc.Set("status", status)
 		}
 		writeExecutionFile(t, dir, name, []byte(doc.MarshalCompact()))
 	}
-	state := CheckExecution(dir, nil)
+	return dir
+}
+
+// An unfinished review has one thing to say: finish it.
+func TestAnUnfinishedExecutionNamesNoPoint(t *testing.T) {
+	state := CheckExecution(violatedUnion(t, "partial", true), nil)
 	if got := state.EvidenceProblem().Message; got != "execution manifest is incomplete" || state.SpecGap != "" {
 		t.Fatalf("message = %q, spec gap = %q", got, state.SpecGap)
+	}
+}
+
+func TestAPointCountsOnlyWithASpec(t *testing.T) {
+	for _, spec := range []bool{true, false} {
+		if state := CheckExecution(violatedUnion(t, "", spec), nil); state.Gap != "" || (state.SpecGap != "") != spec {
+			t.Errorf("spec %t: gap %q, spec gap %q", spec, state.Gap, state.SpecGap)
+		}
 	}
 }
 

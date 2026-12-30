@@ -62,6 +62,22 @@ assert_file_grep "round 1 kept its invalid bytes" "$LOCAL_DIR/.run.rounds/01.rev
 assert_json_field "launcher.json records the loop" "2" '.repair.rounds_to_valid' "$LAUNCHER"
 assert_json_field "launcher.json records both attempts" "2" '.attempts | length' "$LAUNCHER"
 
+# The bundle has no spec, so points the agent made up count for nothing.
+rm -f "$STUB_REPAIR_COUNT"
+export STUB_REPAIR_MODE=spec-shape
+run_review run acme/app "$LOCAL" --finders 1 --agent claude --rounds 2 --json
+assert_exit "a made-up spec row costs no round" 0
+assert_json_field "round 1 is valid" "1" '.data.repair.rounds_to_valid'
+
+# With a spec it counts, and the first repair request shows what is missing.
+printf '[{"source":"issue-1","role":"spec"}]\n' >"$LOCAL_DIR/context.json"
+printf '<<<UNTRUSTED nonce=abc123 source=context>>>\nissue-1\n- Rename the line\n<<<END UNTRUSTED nonce=abc123>>>\n' >"$LOCAL_DIR/context.txt"
+rm -f "$STUB_REPAIR_COUNT"
+run_review run acme/app "$LOCAL" --finders 1 --agent claude --rounds 2 --json
+assert_exit "a spec row without evidence is repaired in one round" 0
+assert_json_field "round 1 names the shape" "write {path, line, quote}" '.data.repair.attempts[0].problems[0].fix'
+rm "$LOCAL_DIR/context.json" "$LOCAL_DIR/context.txt"
+
 rm -f "$STUB_REPAIR_COUNT"
 before_spawns="$(spawns)"
 export STUB_REPAIR_MODE=always-invalid

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/stainless-code/verdict/internal/core"
+	"github.com/stainless-code/verdict/internal/testkit"
 )
 
 const twoOpenPoints = `{"schema_version":"1","body":"Read it.","approved":true,"comments":[],` +
@@ -18,6 +19,9 @@ const twoOpenPoints = `{"schema_version":"1","body":"Read it.","approved":true,"
 func TestAForcedApprovalNamesEveryOpenPoint(t *testing.T) {
 	t.Chdir(t.TempDir())
 	postBundle(t, twoOpenPoints)
+	testkit.WriteFile(t, ".verdict/state/7/context.json", `[{"source":"issue.md","role":"spec"}]`)
+	testkit.WriteFile(t, ".verdict/state/7/context.txt",
+		"<<<UNTRUSTED nonce=abc123 source=context>>>\nissue.md\n- The line is new\n- The end is gone\n<<<END UNTRUSTED nonce=abc123>>>\n")
 	cmdr := postCommander(t)
 	cmdr.out["gh\x00api\x00user\x00--jq\x00.login"] = scriptResult{stdout: "reviewer-bot\n"}
 	var warnings, human []string

@@ -574,6 +574,9 @@ func readyWithCrossReview(t *testing.T, review, verification string) *readycore.
 	write(t, filepath.Join(bundle, "review.json"), review)
 	write(t, filepath.Join(bundle, "full.diff"), diff)
 	write(t, filepath.Join(bundle, "verification", "plan.json"), plan)
+	if strings.Contains(review, "spec_checks") {
+		write(t, filepath.Join(bundle, "context.json"), `[{"source":"issue-1","role":"spec"}]`)
+	}
 	write(t, filepath.Join(bundle, "launcher.json"), "{"+binding+`,"status":"complete"}`)
 	write(t, filepath.Join(bundle, "verification", "verdicts.json"), "{"+binding+`,"results":[{"sig":"`+signature+`","checker":"finder-2","verdict":"confirmed","evidence":"The selected branch changes the return value.","quote":{"path":"notes.txt","side":"RIGHT","line":1,"text":"return unsafeValue"}}]}`)
 	write(t, filepath.Join(bundle, "findings.json"), `[{"sig":"`+signature+`","status":"open","kind":"inline","severity":"important","verification":{"quote":"verified"`+verification+`}}]`)

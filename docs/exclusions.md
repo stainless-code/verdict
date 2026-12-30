@@ -45,6 +45,11 @@ preserve its bytes, including an unterminated final line. Patch identity uses
 the raw diff. `sensitive.txt` scans the raw diff, so an excluded credential path
 still appears there.
 
+These rules decide what is in the diff. The copy of the repository that an agent
+reviews in still holds the files, except `.env` and other settings files, and
+`full.raw.diff` there holds the fetched bytes. Do not track secrets, and change a
+key that was ever committed.
+
 `excluded.json` records each removed section's path, rule id, and byte count.
 `toc.txt` lists exclusions separately from files with no hunks. The receipt
 exists even when its exclusion list is empty. Rule ids are `default:generated`,

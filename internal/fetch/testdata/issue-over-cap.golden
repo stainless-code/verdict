@@ -465,24 +465,24 @@ rather than becoming ground truth.
 
 ## Spec checklist
 
-At least one `context.txt` source carries `role: spec`. Every bullet, numbered item, and table row in those sources is one checklist item, and a source that enumerates none still states a goal in its first heading, else in its first prose line — that goal is one item. `spec_checks[]` holds one entry per item: `{"item":"<the item text>","status":"met|violated|unmet|n/a"}`. Copy the item text from the spec. The leading list or checklist marker is optional unless multiple items have the same text without it — then copy the original marker to identify the item. For a synthesized goal, you can use the displayed text when it identifies one goal — if several goals share it, cite the full text.
+At least one `context.txt` source carries `role: spec`. Every bullet, numbered item, and table row in those sources is one checklist item, and a source that enumerates none still states a goal in its first heading, else in its first prose line — that goal is one item. `spec_checks[]` holds one entry per item: `{"item":"<the item text>","status":"met|violated|unmet|n/a","evidence":{"path":"<a changed file>","line":<its line>,"quote":"<that line>"}}`. Copy the item text from the spec. The leading list or checklist marker is optional unless multiple items have the same text without it — then copy the original marker to identify the item. For a synthesized goal, you can use the displayed text when it identifies one goal — if several goals share it, cite the full text.
 `violated` also becomes a finding whose `claim` quotes the item.
-`met` and `violated` each need `evidence` — a `path` the diff changes, its `line`, and the exact `quote` from that line. Code or test source the diff changes is evidence; test output (logs, goldens, snapshots, testdata) is not.
-`unmet` means nothing implements the item, so it carries no `evidence` — there is no changed line to quote — and a one-line `note` saying what is missing. `n/a` means the item does not apply: no `evidence`, and a one-line `note` saying why. Never explain a status in evidence, and never echo a `note` into a finding.
+`met` and `violated` each need the whole `evidence` object — a `path` the diff changes, its `line`, and the exact `quote` from that line. Code or test source the diff changes is evidence; test output (logs, goldens, snapshots, testdata) is not.
+`unmet` means nothing implements the item, so it carries no `evidence` — there is no changed line to quote — and instead a one-line `"note"` saying what is missing. `n/a` means the item does not apply: no `evidence`, and a one-line `note` saying why. Never explain a status in evidence, and never echo a `note` into a finding.
 A change the goal does not ask for is a finding with `category: "accidental-commit"` whose `quote` is the changed line — never a `violated` or `unmet` row, because no item asked for it.
 `verdict record --dry-run` names an item that is not in the spec, an item no row covers, a missing note, and evidence that is not code.
 --- file C/.verdict/state/4701/provenance.json ---
 {
   "schema_version": "1",
-  "run_id": "d704a1892789862f806b1d7d11b5d0aa2cdb3a9ce4f81dacc1a5853488cc9b4a",
-  "prompts_hash": "5f673d8540a5d97342e90e6171d38c8de56391c2f1cc8a26be71519014c86ee9",
+  "run_id": "e76151516aaa356dd0e5ed6fda4d3dded590d7ba430200c08754dfb60b0bdfe2",
+  "prompts_hash": "276c7196b53a5ca5bc190eef41d4661c958729cfd6da2c3ca247d30052d709f7",
   "inputs": [
     {
       "kind": "prompt",
       "name": "PROCEDURE.md",
       "status": "included",
-      "sha256": "aa89fd254c8c25164e1ef06486a57811b62173e962f2de15f3f921dd16f27b32",
-      "bytes": 13876
+      "sha256": "5884bc8691dc6b461e88c12d664e15a093c1aa3c3620b731388e7d645edced13",
+      "bytes": 13979
     },
     {
       "kind": "prompt",
@@ -523,8 +523,8 @@ A change the goal does not ask for is a finding with `category: "accidental-comm
       "kind": "prompt",
       "name": "prompts/handoff/findings-contract.md",
       "status": "included",
-      "sha256": "2ab76c814eb59a7545deacca4bb4dd28bada6f1d90d032c26af508b6940066bf",
-      "bytes": 1813
+      "sha256": "e8d4c49e38ec2ed3a6c30c127248e9e9d619f7bccf2e5442e37e2d5bb9c22ad8",
+      "bytes": 1797
     },
     {
       "kind": "prompt",
@@ -558,8 +558,8 @@ A change the goal does not ask for is a finding with `category: "accidental-comm
       "kind": "prompt",
       "name": "prompts/handoff/spec.md",
       "status": "included",
-      "sha256": "acdbb06ebfcb0825f8d1448e981e161b88c93b73ee25a2ef40891aba660bfe80",
-      "bytes": 1661
+      "sha256": "6667166abd4bfd97c34196111edc576de5ee916e460b9969a55019e47df874b4",
+      "bytes": 1767
     },
     {
       "kind": "prompt",
@@ -579,8 +579,8 @@ A change the goal does not ask for is a finding with `category: "accidental-comm
       "kind": "prompt",
       "name": "prompts/review.md",
       "status": "included",
-      "sha256": "768a4af815954de1ee7806c5c0322e36818dc6b9b3adb2cb521e4f53eb4393c9",
-      "bytes": 21283
+      "sha256": "062b9e2ad514ad400f31bde49d0c0841d3a6b0c8a1b3dc5e111e43774374115c",
+      "bytes": 21400
     },
     {
       "kind": "prompt",
@@ -745,8 +745,8 @@ A change the goal does not ask for is a finding with `category: "accidental-comm
       "kind": "bundle",
       "name": "procedure.md",
       "status": "included",
-      "sha256": "d3e7789a05558f24359b00bdc4734d293ff46edfa9d5397d57d85fb52e62e262",
-      "bytes": 5602
+      "sha256": "91d83b1f520de67e0752ca8dc3104a040233bc6b051bbdf7da8c4b8c89bf738c",
+      "bytes": 5692
     },
     {
       "kind": "bundle",
@@ -780,8 +780,8 @@ A change the goal does not ask for is a finding with `category: "accidental-comm
       "kind": "bundle",
       "name": "refs/review-checklist.md",
       "status": "included",
-      "sha256": "cea0d8b5605c198226aab3fac6c2c72238c119526076802adc069ced49c648e5",
-      "bytes": 20075
+      "sha256": "8e7382aec93bf4f54f01d98c6179bfc034be858ae3fdac484b45d7dabb0cf9bb",
+      "bytes": 20192
     },
     {
       "kind": "bundle",

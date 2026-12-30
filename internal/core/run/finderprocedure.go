@@ -52,20 +52,10 @@ func finderSections(dir string) []string {
 			files = append(files, section.name)
 		}
 	}
-	if finderHasSpec(dir) {
+	if readcommon.HasSpec(dir) {
 		files = append(files, "spec.md")
 	}
 	return files
-}
-
-func finderHasSpec(dir string) bool {
-	for _, entry := range readcommon.ContextEntries(dir) {
-		if entry.Role == "spec" {
-			return true
-		}
-	}
-
-	return false
 }
 
 func finderCheckInstructions(text string) string {

@@ -679,7 +679,8 @@ issue, `--issue`, or `--spec` — every enumerated bullet, numbered item, and
 table row needs a `spec_checks[]` entry with the full `item` text and a `status`
 of `met`, `violated`, `unmet` or `n/a`. The leading list or checklist marker
 is optional. When multiple items have the same text without their markers,
-copy each item with its original marker to identify it.
+copy each item with its original marker to identify it. Without such a source the
+change has no points: entries of a review count for nothing, and `record` says so.
 
 `met` and `violated` need an `evidence` naming a
 path the diff changes with its `line` and exact `quote`; `unmet` (nothing

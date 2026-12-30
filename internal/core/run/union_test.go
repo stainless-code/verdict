@@ -87,6 +87,21 @@ func TestFinderProceduresShareS4ContractAndDistinctMethods(t *testing.T) {
 	assertFinderContract(t, second, ".verdict/state/42/x-finder-2/review.json")
 }
 
+// A finder that is offered spec_checks without its shape guesses one, and the
+// guess costs the repair rounds.
+func TestFinderWithoutASpecIsToldToLeaveItsChecksOut(t *testing.T) {
+	t.Parallel()
+	dir := bundleDir(fixtureRoot(t))
+	raw, ref := finderProcedure(dir, ".verdict/state/42", ".verdict/state/42/x-finder-1/review.json", 0)
+	if ref != nil {
+		t.Fatal(ref)
+	}
+	text := string(raw)
+	if strings.Contains(text, "## Spec checklist") || !strings.Contains(text, "this change has no spec, so leave the key out") {
+		t.Errorf("the procedure offers spec_checks and shows no shape:\n%s", text)
+	}
+}
+
 func assertFinderContract(t *testing.T, raw []byte, outputPath string) {
 	t.Helper()
 	if strings.Contains(string(raw), "verdict record --dry-run") || !strings.Contains(string(raw), "Do not invoke record or post during discovery.") {

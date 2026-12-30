@@ -350,7 +350,7 @@ func TestSpecChecklistStaysInTheFactSection(t *testing.T) {
 		`"met|violated|unmet|n/a"`,
 		"Code or test source the diff changes is evidence",
 		"`unmet` means nothing implements the item",
-		"a one-line `note` saying what is missing",
+		"a one-line `\"note\"` saying what is missing",
 		`category: "accidental-commit"`,
 		"`verdict record --dry-run` names an item that is not in the spec",
 	})
