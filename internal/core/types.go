@@ -257,8 +257,10 @@ type ReportGate struct { //nolint:govet // published wire order: passed before d
 	Passed     bool            `json:"passed"`
 	Dimensions []GateDimension `json:"dimensions"`
 	Resume     bool            `json:"-"`
-	Restart    string          `json:"-"`
-	Blocked    string          `json:"-"`
+	// EvidenceIsSpec marks an evidence failure that repeats the spec one.
+	EvidenceIsSpec bool   `json:"-"`
+	Restart        string `json:"-"`
+	Blocked        string `json:"-"`
 	// Unreviewed says which untracked files the review did not see. The
 	// coverage dimension carries it too.
 	Unreviewed string `json:"-"`

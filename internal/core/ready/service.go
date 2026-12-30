@@ -623,10 +623,11 @@ func unreadableStore(err error) string {
 
 func (st *state) retainExecutionGap(execution *panelcore.Execution) {
 	if gap := execution.Problem(); gap != "" {
-		st.blockers = append(st.blockers, Blocker{
-			Kind: kindReviewInsufficient, Detail: gap,
-			Action: "complete the expected execution and cross checks",
-		})
+		action := "complete the expected execution and cross checks"
+		if execution.SpecOnly() {
+			action = panelcore.SpecFix
+		}
+		st.blockers = append(st.blockers, Blocker{Kind: kindReviewInsufficient, Detail: gap, Action: action})
 	}
 }
 

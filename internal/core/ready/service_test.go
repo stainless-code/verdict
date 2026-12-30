@@ -464,14 +464,42 @@ func hasBlocker(blockers []readycore.Blocker, kind string) bool {
 	return false
 }
 
+const readyCrossReview = `{"schema_version":"2","execution":{"id":"execution-A","finders":2},"findings":[{"path":"notes.txt","line":1,"side":"RIGHT","severity":"important","claim":"Unhandled await error path here.","quote":"return unsafeValue","confidence":"high"}]}`
+
 func TestReadyWithholdsOnPriorPanelRefutation(t *testing.T) {
+	resp := readyWithCrossReview(t, readyCrossReview,
+		`,"panel":[{"model":"finder-2","verdict":"refuted","evidence":"Earlier live dispute."}]`)
+	if resp.Ready || resp.GateFailed || !slices.ContainsFunc(resp.Data.Blockers, func(b readycore.Blocker) bool { return b.Kind == "review-insufficient" }) {
+		t.Fatalf("prior refutation ready = %v gateFailed = %v, blockers = %+v", resp.Ready, resp.GateFailed, resp.Data.Blockers)
+	}
+	if resp.Data.Recommendation != "review" {
+		t.Errorf("recommendation = %q, want review: the cross checks are the review's own work", resp.Data.Recommendation)
+	}
+}
+
+// Both reviewers agreeing that a point is not met is no reason to be ready.
+func TestReadyNamesAPointAReviewerCallsNotMet(t *testing.T) {
+	review := strings.TrimSuffix(readyCrossReview, "}") +
+		`,"spec_checks":[{"item":"Page numbers start at 1","status":"violated"}]}`
+	resp := readyWithCrossReview(t, review, "")
+	want := readycore.Blocker{
+		Kind:   "review-insufficient",
+		Detail: "execution: a reviewer says this point of the issue is not met: Page numbers start at 1",
+		Action: "change the code so it meets the point, or correct the point in the issue, then fetch, review and record again",
+	}
+	if resp.Ready || !slices.Contains(resp.Data.Blockers, want) {
+		t.Fatalf("ready = %v, blockers = %+v\nwant %+v", resp.Ready, resp.Data.Blockers, want)
+	}
+}
+
+func readyWithCrossReview(t *testing.T, review, verification string) *readycore.Response {
+	t.Helper()
 	resolved, rs := complianceResolved(t)
 	const head = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 	const signature = "1fd35ceaaa1fc0a98e1486617b35249c646ee577"
 	rs.Execution = &core.ExecutionReference{ID: "execution-A", Finders: 2}
 	rs.Outcomes = []config.CheckObservation{{Check: "head-current", Group: resolved.Plan.Groups[0].ID, Head: head, Passed: true}}
 	bundle := writeReadyBundle(t, rs)
-	const review = `{"schema_version":"2","execution":{"id":"execution-A","finders":2},"findings":[{"path":"notes.txt","line":1,"side":"RIGHT","severity":"important","claim":"Unhandled await error path here.","quote":"return unsafeValue","confidence":"high"}]}`
 	const diff = "diff --git a/notes.txt b/notes.txt\n--- a/notes.txt\n+++ b/notes.txt\n@@ -1 +1 @@\n-return safeValue\n+return unsafeValue\n"
 	const plan = `{"checks":[{"sig":"` + signature + `","origin":"finder-1","checker":"finder-2"}]}`
 	binding := fmt.Sprintf(`"schema_version":"2","execution_id":"execution-A","head_sha":"%s","diff_sha256":"%x","review_sha256":"%x","plan_sha256":"%x"`,
@@ -482,7 +510,7 @@ func TestReadyWithholdsOnPriorPanelRefutation(t *testing.T) {
 	write(t, filepath.Join(bundle, "verification", "plan.json"), plan)
 	write(t, filepath.Join(bundle, "launcher.json"), "{"+binding+`,"status":"complete"}`)
 	write(t, filepath.Join(bundle, "verification", "verdicts.json"), "{"+binding+`,"results":[{"sig":"`+signature+`","checker":"finder-2","verdict":"confirmed","evidence":"The selected branch changes the return value.","quote":{"path":"notes.txt","side":"RIGHT","line":1,"text":"return unsafeValue"}}]}`)
-	write(t, filepath.Join(bundle, "findings.json"), `[{"sig":"`+signature+`","status":"open","kind":"inline","severity":"important","verification":{"quote":"verified","panel":[{"model":"finder-2","verdict":"refuted","evidence":"Earlier live dispute."}]}}]`)
+	write(t, filepath.Join(bundle, "findings.json"), `[{"sig":"`+signature+`","status":"open","kind":"inline","severity":"important","verification":{"quote":"verified"`+verification+`}}]`)
 	req := &readycore.Request{Check: true}
 	req.ReadRequest = core.ReadRequest{
 		Runtime: &core.Runtime{Commander: &readyCommander{head: head}}, Repo: "acme/app", Pr: "5201",
@@ -491,12 +519,7 @@ func TestReadyWithholdsOnPriorPanelRefutation(t *testing.T) {
 	if ref != nil {
 		t.Fatal(ref)
 	}
-	if resp.Ready || resp.GateFailed || !slices.ContainsFunc(resp.Data.Blockers, func(b readycore.Blocker) bool { return b.Kind == "review-insufficient" }) {
-		t.Fatalf("prior refutation ready = %v gateFailed = %v, blockers = %+v", resp.Ready, resp.GateFailed, resp.Data.Blockers)
-	}
-	if resp.Data.Recommendation != "review" {
-		t.Errorf("recommendation = %q, want review: the cross checks are the review's own work", resp.Data.Recommendation)
-	}
+	return resp
 }
 
 var checkGateCommanders = map[string]struct {

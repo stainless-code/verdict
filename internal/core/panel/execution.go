@@ -65,19 +65,21 @@ func parseQuote(raw any) (CodeQuote, error) {
 
 // Execution keeps eligibility derived from bound files out of agent input.
 type Execution struct {
-	Origins        map[string][]string
-	Expected       map[string][]string
-	Checked        map[string][]any
-	Eligible       map[string]bool
-	resume         *resumeCheck
-	BlockingGap    string
-	ID             string
-	dir, head      string
-	receiptSHA     string
-	Gap            string
-	SpecViolations []string
-	Completed      int
-	Active         bool
+	Origins     map[string][]string
+	Expected    map[string][]string
+	Checked     map[string][]any
+	Eligible    map[string]bool
+	resume      *resumeCheck
+	BlockingGap string
+	// SpecGap names a point a reviewer calls not met that no confirmed finding
+	// backs. It withholds the review like BlockingGap does.
+	SpecGap    string
+	ID         string
+	dir, head  string
+	receiptSHA string
+	Gap        string
+	Completed  int
+	Active     bool
 	// CrossRequired records that the bundle captured two-finder mode.
 	CrossRequired bool
 	partial       bool
@@ -468,9 +470,6 @@ func (s *Execution) Stamp(entries []any) {
 		s.stampEntry(row)
 	}
 	s.blockingGap(entries)
-	if s.BlockingGap != "" {
-		s.SpecViolations = nil
-	}
 }
 
 func (s *Execution) stampEntry(row any) {
@@ -508,20 +507,31 @@ const ExecutionEvidencePrefix = "execution: "
 // EvidenceProblem gives the execution gate the same error accounting as the
 // rest of the evidence pass, even when the review contains no findings.
 func (s *Execution) EvidenceProblem() *core.Problem {
-	if !s.CrossRequired || (s.Gap == "" && s.BlockingGap == "") {
+	if !s.CrossRequired || (s.Gap == "" && s.BlockingGap == "" && s.SpecGap == "") {
 		return nil
 	}
 	fix := "re-run the review to obtain complete cross checks"
-	if s.Incomplete() {
+	switch {
+	case s.Incomplete():
 		fix = s.resumeFix()
+	case s.SpecOnly():
+		fix = SpecFix
 	}
 	return &core.Problem{
 		Path:    "$.execution",
 		Code:    core.ProblemCodeExecutionIncomplete,
 		Level:   core.ProblemLevelError,
-		Message: strings.TrimSpace(s.Gap + " " + s.BlockingGap),
+		Message: s.gapMessage(),
 		Fix:     fix,
 	}
+}
+
+func (s *Execution) gapMessage() string {
+	message := strings.TrimSpace(s.Gap + " " + s.BlockingGap)
+	if message == "" || s.SpecGap == "" {
+		return message + s.SpecGap
+	}
+	return message + "; " + s.SpecGap
 }
 
 // ApplyEvidence refreshes the execution gap on a previously stored receipt.
@@ -693,7 +703,19 @@ func (s *Execution) Problem() string {
 	if s.BlockingGap != "" {
 		return "execution: " + s.BlockingGap
 	}
+	if s.SpecGap != "" {
+		return "execution: " + s.SpecGap
+	}
 	return ""
+}
+
+// SpecFix is what a person can do about a point a reviewer calls not met.
+const SpecFix = "change the code so it meets the point, or correct the point in the issue, " +
+	"then fetch, review and record again"
+
+// SpecOnly reports a finished review held back by nothing but SpecGap.
+func (s *Execution) SpecOnly() bool {
+	return s != nil && s.CrossRequired && s.SpecGap != "" && s.Gap == "" && s.BlockingGap == ""
 }
 
 // EligibleCross requires completion and every assigned checker.
@@ -736,14 +758,10 @@ func (s *Execution) specGap(review *jq.Obj) {
 	rows, _ := review.Get("spec_checks")
 	for _, row := range jq.Elements(rows) {
 		sig := jq.StrOf(readcommon.FieldOf(row, "finding_sig"))
-		if readcommon.FieldOf(row, fieldStatus) != "violated" {
-			continue
+		if readcommon.FieldOf(row, fieldStatus) == "violated" && !s.Eligible[sig] {
+			s.SpecGap = "a reviewer says this point of the issue is not met: " + jq.StrOf(readcommon.FieldOf(row, "item"))
+			return
 		}
-		if !s.Eligible[sig] {
-			s.BlockingGap = "spec violation lacks an eligible cross-checked finding"
-			continue
-		}
-		s.SpecViolations = append(s.SpecViolations, jq.StrOf(readcommon.FieldOf(row, "item")))
 	}
 }
 
@@ -778,7 +796,7 @@ func (s *Execution) seal(gap string) {
 		if gap != gapIncomplete {
 			s.Checked = nil
 		}
-		s.SpecViolations = nil
+		s.SpecGap = ""
 	}
 }
 

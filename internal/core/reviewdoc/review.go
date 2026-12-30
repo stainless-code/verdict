@@ -107,6 +107,15 @@ func rawJSON(item any) ([]byte, bool) {
 // SpecFailuresOfBundle reads the record receipt's stored spec checks and
 // returns every check that withholds approval, in stored order.
 func SpecFailuresOfBundle(dir string) []core.SpecFailure {
+	return SpecFailures(recordOf(dir))
+}
+
+// SpecChecksOfBundle reads every spec check the record receipt stores.
+func SpecChecksOfBundle(dir string) []core.SpecCheck {
+	return SpecChecksTyped(recordOf(dir))
+}
+
+func recordOf(dir string) *jq.Obj {
 	raw, err := noblock.ReadFile(dir + readcommonRecordSuffix)
 	if err != nil {
 		return nil
@@ -119,7 +128,7 @@ func SpecFailuresOfBundle(dir string) []core.SpecFailure {
 	if !ok {
 		return nil
 	}
-	return SpecFailures(obj)
+	return obj
 }
 
 const readcommonRecordSuffix = "/record.json"

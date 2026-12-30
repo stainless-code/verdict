@@ -197,7 +197,7 @@ func TestExecutionIgnoresAddressedHistory(t *testing.T) {
 	}
 }
 
-func TestFailedResultsDoNotPublishSpecViolations(t *testing.T) {
+func TestFailedResultsPublishNoSpecGap(t *testing.T) {
 	dir := executionFixture(t, "confirmed", "finder-2", "return unsafeValue", false)
 	review := strings.TrimSuffix(executionReview, "}") + `,"spec_checks":[{"item":"item-1","status":"violated","finding_sig":"1fd35ceaaa1fc0a98e1486617b35249c646ee577"}]}`
 	writeExecutionFile(t, dir, "review.json", []byte(review))
@@ -212,8 +212,8 @@ func TestFailedResultsDoNotPublishSpecViolations(t *testing.T) {
 		"verdict", "insufficient", "evidence", "Unassigned extra result.")))
 	writeExecutionFile(t, dir, path, []byte(receipt.MarshalCompact()))
 	state := CheckExecution(dir, nil)
-	if state.Problem() != "execution: execution received an unexpected checker or duplicate" || len(state.SpecViolations) != 0 {
-		t.Fatalf("problem = %q, spec violations = %v", state.Problem(), state.SpecViolations)
+	if state.Problem() != "execution: execution received an unexpected checker or duplicate" || state.SpecGap != "" {
+		t.Fatalf("problem = %q, spec gap = %q", state.Problem(), state.SpecGap)
 	}
 }
 

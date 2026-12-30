@@ -120,7 +120,6 @@ func Replay(ctx context.Context, req *Request) (*PolicyReplay, *core.RefusalErro
 	if st.policy == nil || st.policy.Resolved == nil {
 		return nil, replayRefusal("run bundle carries no typed policy to replay against — re-fetch or re-run the bundle")
 	}
-	st.specFailures = specFailuresWithExecution(st)
 	candidate, candidateRoot, ref := resolveCandidatePolicy(req.Flags.Policy, st.policy.Resolved, st.policy.BaseSHA)
 	if ref != nil {
 		return nil, ref

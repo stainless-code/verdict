@@ -258,6 +258,22 @@ func (keys specItemIndex) match(citation string) (*SpecItem, string) {
 	}
 }
 
+// SpecItemKey is a citation without its list marker and extra spaces.
+func SpecItemKey(citation string) string {
+	return stripSpecMarker(normalizeLine(citation))
+}
+
+// SameSpecItem reports two citations of one item. The marker is optional, so
+// it tells two items apart only when both citations carry one.
+func SameSpecItem(a, b string) bool {
+	a, b = normalizeLine(a), normalizeLine(b)
+	if a == b {
+		return true
+	}
+	key := stripSpecMarker(a)
+	return key == stripSpecMarker(b) && (a == key || b == key)
+}
+
 func stripSpecMarker(text string) string {
 	if heading, ok := atxHeadingText(text); ok && heading != "" {
 		return heading

@@ -12,6 +12,7 @@ import (
 	"github.com/stainless-code/verdict/internal/cli"
 	"github.com/stainless-code/verdict/internal/core"
 	coreexec "github.com/stainless-code/verdict/internal/core/exec"
+	panelcore "github.com/stainless-code/verdict/internal/core/panel"
 	reportcore "github.com/stainless-code/verdict/internal/core/report"
 	"github.com/stainless-code/verdict/internal/core/risk"
 	"github.com/stainless-code/verdict/internal/readcommon"
@@ -50,7 +51,9 @@ const (
 		"chunk in chunks[] when the bundle is chunked), then re-record or re-post"
 	actionRisk        = "resolve the open findings that raise the reported risk, or re-record a lower risk claim"
 	actionRiskUnknown = "record a risk claim in review.json (risk: low|medium|high|critical), then re-record"
-	actionSpec        = "satisfy or correct the violated spec check in review.json, then re-record"
+	actionSpec        = panelcore.SpecFix
+	actionSpecUnknown = "read the point and the code yourself: if the point is not met, change the code, " +
+		"otherwise say it more clearly in the issue, then fetch, review and record again"
 )
 
 // DefaultLive is the --live posture a gate run starts from.
@@ -175,7 +178,7 @@ func gateActions(gate *core.ReportGate) []string {
 		actions = append(actions, action)
 	}
 	for _, dim := range gate.Dimensions {
-		if resumeCovers(gate, dim) {
+		if coveredElsewhere(gate, dim) {
 			continue
 		}
 		if action := gateAction(dim); action != "" {
@@ -198,8 +201,15 @@ func stoppedAction(gate *core.ReportGate) string {
 	return ""
 }
 
-func resumeCovers(gate *core.ReportGate, dim core.GateDimension) bool {
-	return stoppedAction(gate) != "" && (dim.ID == idFindings || dim.ID == idEvidence)
+// coveredElsewhere reports a dimension whose failure another action repairs.
+func coveredElsewhere(gate *core.ReportGate, dim core.GateDimension) bool {
+	switch dim.ID {
+	case idFindings:
+		return stoppedAction(gate) != ""
+	case idEvidence:
+		return stoppedAction(gate) != "" || gate.EvidenceIsSpec
+	}
+	return false
 }
 
 func gateAction(dim core.GateDimension) string {
@@ -254,8 +264,11 @@ var gateActionsByID = map[string]func(status string) string{
 		return ""
 	},
 	idSpec: func(status string) string {
-		if status == statusPass {
+		switch status {
+		case statusPass:
 			return ""
+		case statusUnknown:
+			return actionSpecUnknown
 		}
 		return actionSpec
 	},

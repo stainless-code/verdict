@@ -184,6 +184,10 @@ func evidenceDimension(st *state) core.GateDimension {
 	}
 	switch kind {
 	case evidencePresent:
+		if evidenceIsSpec(st) {
+			detail := "a reviewer says a point of the issue is not met, see spec" + codedInsufficient()
+			return core.GateDimension{ID: dimEvidence, Status: dimFail, Count: new(1), Detail: detail}
+		}
 		return gatePresentEvidence(st.evidence.receipt)
 	case evidenceStale:
 		detail := evidenceStaleDetail(st.headSHA, st.evidence.recordedHead)
@@ -241,6 +245,14 @@ func gatePresentEvidence(ev *core.EvidenceReceipt) core.GateDimension {
 	}
 	detail := evidenceSatisfiedDetail(ev)
 	return core.GateDimension{ID: dimEvidence, Status: dimPass, Count: new(0), Detail: detail}
+}
+
+// evidenceIsSpec reports an evidence check that fails for nothing but a point
+// a reviewer calls not met, which the spec line already names.
+func evidenceIsSpec(st *state) bool {
+	receipt := st.currentEvidenceReceipt()
+	return receipt != nil && receipt.Insufficient && st.execution.SpecOnly() &&
+		len(evidenceGapParts(receipt)) == 0 && (st.flags.Check == "" || gatePendingCross(st) == 0)
 }
 
 func evidenceSatisfiedDetail(ev *core.EvidenceReceipt) string {

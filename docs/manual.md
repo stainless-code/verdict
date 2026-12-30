@@ -2593,8 +2593,10 @@ any spec check the stored record graded `violated` or `unmet`
 (`gate: spec fail  violated spec check: <item>` or
 `unmet spec check: <item>`, the count tallying every failed
 item and the detail naming the first) and passes on `met`, `n/a`, or no spec
-checks at all: the
-
+checks at all. When the two reviewers of one execution grade an item
+differently, or the execution did not finish, `spec` reads `unknown` and the
+detail says which of the two it is and names the item. `report` lists every
+item with its result under `points of the issue`. The
 derived approval withholds on a violation, so a gate passing over one would
 certify a review the decision refuses. `evidence` `pass`
 needs the current head's evidence receipt with `insufficient: false` and, under

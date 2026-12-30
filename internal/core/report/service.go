@@ -73,6 +73,7 @@ type state struct {
 	compliance         *config.ReadCompliance
 	decisionCompliance *config.ReadCompliance
 	specFailures       []core.SpecFailure
+	specPoints         []specPoint
 	approval           *core.ApprovalReceipt
 	requiredGaps       []string
 	panel              []any
@@ -143,7 +144,6 @@ func Run(ctx context.Context, req *Request) (*Response, *core.RefusalError) {
 	attachCostMTD(st)
 
 	evaluateCompliance(st)
-	st.specFailures = specFailuresWithExecution(st)
 	st.approval = approval.Evaluate(st.entries, flags.Check, flags.Category, st.decisionCompliance,
 		st.specFailures, st.evidenceInput())
 	applyDisplayFloor(st)
@@ -160,25 +160,6 @@ func loadCompareState(st *state) *core.RefusalError {
 		return nil
 	}
 	return loadCompare(st)
-}
-
-func specFailuresWithExecution(st *state) []core.SpecFailure {
-	failures := reviewdoc.SpecFailuresOfBundle(st.dir)
-	if !st.execution.Active {
-		return failures
-	}
-	violated := make(map[string]bool, len(st.execution.SpecViolations))
-	for _, item := range st.execution.SpecViolations {
-		violated[item] = true
-	}
-	kept := make([]core.SpecFailure, 0, len(failures))
-	for _, failure := range failures {
-		if failure.Status == "violated" && !violated[failure.Item] {
-			continue
-		}
-		kept = append(kept, failure)
-	}
-	return kept
 }
 
 func validateReportFlags(flags *Flags) *core.RefusalError {
@@ -300,6 +281,8 @@ func loadState(ctx context.Context, st *state) *core.RefusalError {
 	st.execution = execution
 	execution.Stamp(st.entries)
 	execution.ApplyEvidence(st.currentEvidenceReceipt())
+	st.specFailures = reviewdoc.SpecFailuresOfBundle(st.dir)
+	st.specPoints = specPointsOf(st)
 	return nil
 }
 
