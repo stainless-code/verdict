@@ -21,7 +21,8 @@ import (
 )
 
 // The agent waits for the host's part, then reports each file of $FILES that it
-// can read by its absolute path.
+// can read by its absolute path. It fails at its end: an agent that exits 0
+// without a review is started again, and would wait on the pipe forever.
 const readsByPath = `#!/bin/sh
 /bin/cat "$HOME/.pi/go.fifo" >/dev/null
 echo STARTED
@@ -31,6 +32,7 @@ IFS=:
 for f in $FILES; do
   if /bin/cat "$f" 2>/dev/null | /usr/bin/grep READABLE >/dev/null; then echo "READ $f"; fi
 done
+exit 7
 `
 
 var (
