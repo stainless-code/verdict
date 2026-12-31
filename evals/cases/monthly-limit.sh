@@ -144,7 +144,25 @@ assert_file_grep "a demo is kept for the month, under the repository it reviewed
 limits 1
 EVAL_SANDBOX="$SANDBOX/shown" run_review demo --agent claude --json
 assert_refusal "a demo over the limit" "spend-capped"
-assert_json_field "it offers what demo has: raising the limit, no consent" true \
+assert_json_field "it offers raising the limit, no consent" true \
   '.error.message | (contains("raise your own limit, spend.monthly_budget_usd") and (contains("consent") | not))'
+
+assert_own_advice "a demo over the limit" demo
+
+# Whoever asks for a known estimate is told which setting that is, and what the
+# command at hand can do about it.
+printf 'top\nnewest line\nbottom\n' >"$SANDBOX/shown/notes.txt"
+for spend in '{"require_known_estimate":true}' '{"require_known_estimate":true,"monthly_budget_usd":100}'; do
+  printf '{"spend":%s}\n' "$spend" >"$HOSTS/settings.json"
+  EVAL_SANDBOX="$SANDBOX/shown" run_review demo --agent claude --json
+  assert_known_estimate "demo with $spend" demo
+  EVAL_SANDBOX="$SANDBOX/shown" run_review loop acme/app --agent claude --max-rounds 1 --no-sandbox --json
+  assert_known_estimate "loop with $spend" loop
+  EVAL_SANDBOX="$SANDBOX/shown" run_review fetch-local acme/app known --base HEAD~1 --json -- notes.txt
+  assert_known_estimate "fetch-local with $spend" fetch-local
+  EVAL_SANDBOX="$SANDBOX/shown" run_review fetch-local acme/app known --base HEAD~1 --consent-over-budget --json -- notes.txt
+  EVAL_SANDBOX="$SANDBOX/shown" run_review run acme/app local-known --agent claude --json
+  assert_known_estimate "run with $spend" run
+done
 
 eval_end

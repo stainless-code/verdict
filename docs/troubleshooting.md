@@ -543,9 +543,9 @@ Fix: re-run with `--consent-over-budget` once the spend is approved, or raise `R
 
 ## `budget-unknown`
 
-Cause: no usable cost projection exists and the operator settings require a known estimate.
+Cause: nothing says beforehand what this run will cost, and your settings require that: `spend.require_known_estimate` in the settings file that the message names.
 
-Fix: re-run with `--consent-over-budget` to consent to the blind run (or turn off `require_known_estimate` and fetch again). `run` never knows beforehand what it will cost, so with that setting every `run` needs the flag; a higher limit does not help.
+Fix: turn that setting off and fetch again. `fetch`, `fetch-local` and `run` can also go on once with `--consent-over-budget`. `run` never knows beforehand what it will cost, so with that setting every `run` needs the flag; a higher limit does not help. `loop`, `drain`, `demo` and `backtest replay` do not have it, so they work only with the setting off.
 
 ## `budget-unpriceable`
 

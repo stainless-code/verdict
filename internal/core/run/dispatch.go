@@ -109,8 +109,9 @@ func (st *state) authorizeSpawn(ctx context.Context, dir, launchID, model string
 		return nil, st.refuse(codeBadFlags, "monthly spend ceiling must be a finite nonnegative USD amount")
 	}
 	if policy.RequireKnown && policy.MonthlyCap == "" {
-		return nil, st.refuse(codeBudgetUnknown, "an agent spawn has no known price — the operator settings "+
-			"require a known estimate, so the loop cannot launch it")
+		return nil, st.refuse(codeBudgetUnknown, "nothing says beforehand what an agent of the loop costs, and your "+
+			"settings require that: "+
+			st.turnOffKnown())
 	}
 	row := jq.NewObj("at", core.NowUTC(st.now()), "execution_id", launchID, "scope", spend.ScopeSpawn,
 		"agent", st.req.Agent, "model", model, "projected_usd", nil, "budget_usd", budgetNumber(policy.Budget),

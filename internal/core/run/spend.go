@@ -41,7 +41,7 @@ func (st *state) authorizeSpend(ctx context.Context, dir string, rounds int) *co
 	case captured != nil && captured.Execution != nil && (st.twoFinders || !st.req.SpendReceipt):
 		return st.authorizeSpendPlan(ctx, dir, captured, rounds)
 	case st.req.SpendPlan != nil:
-		return st.refuse(codeBadFlags, "spend plan requires a captured S5 execution")
+		return st.refuse(codeBadFlags, "a spend plan needs an execution that the fetch captured")
 	case !st.req.SpendReceipt:
 		return nil
 	}
@@ -144,8 +144,7 @@ func (st *state) checkAndRecord(ctx context.Context, dir, execution string, roun
 		return st.refuse(authorization.Code, "hard billing caps are unsupported — remove spend.enforce_cap")
 	}
 	if authorization.Code != "" {
-		return st.refuse(authorization.Code, "S5 spend authorization required — "+
-			st.consentOr("change the setting that asks for it"+st.andAgain()))
+		return st.refuse(authorization.Code, st.whyNotAuthorized(authorization.Code, projection, policy))
 	}
 	return st.spendReceipt(ctx, dir, execution, rounds, phases, projection, policy)
 }
@@ -219,8 +218,7 @@ func (st *state) checkMonthlyUnknown(policy spend.Policy, mtdUnknown, projUnknow
 		culprit = "month-to-date has unknown-cost receipts"
 	}
 	msg := "monthly spend unknown — " + culprit +
-		" — the operator settings require a known estimate — " +
-		st.consentOr("turn off spend.require_known_estimate there"+st.andAgain())
+		", and your settings require it to be known: " + st.turnOffKnown()
 	return st.refuse(codeBudgetUnknown, msg)
 }
 
@@ -251,6 +249,26 @@ func (st *state) consentOr(remedy string) string {
 		return remedy
 	}
 	return "pass run --consent-over-budget for this invocation or " + remedy
+}
+
+// turnOffKnown names the setting that asks for a known estimate, and its file.
+func (st *state) turnOffKnown() string {
+	return config.KnownEstimateSetting(st.req.Env) + " — " + st.consentOr("turn it off there"+st.andAgain())
+}
+
+// whyNotAuthorized is about the limits of one review, by the setting that
+// holds.
+func (st *state) whyNotAuthorized(code string, projection spend.Projection, policy spend.Policy) string {
+	projected := "this review will likely cost $" + displayOrZero(projectedString(projection)) + ", more than "
+	switch code {
+	case codeSpendCapped:
+		return projected + "your limit of $" + policy.Personal + " for one review, spend.budget_usd in the operator settings — " +
+			st.consentOr("raise it there"+st.andAgain())
+	case codeBudgetUnknown:
+		return notKnownYet + ", and your settings require that: " + st.turnOffKnown()
+	}
+	return projected + "the budget of $" + policy.Budget + ", from REVIEW_BUDGET_USD or the budget_usd default — " +
+		st.consentOr("raise it there"+st.andAgain())
 }
 
 func (st *state) andAgain() string {

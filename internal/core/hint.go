@@ -43,9 +43,9 @@ const (
 		"if this one repeats the problem named above; --keep keeps the bundle to inspect"
 	shippedAgentHint = "try: put the real agent CLI first on PATH (this verb launches only the " +
 		"built-in agent table), or pass --agent for the one you meant"
-	raiseAndStartHint = "try: raise the limit where the message says, then start again"
-	knownAndStartHint = "try: turn off require_known_estimate where the message names it, then start again; " +
-		"with --max-cost-usd use an agent that reports its cost"
+	raiseBudgetHint     = "try: raise REVIEW_BUDGET_USD or the budget_usd default, whichever the message names, then start again"
+	raiseAndStartHint   = "try: raise the limit where the message says, then start again"
+	knownAndStartHint   = "try: turn off spend.require_known_estimate in the settings file that the message names, then start again"
 	noOptOutSandboxHint = "try: on Linux install bubblewrap and allow unprivileged user namespaces, " +
 		"or pass --agent for one verified there"
 )
@@ -320,8 +320,14 @@ var hintRules = []HintRule{
 	{codes: []string{"rigor-below-floor"}, hint: "try: deepen the evidence for the named findings, " +
 		"or re-run with --force to publish them and record the bypass"},
 	{codes: []string{"approve-blocked"}, hint: "try: clear what the message names, or re-run with --force"},
-	{codes: []string{"budget-exceeded"}, hint: "try: re-run with --consent-over-budget once the spend " +
-		"is approved, or raise REVIEW_BUDGET_USD/the typed budget_usd default"},
+	{
+		codes: []string{"budget-exceeded"}, hint: "try: re-run with --consent-over-budget once the spend " +
+			"is approved, or raise REVIEW_BUDGET_USD/the typed budget_usd default",
+		verbs: &verbLines{
+			backtest: raiseBudgetHint, demo: raiseBudgetHint, loop: raiseBudgetHint,
+			drain: "try: raise REVIEW_BUDGET_USD or the budget_usd default, then fetch again and re-run drain",
+		},
+	},
 	{codes: []string{"spend-unreadable"}, hint: "try: apply the fix the message gives for " +
 		"each file it names, then re-run — no consent flag lifts this"},
 	{
@@ -338,10 +344,11 @@ var hintRules = []HintRule{
 		"it, with --resume, which keeps the reviewers that finished"},
 	{
 		codes: []string{"budget-unknown"}, hint: "try: re-run with --consent-over-budget, or turn off " +
-			"require_known_estimate and fetch again",
+			"spend.require_known_estimate in the settings file that the message names, and fetch again",
 		verbs: &verbLines{
 			backtest: knownAndStartHint, demo: knownAndStartHint, loop: knownAndStartHint,
-			drain: "try: turn off require_known_estimate, then fetch again and re-run drain",
+			drain: "try: turn off spend.require_known_estimate in the settings file that the message names, " +
+				"then fetch again and re-run drain",
 		},
 	},
 	{codes: []string{"bad-usage"}, hint: "try: fix the usage record named above to match " +

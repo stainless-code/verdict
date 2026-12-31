@@ -92,11 +92,15 @@ bad-validation	try: fix validation.json to match schemas/validation.schema.json 
 bad-validation (demo)	try: re-run for a fresh bundle, or with another agent (--agent <name>) if this one repeats the problem named above; --keep keeps the bundle to inspect
 bind-required	try: address the cause above, then re-run the same command
 budget-exceeded	try: re-run with --consent-over-budget once the spend is approved, or raise REVIEW_BUDGET_USD/the typed budget_usd default
-budget-unknown	try: re-run with --consent-over-budget, or turn off require_known_estimate and fetch again
-budget-unknown (backtest)	try: turn off require_known_estimate where the message names it, then start again; with --max-cost-usd use an agent that reports its cost
-budget-unknown (demo)	try: turn off require_known_estimate where the message names it, then start again; with --max-cost-usd use an agent that reports its cost
-budget-unknown (drain)	try: turn off require_known_estimate, then fetch again and re-run drain
-budget-unknown (loop)	try: turn off require_known_estimate where the message names it, then start again; with --max-cost-usd use an agent that reports its cost
+budget-exceeded (backtest)	try: raise REVIEW_BUDGET_USD or the budget_usd default, whichever the message names, then start again
+budget-exceeded (demo)	try: raise REVIEW_BUDGET_USD or the budget_usd default, whichever the message names, then start again
+budget-exceeded (drain)	try: raise REVIEW_BUDGET_USD or the budget_usd default, then fetch again and re-run drain
+budget-exceeded (loop)	try: raise REVIEW_BUDGET_USD or the budget_usd default, whichever the message names, then start again
+budget-unknown	try: re-run with --consent-over-budget, or turn off spend.require_known_estimate in the settings file that the message names, and fetch again
+budget-unknown (backtest)	try: turn off spend.require_known_estimate in the settings file that the message names, then start again
+budget-unknown (demo)	try: turn off spend.require_known_estimate in the settings file that the message names, then start again
+budget-unknown (drain)	try: turn off spend.require_known_estimate in the settings file that the message names, then fetch again and re-run drain
+budget-unknown (loop)	try: turn off spend.require_known_estimate in the settings file that the message names, then start again
 budget-unpriceable	try: address the cause above, then re-run the same command
 bundle-ambiguous	try: address the local bundle as local-<name>; the bare name resolves to a different directory than the discovered one
 bundle-outdated	try: re-create the bundle with this verdict — re-fetch a review bundle (verdict fetch, or verdict fetch-local), re-run the review and record, re-run a benchmark bundle — then re-run

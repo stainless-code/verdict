@@ -25,7 +25,7 @@ func TestARefusalOffersOnlyWhatTheCommandHas(t *testing.T) {
 		"drain":               {&yours, "— raise your own limit, spend.monthly_budget_usd in the operator settings, and fetch again", []string{"consent"}, core.SpendMeans{NoConsent: true}},
 		"loop":                {&yours, "— raise your own limit, spend.monthly_budget_usd in the operator settings, and start again", []string{"consent", "fetch"}, core.SpendMeans{NoConsent: true, FetchesItself: true}},
 		"loop, repository":    {&its, "defaults.monthly_budget_usd in .verdict/config.json: get the change onto the base branch, then start again", []string{"consent", "fetch"}, core.SpendMeans{NoConsent: true, FetchesItself: true}},
-		"loop, unknown costs": {&known, "— turn off spend.require_known_estimate there and start again", []string{"consent", "fetch"}, core.SpendMeans{NoConsent: true, FetchesItself: true}},
+		"loop, unknown costs": {&known, "spend.require_known_estimate in your settings file — turn it off there and start again", []string{"consent", "fetch"}, core.SpendMeans{NoConsent: true, FetchesItself: true}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

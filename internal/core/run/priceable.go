@@ -150,6 +150,7 @@ func (st *state) refuseUnpriceable(monthlyCap string, requireKnown bool) *core.R
 	if !st.req.SpendMeans.NoConsent {
 		bound += ", or pass --consent-over-budget for this invocation"
 	}
-	return st.refuse(codeBudgetUnpriceable, why+" — the monthly ceiling requires a known estimate, so "+
+	return st.refuse(codeBudgetUnpriceable, why+" — your settings require a known estimate beside the monthly "+
+		"ceiling ("+config.KnownEstimateSetting(st.req.Env)+"), so "+
 		"run refuses before launching anything: "+UnpriceableFix(st.req, st.defs, bound))
 }

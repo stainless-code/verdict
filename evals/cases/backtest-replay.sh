@@ -167,6 +167,14 @@ assert_json_field "unpriced total" "null" '.data.budgets.spent_usd'
 assert_json_field "unpriced count" "1" '.data.budgets.unpriced_reviews'
 assert_file_grep "unknown spend footer" "$EVAL_ERR" 'spend: unknown over 1 review (all unpriced)'
 
+for spend in '{"require_known_estimate":true}' '{"require_known_estimate":true,"monthly_budget_usd":100}'; do
+  mkdir -p "$EVAL_SANDBOX/known/verdict"
+  printf '{"spend":%s}\n' "$spend" >"$EVAL_SANDBOX/known/verdict/settings.json"
+  run_review backtest mine --since "$BASE" --run known --json
+  XDG_CONFIG_HOME="$EVAL_SANDBOX/known" run_review backtest replay --run known --agent claude --json
+  XDG_CONFIG_HOME="$EVAL_SANDBOX/known" assert_known_estimate "replay with $spend" backtest
+done
+
 run_review backtest replay --run missing --agent claude --json
 assert_exit "missing run refuses" 1
 assert_refusal "missing run" "missing-bundle"
