@@ -32,9 +32,14 @@ func answers(calls *int, statuses ...int) transport {
 		if status == 0 {
 			return nil, errors.New("connection refused")
 		}
+		if status == noAnswer {
+			return nil, os.ErrDeadlineExceeded
+		}
 		return &http.Response{StatusCode: status, Body: http.NoBody, Request: req, Header: http.Header{}}, nil
 	}
 }
+
+const noAnswer = -1
 
 type askCase struct {
 	name     string
@@ -52,6 +57,7 @@ func TestAskIsPatientAndThenFails(t *testing.T) {
 	const (
 		mine   = "https://stainless-code.com/verdict/page"
 		theirs = "https://tool.example/install.sh"
+		silent = "https://www.codebuddy.ai/docs"
 	)
 	for _, tc := range []askCase{
 		{name: "answers", url: mine, statuses: []int{200}, calls: 1},
@@ -61,6 +67,9 @@ func TestAskIsPatientAndThenFails(t *testing.T) {
 		{name: "ours in trouble is not gone", url: mine, statuses: []int{404, 503}, calls: 5, waited: 45 * time.Second, problem: "HTTP 503 after 5 tries"},
 		{name: "ours must open for a script", url: mine, statuses: []int{403}, calls: 5, waited: 45 * time.Second, problem: "HTTP 403 after 5 tries"},
 		{name: "theirs may turn scripts away", url: theirs, statuses: []int{403}, calls: 1, note: "answers a script with HTTP 403, so open it by hand"},
+		{name: "no answer in time", url: theirs, statuses: []int{noAnswer}, calls: 5, waited: 45 * time.Second, problem: `Get "` + theirs + `": i/o timeout after 5 tries`},
+		{name: "a host that never answers scripts", url: silent, statuses: []int{noAnswer}, calls: 1, note: "leaves a script without an answer, so open it by hand"},
+		{name: "a page gone from such a host", url: silent, statuses: []int{404}, calls: 5, waited: 45 * time.Second, problem: "HTTP 404 after 5 tries", gone: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -302,17 +311,26 @@ func readText(t *testing.T, root string) map[string][]string {
 
 func TestEveryExceptionIsStillPrinted(t *testing.T) {
 	t.Parallel()
-	c := &collector{places: map[string][]string{}}
-	root := filepath.Join("..", "..")
-	if err := c.text(root); err != nil {
-		t.Fatal(err)
-	}
-	if err := c.binary(t.Context(), root); err != nil {
-		t.Fatal(err)
-	}
+	c := collected(t)
 	for address := range notAsked {
 		if len(c.places[address]) == 0 {
 			t.Errorf("notAsked excuses %s, which nothing prints any more", address)
 		}
 	}
+	printed := strings.Join(slices.Collect(maps.Keys(c.places)), "\n")
+	for host := range silentHosts {
+		if !strings.Contains(printed, "https://"+host+"/") {
+			t.Errorf("silentHosts excuses %s, which nothing prints any more", host)
+		}
+	}
+}
+
+func collected(t *testing.T) *collector {
+	t.Helper()
+	c := &collector{places: map[string][]string{}}
+	root := filepath.Join("..", "..")
+	if err := errors.Join(c.text(root), c.binary(t.Context(), root)); err != nil {
+		t.Fatal(err)
+	}
+	return c
 }

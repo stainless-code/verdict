@@ -69,6 +69,7 @@ const (
 	citationPattern = "a citation pattern that SOURCES.md spells out"
 	apiBase         = "a base that a program completes"
 	signer          = "a name in a release's signature, which cosign compares"
+	fileFormat      = "the first line of a Git LFS pointer, which programs compare"
 )
 
 // notAsked are the addresses in that text that lead nowhere on purpose, or
@@ -91,6 +92,7 @@ var notAsked = map[string]string{
 	"https://www.rfc-editor.org/rfc/rfcN.html":                                                citationPattern,
 	"https://github.com/stainless-code/verdict/releases/download":                             apiBase,
 	"https://api.bitbucket.org/2.0":                                                           apiBase,
+	"https://git-lfs.github.com/spec/":                                                        fileFormat,
 	"https://token.actions.githubusercontent.com":                                             signer,
 	"https://github.com/stainless-code/verdict/.github/workflows/release.yml@refs/heads/main": signer,
 }
