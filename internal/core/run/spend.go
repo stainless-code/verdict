@@ -14,6 +14,7 @@ import (
 	"github.com/stainless-code/verdict/internal/atomic"
 	"github.com/stainless-code/verdict/internal/config"
 	"github.com/stainless-code/verdict/internal/core"
+	"github.com/stainless-code/verdict/internal/core/monthspend"
 	panelcore "github.com/stainless-code/verdict/internal/core/panel"
 	"github.com/stainless-code/verdict/internal/jq"
 	"github.com/stainless-code/verdict/internal/readcommon"
@@ -156,7 +157,7 @@ func (st *state) checkAndRecord(ctx context.Context, dir, execution string, roun
 // checkout, like the sums.
 func (st *state) acquireMonthlyLock(ctx context.Context) (func(), *core.RefusalError) {
 	store := filepath.Join(readcommon.StateDir(st.req.RepoRootPath()), "monthly-spend")
-	if base := st.monthBase(); base != "" {
+	if base := monthspend.Base(st.req.Runtime); base != "" {
 		store = filepath.Join(filepath.Dir(spend.MonthFile(base, "")), "month")
 	}
 	if err := storepath.MkdirAll(filepath.Dir(store), stateDirMode); err != nil {
@@ -170,7 +171,7 @@ func (st *state) acquireMonthlyLock(ctx context.Context) (func(), *core.RefusalE
 }
 
 func (st *state) holdMonthlyLock(ctx context.Context, policy spend.Policy) (func(), *core.RefusalError) {
-	if policy.MonthlyCap == "" && st.monthBase() == "" {
+	if policy.MonthlyCap == "" && monthspend.Base(st.req.Runtime) == "" {
 		return func() {}, nil
 	}
 	return st.acquireMonthlyLock(ctx)
@@ -425,7 +426,7 @@ func (st *state) warnUncounted(monthlyCap string) {
 }
 
 func (st *state) warnMonthlyAlone(monthlyCap string) {
-	if monthlyCap != "" && st.monthBase() == "" {
+	if monthlyCap != "" && monthspend.Base(st.req.Runtime) == "" {
 		st.warn("this user has no home folder to keep a month's costs in, so your monthly limit of $" + monthlyCap +
 			" counts only what this checkout has recorded")
 	}

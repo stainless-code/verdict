@@ -3,6 +3,7 @@ package run
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stainless-code/verdict/internal/core"
 	"github.com/stainless-code/verdict/internal/spend"
@@ -126,24 +127,27 @@ func TestALoopsAgentIsKeptForTheMonth(t *testing.T) {
 	st := monthlyRun(t, &spend.Policy{})
 	st.req.MaxCostUSD = "3"
 	dir, base := bundleDir(st.req.RepoRoot), st.req.Env["XDG_STATE_HOME"]
-	sum := func() spend.RepositorySum {
-		entries, err := spend.ReadMonth(base, "2026-05")
-		if err != nil {
-			t.Fatal(err)
-		}
-		total, _ := spend.SumMonth(entries, spend.Asking{At: st.now()})
-		return total
-	}
+
 	if _, ref := AuthorizeSpawn(t.Context(), st.req, dir, "launch-1", ""); ref != nil {
 		t.Fatal(ref)
 	}
-	if got := sum(); got.USD != "12" || got.Unknown != 1 {
+	if got := monthAt(t, base, st.now()); got.USD != "12" || got.Unknown != 1 {
 		t.Errorf("while it works: %+v, want $9 and the $3 it may cost", got)
 	}
 	if ref := PriceSpawn(t.Context(), st.req, dir, "launch-1", "0.5", spend.PricedMeasured); ref != nil {
 		t.Fatal(ref)
 	}
-	if got := sum(); got.USD != "11" || got.Unknown != 0 {
+	if got := monthAt(t, base, st.now()); got.USD != "11" || got.Unknown != 0 {
 		t.Errorf("after it: %+v, want $9, $1.50 from before and $0.50", got)
 	}
+}
+
+func monthAt(t *testing.T, base string, now time.Time) spend.RepositorySum {
+	t.Helper()
+	entries, err := spend.ReadMonth(base, spend.MonthFor(now))
+	if err != nil {
+		t.Fatal(err)
+	}
+	total, _ := spend.SumMonth(entries, spend.Asking{At: now})
+	return total
 }

@@ -10,18 +10,16 @@ import (
 	"time"
 
 	"github.com/stainless-code/verdict/internal/core"
-	"github.com/stainless-code/verdict/internal/core/journal"
+	"github.com/stainless-code/verdict/internal/core/monthspend"
 	"github.com/stainless-code/verdict/internal/readcommon"
-	"github.com/stainless-code/verdict/internal/secretfiles"
 	"github.com/stainless-code/verdict/internal/spend"
 )
 
-// month is what this month's reviews cost: those of all repositories that this
-// user reviewed on this computer, and those of the one under review.
+// month is what this month's reviews cost. alone is true where only this
+// checkout's own receipts are known.
 type month struct {
-	most      []spend.RepositorySum
-	all, here spend.MTD
-	// alone is true where only this checkout's own receipts are known.
+	*monthspend.Sums
+
 	alone bool
 }
 
@@ -41,98 +39,85 @@ func (m *month) limits(policy spend.Policy) []*monthlyLimit {
 	if m.alone {
 		yours, repository = "this checkout", "this checkout"
 	}
-	own := &monthlyLimit{usd: policy.MonthlyCap, scope: yours, raise: raiseOwn, spent: m.all}
+	own := &monthlyLimit{usd: policy.MonthlyCap, scope: yours, raise: raiseOwn, spent: m.All}
 	if policy.Monthly == nil || *policy.Monthly == (spend.MonthlyLimits{}) {
 		return []*monthlyLimit{own}
 	}
 	own.usd = policy.Monthly.Yours
-	both := []*monthlyLimit{own, {usd: policy.Monthly.Repository, scope: repository, raise: raiseRepository, spent: m.here}}
+	both := []*monthlyLimit{own, {usd: policy.Monthly.Repository, scope: repository, raise: raiseRepository, spent: m.Here}}
 	return slices.DeleteFunc(both, func(l *monthlyLimit) bool { return l.usd == "" })
 }
 
 func (m *month) mostOfIt() string {
-	if len(m.most) < 2 {
+	if len(m.Most) < 2 {
 		return ""
 	}
 	most := make([]string, 0, shownRepositories)
-	for i := range m.most[:min(len(m.most), shownRepositories)] {
-		most = append(most, m.most[i].Repository+" $"+spend.DisplayUSD(m.most[i].USD))
+	for i := range m.Most[:min(len(m.Most), shownRepositories)] {
+		most = append(most, m.Most[i].Repository+" $"+spend.DisplayUSD(m.Most[i].USD))
 	}
 	return ", most of it in " + strings.Join(most, ", ")
 }
 
-// monthBase is the user's state folder, "" for one without a home.
-func (st *state) monthBase() string {
-	if st.req.Runtime == nil {
-		return ""
+// monthPlace is where this repository's receipts go for the month, nil for a
+// user without a home folder.
+func (st *state) monthPlace(ctx context.Context) *monthspend.Place {
+	if monthspend.Base(st.req.Runtime) == "" {
+		return nil
 	}
-	return journal.StateDir(st.req.Env)
+	place := monthspend.At(ctx, st.req.Runtime, st.req.Environ, st.req.RepoRootPath(), st.now())
+	if place.Unlisted != nil {
+		st.warn("git cannot list the worktrees of this repository, so what was reviewed in the others may be missing from " +
+			"this month's sum")
+	}
+	return place
 }
 
 // monthSoFar takes the receipts of this repository over into the user's file
 // for the month and adds that up. Without a home folder there is no such file,
 // and only what this checkout recorded counts. The caller holds the lock.
 func (st *state) monthSoFar(ctx context.Context) (*month, *core.RefusalError) {
-	root, now := st.req.RepoRootPath(), st.now()
-	base := st.monthBase()
-	if base == "" {
-		mtd := spend.AggregateMTD(readcommon.StateDir(root), now)
-		return &month{all: mtd, here: mtd, alone: true}, unreadableSpend(mtd.Unreadable)
+	place := st.monthPlace(ctx)
+	if place == nil {
+		mtd := spend.AggregateMTD(readcommon.StateDir(st.req.RepoRootPath()), st.now())
+		return &month{Sums: &monthspend.Sums{All: mtd, Here: mtd}, alone: true}, unreadableSpend(mtd.Unreadable...)
 	}
-	name := core.RepositoryName(ctx, st.req.Commander, root)
-	of := spend.MonthFor(now)
-	earlier, bad, err := spend.TakeOver(base, of, name, st.stateDirs(ctx, root))
-	if err != nil {
-		bad = append(bad, err)
-	}
-	if ref := unreadableSpend(bad); ref != nil {
+	earlier, bad, err := spend.TakeOver(place.Base, place.Month, place.Repository, place.StateDirs)
+	if ref := unreadableSpend(append(bad, err)...); ref != nil {
 		return nil, ref
 	}
 	if earlier != "" {
-		st.warn(core.Msgf("$%s from earlier runs in %s now counts toward your monthly limit too", spend.DisplayUSD(earlier), name))
+		st.warn(core.Msgf("$%s from earlier runs in %s now counts toward your monthly limit too",
+			spend.DisplayUSD(earlier), place.Repository))
 	}
-	entries, err := spend.ReadMonth(base, of)
-	if err != nil {
-		return nil, unreadableSpend([]error{err})
+	entries, err := spend.ReadMonth(place.Base, place.Month)
+	if ref := unreadableSpend(err); ref != nil {
+		return nil, ref
 	}
-	return sumMonth(entries, spend.Asking{Own: receiptIDPrefix + st.receiptID, At: now}, name), nil
-}
-
-func sumMonth(entries []spend.Entry, who spend.Asking, name string) *month {
-	of := spend.MonthFor(who.At)
-	total, repositories := spend.SumMonth(entries, who)
-	sums := &month{all: total.MTD(of), here: spend.MTD{Month: of}, most: repositories}
-	if i := slices.IndexFunc(repositories, func(r spend.RepositorySum) bool { return r.Repository == name }); i >= 0 {
-		sums.here = repositories[i].MTD(of)
-	}
-	return sums
+	return &month{Sums: place.Sum(entries, spend.Asking{Own: receiptIDPrefix + st.receiptID, At: st.now()})}, nil
 }
 
 // reserveMonth tells the user's other runs what this one will likely cost while
 // it is at work: its projection, its own limit, or what runs in this repository
 // usually cost. The caller holds the lock.
 func (st *state) reserveMonth(ctx context.Context, id string, projection spend.Projection, rounds int) *core.RefusalError {
-	base, now := st.monthBase(), st.now()
-	if base == "" {
+	place, now := st.monthPlace(ctx), st.now()
+	if place == nil {
 		return nil
 	}
-	of, name := spend.MonthFor(now), core.RepositoryName(ctx, st.req.Commander, st.req.RepoRootPath())
-	entries, err := spend.ReadMonth(base, of)
+	entries, err := spend.ReadMonth(place.Base, place.Month)
 	if err != nil {
-		return unreadableSpend([]error{err})
+		return unreadableSpend(err)
 	}
-	likely := cmp.Or(projectedString(projection), st.req.MaxCostUSD, spend.UsualCost(entries, name))
+	likely := cmp.Or(projectedString(projection), st.req.MaxCostUSD, spend.UsualCost(entries, place.Repository))
 	if likely == "" {
 		return nil
 	}
 	held := spend.Entry{
-		ID: id, At: core.NowUTC(now), Repository: name, Reserved: json.Number(likely),
+		ID: id, At: core.NowUTC(now), Repository: place.Repository, Reserved: json.Number(likely),
 		Until: now.Add(st.longest(rounds)).UTC().Format(time.RFC3339),
 	}
-	if err := spend.AddToMonth(base, of, []spend.Entry{held}); err != nil {
-		return unreadableSpend([]error{err})
-	}
-	return nil
+	return unreadableSpend(spend.AddToMonth(place.Base, place.Month, []spend.Entry{held}))
 }
 
 const (
@@ -160,42 +145,25 @@ func (st *state) keepMonth(ctx context.Context) {
 }
 
 func (st *state) takeOverMonth(ctx context.Context) {
-	base := st.monthBase()
-	if base == "" {
+	place := st.monthPlace(ctx)
+	if place == nil {
 		return
 	}
 	unlock, ref := st.acquireMonthlyLock(ctx)
 	if ref == nil {
 		defer unlock()
-		root := st.req.RepoRootPath()
-		name := core.RepositoryName(ctx, st.req.Commander, root)
-		_, bad, err := spend.TakeOver(base, spend.MonthFor(st.now()), name, st.stateDirs(ctx, root))
-		if err != nil {
-			bad = append(bad, err)
-		}
-		ref = unreadableSpend(bad)
+		_, bad, err := spend.TakeOver(place.Base, place.Month, place.Repository, place.StateDirs)
+		ref = unreadableSpend(append(bad, err)...)
 	}
 	if ref != nil {
 		st.warn(core.Msgf("what this review cost is not in the sum of the month: %s", core.Trusted(ref.Message)))
 	}
 }
 
-func unreadableSpend(bad []error) *core.RefusalError {
+func unreadableSpend(errs ...error) *core.RefusalError {
+	bad := slices.DeleteFunc(slices.Clone(errs), func(err error) bool { return err == nil })
 	if len(bad) == 0 {
 		return nil
 	}
 	return readcommon.SpendUnreadable(bad...)
-}
-
-// stateDirs are the review folders of every worktree of the repository.
-func (st *state) stateDirs(ctx context.Context, root string) []string {
-	trees, err := secretfiles.Worktrees(ctx, secretfiles.GitBy(st.req.Commander, st.req.Environ), root)
-	if err != nil {
-		st.warn("git cannot list the worktrees of this repository, so what was reviewed in the others may be missing from this month's sum")
-	}
-	dirs := make([]string, 0, len(trees)+1)
-	for _, tree := range trees {
-		dirs = append(dirs, readcommon.StateDir(tree))
-	}
-	return dirs
 }

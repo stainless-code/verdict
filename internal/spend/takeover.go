@@ -31,6 +31,16 @@ func TakeOver(base, month, repository string, stateDirs []string) (earlier strin
 	return earlier, nil, AddToMonth(base, month, found)
 }
 
+// MonthNow is the month as [TakeOver] would leave it, without writing it.
+func MonthNow(base, month, repository string, stateDirs []string) (entries []Entry, bad []error, err error) {
+	kept, err := ReadMonth(base, month)
+	if err != nil {
+		return nil, nil, err
+	}
+	found, bad := receiptsBelow(stateDirs, month, repository)
+	return mergeMonth(kept, found), bad, nil
+}
+
 func receiptsBelow(stateDirs []string, month, repository string) (found []Entry, bad []error) {
 	for _, dir := range stateDirs {
 		bad = append(bad, eachBundle(dir, func(bundle string) []error {
