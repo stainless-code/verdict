@@ -178,13 +178,14 @@ func (st *state) limitFirst(ref *core.RefusalError) *core.RefusalError {
 		return ref
 	}
 	first := *stopped
+	cost := ""
 	if first.Code == codeRunCostLimit {
-		first.Message += st.costSoFar()
+		cost = st.costSoFar()
 	}
 	missing, same := strings.CutPrefix(ref.Message, stopped.Message)
 	if !same {
 		missing = "\n" + missing
 	}
-	first.Message += missing
+	first.Message = core.Msgf("%s%s%s", core.Trusted(first.Message), cost, core.Trusted(missing))
 	return &first
 }
