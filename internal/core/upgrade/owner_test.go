@@ -31,6 +31,13 @@ func TestNoCommandForAFolderNobodyNames(t *testing.T) {
 		"volta": {
 			at: ".volta/tools/image/packages/@stainless-code/verdict/lib/" + platform, want: "volta uninstall @stainless-code/verdict",
 		},
+		"pnpm's shared store, for a project": {at: "share/pnpm/store/v11/links/@stainless-code/verdict-any/1.0.0/abc/" + platform},
+		"a project folder called lib": {
+			at: "app/lib/" + platform, want: "/app/lib && npm uninstall @stainless-code/verdict",
+			files: map[string]string{
+				"app/lib/package.json": `{"dependencies":{"@stainless-code/verdict":"1"}}`, "app/bin/verdict": "a script of the project",
+			},
+		},
 		"a yarn global folder elsewhere": {
 			at: "data/yarn/global/" + platform, want: "yarn global remove @stainless-code/verdict",
 			files: map[string]string{"data/yarn/global/package.json": `{"dependencies":{"@stainless-code/verdict":"1"}}`},

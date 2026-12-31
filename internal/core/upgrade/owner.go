@@ -52,23 +52,54 @@ func globalOwner(dir, inside string) (npmOwner, bool) {
 	switch {
 	case strings.Contains(at, voltaImages):
 		owner.upgrade, owner.remove = "volta install "+latest, "volta uninstall "+npmPackage
-	case strings.Contains(at, "/pnpm/global/"):
+	case strings.Contains(at, "/pnpm/global/"), pnpmStoreOfGlobals(at):
 		owner.upgrade, owner.remove = "pnpm add -g "+latest, "pnpm remove -g "+npmPackage
 	case strings.HasSuffix(at, "/install/global/"):
 		owner.upgrade, owner.remove = "bun add -g "+latest, "bun remove -g "+npmPackage
 	case strings.HasSuffix(strings.ToLower(at), "/yarn/global/"):
 		owner.upgrade, owner.remove = "yarn global add "+latest, "yarn global remove "+npmPackage
-	case !strings.HasPrefix(inside, npmPackage) || isFile(filepath.Join(dir, manifestFile)):
+	case !strings.HasPrefix(inside, npmPackage):
 		return npmOwner{}, false
-	case filepath.Base(dir) == libDir:
+	case filepath.Base(dir) == libDir && (linkedFromBin(dir) || !isFile(filepath.Join(dir, manifestFile))):
 		owner.folder = filepath.Dir(dir)
 		owner.npmGlobal()
+	case isFile(filepath.Join(dir, manifestFile)):
+		return npmOwner{}, false
 	case isFile(filepath.Join(dir, "verdict.cmd")):
 		owner.npmGlobal()
 	default:
 		return npmOwner{}, false
 	}
 	return owner, true
+}
+
+// linkedFromBin is true of the lib folder of a prefix: npm links the commands
+// of a global package from the bin folder beside it. A package.json that
+// somebody left in lib makes it no project.
+func linkedFromBin(lib string) bool {
+	target, err := filepath.EvalSymlinks(filepath.Join(filepath.Dir(lib), "bin", "verdict"))
+	return err == nil && within(target, filepath.Join(lib, nodeModulesDir))
+}
+
+// pnpmStoreOfGlobals is true of a package in pnpm's shared store that a global
+// install links to. A project can link there too, and none is named then.
+func pnpmStoreOfGlobals(at string) bool {
+	home, _, ok := strings.Cut(at, "/store/v")
+	if !ok || !strings.Contains(at, "/links/") {
+		return false
+	}
+	found, err := filepath.Glob(filepath.Join(globLiteral(filepath.FromSlash(home)), globalDir, "*", "*", nodeModulesDir,
+		filepath.FromSlash(npmPackage)))
+	return err == nil && len(found) > 0
+}
+
+// globLiteral keeps the signs in a folder's own name from being a pattern.
+// Glob knows no escape on Windows, where such a folder then matches nothing.
+func globLiteral(path string) string {
+	if filepath.Separator == '\\' {
+		return path
+	}
+	return strings.NewReplacer(`\`, `\\`, `*`, `\*`, `?`, `\?`, `[`, `\[`).Replace(path)
 }
 
 // npmGlobal names the prefix: the npm on PATH may belong to another Node.
@@ -107,7 +138,7 @@ func projectOwner(dir string) (npmOwner, bool) {
 	}
 	at := dir
 	if !m.namesVerdict() {
-		if at = workspaceNaming(dir, &m); at == "" {
+		if at = workspaceNaming(dir, append(m.workspacePatterns(), pnpmPatterns(dir)...)); at == "" {
 			return npmOwner{}, false
 		}
 	}
@@ -117,10 +148,10 @@ func projectOwner(dir string) (npmOwner, bool) {
 }
 
 // workspaceNaming is the first package of a workspace that names verdict,
-// which npm keeps in the node_modules of the whole workspace.
-func workspaceNaming(dir string, m *manifest) string {
-	for _, pattern := range m.workspacePatterns() {
-		found, err := filepath.Glob(filepath.Join(dir, filepath.FromSlash(pattern)))
+// which npm and pnpm keep in the node_modules of the whole workspace.
+func workspaceNaming(dir string, patterns []string) string {
+	for _, pattern := range patterns {
+		found, err := filepath.Glob(filepath.Join(globLiteral(dir), filepath.FromSlash(pattern)))
 		if err != nil {
 			continue
 		}
@@ -149,6 +180,28 @@ func (m *manifest) workspacePatterns() []string {
 		return nil
 	}
 	return held.Packages
+}
+
+// pnpmPatterns reads the list under packages in pnpm-workspace.yaml, one entry
+// a line. A list written another way reads empty, and then no folder is named.
+func pnpmPatterns(dir string) []string {
+	raw, err := jq.CappedFile(filepath.Join(dir, "pnpm-workspace.yaml"), maxManifest)
+	if err != nil {
+		return nil
+	}
+	var patterns []string
+	listed := false
+	for line := range strings.Lines(string(raw)) {
+		text, _, _ := strings.Cut(line, " #")
+		text = strings.TrimSpace(text)
+		entry, isEntry := strings.CutPrefix(text, "- ")
+		if isEntry && listed {
+			patterns = append(patterns, strings.Trim(strings.TrimSpace(entry), `"'`))
+		} else if !strings.ContainsAny(line[:1], " \t\r\n#") {
+			listed = text == "packages:"
+		}
+	}
+	return patterns
 }
 
 // projectCommands is how each package manager updates and removes a package a

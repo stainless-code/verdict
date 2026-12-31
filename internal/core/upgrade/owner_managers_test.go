@@ -16,6 +16,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -47,10 +48,20 @@ func TestThePrintedCommandLeavesEverythingElseAlone(t *testing.T) {
 		"mise":              npmGlobal(".local/share/mise/installs/node/26.0.0"),
 		"asdf":              npmGlobal(".asdf/installs/nodejs/26.0.0"),
 		"a prefix of yours": npmGlobal("my tools"),
-		"npm project":       project("npm", "npm install"),
-		"npm workspace":     workspace,
-		"pnpm project":      project("pnpm", "pnpm install"),
-		"bun project":       project("bun", "bun install"),
+		"a prefix somebody ran npm install in": {
+			manager: "npm", at: "my tools", install: npmGlobal("").install,
+			files: map[string]string{"lib/package.json": `{"dependencies":{"` + verdictPackage + `":"1.0.0"}}`},
+		},
+		"pnpm global": {manager: "pnpm", at: pnpmHome, install: "pnpm add -g " + verdictPackage + "@1.0.0 && pnpm add -g bystander@1.0.0"},
+		"pnpm workspace": {manager: "pnpm", at: "all of it", files: map[string]string{
+			"package.json":            `{"name":"all","private":true,"dependencies":{"bystander":"1.0.0"}}`,
+			"pnpm-workspace.yaml":     "# ours\n # and more\n\ncatalog:\n  left: 1.0.0\npackages:\n  - \"apps/*\"\n  - '!packages/old'\n  - packages/* # all\n",
+			"packages/b/package.json": `{"name":"b","version":"1.0.0","devDependencies":{"` + verdictPackage + `":"1.0.0"}}`,
+		}, install: "pnpm install", named: "packages/b/package.json"},
+		"npm project":   project("npm", "npm install"),
+		"npm workspace": workspace,
+		"pnpm project":  project("pnpm", "pnpm install"),
+		"bun project":   project("bun", "bun install"),
 	} {
 		t.Run(name, func(t *testing.T) {
 			checkBothCommands(t, l, registry)
@@ -66,6 +77,9 @@ func checkBothCommands(t *testing.T, l layout, registry string) {
 	checkPrintedCommand(t, l, false, registry)
 	checkPrintedCommand(t, l, true, registry)
 }
+
+// pnpmHome is where the pnpm of this test keeps its global packages.
+const pnpmHome = "pnpm-home"
 
 type layout struct {
 	files                map[string]string
@@ -143,7 +157,8 @@ func shell(t *testing.T, home, dir, registry, line string) string {
 	cmd := exec.CommandContext(t.Context(), "sh", "-c", line)
 	cmd.Dir = dir
 	cmd.Env = []string{
-		"HOME=" + home, "PATH=" + os.Getenv("PATH"), "TMPDIR=" + os.TempDir(), "CI=true",
+		"HOME=" + home, "PNPM_HOME=" + filepath.Join(home, pnpmHome),
+		"PATH=" + filepath.Join(home, pnpmHome, "bin") + ":" + os.Getenv("PATH"), "TMPDIR=" + os.TempDir(), "CI=true",
 		"HTTP_PROXY=" + nowhere, "HTTPS_PROXY=" + nowhere, "http_proxy=" + nowhere, "https_proxy=" + nowhere,
 		"NO_PROXY=127.0.0.1", "no_proxy=127.0.0.1",
 		"npm_config_registry=" + registry, "pnpm_config_registry=" + registry, "BUN_CONFIG_REGISTRY=" + registry,
@@ -173,12 +188,14 @@ func installedBinary(t *testing.T, dir string) string {
 	return resolved
 }
 
+var oldCopies = regexp.MustCompile(`/\.pnpm/|/\.bun/|/pnpm-home/store/`)
+
 func installedVersions(t *testing.T, dir string) map[string]string {
 	t.Helper()
 	versions := map[string]string{}
 	walkPackages(t, dir, func(name, version, at string) {
 		// pnpm and bun keep an old version beside the link to the new one.
-		if parent := filepath.ToSlash(at); !strings.Contains(parent, "/.pnpm/") && !strings.Contains(parent, "/.bun/") {
+		if !oldCopies.MatchString(filepath.ToSlash(at)) {
 			versions[name] = version
 		}
 	})
@@ -253,6 +270,7 @@ func (n *npmRegistry) release(t *testing.T, name, version string) map[string]any
 	m := map[string]any{"name": name, "version": version}
 	if name == verdictPackage {
 		m["dependencies"] = map[string]string{platformPackage: version}
+		m["bin"] = map[string]string{"verdict": "bin/verdict"}
 	}
 	path := "/tarballs/" + strings.ReplaceAll(name, "/", "_") + "-" + version + ".tgz"
 	n.tarballs[path] = packed(t, m)
