@@ -35,7 +35,7 @@ verdict upgrade
 
 It updates Verdict the way you installed it. With npm, pnpm, Bun, Yarn or Homebrew, it runs their command and shows it to you first. If the installer was used, it downloads the release and checks its signature or its checksum before it replaces anything.
 
-A Verdict that belongs to a project, in its `package.json`, isn’t touched. It says which command to run instead. Before a larger step, read [Update to a new version](/reference/updating).
+A Verdict that belongs to a project, in its `package.json`, isn’t touched. It names the folder of that project, and the command to run there, for your package manager. The same goes for a Verdict under nvm, fnm, mise, asdf or volta. When nothing says who installed it, it prints no command. Before a larger step, read [Update to a new version](/reference/updating).
 
 ## All options
 

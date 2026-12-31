@@ -45,10 +45,11 @@ Without it, Claude Code takes the model from your settings.
 - **It writes** only its answer, into the folder of the review. The rest of its copy is read-only.
 - **It has no shell and no web.** Verdict starts it without `Bash`, `PowerShell`, `WebFetch` and `WebSearch`, and `verdict run … --print --finders 1` shows the exact command.
 - **It ignores the settings of the repository**, because a pull request could have changed them. MCP servers are off, also your own.
+- **It doesn’t read its notes** from earlier sessions. What a review has to know belongs into [your rules](/rules/teach).
 
 ## What does it cost?
 
-Claude Code tells Verdict what each run would cost at the price of the API. With `--finders 1`, no cost is shown at the moment. With a subscription, you don’t pay that, but it still shows how much of your limit a review uses.
+Claude Code tells Verdict what each run would cost at the price of the API. With a subscription, you don’t pay that, but it still shows how much of your limit a review uses.
 
 ```sh
 verdict record acme/shop local-work

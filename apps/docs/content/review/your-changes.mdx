@@ -37,13 +37,14 @@ Say it when you fetch. Everything after that stays the same.
 | Everything that isn’t committed | Nothing. Files that Git doesn’t know are named and left out |
 | Your branch, compared with `main` | `--base main` |
 | A few commits | `--range v1.2.0..HEAD` |
+| One commit | `--range abc123~1..abc123` |
 | A stash | `--stash`, or `--stash 2` for an older one |
 | Whole files, without any change | `--scan src/cart` |
 | Only some of it | `-- src/cart` at the end |
 
-**The rules come from where the change starts.** With `--base main`, those are the ones on `main`. With `--range v1.2.0..HEAD`, they are the ones of `v1.2.0`, so [a rule that you added later](/rules/teach#was-my-rule-used) isn’t used.
+**The rules come from where the change starts.** With `--base main`, those are the ones on `main`. With `--range v1.2.0..HEAD`, they are the ones of `v1.2.0`, so [a rule that you added later](/rules/teach#was-my-rule-used) isn’t used. `fetch-local` names each rule of yours that it leaves out, and warns when it doesn’t use your `.verdict/config.json`.
 
-When `fetch-local` says `empty diff`, stop there. Nothing is staged or changed, and a review would only cost money.
+When `fetch-local` says `empty diff`, nothing is staged or changed. `run` then starts no agent, and `gate` says “nothing was reviewed” beside its yes.
 
 `git add` a file that Git doesn’t know yet, and use `--staged`. Otherwise it isn’t reviewed, and even a yes says so: “1 untracked file was not reviewed: new.txt”.
 

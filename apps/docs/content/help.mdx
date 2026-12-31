@@ -5,7 +5,7 @@ seo:
 description: Why the review refuses to start, why the gate says no although nothing was found, why nothing was posted, and other questions with short answers.
 search:
   boost: 2
-  keywords: ["agent wrote nothing", "wrote no review", "resume", "try again"]
+  keywords: ["agent wrote nothing", "wrote no review", "resume", "try again", "limit does not work", "nothing was reviewed"]
 ---
 
 The message of Verdict ends with a line that starts with `try:`. That is often all you need. [All errors](/reference/errors) has a paragraph for each one. It goes by the short code, which `--json` prints as `error.code`.
@@ -30,19 +30,24 @@ Verdict starts your agent by its name, so that has to work in your terminal too.
 
 ### My agent wrote nothing
 
-The message says “wrote no” and the name of a file: your agent ended without an answer. Run the command that stands behind `re-enter:` in the message. When one of the reviewers was done, it has `--resume`, and only the missing part runs again. Where it says `REDACTED`, put back what you had written behind `--`, such as the name of the model.
+The message says “wrote no” and the name of a file, “and neither did a second launch”: your agent ended without an answer, and Verdict had already started it once more. Run the command that stands behind `re-enter:` in the message. When one of the reviewers was done, it has `--resume`, and only the missing part runs again. Where it says `REDACTED`, put back what you had written there.
 
 If it happens again, look for the cause:
 
 - **The login or the limit of your agent.** Start your agent by itself and ask it something.
 - **Your own settings for your agent.** They can forbid it to read or write without asking.
-- **What it says.** The end of its answer is in the message, and all of it in a file `.run.out`, below the folder of the review.
+- **What it wasn’t allowed to do.** “it was refused: Write …” mostly means that the model mistyped a path. That often works the next time.
+- **What it says.** The end of its answer is in the message, and all of it in a file `.run.out`, below the folder of the review. For Claude Code, Codex, OpenCode and pi, that file is JSON.
 
 `verdict run … --print --finders 1` prints the command that Verdict uses, so you can try it yourself. Another agent or a larger model often helps.
 
 ### “exceeds its cap 512000 bytes” or `diff-too-large`
 
 [A very large change](/review/large-changes) has three ways out.
+
+### “nothing was reviewed”
+
+The change is empty, or all its files are left out, such as a lockfile. No agent started, and it cost nothing: [What if nothing is left?](/rules/leave-out#what-if-nothing-is-left)
 
 ## The gate says no
 
@@ -80,7 +85,11 @@ An approval needs `--bind`, and no open finding. You also can’t approve your o
 
 ### What does it cost?
 
-Verdict costs nothing. Your agent uses its model up to four times for one review: twice to look, twice to check. When an answer isn’t valid, Verdict asks for it once more. [What does a review cost?](/guides/cost) shows how to see it and how to limit it.
+Verdict costs nothing. Your agent uses its model up to four times for one review: twice to look, twice to check. When an answer is missing or isn’t valid, Verdict asks for it once more. [What does a review cost?](/guides/cost) shows how to see it and how to limit it.
+
+### Why does my limit stop nothing?
+
+A limit in `.verdict/config.json` counts once it is committed where the review starts, and only from the next fetch on. It also counts only the reviews in this folder. [Set a limit](/guides/cost#set-a-limit) has the details.
 
 ### Does Verdict see my code?
 

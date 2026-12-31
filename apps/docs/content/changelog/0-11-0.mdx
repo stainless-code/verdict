@@ -1,0 +1,36 @@
+---
+title: Verdict 0.11.0
+seo:
+  title: Verdict 0.11.0, what changed
+description: "A review doesn’t fail any more because an agent forgot its answer, limits in dollars hold for every review, and nothing to review costs nothing."
+type: changelog
+slug: changelog/0-11-0
+date: 2026-12-31
+changelog:
+  version: 0.11.0
+---
+
+## New
+
+- **An agent that forgets its answer gets a second try.** Verdict starts it once more by itself. Before, the whole review failed. [My agent wrote nothing](/help#my-agent-wrote-nothing)
+- **Nothing to review costs nothing.** When a change is empty, or has only files that are left out, no agent starts. The answer says that nothing was reviewed. [What if nothing is left?](/rules/leave-out#what-if-nothing-is-left)
+- **`fetch-local` names what it doesn’t use:** rules of yours that are newer than the change, and settings that aren’t committed yet. [Was my rule used?](/rules/teach#was-my-rule-used)
+
+## Changed
+
+- **A limit in dollars holds for every review,** also with one reviewer. Its cost is recorded too. [Set a limit](/guides/cost#set-a-limit)
+- **When one agent doesn’t say what it cost,** the cost of the others stays, with `at least` before it.
+- **`fetch-local --range` wants two ends.** With one commit, it refuses and names the command that you can use. Before, it reviewed something else.
+
+## Corrected
+
+- **`upgrade` and `uninstall` print a command that fits:** for npm, pnpm, Yarn and Bun, in a project, and under nvm, fnm, mise, asdf or volta.
+- **When an agent fails, you see why,** with what it answered and the reason that it printed.
+- **The line `re-enter:` shows the model that you chose,** so you can run it as it is.
+- **`init` says what still has to be committed,** and what the first review in CI needs.
+
+## Look at this before you update
+
+With two reviewers, no limit in dollars, and no script around Verdict, there is nothing to do. For everybody else, [Update to a new version](/reference/updating) says who is concerned and what to do.
+
+Every detail is in [the release on GitHub](https://github.com/stainless-code/verdict/releases/tag/v0.11.0).

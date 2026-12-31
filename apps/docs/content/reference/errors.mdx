@@ -344,9 +344,9 @@ Verdict doesn’t know this code host.
 
 ### `bad-range`
 
-Git doesn’t know the first commit or branch of `--range`.
+Git doesn’t know one end of `--range`, or there is only one commit and not two ends.
 
-**Do this:** Check the name with `git log`. In CI, get the whole history: `fetch-depth: 0`.
+**Do this:** For one commit, write `--range abc123~1..abc123`. For everything after it, `--base abc123`. Otherwise check the name with `git log`. In CI, get the whole history: `fetch-depth: 0`.
 
 ### `bad-reason`
 
@@ -518,9 +518,9 @@ The review will probably cost more than your limit. Nothing was spent.
 
 ### `budget-unknown`
 
-Nobody can say what this review will cost, and your settings want to know.
+Nobody can say what this review will cost, and `require_known_estimate` in your settings wants to know.
 
-**Do this:** To run it anyway, add `--consent-over-budget`. After a few reviews, Verdict has numbers of its own.
+**Do this:** Add `--consent-over-budget`. `run` never knows the cost before, so with this setting it needs that every time. Or turn the setting off and fetch again. A higher limit doesn’t help.
 
 ### `budget-unpriceable`
 
@@ -808,9 +808,9 @@ Your settings don’t list this extension, and Verdict only starts what is liste
 
 ### `fetch-failed`
 
-Your code host didn’t give out the pull request. With `demo`, it can also be a repository without any commit.
+Your code host didn’t give out the pull request, or it named changed files and sent no change. With `demo`, it can also be a repository without any commit.
 
-**Do this:** In a new repository, make a first commit. Otherwise check the name of the repository and the number, and that you are logged in: `verdict doctor`. If the message is about a file, check that you may write into `.verdict/`.
+**Do this:** Fetch again. In a new repository, make a first commit. Otherwise check the name of the repository and the number, and that you are logged in: `verdict doctor`. If the message is about a file, check that you may write into `.verdict/`.
 
 ### `filtered-out`
 
@@ -1148,7 +1148,7 @@ This finding has no program that shows the fault, so there is no test to save.
 
 ### `no-review-artifact`
 
-Your agent ended without an error, but wrote no review. Often it had no permission, or it refused the text.
+Your agent ended without an error, but wrote no review, also not when it was started once more. Often it had no permission, mistyped the path, or refused the text.
 
 **Do this:** Run the command behind `re-enter:`. If it happens again: [My agent wrote nothing](/help#my-agent-wrote-nothing).
 
@@ -1556,9 +1556,9 @@ The issue or text has more than 150 points.
 
 ### `spend-capped`
 
-This review would go over your limit in dollars. Nothing was spent.
+Your limit in dollars is reached. When a review is under way, no further agent starts.
 
-**Do this:** To pay it this once, add `--consent-over-budget`. Or raise the limit that the message names: [What does a review cost?](/guides/cost)
+**Do this:** To pay it this once, add `--consent-over-budget`. Or raise the limit and fetch again. The one of the repository has to be on the branch where the review starts first: [When it is reached](/guides/cost#when-it-is-reached).
 
 ### `spend-unreadable`
 
@@ -1568,7 +1568,7 @@ Verdict can’t read what an earlier review has cost, and doesn’t want to coun
 
 ### `stale-review-artifact`
 
-Your agent wrote no new review, and the one that is there is old.
+Your agent wrote no new review, also not when it was started once more, and the one that is there is old.
 
 **Do this:** Delete `review.json` in the folder of the review, then run it again.
 

@@ -41,13 +41,13 @@ Two reviewers read the change without knowing of each other. Then each one check
 
 {/* end */}
 
-If a review quotes a line that isn’t there, or leaves a part out, the agent gets it back with the reasons. After two rounds, the review counts as failed.
+If a review quotes a line that isn’t there, or leaves a part out, the agent gets it back with the reasons. After two rounds, the review counts as failed. An agent that writes nothing at all is started once more.
 
-**Exit code 0 says that there is a review, not that the change is fine.** In a script, go on with `record` or `post`, and then ask [`gate`](/reference/commands/gate).
+**Exit code 0 says that there is a review, not that the change is fine.** In a script, go on with `record` or `post`, and then ask [`gate`](/reference/commands/gate). It also says when [nothing was left to review](/rules/leave-out#what-if-nothing-is-left).
 
 | You want | Write |
 | --- | --- |
-| Only one reviewer, for half the cost | `--finders 1` |
+| Only one reviewer, so one start of your agent and not four | `--finders 1` |
 | As much as the change needs | `--budget auto` |
 | Another model | `-- --model sonnet` at the end |
 | Go on after a break | `--resume` |

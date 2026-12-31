@@ -56,7 +56,7 @@ What counts when the command says nothing.
 | `sensitive_paths` | Files that always get the deepest review with `auto`, on top of the built-in ones. **Value:** List of patterns, such as `src/**`. |
 | `panel` | Who reviews and who checks, for [`panel`](/reference/commands/panel). **Value:** List of models. |
 | `budget_usd` | `fetch` refuses when the review will probably cost more. **Value:** Dollars. |
-| `monthly_budget_usd` | `run` refuses when the month would cost more. **Value:** Dollars. |
+| `monthly_budget_usd` | `run` refuses once the reviews of this month in this folder cost more: [Set a limit](/guides/cost#set-a-limit). **Value:** Dollars. |
 | `max_bytes` | How large a change may be. **Value:** Whole number. **Without it:** 512000. |
 | `chunk` | Cut a change that is too large into parts. **Value:** `true` or `false`. **Without it:** off. |
 | `effort` | A word for the kind of review in the table of costs. It changes nothing in the review. **Value:** `cheap`, `standard` or `deep`. **Without it:** standard. |
@@ -188,7 +188,7 @@ These are limits. A repository can’t loosen them.
 | --- | --- |
 | `spend.budget_usd` | The most that one review may probably cost. **Value:** Dollars. |
 | `spend.monthly_budget_usd` | The most for a month. The smaller one of this and the limit of the repository counts. **Value:** Dollars. |
-| `spend.require_known_estimate` | Refuse when nobody can say what it will cost. **Value:** `true` or `false`. |
+| `spend.require_known_estimate` | Refuse when nobody can say what it will cost. `run` never knows that before, so each one needs `--consent-over-budget`. **Value:** `true` or `false`. |
 | `spend.enforce_cap` | `true` is refused: Verdict can’t stop an agent in the middle of a review. **Value:** `false`. |
 | `spend.prices` | For an agent that only reports tokens, such as Codex: [What does a review cost?](/guides/cost) **Value:** A price for each model. |
 | `privacy.exclusions` | Files that no agent ever sees, in any repository. **Value:** List of patterns, such as `src/**`. |

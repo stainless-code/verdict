@@ -71,7 +71,7 @@ verdict record acme/shop local-work
 2. `run` starts your agent twice, and neither knows of the other. Then each one checks what the other found.
 3. `record` compares every quoted line with your change, and writes down what holds. Here, that is one finding: it is open, it is important, and then come its place, what it says, and its name in brackets.
 
-**Did your agent write nothing?** This happens, and then `run` ends with an error that says “wrote no”. Run the command that stands behind `re-enter:`. [Questions and problems](/help#my-agent-wrote-nothing) has more.
+**Did your agent write nothing?** This happens, and Verdict starts it once more by itself. If that doesn’t help, `run` ends with an error that says “wrote no”. Then run the command that stands behind `re-enter:`. [Questions and problems](/help#my-agent-wrote-nothing) has more.
 
 Lines that start with `»` say what is happening. The line `next: feed` is for people who start their agent by hand. You can skip both.
 

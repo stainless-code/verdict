@@ -24,6 +24,31 @@ After an update, get the change again before you go on with an open review. An o
 verdict fetch acme/shop 12
 ```
 
+## 0.11: does it concern you?
+
+With two reviewers, no limit in dollars, and no script around Verdict, there is nothing to do.
+
+| Is this you? | What is different | Do this |
+| --- | --- | --- |
+| You have a limit in dollars, and review with one reviewer | That review counts now, and can refuse, also in CI when the runner keeps the folder | See below |
+| You call `fetch-local --range` with one commit | It refuses with `bad-range` and exit code 1 | `--range abc123~1..abc123` for that commit, `--base abc123` for everything after it |
+| Your code host names changed files but sends no change | `fetch` refuses with `fetch-failed` | Fetch again |
+| A script reads `.run.out` after a review with one reviewer | It is JSON for `claude`, `codex`, `opencode` and `pi` | Take the answer out of the JSON. For `claude`, `-- --output-format text` keeps the text, but then no cost is recorded |
+
+**One reviewer** means `--finders 1`, `--budget light`, `finders: 1` in a file, or a small change with `--budget auto`. The extension for VS Code uses `--budget auto`.
+
+## 0.11: a review refuses because of your limit
+
+- **`spend-capped`:** the limit of the month is reached. Add `--consent-over-budget` to that run, or raise the limit and fetch again. [When it is reached](/guides/cost#when-it-is-reached) has the steps for both places.
+- **`budget-unknown` or `budget-unpriceable`:** you have set `require_known_estimate`, and `run` never knows the cost before. Add `--consent-over-budget` to every run, or turn the setting off and fetch again. A higher limit doesn’t help.
+- **`budget-exceeded` from `fetch`:** `budget_usd` now knows what reviews with one reviewer cost.
+
+## 0.11: also good to know
+
+- **A green `verdict run` can mean that there was nothing to review.** [`gate` says so](/rules/leave-out#what-if-nothing-is-left), with `--json` in `data.note`.
+- **An agent that writes nothing is started once more,** and you pay for that start too. A limit for the month holds for it as well.
+- **Claude Code doesn’t read its own notes in a review any more,** also not from a folder in `autoMemoryDirectory`. Put what a review has to know into [your rules](/rules/teach).
+
 ## 0.10.1: your keys and your scripts
 
 - **Replace keys that an agent could have read.** Before 0.10.1, it could still open a `.env` or a private key in your repository. Did you review with real keys there? Verdict can’t tell whether one was read.

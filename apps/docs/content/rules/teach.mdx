@@ -42,7 +42,7 @@ head -3 .verdict/state/local-work/kb.txt
 Every price is a whole number of cents, never a decimal
 ```
 
-`fetch-local` also prints all names, in the line that starts with `» kb:`. When a reviewer finds something because of it, the finding names the rule: `verdict show` lists it under `kb`.
+`fetch-local` also prints all names, in the line that starts with `» kb:`. When it leaves out a rule of yours, because the change started before it, a warning names the rule. When a reviewer finds something because of it, the finding names the rule: `verdict show` lists it under `kb`.
 
 ## Can a rule stop a merge?
 

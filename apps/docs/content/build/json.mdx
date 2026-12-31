@@ -49,7 +49,7 @@ verdict gate acme/shop local-work --max-severity important --json 2>/dev/null
 
 So look at `error` first. A gate that says no isn’t an error: `error` is `null`, and `data.passed` is `false`.
 
-For `run`, 0 only means that there is a review now. Whether the change is fine, `gate` says, after `record` or `post`.
+For `run`, 0 only means that there is a review now. Whether the change is fine, `gate` says, after `record` or `post`. When there was nothing to review, its answer is a yes with the reason in `data.note`.
 
 ## A script
 

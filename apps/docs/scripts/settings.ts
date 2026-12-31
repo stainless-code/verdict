@@ -63,7 +63,7 @@ export const repository: readonly {
       },
       "defaults.monthly_budget_usd": {
         value: DOLLARS,
-        does: "`run` refuses when the month would cost more.",
+        does: "`run` refuses once the reviews of this month in this folder cost more: [Set a limit](/guides/cost#set-a-limit).",
       },
       "defaults.max_bytes": {
         value: NUMBER,
@@ -357,7 +357,7 @@ export const personal: readonly {
       },
       "spend.require_known_estimate": {
         value: YES_OR_NO,
-        does: "Refuse when nobody can say what it will cost.",
+        does: "Refuse when nobody can say what it will cost. `run` never knows that before, so each one needs `--consent-over-budget`.",
       },
       "spend.enforce_cap": {
         value: "`false`",
