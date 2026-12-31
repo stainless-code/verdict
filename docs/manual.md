@@ -901,11 +901,20 @@ agent terminal writes (`replies.json` via
 `prompts/address-reviews.md`, `noreview.md` via `prompts/incremental-review.md`)
 are core-tolerated scratch: core verbs never read them. Anything else a
 plugin or future verb adds MUST live under `x-*` (`x-*.json` recommended) — core
-verbs never read or write `x-*`, so plugins can't collide with core files and
+verbs never read or write `x-*` except `x-finder-N/`, `x-cross-N/` and `x-superseded/`, so plugins can't collide with core files and
 `check-tree` (which ignores all of `.verdict/state/`) never trips on them. Agents write
 only `review.json` (plus `verification.json`/`patch.json`/`replies.json`/`noreview.md`
 where a mode file says so);
 everything else in a bundle dir is script-owned.
+
+A bundle holds one state of the change: its head, or your uncommitted work, and
+the diff as `fetch` showed it. A `fetch` that brings another state moves
+`review.json` and `review.unfinished.json` to `x-superseded/<id>/` before it
+writes anything, and says where they are: the review was written for the state
+before and does not count for this one. Fetching the same state again puts them
+back, also after a fetch that refused. A review that is at work stays where it
+is, and `run` refuses `stale-review-artifact` at its end when the state has
+moved. Recorded findings are not touched.
 
 `plan.txt` is not a bundle file: the combined plan is captured in `run.json`,
 and `plan.txt` is the fence label for its rendered section in the

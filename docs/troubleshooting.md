@@ -1150,9 +1150,12 @@ Fix: `post` for real first, then re-run `calibrate`.
 
 ## `missing-review-file`
 
-Cause: the review file is absent.
+Cause: the review file is absent. After a `fetch` of another state that is on
+purpose: the review that was there was written for the state before, so it does
+not count for this one. The message then names the folder under `x-superseded/`
+that keeps it.
 
-Fix: have the agent write `{schema_version: "1", findings: [...]}` to the review file first, then re-run.
+Fix: review the change as it is now, with `verdict run` or by hand: have the agent write `{schema_version: "1", findings: [...]}` to the review file first, then re-run.
 
 ## `missing-sarif`
 
@@ -1770,7 +1773,7 @@ Fix: apply the remedy for what the message says, then re-run.
 
 ## `stale-review-artifact`
 
-Cause: `review.json` predates the launch (an earlier run's), and the agent wrote no new one. A review launches the agent once more before it gives up; the message says so, and names the tool calls the agent CLI refused where it reports them.
+Cause: `review.json` predates the launch (an earlier run's), and the agent wrote no new one. Or the bundle was fetched again while the agent was at work, so what it wrote is about an earlier state; run the review again then. A review launches the agent once more before it gives up; the message says so, and names the tool calls the agent CLI refused where it reports them.
 
 Fix: delete the stale `review.json` (or let the agent overwrite it), then re-run.
 
@@ -1778,7 +1781,7 @@ From `drain`, the file is `drain.replies.json`. From `demo`, re-run for a fresh 
 
 ## `store-busy`
 
-Cause: another write held the store's lock — `.verdict/incidents.jsonl.lock` for `--incident`, `.verdict/kb.jsonl.lock` for `--rule`, `--pack`, `--retire`, and `--restore`, the same `kb.jsonl.lock` for the credit rewrite a `record` or `triage` flip performs, and `.verdict/reverts.jsonl.lock` for `backtest reverts` — for the whole five-second wait, so this write did nothing. The lock is the operating system's and its holder is alive, so nothing is stale to clear.
+Cause: another write held the store's lock — `.verdict/incidents.jsonl.lock` for `--incident`, `.verdict/kb.jsonl.lock` for `--rule`, `--pack`, `--retire`, and `--restore`, the same `kb.jsonl.lock` for the credit rewrite a `record` or `triage` flip performs, `.verdict/reverts.jsonl.lock` for `backtest reverts`, and `.verdict/state/fetch-<bundle>.lock` for two fetches of one bundle — for the whole five-second wait, so this write did nothing. The lock is the operating system's and its holder is alive, so nothing is stale to clear.
 
 Fix: re-run the write once the other one finishes; a holder that crashed or was killed already released the lock, so a retry succeeds at once. Deleting the lock file never helps — it carries no state, and the next write creates it again.
 

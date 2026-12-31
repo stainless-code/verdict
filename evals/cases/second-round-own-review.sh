@@ -25,6 +25,10 @@ case "$*" in
       files: [{path: "notes.txt", additions: 2, deletions: 2}], labels: [], url: "https://github.com/acme/app/pull/42"}' ;;
   "pr diff 42 --repo acme/app"*)
     [ ! -e "$HOST/no-diff" ] || exit 1
+    if [ -e "$HOST/hang" ]; then
+      touch "$HOST/hangs"
+      sleep 60
+    fi
     git -C "$REPO" diff "$base" "$head" ;;
   *) exit 64 ;;
 esac
@@ -114,5 +118,27 @@ assert_exit "a fetch that breaks off" 1
 v record acme/app 42 --json
 assert_exit "leaves no review for a state nobody fetched" 1
 rm "$HOST/no-diff"
+
+# Verdict itself is killed between the new head and its diff.
+fetched
+assert_exit "a whole fetch after that" 0
+write_review
+state '>'
+touch "$HOST/hang"
+(cd "$REPO" && exec verdict fetch acme/app 42 >/dev/null 2>&1) &
+fetching=$!
+for _ in $(seq 300); do
+  [ ! -e "$HOST/hangs" ] || break
+  sleep 0.1
+done
+kill -9 "$fetching"
+wait "$fetching" 2>/dev/null || true
+rm "$HOST/hang"
+v record acme/app 42 --json
+assert_exit "a killed fetch leaves no review either" 1
+assert_refusal "after a killed fetch" "missing-review-file"
+assert_file_grep "after a killed fetch record says where the review is" "$EVAL_OUT" "x-superseded/" -F
+fetched
+assert_exit "the next fetch works" 0
 
 eval_end
