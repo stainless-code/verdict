@@ -13,23 +13,25 @@ import (
 // RunRequest is the run service invocation.
 type RunRequest struct { //nolint:govet // field grouping documents the request surface
 	ReadRequest
-	SpendPlan              []spend.Phase
-	SpendPolicy            *spend.Policy
-	ConsentOverBudget      bool
-	LookPath               func(string) (string, error)
-	PassThrough            []string
-	Environ                []string
-	Agent                  string
-	Recipe                 string
-	StageRaw               string
-	BudgetRaw              string
-	Checkout               string
-	TimeoutRaw             string
-	FindersRaw             string
-	RoundsRaw              string
-	ProbeTimeout           time.Duration
-	Print                  bool
-	Resume                 bool
+	SpendPlan         []spend.Phase
+	SpendPolicy       *spend.Policy
+	ConsentOverBudget bool
+	LookPath          func(string) (string, error)
+	PassThrough       []string
+	Environ           []string
+	Agent             string
+	Recipe            string
+	StageRaw          string
+	BudgetRaw         string
+	Checkout          string
+	TimeoutRaw        string
+	FindersRaw        string
+	RoundsRaw         string
+	ProbeTimeout      time.Duration
+	Print             bool
+	Resume            bool
+	// RefuseEmpty stops a local review of an empty diff before the agent.
+	RefuseEmpty            bool
 	AllowShell             bool
 	AllowAgentTooling      bool
 	AllowAgentShell        bool

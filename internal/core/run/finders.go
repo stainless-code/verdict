@@ -94,5 +94,8 @@ func (st *state) launchBundle() (string, *core.RefusalError) {
 	if ref != nil {
 		return "", ref
 	}
+	if ref := st.refuseEmpty(dir); ref != nil {
+		return "", ref
+	}
 	return dir, st.selectFinders(dir)
 }

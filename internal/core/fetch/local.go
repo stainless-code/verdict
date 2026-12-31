@@ -394,7 +394,7 @@ func localStats(
 	writeLocalBinaryWarns(r, numstat)
 	if len(paths) > 0 && !hasNonEmptyLine(listed) {
 		shown := strings.Join(paths, spaceSep) + " "
-		r.Warn(fmt.Sprintf("paths filter matched nothing: %s— bundle empty, review proceeds on empty diff", shown))
+		r.Warn(fmt.Sprintf("paths filter matched nothing: %s— bundle kept, but there is nothing in it to review", shown))
 	}
 	return total, adds, dels, diffSHA, nil
 }

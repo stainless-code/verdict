@@ -5,8 +5,8 @@ exit: 0
 done: .verdict/state/local-demo/source.json .verdict/state/local-demo/full.diff .verdict/state/local-demo/toc.txt .verdict/state/local-demo/roles.txt (0 files)
 next: feed .verdict/state/local-demo/procedure.md + .verdict/state/local-demo/source.json + full.diff to any agent; ask it to write .verdict/state/local-demo/review.json
 --- stderr ---
-warn: empty diff (0 bytes) — bundle kept, review proceeds on empty diff
-warn: paths filter matched nothing: missing.txt --json — bundle empty, review proceeds on empty diff
+warn: empty diff (0 bytes) — bundle kept, but there is nothing in it to review
+warn: paths filter matched nothing: missing.txt --json — bundle kept, but there is nothing in it to review
 --- files ---
 --- file C/.verdict/.gitignore ---
 /state/

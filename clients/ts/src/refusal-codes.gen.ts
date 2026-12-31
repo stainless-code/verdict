@@ -196,6 +196,7 @@ export type RefusalCode =
   | "not-local"
   | "not-retired"
   | "not-verdict-authored"
+  | "nothing-to-review"
   | "pack-conflict"
   | "pack-git-failed"
   | "pack-lock-drift"

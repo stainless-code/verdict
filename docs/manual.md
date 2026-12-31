@@ -8138,7 +8138,7 @@ bundle from the worktree instead of the API:
 | `fetch-local owner/repo x --scan <path>`             | synthesized added-file diff from the files                                          | none, marked dirty                                            |
 
 Flags are mutually exclusive (one diff source per bundle); an empty diff,
-including a paths filter that matches nothing, exits 0 with an `empty diff (0 bytes)` warning and the bundle kept: the review proceeds on the empty diff.
+including a paths filter that matches nothing, exits 0 with an `empty diff (0 bytes)` warning and the bundle kept. `verdict run` refuses such a bundle with `nothing-to-review` before it starts an agent, and names the files when exclusion rules left nothing over; `loop` and a pull request still get their review.
 The default worktree diff (`git diff HEAD`, or the same diff against the empty tree in a repository with no commit yet, where the anchor is the empty tree's id) omits untracked files, names them for the whole repository wherever you run it, and warns to stage or commit;
 `source.json` keeps their names (`untracked`: `total` and the first 20 `paths`), and a passing `gate` says in its verdict line how many files were not reviewed;
 `--staged` includes them after `git add`; binary or mode-only changes are
