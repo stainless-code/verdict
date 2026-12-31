@@ -32,9 +32,9 @@ func (st *state) authorizeSpend(ctx context.Context, dir string, rounds int) *co
 	if st.drainDigest != "" {
 		return nil
 	}
-	captured, _, err := config.ReadRunState(dir)
-	if err != nil {
-		return st.unreadableSpendCapture(dir, err)
+	captured, ref := st.spendCapture(dir)
+	if ref != nil {
+		return ref
 	}
 	switch {
 	case captured != nil && captured.Execution != nil && (st.twoFinders || !st.req.SpendReceipt):
@@ -47,6 +47,15 @@ func (st *state) authorizeSpend(ctx context.Context, dir string, rounds int) *co
 	return st.authorizeOneFinder(ctx, dir, captured, rounds)
 }
 
+// spendCapture is what the fetch captured, nil when there is none to go by.
+func (st *state) spendCapture(dir string) (*config.RunState, *core.RefusalError) {
+	captured, _, err := config.ReadRunState(dir)
+	if err != nil {
+		return nil, st.unreadableSpendCapture(dir, err)
+	}
+	return captured, nil
+}
+
 // authorizeOneFinder holds a run with one finder to the limits a run with two
 // is held to. Nothing says beforehand what it will cost, so its projection is
 // unknown.
@@ -56,7 +65,22 @@ func (st *state) authorizeOneFinder(ctx context.Context, dir string, captured *c
 		named = *captured
 	}
 	named.Execution = &core.ExecutionReference{ID: "run-" + receiptNonce()}
+	if policy := st.spendPolicy(&named); policy == (spend.Policy{}) {
+		st.recordWithoutLimit(ctx, dir, named.Execution.ID, rounds)
+		return nil
+	}
 	return st.authorizeProjection(ctx, dir, &named, rounds, []spend.Phase{}, spend.Projection{Unknown: []string{}})
+}
+
+// recordWithoutLimit writes the receipt of a run that no limit holds. Nothing
+// depends on it, so a ledger that cannot take it neither stops the run nor is
+// worth a word, and neither is a cost that nobody reports.
+func (st *state) recordWithoutLimit(ctx context.Context, dir, execution string, rounds int) {
+	st.unlimited = true
+	unknown := spend.Projection{Unknown: []string{}}
+	if ref := st.spendReceipt(ctx, dir, execution, rounds, []spend.Phase{}, unknown, spend.Policy{}); ref != nil {
+		st.receiptID = ""
+	}
 }
 
 func captureRefusal(err error) *core.RefusalError {

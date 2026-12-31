@@ -126,11 +126,12 @@ func (a *launchArgs) fixed() []string {
 
 func (st *state) spawnAgent(ctx context.Context, args *launchArgs, prompt string) (spawned, error) {
 	out, err := st.spawnTapped(ctx, args, prompt)
-	if err != nil || !usageRejected(args, out.res) {
+	if err != nil || !usageRejected(args, out) {
 		return out, err
 	}
-	flag := usageFlag(args.usage)
-	st.warn(args.def.Name + " rejected " + flag + ": this run continues without measuring its spend")
+	if !st.unlimited {
+		st.warn(args.def.Name + " rejected " + usageFlag(args.usage) + ": this run continues without measuring its spend")
+	}
 	if st.usage != nil {
 		st.usage.off.Store(true)
 	}
@@ -208,20 +209,18 @@ var usageRejectionPhrases = []string{
 	"unrecognized option", "unrecognized argument", "invalid option", "no such option",
 }
 
-func usageRejected(args *launchArgs, res *core.Result) bool {
-	if len(args.usage) == 0 || res == nil || res.ExitCode == 0 || res.TimedOut {
+// usageRejected is true when the program refused verdict's option for its
+// machine format, which costs nothing. A program that wrote anything in that
+// format took the option: it was paid, and what its answer mentions is no
+// refusal.
+func usageRejected(args *launchArgs, out spawned) bool {
+	res := out.res
+	if len(args.usage) == 0 || res == nil || res.ExitCode == 0 || res.TimedOut || out.tap == nil || out.tap.Spoke() {
 		return false
 	}
-	out := strings.ToLower(res.Stdout + res.Stderr)
-	if !strings.Contains(out, strings.ToLower(usageFlag(args.usage))) {
-		return false
-	}
-	for _, phrase := range usageRejectionPhrases {
-		if strings.Contains(out, phrase) {
-			return true
-		}
-	}
-	return false
+	text := strings.ToLower(res.Stdout + res.Stderr)
+	return strings.Contains(text, strings.ToLower(usageFlag(args.usage))) &&
+		slices.ContainsFunc(usageRejectionPhrases, func(phrase string) bool { return strings.Contains(text, phrase) })
 }
 
 func (st *state) recordSpend(args *launchArgs, attempt int, out spawned, err error) (agentusage.Measurement, bool) {
@@ -253,7 +252,7 @@ func (st *state) recordSpend(args *launchArgs, attempt int, out spawned, err err
 }
 
 func (st *state) warnUnpriced(def *agentcatalog.Launch, model string) {
-	if def.Usage == nil || !st.meter.firstUnpriced(def.Name+"\x00"+model) {
+	if st.unlimited || def.Usage == nil || !st.meter.firstUnpriced(def.Name+"\x00"+model) {
 		return
 	}
 	switch def.Usage.Format {
@@ -370,7 +369,7 @@ func (st *state) settleExecution(ctx context.Context, dir string) {
 		}
 		return ledger
 	})
-	if ref != nil {
+	if ref != nil && !st.unlimited {
 		st.warn("could not settle the measured spend on the spend receipt: " + ref.Message)
 	}
 }
