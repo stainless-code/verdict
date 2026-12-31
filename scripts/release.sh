@@ -349,11 +349,12 @@ EOF
 }
 
 # npm_published holds once an installer can have the package: npm pack reads the
-# metadata, downloads the tarball and checks its integrity. npm lists a version
-# minutes before it serves the file. publish-npm.mjs waits for a listed one and
-# does not upload it again.
+# metadata, downloads the tarball and checks its integrity, and --prefer-online
+# keeps it from answering out of its cache. npm lists a version minutes before
+# it serves the file. publish-npm.mjs waits for a listed one and does not upload
+# it again.
 npm_published() {
-  npm pack "$1@$VERSION" --dry-run --json >/dev/null 2>&1
+  npm pack "$1@$VERSION" --dry-run --json --prefer-online >/dev/null 2>&1
 }
 
 ensure_release_archives() {

@@ -17,7 +17,8 @@ import {
 // platform packages, and half of it for the wrapper.
 const WAIT_SECONDS = 30 * 60;
 const POLL_SECONDS = 20;
-const FETCH_TIMEOUT_MS = 2 * 60 * 1000;
+const FETCH_SECONDS = 2 * 60;
+const LOCAL_PACK_MS = 2 * 60 * 1000;
 
 function seconds(arg, flag) {
   const value = Number(arg.slice(flag.length));
@@ -50,6 +51,8 @@ function parseArgs(argv) {
       out.waitSeconds = seconds(arg, "--wait-seconds=");
     } else if (arg.startsWith("--poll-seconds=")) {
       out.pollSeconds = seconds(arg, "--poll-seconds=");
+    } else if (arg.startsWith("--fetch-seconds=")) {
+      out.fetchSeconds = seconds(arg, "--fetch-seconds=");
     } else {
       throw new Error(`unexpected argument: ${arg}`);
     }
@@ -68,7 +71,8 @@ function npmPublish(pkgDir, extraArgs) {
   if (child.status !== 0) {
     throw new Error(
       `npm publish failed for ${pkgDir}. If npm says this version exists, an ` +
-        `earlier run uploaded it and npm does not list it yet: re-run later`,
+        `earlier run uploaded it and npm does not list it yet: re-run later. ` +
+        `If npm never lists it, release a new patch version`,
     );
   }
 }
@@ -80,15 +84,29 @@ function npmPublished(name, version) {
   return child.status === 0 && child.stdout.trim() === version;
 }
 
-function npmPack(spec, dest) {
+const NO_ANSWER = "no answer in time";
+
+function npmPack(spec, dest, timeoutMs) {
   mkdirSync(dest, { recursive: true });
   const child = spawnSync(
     npmBin(),
-    ["pack", spec, "--json", "--ignore-scripts", `--pack-destination=${dest}`],
+    [
+      "pack",
+      spec,
+      "--json",
+      "--ignore-scripts",
+      // npm 11.11.0 takes the tarball from its cache, where publishing put it,
+      // while the registry still answers 404.
+      "--prefer-online",
+      `--pack-destination=${dest}`,
+    ],
     {
       encoding: "utf8",
       stdio: ["ignore", "pipe", "ignore"],
-      timeout: FETCH_TIMEOUT_MS,
+      // spawnSync reads 0 as no limit, and waits on for a child that ignores
+      // SIGTERM.
+      timeout: Math.max(1, Math.ceil(timeoutMs)),
+      killSignal: "SIGKILL",
     },
   );
   let report;
@@ -96,6 +114,9 @@ function npmPack(spec, dest) {
     report = JSON.parse(child.stdout);
   } catch {
     report = {};
+  }
+  if (child.error?.code === "ETIMEDOUT") {
+    return { code: NO_ANSWER, summary: "" };
   }
   if (child.status !== 0) {
     const code = report.error?.code ?? child.error?.code ?? "no error code";
@@ -116,9 +137,9 @@ function npmPack(spec, dest) {
 // one packed from target.dir, not with an integrity noted at upload: a second
 // run uploads nothing and must still refuse the wrong file. Unpacked, because
 // the compressed bytes depend on the zlib of the machine.
-function missingReason(target, version, scratch) {
+function missingReason(target, version, scratch, timeoutMs) {
   const spec = `${target.name}@${version}`;
-  const got = npmPack(spec, join(scratch, "registry"));
+  const got = npmPack(spec, join(scratch, "registry"), timeoutMs);
   if (got.code === "EINTEGRITY") {
     throw new Error(
       `npm serves a tarball for ${spec} that does not match its integrity: ${got.summary}`,
@@ -133,7 +154,7 @@ function missingReason(target, version, scratch) {
   if (got.code !== undefined) {
     return got.code;
   }
-  const local = npmPack(target.dir, join(scratch, "local"));
+  const local = npmPack(target.dir, join(scratch, "local"), LOCAL_PACK_MS);
   if (local.code !== undefined) {
     throw new Error(`npm pack failed for ${target.dir}: ${local.code}`);
   }
@@ -155,16 +176,32 @@ function clock(ms) {
 }
 
 // waitUntilServed returns once npm serves every target, and throws with the
-// names of those it does not serve after limitMs.
-function waitUntilServed(targets, version, limitMs, pollMs) {
+// names of those it does not serve after limitMs. The first round asks for
+// every target, whatever the limit. Later no fetch starts after the limit or
+// runs past it, so a registry that never answers cannot use up the job's
+// timeout, which would end the run without a name.
+function waitUntilServed(targets, version, { limitMs, pollMs, fetchMs }) {
   const scratch = mkdtempSync(join(tmpdir(), "verdict-npm-"));
   const start = Date.now();
+  const left = () => start + limitMs - Date.now();
+  // check returns why the target is still missing, or "". A fetch the limit
+  // cut short says nothing new: the reason of the round before stands.
+  const check = (target) => {
+    if (target.reason === undefined) {
+      return missingReason(target, version, scratch, fetchMs);
+    }
+    const timeoutMs = Math.min(fetchMs, left());
+    if (timeoutMs <= 0) {
+      return target.reason;
+    }
+    const reason = missingReason(target, version, scratch, timeoutMs);
+    return reason === NO_ANSWER && timeoutMs < fetchMs ? target.reason : reason;
+  };
   let missing = targets;
   try {
     for (;;) {
-      const checkedAt = Date.now() - start;
       missing = missing.flatMap((target) => {
-        const reason = missingReason(target, version, scratch);
+        const reason = check(target);
         if (reason !== "") {
           return [{ ...target, reason }];
         }
@@ -177,13 +214,13 @@ function waitUntilServed(targets, version, limitMs, pollMs) {
       const names = missing
         .map((target) => `${target.name}@${version} (${target.reason})`)
         .join(", ");
-      if (checkedAt >= limitMs) {
+      if (left() <= 0) {
         throw new Error(`npm does not serve ${names} after ${clock(limitMs)}`);
       }
       process.stdout.write(
-        `npm: waiting for ${names}, ${clock(Date.now() - start)} of ${clock(limitMs)}\n`,
+        `npm: waiting for ${names}, ${clock(limitMs - left())} of ${clock(limitMs)}\n`,
       );
-      sleep(Math.max(0, Math.min(pollMs, start + limitMs - Date.now())));
+      sleep(Math.max(0, Math.min(pollMs, left())));
     }
   } finally {
     rmSync(scratch, { recursive: true, force: true });
@@ -240,8 +277,11 @@ function main(argv) {
     npmPublish(target.dir, extra);
     published += 1;
   };
-  const waitMs = (args.waitSeconds ?? WAIT_SECONDS) * 1000;
-  const pollMs = (args.pollSeconds ?? POLL_SECONDS) * 1000;
+  const wait = {
+    limitMs: (args.waitSeconds ?? WAIT_SECONDS) * 1000,
+    pollMs: (args.pollSeconds ?? POLL_SECONDS) * 1000,
+    fetchMs: (args.fetchSeconds ?? FETCH_SECONDS) * 1000,
+  };
   platforms.forEach(publish);
   const advice =
     `If npm was only slow, re-run all jobs: npm takes a version once, so the ` +
@@ -253,7 +293,7 @@ function main(argv) {
     // success, so the wrapper must not become `latest` before all six are
     // there.
     try {
-      waitUntilServed(platforms, tree.version, waitMs, pollMs);
+      waitUntilServed(platforms, tree.version, wait);
     } catch (error) {
       throw new Error(
         `${error.message}. This run does not publish ${wrapper.name}. ${advice}`,
@@ -263,7 +303,10 @@ function main(argv) {
   publish(wrapper);
   if (!dryRun) {
     try {
-      waitUntilServed([wrapper], tree.version, waitMs / 2, pollMs);
+      waitUntilServed([wrapper], tree.version, {
+        ...wait,
+        limitMs: wait.limitMs / 2,
+      });
     } catch (error) {
       throw new Error(`${error.message}. ${advice}`);
     }

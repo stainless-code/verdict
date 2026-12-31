@@ -113,13 +113,17 @@ var privilegedSteps = []string{
           TAP_PUSH: ${{ vars.TAP_PUSH }}
           VERDICT_CLIENT_DIR: ${{ runner.temp }}/client
           VERDICT_VSIX_DIR: ${{ runner.temp }}/vsix`,
-	`      - name: Attest build provenance
-        if: steps.changesets.outputs.published == 'true'
-        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
-        with:
-          subject-path: dist/checksums.txt`,
+	`      - name: Check whether the release belongs to this commit
+        id: release
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="v$(node -p "require('./package.json').version")"
+          commit="$(git rev-parse -q --verify "refs/tags/$tag^{commit}" || true)"
+          if [ "$commit" = "$GITHUB_SHA" ]; then current=true; else current=false; fi
+          echo "current=$current" >> "$GITHUB_OUTPUT"`,
 	`      - name: Verify the published checksums signature
-        if: steps.changesets.outputs.published == 'true'
+        if: steps.release.outputs.current == 'true'
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -131,6 +135,10 @@ var privilegedSteps = []string{
           gh release download "v$version" --repo "$GITHUB_REPOSITORY" --dir "$dir" \
             --pattern checksums.txt --pattern checksums.txt.sigstore.json \
             --pattern commit.txt --clobber
+          if [ "$(cat "$dir/commit.txt")" != "$GITHUB_SHA" ]; then
+            echo "::error::commit.txt of v$version does not name $GITHUB_SHA"
+            exit 1
+          fi
           cosign verify-blob \
             --bundle "$dir/checksums.txt.sigstore.json" \
             --certificate-identity "https://github.com/stainless-code/verdict/.github/workflows/release.yml@refs/heads/main" \
@@ -139,6 +147,11 @@ var privilegedSteps = []string{
             --certificate-github-workflow-sha "$(cat "$dir/commit.txt")" \
             "$dir/checksums.txt"
           echo "release: checksums.txt signature verified against release.yml@refs/heads/main"`,
+	`      - name: Attest build provenance
+        if: steps.release.outputs.current == 'true'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
+        with:
+          subject-path: ${{ runner.temp }}/signed/checksums.txt`,
 }
 
 func TestVersionPRUsesScopedReleaseAppToken(t *testing.T) {
@@ -406,7 +419,7 @@ var publisherCalls = []string{
 	`[ -x node_modules/.bin/changeset ] ||`,
 	`node_modules/.bin/changeset git-tag`,
 	`node scripts/release-notes.mjs "$VERSION" > "$NOTES_FILE"`,
-	`npm pack "$1@$VERSION" --dry-run --json >/dev/null 2>&1`,
+	`npm pack "$1@$VERSION" --dry-run --json --prefer-online >/dev/null 2>&1`,
 	`node scripts/publish-npm.mjs --skip-existing --require-client --client-dist="$VERDICT_CLIENT_DIR"`,
 	`node scripts/generate-formula.mjs --version "$VERSION" --dist dist --out dist/verdict.rb`,
 	`sh scripts/brew-audit.sh dist/verdict.rb`,

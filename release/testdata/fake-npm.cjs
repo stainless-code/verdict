@@ -64,12 +64,17 @@ if (command === "publish") {
   let answer = answers[Math.min(seen, answers.length - 1)];
   if (!fs.existsSync(file(name, "tar"))) {
     answer = "unlisted";
+  } else if (answer === "no-tarball" && !flags.includes("--prefer-online")) {
+    answer = "ok"; // npm 11.11.0: from the cache that publishing filled
   }
   log(`fetch ${name} ${answer}`);
   if (answer === "unlisted") {
     fail("ETARGET", `No matching version found for ${target}.`);
   } else if (answer === "no-tarball") {
     fail("E404", `Not Found - GET https://registry.example/${name}/-/x.tgz`);
+  } else if (answer === "hang") {
+    process.on("SIGTERM", () => {});
+    setInterval(() => {}, 1000);
   } else if (answer === "bad-integrity") {
     fail("EINTEGRITY", "sha512-a integrity checksum failed, got sha512-b");
   } else if (answer === "other-content") {

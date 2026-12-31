@@ -108,9 +108,10 @@ jobs:
     name: Release
     needs: [client, vsix]
     runs-on: ubuntu-latest
-    # The build takes about 10. publish-npm.mjs may wait 30 for the platform
-    # packages and 15 for the wrapper.
-    timeout-minutes: 60
+    # About 10 until the first upload; publish-npm.mjs may wait 30 for the
+    # platform packages and 15 for the wrapper; the rest is for the tap, the
+    # signature check and the attestation.
+    timeout-minutes: 75
     environment: release
     permissions:
       contents: write
@@ -250,12 +251,20 @@ jobs:
           VERDICT_CLIENT_DIR: ${{ runner.temp }}/client
           VERDICT_VSIX_DIR: ${{ runner.temp }}/vsix
 
-      - name: Attest build provenance
-        if: steps.changesets.outputs.published == 'true'
-        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
-        with:
-          subject-path: dist/checksums.txt
+      # The action's `published` output holds only for the run that created the
+      # tag, so a second run that finishes a release would skip the two steps
+      # below. A later push has another commit, and a Version-PR run no tag.
+      - name: Check whether the release belongs to this commit
+        id: release
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="v$(node -p "require('./package.json').version")"
+          commit="$(git rev-parse -q --verify "refs/tags/$tag^{commit}" || true)"
+          if [ "$commit" = "$GITHUB_SHA" ]; then current=true; else current=false; fi
+          echo "current=$current" >> "$GITHUB_OUTPUT"
 
+      # A release with a bad signature, or of another commit, fails the run
       # instead of shipping. The identity and issuer are literals — the pair
       # release/contract.json publishes and CONTRIBUTING tells an operator to
       # pin — and release.yml is triggered by a push to main, so the SAN ends at
@@ -263,7 +272,7 @@ jobs:
       # too, the same way install.sh verifies: the identity alone would also
       # accept a workflow_dispatch run at that commit.
       - name: Verify the published checksums signature
-        if: steps.changesets.outputs.published == 'true'
+        if: steps.release.outputs.current == 'true'
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -275,6 +284,10 @@ jobs:
           gh release download "v$version" --repo "$GITHUB_REPOSITORY" --dir "$dir" \
             --pattern checksums.txt --pattern checksums.txt.sigstore.json \
             --pattern commit.txt --clobber
+          if [ "$(cat "$dir/commit.txt")" != "$GITHUB_SHA" ]; then
+            echo "::error::commit.txt of v$version does not name $GITHUB_SHA"
+            exit 1
+          fi
           cosign verify-blob \
             --bundle "$dir/checksums.txt.sigstore.json" \
             --certificate-identity "https://github.com/stainless-code/verdict/.github/workflows/release.yml@refs/heads/main" \
@@ -283,6 +296,13 @@ jobs:
             --certificate-github-workflow-sha "$(cat "$dir/commit.txt")" \
             "$dir/checksums.txt"
           echo "release: checksums.txt signature verified against release.yml@refs/heads/main"
+
+      # The file the step above verified: on a second run it was downloaded.
+      - name: Attest build provenance
+        if: steps.release.outputs.current == 'true'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: ${{ runner.temp }}/signed/checksums.txt
 
   extension-registries:
     name: Publish the VS Code extension

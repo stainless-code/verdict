@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 const (
@@ -69,7 +70,7 @@ func (r *npmRegistry) platforms() []string {
 }
 
 // run publishes 1.2.3 as release.sh does and returns this run's calls alone.
-func (r *npmRegistry) run(wait string) npmRun {
+func (r *npmRegistry) run(flags ...string) npmRun {
 	r.t.Helper()
 	fake, err := filepath.Abs("testdata/fake-npm.cjs")
 	if err != nil {
@@ -85,8 +86,10 @@ func (r *npmRegistry) run(wait string) npmRun {
 	}
 	out, code := runNode(r.t,
 		[]string{"NPM_BIN=" + fake, "FAKE_NPM_DIR=" + r.state, "FAKE_NPM_PLAN=" + string(plan), "FAKE_NPM_MAJOR=" + r.major},
-		r.node, "../scripts/publish-npm.mjs", "--bins="+r.bins, "--out="+filepath.Join(r.t.TempDir(), "npm"),
-		"--version=1.2.3", "--skip-existing", "--poll-seconds=0", wait)
+		r.node, append([]string{
+			"../scripts/publish-npm.mjs", "--bins=" + r.bins, "--out=" + filepath.Join(r.t.TempDir(), "npm"),
+			"--version=1.2.3", "--skip-existing", "--poll-seconds=0",
+		}, flags...)...)
 	return npmRun{out: out, code: code, calls: strings.Split(strings.TrimSpace(string(mustRead(r.t, log))), "\n")}
 }
 
@@ -195,4 +198,49 @@ func TestPublishReportsAWrapperNpmDoesNotServe(t *testing.T) {
 	if strings.Contains(run.out, "does not publish") {
 		t.Errorf("the message denies the wrapper it published:\n%s", run.out)
 	}
+}
+
+// checkBoundedRun publishes to a registry that gives every platform package the
+// same answers. The run must fail with all six names and reasons. A slow
+// machine makes fewer fetches than maxFetches, never more.
+func checkBoundedRun(t *testing.T, answers []string, reason string, maxFetches int, flags ...string) {
+	t.Helper()
+	registry := newNPMRegistry(t, map[string][]string{})
+	says := []string{"This run does not publish " + wrapperPackage + "."}
+	for _, name := range registry.platforms() {
+		registry.plan[name] = answers
+		says = append(says, name+"@1.2.3 ("+reason+")")
+	}
+	start := time.Now()
+	run := registry.run(flags...)
+	if took := time.Since(start); took > time.Minute {
+		t.Errorf("the run took %s", took)
+	}
+	if fetches := len(run.calls) - len(run.published()); fetches > maxFetches {
+		t.Errorf("%d fetches, want at most %d", fetches, maxFetches)
+	}
+	// The progress lines name the packages too: only the last line counts.
+	if at := strings.Index(run.out, "publish-npm: "); at > 0 {
+		run.out = run.out[at:]
+	}
+	checkRun(t, &run, 1, registry.platforms(), says...)
+}
+
+// TestPublishEndsWhenNoFetchAnswers holds the limit against fetches that hang
+// and ignore SIGTERM, so the script names the packages before the job's timeout
+// ends it without a name.
+func TestPublishEndsWhenNoFetchAnswers(t *testing.T) {
+	t.Run("the first round outlasts the limit", func(t *testing.T) {
+		t.Parallel()
+		checkBoundedRun(t, []string{"hang"}, "no answer in time", 6, "--wait-seconds=1", "--fetch-seconds=0.5")
+	})
+	t.Run("no wait still asks for all six", func(t *testing.T) {
+		t.Parallel()
+		checkBoundedRun(t, []string{"hang"}, "no answer in time", 6, noWait, "--fetch-seconds=0.5")
+	})
+	// The seventh fetch gets the time that is left, not its own two minutes.
+	t.Run("a later round hangs", func(t *testing.T) {
+		t.Parallel()
+		checkBoundedRun(t, []string{"unlisted", "hang"}, "not listed", 7, "--wait-seconds=3")
+	})
 }

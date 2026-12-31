@@ -43,10 +43,11 @@ stub "$COPY/bin/gh" gh "case \"\$*\" in
 esac"
 stub "$COPY/bin/goreleaser" goreleaser
 stub "$COPY/bin/bun" bun
-# npm view lists every package; npm pack fails while $COPY/tarball-404 exists.
+# npm view lists every package. npm pack fails while $COPY/tarball-404 exists,
+# unless it may answer from its cache, as npm 11.11.0 does.
 stub "$COPY/bin/npm" npm "case \"\$1\" in
   view) echo 9.9.9 ;;
-  pack) [ ! -f '$COPY/tarball-404' ] ;;
+  pack) case \"\$*\" in *--prefer-online*) [ ! -f '$COPY/tarball-404' ] ;; esac ;;
 esac"
 : >"$COPY/tarball-404"
 stub "$COPY/node_modules/.bin/changeset" changeset

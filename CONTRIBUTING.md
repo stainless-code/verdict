@@ -265,8 +265,10 @@ To finish a failed publish, re-run all jobs: each stage skips what already
 shipped. npm takes a version once, so for a platform package that npm lists but
 does not serve yet, the second run uploads nothing: it waits for the same file
 and then publishes the wrapper. Until then `latest` stays on the previous
-release. If npm never serves the file, or serves other content, that version
-cannot be repaired: release a new patch version.
+release. If npm never lists the version, never serves the file, or serves other
+content, that version cannot be repaired: release a new patch version. A second
+run of the release commit checks the signature and attests the provenance like
+the first.
 
 A signing certificate names the workflow file of the job that asked for it, so
 any job of `release.yml` with `id-token: write` could sign a release that the

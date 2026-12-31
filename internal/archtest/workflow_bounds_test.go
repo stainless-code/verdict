@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-const maxJobMinutes = 60
+const maxJobMinutes = 75
 
 func TestWorkflowJobBudgets(t *testing.T) {
 	dir := filepath.Join(moduleRoot(t), ".github", "workflows")
