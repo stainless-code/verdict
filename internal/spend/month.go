@@ -240,6 +240,18 @@ func (e *Entry) count(sum *RepositorySum, who Asking) *big.Rat {
 	return part
 }
 
+// Open is the part of what is reserved that the run is not known to have spent.
+func (e *Entry) Open() string {
+	open, ok := ParseAmount(e.Reserved.String())
+	if !ok {
+		return "0"
+	}
+	if spent, ok := ParseAmount(e.AtLeast.String()); ok {
+		open = new(big.Rat).Sub(open, spent)
+	}
+	return FormatRat(open)
+}
+
 const earlierMonths = 3
 
 // UsualCost is the median of what the settled runs of a repository cost in the

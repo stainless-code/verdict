@@ -123,6 +123,25 @@ func TestARunThatIsAtWorkCountsForTheNext(t *testing.T) {
 	}
 }
 
+// A killed run has spent part of what was held for it. Only the rest is freed
+// when its time is up.
+func TestOnlyWhatIsNotSpentYetIsHeld(t *testing.T) {
+	t.Parallel()
+	policy := spend.Policy{MonthlyCap: "10", Monthly: &spend.MonthlyLimits{Yours: "10"}}
+	st := monthlyRun(t, &policy)
+	if err := spend.AddToMonth(st.req.Env["XDG_STATE_HOME"], "2026-05", []spend.Entry{{
+		ID: "invocation:killed", At: "2026-05-15T11:59:00Z", Repository: "github.com/acme/app",
+		AtLeast: "0.7", Reserved: "0.8", Until: "2026-05-15T12:20:00Z",
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	ref := st.authorizeMonthlyCap(t.Context(), spend.Projection{}, policy)
+	requireRefusal(t, ref, []string{
+		"month-to-date $11.3 exceeds it alone, and what this review will cost is not known yet",
+		"only held, for reviews at work or killed: $0.1 for the review in github.com/acme/app",
+	})
+}
+
 // The loop admits and prices each agent it starts by itself.
 func TestALoopsAgentIsKeptForTheMonth(t *testing.T) {
 	t.Parallel()

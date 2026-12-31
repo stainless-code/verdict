@@ -117,7 +117,7 @@ func TestMonthlyUnknownStrictNamesOnlyProjection(t *testing.T) {
 	if ref == nil || ref.Code != "budget-unknown" {
 		t.Fatalf("projection-only strict = %v, want budget-unknown", ref)
 	}
-	if !strings.Contains(ref.Message, "pending projection has unknown phases") {
+	if !strings.Contains(ref.Message, notKnownYet) {
 		t.Fatalf("strict message = %q, want it to name only the projection leg", ref.Message)
 	}
 }
@@ -144,7 +144,7 @@ func TestMonthlyUnknownProjectionRefusesOnKnownMTD(t *testing.T) {
 		t.Fatalf("unknown-projection over-cap = %v, want spend-capped", ref)
 	}
 	if !strings.Contains(ref.Message, "$200") || !strings.Contains(ref.Message, "$3") ||
-		!strings.Contains(ref.Message, "pending projection unknown") {
+		!strings.Contains(ref.Message, notKnownYet) {
 		t.Fatalf("refusal = %q, want MTD $200, cap $3, and unknown projection named", ref.Message)
 	}
 	st.req.ConsentOverBudget = true
@@ -163,7 +163,7 @@ func TestMonthlyUnknownProjectionWarnsUnderCap(t *testing.T) {
 	if len(st.warnings) == 0 {
 		t.Fatal("unknown pending projection produced no warning")
 	}
-	if !strings.Contains(st.warnings[0], "pending projection is unknown") {
+	if !strings.Contains(st.warnings[0], notKnownYet) {
 		t.Fatalf("warning = %q, want it to name the unknown pending projection", st.warnings[0])
 	}
 }
@@ -523,7 +523,7 @@ func TestMonthlyCapRefusalRoundsAndNamesKeys(t *testing.T) {
 func TestMonthlyCapRefusalNeverPrintsUnderTheCeiling(t *testing.T) {
 	t.Parallel()
 	alone := monthlyExceedsMessage(&monthlyLimit{usd: "1", spent: spend.MTD{KnownUSD: "1.00004"}}, "", "1.00004")
-	if !strings.Contains(alone, "month-to-date $1.0001 exceeds it alone, with the pending projection unknown") {
+	if !strings.Contains(alone, "month-to-date $1.0001 exceeds it alone, and what this review will cost is not known yet") {
 		t.Errorf("unknown-projection message = %q, want month-to-date $1.0001", alone)
 	}
 	summed := monthlyExceedsMessage(&monthlyLimit{usd: "1", spent: spend.MTD{KnownUSD: "0.5"}}, "0.50004", "1.00004")

@@ -61,7 +61,7 @@ func (l *monthlyLimit) holds() string {
 	said := make([]string, 0, shownHolds+1)
 	for i := range l.held[:min(len(l.held), shownHolds)] {
 		held := &l.held[i]
-		said = append(said, "$"+spend.DisplayUSD(held.Reserved.String())+" for the review in "+held.Repository+" that started at "+
+		said = append(said, "$"+spend.DisplayUSD(held.Open())+" for the review in "+held.Repository+" that started at "+
 			held.At+", until "+held.Until+" at the latest")
 	}
 	if more := len(l.held) - len(said); more > 0 {

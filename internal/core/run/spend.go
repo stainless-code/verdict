@@ -195,6 +195,8 @@ func (st *state) checkMonthly(projection spend.Projection, policy spend.Policy, 
 	return st.checkMonthlyExceeds(limit, projected, combined, projUnknown)
 }
 
+const notKnownYet = "what this review will cost is not known yet"
+
 func projectionUnknown(projection spend.Projection, projected string) bool {
 	return len(projection.Unknown) > 0 || projected == ""
 }
@@ -209,9 +211,9 @@ func (st *state) checkMonthlyUnknown(policy spend.Policy, mtdUnknown, projUnknow
 	if st.req.ConsentOverBudget {
 		return nil
 	}
-	culprit := "the pending projection has unknown phases"
+	culprit := notKnownYet
 	if mtdUnknown && projUnknown {
-		culprit = "month-to-date has unknown-cost receipts and the pending projection has unknown phases"
+		culprit = "month-to-date has unknown-cost receipts, and " + notKnownYet
 	} else if mtdUnknown {
 		culprit = "month-to-date has unknown-cost receipts"
 	}
@@ -235,7 +237,7 @@ func monthlyExceedsMessage(limit *monthlyLimit, projected, combined string) stri
 	if projected == "" {
 		return "monthly spend ceiling $" + limit.usd + " exceeded in " + limit.scope + " — month-to-date " +
 			"$" + spend.DisplayBreach(displayOrZeroExact(limit.spent.KnownUSD), limit.usd) +
-			" exceeds it alone, with the pending projection unknown" + limit.holds() + " — " +
+			" exceeds it alone, and " + notKnownYet + limit.holds() + " — " +
 			"pass run --consent-over-budget for this invocation or " + limit.raise
 	}
 	return "monthly spend ceiling $" + limit.usd + " exceeded in " + limit.scope + " — month-to-date " +
@@ -298,12 +300,12 @@ func (st *state) warnMonthlyUnknown(mtd spend.MTD, projectionUnknown bool) {
 	if mtd.UnknownCount > 0 {
 		msg := "monthly spend has " + strconv.Itoa(mtd.UnknownCount) + " unknown-cost receipt(s) in " + mtd.Month
 		if projectionUnknown {
-			msg += " and the pending projection is unknown"
+			msg += ", and " + notKnownYet
 		}
 		st.warn(msg + tail)
 		return
 	}
-	st.warn("monthly spend's pending projection is unknown" + tail)
+	st.warn("monthly spend: " + notKnownYet + tail)
 }
 
 func (st *state) spendPolicy(captured *config.RunState) spend.Policy {
