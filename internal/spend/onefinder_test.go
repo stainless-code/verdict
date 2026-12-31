@@ -113,6 +113,29 @@ func TestTheHistoryOfARunIsWhatItCost(t *testing.T) {
 	}
 }
 
+// TestARecordOfAnotherMonthKeepsItsOwnCost has a cost.json written this month
+// beside the receipt of last month: joined, neither month would show it.
+func TestARecordOfAnotherMonthKeepsItsOwnCost(t *testing.T) {
+	t.Parallel()
+	state := t.TempDir()
+	dir := filepath.Join(state, "7")
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	const later = 8 * 24 * time.Hour
+	writeReceipts(t, dir, map[string]string{
+		"budget.json": "[" + soloRow(soloAt, "a", soloMeasured) + "]",
+		"cost.json":   `{"at":"2026-12-02T10:00:00Z","est_usd":5}`,
+	})
+	writtenAt(t, dir, later)
+	november := time.Date(2026, 11, 30, 0, 0, 0, 0, time.UTC)
+	for month, want := range map[time.Time]string{november: "0.1", november.Add(later): "5"} {
+		if got := spend.AggregateMTD(state, month); got.KnownUSD != want || got.KnownCount != 1 {
+			t.Errorf("%s = %+v, want %s from one record", month.Format("2006-01"), got, want)
+		}
+	}
+}
+
 func writtenAt(t *testing.T, dir string, after time.Duration) {
 	t.Helper()
 	start, err := time.Parse(time.RFC3339, soloAt)

@@ -80,7 +80,13 @@ func (s *selfReports) join(receipts receiptTimes, record *jq.Obj, when time.Time
 	if receipts.names(stringFieldOf(record, fieldExecutionID)) {
 		return
 	}
-	if receipt := receipts.latest(when); receipt != nil && oneFinder(receipt) {
+	receipt := receipts.latest(when)
+	if receipt == nil || !oneFinder(receipt) {
+		return
+	}
+	// A month shows what is dated in it, so a join across two would hide the
+	// cost of the later one.
+	if at, _ := recordTime(receipt); MonthFor(at) == MonthFor(when) {
 		s.add(receipt, record)
 	}
 }

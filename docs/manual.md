@@ -7403,7 +7403,7 @@ run as one of unknown cost; `report --cost` then says `at least`. So a run that
 was interrupted and resumed keeps the cost of what came before. A run with one
 finder counts once, at the larger of two amounts: its receipt, and the `cost.json` that
 was written after the run started, by the agent or by you. The file's own time decides
-that, not the `at` in it. With two finders a settled `measured` or `tokens`
+that, not the `at` in it, so `cp -R` of a bundle can change the sum. With two finders a settled `measured` or `tokens`
 receipt is never displaced by a self-report: a `cost.json` written after it,
 with no newer invocation of that execution in between, is not counted. Receipts
 count per invocation, settled or not, so a resumed execution's spend is counted
