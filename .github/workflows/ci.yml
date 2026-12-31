@@ -254,7 +254,13 @@ jobs:
 
       - name: Go gate (gofmt, vet, mod verify, race tests, vuln)
         shell: bash
-        run: make ci-go
+        run: make ci-go 2>&1 | tee "$RUNNER_TEMP/go.log"
+
+      - name: Times of the packages
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        shell: bash
+        run: node scripts/ci-times.mjs packages "$RUNNER_TEMP/go.log" >>"$GITHUB_STEP_SUMMARY"
 
       - name: Prove the golden tests ran (no silent skip)
         shell: bash
@@ -361,7 +367,13 @@ jobs:
 
       - name: Go gate (gofmt, vet, mod verify, race tests, vuln)
         shell: bash
-        run: make ci-go
+        run: make ci-go 2>&1 | tee "$RUNNER_TEMP/go.log"
+
+      - name: Times of the packages
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        shell: bash
+        run: node scripts/ci-times.mjs packages "$RUNNER_TEMP/go.log" >>"$GITHUB_STEP_SUMMARY"
 
       - name: Prove the golden tests ran (no silent skip)
         shell: bash
@@ -427,7 +439,13 @@ jobs:
           CGO_ENABLED: "1"
         run: |
           gcc --version
-          go test -race -shuffle=on -count=1 -timeout=25m ./...
+          go test -race -shuffle=on -count=1 -timeout=25m ./... 2>&1 | tee "$RUNNER_TEMP/go.log"
+
+      - name: Times of the packages
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        shell: bash
+        run: node scripts/ci-times.mjs packages "$RUNNER_TEMP/go.log" >>"$GITHUB_STEP_SUMMARY"
 
       - name: Store the Go cache
         if: github.ref == 'refs/heads/main'
@@ -1082,6 +1100,9 @@ jobs:
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
     steps:
       - name: Required lanes succeeded, advisory lanes reported
         shell: bash
@@ -1131,3 +1152,18 @@ jobs:
 
       - name: OK
         run: echo "CI requirements satisfied"
+
+      - name: Checkout
+        if: always()
+        continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Times of the jobs
+        if: always()
+        continue-on-error: true
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/ci-times.mjs jobs >>"$GITHUB_STEP_SUMMARY"
