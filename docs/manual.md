@@ -1452,7 +1452,8 @@ A finding's `kb` cite is known when the store holds the rule active, or when
 the store has no row for it and the bundle's manifest lists it as a pack rule
 (the rules `kb.txt` handed the agent, such as the built-in `sec-injection`):
 `record` keeps either cite, with or without `.verdict/kb.jsonl`. Any other id
-warns `ignoring unknown kb rule` and drops. When the bundle has a `kb.txt`
+warns `ignoring unknown kb rule` and drops; when the checkout's store holds it by
+now, the warning says that it is not among the rules the review started with. When the bundle has a `kb.txt`
 but its manifest is missing or unreadable, pack rules cannot be recognized:
 the first cite that falls through to unknown also warns that the manifest is
 missing (once per run); re-fetch the bundle to restore it. A pack rule carries no counters, so
@@ -1518,7 +1519,8 @@ pack file at a path the snapshot cannot carry — a name holding a colon, which
 no Windows checkout can hold. The base is `PR.json`'s base
 commit for `fetch`, and the mode base for `fetch-local` (`HEAD`, the merge-base for
 `--base`, the range base, the stash parent), so uncommitted edits to a control are
-not read. Environment knobs (`REVIEW_PANEL`, `REVIEW_MAX_BYTES`, `REVIEW_BUDGET_USD`,
+not read. When your checkout holds rules in `.verdict/kb.jsonl` that the mode base
+does not, `fetch-local` warns with their number and names. Environment knobs (`REVIEW_PANEL`, `REVIEW_MAX_BYTES`, `REVIEW_BUDGET_USD`,
 `REVIEW_KB_*`) still win over the file layer. A default run prints nothing extra;
 the JSON envelope gains `data.controls` (`policy`, `sha`, `files`).
 

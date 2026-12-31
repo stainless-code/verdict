@@ -952,6 +952,10 @@ func TestFetchGoldenLocalRangeEnds(t *testing.T) {
 		"fetch-local", "acme/app", "demo", "--range", "HEAD")
 	golden.Pin(t, harness, "local-range-one-commit", seedNewerRules, nil,
 		"fetch-local", "acme/app", "demo", "--range", "main")
+	golden.Pin(t, harness, "local-range-newer-rules", seedNewerRules, nil,
+		"fetch-local", "acme/app", "demo", "--range", "HEAD~2..HEAD")
+	golden.Pin(t, harness, "local-range-head-rules", seedNewerRules, nil,
+		"fetch-local", "acme/app", "demo", "--range", "HEAD~2..HEAD", "--allow-head-controls")
 }
 
 // TestFetchGoldenLocalShowPrompts proves fetch-local's human-mode prompt
