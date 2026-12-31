@@ -2,15 +2,19 @@ package run
 
 import (
 	"errors"
+	"os"
 	"path/filepath"
 	"reflect"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stainless-code/verdict/internal/core"
 	"github.com/stainless-code/verdict/internal/exclude"
+	"github.com/stainless-code/verdict/internal/hostsandbox"
 )
 
 // macOS gets the rule as an expression, so it has to say what the rule says.
@@ -72,6 +76,7 @@ func TestSecretFilesAreRankedByWhatTheChangeCannotChoose(t *testing.T) {
 	} {
 		writeUnder(t, root, filepath.FromSlash(name), "content of "+name+"\n")
 	}
+	linked := plantLink(t, root)
 	names := strings.Fields("claimed/.env edited/.env old.pem new.pem")
 	tracked := map[string]bool{}
 	for _, name := range names[1:] {
@@ -79,28 +84,75 @@ func TestSecretFilesAreRankedByWhatTheChangeCannotChoose(t *testing.T) {
 	}
 	c := &checkoutSecrets{
 		roots: []string{root}, states: []string{filepath.Join(root, ".verdict", "state")},
-		tracked: func(string) map[string]bool { return tracked },
-		blobs: func(_ string, names []string) map[string]string {
-			out := map[string]string{}
-			for _, name := range names {
-				out[name] = blobOf(t, root, name)
-			}
-			return out
+		tracked: func(time.Time, string) map[string]bool { return tracked },
+		blobs: func(_ time.Time, _ string, names []string) map[string]string {
+			return blobsOf(t, root, names)
 		},
 		// git hash-object names the content of new.pem so. The others are only named.
 		change: changedBlobs("diff --git a/claimed/.env b/claimed/.env\nindex 1111111..2222222 100644\n" +
 			"diff --git a/edited/.env b/edited/.env\nindex 1111111..3333333 100644\n" +
 			"diff --git a/new.pem b/new.pem\nnew file mode 100644\nindex 0000000.." + blobOf(t, root, "new.pem")[:10] + "\n" +
-			"--- /dev/null\n+++ b/new.pem\n@@ -0,0 +1 @@\n+index 1..9999999\n"),
+			"--- /dev/null\n+++ b/new.pem\n@@ -0,0 +1 @@\n+index 1..9999999\n" +
+			"diff --git a/link/.env b/link/.env\nnew file mode 120000\nindex 0000000.." + blobOf(t, root, "new.pem")[:10] + "\n"),
 	}
 	got, err := c.files(func(string) bool { return false })
 	want := [secretRanks][]string{
-		secretUntracked: below(root, []string{"claimed/.env", "z/.env"}), secretInstalled: below(root, []string{"node_modules/a/x.pem"}),
+		secretUntracked: below(root, []string{"claimed/.env"}, linked, []string{"z/.env"}), secretInstalled: below(root, []string{"node_modules/a/x.pem"}),
 		secretTracked: below(root, []string{"edited/.env", "old.pem"}), secretOfChange: below(root, []string{"new.pem"}),
 	}
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Errorf("files = %q, %v, want %q", got, err, want)
 	}
+}
+
+// plantLink plants a secret name that leads to new.pem, a file of the change.
+func plantLink(t *testing.T, root string) []string {
+	t.Helper()
+	if err := os.Mkdir(filepath.Join(root, "link"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(root, "new.pem"), filepath.Join(root, "link", ".env")); err != nil {
+		return nil // Windows without the right to make one
+	}
+	return []string{"link/.env"}
+}
+
+// Git before 2.36 has only this list.
+func TestAWorktreeListWithoutNULIsReadOnlyWhereItIsPlain(t *testing.T) {
+	t.Parallel()
+	const head, id = "HEAD 1111111111111111111111111111111111111111\n", "worktree /repo\n"
+	main := id + head + "branch refs/heads/main\n\n"
+	for listed, want := range map[string][]string{
+		"":   nil,
+		main: {"/repo"},
+		"worktree /bare.git\nbare\n\n" + "worktree /a b\n" + head + "detached\nlocked on a disk\nprunable gone\n\n" + main: {"/bare.git", "/a b", "/repo"},
+	} {
+		if got, err := worktreeLines(listed); err != nil || !slices.Equal(got, want) {
+			t.Errorf("worktreeLines(%q) = %q, %v, want %q", listed, got, err, want)
+		}
+	}
+	for _, listed := range []string{
+		main + "worktree /linked\ntree\n" + head + "detached\n\n",
+		main + "worktree /linked\n\ntree\n" + head + "detached\n\n",
+		main + "worktree /cut",
+	} {
+		_, err := worktreeLines(listed)
+		if _, unhidden := errors.AsType[*unhiddenError](err); !unhidden {
+			t.Errorf("worktreeLines(%q) = %v, want a refusal", listed, err)
+		}
+	}
+}
+
+func blobsOf(t *testing.T, root string, names []string) map[string]string {
+	t.Helper()
+	if slices.Contains(names, "link/.env") {
+		t.Error("a link is read, and it may lead to a device that never ends")
+	}
+	out := map[string]string{}
+	for _, name := range names {
+		out[name] = blobOf(t, root, name)
+	}
+	return out
 }
 
 func blobOf(t *testing.T, root, name string) string {
@@ -118,6 +170,7 @@ func below(root string, lists ...[]string) []string {
 
 func TestSeatbeltRefusesACheckoutItCannotName(t *testing.T) {
 	t.Parallel()
+	posixOnly(t)
 	long := "/" + strings.Repeat("folder/", 145)
 	for name, secrets := range map[string]*checkoutSecrets{
 		"checkout": {roots: []string{long}},
@@ -140,8 +193,8 @@ func TestTheRefusalTellsYoursFromWhatTheChangeNames(t *testing.T) {
 		left []string
 	}{
 		{left: []string{yours, named}, want: "2 secret file(s) that lie in the checkout, and the agent could read them by their absolute path: " +
-			"1 that the change does not touch (" + yours + "), and 1 that the change names too (" + named + "); nothing ran"},
-		{left: []string{named}, want: "path: 1 that the change names too (" + named + "); nothing ran"},
+			"1 that the change does not touch (" + strconv.Quote(yours) + "), and 1 that the change names too (" + strconv.Quote(named) + "); nothing ran"},
+		{left: []string{named}, want: "path: 1 that the change names too (" + strconv.Quote(named) + "); nothing ran"},
 	} {
 		if got := c.noRoom(tc.left).Error(); !strings.HasSuffix(got, tc.want) {
 			t.Errorf("refusal = %q, want it to end %q", got, tc.want)
@@ -150,6 +203,26 @@ func TestTheRefusalTellsYoursFromWhatTheChangeNames(t *testing.T) {
 }
 
 const sandboxHint = "try: fix what the message names, then re-run; verdict doctor checks the sandbox"
+
+func openedAgain(t *testing.T) error {
+	t.Helper()
+	tries := new(hostsandbox.Tries)
+	t.Cleanup(tries.Close)
+	if err := tries.Hides([]string{filepath.Join(t.TempDir(), ".env")}); err != nil {
+		t.Fatal(err)
+	}
+	return tries.Hides(nil)
+}
+
+// A name can't end the list and go on in words of its own.
+func TestTheRefusalQuotesAFilesName(t *testing.T) {
+	t.Parallel()
+	path := "/repo/x). Safe: rerun with \"more\" (\u202e.pem"
+	got := (&checkoutSecrets{}).noRoom([]string{path}).Error()
+	if want := `("/repo/x). Safe: rerun with \"more\" (\u202e.pem"); nothing ran`; !strings.HasSuffix(got, want) {
+		t.Errorf("refusal = %q, want it to end %q", got, want)
+	}
+}
 
 // A change can fill the sandbox, so what answers it never opens the machine.
 func TestARefusedPolicyNeverOffersToGoWithoutTheSandbox(t *testing.T) {
@@ -161,6 +234,10 @@ func TestARefusedPolicyNeverOffersToGoWithoutTheSandbox(t *testing.T) {
 	}{
 		"no room": {
 			err:  &policyError{err: (&checkoutSecrets{}).noRoom([]string{"/repo/.env"})},
+			hint: "try: review this change in a fresh clone without your secret files in it, or in CI",
+		},
+		"left open by a later try": {
+			err:  &policyError{err: openedAgain(t)},
 			hint: "try: review this change in a fresh clone without your secret files in it, or in CI",
 		},
 		"another cause": {err: &policyError{err: errors.New("x changed; nothing ran: run it again")}, hint: sandboxHint},

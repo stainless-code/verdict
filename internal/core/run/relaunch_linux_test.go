@@ -50,9 +50,14 @@ type racedRun struct {
 
 func runRaced(t *testing.T, home, script, bwrap, launches string) racedRun {
 	t.Helper()
+	return runRacedIn(t, confinedRoot(t), home, script, bwrap, launches)
+}
+
+func runRacedIn(t *testing.T, root, home, script, bwrap, launches string) racedRun {
+	t.Helper()
 	agent := plantStub(t, "pi", script)
 	host := &capturedHost{}
-	req := request(confinedRoot(t), host)
+	req := request(root, host)
 	req.Agent, req.RoundsRaw, req.AllowAgentShell = "pi", "1", true
 	look := hostLook(agent)
 	req.LookPath = func(name string) (string, error) {
@@ -94,7 +99,7 @@ func TestReviewGivesUpAndNamesTheFolder(t *testing.T) {
 	bwrap, launches := racedBwrap(t, "", 2, 3, 4, 5, 6)
 	got := runRaced(t, visibleTempDir(t), countedAgent, bwrap, launches)
 	if got.ref == nil || got.ref.Code != codeReviewSandboxUnavailable ||
-		!strings.Contains(got.ref.Message, "created, deleted or replaced /h/.cache/x while the sandbox was being built, in each of 3 tries") {
+		!strings.Contains(got.ref.Message, "created, deleted or replaced \"/h/.cache/x\" while the sandbox was being built, in each of 3 tries") {
 		t.Errorf("refusal = %v, want %s naming the folder and the tries", got.ref, codeReviewSandboxUnavailable)
 	}
 	if got.launches != 4 || strings.Contains(got.log, "agent=started") {
@@ -126,7 +131,7 @@ func TestReviewHoldsALaterTryToTheFirstPlan(t *testing.T) {
 	shown := filepath.Join(home, "shown")
 	bwrap, launches := racedBwrap(t, "mv '"+filepath.Join(home, ".ssh", "id")+"' '"+shown+"'", 2)
 	got := runRaced(t, home, "#!/bin/sh\necho agent=started\ncat \"$HOME/shown\"\n", bwrap, launches)
-	if got.ref == nil || !strings.Contains(got.ref.Message, shown+" shows ") {
+	if got.ref == nil || !strings.Contains(got.ref.Message, strconv.Quote(shown)+" shows ") {
 		t.Errorf("refusal = %v, want the key named under its new name", got.ref)
 	}
 	if got.launches != 3 || strings.Contains(got.log, "agent=started") {
@@ -139,9 +144,78 @@ func TestReviewIsPlannedAgainWhenASecretFileGoes(t *testing.T) {
 	t.Parallel()
 	requireReviewSandbox(t)
 	home := visibleTempDir(t)
-	bwrap, launches := racedBwrap(t, "exec bwrap --ro-bind / / --ro-bind /dev/null '"+filepath.Join(home, "gone.pem")+"' true", 2)
-	got := runRaced(t, home, countedAgent, bwrap, launches)
-	if got.ref != nil || strings.Count(got.log, "agent=started") != 1 || got.launches != 3 {
-		t.Errorf("refusal %v after %d launches, want a review by one agent after 3:\n%s", got.ref, got.launches, got.log)
+	file := filepath.Join(home, "file")
+	writeUnder(t, home, "file", "")
+	for name, mount := range map[string]string{
+		"a file":                  "--ro-bind /dev/null '" + filepath.Join(home, "gone.pem") + "'",
+		"a file and its folder":   "--ro-bind /dev/null '" + filepath.Join(home, "gone", "gone.pem") + "'",
+		"a folder for the file":   "--ro-bind /dev/null '" + home + "'",
+		"a rebuilt folder":        "--tmpfs '" + filepath.Join(home, "gone") + "'",
+		"a file for the folder":   "--tmpfs '" + file + "'",
+		"a file above the folder": "--tmpfs '" + filepath.Join(file, "gone") + "'",
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			bwrap, launches := racedBwrap(t, "exec bwrap --ro-bind / / "+mount+" true", 2)
+			got := runRaced(t, visibleTempDir(t), countedAgent, bwrap, launches)
+			if got.ref != nil || strings.Count(got.log, "agent=started") != 1 || got.launches != 3 {
+				t.Errorf("refusal %v after %d launches, want a review by one agent after 3:\n%s", got.ref, got.launches, got.log)
+			}
+		})
+	}
+}
+
+// TestReviewKeepsHiddenWhatTheFirstTryHid changes a secret file of the checkout
+// while the first try is built. The second try would show what the first hid,
+// so it starts only where the file is hidden again.
+func TestReviewKeepsHiddenWhatTheFirstTryHid(t *testing.T) {
+	t.Parallel()
+	requireReviewSandbox(t)
+	for name, tc := range map[string]struct {
+		meanwhile string
+		starts    bool
+	}{
+		"deleted and written back": {meanwhile: "rm .env; echo READABLE > .env", starts: true},
+		"replaced by a link":       {meanwhile: "mv .env env.saved; ln -s env.saved .env", starts: true},
+		"deleted":                  {meanwhile: "rm .env"},
+		"renamed":                  {meanwhile: "mv .env env.saved"},
+		"renamed and written anew": {meanwhile: "mv .env env.saved; echo READABLE > .env"},
+		"replaced by a folder":     {meanwhile: "mv .env env.saved; mkdir .env; mv env.saved .env/live"},
+		"its folder renamed":       {meanwhile: "cd ..; mv d e; mkdir d; echo READABLE > d/.env; mv e/.env e/live"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			root := secretCheckout(t)
+			writeUnder(t, root, "d/.env", "READABLE\n")
+			writeUnder(t, root, "d/readme.md", "SHOWN\n")
+			script := countedAgent + "cat '" + root + "'/d/readme.md '" + root + "'/[de]/.env '" + root + "'/[de]/env.saved '" +
+				root + "'/[de]/.env/live '" + root + "'/[de]/live 2>/dev/null\ntrue\n"
+			bwrap, launches := racedBwrap(t, "(cd '"+filepath.Join(root, "d")+"' && "+tc.meanwhile+")", 2)
+			got := runRacedIn(t, root, visibleTempDir(t), script, bwrap, launches)
+			if tc.starts {
+				assertStartedLater(t, &got)
+			} else {
+				assertStaysHidden(t, &got, filepath.Join(root, "d", ".env"))
+			}
+		})
+	}
+}
+
+func assertStartedLater(t *testing.T, got *racedRun) {
+	t.Helper()
+	if got.ref != nil || got.launches != 3 || !strings.Contains(got.log, "SHOWN") || strings.Contains(got.log, "READABLE") {
+		t.Errorf("refusal %v after %d launches, want a review after 3 that reads only what was never hidden:\n%s", got.ref, got.launches, got.log)
+	}
+}
+
+func assertStaysHidden(t *testing.T, got *racedRun, file string) {
+	t.Helper()
+	ref := got.ref
+	if got.launches != 2 || strings.Contains(got.log, "agent=started") {
+		t.Errorf("%d launches, want the probe and the first try, and no agent:\n%s", got.launches, got.log)
+	}
+	if ref == nil || ref.Code != codeReviewSandboxUnavailable || !ref.SecretsUnhidden || ref.SandboxMissing ||
+		!strings.Contains(ref.Message, strconv.Quote(file)) || !strings.Contains(ref.Message, "after 3 tries") {
+		t.Errorf("refusal = %+v, want %s that names %s and the safe way", ref, codeReviewSandboxUnavailable, file)
 	}
 }

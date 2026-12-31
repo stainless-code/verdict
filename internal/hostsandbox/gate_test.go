@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"errors"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -125,14 +126,38 @@ func TestGateRefusesAMountThatIsNotWherePlanned(t *testing.T) {
 	}
 }
 
-func TestMountTableUnescapesMountPoints(t *testing.T) {
+func TestMountTableReadsEveryMountPoint(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "mountinfo")
-	must(t, os.WriteFile(path, []byte("36 35 98:0 / /a\\040b rw,noatime master:1 - tmpfs none rw\n"), 0o600))
-	table, err := mountTable(path)
+	for escaped, want := range map[string]string{
+		`/a\040b`: "/a b", `/a\011b\012c\134d`: "/a\tb\nc\\d", "/a\rb": "/a\rb", "/a\vb\fc": "/a\vb\fc",
+		`/Key\04010.00` + "\u202fAM.pem": "/Key 10.00\u202fAM.pem",
+		"/client\u00a0keys/x":            "/client\u00a0keys/x", "/a\u0085b\u3000c": "/a\u0085b\u3000c",
+	} {
+		must(t, os.WriteFile(path, []byte("36 35 98:0 / "+escaped+" rw,noatime master:1 - tmpfs none rw\n"), 0o600))
+		table, err := mountTable(path)
+		must(t, err)
+		if got := table[want]; !slices.Equal(got, []string{"tmpfs"}) {
+			t.Errorf("%q is read as %q, want %q", escaped, table, want)
+		}
+	}
+}
+
+// An entry with such a name was taken for one that was gone, and what it
+// showed was not looked at.
+func TestGateChecksAnEntryWithAnUnusualName(t *testing.T) {
+	t.Parallel()
+	home := viewHome(t, "client\u00a0keys", "store/key")
+	entry := filepath.Join(home, "client\u00a0keys")
+	hidden, err := NewHidden([]string{filepath.Join(home, "store")}, nil)
 	must(t, err)
-	if got := table["/a b"]; !slices.Equal(got, []string{"tmpfs"}) {
-		t.Errorf("table = %v", table)
+	proc := viewHome(t, "root/")
+	must(t, os.MkdirAll(filepath.Join(proc, "root", home), 0o700))
+	must(t, os.Link(filepath.Join(home, "store", "key"), filepath.Join(proc, "root", entry)))
+	must(t, os.WriteFile(filepath.Join(proc, "mountinfo"), []byte("1 0 0:1 / "+entry+" ro - ext4 x ro\n"), 0o600))
+	g := &Gate{hidden: hidden, mounts: planned(t, roBindTryOption, entry, entry)}
+	if err := g.check(proc); err == nil {
+		t.Error("an entry that shows a hidden file was let through unchecked")
 	}
 }
 
@@ -150,32 +175,96 @@ func TestUnmovedRefusesARelinkedLocation(t *testing.T) {
 	}
 }
 
-func TestOnlyBubblewrapsReportOfAGonePathIsAnotherTry(t *testing.T) {
+// bwrapReports are the sentences that each bubblewrap printed when a path of
+// the plan was gone, or another kind of file, by the time it was mounted:
+// 0.4.1 (Debian 11, RHEL 9), 0.6.1 (Ubuntu 22.04), 0.8.0 (Debian 12), 0.9.0
+// (Ubuntu 24.04), 0.11.0 (Debian 13, and 0.11.1 of Ubuntu 26.04) and 0.13.1.
+// The key is a sentence, the value the path that it names.
+func bwrapReports() map[string]map[string]string {
+	old := map[string]string{
+		"Can't create file at /h/a b.pem: Read-only file system":               "/h/a b.pem",
+		"Can't create file at /h/dir: Is a directory":                          "/h/dir",
+		"Can't mkdir parents for /h/none/gone.pem: Read-only file system":      "/h/none/gone.pem",
+		"Can't mkdir parents for /h/file/gone.pem: Not a directory":            "/h/file/gone.pem",
+		"Can't mkdir /h/none: Read-only file system":                           "/h/none",
+		"Can't mkdir /h/file: Not a directory":                                 "/h/file",
+		"Can't bind mount /oldroot/h/x on /newroot/h/x: " + unmounted + absent: "/h/x",
+	}
+	with := func(more map[string]string, less ...string) map[string]string {
+		out := maps.Clone(old)
+		maps.Copy(out, more)
+		for _, sentence := range less {
+			delete(out, sentence)
+		}
+		return out
+	}
+	table := map[string]string{
+		`Can't bind mount /oldroot/h/x on /newroot/h/x: Unable to find "/newroot/h/x (deleted)" in mount table`: "/h/x",
+	}
+	return map[string]map[string]string{
+		"0.4.1": with(map[string]string{"Can't bind mount /oldroot/h/x on /newroot/h/x: " + absent: "/h/x"},
+			"Can't bind mount /oldroot/h/x on /newroot/h/x: "+unmounted+absent),
+		"0.6.1": with(map[string]string{
+			"Can't bind mount /oldroot/h/x on /newroot/h/x: Unable to find destination in mount table": "/h/x",
+			"Can't bind mount /oldroot/h/x on /newroot/h/x: realpath(destination): " + absent:          "/h/x",
+		}),
+		"0.8.0": with(table), "0.9.0": with(table), "0.11.0": with(table),
+		"0.13.1": {
+			"Can't create file /h/a b.pem: Read-only file system":             "/h/a b.pem",
+			"Can't create file /h/none: Read-only file system":                "/h/none",
+			"Destination is not a file /h/dir":                                "/h/dir",
+			"Destination is not a directory /h/file":                          "/h/file",
+			"Can't mount on symlink destination /h/link":                      "/h/link",
+			"Can't mkdir parents for /h/none/gone.pem: Read-only file system": "/h/none/gone.pem",
+			"Can't mkdir parents for /h/file/gone.pem: Not a directory":       "/h/file/gone.pem",
+			"Can't bind mount /h/a b on /h/a b: " + unmounted + absent:        "/h/a b",
+		},
+	}
+}
+
+const (
+	unmounted = "Unable to mount source on destination: "
+	absent    = "No such file or directory"
+)
+
+func TestEveryBubblewrapsReportOfAChangedPathIsAnotherTry(t *testing.T) {
 	t.Parallel()
-	const gone = "No such file or directory\n"
-	for output, want := range map[string]string{
-		"bwrap: Can't bind mount /oldroot/h/x on /newroot/h/x: Unable to mount source on destination: " + gone:             "/h/x",
-		"bwrap: Can't bind mount /h/a b on /h/a b: Unable to mount source on destination: " + gone:                         "/h/a b",
-		"<3>bwrap: Can't bind mount /h/x on /h/x: realpath(destination): " + gone:                                          "/h/x",
-		"bwrap: Can't bind mount /oldroot/h/x on /newroot/h/x: Unable to find \"/newroot/h/x (deleted)\" in mount table\n": "/h/x",
-		"bwrap: Can't bind mount /oldroot/h/x on /newroot/h/x: Unable to find \"/newroot/h/x\" in mount table\n":           "",
-		"bwrap: Can't mkdir /newroot/h: " + gone:                                                                           "",
-		"bwrap: Can't get type of source /h/x: " + gone:                                                                    "",
-		"bwrap: No permissions to creating new namespace, likely because the kernel\n":                                     "",
-		"bwrap: Can't create file /h/a b.pem: Read-only file system\n":                                                     "/h/a b.pem",
-		"bwrap: Can't create file /h/x.pem: Permission denied\n":                                                           "",
-		"bwrap: Can't bind mount /oldroot/h/x on /newroot/h/x: Permission denied\n":                                        "",
-		"cat: /h/notes: " + gone: "",
-		"":                       "",
+	for version, reports := range bwrapReports() {
+		for sentence, want := range reports {
+			assertReport(t, version, "bwrap: "+sentence+"\n", want)
+			assertReport(t, version, "<3>bwrap: "+sentence+"\n", want)
+		}
+	}
+}
+
+func TestNoOtherReportIsAnotherTry(t *testing.T) {
+	t.Parallel()
+	for _, output := range []string{
+		`bwrap: Can't bind mount /oldroot/h/x on /newroot/h/x: Unable to find "/newroot/h/x" in mount table`,
+		"bwrap: Can't bind mount /oldroot/h/x on /newroot/h/x: Permission denied",
+		"bwrap: Can't create file /h/x.pem: Permission denied",
+		"bwrap: Can't create file at /h/x.pem: No space left on device",
+		"bwrap: Can't mkdir /newroot/h: " + absent,
+		"bwrap: Can't get type of source /h/x: " + absent,
+		"bwrap: Can't find source path /h/x: " + absent,
+		"bwrap: Can't make a file at /h/x.pem: Read-only file system",
+		"bwrap: No permissions to creating new namespace, likely because the kernel",
+		"cat: /h/notes: " + absent,
+		"",
 	} {
-		err := new(Gate).ended(output)
-		churned, _ := errors.AsType[*ChurnError](err)
-		if got := (churned != nil); got != (want != "") || got && churned.path != want {
-			t.Errorf("Ended(%q) = %v, want the path %q", output, err, want)
-		}
-		if err := (&Gate{started: true}).ended(output); err != nil {
-			t.Errorf("Ended(%q) = %v once the command had started, want none", output, err)
-		}
+		assertReport(t, "any", output+"\n", "")
+	}
+}
+
+func assertReport(t *testing.T, version, output, want string) {
+	t.Helper()
+	err := new(Gate).ended(output)
+	churned, _ := errors.AsType[*ChurnError](err)
+	if got := churned != nil; got != (want != "") || got && churned.path != want {
+		t.Errorf("%s: ended(%q) = %v, want the path %q", version, output, err, want)
+	}
+	if err := (&Gate{started: true}).ended(output); err != nil {
+		t.Errorf("%s: ended(%q) = %v once the command had started, want none", version, output, err)
 	}
 }
 

@@ -25,7 +25,12 @@ func writable(dir string, info fs.FileInfo) bool {
 	return syscall.Access(dir, writeOK) == nil || owned(info)
 }
 
-func hardLinked(info fs.FileInfo) bool {
-	st, ok := info.Sys().(*syscall.Stat_t)
-	return ok && st.Nlink > 1
+func hardLinked(info fs.FileInfo) bool { return names(info) > 1 }
+
+// names counts the names that a file has, none for a deleted one.
+func names(info fs.FileInfo) uint64 {
+	if st, ok := info.Sys().(*syscall.Stat_t); ok {
+		return uint64(st.Nlink) // narrower on other systems
+	}
+	return 0
 }

@@ -161,9 +161,9 @@ func TestBwrapGivesUpOnALaunchThatKeepsEndingBeforeTheCommandStarts(t *testing.T
 	launches := relaunchBwrap(t, 1000, bwrapMountRace, "")
 	t.Cleanup(hostsandbox.TriesForTest(3))
 	s := prepareSwapSandbox(t, homeOutsideTmp(t))
-	s.requireNothingRan(t, `: `+relaunchMarker, "another program created, deleted or replaced /h/x while the sandbox "+
+	s.requireNothingRan(t, `: `+relaunchMarker, "another program created, deleted or replaced \"/h/x\" while the sandbox "+
 		"was being built, in each of 3 tries (this path in the last one); nothing ran: run it again once nothing is "+
-		"changing the entries of /h")
+		"changing the entries of \"/h\"")
 	if got := launchCount(t, launches); got != 3 {
 		t.Errorf("launches = %d, want 3", got)
 	}

@@ -6,7 +6,9 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -25,8 +27,8 @@ import (
 // it. The agent's copy has neither, but a tool that takes an absolute path
 // reads the checkout too, where the files that git ignores lie as well.
 type checkoutSecrets struct {
-	tracked func(root string) map[string]bool
-	blobs   func(root string, names []string) map[string]string
+	tracked func(until time.Time, root string) map[string]bool
+	blobs   func(until time.Time, root string, names []string) map[string]string
 	change  map[string]string
 	roots   []string
 	states  []string
@@ -40,12 +42,13 @@ func (st *state) checkoutSecrets(ctx context.Context, env []string) (*checkoutSe
 	if ref != nil {
 		return nil, jq.Sealed("read the change", ref)
 	}
-	trees := hostsandbox.CleanUnique(resolvedPaths(append([]string{st.workDir()}, st.worktrees(ctx)...)))
-	out := &checkoutSecrets{
-		given: givenFiles(env), change: changedBlobs(string(raw)),
-		tracked: func(root string) map[string]bool { return st.trackedFiles(ctx, root) },
-		blobs:   func(root string, names []string) map[string]string { return st.blobs(ctx, root, names) },
+	linked, err := st.worktrees(ctx)
+	if err != nil {
+		return nil, err
 	}
+	trees := hostsandbox.CleanUnique(resolvedPaths(append([]string{st.workDir()}, linked...)))
+	out := &checkoutSecrets{given: givenFiles(env), change: changedBlobs(string(raw))}
+	st.reads(ctx, out)
 	for _, tree := range trees {
 		out.states = append(out.states, filepath.Join(tree, filepath.FromSlash(stateRel)))
 		if !under(tree, trees) {
@@ -53,6 +56,20 @@ func (st *state) checkoutSecrets(ctx context.Context, env []string) (*checkoutSe
 		}
 	}
 	return out, nil
+}
+
+// reads has git answer for the checkout, each time only until the walk's limit.
+func (st *state) reads(ctx context.Context, c *checkoutSecrets) {
+	c.tracked = func(until time.Time, root string) map[string]bool {
+		ctx, cancel := context.WithDeadline(ctx, until)
+		defer cancel()
+		return st.trackedFiles(ctx, root)
+	}
+	c.blobs = func(until time.Time, root string, names []string) map[string]string {
+		ctx, cancel := context.WithDeadline(ctx, until)
+		defer cancel()
+		return st.blobs(ctx, root, names)
+	}
 }
 
 // changedBlobs has the git name of the content that the change gives each of
@@ -111,10 +128,32 @@ func resolvedPaths(paths []string) []string {
 
 // worktrees are the main checkout and every linked one. A repository that git
 // cannot list has only the one under review.
-func (st *state) worktrees(ctx context.Context) []string {
+func (st *state) worktrees(ctx context.Context) ([]string, error) {
+	list := []string{"worktree", "list", "--porcelain"}
+	if listed := st.gitText(ctx, st.workDir(), append(list, "-z")...); listed != "" {
+		return worktreePaths(strings.Split(listed, "\x00")), nil
+	}
+	return worktreeLines(st.gitText(ctx, st.workDir(), list...))
+}
+
+// worktreeLines reads the list of a git before 2.36, which knows no -z and
+// writes a line break in a path as it is.
+func worktreeLines(listed string) ([]string, error) {
+	if listed != "" && !plainWorktrees.MatchString(listed) {
+		return nil, &unhiddenError{text: "git lists a worktree of this repository whose path cannot be told from the " +
+			"rest of the list, so the secret files in it cannot be hidden; nothing ran: git 2.36 or later can tell, and " +
+			"so can this one once no worktree has a line break in its path"}
+	}
+	return worktreePaths(strings.Split(listed, "\n")), nil
+}
+
+var plainWorktrees = regexp.MustCompile(`^(?:worktree .+\n(?:bare|HEAD [0-9a-f]+\n(?:detached|branch .+))\n` +
+	`(?:locked(?: .*)?\n)?(?:prunable(?: .*)?\n)?\n)+$`)
+
+func worktreePaths(fields []string) []string {
 	var out []string
-	for line := range strings.Lines(st.gitText(ctx, st.workDir(), "worktree", "list", "--porcelain")) {
-		if dir, ok := strings.CutPrefix(strings.TrimSuffix(line, "\n"), "worktree "); ok {
+	for _, field := range fields {
+		if dir, ok := strings.CutPrefix(field, "worktree "); ok {
 			out = append(out, dir)
 		}
 	}
@@ -176,22 +215,27 @@ func (c *checkoutSecrets) files(keep func(string) bool) (ranks [secretRanks][]st
 		//nolint:errcheck // only a stop at the time limit ends the walk
 		_ = filepath.WalkDir(root, walk.visit)
 		if walk.late {
-			return ranks, &unhiddenError{text: core.Msgf("%s is too large to look through for secret files in %s, and the "+
+			return ranks, &unhiddenError{text: core.Msgf("%q is too large to look through for secret files in %s, and the "+
 				"agent could read those that were not found by their absolute path; nothing ran", root, checkoutWalkLimit)}
 		}
 		if len(walk.found) == 0 {
 			continue
 		}
-		c.rank(root, walk.found, &ranks)
+		c.rank(root, walk.found, walk.until, &ranks)
 	}
 	return ranks, nil
 }
 
 // rank asks what is in a file, not what the change says of it: a change that
-// names your .env does not make it the change's.
-func (c *checkoutSecrets) rank(root string, found []string, ranks *[secretRanks][]string) {
-	named := slices.DeleteFunc(slices.Clone(found), func(rel string) bool { return c.change[rel] == "" })
-	tracked, blobs := c.tracked(root), c.blobs(root, named)
+// names your .env does not make it the change's. Only a regular file is read:
+// the change can bring a link to a device that never ends. One not read by
+// until counts as yours.
+func (c *checkoutSecrets) rank(root string, found []string, until time.Time, ranks *[secretRanks][]string) {
+	named := slices.DeleteFunc(slices.Clone(found), func(rel string) bool {
+		info, err := os.Lstat(filepath.Join(root, filepath.FromSlash(rel)))
+		return c.change[rel] == "" || err != nil || !info.Mode().IsRegular()
+	})
+	tracked, blobs := c.tracked(until, root), c.blobs(until, root, named)
 	for _, rel := range found {
 		rank := secretUntracked
 		switch {
@@ -295,6 +339,10 @@ func (b *reviewBox) withholdSecrets(view *hostsandbox.View, bin string, hidden [
 	for _, dir := range existingDirs(b.secrets.states, hidden) {
 		out.Argv = append(out.Argv, hostsandbox.Tmpfs, dir)
 		out.Rebuilt = append(out.Rebuilt, dir)
+		out.Hidden = append(out.Hidden, dir)
+	}
+	if err := b.tries.Hides(out.Hidden); err != nil {
+		return nil, err //nolint:wrapcheck // the retry reads its type
 	}
 	return out, nil
 }
@@ -306,7 +354,7 @@ func (b *reviewBox) judgeLeft(left, ofChange []string) error {
 	}
 	if len(theirs) > 0 {
 		b.notes = append(b.notes, core.Msgf("the change brings more secret files than the review sandbox has room to "+
-			"hide: the agent can read %d of them by their absolute path, as the change has them: %s", len(theirs), capList(theirs)))
+			"hide: the agent can read %d of them by their absolute path, as the change has them: %s", len(theirs), capList(quoted(theirs))))
 	}
 	return nil
 }
@@ -329,13 +377,23 @@ func (c *checkoutSecrets) noRoom(left []string) error {
 	}
 	var parts []string
 	if len(yours) > 0 {
-		parts = append(parts, core.Msgf("%d that the change does not touch (%s)", len(yours), capList(yours)))
+		parts = append(parts, core.Msgf("%d that the change does not touch (%s)", len(yours), capList(quoted(yours))))
 	}
 	if len(named) > 0 {
-		parts = append(parts, core.Msgf("%d that the change names too (%s)", len(named), capList(named)))
+		parts = append(parts, core.Msgf("%d that the change names too (%s)", len(named), capList(quoted(named))))
 	}
 	return &unhiddenError{text: fmt.Sprintf("the review sandbox has no room to hide %d secret file(s) that lie in the "+
 		"checkout, and the agent could read them by their absolute path: %s; nothing ran", len(left), strings.Join(parts, ", and "))}
+}
+
+// quoted keeps a file's name from reading like the words around it: the change
+// under review can choose it.
+func quoted(paths []string) []string {
+	out := make([]string, 0, len(paths))
+	for _, path := range paths {
+		out = append(out, strconv.Quote(path))
+	}
+	return out
 }
 
 func (c *checkoutSecrets) named(path string) bool {
@@ -375,8 +433,13 @@ func (c *checkoutSecrets) seatbelt(b *strings.Builder, box *reviewBox, bin strin
 
 func (c *checkoutSecrets) seatbeltStates(b *strings.Builder) error {
 	for _, state := range hostsandbox.ExpandRealpaths(c.states) {
-		tree := strings.TrimSuffix(state, filepath.FromSlash(stateRel))
-		if err := hostsandbox.SeatbeltRegex(b, "deny file-read*", tree, globRegex(stateRel)+"(/|$)"); err != nil {
+		// A state folder that is a link leads to one of any name.
+		tree, name := strings.CutSuffix(state, filepath.FromSlash(stateRel))
+		tail := "(/|$)"
+		if name {
+			tail = globRegex(stateRel) + tail
+		}
+		if err := hostsandbox.SeatbeltRegex(b, "deny file-read*", tree, tail); err != nil {
 			return err //nolint:wrapcheck // the shared builder's message is the refusal's reason
 		}
 	}

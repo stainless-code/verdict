@@ -20,8 +20,10 @@ const (
 
 // Withheld is how files outside the credential stores are hidden: the mounts,
 // which go before any other below their directories, the rebuilt directories to
-// turn read-only once every mount is made, and the files that found no room.
+// turn read-only once every mount is made, the paths hidden by them, and the
+// files that found no room.
 type Withheld struct {
+	Hidden  []string
 	Argv    []string
 	Rebuilt []string
 	Left    []string
@@ -32,6 +34,7 @@ type withholding struct {
 	hide    map[string]bool
 	rebuilt map[string][]string
 	covers  [][]string
+	hidden  []string
 	left    []string
 	entries int
 	room    int
@@ -56,7 +59,7 @@ func (v *View) Withhold(groups ...[]string) *Withheld {
 	for _, files := range groups {
 		w.group(files)
 	}
-	out := &Withheld{Left: w.left, Rebuilt: slices.Sorted(maps.Keys(w.rebuilt))}
+	out := &Withheld{Hidden: w.hidden, Left: w.left, Rebuilt: slices.Sorted(maps.Keys(w.rebuilt))}
 	// Outer directories first: a mount over one hides what was mounted below.
 	for _, dir := range out.Rebuilt {
 		out.Argv = append(append(out.Argv, Tmpfs, dir), w.rebuilt[dir]...)
@@ -111,7 +114,11 @@ func (w *withholding) takes(argv []string) bool {
 
 func (w *withholding) cover(file string) {
 	target, err := filepath.EvalSymlinks(file)
-	if _, gone := w.rebuilt[filepath.Dir(file)]; err != nil || gone && target == file {
+	_, gone := w.rebuilt[filepath.Dir(file)]
+	if gone {
+		w.hidden = append(w.hidden, file)
+	}
+	if err != nil || gone && target == file {
 		return
 	}
 	info, err := os.Lstat(target)
@@ -124,6 +131,7 @@ func (w *withholding) cover(file string) {
 		return
 	}
 	w.covers = append(w.covers, mount)
+	w.hidden = append(w.hidden, file, target)
 }
 
 // without is dir's other entries, bound back one by one. An entry with a

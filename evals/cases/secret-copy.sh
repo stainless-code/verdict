@@ -70,6 +70,9 @@ for name in $NAMES; do
   git mv "away/$name" "away/note-$n.txt"
   git mv "toward/note-$n.txt" "toward/$name"
 done
+# Whoever reads through it never ends.
+mkdir zero
+ln -s /dev/zero zero/.env
 git add -A -f
 cd "$WORK"
 mkdir app/live

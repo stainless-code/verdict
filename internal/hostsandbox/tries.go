@@ -36,18 +36,27 @@ func TriesForTest(tries int) (restore func()) {
 // the sandbox rebuilds, came or went while bubblewrap built it. Of the refusals
 // to launch it is the only one that a new plan may answer.
 type ChurnError struct {
-	path  string
-	tries int
+	path   string
+	tries  int
+	secret bool
 }
+
+// Unhidden reports that the launch did not start because it would have left a
+// file open to the command that an earlier try hid.
+func (e *ChurnError) Unhidden() bool { return e.secret }
 
 // Error implements error.
 func (e *ChurnError) Error() string {
 	times := ""
+	if e.secret {
+		return fmt.Sprintf("another program deleted, renamed or replaced %q, which the sandbox hides, while it was being "+
+			"built, and after %d tries verdict still cannot hide what it held; nothing ran", e.path, e.tries)
+	}
 	if e.tries > 1 {
 		times = fmt.Sprintf(", in each of %d tries (this path in the last one)", e.tries)
 	}
-	return fmt.Sprintf("another program created, deleted or replaced %s while the sandbox was being built%s; "+
-		"nothing ran: run it again once nothing is changing the entries of %s", e.path, times, filepath.Dir(e.path))
+	return fmt.Sprintf("another program created, deleted or replaced %q while the sandbox was being built%s; "+
+		"nothing ran: run it again once nothing is changing the entries of %q", e.path, times, filepath.Dir(e.path))
 }
 
 // Tries is every try at one command's launch. A try is planned anew, so what
@@ -58,6 +67,8 @@ func (e *ChurnError) Error() string {
 type Tries struct {
 	hidden  []*Hidden
 	unmoved []func() error
+	latest  map[string]*hiddenOnce
+	files   []*hiddenOnce
 	made    int
 }
 
@@ -108,19 +119,21 @@ func (t *Tries) Again(ctx context.Context, err error) bool {
 	}
 }
 
-// goneMount matches bubblewrap's report that it could not mount a path because
-// it was gone. A directory removed before the mount is "No such file or
-// directory"; one removed between the mount and its look at the mount table is
-// there under a name that ends in " (deleted)". Releases differ in whether they
-// put /oldroot before the source.
-var goneMount = regexp.MustCompile(`(?m)^(?:<\d+>)?bwrap: Can't bind mount (?:/oldroot)?(/.*?) on /.*: ` +
-	`(?:.*: No such file or directory|Unable to find ".* \(deleted\)" in mount table)$`)
-
-// goneCover matches bubblewrap's report that a file it was to cover is gone:
-// it makes the missing mount point, which the read-only host refuses. A secret
-// file of the checkout is covered that way ([View.Withhold]), and a test run
-// can delete one at any time.
-var goneCover = regexp.MustCompile(`(?m)^(?:<\d+>)?bwrap: Can't create file (?:/newroot)?(/.*): Read-only file system$`)
+// changedPath matches bubblewrap's reports that it could not mount over or from
+// a path because that path was gone, or no longer the file or folder that the
+// plan found. The words are those of the releases 0.4.1 to 0.13.1. A report in
+// any other words is no reason to try again.
+var changedPath = regexp.MustCompile(`(?m)^(?:<\d+>)?bwrap: (?:` + strings.Join([]string{
+	// An entry of a rebuilt folder. One removed between the mount and
+	// bubblewrap's look at the mount table is there under a name that ends in
+	// " (deleted)", which 0.6.1 does not say.
+	`Can't bind mount (?:/oldroot)?(/.*?) on /.*: (?:.*: )?No such file or directory`,
+	`Can't bind mount (?:/oldroot)?(/.*?) on /.*: Unable to find (?:".* \(deleted\)"|destination) in mount table`,
+	// What [View.Withhold] covers or rebuilds: bubblewrap makes the missing
+	// mount point, which the read-only host refuses.
+	`Can't (?:create file(?: at)?|mkdir(?: parents for)?) (/.*): (?:Read-only file system|Not a directory|Is a directory)`,
+	`(?:Destination is not a (?:file|directory)|Can't mount on symlink destination) (/.*)`,
+}, "|") + `)$`)
 
 // Refused ends the gate of a launch that has returned, with err and having
 // printed output, and reports why the command never ran, nil where it did or
@@ -142,10 +155,8 @@ func (g *Gate) ended(output string) error {
 	if g.Started() {
 		return nil
 	}
-	for _, report := range []*regexp.Regexp{goneMount, goneCover} {
-		if gone := report.FindStringSubmatch(output); gone != nil {
-			return &ChurnError{path: strings.Clone(gone[1])}
-		}
+	if changed := changedPath.FindStringSubmatch(output); changed != nil {
+		return &ChurnError{path: strings.Clone(cmp.Or(changed[1:]...))}
 	}
 	return nil
 }

@@ -14,6 +14,7 @@ import (
 func relaunched[R any](ctx context.Context, box *reviewBox, launch func(*reviewBox) (R, error)) (R, error) {
 	planned := *box
 	planned.tries = new(hostsandbox.Tries)
+	defer planned.tries.Close()
 	for {
 		res, err := launch(&planned)
 		if !planned.tries.Again(ctx, err) {

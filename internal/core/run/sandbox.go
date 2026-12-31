@@ -237,6 +237,9 @@ func (st *state) policyRefused(err error) *core.RefusalError {
 	}
 	ref := st.refuse(codeReviewSandboxUnavailable, "review sandbox policy refused: "+text)
 	_, ref.SecretsUnhidden = errors.AsType[*unhiddenError](err)
+	if churned, ok := errors.AsType[*hostsandbox.ChurnError](err); ok && churned.Unhidden() {
+		ref.SecretsUnhidden = true
+	}
 	return ref
 }
 
@@ -260,9 +263,13 @@ func (st *state) noEgress(def *agentcatalog.Launch) *core.RefusalError {
 }
 
 func egressVerified() string {
+	return agentsWith(func(def *agentcatalog.Launch) bool { return len(def.EgressHosts) > 0 })
+}
+
+func agentsWith(what func(*agentcatalog.Launch) bool) string {
 	var names []string
 	for _, agent := range agentcatalog.All() {
-		if agent.Launch != nil && len(agent.Launch.EgressHosts) > 0 {
+		if agent.Launch != nil && what(agent.Launch) {
 			names = append(names, agent.Name)
 		}
 	}

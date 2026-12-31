@@ -12,8 +12,6 @@ import (
 const unverifiedSignInHint = "sign-in hasn't been verified inside verdict's review sandbox, " +
 	"which may hide its login"
 
-const optOutRisk = "(the agent can then read your credentials)"
-
 func TestSandboxedFailureHintsAtUnverifiedSignIn(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -23,9 +21,8 @@ func TestSandboxedFailureHintsAtUnverifiedSignIn(t *testing.T) {
 		verbOpt bool
 		sandbox bool
 		want    bool
-		naming  bool
 	}{
-		{name: "unverified row", agent: "adal", verbOpt: true, sandbox: true, want: true, naming: true},
+		{name: "unverified row", agent: "adal", verbOpt: true, sandbox: true, want: true},
 		{name: "verified row", agent: "pi", verbOpt: true, sandbox: true},
 		{name: "unsandboxed launch", agent: "adal", optOut: true, verbOpt: true},
 		{name: "verb without the opt-out", agent: "adal", sandbox: true, want: true},
@@ -36,7 +33,7 @@ func TestSandboxedFailureHintsAtUnverifiedSignIn(t *testing.T) {
 				t.Skipf("%s has no review sandbox to wrap a launch", runtime.GOOS)
 			}
 			ref := failedLaunch(t, tc.agent, tc.optOut, tc.verbOpt)
-			assertSignInHint(t, ref, tc.want, tc.naming)
+			assertSignInHint(t, ref, tc.want)
 		})
 	}
 }
@@ -49,7 +46,7 @@ func TestDispatchKeepsSignInHintQuiet(t *testing.T) {
 	if ref == nil || ref.Code != codeAgentFailed {
 		t.Fatalf("refusal = %v, want %s", ref, codeAgentFailed)
 	}
-	assertSignInHint(t, ref, false, false)
+	assertSignInHint(t, ref, false)
 }
 
 func failedLaunch(t *testing.T, agent string, optOut, verbOpt bool) *core.RefusalError {
@@ -71,14 +68,17 @@ func failedLaunch(t *testing.T, agent string, optOut, verbOpt bool) *core.Refusa
 	return ref
 }
 
-func assertSignInHint(t *testing.T, ref *core.RefusalError, want, naming bool) {
+// assertSignInHint also holds that the hint offers no launch without the
+// sandbox: an agent can fail because of the change under review.
+func assertSignInHint(t *testing.T, ref *core.RefusalError, want bool) {
 	t.Helper()
 	if got := strings.Contains(ref.Message, unverifiedSignInHint); got != want {
 		t.Fatalf("hint = %t, want %t in %q", got, want, ref.Message)
 	}
-	for _, text := range []string{flagAllowUnsandboxed, optOutRisk} {
-		if got := strings.Contains(ref.Message, text); got != naming {
-			t.Fatalf("%q = %t, want %t in %q", text, got, naming, ref.Message)
-		}
+	if got := strings.Contains(ref.Message, "verified there: claude, codex, opencode, pi"); got != want {
+		t.Errorf("the safe way = %t, want %t in %q", got, want, ref.Message)
+	}
+	if strings.Contains(ref.Message, flagAllowUnsandboxed) {
+		t.Errorf("%q offers to go without the sandbox", ref.Message)
 	}
 }

@@ -3,15 +3,19 @@
 package run
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/stainless-code/verdict/internal/contenttree"
 	"github.com/stainless-code/verdict/internal/core"
 	"github.com/stainless-code/verdict/internal/testenv"
 )
@@ -246,7 +250,7 @@ func TestReviewSandboxRefusesToShowAFileOfYours(t *testing.T) {
 	if hint := core.VerbRefusalHint("run", ref); !strings.Contains(hint, "fresh clone") {
 		t.Errorf("hint = %q, want the safe way", hint)
 	}
-	for _, want := range []string{" secret file(s) that lie in the checkout", "that the change does not touch (" + root + "/", "; nothing ran"} {
+	for _, want := range []string{" secret file(s) that lie in the checkout", `that the change does not touch ("` + root + "/", "; nothing ran"} {
 		if !strings.Contains(ref.Message, want) {
 			t.Errorf("message = %q, want %q in it", ref.Message, want)
 		}
@@ -259,5 +263,69 @@ func TestReviewSandboxRefusesACheckoutItCannotLookThrough(t *testing.T) {
 	walk := secretWalk{root: root, until: time.Now().Add(-time.Second), keep: func(string) bool { return false }}
 	if err := filepath.WalkDir(root, walk.visit); err != nil || !walk.late || len(walk.found) != 0 {
 		t.Errorf("a walk past its time: late = %t, found %q, %v", walk.late, walk.found, err)
+	}
+}
+
+func TestWorktreesAreListedWithAnyPath(t *testing.T) {
+	t.Parallel()
+	root := mustResolve(t, confinedRoot(t))
+	linked := filepath.Join(t.TempDir(), "linked\ntree")
+	gitOut(t, root, "worktree", "add", "-q", "--detach", linked)
+	st := &state{req: request(root, &capturedHost{})}
+	got, err := st.worktrees(t.Context())
+	if want := []string{root, contenttree.Resolved(linked)}; err != nil || !slices.Equal(resolvedPaths(got), want) {
+		t.Errorf("worktrees = %q, %v, want %q", got, err, want)
+	}
+}
+
+func TestSeatbeltDeniesAStateFolderThatIsALink(t *testing.T) {
+	t.Parallel()
+	base := mustResolve(t, t.TempDir())
+	root, archive := filepath.Join(base, "linked"), filepath.Join(base, "archive")
+	writeUnder(t, archive, "x", "")
+	writeUnder(t, root, ".verdict/x", "")
+	state := filepath.Join(root, ".verdict", "state")
+	var b strings.Builder
+	if err := errors.Join(os.Symlink(archive, state), (&checkoutSecrets{states: []string{state}}).seatbeltStates(&b)); err != nil {
+		t.Fatal(err)
+	}
+	for _, at := range []string{archive + "/42/full.raw.diff", root + "/.verdict/state/42/full.raw.diff"} {
+		if !deniedByRegex(t, b.String(), at) {
+			t.Errorf("%s stays readable under\n%s", at, b.String())
+		}
+	}
+	if deniedByRegex(t, b.String(), archive+"-other/x") {
+		t.Errorf("a folder beside it is denied too:\n%s", b.String())
+	}
+}
+
+func deniedByRegex(t *testing.T, profile, path string) bool {
+	t.Helper()
+	for _, literal := range regexp.MustCompile(`\(regex ("(?:[^"\\]|\\.)*")\)`).FindAllStringSubmatch(profile, -1) {
+		expression, err := strconv.Unquote(literal[1])
+		if err != nil {
+			t.Fatal(err)
+		}
+		if regexp.MustCompile(expression).MatchString(path) {
+			return true
+		}
+	}
+	return false
+}
+
+// A file too big to read in time is yours, not the change's.
+func TestTheTimeLimitCoversWhatGitReads(t *testing.T) {
+	t.Parallel()
+	root := mustResolve(t, confinedRoot(t))
+	writeUnder(t, root, "new.pem", "content\n")
+	st := &state{req: request(root, &capturedHost{})}
+	late, soon := time.Now().Add(-time.Second), time.Now().Add(time.Minute)
+	c := &checkoutSecrets{}
+	st.reads(t.Context(), c)
+	if got := c.blobs(late, root, []string{"new.pem"}); len(got) != 0 {
+		t.Errorf("blobs = %v after the limit, want none", got)
+	}
+	if got := c.blobs(soon, root, []string{"new.pem"}); got["new.pem"] != blobOf(t, root, "new.pem") {
+		t.Errorf("blobs = %v, want the file's", got)
 	}
 }

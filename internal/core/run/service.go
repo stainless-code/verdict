@@ -1161,12 +1161,9 @@ func (st *state) signInHint(args *launchArgs) core.Trusted {
 	if !st.box.sandboxed() || args.def.SandboxSignIn == agentcatalog.SignInVerified {
 		return ""
 	}
-	hint := core.Msgf("%s's sign-in hasn't been verified inside verdict's review sandbox, "+
-		"which may hide its login; report it", args.def.Name)
-	if st.req.UnsandboxedOptOut {
-		hint += ", or rerun with " + flagAllowUnsandboxed + " (the agent can then read your credentials)"
-	}
-	return core.Trusted(hint)
+	return core.Trusted(core.Msgf("%s's sign-in hasn't been verified inside verdict's review sandbox, "+
+		"which may hide its login; report it, and until then review with one that is verified there: %s", args.def.Name,
+		agentsWith(func(def *agentcatalog.Launch) bool { return def.SandboxSignIn == agentcatalog.SignInVerified })))
 }
 
 const messageTailCap = 600

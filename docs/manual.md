@@ -724,7 +724,7 @@ of them.
 | Verb     | What it does with the evidence verdict                                                                                                                                                                                                   |
 | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `record` | writes `record.json` with the receipt and, when anything is insufficient, a withheld approval whose reason is the first gap. Exit 0.                                                                                                     |
-| `run`    | feeds the gaps into its repair rounds and refuses `review-insufficient` when they survive them. A point called `violated` is no gap: `run` names it and ends with 0.                                                                     |
+| `run`    | feeds the gaps into its repair rounds and refuses `review-insufficient` when they survive them. A point called `violated` is no gap: `run` ends with 0, and with two reviewers it names the point.                                       |
 | `report` | withholds `data.approval` and warns once; the advisory read never fails.                                                                                                                                                                 |
 | `gate`   | fails the always-on `spec` dimension on a `violated` or `unmet` spec check, sufficient receipt or not; fails the always-on `evidence` dimension, naming `review-insufficient`, only when the receipt is missing, stale, or insufficient. |
 | `post`   | publishes the findings with the insufficient lead and never approves; a binding approval refuses `review-insufficient`, and `--force` does not waive it.                                                                                 |
@@ -5839,12 +5839,14 @@ and services").
   and `CLAUDE_CODE_CLIENT_KEY`.
 
   A review does not start when such a file of yours would stay readable. macOS
-  denies them by name, however many there are. Linux needs a mount for each file
-  or folder and has room for about 2,500. The files that git does not track come
+  denies them by name, however many there are. Linux rebuilds a folder without
+  them, or covers a file on its own, and has room for about 2,500 such covers. The
+  files that git does not track come
   first, then the tracked ones, and last those whose content the change itself
   brings. Only files of the change can be left over with a warning; for any other
   the run refuses `review-sandbox-unavailable`. So a repository with more than
-  about 2,500 such files of its own gets no review in the sandbox on Linux. Which
+  about 2,500 such files of its own that each need a cover, because they are spread
+  over many folders, gets no review in the sandbox on Linux. Which
   content is the change's is read from the `index` lines of its diff. Where a host's
   diff has none, all of these files count as yours, and a change that brings very
   many of them is refused. A run also refuses when it cannot look through the
@@ -5854,11 +5856,14 @@ and services").
   What the sandbox does not cover:
   - A second name of the file: a hard link to it under a name that is not in the
     rules, and on macOS a symbolic link to a file whose own name is not.
+  - A file that has another name now, such as `.env` renamed to `notes.txt`.
   - A folder that you can enter but not list (mode 111, for example). A secret file
     in it is not found, and on Linux it is not hidden.
   - On Linux, a secret file or a `.verdict/state` that appears during the review.
-    A new file stays hidden where its folder had a secret file at the start, unless
-    that folder has more than about 400 other entries.
+    A new file stays hidden only where the folder was rebuilt because it had a
+    secret file at the start. A folder with a hard link in it is not rebuilt, and
+    neither are further ones once the rebuilt folders have about 400 other entries
+    together.
   - The history in the checkout's `.git`: an agent with a shell (`--allow-shell`)
     can read a secret that was ever committed. Patches of a rebase or a `git am`
     that stopped half way lie there as plain text (`.git/rebase-merge`,
@@ -6259,8 +6264,11 @@ a launch is planned again and tried again, three tries in all, for a review,
 Nothing is started twice: `bwrap` waits for verdict before it starts the
 command, and a launch that verdict let go is never tried again. A later try is
 also held to the earlier plans, so a credential that was moved or relinked
-between two tries is refused, not shown. Every other refusal below stands at
-once.
+between two tries is refused, not shown. The same goes for the secret files of
+your checkout: a later try starts only when it hides everything that the earlier
+ones hid. A file that was deleted and written back is hidden again. For one that
+stays away, or that has a new name, the run refuses. Every other refusal below
+stands at once.
 
 A launch refuses (`review-sandbox-unavailable`, or `sandbox-unavailable` from
 `verify`), naming what to fix, when:
@@ -6446,9 +6454,7 @@ Which rows have signed in inside the review sandbox is listed under
 [Sandboxed sign-in status](#sandboxed-sign-in-status). For every other row — a
 prefs-defined agent's included — a sandboxed review launch that exits non-zero
 appends to its refusal that the agent's sign-in has not been verified inside
-the sandbox, which may hide its login, and names
-`--allow-unsandboxed-review` on the verbs that offer it as the way to rerun
-without the sandbox.
+the sandbox, which may hide its login, and names the agents whose sign-in has.
 
 On Linux `codex` runs in verdict's sandbox like any other agent, so the
 credential table, the [unix socket and keyring
@@ -7004,7 +7010,8 @@ of two reviewers when one of them calls a point `violated` and no confirmed
 finding backs that, also beside points graded `unmet`: `run` ends with 0 and a
 warning for each of these points, `post`
 publishes the review as a comment, and `gate` says no. The exit code of `run`
-says that there is a review, never that the change is fine: ask `gate`.
+says that there is a review, never that the change is fine: `post` or `record`
+the review, then ask `gate`.
 
 The launch is recorded in `.verdict/state/<bundle>/launcher.json`: agent name,
 resolved binary path, the argv shape (directive replaced by `<prompt>`,
