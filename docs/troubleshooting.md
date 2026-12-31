@@ -1560,6 +1560,20 @@ Fix: on Linux install `bubblewrap`, allow unprivileged user and network namespac
 
 `drain` and `demo` offer no `--allow-unsandboxed-review`: fix the sandbox the message names and re-run.
 
+## `review-unfinished`
+
+Cause: the agent that `verdict run` started failed, ran past `--timeout` or was
+stopped before it ended by itself, or is still at work. The message says which.
+Agents write `review.json` early and improve it, so a file that looks complete
+can still be one without the findings. `record`, `gate`, `post` and `ready` do
+not count it, and `--force` changes nothing about that. The file stays in the
+bundle for you to read.
+
+Fix: run the same `verdict run` command again and let it end. To write the
+review yourself instead, delete `review.json` and `review.unfinished.json` from
+the bundle first. If two reviewers were at work, `review-insufficient` says how
+to go on.
+
 ## `rigor-below-floor`
 
 Cause: a posting finding's evidence rung sits below the floor its severity demands, in gate mode.

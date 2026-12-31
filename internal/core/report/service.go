@@ -253,12 +253,29 @@ func (st *state) withWarnings(ref *core.RefusalError) *core.RefusalError {
 	return ref
 }
 
+// finished keeps a gate from judging a bundle whose reviewer did not finish. A
+// report still shows what was recorded before.
+func (st *state) finished() *core.RefusalError {
+	unfinished := readcommon.ReviewUnfinished(st.dir)
+	if unfinished == nil {
+		return nil
+	}
+	if st.gate {
+		return unfinished.Refusal(st.req.RepoRootPath(), st.dir)
+	}
+	st.warn(core.Msgf("the latest review did not finish and is not in this report: %s", unfinished.Why()))
+	return nil
+}
+
 func loadState(ctx context.Context, st *state) *core.RefusalError {
 	dir, ref := readcommon.ResolveBundleDir(st.req.RepoRootPath(), st.req.Pr)
 	if ref != nil {
 		return st.withWarnings(ref)
 	}
 	st.dir = dir
+	if ref := st.finished(); ref != nil {
+		return st.withWarnings(ref)
+	}
 	entries, err := readcommon.LoadFindings(st.dir)
 	if err != nil {
 		return st.withWarnings(loadRefusal(err))

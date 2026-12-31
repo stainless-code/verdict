@@ -375,6 +375,11 @@ func (c *coordinator) freeze() *core.RefusalError {
 	if ref := writeCoordinator(c.dir, reviewFile, c.review); ref != nil {
 		return ref
 	}
+	// A single reviewer may have left this. The execution says from here on
+	// whether the review counts.
+	if err := readcommon.ClearUnfinished(c.dir); err != nil {
+		return c.st.refuse(codeRecordFailed, err.Error())
+	}
 	planPath := filepath.Join(verificationDir, "plan.json")
 	if ref := writeCoordinator(c.dir, planPath, c.plan); ref != nil {
 		return ref

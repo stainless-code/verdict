@@ -498,6 +498,9 @@ var hintRules = []HintRule{
 		"the same --finders 2 when you resume that"},
 	{codes: []string{"resume-drift"}, hint: "try: re-run without --resume to retire the interrupted " +
 		"execution and review the bundle as it stands; --resume only continues unchanged inputs"},
+	{codes: []string{"review-unfinished"}, hint: "try: start the review again with 'verdict run' " +
+		"and let it end; to write the review yourself instead, delete review.json and " +
+		"review.unfinished.json from the bundle first"},
 	{codes: []string{"record-stale"}, hint: "try: run 'verdict record <repo> <slug>' again on the " +
 		"current review, then post — record.json's decision predates the review or the bundle"},
 	{

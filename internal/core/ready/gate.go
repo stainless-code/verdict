@@ -67,6 +67,8 @@ func (st *state) blockOn(gate *core.ReportGate, dim *core.GateDimension) {
 // new review brings a missing store back, and no review a broken one.
 func (st *state) unreadableReview(ref *core.RefusalError) {
 	switch {
+	case ref.Code == readcommon.CodeReviewUnfinished:
+		st.blockers = append(st.blockers, Blocker{Kind: kindReviewInsufficient, Detail: ref.Message, Action: reviewAgain})
 	case ref.Code == readcommon.CodeMissingFindings:
 		st.blockers = append(st.blockers, Blocker{
 			Kind: kindReviewInsufficient, Detail: "the stored review cannot be read: " + ref.Message, Action: reviewAgain,

@@ -882,7 +882,8 @@ A bundle dir holds these core/script artifacts (`PR.json`/`source.json`,
 `refs/` (byte-identical pull copies of the review checklist, system boundaries,
 diagrams, incremental rules, reviewer lens, command guide, panel guide, and
 built-in lens pack),
-`full.diff`, `toc.txt`, `roles.txt`, `review.json`, `findings.json`, `findings.dryrun.json`, `record.json`,
+`full.diff`, `toc.txt`, `roles.txt`, `review.json`,
+`review.unfinished.json`, `findings.json`, `findings.dryrun.json`, `record.json`,
 `post.json`, `store.json`, `hunks.tsv`, `reviews.json`, `inline.json`, `threads.json`,
 `threads-resolve.json`, `drain.json`, `drain.dryrun.json`, `drain.replies.json`, `selected.json`,
 `panel`, `patch.json`, `verification.json`, `incremental.diff`, `kb.txt`,
@@ -4914,8 +4915,15 @@ update that same file. After a successful process exit, `run` requires exactly
 one fresh `review.json` — present, a regular file, and not older than the
 launch record it wrote first — and validates it with the same bundle-level
 `CheckReview` that `record` uses. A crash, a watchdog timeout, a non-zero exit,
-or a canceled context is never salvaged: it refuses with its own code and
-leaves no written review. Every artifact, salvaged or agent-written, that the
+or a canceled context is never salvaged: it refuses with its own code, and what
+the agent wrote until then does not count as a review. Before a single reviewer
+starts, `run` writes `review.unfinished.json` beside `review.json`, and removes
+it only after a clean end, so it is there as well when verdict itself was
+killed. While it is there, `record`, `gate` and `post` refuse
+`review-unfinished`, also with `--force`, `ready` blocks, and
+`report --compare` takes no coverage from the file. `record --dry-run` still
+checks the file of an agent that is at work, with a warning. A review that no
+`run` started has no such file. Every artifact, salvaged or agent-written, that the
 checker refuses becomes a `bad-review-input` refusal carrying the problem list,
 so a review `run` accepts is one `record` and `post` accept.
 

@@ -3,6 +3,7 @@
 package recordcore
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -334,6 +335,27 @@ func IsBundleReview(dir, path string) bool {
 	ownInfo, ownErr := os.Stat(own)
 	info, err := os.Stat(path)
 	return ownErr == nil && err == nil && os.SameFile(ownInfo, info)
+}
+
+// InBundle reports whether path leads to a file of the bundle, however it is
+// spelled: its review.json, or what a round of the reviewer left.
+func InBundle(dir, path string) bool {
+	if IsBundleReview(dir, path) {
+		return true
+	}
+	root, rootErr := filepath.EvalSymlinks(absPath(dir))
+	file, err := filepath.EvalSymlinks(absPath(path))
+	if rootErr != nil || err != nil {
+		return false
+	}
+	rel, err := filepath.Rel(root, file)
+	return err == nil && filepath.IsLocal(rel)
+}
+
+// SameReview reports whether raw is a copy of the bundle's review.json.
+func SameReview(dir string, raw []byte) bool {
+	own, err := readAgentFile(dir + reviewSuffix)
+	return err == nil && raw != nil && bytes.Equal(own, raw)
 }
 
 func absPath(path string) string {

@@ -449,7 +449,14 @@ func (st *state) gateControls() *core.RefusalError {
 }
 
 func (st *state) loadReview() *core.RefusalError {
+	unfinished := readcommon.ReviewUnfinished(st.dir)
+	if unfinished != nil && recordcore.InBundle(st.dir, st.flags.ReviewFile) {
+		return unfinished.Refusal(st.req.RepoRootPath(), st.dir)
+	}
 	review, raw, err := recordcore.LoadReview(st.dir, st.flags.ReviewFile)
+	if unfinished != nil && recordcore.SameReview(st.dir, raw) {
+		return unfinished.Refusal(st.req.RepoRootPath(), st.dir)
+	}
 	if err != nil {
 		return refusalOrFailed(err)
 	}

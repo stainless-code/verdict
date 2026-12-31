@@ -236,6 +236,7 @@ var refusalCodes = []string{
 	"resume-drift",
 	"review-insufficient",
 	"review-sandbox-unavailable",
+	"review-unfinished",
 	"rigor-below-floor",
 	"rounds-path-unsafe",
 	"run-mismatch",

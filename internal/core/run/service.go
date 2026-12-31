@@ -411,6 +411,11 @@ func (st *state) invoke(ctx context.Context, args *launchArgs, rounds int) (*cor
 
 	defer st.settleOneFinder(ctx, args.target.evidence)
 	st.warnLaunch(&args.def)
+	resp, ref := st.review(ctx, args, rounds)
+	return st.endReview(args, resp, ref)
+}
+
+func (st *state) review(ctx context.Context, args *launchArgs, rounds int) (*core.RunResponse, *core.RefusalError) {
 	if st.roundLoop(rounds) {
 		return st.repairLoop(ctx, args, rounds)
 	}
@@ -664,19 +669,21 @@ type launchTarget struct {
 }
 
 type launchArgs struct {
-	guard        func() *core.RefusalError
-	target       launchTarget
-	def          agentcatalog.Launch
-	bin          string
-	probe        *launcherProbe
-	plan         *recipe.Plan
-	staged       *staged
-	dir          string
-	bundle       string
-	artifact     string
-	abs          string
-	prompt       string
-	finder       string
+	guard    func() *core.RefusalError
+	target   launchTarget
+	def      agentcatalog.Launch
+	bin      string
+	probe    *launcherProbe
+	plan     *recipe.Plan
+	staged   *staged
+	dir      string
+	bundle   string
+	artifact string
+	abs      string
+	prompt   string
+	finder   string
+	// begun is nil until the review is marked as unfinished.
+	begun        *begun
 	argv         []string
 	restriction  []string
 	review       []string
@@ -690,6 +697,8 @@ type launchArgs struct {
 	// second time for that.
 	againAsked bool
 	again      bool
+	// ran is false while no process of the agent has started.
+	ran bool
 }
 
 func (st *state) carry(resp *core.RunResponse, ref *core.RefusalError) {
