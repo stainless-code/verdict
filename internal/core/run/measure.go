@@ -460,6 +460,7 @@ func settleRow(row any, receiptID string, cost metered) {
 		obj.Set(spend.FieldMeasuredAtLeast, json.Number(cost.usd))
 		return
 	}
+	obj.Delete(spend.FieldMeasuredAtLeast)
 	obj.Set("projected_usd", json.Number(cost.usd))
 	obj.Set("priced_by", cost.pricedBy)
 }

@@ -2,6 +2,7 @@ package run
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"time"
 
@@ -46,6 +47,7 @@ func (st *state) spawnForFile(ctx context.Context, args *launchArgs, rec *launch
 func (st *state) spawnCounted(ctx context.Context, args *launchArgs, rec *launcher, prompt string) (spawned, error) {
 	out, err := st.spawnAgent(ctx, args, prompt)
 	args.purse.settle(func() (agentusage.Measurement, bool) { return st.recordSpend(args, args.launches, out, err) })
+	st.bookSoFar(context.WithoutCancel(ctx), args.target.evidence)
 	st.maybeSalvage(ctx, args, rec, out, err)
 	return out, err
 }
@@ -110,18 +112,43 @@ func (st *state) monthUsedUp(limits []*monthlyLimit) *core.RefusalError {
 }
 
 func (st *state) noteSpentSoFar(ctx context.Context, dir string) *core.RefusalError {
-	cost, ok := st.meter.total()
-	if !ok {
+	if _, ok := st.meter.total(); !ok {
 		return nil
 	}
-	cost.partial = true
 	defer st.meter.holdBooks()()
 	return st.updateLedger(ctx, dir, func(ledger []any) []any {
+		// Asked for under the lock: of two reviewers that end together, the last
+		// to write knows both.
+		cost, _ := st.meter.total()
+		cost.partial = true
 		for _, row := range ledger {
 			settleRow(row, st.receiptID, cost)
 		}
 		return ledger
 	})
+}
+
+// bookSoFar writes down what the agents have reported as soon as they have, for
+// a run that is killed before its end. The end of a run writes it again, and
+// says what could not be written.
+func (st *state) bookSoFar(ctx context.Context, dir string) {
+	if st.receiptID == "" || st.noteSpentSoFar(ctx, dir) != nil {
+		return
+	}
+	place := st.monthPlace(ctx)
+	if place == nil {
+		return
+	}
+	unlock, err := st.acquireMonthlyLock(ctx)
+	if err != nil {
+		return
+	}
+	defer unlock()
+	if cost, ok := st.meter.total(); ok {
+		_ = spend.AddToMonth(place.Base, place.Month, []spend.Entry{{ //nolint:errcheck // written again at the end
+			ID: receiptIDPrefix + st.receiptID, At: core.NowUTC(st.now()), Repository: place.Repository, AtLeast: json.Number(cost.usd),
+		}})
+	}
 }
 
 func twice(args *launchArgs) string {

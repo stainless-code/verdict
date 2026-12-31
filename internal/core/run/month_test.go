@@ -1,6 +1,7 @@
 package run
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -150,4 +151,34 @@ func monthAt(t *testing.T, base string, now time.Time) spend.RepositorySum {
 	}
 	total, _ := spend.SumMonth(entries, spend.Asking{At: now})
 	return total
+}
+
+// A run that is killed has no end to write its cost at, so what an agent said
+// is written before the next one starts.
+func TestAnAgentsCostIsKeptBeforeTheRunEnds(t *testing.T) {
+	t.Parallel()
+	req, cmdr, dir := oneReviewer(t, "", core.Result{Stdout: pricedAnswer("done", "0.25")}, nil)
+	base := t.TempDir()
+	req.Env["XDG_STATE_HOME"], req.SpendReceipt = base, true
+	cmdr.write = func() {
+		if cmdr.calls < 2 {
+			return
+		}
+		writeUnder(t, dir, reviewFile, earlyReview)
+		if got := monthAt(t, base, req.Now()); got.USD != "0.25" || got.Unknown != 1 {
+			t.Errorf("the month while the second agent works: %+v, want at least $0.25", got)
+		}
+		if mtd := spend.AggregateMTD(filepath.Dir(dir), req.Now()); mtd.KnownUSD != "0.25" || mtd.UnknownCount != 1 {
+			t.Errorf("the bundle while the second agent works: %+v, want at least $0.25", mtd)
+		}
+	}
+	if _, ref := Run(t.Context(), req); ref != nil {
+		t.Fatal(ref)
+	}
+	if got := monthAt(t, base, req.Now()); cmdr.calls != 2 || got.USD != "0.5" || got.Known != 1 || got.Unknown != 0 {
+		t.Errorf("after %d launches: %+v, want the one run for $0.50", cmdr.calls, got)
+	}
+	if raw := string(readFile(t, filepath.Join(dir, spend.LedgerFile))); strings.Contains(raw, spend.FieldMeasuredAtLeast) {
+		t.Errorf("a settled receipt still says at least: %s", raw)
+	}
 }
