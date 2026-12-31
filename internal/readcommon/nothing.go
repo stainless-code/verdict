@@ -16,33 +16,47 @@ const (
 	pullRequestFile  = "/PR.json"
 )
 
+// NothingUntold is the note about a bundle whose diff is empty for a reason
+// that nobody can read any more.
+const NothingUntold = "whether anything was reviewed cannot be told: the diff is empty, and the list of excluded files cannot be read"
+
 // NothingReviewedNote says in a few words that the bundle in dir holds nothing
 // a review could have looked at, "" when it holds something. What says yes to
 // such a bundle must say this too: no agent and no person read anything.
 func NothingReviewedNote(dir string) string {
 	excluded, nothing := NothingToReview(dir)
 	switch {
-	case !nothing:
-		return ""
-	case len(excluded) > 0:
+	case nothing && len(excluded) > 0:
 		return "nothing was reviewed: every changed file is excluded from review"
+	case nothing:
+		return "nothing was reviewed: the change is empty"
+	case holdsNoLine(dir) && !accounted(dir):
+		return NothingUntold
 	}
-	return "nothing was reviewed: the change is empty"
+	return ""
 }
 
 // NothingToReview is true of a bundle that holds no line to read, and no spec,
 // context or evidence of an extension to judge. Every file of the change is
 // then in excluded.
 func NothingToReview(dir string) (excluded []core.ExcludedPath, nothing bool) {
-	if !emptyRegular(dir+bundledDiff) || contextOf(dir) || !absent(dir+"/extension-evidence.json") {
+	if !holdsNoLine(dir) || !accounted(dir) {
 		return nil, false
 	}
+	excluded, _ = excludedOf(dir)
+	return excluded, listsOnly(dir, excluded)
+}
+
+func holdsNoLine(dir string) bool {
+	return emptyRegular(dir+bundledDiff) && !contextOf(dir) && absent(dir+"/extension-evidence.json")
+}
+
+// accounted holds an empty diff to the raw one it was cut from: what the raw
+// one has must be in the list of excluded files.
+func accounted(dir string) bool {
 	excluded, ok := excludedOf(dir)
 	raw := dir + "/full.raw.diff"
-	if !absent(raw) && !emptyRegular(raw) && len(excluded) == 0 {
-		return nil, false
-	}
-	return excluded, ok && listsOnly(dir, excluded)
+	return ok && (len(excluded) > 0 || absent(raw) || emptyRegular(raw))
 }
 
 func emptyRegular(path string) bool {

@@ -32,8 +32,9 @@ func TestNothingReviewedNote(t *testing.T) {
 			"full.diff": "", "full.raw.diff": "", "PR.json": `{"files":[{"path":"app.go"}]}`,
 		}},
 		{name: "no list of files", files: map[string]string{"full.diff": "", "PR.json": `{}`}},
-		{name: "a raw diff nothing accounts for", files: map[string]string{"full.diff": "", "full.raw.diff": vendored}},
-		{name: "a receipt that cannot be read", files: map[string]string{"full.diff": "", "excluded.json": "{"}},
+		{name: "a raw diff nothing accounts for", files: map[string]string{"full.diff": "", "full.raw.diff": vendored}, want: readcommon.NothingUntold},
+		{name: "a receipt that cannot be read", files: map[string]string{"full.diff": "", "excluded.json": "{"}, want: readcommon.NothingUntold},
+		{name: "an unread receipt beside a diff", files: map[string]string{"full.diff": vendored, "excluded.json": "{"}},
 		{name: "a diff", files: map[string]string{"full.diff": vendored}},
 		{name: "no diff", files: map[string]string{}},
 		{name: "context", files: map[string]string{"full.diff": "", "context.txt": "a spec"}},
@@ -49,7 +50,10 @@ func TestNothingReviewedNote(t *testing.T) {
 
 func bundleOf(t *testing.T, files map[string]string) string {
 	t.Helper()
-	dir := t.TempDir()
+	dir, err := filepath.EvalSymlinks(t.TempDir()) // excluded.json is not read through a link
+	if err != nil {
+		t.Fatal(err)
+	}
 	for name, body := range files {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o600); err != nil {
 			t.Fatal(err)

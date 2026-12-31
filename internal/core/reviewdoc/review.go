@@ -131,7 +131,9 @@ func SpecFailures(obj *jq.Obj) []core.SpecFailure {
 
 // Verdict lead lines written at the top of every rendered review body.
 const (
-	CleanLead                = "> ✅ No new issues found.\n"
+	CleanLead  = "> ✅ No new issues found.\n"
+	UntoldLead = "> ⚠️ Whether anything was reviewed cannot be told: " +
+		"the diff is empty, and the list of excluded files cannot be read.\n"
 	MinorLead                = "> ℹ️ Informational findings only.\n"
 	AttentionLead            = "> ⚠️ Findings require attention.\n"
 	EvidenceInsufficientLead = "> ⛔ Evidence checks insufficient — no approval.\n"

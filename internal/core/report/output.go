@@ -242,7 +242,7 @@ func checkedBlock(st *state) []string {
 		return nil
 	}
 	if st.nothing != "" {
-		return []string{"", strings.Replace(st.nothing, "nothing", "Nothing", 1) + ".", ""}
+		return []string{"", strings.ToUpper(st.nothing[:1]) + st.nothing[1:] + ".", ""}
 	}
 	files := st.checkedFiles()
 	if files == "" {

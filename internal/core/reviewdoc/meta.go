@@ -58,14 +58,16 @@ type BundleMeta struct {
 	// Nothing is true when there was nothing to review: no file and no commit
 	// is named as reviewed then, and no line calls the change good.
 	Nothing bool
+	// Untold is true, beside Nothing, when nobody can tell whether there was.
+	Untold bool
 }
 
 // LoadBundleMeta reads PR.json or source.json, post.json, incremental.diff,
 // and full.diff from dir to populate metadata for [Render].
 func LoadBundleMeta(dir, headFull string) BundleMeta {
 	meta := loadBundleMeta(dir, headFull)
-	if readcommon.NothingReviewedNote(dir) != "" {
-		meta.Nothing = true
+	if note := readcommon.NothingReviewedNote(dir); note != "" {
+		meta.Nothing, meta.Untold = true, note == readcommon.NothingUntold
 		meta.Files, meta.FileCount, meta.Commits = nil, 0, nil
 	}
 	return meta

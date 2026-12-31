@@ -176,9 +176,14 @@ func renderLeadBlock(in *RenderInput, visibleCount int) string {
 }
 
 // leadLines is the lead, and none where it would call a change good that
-// nobody looked at. The summary says that nothing was reviewed.
+// nobody looked at. The summary says that nothing was reviewed, unless even
+// that cannot be told.
 func leadLines(in *RenderInput, visibleCount int) []string {
-	if in.BundleMeta.Nothing && isCleanRender(in.Approval, visibleCount) {
+	switch {
+	case !in.BundleMeta.Nothing || !isCleanRender(in.Approval, visibleCount):
+	case in.BundleMeta.Untold:
+		return []string{strings.TrimSuffix(UntoldLead, lineBreak)}
+	default:
 		return nil
 	}
 	return []string{selectLeadLine(in.Approval, visibleCount)}

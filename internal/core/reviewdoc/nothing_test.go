@@ -15,7 +15,7 @@ import (
 // calls nothing good.
 func TestBodyOfAChangeNobodyLookedAt(t *testing.T) {
 	const summary = "Nothing was reviewed: every changed file is excluded from review."
-	dir := t.TempDir()
+	dir := physicalDir(t)
 	writeAll(t, dir, map[string]string{
 		"full.diff":     "",
 		"full.raw.diff": "diff --git a/vendor/x/a.go b/vendor/x/a.go\n",
@@ -37,6 +37,36 @@ func TestBodyOfAChangeNobodyLookedAt(t *testing.T) {
 	if got := reviewdoc.Render(in); !strings.Contains(got, "Decision: withheld") || strings.HasPrefix(got, summary) {
 		t.Errorf("a withheld approval lost its lead:\n%s", got)
 	}
+}
+
+// A body cannot tell whether anything was reviewed when the reason for the
+// empty diff is unreadable, and does not call the change good then.
+func TestBodyOfAnEmptyDiffWithoutAReason(t *testing.T) {
+	dir := physicalDir(t)
+	writeAll(t, dir, map[string]string{
+		"full.diff": "", "full.raw.diff": "diff --git a/a.go b/a.go\n", "excluded.json": "{",
+		"PR.json": `{"headRefOid":"` + testHeadFull + `","files":[{"path":"a.go","additions":1}]}`,
+	})
+	got := reviewdoc.Render(&reviewdoc.RenderInput{
+		Review:     jq.NewObj("summary", "All good.", "findings", []any{}),
+		Approval:   &core.ApprovalReceipt{Approved: true, Reason: "clean"},
+		BundleMeta: reviewdoc.LoadBundleMeta(dir, testHeadFull),
+	})
+	if !strings.HasPrefix(got, "> ⚠️ Whether anything was reviewed cannot be told: ") {
+		t.Errorf("the body does not begin with the doubt:\n%s", got)
+	}
+	saysNone(t, got, "No new issues found", "What we checked", "a.go")
+}
+
+// physicalDir is a folder with no link in its path: excluded.json is not read
+// through one, and the temporary folder of macOS lies behind one.
+func physicalDir(t *testing.T) string {
+	t.Helper()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return dir
 }
 
 func writeAll(t *testing.T, dir string, files map[string]string) {
