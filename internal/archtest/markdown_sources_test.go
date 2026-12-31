@@ -95,6 +95,7 @@ var markdownSources = map[string]markdownSource{
 	"internal/core/init/ciold.go":      {inert: "matches YAML comments"},
 	"internal/core/report/coverage.go": {inert: "terminal message"},
 	"internal/core/report/service.go":  {inert: "diff and list prefixes it reads"},
+	"internal/core/upgrade/owner.go":   {inert: "matches YAML list entries"},
 	"internal/core/upgrade/service.go": {inert: "shell comment"},
 	"internal/evidence/spec.go":        {inert: "characters it trims"},
 }
