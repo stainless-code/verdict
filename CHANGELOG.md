@@ -1,5 +1,49 @@
 # @stainless-code/verdict
 
+## 0.10.1
+
+### Patch Changes
+
+- 932f14b: In the review sandbox an agent can no longer read the secret files of your checkout.
+
+  An agent works in a copy of your repository, but a tool that takes an absolute path could read the checkout itself, and there also the files that git ignores, such as the `.env` with your live keys. No version prevented this. The sandbox now hides the files there that verdict withholds as secrets (`.env`, `id_rsa`, `*.pem`, `credentials.json`, `.npmrc`, `*.tfstate`, and the others of the built-in rules) in every folder and every worktree of the repository, and the review folders in `.verdict/state`, which keep the raw diffs.
+
+  - The agent's own data and settings, certificates that a variable such as `NODE_EXTRA_CA_CERTS` names, and a login that `GOOGLE_APPLICATION_CREDENTIALS` names stay readable. So does the top folder of the checkout that the agent is installed in: all of `node_modules` for one that npm installed there. If your agent signs in with another file of these names inside the checkout, move that file out of it.
+  - A review refuses `review-sandbox-unavailable` when it cannot hide such a file of yours. That can happen on Linux only, where there is room to cover about 2,500 of them one by one, or where looking through the checkout takes more than 20 seconds. The message says what to do.
+  - Without the sandbox nothing is hidden: with `--allow-unsandboxed-review`, on Windows, and for `codex` on macOS, which has only its own sandbox.
+  - An agent with a shell (`--allow-shell`) can still read what was once committed from the history in `.git`. The manual lists the other limits under "Review sandbox".
+  - `verdict verify --sandbox` is unchanged, since your tests may need these files.
+  - In a checkout of 100,000 files this adds some tenths of a second to a review.
+
+- 1119f88: On Linux, a review failed as `agent-failed` when another program created or deleted a folder in your home or `~/.cache` while verdict built the sandbox (`bwrap: Can't bind mount … (deleted)" in mount table`). Verdict now plans the sandbox again and tries again, three times in all, for reviews, `verify --sandbox` and extensions. It retries only while the agent or command has not started, so no model call is made or paid for twice. If the folder keeps changing, the refusal is `review-sandbox-unavailable` (`sandbox-unavailable` from `verify`) and names it. A review also ends in that refusal when a secret file of your checkout is deleted or renamed in that moment and does not come back.
+- 06a6dcf: On Linux, the first test of the sandbox gets more time where the sandbox needs many mounts. A review needs that many in a checkout with more than a thousand secret files, for example. The test had 15 seconds whatever it had to build, and on a slow or loaded machine the review, or `verify --sandbox`, could refuse with `did not finish its probe within 15s`. bubblewrap before 0.13, such as the one of Ubuntu, takes longer for every further mount.
+- dc38d00: When the review sandbox refuses, the `try:` line no longer offers to review without it, unless your machine, or the agent on it, has no sandbox at all. A change under review can cause such a refusal, for one with more secret files than the sandbox has room to hide, and following that line would have opened everything to it.
+
+  For that case the line now names the safe way: review the change in a fresh clone without your secret files in it, or in CI. The message says which files the change does not touch and which it names too. For the other cases the line says to fix what the message names.
+
+  The hint after `agent-failed`, for an agent whose sign-in is not verified inside the sandbox, no longer names the flag either. It names the agents whose sign-in is. File names in these messages now stand in quotes, so that a name cannot read like verdict's own words. `--allow-unsandboxed-review` itself works as before.
+
+- bcf66e1: `run` no longer gives the agent the files that verdict withholds as secrets.
+
+  Verdict keeps files such as `.env`, `id_rsa`, `server.pem`, `credentials.json`, `.npmrc`, and `*.tfstate` out of the diff that is reviewed. But the agent works in a copy of your repository, and there it could still read them:
+
+  - `full.raw.diff` had the changes to such a file, and so had `incremental.diff` in a review of new commits, and `inline.json` when somebody had commented on the file.
+  - Committed files of these names were in the copy as files. Only `.env` and `.env.*`, `.envrc`, `.npmrc`, and other settings files were left out.
+
+  An agent that reads one of them sends it to its model. This has been so since 0.8.0, the first version with such a copy. Before that, an agent worked in your checkout itself.
+
+  Now none of it is in the copy, under either name of a renamed file, and also when an older version fetched the change. `run` names the files that it left out, and tells the agent not to report them as missing. A file that your ignore rules exclude is still in the copy: it is context, not a secret. The review folder in your checkout keeps `full.raw.diff`, because verdict recognizes the change by it.
+
+  **What to do:** if a change that you had reviewed contained a real key, or the repository tracks one, change that key.
+
+- 4fc5af3: In CI, a pull request that does not meet a point of its issue gets its review again.
+
+  With two reviewers, the default in the CI file and the Action, `verdict run` ended with exit 1 and `review-insufficient` as soon as one of them called a point `violated` without a confirmed finding for it. The job stopped before it posted the review: the check was red, and the pull request did not say why.
+
+  `run` now ends with 0 for such a review, also when other points are `unmet`, and names the first 10 of these points in warnings, the ones called `unmet` as well. For more it gives their number. With one reviewer it ended with 0 before, too. The no stays where it was: `gate` fails on the point, `ready` says no, and `post` publishes a comment. With two reviewers, `post --approve` refuses a `violated` point, with `--force` too. Every other `review-insufficient` still ends with 1.
+
+  If a script of yours takes the exit code of `verdict run` for an approval, change it: 0 says that there is a review, not that the change is fine. `post` or `record` the review, then ask `verdict gate`.
+
 ## 0.10.0
 
 ### Minor Changes
