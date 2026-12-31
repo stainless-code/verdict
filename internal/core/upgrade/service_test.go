@@ -962,3 +962,17 @@ func TestUninstallOfACopiedFileInstallsNothing(t *testing.T) {
 		t.Errorf("message = %q, want %q", msg, want)
 	}
 }
+
+func TestUninstallKeepsTheInstallersCopyForUninstall(t *testing.T) {
+	dir, target, receipt := installerLayout(t)
+	req := baseRequest(t)
+	req.Executable = target
+	req.Env["VERDICT_INSTALL"], req.Env["VERDICT_INSTALL_METHOD"] = dir, "unknown"
+	_, ref := upgrade.Uninstall(context.Background(), &req)
+	if ref == nil || strings.Contains(ref.Message, "nothing else was installed") || !strings.Contains(ref.Message, "without VERDICT_INSTALL_METHOD") {
+		t.Errorf("refusal = %v, want one that leaves the receipt and the PATH line to uninstall", ref)
+	}
+	if _, err := os.Stat(receipt); err != nil {
+		t.Errorf("the receipt is gone: %v", err)
+	}
+}

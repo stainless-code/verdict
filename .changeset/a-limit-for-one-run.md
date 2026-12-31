@@ -9,3 +9,5 @@ A monthly limit in verdict cannot hold in CI, because each job starts without th
 A review also counts as unfinished when `claude` exits 0 but reports in its result that it broke off. It counted as finished before.
 
 When both reviewers of the first run failed, `gate` names that run and the way on, instead of only the missing `findings.json`. The hint for a missing review no longer offers to write it by hand where two reviewers were asked for, and `run --print --rounds 3` shows a command that works.
+
+`verdict uninstall` no longer says to delete the file where the installer put it there and `VERDICT_INSTALL_METHOD` says otherwise: it names the way that also removes the receipt and the PATH line.

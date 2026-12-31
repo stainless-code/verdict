@@ -2,6 +2,7 @@ package upgrade
 
 import (
 	"context"
+	"os"
 	"path/filepath"
 
 	"github.com/stainless-code/verdict/internal/core"
@@ -100,7 +101,7 @@ func uninstallRefusal(det *detection) *core.RefusalError {
 	case ChannelProject:
 		advice = ownerRemoves(det)
 	case ChannelUnknown:
-		advice = "delete that file: nothing else was installed with it"
+		advice = deleteAdvice(det)
 	}
 	if advice == "" {
 		return &core.RefusalError{
@@ -113,6 +114,22 @@ func uninstallRefusal(det *detection) *core.RefusalError {
 		Code:    codeUninstallGate,
 		Message: core.Msgf("%s is not installer-managed; %s", det.exe, advice),
 	}
+}
+
+// deleteAdvice is for a program that nobody is known to have installed. The
+// installer leaves a receipt beside its own, and may have written a PATH line:
+// that copy is not done with by deleting the file.
+func deleteAdvice(det *detection) string {
+	dir := filepath.Dir(det.exe)
+	if _, err := os.Lstat(filepath.Join(dir, receiptName)); err != nil {
+		return "delete that file: nothing else was installed with it"
+	}
+	shown, ok := shellArg(det.goos, dir)
+	if !ok {
+		shown = "its folder"
+	}
+	return "but a receipt of the installer lies beside it: run uninstall again without VERDICT_INSTALL_METHOD, " +
+		"and with VERDICT_INSTALL set to " + shown
 }
 
 // ownerRemoves says how whoever put a copy below node_modules removes it, ""
