@@ -7009,7 +7009,7 @@ the rounds refuses `repair-exhausted` (a byte-identical repeat) or
 evidence is sufficient and the row is the review's own verdict. So is the review
 of two reviewers when one of them calls a point `violated` and no confirmed
 finding backs that, also beside points graded `unmet`: `run` ends with 0 and a
-warning for each of these points, `post`
+warning for each of the first 10 of these points, `post`
 publishes the review as a comment, and `gate` says no. The exit code of `run`
 says that there is a review, never that the change is fine: `post` or `record`
 the review, then ask `gate`.
