@@ -24,6 +24,7 @@ lives in `docs/policy-contract.md`.
 .verdict/state/                 ignored, local review state
 .verdict/backtest/              ignored, mined backtest runs
 .verdict/index/                 ignored, local code index
+.verdict/loop/                  ignored by a file of its own, receipts of loop
 ```
 
 Only `/state/` is ignored, through the nested file.

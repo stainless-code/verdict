@@ -131,6 +131,10 @@ func refusalReentry(req *readcommon.Request, f *flags, jsonMode bool, environ []
 		named := *f
 		named.agent, f = "<name>", &named
 	}
+	if ref.Code == "bad-flags" && (f.print || f.stage != "") {
+		one := *f
+		one.finders, f = "1", &one
+	}
 	resume := f.resume
 	switch {
 	case resp != nil && resp.Resumable, ref.RestoreInput != "":

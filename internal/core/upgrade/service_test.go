@@ -953,3 +953,12 @@ func hintDirOperand(t *testing.T, hint string) string {
 	}
 	return strings.ReplaceAll(arg[1:len(arg)-1], `'\''`, "'")
 }
+
+func TestUninstallOfACopiedFileInstallsNothing(t *testing.T) {
+	t.Parallel()
+	home := resolvedTempDir(t)
+	exe := filepath.Join(home, "tools", "verdict")
+	if msg, want := uninstallHint(t, home, exe), exe+" is not installer-managed; delete that file: nothing else was installed with it"; msg != want {
+		t.Errorf("message = %q, want %q", msg, want)
+	}
+}

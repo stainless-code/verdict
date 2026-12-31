@@ -84,8 +84,12 @@ func checkGateRefusal(t *testing.T, ref *core.RefusalError, tc *bundleGateCase) 
 			t.Errorf("message %q lacks %q", ref.Message, piece)
 		}
 	}
-	if got := core.HintFor(tc.wantCode); got != missingBundleHint {
-		t.Errorf("hint for %q = %q, want %q", tc.wantCode, got, missingBundleHint)
+	want := missingBundleHint
+	if tc.wantCode == codeMissingReviewFile {
+		want = "try: let 'verdict run' write the review, or write the file named above yourself, then re-run"
+	}
+	if got := core.HintFor(tc.wantCode); got != want {
+		t.Errorf("hint for %q = %q, want %q", tc.wantCode, got, want)
 	}
 }
 

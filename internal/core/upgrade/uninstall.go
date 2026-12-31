@@ -96,8 +96,11 @@ func uninstallRefusal(det *detection) *core.RefusalError {
 		}
 	}
 	advice := "remove it with: " + uninstallCommand(det)
-	if det.Channel == ChannelProject {
+	switch det.Channel {
+	case ChannelProject:
 		advice = ownerRemoves(det)
+	case ChannelUnknown:
+		advice = "delete that file: nothing else was installed with it"
 	}
 	if advice == "" {
 		return &core.RefusalError{
@@ -135,10 +138,8 @@ func uninstallCommand(det *detection) string {
 		return "bun remove -g " + npmPackage
 	case ChannelYarn:
 		return "yarn global remove " + npmPackage
-	case ChannelBrew:
-		return "brew uninstall " + brewTarget
 	default:
-		return installerCommand()
+		return "brew uninstall " + brewTarget
 	}
 }
 

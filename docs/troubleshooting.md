@@ -1140,7 +1140,7 @@ which tree is unbuilt.
 
 Cause: `patch.json` is absent — nothing claimed to verify.
 
-Fix: produce the patch claim first, then re-run `verify`.
+Fix: write `{"verifyCmd": "<the command that proves the fix>"}` to the `patch.json` the message names, or let the agent write it, then re-run `verify`.
 
 ## `missing-post`
 
@@ -1826,7 +1826,7 @@ Fix: re-fetch the bundle so its base snapshot is complete, then re-run `ready --
 
 Cause: the binary is not installer-managed.
 
-Fix: remove it with the printed manager command.
+Fix: remove it with the printed manager command, or, where you copied the file by hand, delete it.
 
 ## `uninstall-no-receipt`
 
