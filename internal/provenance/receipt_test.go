@@ -12,6 +12,7 @@ import (
 	skillfs "github.com/stainless-code/verdict"
 	"github.com/stainless-code/verdict/internal/core"
 	"github.com/stainless-code/verdict/internal/overrides"
+	"github.com/stainless-code/verdict/internal/readcommon"
 )
 
 func seedReceiptFixture(t *testing.T, controlContent string) (root, dir string) {
@@ -451,5 +452,16 @@ func assertBundleProcedureReceipt(t *testing.T, receipt *core.ProvenanceReceipt,
 	}
 	if got.Status != statusIncluded || got.SHA256 != shaOf(string(want)) || got.Bytes == nil || *got.Bytes != int64(len(want)) {
 		t.Fatalf("procedure.md input = %+v, want included with sha %s and %d bytes", got, shaOf(string(want)), len(want))
+	}
+}
+
+func TestTheReceiptNamesNoReviewOfAnEarlierState(t *testing.T) {
+	t.Parallel()
+	_, dir := seedReceiptFixture(t, "{}")
+	writeFixtureBundleFiles(t, filepath.Join(dir, readcommon.EarlierRounds, "a1"), map[string]string{"review.json": "{}", "state": "s"})
+	for _, rel := range listBundleRelPaths(dir) {
+		if strings.HasPrefix(rel, readcommon.EarlierRounds) {
+			t.Errorf("the receipt lists %s, which no reviewer of this state is shown", rel)
+		}
 	}
 }

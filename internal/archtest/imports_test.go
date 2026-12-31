@@ -130,6 +130,7 @@ var facadeAllowedDeps = map[string]bool{
 	"internal/readcommon":     true,
 	"internal/repro":          true,
 	"internal/reviewstate":    true,
+	"internal/secretfiles":    true,
 	"internal/retry":          true,
 	"internal/reverts":        true,
 	"internal/sarif":          true,

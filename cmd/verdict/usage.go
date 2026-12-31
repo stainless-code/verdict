@@ -334,7 +334,9 @@ func usageText() string {
 		"    ~/.aws and ~/.ssh; a writable snapshot root; a private /tmp), and\n" +
 		"    sandbox-exec on macOS (no network, loopback included; no Mach services; writes\n" +
 		"    only to the snapshot and a private TMPDIR; credential paths and host /tmp\n" +
-		"    denied; no mount or PID namespace). Your checkout is read-only.\n" +
+		"    denied; no mount or PID namespace). Your checkout is read-only, and its secret files\n" +
+		"    (.env, *.pem and the like), those of its worktrees and .verdict/state are hidden;\n" +
+		"    those of other projects on this machine stay readable by their full path.\n" +
 		"    --sandbox-network-only is the Linux unshare --net opt-in for hosts without bwrap:\n" +
 		"    network isolation alone — no mount, filesystem, or PID isolation, so credential\n" +
 		"    paths, /tmp, the host /proc, and unix sockets (docker.sock, ssh-agent) stay\n" +

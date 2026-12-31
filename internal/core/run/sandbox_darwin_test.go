@@ -549,7 +549,7 @@ func TestSandboxExecReadsTheFullReviewProfile(t *testing.T) {
 	for _, name := range []string{"claude", "codex", "opencode", "pi"} {
 		def, _ := lookupAgent(name)
 		box := loginTestBox(t, st, &def, hostsandbox.SandboxExecTool)
-		box.secrets = &checkoutSecrets{roots: []string{root, "/linked worktree"}, states: []string{filepath.Join(root, ".verdict", "state")}, given: []string{filepath.Join(root, "ca.pem")}}
+		box.secrets = &checkoutSecrets{Roots: []string{root, "/linked worktree"}, States: []string{filepath.Join(root, ".verdict", "state")}, given: []string{filepath.Join(root, "ca.pem")}}
 		profile, err := seatbeltReviewProfile([]string{filepath.Join(root, "copy")}, filepath.Join(root, "tools", "bin", name), box)
 		if err != nil {
 			t.Fatal(err)

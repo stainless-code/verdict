@@ -14,6 +14,8 @@ $.findings[0].kb[0]  wrong-type  kb id must be a string
 try: fix the malformed agent input named above (review.json wants findings[]; each finding wants path, line, severity, claim, quote and confidence), then re-run
 re-enter: verdict record acme/app local-kb
 --- files ---
+--- file C/.verdict/state/fetch-local-kb.lock ---
+
 --- file C/.verdict/state/local-kb/store.json ---
 {
   "schema_version": "1"

@@ -187,6 +187,7 @@ func (st *state) spawnTapped(ctx context.Context, args *launchArgs, prompt strin
 		tap.Prices(st.prices)
 	}
 	res, err := st.spawnLaunch(ctx, args, argv, tap)
+	args.ran = args.ran || !neverStarted(res, err)
 	if res != nil && ownExit(res) {
 		st.warn(args.def.Name + " left processes running when it exited; verdict ended them and judges what " +
 			args.def.Name + " wrote until then")

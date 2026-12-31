@@ -1352,3 +1352,5 @@ omitted: (none)
 - https://github.com/acme/app/issues/13 [spec]
 - https://github.com/acme/app/issues/14 [spec]
 - https://github.com/acme/app/issues/15 [spec]
+--- file C/.verdict/state/fetch-4701.lock ---
+

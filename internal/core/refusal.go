@@ -37,6 +37,10 @@ type RefusalError struct {
 	ReviewRunning bool
 	// ReviewersUnfinished marks a two-finder run in which an agent failed.
 	ReviewersUnfinished bool
+	// ResumeOffered marks a review that `run --resume` can finish.
+	ResumeOffered bool
+	// RunAgain marks a review that only a run from its start can finish.
+	RunAgain bool
 }
 
 // Error implements error.

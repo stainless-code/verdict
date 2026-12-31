@@ -412,7 +412,7 @@ func (st *state) invoke(ctx context.Context, args *launchArgs, rounds int) (*cor
 	defer st.settleOneFinder(ctx, args.target.evidence)
 	st.warnLaunch(&args.def)
 	resp, ref := st.review(ctx, args, rounds)
-	return st.endReview(args, resp, ref)
+	return st.endReview(ctx, args, resp, ref)
 }
 
 func (st *state) review(ctx context.Context, args *launchArgs, rounds int) (*core.RunResponse, *core.RefusalError) {

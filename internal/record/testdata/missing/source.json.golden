@@ -6,3 +6,5 @@ error: missing .verdict/state/local-mf/source.json (run fetch-local first)
 try: run the fetch/record step named above first, then re-run
 re-enter: verdict record acme/app local-mf
 --- files ---
+--- file C/.verdict/state/fetch-local-mf.lock ---
+

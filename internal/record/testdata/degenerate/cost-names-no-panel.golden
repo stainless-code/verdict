@@ -12,6 +12,8 @@ error: no panel to name the cost entries from: no list was passed and the bundle
 try: pass the panel that ran, in order: --cost-names=<lead>,<lens-1>,<lens-2>
 re-enter: verdict record acme/app local-dg --cost-names
 --- files ---
+--- file C/.verdict/state/fetch-local-dg.lock ---
+
 --- file C/.verdict/state/local-dg/hunks.tsv ---
 notes.txt	OLD	1	7
 notes.txt	NEW	1	7

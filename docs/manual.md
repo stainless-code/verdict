@@ -901,11 +901,27 @@ agent terminal writes (`replies.json` via
 `prompts/address-reviews.md`, `noreview.md` via `prompts/incremental-review.md`)
 are core-tolerated scratch: core verbs never read them. Anything else a
 plugin or future verb adds MUST live under `x-*` (`x-*.json` recommended) — core
-verbs never read or write `x-*`, so plugins can't collide with core files and
+verbs never read or write `x-*` except `x-finder-N/`, `x-cross-N/` and `x-superseded/`, so plugins can't collide with core files and
 `check-tree` (which ignores all of `.verdict/state/`) never trips on them. Agents write
 only `review.json` (plus `verification.json`/`patch.json`/`replies.json`/`noreview.md`
 where a mode file says so);
 everything else in a bundle dir is script-owned.
+
+A bundle holds one state of the change: its head, or your uncommitted work, and
+the diff as `fetch` showed it. Every `fetch` moves `review.json` and
+`review.unfinished.json` to `x-superseded/<id>/` before it writes anything, with
+the state they were written for, and says where they are. When the bundle ends up
+with that state again, they come back: after the same fetch, after the next one
+when this one failed or was killed, and after a force-push back to an earlier
+head. A review of another state does not count for this one.
+
+While a fetch is at work, `.fetch.unfinished` lies in the bundle. If it is still
+there afterwards, the bundle may hold parts of two states, and `run`, `record` and
+`post` refuse `missing-bundle` until the next fetch. `fetch`, `record` and `post`
+keep out of each other's way, but for a `--dry-run`: each waits up to five seconds for the other, then
+refuses `store-busy`. A review that is at work stays where it is, and `run`
+refuses `stale-review-artifact` at its end when the state has moved. Recorded
+findings are not touched.
 
 `plan.txt` is not a bundle file: the combined plan is captured in `run.json`,
 and `plan.txt` is the fence label for its rendered section in the
@@ -4872,7 +4888,8 @@ finding with missing, refuted, or unverified cross evidence does not gate as
 confirmed, and approval is insufficient — after the execution finishes and after
 its artifacts are gone, not only while it is live. While the execution is
 stopped short — its manifest is not complete and its gap is a failed phase or
-an aggregate plan or panel receipt the run never wrote — `gate` fails in every
+an aggregate plan or panel receipt the run never wrote, or no `review.json` at
+all, since both reviewers failed — `gate` fails in every
 mode and names one recovery: the same `run` with `--resume`, then `record`.
 It offers that only when what the bundle alone can prove still matches the
 resume record: `full.diff`, `run.json`, `context.txt`, `threads.json`, the
@@ -5874,7 +5891,7 @@ and services").
 
   What the sandbox does not cover:
   - A second name of the file: a hard link to it under a name that is not in the
-    rules, and on macOS a symbolic link to a file whose own name is not.
+    rules, and on macOS the file that a linked `.env` leads to, by its own name.
   - A file that has another name now, such as `.env` renamed to `notes.txt`.
   - A folder that you can enter but not list (mode 111, for example). A secret file
     in it is not found, and on Linux it is not hidden.
@@ -5884,7 +5901,7 @@ and services").
     neither are further ones once the rebuilt folders have about 400 other entries
     together.
   - The history in the checkout's `.git`: an agent with a shell (`--allow-shell`)
-    can read a secret that was ever committed. Patches of a rebase or a `git am`
+    can read a secret that was ever committed or stashed. Patches of a rebase or a `git am`
     that stopped half way lie there as plain text (`.git/rebase-merge`,
     `.git/rebase-apply`), and an agent without a shell can read those too: finish or
     abort it first.
@@ -8653,11 +8670,31 @@ or a refresh's temporary file is the same secret. The rule is on the name, so it
 also hides `~/.aws-sam` or `~/.config/ghostty`, and, `~/.env` being an
 [agent login file](#agent-login-files), `~/.envrc`.
 
-The rest of your checkout stays readable, by its absolute path, and with it the
-`.env` that git ignores and the raw diffs in `.verdict/state`. That is different
-from the [review sandbox](#review-sandbox), and on purpose: the tests of a project
-may need its `.env`. The command has no network to send it out, but what it
-prints is stored in the review folder.
+Your checkout stays readable by its absolute path, except for its secret files:
+`.env`, `*.pem` and the rest of the built-in secret rule, in the checkout and in
+every worktree of its repository, and `.verdict/state`, which holds raw diffs.
+The [review sandbox](#review-sandbox) hides the same. The command's own copy never
+had the files that git ignores; it has those that git tracks, and what
+`verify.share` lends it stays whole. A test that needs a value from your `.env`
+gets it through `--env-allowlist`.
+
+The secret files of **other projects on this machine stay readable** by their full
+path: to hide them, verdict would have to look through the whole disk. Three more
+ways to a secret of your checkout stay open:
+
+- a hard link that you made to it earlier, under another name;
+- on macOS, the file that a linked `.env` leads to, by that file's own name;
+- what Git holds: a stashed `.env`, or a secret that was committed and later
+  removed.
+
+The command
+has no network to send them out, but what it prints is stored in the review
+folder. `verify` says so with every `--sandbox` run.
+
+On Linux the sandbox has room for a few thousand hidden files. If a file that git
+ignores finds none, or the checkout is too large to look through in 20 seconds,
+`verify` refuses `sandbox-unavailable` and runs nothing. A tracked file or one in
+`node_modules` that finds none is named in a warning.
 
 A missing entry gets no mount of its own. A reviewed root inside one of these paths,
 or inside a directory hidden as a copy of one, refuses `sandbox-unavailable`,

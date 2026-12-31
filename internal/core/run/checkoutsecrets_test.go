@@ -15,12 +15,13 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 	"github.com/stainless-code/verdict/internal/exclude"
 	"github.com/stainless-code/verdict/internal/hostsandbox"
+	"github.com/stainless-code/verdict/internal/secretfiles"
 )
 
 // macOS gets the rule as an expression, so it has to say what the rule says.
 func TestSeatbeltSpellsTheSecretRule(t *testing.T) {
 	t.Parallel()
-	secret, cleared := secretRegexes(exclude.Secrets())
+	secret, cleared := secretfiles.Regexes(exclude.Secrets())
 	matches := func(expressions []string, path string) bool {
 		return slices.ContainsFunc(expressions, func(e string) bool { return regexp.MustCompile("^" + e).MatchString(path) })
 	}
@@ -45,7 +46,7 @@ func TestSeatbeltHidesTheCheckoutsSecretFiles(t *testing.T) {
 	root := filepath.Join(mustResolve(t, t.TempDir()), "re.po")
 	state := filepath.Join(root, "home", ".pi")
 	box := &reviewBox{
-		secrets: &checkoutSecrets{roots: []string{root}, states: []string{filepath.Join(root, ".verdict", "state")}, given: []string{filepath.Join(root, "ca.pem")}},
+		secrets: &checkoutSecrets{Roots: []string{root}, States: []string{filepath.Join(root, ".verdict", "state")}, given: []string{filepath.Join(root, "ca.pem")}},
 		state:   []statePath{{path: state}, {path: filepath.Join(root, "auth.json"), prefix: true}},
 	}
 	profile, err := seatbeltReviewProfile([]string{"/w/verdict-snapshot-1-2"}, filepath.Join(root, "tools", "bin", "pi"), box)
@@ -82,23 +83,23 @@ func TestSecretFilesAreRankedByWhatTheChangeCannotChoose(t *testing.T) {
 	for _, name := range names[1:] {
 		tracked[name] = true
 	}
-	c := &checkoutSecrets{
-		roots: []string{root}, states: []string{filepath.Join(root, ".verdict", "state")},
-		tracked: func(time.Time, string) map[string]bool { return tracked },
-		blobs: func(_ time.Time, _ string, names []string) map[string]string {
+	c := &secretfiles.Checkout{
+		Roots: []string{root}, States: []string{filepath.Join(root, ".verdict", "state")},
+		Tracked: func(time.Time, string) map[string]bool { return tracked },
+		Blobs: func(_ time.Time, _ string, names []string) map[string]string {
 			return blobsOf(t, root, names)
 		},
 		// git hash-object names the content of new.pem so. The others are only named.
-		change: changedBlobs("diff --git a/claimed/.env b/claimed/.env\nindex 1111111..2222222 100644\n" +
+		Change: secretfiles.ChangedBlobs("diff --git a/claimed/.env b/claimed/.env\nindex 1111111..2222222 100644\n" +
 			"diff --git a/edited/.env b/edited/.env\nindex 1111111..3333333 100644\n" +
 			"diff --git a/new.pem b/new.pem\nnew file mode 100644\nindex 0000000.." + blobOf(t, root, "new.pem")[:10] + "\n" +
 			"--- /dev/null\n+++ b/new.pem\n@@ -0,0 +1 @@\n+index 1..9999999\n" +
 			"diff --git a/link/.env b/link/.env\nnew file mode 120000\nindex 0000000.." + blobOf(t, root, "new.pem")[:10] + "\n"),
 	}
-	got, err := c.files(func(string) bool { return false })
-	want := [secretRanks][]string{
-		secretUntracked: below(root, []string{"claimed/.env"}, linked, []string{"z/.env"}), secretInstalled: below(root, []string{"node_modules/a/x.pem"}),
-		secretTracked: below(root, []string{"edited/.env", "old.pem"}), secretOfChange: below(root, []string{"new.pem"}),
+	got, err := c.Files(func(string) bool { return false })
+	want := [secretfiles.Ranks][]string{
+		secretfiles.Untracked: below(root, []string{"claimed/.env"}, linked, []string{"z/.env"}), secretfiles.Installed: below(root, []string{"node_modules/a/x.pem"}),
+		secretfiles.Tracked: below(root, []string{"edited/.env", "old.pem"}), secretfiles.OfChange: below(root, []string{"new.pem"}),
 	}
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Errorf("files = %q, %v, want %q", got, err, want)
@@ -115,32 +116,6 @@ func plantLink(t *testing.T, root string) []string {
 		return nil // Windows without the right to make one
 	}
 	return []string{"link/.env"}
-}
-
-// Git before 2.36 has only this list.
-func TestAWorktreeListWithoutNULIsReadOnlyWhereItIsPlain(t *testing.T) {
-	t.Parallel()
-	const head, id = "HEAD 1111111111111111111111111111111111111111\n", "worktree /repo\n"
-	main := id + head + "branch refs/heads/main\n\n"
-	for listed, want := range map[string][]string{
-		"":   nil,
-		main: {"/repo"},
-		"worktree /bare.git\nbare\n\n" + "worktree /a b\n" + head + "detached\nlocked on a disk\nprunable gone\n\n" + main: {"/bare.git", "/a b", "/repo"},
-	} {
-		if got, err := worktreeLines(listed); err != nil || !slices.Equal(got, want) {
-			t.Errorf("worktreeLines(%q) = %q, %v, want %q", listed, got, err, want)
-		}
-	}
-	for _, listed := range []string{
-		main + "worktree /linked\ntree\n" + head + "detached\n\n",
-		main + "worktree /linked\n\ntree\n" + head + "detached\n\n",
-		main + "worktree /cut",
-	} {
-		_, err := worktreeLines(listed)
-		if _, unhidden := errors.AsType[*unhiddenError](err); !unhidden {
-			t.Errorf("worktreeLines(%q) = %v, want a refusal", listed, err)
-		}
-	}
 }
 
 func blobsOf(t *testing.T, root string, names []string) map[string]string {
@@ -173,8 +148,8 @@ func TestSeatbeltRefusesACheckoutItCannotName(t *testing.T) {
 	posixOnly(t)
 	long := "/" + strings.Repeat("folder/", 145)
 	for name, secrets := range map[string]*checkoutSecrets{
-		"checkout": {roots: []string{long}},
-		"login":    {roots: []string{"/repo"}, given: []string{long + "x/ca.pem"}},
+		"checkout": {Checkout: secretfiles.Checkout{Roots: []string{long}}},
+		"login":    {Checkout: secretfiles.Checkout{Roots: []string{"/repo"}}, given: []string{long + "x/ca.pem"}},
 	} {
 		profile, err := seatbeltReviewProfile([]string{"/w/verdict-snapshot-1-2"}, "", &reviewBox{secrets: secrets})
 		if err == nil || !strings.Contains(err.Error(), "folder/folder") || !strings.Contains(err.Error(), "use a shorter path") {
@@ -186,7 +161,7 @@ func TestSeatbeltRefusesACheckoutItCannotName(t *testing.T) {
 func TestTheRefusalTellsYoursFromWhatTheChangeNames(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
-	c := &checkoutSecrets{roots: []string{root}, change: changedBlobs("diff --git a/.env b/.env\n--- a/.env\n+++ b/.env\n@@ -1 +1 @@\n-a\n+b\n")}
+	c := &checkoutSecrets{Roots: []string{root}, Change: secretfiles.ChangedBlobs("diff --git a/.env b/.env\n--- a/.env\n+++ b/.env\n@@ -1 +1 @@\n-a\n+b\n")}
 	yours, named := filepath.Join(root, "sub", ".env"), filepath.Join(root, ".env")
 	for _, tc := range []struct {
 		want string

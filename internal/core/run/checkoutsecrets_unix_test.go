@@ -17,6 +17,7 @@ import (
 
 	"github.com/stainless-code/verdict/internal/contenttree"
 	"github.com/stainless-code/verdict/internal/core"
+	"github.com/stainless-code/verdict/internal/secretfiles"
 	"github.com/stainless-code/verdict/internal/testenv"
 )
 
@@ -259,24 +260,18 @@ func TestReviewSandboxRefusesToShowAFileOfYours(t *testing.T) {
 	}
 }
 
-func TestReviewSandboxRefusesACheckoutItCannotLookThrough(t *testing.T) {
-	t.Parallel()
-	root := secretCheckout(t)
-	walk := secretWalk{root: root, until: time.Now().Add(-time.Second), keep: func(string) bool { return false }}
-	if err := filepath.WalkDir(root, walk.visit); err != nil || !walk.late || len(walk.found) != 0 {
-		t.Errorf("a walk past its time: late = %t, found %q, %v", walk.late, walk.found, err)
-	}
-}
-
 func TestWorktreesAreListedWithAnyPath(t *testing.T) {
 	t.Parallel()
 	root := mustResolve(t, confinedRoot(t))
 	linked := filepath.Join(t.TempDir(), "linked\ntree")
 	gitOut(t, root, "worktree", "add", "-q", "--detach", linked)
 	st := &state{req: request(root, &capturedHost{})}
-	got, err := st.worktrees(t.Context())
-	if want := []string{root, contenttree.Resolved(linked)}; err != nil || !slices.Equal(resolvedPaths(got), want) {
-		t.Errorf("worktrees = %q, %v, want %q", got, err, want)
+	got, err := secretfiles.Of(t.Context(), st.gitText, root, "", "the agent")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{root, contenttree.Resolved(linked)}; !slices.Equal(slices.Sorted(slices.Values(got.Roots)), slices.Sorted(slices.Values(want))) {
+		t.Errorf("worktrees = %q, want %q", got.Roots, want)
 	}
 }
 
@@ -288,7 +283,7 @@ func TestSeatbeltDeniesAStateFolderThatIsALink(t *testing.T) {
 	writeUnder(t, root, ".verdict/x", "")
 	state := filepath.Join(root, ".verdict", "state")
 	var b strings.Builder
-	if err := errors.Join(os.Symlink(archive, state), (&checkoutSecrets{states: []string{state}}).seatbeltStates(&b)); err != nil {
+	if err := errors.Join(os.Symlink(archive, state), (&secretfiles.Checkout{States: []string{state}}).SeatbeltStates(&b)); err != nil {
 		t.Fatal(err)
 	}
 	for _, at := range []string{archive + "/42/full.raw.diff", root + "/.verdict/state/42/full.raw.diff"} {
@@ -322,12 +317,14 @@ func TestTheTimeLimitCoversWhatGitReads(t *testing.T) {
 	writeUnder(t, root, "new.pem", "content\n")
 	st := &state{req: request(root, &capturedHost{})}
 	late, soon := time.Now().Add(-time.Second), time.Now().Add(time.Minute)
-	c := &checkoutSecrets{}
-	st.reads(t.Context(), c)
-	if got := c.blobs(late, root, []string{"new.pem"}); len(got) != 0 {
+	c, err := secretfiles.Of(t.Context(), st.gitText, root, "", "the agent")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := c.Blobs(late, root, []string{"new.pem"}); len(got) != 0 {
 		t.Errorf("blobs = %v after the limit, want none", got)
 	}
-	if got := c.blobs(soon, root, []string{"new.pem"}); got["new.pem"] != blobOf(t, root, "new.pem") {
+	if got := c.Blobs(soon, root, []string{"new.pem"}); got["new.pem"] != blobOf(t, root, "new.pem") {
 		t.Errorf("blobs = %v, want the file's", got)
 	}
 }

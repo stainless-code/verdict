@@ -22,6 +22,8 @@ exit: 1
 warn: evidence: finding 1 at notes.txt:2 cannot be checked from the bundle (path-not-in-bundle)
 re-enter: verdict record acme/app local-dg --json
 --- files ---
+--- file C/.verdict/state/fetch-local-dg.lock ---
+
 --- file C/.verdict/state/local-dg/store.json ---
 {
   "schema_version": "1"

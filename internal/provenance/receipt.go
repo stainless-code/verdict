@@ -22,6 +22,7 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 	"github.com/stainless-code/verdict/internal/jq"
 	"github.com/stainless-code/verdict/internal/noblock"
+	"github.com/stainless-code/verdict/internal/readcommon"
 	"github.com/stainless-code/verdict/internal/untrusted"
 )
 
@@ -370,7 +371,7 @@ func isIncludedBundleFile(relSlash, name string) bool {
 }
 
 func skipBundleDirIfNeeded(relSlash, name string) error {
-	if relSlash == "controls" || strings.HasPrefix(name, dotPath) {
+	if relSlash == "controls" || relSlash == readcommon.EarlierRounds || strings.HasPrefix(name, dotPath) {
 		return filepath.SkipDir
 	}
 	return nil

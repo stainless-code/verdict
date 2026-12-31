@@ -685,3 +685,40 @@ func requireEvidence(t *testing.T, execution *Execution, only string, gaps []str
 		t.Errorf("gaps = %v, want the execution's alone gone", receipt.Gaps)
 	}
 }
+
+func TestTwoReviewersThatLeftNothingAreNamed(t *testing.T) {
+	t.Parallel()
+	const failures = `,"failures":[{"phase":"x-finder-1","code":"agent-failed"},{"phase":"x-finder-2","code":"timeout"}]`
+	for _, tc := range []struct{ name, status, failures, review, want string }{
+		{name: "both failed", status: "in-progress", failures: failures, want: "left no review.json: x-finder-1 agent-failed, x-finder-2 timeout"},
+		{name: "killed", status: "in-progress", want: "still running, or it was killed"},
+		{name: "one left a review", status: "in-progress", failures: failures, review: executionReview},
+		{name: "ended, and somebody deleted the file", status: "complete"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			writeExecutionFile(t, dir, "run.json", []byte(`{"execution":{"id":"execution-A","finders":2}}`))
+			writeExecutionFile(t, dir, "launcher.json", []byte(`{"execution_id":"execution-A","status":"`+tc.status+`"`+tc.failures+`}`))
+			if tc.review != "" {
+				writeExecutionFile(t, dir, "review.json", []byte(tc.review))
+			}
+			requireLeft(t, dir, tc.want)
+		})
+	}
+}
+
+func requireLeft(t *testing.T, dir, want string) {
+	t.Helper()
+	left := NoReviewLeft(dir)
+	switch {
+	case want == "" && left != nil:
+		t.Fatalf("refused: %v", left)
+	case want == "":
+		return
+	case left == nil || !strings.Contains(left.Message, want) || !left.RunAgain:
+		t.Fatalf("refusal = %+v, want %q and a fresh run, since nothing seals this one", left, want)
+	case !CheckExecution(dir, nil).Incomplete():
+		t.Error("the gate would not name the way on")
+	}
+}

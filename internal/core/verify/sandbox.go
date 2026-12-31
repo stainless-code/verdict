@@ -80,17 +80,31 @@ const sandboxRuntimeDir = "/run"
 const sandboxVarRunDir = "/var/run"
 
 type sandboxInputs struct {
-	shared      *[]sharedDir
+	checkout    *checkoutInputs
 	accountHome string
 	childEnv    []string
 	hostEnv     []string
 }
 
+// checkoutInputs are what the sandbox lends from the checkout and what it hides
+// there.
+type checkoutInputs struct {
+	shared  *[]sharedDir
+	secrets *checkoutSecrets
+}
+
 func (in sandboxInputs) sharedDirs() []sharedDir {
-	if in.shared == nil {
+	if in.checkout == nil || in.checkout.shared == nil {
 		return nil
 	}
-	return *in.shared
+	return *in.checkout.shared
+}
+
+func (in sandboxInputs) secrets() *checkoutSecrets {
+	if in.checkout == nil {
+		return nil
+	}
+	return in.checkout.secrets
 }
 
 func (in sandboxInputs) host() hostsandbox.Inputs {
@@ -315,7 +329,7 @@ func bwrapArgv(root string, in sandboxInputs) ([]string, *core.RefusalError) {
 		return nil, ref
 	}
 	varRun := sandboxVarRunMount(lstatMode)
-	view, mounts, ref := bwrapView(in, repo, locations, varRun)
+	view, mounts, rebuilt, ref := bwrapHostMounts(in, repo, locations, varRun)
 	if ref != nil {
 		return nil, ref
 	}
@@ -336,8 +350,29 @@ func bwrapArgv(root string, in sandboxInputs) ([]string, *core.RefusalError) {
 	argv = append(argv, gitReads...)
 	argv = append(argv, bwrapShareBinds(repo, in.sharedDirs())...)
 	covers, sealed := bwrapCredentialMounts(locations)
+	sealed = append(sealed, rebuilt...)
 	argv = slices.Concat(argv, covers, view.Remounts([]string{repo}), sealed)
 	return append(argv, "--unshare-net", "--new-session", "--die-with-parent", "--"), nil
+}
+
+// bwrapHostMounts are the mounts over the host's root: the view of the
+// credential stores, and then what hides the checkout's secrets, with what
+// turns the rebuilt folders read-only once every other mount is made.
+func bwrapHostMounts(in sandboxInputs, repo string, locations, varRun []string,
+) (view *hostsandbox.View, mounts, sealed []string, ref *core.RefusalError) {
+	view, mounts, ref = bwrapView(in, repo, locations, varRun)
+	if ref != nil {
+		return nil, nil, nil, ref
+	}
+	hidden := slices.Concat(locations, replacedRoots(varRun))
+	secrets, ref := in.secrets().withhold(view, in.readable(repo), hidden)
+	if ref != nil {
+		return nil, nil, nil, ref
+	}
+	for _, dir := range secrets.Rebuilt {
+		sealed = append(sealed, "--remount-ro", dir)
+	}
+	return view, append(mounts, secrets.Argv...), sealed, nil
 }
 
 func bwrapCredentialMounts(locations []string) (covers, sealed []string) {
@@ -1169,6 +1204,7 @@ func sandboxExecPrivateProfile(in sandboxInputs, repo, private, tmpBase string) 
 	return sandboxExecProfile(&sandboxProfileInputs{
 		credentials: locations, gitDirs: gitDirs, gitReads: sandboxGitOutsideDirs(repo),
 		shared: sharedReals(in.sharedDirs()), root: repo, private: private, tmpBase: tmpBase,
+		secrets: in.secrets(), readable: in.readable(repo),
 	})
 }
 
@@ -1209,10 +1245,15 @@ func sandboxProfileDenials(b *strings.Builder, roots []string, in *sandboxProfil
 	if ref := unavailable(hostsandbox.WriteDenials(b, hostsandbox.ExpandRealpaths(in.shared))); ref != nil {
 		return ref
 	}
-	return unavailable(hostsandbox.PrefixDenials(b, in.credentials))
+	if ref := unavailable(hostsandbox.PrefixDenials(b, in.credentials)); ref != nil {
+		return ref
+	}
+	return unavailable(in.secrets.seatbelt(b, in.readable))
 }
 
 type sandboxProfileInputs struct {
+	secrets     *checkoutSecrets
+	readable    []string
 	root        string
 	private     string
 	tmpBase     string

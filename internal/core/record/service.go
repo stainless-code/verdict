@@ -28,13 +28,36 @@ import (
 
 // Run executes `record <owner/repo> <pr|local-slug>` and returns the typed
 // response or refusal.
-//
-//nolint:revive // the gate order is the service contract
 func Run(ctx context.Context, req *Request) (*Response, *core.RefusalError) {
 	st := &svc{req: req, warnings: append([]string{}, req.Warnings...)}
 	if err := ctx.Err(); err != nil {
 		return nil, &core.RefusalError{Code: codeCanceled, Message: "canceled before record completed"}
 	}
+	release, ref := st.hold(ctx)
+	if ref != nil {
+		return nil, st.withWarnings(ref)
+	}
+	defer release()
+	return st.record(ctx)
+}
+
+// hold keeps a fetch out while the review and its change are read, and what is
+// about to be recorded in the bundle. A dry run takes no lock: it records
+// nothing, and a reviewer checks its own file with one inside a sandbox that
+// lets it write no lock.
+func (st *svc) hold(ctx context.Context) (release func(), ref *core.RefusalError) {
+	dir, ref := readcommon.ResolveWritableBundleDir(st.req.RepoRootPath(), st.req.Pr)
+	if ref != nil {
+		return nil, ref
+	}
+	if st.req.DryRun {
+		return func() {}, readcommon.FetchUnfinished(st.req.RepoRootPath(), dir)
+	}
+	return readcommon.HoldBundle(ctx, st.req.RepoRootPath(), dir)
+}
+
+//nolint:revive // the gate order is the service contract
+func (st *svc) record(ctx context.Context) (*Response, *core.RefusalError) {
 	dir, prov, headFull, now, ref := st.bundle()
 	if ref != nil {
 		return nil, st.withWarnings(ref)
@@ -126,10 +149,12 @@ func (st *svc) finished(dir string) *core.RefusalError {
 }
 
 func (st *svc) checkInputs(dir string) (CheckResult, *core.RefusalError) {
+	raw, err := readAgentFile(dir + reviewSuffix)
+	// After the read: a run marks the review before its agent writes, so a draft
+	// that was read always has its mark by now.
 	if ref := st.finished(dir); ref != nil {
 		return CheckResult{}, ref
 	}
-	raw, err := readAgentFile(dir + reviewSuffix)
 	if err != nil {
 		if ref, ok := errors.AsType[*core.RefusalError](err); ok {
 			return CheckResult{}, ref
@@ -235,7 +260,7 @@ func (st *svc) bundle() (dir, prov, headFull, now string, ref *core.RefusalError
 	if prov, ref = resolveProvider(dir, st.store); ref != nil {
 		return "", "", "", "", ref
 	}
-	if ref = checkBundleFiles(dir, prov); ref != nil {
+	if ref = st.missingFile(dir, prov); ref != nil {
 		return "", "", "", "", ref
 	}
 	if !req.DryRun {
@@ -616,6 +641,22 @@ func resolveProvider(dir string, store *readcommon.Bundle) (string, *core.Refusa
 		return providerGitHub, nil
 	}
 	return "", &core.RefusalError{Code: codeNotLocal, Message: msgNotLocal}
+}
+
+// missingFile names the reason before the file, where a review is missing
+// because its reviewer did not finish or was about an earlier state.
+func (st *svc) missingFile(dir, prov string) *core.RefusalError {
+	ref := checkBundleFiles(dir, prov)
+	if ref == nil || ref.Code != codeMissingReviewFile {
+		return ref
+	}
+	if unfinished := st.finished(dir); unfinished != nil {
+		return unfinished
+	}
+	if left := panelcore.NoReviewLeft(dir); left != nil {
+		return left
+	}
+	return readcommon.NameEarlierReview(ref, st.req.RepoRootPath(), dir)
 }
 
 func checkBundleFiles(dir, prov string) *core.RefusalError {

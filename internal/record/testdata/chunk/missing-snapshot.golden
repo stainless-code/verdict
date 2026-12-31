@@ -9,6 +9,8 @@ error: refusing record: chunk snapshot(s) missing: b (pinned chunk diff unreadab
 try: re-fetch the bundle with --chunk, then re-synthesize across all chunks and re-run
 re-enter: verdict record acme/app local-ch
 --- files ---
+--- file C/.verdict/state/fetch-local-ch.lock ---
+
 --- file C/.verdict/state/local-ch/hunks.tsv ---
 c1.txt	OLD	1	2
 c1.txt	NEW	1	2

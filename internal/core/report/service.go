@@ -273,8 +273,8 @@ func (st *state) noteUnfinished() {
 // nameUnfinished says why no review is recorded yet, where that is the reason.
 func (st *state) nameUnfinished(ref *core.RefusalError) *core.RefusalError {
 	if st.unfinished != "" && ref.Code == readcommon.CodeMissingFindings {
-		ref.Message = core.Msgf("%s; there is nothing to record yet, because the reviewer did not finish: %s",
-			core.Trusted(ref.Message), st.unfinished)
+		ref.Message = core.Msgf("no review of this bundle is recorded, and the latest one cannot be: the reviewer did not finish: %s",
+			st.unfinished)
 	}
 	return ref
 }

@@ -6,3 +6,5 @@ error: record needs a local or PR bundle (run fetch or fetch-local first)
 try: run the fetch/record step named above first, then re-run
 re-enter: verdict record acme/app 4251
 --- files ---
+--- file C/.verdict/state/fetch-4251.lock ---
+

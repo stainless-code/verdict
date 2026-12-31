@@ -25,6 +25,7 @@ import (
 	"github.com/stainless-code/verdict/internal/hostsandbox"
 	"github.com/stainless-code/verdict/internal/hostsandbox/sandboxmsg"
 	"github.com/stainless-code/verdict/internal/jq"
+	"github.com/stainless-code/verdict/internal/secretfiles"
 	"github.com/stainless-code/verdict/internal/storepath"
 )
 
@@ -232,7 +233,7 @@ func (st *state) policyRefused(err error) *core.RefusalError {
 		text += " — " + nothingRan
 	}
 	ref := st.refuse(codeReviewSandboxUnavailable, "review sandbox policy refused: "+text)
-	_, ref.SecretsUnhidden = errors.AsType[*unhiddenError](err)
+	_, ref.SecretsUnhidden = errors.AsType[*secretfiles.UnhiddenError](err)
 	if churned, ok := errors.AsType[*hostsandbox.ChurnError](err); ok && churned.Unhidden() {
 		ref.SecretsUnhidden = true
 	}

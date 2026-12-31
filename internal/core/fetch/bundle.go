@@ -344,6 +344,8 @@ type fetchRunCtx struct { //nolint:govet // field grouping documents the run sta
 	stagedDiff        *string
 	scratch           string
 	createdDir        bool
+	round             *round
+	open              func() *core.RefusalError
 	bundleRoot        string
 	noDefaultExcludes bool
 	preview           bool
