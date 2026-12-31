@@ -81,6 +81,7 @@ const sandboxVarRunDir = "/var/run"
 
 type sandboxInputs struct {
 	shared      *[]sharedDir
+	secrets     *checkoutSecrets
 	accountHome string
 	childEnv    []string
 	hostEnv     []string
@@ -319,6 +320,11 @@ func bwrapArgv(root string, in sandboxInputs) ([]string, *core.RefusalError) {
 	if ref != nil {
 		return nil, ref
 	}
+	secrets, ref := in.secrets.withhold(view, in.readable(repo), slices.Concat(locations, replacedRoots(varRun)))
+	if ref != nil {
+		return nil, ref
+	}
+	mounts = append(mounts, secrets.Argv...)
 	argv := slices.Concat([]string{bwrapTool, bwrapROBind, "/", "/"}, mounts, []string{
 		"--dev", "/dev",
 		"--proc", "/proc",
@@ -336,6 +342,9 @@ func bwrapArgv(root string, in sandboxInputs) ([]string, *core.RefusalError) {
 	argv = append(argv, gitReads...)
 	argv = append(argv, bwrapShareBinds(repo, in.sharedDirs())...)
 	covers, sealed := bwrapCredentialMounts(locations)
+	for _, dir := range secrets.Rebuilt {
+		sealed = append(sealed, "--remount-ro", dir)
+	}
 	argv = slices.Concat(argv, covers, view.Remounts([]string{repo}), sealed)
 	return append(argv, "--unshare-net", "--new-session", "--die-with-parent", "--"), nil
 }
@@ -1169,6 +1178,7 @@ func sandboxExecPrivateProfile(in sandboxInputs, repo, private, tmpBase string) 
 	return sandboxExecProfile(&sandboxProfileInputs{
 		credentials: locations, gitDirs: gitDirs, gitReads: sandboxGitOutsideDirs(repo),
 		shared: sharedReals(in.sharedDirs()), root: repo, private: private, tmpBase: tmpBase,
+		secrets: in.secrets, readable: in.readable(repo),
 	})
 }
 
@@ -1209,10 +1219,15 @@ func sandboxProfileDenials(b *strings.Builder, roots []string, in *sandboxProfil
 	if ref := unavailable(hostsandbox.WriteDenials(b, hostsandbox.ExpandRealpaths(in.shared))); ref != nil {
 		return ref
 	}
-	return unavailable(hostsandbox.PrefixDenials(b, in.credentials))
+	if ref := unavailable(hostsandbox.PrefixDenials(b, in.credentials)); ref != nil {
+		return ref
+	}
+	return unavailable(in.secrets.seatbelt(b, in.readable))
 }
 
 type sandboxProfileInputs struct {
+	secrets     *checkoutSecrets
+	readable    []string
 	root        string
 	private     string
 	tmpBase     string

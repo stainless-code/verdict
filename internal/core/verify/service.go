@@ -217,7 +217,11 @@ func (st *state) sandboxed(ctx context.Context, commander core.Commander, workDi
 	if workDir == literal {
 		workDir = root
 	}
-	sb, ref := prepareSandbox(ctx, commander, workDir, root, st.sandboxInputs(), st.req.SandboxNetworkOnly)
+	in := st.sandboxInputs()
+	if in.secrets, ref = st.checkoutSecrets(ctx, commander); ref != nil {
+		return nil, ref
+	}
+	sb, ref := prepareSandbox(ctx, commander, workDir, root, in, st.req.SandboxNetworkOnly)
 	if ref == nil {
 		ref = st.socketsWidened(sb)
 	}
@@ -226,6 +230,7 @@ func (st *state) sandboxed(ctx context.Context, commander core.Commander, workDi
 		return nil, ref
 	}
 	st.warnSandboxLimits(sb)
+	st.sayWhatStaysReadable(sb, in.secrets)
 	return sb, nil
 }
 
