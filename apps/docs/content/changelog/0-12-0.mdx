@@ -1,0 +1,37 @@
+---
+title: Verdict 0.12.0
+seo:
+  title: Verdict 0.12.0, what changed
+description: "A limit in dollars for one run, also in CI. Reviews start sooner in large repositories, and one that Claude Code broke off doesn’t count."
+type: changelog
+slug: changelog/0-12-0
+date: 2026-12-31
+changelog:
+  version: 0.12.0
+---
+
+## New
+
+- **A limit for one run:** once it has cost that much, `verdict run --max-cost-usd 3` starts your agent no further time. The Action has it too. It isn’t the most that a run can cost. [Limit one run](/guides/cost#limit-one-run)
+- **`run` says when a limit for the month can’t hold in CI,** and the files for your CI say what does. [Limits in CI](/guides/cost#in-ci)
+
+## Faster
+
+**A review starts sooner in a large repository.** Verdict copies your files before the first agent starts, and reads each one only once now. Your agent sees the same files as before.
+
+A whole `run` with one reviewer that answers at once, in the repository of TypeScript with 70,190 files and 431 MB:
+
+| On a machine of GitHub Actions | Before | Now |
+| --- | --- | --- |
+| Linux | 15.6 seconds | 9.8 seconds |
+| macOS | 2 minutes 31 | 1 minute 27 |
+| Windows | 3 minutes 10 | 2 minutes 43 |
+
+Each number is the middle one of three runs, and they vary. On macOS, it was between 1 minute 14 and 1 minute 34, and one run on Windows took as long as before. What you gain depends on your disk and on the number of files.
+
+## Corrected
+
+- **A review that Claude Code broke off doesn’t count,** also when it ended without an error. With an `--output-format` of your own, Verdict can’t see that, and warns.
+- **When both reviewers of the first run failed,** `gate` names that run and the way on.
+
+[Update to a new version](/reference/updating) says who has to do something, and every detail is in [the release on GitHub](https://github.com/stainless-code/verdict/releases/tag/v0.12.0).

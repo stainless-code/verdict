@@ -1,0 +1,24 @@
+---
+title: Verdict 0.11.3
+seo:
+  title: Verdict 0.11.3, what changed
+description: "An unfinished review keeps its mark whatever interrupts Verdict, Git ignores what the loop wrote down, and several messages name the way on."
+type: changelog
+slug: changelog/0-11-3
+date: 2026-12-31
+changelog:
+  version: 0.11.3
+---
+
+## Safer
+
+- **An unfinished review keeps its mark,** whatever interrupts Verdict, also when a `fetch` is stopped halfway. [The last review didn’t finish](/rules#the-last-review-didnt-finish)
+- **`run` and `verify --sandbox` refuse when Git can’t list the worktrees** of your repository. Before, they hid only the secret files of the folder that you were in, and said nothing.
+
+## Corrected
+
+- **Git ignores `.verdict/loop/`,** so `git add .verdict` doesn’t take it along. [What do I commit?](/concepts/files#what-do-i-commit)
+- **A missing `patch.json` or `review.json`:** the message says what to write, or which command writes it.
+- **`verdict uninstall`** tells you to delete a program that you copied by hand. Before, it named the command that installs Verdict.
+
+Every detail is in [the release on GitHub](https://github.com/stainless-code/verdict/releases/tag/v0.11.3).

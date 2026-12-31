@@ -31,6 +31,16 @@ After an update, get the change again before you go on with an open review. An o
 verdict fetch acme/shop 12
 ```
 
+## 0.12: Claude Code, and the cost in CI
+
+- **Do you pass an `--output-format` of your own to Claude Code,** after `--`? Then Verdict can’t see when it broke off, and could take half a review for a whole one. `run` warns about that. Leave the option out.
+- **A review that Claude Code broke off doesn’t count any more,** also when it ended with exit code 0. Run it again.
+- **Do you have a `monthly_budget_usd` and review in CI?** It can’t hold there, and `run` says so now. [Limits in CI](/guides/cost#in-ci) shows what does.
+
+## 0.11.3: what the loop wrote down
+
+Git ignores `.verdict/loop/` now. If it is committed already, take it out with `git rm --cached -r .verdict/loop`.
+
 ## 0.11.2: was the review about this commit?
 
 - **Look at approvals and passed gates that came after a new commit.** Before 0.11.2, an old review could stay in place when you fetched again, and count for a commit that nobody had reviewed. When you aren’t sure that a review ran after your last fetch, review again.

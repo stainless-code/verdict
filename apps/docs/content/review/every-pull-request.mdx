@@ -50,6 +50,8 @@ verdict init --ci github --agent claude --print
 
 Then open a pull request, and look at the run.
 
+**Set a limit for the cost,** best on the key itself, at your provider. For each run, add `--max-cost-usd` to the line with `verdict run`: [Limits in CI](/guides/cost#in-ci).
+
 ## Does the runner have a sandbox?
 
 The file takes care of it. Its step “Prepare the review sandbox” tries the sandbox first. When it doesn’t work, the step installs `bubblewrap`. On Ubuntu 24.04, it also loads the rule of Ubuntu that lets `bubblewrap` work, and no other program. macOS has a sandbox of its own.

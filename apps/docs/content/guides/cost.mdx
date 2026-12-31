@@ -5,7 +5,7 @@ seo:
 description: Verdict costs nothing, your model does. See what each review used, and set a limit for one run or for the month.
 search:
   boost: 2
-  keywords: ["cost of a review", "price", "how expensive", "monthly limit", "limit does not work", "at least"]
+  keywords: ["cost of a review", "price", "how expensive", "monthly limit", "limit does not work", "at least", "max-cost-usd", "limit one run"]
 ---
 
 Verdict costs nothing. Your agent uses its model, up to four times for one review: two reviewers, and two checks. When an answer is missing or isn’t valid, Verdict asks for it once more. See what that was:
@@ -70,7 +70,7 @@ When both are there, the smaller one counts.
 
 **The reviews of this month in this folder,** from `.verdict/state`. Each colleague, each clone and each worktree counts for itself.
 
-**So it doesn’t help in CI on a fresh runner.** Nothing is in that folder yet, and each run begins at 0. Set the limit at the provider of your model there.
+**So it doesn’t help in CI on a fresh runner.** Nothing is in that folder yet, and each run begins at 0. `run` warns about that. [In CI](#in-ci), two other limits help.
 
 ### When it is reached
 
@@ -84,9 +84,42 @@ When both are there, the smaller one counts.
 
 The review that goes over the limit still runs, because nobody knows its cost before. Once the limit is reached, Verdict doesn’t start a silent agent a second time. Verdict can’t stop a model in the middle. For a hard limit, use the one of your provider.
 
-## Limit one review
+## Limit one run
 
-`budget_usd` stands in the same two places. Verdict guesses the cost from earlier reviews in this folder, and `fetch` refuses when it is more: `--consent-over-budget` says yes once. [The loop](/guides/fix-and-review-again) has its own limit, `--max-cost-usd`.
+```sh
+git add cart.js
+verdict fetch-local acme/shop coupon --staged
+verdict run acme/shop local-coupon --agent claude --max-cost-usd 3
+```
+
+Once the run has cost that much, no further start of your agent follows. All of them count together: reviewers, checks, repairs and second tries. **It isn’t the most that a run can cost:**
+
+- **The first start always happens,** because nothing says yet what it costs.
+- **Only Claude Code stops in the middle,** after the answer that crosses its part. Codex, OpenCode and pi finish what they have begun, however much it costs.
+- **Two reviewers begin with half each.** When one of them needs 0.70 dollars, the limit has to be at least 1.40.
+- **Little is left?** When that is less than a quarter of what a start has cost on average, Verdict doesn’t start another one.
+
+What happens to the review?
+
+| The run | The review |
+| --- | --- |
+| Finishes, also over the limit | It counts and can be posted. `run` warns when it was over |
+| Is stopped by the limit | It doesn’t count and isn’t posted. The money is spent. `run` ends with `run-cost-limit` |
+
+So set the limit well above what a review usually costs. After a stop with two reviewers, `--resume` keeps the one that was done and starts only the rest. It then has the whole limit again.
+
+When an agent doesn’t say what it costs, there is nothing to compare: `run` refuses, stops before the next start, or says at the end that it couldn’t check.
+
+## In CI
+
+- **A limit for the month, at the provider of your model.** Give your CI a key of its own, and set the limit on that. This one holds, whatever uses the key.
+- **A limit for each run:** `--max-cost-usd`, or `max-cost-usd` in [the Action](/reference/action). Each push starts a new run with the whole amount, so it isn’t a limit for the pull request.
+
+`monthly_budget_usd` can’t hold there, because each job starts without the costs of the others.
+
+## Refuse before the start
+
+`budget_usd` stands in the same two places. Verdict guesses the cost from earlier reviews in this folder, and `fetch` refuses when it is more: `--consent-over-budget` says yes once. [The loop](/guides/fix-and-review-again) has a `--max-cost-usd` of its own, for all its rounds.
 
 ## Spend less
 

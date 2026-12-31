@@ -1434,7 +1434,7 @@ Verdict can’t shut your agent into a sandbox here, so it doesn’t start it. T
 
 ### `review-unfinished`
 
-Your agent failed, ran out of time or was stopped before its review was done, or it is still at work. What it wrote until then doesn’t count, also with `--force`, because the findings may be missing.
+Your agent failed, broke off, ran out of time or was stopped before its review was done, or it is still at work. Claude Code can break off and still end with exit code 0. Verdict sees that too, but not when you pass an `--output-format` of your own after `--`. What it wrote until then doesn’t count, also with `--force`, because the findings may be missing.
 
 **Do this:** If it is still running, wait. Otherwise start the same `verdict run` again and let it end. After a run with two reviewers, add `--resume`, unless the message says that the change is another one now. To write the review yourself, first delete `review.json` and `review.unfinished.json` in the folder of the review.
 
@@ -1449,6 +1449,12 @@ A finding isn’t backed as well as your rules ask for.
 A folder in this review is a link to somewhere else.
 
 **Do this:** Delete the link that the message names.
+
+### `run-cost-limit`
+
+`--max-cost-usd` has ended the run. Your agent has cost that much, or too little is left for another start, or it didn’t say what it cost. The message says what the run cost and what is missing. This review doesn’t count.
+
+**Do this:** When the message offers it, run it again with `--resume`: what was done is kept, and the limit begins anew. Otherwise take a higher limit or a smaller change. If your agent didn’t say what it cost, a higher limit doesn’t help: [Limit one run](/guides/cost#limit-one-run).
 
 ### `run-mismatch`
 

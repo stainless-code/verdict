@@ -207,6 +207,8 @@ export const actions = {
         "`true`: accept an agent that starts programs of its own. `cursor` needs it. They could run code from the pull request on your runner",
       "max-severity":
         "From which weight on an open finding [stops the merge](/rules#a-finding-is-open): `critical`, `important` or `informational`",
+      "max-cost-usd":
+        "A limit in dollars [for each run](/guides/cost#limit-one-run), such as `3`. A review that finishes over it is posted all the same, one that is stopped by it isn’t. Needs Verdict 0.12.0",
       "anthropic-api-key": "Your key. Only the step with the agent gets it",
       "openai-api-key": "The same for OpenAI",
     },

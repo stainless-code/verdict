@@ -70,7 +70,7 @@ Your agent writes only `review.json`, and when you ask for it, a claim that some
 | `.verdict/kb.jsonl`, what you taught it | `.verdict/index/`, `.verdict/backtest/` |
 | `.verdict/ignore`, `.verdict/packs/`, `.verdict/.gitignore` | `.verdict/loop/`, what `verdict loop` did in each round |
 
-Verdict writes a `.verdict/.gitignore` for the right column, with one gap: `.verdict/loop/` isn’t in it yet. After a `verdict loop`, add the files that you want to commit one by one, and delete that folder when you don’t need it.
+You don’t have to remember that. Git ignores the right column, because Verdict writes a `.gitignore` for it. Did you commit `.verdict/loop/` with a version before 0.11.3? `git rm --cached -r .verdict/loop` takes it out of Git and leaves the files.
 
 ## What is outside my repository?
 
