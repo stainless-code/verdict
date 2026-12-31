@@ -4,10 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"strconv"
+	"time"
 
 	"github.com/stainless-code/verdict/internal/config"
 	"github.com/stainless-code/verdict/internal/core"
 	"github.com/stainless-code/verdict/internal/jq"
+	"github.com/stainless-code/verdict/internal/readcommon"
 	"github.com/stainless-code/verdict/internal/spend"
 )
 
@@ -145,8 +147,39 @@ func PriceSpawn(
 	}); ref != nil {
 		return nil, ref
 	}
+	return EndSpawn(ctx, req, dir, launchID), nil
+}
+
+// EndSpawn lets go of what the month held for one admitted spawn, and writes
+// its receipt there as it stands. [PriceSpawn] does it, too: this is for a
+// spawn that ended and nobody can price. The warnings say what the sum of the
+// month lacks.
+func EndSpawn(ctx context.Context, req *core.RunRequest, dir, launchID string) []string {
+	st := &state{req: req}
+	if ledger, err := spend.ReadLedger(dir); err == nil {
+		st.started = startOf(ledger, launchID)
+	}
 	st.takeOverMonth(ctx, spawnIDPrefix+launchID)
-	return st.warnings, nil
+	return st.warnings
+}
+
+func startOf(ledger []any, launchID string) time.Time {
+	for _, row := range ledger {
+		if textOf(row, "execution_id") == launchID {
+			if at, err := time.Parse(time.RFC3339, textOf(row, "at")); err == nil {
+				return at
+			}
+		}
+	}
+	return time.Time{}
+}
+
+func textOf(row any, key string) string {
+	value, ok := readcommon.FieldOf(row, key).(string)
+	if !ok {
+		return ""
+	}
+	return value
 }
 
 func priceRow(row any, launchID, usd, source string) {

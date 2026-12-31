@@ -650,10 +650,12 @@ type state struct { //nolint:govet // request first: the service reads one invoc
 	usage       *usageGate
 	receiptID   string
 	place       *monthspend.Place
-	prices      agentcatalog.Prices
-	ws          *workspace
-	box         *reviewBox
-	twoFinders  bool
+	// started is when the receipt was written, which says whose month it is.
+	started    time.Time
+	prices     agentcatalog.Prices
+	ws         *workspace
+	box        *reviewBox
+	twoFinders bool
 	// held is true once something is held in the month for this run.
 	held bool
 	// unlimited is true of a run with one finder that no spend limit holds.

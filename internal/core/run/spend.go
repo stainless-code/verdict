@@ -420,7 +420,8 @@ func (st *state) spendReceipt(ctx context.Context, dir, execution string, rounds
 ) *core.RefusalError {
 	topology := jq.NewObj("execution_id", execution, "finders", st.finders(), "rounds", rounds, "recipe", st.req.Recipe, "phases", phases)
 	st.receiptID = cmp.Or(st.receiptID, st.newReceiptID(execution))
-	record := jq.NewObj("at", core.NowUTC(st.now()), "execution_id", execution, "scope", spend.ScopeInvocation,
+	st.started = st.now()
+	record := jq.NewObj("at", core.NowUTC(st.started), "execution_id", execution, "scope", spend.ScopeInvocation,
 		"invocation_id", st.receiptID,
 		"projection_sha256", shaHex([]byte(topology.MarshalCompact())), "topology", topology,
 		"projected_usd", projection.Total, "projection", projection, "budget_usd", budgetNumber(policy.Budget),

@@ -88,7 +88,11 @@ func (st *state) monthPlace(ctx context.Context) *monthspend.Place {
 		return nil
 	}
 	if st.place == nil {
-		st.place = monthspend.At(ctx, st.req.Runtime, st.req.Environ, st.req.RepoRootPath(), st.now())
+		at := st.started
+		if at.IsZero() {
+			at = st.now()
+		}
+		st.place = monthspend.At(ctx, st.req.Runtime, st.req.Environ, st.req.RepoRootPath(), at)
 		st.place.Repository = cmp.Or(st.req.SpendRepository, st.place.Repository)
 	}
 	return st.place

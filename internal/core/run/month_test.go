@@ -3,6 +3,7 @@ package run
 import (
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -142,6 +143,30 @@ func TestOnlyWhatIsNotSpentYetIsHeld(t *testing.T) {
 	})
 }
 
+// A run belongs to the month in which it started, as its receipt does.
+func TestARunOverTheTurnOfTheMonthStaysInItsMonth(t *testing.T) {
+	t.Parallel()
+	req, cmdr, _ := oneReviewer(t, earlyReview, core.Result{Stdout: pricedAnswer("done", "0.25")}, nil)
+	base := t.TempDir()
+	req.Env["XDG_STATE_HOME"], req.SpendReceipt = base, true
+	var ended atomic.Bool
+	req.Now = func() time.Time {
+		if ended.Load() {
+			return time.Date(2026, 6, 1, 0, 0, 1, 0, time.UTC)
+		}
+		return time.Date(2026, 5, 31, 23, 59, 59, 0, time.UTC)
+	}
+	write := cmdr.write
+	cmdr.write = func() { write(); ended.Store(true) }
+	if _, ref := Run(t.Context(), req); ref != nil {
+		t.Fatal(ref)
+	}
+	may, june := monthAt(t, base, time.Date(2026, 5, 31, 0, 0, 0, 0, time.UTC)), monthAt(t, base, req.Now())
+	if may.USD != "0.25" || may.Known != 1 || june.Known+june.Unknown != 0 {
+		t.Errorf("May = %+v, June = %+v, want the $0.25 in May alone", may, june)
+	}
+}
+
 // The loop admits and prices each agent it starts by itself.
 func TestALoopsAgentIsKeptForTheMonth(t *testing.T) {
 	t.Parallel()
@@ -160,6 +185,43 @@ func TestALoopsAgentIsKeptForTheMonth(t *testing.T) {
 	}
 	if got := monthAt(t, base, st.now()); got.USD != "11" || got.Unknown != 0 {
 		t.Errorf("after it: %+v, want $9, $1.50 from before and $0.50", got)
+	}
+}
+
+// Nobody can say what it cost, but it is over: the next loop must not wait for
+// what was held for it.
+func TestALoopsAgentWithoutAPriceLetsGo(t *testing.T) {
+	t.Parallel()
+	st := monthlyRun(t, &spend.Policy{MonthlyCap: "100"})
+	st.req.MaxCostUSD = "3"
+	dir, base := bundleDir(st.req.RepoRoot), st.req.Env["XDG_STATE_HOME"]
+	if _, ref := AuthorizeSpawn(t.Context(), st.req, dir, "launch-1", ""); ref != nil {
+		t.Fatal(ref)
+	}
+	if warnings := EndSpawn(t.Context(), st.req, dir, "launch-1"); len(warnings) > 0 {
+		t.Errorf("warnings = %q", warnings)
+	}
+	if got := monthAt(t, base, st.now()); got.USD != "10.5" || got.Unknown != 1 || len(got.Held) != 0 {
+		t.Errorf("month = %+v, want $9, $1.50 and one agent of unknown cost, nothing held", got)
+	}
+}
+
+func TestALoopsAgentStaysInTheMonthItStartedIn(t *testing.T) {
+	t.Parallel()
+	st := monthlyRun(t, &spend.Policy{MonthlyCap: "100"})
+	st.req.MaxCostUSD = "3"
+	may, june := time.Date(2026, 5, 31, 23, 59, 59, 0, time.UTC), time.Date(2026, 6, 1, 0, 0, 1, 0, time.UTC)
+	dir, base := bundleDir(st.req.RepoRoot), st.req.Env["XDG_STATE_HOME"]
+	st.req.Now = func() time.Time { return may }
+	if _, ref := AuthorizeSpawn(t.Context(), st.req, dir, "launch-1", ""); ref != nil {
+		t.Fatal(ref)
+	}
+	st.req.Now = func() time.Time { return june }
+	if _, ref := PriceSpawn(t.Context(), st.req, dir, "launch-1", "0.5", spend.PricedMeasured); ref != nil {
+		t.Fatal(ref)
+	}
+	if got := monthAt(t, base, may); got.USD != "11" || got.Unknown != 0 || len(got.Held) != 0 {
+		t.Errorf("May = %+v, want $9, $1.50 and the $0.50 of the agent, nothing held", got)
 	}
 }
 
