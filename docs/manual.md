@@ -6991,7 +6991,7 @@ agent's own failure visible to CI:
 | `stale-review-artifact` | `review.json` is older than this launch (an earlier run's)                                                         | 1           |
 | `unknown-agent`         | the name is not in the agent table                                                                                 | 1           |
 | `agent-record-failed`   | the launcher could not write its provenance record                                                                 | 1           |
-| `run-cost-limit`        | the launches so far cost as much as `--max-cost-usd` allows, or `claude` stopped at its share of it                | 1           |
+| `run-cost-limit`        | the launches so far leave too little of `--max-cost-usd` for another, or `claude` stopped at its part of it        | 1           |
 | `repair-exhausted`      | a round repeated the prior bytes of a malformed `review.json` (a spent cap is `bad-review-input`)                  | 1           |
 | `rounds-path-unsafe`    | the bundle's `.run.rounds` is a symlink or another non-directory                                                   | 1           |
 | `seed-path-unsafe`      | a path the throwaway home is seeded from is a link, a hard link, unreadable, oversized, or the wrong kind of file  | 1           |
@@ -7251,26 +7251,34 @@ therefore refuses typed `budget-unknown` until that invocation passes
 
 #### A limit for one run (`run --max-cost-usd`)
 
-`verdict run --max-cost-usd <usd>` limits what one run may cost: finders,
-cross-checkers, repair rounds and a second launch together. There is none unless
-you pass it.
+`verdict run --max-cost-usd <usd>` stops a run once it has cost that much:
+finders, cross-checkers, repair rounds and a second launch together. It is where
+`run` stops, not the most it can cost. There is no limit unless you pass one.
 
 - **Before each launch** `run` adds up what the launches so far have cost, and
-  starts no further one once that reaches the limit. Reviewers that work at the
-  same time get equal shares of what is left, so that together they stay below it.
-- **Inside a launch** only `claude` can stop: it gets its share as
-  `--max-budget-usd` and ends after the answer that crosses it, so it can cost a
-  little more. `codex`, `opencode` and `pi` have no option for a cost limit, and
-  `run` warns that a launch of theirs which goes past it runs to its end.
+  starts no further one once that reaches the limit. It also starts none when
+  less is left than a quarter of what the launches cost on average: that one
+  would be stopped before it is done, and paid for all the same.
+- **Two reviewers** start with half of it each, so one that needs more than half
+  ends at its limit, although the other needed less. Two finders of which one
+  costs $0.70 need a limit of at least $1.40. A later launch, for a repair or a
+  file that is missing, gets all that is left by then. It waits for the other
+  reviewer when that one still holds what it needs.
+- **Inside a launch** only `claude` can stop: it gets its part as
+  `--max-budget-usd` and ends after the answer that crosses it. So each reviewer
+  at work can go over by what that one answer costs, and with a small limit this
+  can be more than the limit itself. `codex`, `opencode` and `pi` have no option
+  for a cost limit: a launch of theirs which goes past it runs to its end, and
+  `run` warns about that.
 - **When the limit ends a run**, it refuses `run-cost-limit`, exit 1. The message
-  says what the run cost, what is missing and how to go on. No review is left to
-  post, also when the agent had begun its file: nobody knows whether it was done.
-  With two finders a finished reviewer is kept, no cross-check is started, and
-  `--resume` launches only what is missing. Each run has the whole limit to
-  itself, a resumed one too.
+  says what the run cost, what is missing and how to go on. A reviewer that ended
+  there leaves no review to record or post, also when it had begun its file:
+  nobody knows whether it was done. With two finders a finished reviewer is kept,
+  no cross-check is started, and `--resume` launches only what is missing. Each
+  run has the whole limit to itself, a resumed one too.
 - An agent whose cost verdict cannot read refuses `budget-unpriceable` before
   anything starts, as `loop --max-cost-usd` does. A launch that does not say what
-  it cost ends the run before the next one.
+  it cost ends the run before the next one. A higher limit does not help then.
 - Passing `--max-budget-usd` to `claude` after `--` as well refuses `bad-flags`:
   the second one would replace the first.
 
@@ -11122,9 +11130,10 @@ run](#what-a-review-agents-model-can-run)). `allow-agent-tooling` (default
 its own](#tooling-an-agent-starts-by-itself), which can then run code from the
 pull request on the runner. `max-severity` (default `important`) is the severity
 from which an open finding fails the gate: `critical`, `important`, or
-`informational`. `max-cost-usd` (default empty: no limit) is the most one
-review may cost, passed as [`--max-cost-usd`](#a-limit-for-one-run-run---max-cost-usd);
-it needs `version` `0.12.0` or later. The input and the new default apply from the release after
+`informational`. `max-cost-usd` (default empty: no limit) stops a review once it
+has cost that much, passed as [`--max-cost-usd`](#a-limit-for-one-run-run---max-cost-usd).
+Two reviewers get half of it each, each can go over it by the answer it is
+writing, and every push starts a new review with the whole amount. It needs `version` `0.12.0` or later. The input and the new default apply from the release after
 `v0.9.1`. `cursor` needs both opt-ins, and on a Linux runner it still
 refuses `review-sandbox-unavailable` unless the review runs unsandboxed
 (`--allow-unsandboxed-review`, which the Action does not pass): it is not verified

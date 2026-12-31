@@ -385,3 +385,27 @@ func TestTheMarkIsNamedBeforeTheMissingFile(t *testing.T) {
 	}
 	requireRef(t, recorded(t, req), readcommon.CodeReviewUnfinished, "claude exited 1")
 }
+
+// claude writes its file and crosses the limit with its closing sentence.
+func TestAReviewerStoppedAtTheCostLimitLeavesNoReview(t *testing.T) {
+	t.Parallel()
+	req, cmdr, dir := oneReviewer(t, earlyReview, core.Result{ExitCode: 1, Stdout: claudeStopped}, nil)
+	req.MaxCostUSD = "1.5"
+	if _, ref := Run(t.Context(), req); ref == nil || ref.Code != codeRunCostLimit || cmdr.calls != 1 {
+		t.Fatalf("run = %v after %d launches, want %s", ref, cmdr.calls, codeRunCostLimit)
+	}
+	assertNoReview(t, req, dir, "claude stopped at its limit before it finished")
+}
+
+// A review with something to repair is none either when the limit leaves too
+// little for the repair.
+func TestNoReviewWithoutTheRepairItNeeds(t *testing.T) {
+	t.Parallel()
+	req, cmdr, dir := oneReviewer(t, strings.Replace(earlyReview, `"findings":[]`, `"findings":[{"path":"elsewhere.go","line":1}]`, 1),
+		core.Result{Stdout: pricedAnswer("done", "0.99")}, nil)
+	req.MaxCostUSD, req.RoundsRaw = "1", "2"
+	if _, ref := Run(t.Context(), req); ref == nil || ref.Code != codeRunCostLimit || cmdr.calls != 1 {
+		t.Fatalf("run = %v after %d launches, want %s after 1", ref, cmdr.calls, codeRunCostLimit)
+	}
+	assertNoReview(t, req, dir, "too little beside the $0.99")
+}

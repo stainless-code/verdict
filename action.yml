@@ -29,7 +29,7 @@ inputs:
     description: "String enum — critical, important, or informational. An open finding of this severity or a worse one fails the merge gate."
     default: important
   max-cost-usd:
-    description: "String — the most one review may cost, in US dollars, passed as --max-cost-usd to verdict run. Empty for no limit. A review that reaches it is not posted, so set it well above what one usually costs. Needs verdict 0.12.0 or later."
+    description: "String — an amount in US dollars at which a review stops, passed as --max-cost-usd to verdict run. Empty for no limit. Two reviewers get half of it each, and each can go over it by the answer it is writing. Every push starts a new review with the whole amount. A review that reaches it is not posted, so set it well above what one usually costs. Needs verdict 0.12.0 or later."
     default: ""
   anthropic-api-key:
     description: "Secret string — caller's Anthropic key, only for the agent step."

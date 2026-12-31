@@ -193,14 +193,15 @@ Three limits, and what each can hold in CI:
   [OpenRouter](https://openrouter.ai/docs/api-reference/limits) per key. OpenAI
   stops at the amount only with the hard limit turned on; otherwise it only
   reports it.
-- **A limit per review narrows the damage of one run.** `verdict run
+- **A limit per run narrows the damage of that run.** `verdict run
 --max-cost-usd <usd>`, or `max-cost-usd` in the Action, counts all launches of
-  one run and starts no further one once they cost that much. `claude` also
-  stops inside a launch, after the answer that crosses the amount. `codex`,
-  `opencode` and `pi` have no such option, so one launch of theirs can go past
-  it. A review that reaches the limit has cost money and is not posted, so set it
-  well above what one usually costs: `verdict report <owner/repo> <pr> --cost`
-  shows that.
+  one run and starts no further one once they cost that much. It is no limit per
+  pull request: every push starts a new run with the whole amount. A run can also
+  go over it. `claude` stops after the answer that crosses it, and two reviewers
+  can both do so. `codex`, `opencode` and `pi` cannot stop inside a launch at
+  all. A review that reaches the limit has cost money and is not posted, so set it
+  well above what one usually costs, and remember that two reviewers get half of
+  it each: `verdict report <owner/repo> <pr> --cost` shows what one costs.
 - **`monthly_budget_usd` cannot hold here.** It adds up what the checkout has
   recorded in `.verdict/state`, and a job on a fresh runner starts without the
   costs of the others. `run` warns when it finds such a limit and `CI` is set.
