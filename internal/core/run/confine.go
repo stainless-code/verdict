@@ -661,6 +661,8 @@ func (v *view) copyBundle(src, own string) error {
 	return walkRel(src, func(p, rel string, d fs.DirEntry) error {
 		top, _, _ := strings.Cut(rel, slash)
 		switch {
+		case atomic.Staged(d.Name()): // another agent's launch writes here meanwhile
+			return skipEntry(d)
 		case strings.HasPrefix(top, "x-") && top != ownTop, v.secrets.leaveOut(rel, v.rel+slash+rel, d),
 			v.leaveOut(src, rel, v.rel+slash+rel, left):
 			return skipEntry(d)

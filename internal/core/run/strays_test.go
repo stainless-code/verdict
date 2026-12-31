@@ -176,6 +176,70 @@ func TestAModeSetBeforeTheCopyIsShutIsTakenBack(t *testing.T) {
 	}
 }
 
+// whileCopied runs do once the copy has come to at, so that it has listed the
+// folder of at and not yet read what follows it there.
+func whileCopied(t *testing.T, at string, do func()) {
+	t.Helper()
+	restore, reached := identityTaken, false
+	t.Cleanup(func() {
+		identityTaken = restore
+		if !reached {
+			t.Errorf("the copy never came to %s", at)
+		}
+	})
+	identityTaken = func(path string) {
+		if path == at && !reached {
+			reached = true
+			do()
+		}
+	}
+}
+
+// Two agents at once share the bundle, and verdict replaces files in it for one
+// while it copies it for the other.
+func TestAFileOnItsWayToAnothersPlaceIsNoneOfTheBundle(t *testing.T) {
+	t.Run("gone before it is read", func(t *testing.T) {
+		requireLeftOut(t, func(staged string) {
+			if err := os.Remove(staged); err != nil {
+				t.Error(err)
+			}
+		})
+	})
+	t.Run("still there", func(t *testing.T) { requireLeftOut(t, func(string) {}) })
+}
+
+func requireLeftOut(t *testing.T, meanwhile func(staged string)) {
+	t.Helper()
+	const staged = ".tmp-659752316"
+	ws, root := fakeCanonical(t, map[string]string{"a.go": asWritten})
+	dir := bundleDir(root)
+	writeUnder(t, dir, ".first", "x")
+	writeUnder(t, dir, staged, "x")
+	whileCopied(t, filepath.Join(dir, ".first"), func() { meanwhile(filepath.Join(dir, staged)) })
+	v, strays := viewOf(t, ws, root)
+	shut(t, v)
+	if _, err := os.Lstat(filepath.Join(v.bundle, staged)); !os.IsNotExist(err) {
+		t.Errorf("the copy has the file: %v", err)
+	}
+	wantStrays(t, strays())
+}
+
+// Any other file of the bundle is one that the agent is to read.
+func TestABundleThatLosesAFileMeanwhileGivesNoCopy(t *testing.T) {
+	ws, root := fakeCanonical(t, map[string]string{"a.go": asWritten})
+	first := filepath.Join(bundleDir(root), ".first")
+	writeUnder(t, filepath.Dir(first), filepath.Base(first), "x")
+	whileCopied(t, first, func() {
+		if err := os.Remove(filepath.Join(bundleDir(root), "full.diff")); err != nil {
+			t.Error(err)
+		}
+	})
+	if v, err := ws.open(t.Context(), bundleDir(root), here, 30); err == nil {
+		discardLater(t, v)
+		t.Error("a copy without the diff was given")
+	}
+}
+
 func TestAFileInThePlaceOfAnotherIsNamed(t *testing.T) {
 	t.Parallel()
 	v, strays := openedView(t, map[string]string{"a.go": asWritten, "b.go": asWritten})
