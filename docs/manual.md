@@ -7196,7 +7196,9 @@ whose `at` timestamp is in the current UTC `YYYY-MM` — plus the pending run's
 projected cost. When the sum exceeds `monthly_budget_usd`, `run` refuses typed
 `spend-capped` before launching any agent process. The per-invocation
 `--consent-over-budget` flag is the sole consent and is never persisted. `run` reads
-the limits its bundle captured at the `fetch`, so after raising one, fetch again. With
+the ceiling its bundle captured at the `fetch`, so after raising your own, fetch
+again. The repository's, in `.verdict/config.json`, is read from the commit the
+review starts at: the change has to be on the base branch before you fetch. With
 `require_known_estimate`, an unknown leg (either an unpriced receipt in the
 month or an unpriced phase of the pending run) refuses typed `budget-unknown`
 until consented; without it the ceiling is enforced against known spend only

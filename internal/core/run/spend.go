@@ -141,7 +141,7 @@ func (st *state) checkAndRecord(ctx context.Context, dir, execution string, roun
 	}
 	if authorization.Code != "" {
 		return st.refuse(authorization.Code, "S5 spend authorization required — pass run --consent-over-budget for this invocation, "+
-			"or change the setting that asks for it and "+fetchForLimits)
+			"or change the setting that asks for it and fetch again")
 	}
 	return st.spendReceipt(ctx, dir, execution, rounds, phases, projection, policy)
 }
@@ -213,7 +213,7 @@ func (st *state) checkMonthlyUnknown(policy spend.Policy, mtdUnknown, projUnknow
 	}
 	msg := "monthly spend unknown — " + culprit +
 		" — the operator settings require a known estimate — pass run --consent-over-budget for this invocation, or turn off " +
-		"spend.require_known_estimate there and " + fetchForLimits
+		"spend.require_known_estimate there and fetch again"
 	return st.refuse("budget-unknown", msg)
 }
 
@@ -240,12 +240,12 @@ func monthlyExceedsMessage(policy spend.Policy, mtd spend.MTD, projected, combin
 		"or " + raiseMonthlyCeiling
 }
 
-const raiseMonthlyCeiling = "raise the monthly ceiling: spend.monthly_budget_usd in the operator settings " +
-	"or defaults.monthly_budget_usd in .verdict/config.json, whichever is lower. Then " + fetchForLimits
-
-// fetchForLimits ends the advice to change a setting: run reads what the fetch
-// captured, and the same run would refuse again.
-const fetchForLimits = "fetch again: a review keeps the settings of its fetch"
+// raiseMonthlyCeiling names both places and what else each needs: run reads
+// what the fetch captured, and the fetch reads the repository's settings from
+// the commit the review starts at.
+const raiseMonthlyCeiling = "raise the monthly ceiling, whichever is lower. Your own is spend.monthly_budget_usd in the operator " +
+	"settings: raise it and fetch again, a review keeps the limits of its fetch. The repository's is " +
+	"defaults.monthly_budget_usd in .verdict/config.json: get the change onto the base branch, then fetch again"
 
 func projectedString(p spend.Projection) string {
 	if p.Total != nil {

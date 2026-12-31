@@ -513,10 +513,10 @@ func TestMonthlyCapRefusalRoundsAndNamesKeys(t *testing.T) {
 		t.Fatalf("monthly over-cap = %v, want spend-capped", ref)
 	}
 	want := "monthly spend ceiling $1 exceeded — month-to-date $1.306 plus projected $2 = $3.306 — " +
-		"pass run --consent-over-budget for this invocation or raise the monthly ceiling: " +
-		"spend.monthly_budget_usd in the operator settings or defaults.monthly_budget_usd in " +
-		".verdict/config.json, whichever is lower. " +
-		"Then fetch again: a review keeps the settings of its fetch"
+		"pass run --consent-over-budget for this invocation or raise the monthly ceiling, whichever is lower. " +
+		"Your own is spend.monthly_budget_usd in the operator settings: raise it and fetch again, " +
+		"a review keeps the limits of its fetch. The repository's is defaults.monthly_budget_usd in " +
+		".verdict/config.json: get the change onto the base branch, then fetch again"
 	if ref.Message != want {
 		t.Fatalf("message = %q\nwant      %q", ref.Message, want)
 	}

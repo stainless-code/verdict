@@ -545,7 +545,7 @@ Fix: re-run with `--consent-over-budget` once the spend is approved, or raise `R
 
 Cause: no usable cost projection exists and the operator settings require a known estimate.
 
-Fix: re-run with `--consent-over-budget` to consent to the blind run (or turn off `require_known_estimate` and fetch again: a review keeps the settings of its fetch). `run` never knows beforehand what it will cost, so with that setting every `run` needs the flag; a higher limit does not help.
+Fix: re-run with `--consent-over-budget` to consent to the blind run (or turn off `require_known_estimate` and fetch again). `run` never knows beforehand what it will cost, so with that setting every `run` needs the flag; a higher limit does not help.
 
 ## `budget-unpriceable`
 
@@ -1734,7 +1734,10 @@ Fix: narrow the `--spec` file under 150 checklist items or split the PR, then re
 
 Cause: the projected run cost exceeds the personal spend ceiling (`spend.budget_usd`, checked by `fetch`), or month-to-date spend plus the pending projection exceeds the monthly ceiling (`monthly_budget_usd`, checked by `run`). The message names which.
 
-Fix: re-run with `--consent-over-budget` once the spend is approved, or raise the ceiling the message names, fetch again, then re-run: a review keeps the settings of its fetch, so `run` alone refuses again. The monthly ceiling is the lower of `spend.monthly_budget_usd` in the operator settings and `defaults.monthly_budget_usd` in `.verdict/config.json`, so raise the lower one.
+Fix: re-run with `--consent-over-budget` once the spend is approved, or raise the ceiling the message names. The monthly ceiling is the lower of two, so raise the lower one:
+
+- `spend.monthly_budget_usd` in the operator settings, your own: raise it, fetch again, then run. A review keeps the limits of its fetch, so `run` alone refuses again.
+- `defaults.monthly_budget_usd` in `.verdict/config.json`, the repository's: it is read from the commit the review starts at. Get the change onto the base branch first, then fetch again and run. Raising it in the checkout, or on the branch under review, changes nothing.
 
 ## `spend-unreadable`
 
