@@ -15,6 +15,7 @@ import (
 	panelcore "github.com/stainless-code/verdict/internal/core/panel"
 	recordcore "github.com/stainless-code/verdict/internal/core/record"
 	"github.com/stainless-code/verdict/internal/core/repair"
+	"github.com/stainless-code/verdict/internal/evidence"
 	"github.com/stainless-code/verdict/internal/jq"
 	"github.com/stainless-code/verdict/internal/noblock"
 	"github.com/stainless-code/verdict/internal/readcommon"
@@ -492,18 +493,20 @@ func (c *coordinator) validateAggregate() *core.RefusalError {
 	return nil
 }
 
-// unexplained refuses a review with a gap, unless its one error is a point that
-// a reviewer calls violated. An error of any other kind, or one that the list
-// had no room for, still ends the run.
+// unexplained refuses a review with a gap, unless all its errors are points
+// that a reviewer calls violated or unmet. Beside an error of any other kind,
+// or one that the list had no room for, it still ends the run.
 func unexplained(execution *panelcore.Execution, check recordcore.CheckResult) *core.RefusalError {
 	ref := repair.InsufficientRefusal(check, "")
-	if ref == nil || !execution.SpecOnly() || check.Errors != 1 {
+	if ref == nil || !execution.SpecOnly() {
 		return ref
 	}
-	want := execution.EvidenceProblem()
-	if slices.ContainsFunc(repair.Problems(check), func(p core.Problem) bool {
-		return p.Level == want.Level && p.Code == want.Code && p.Message == want.Message
-	}) {
+	problems, violated := repair.Problems(check), execution.EvidenceProblem()
+	isViolated := func(p core.Problem) bool { return p.Code == violated.Code && p.Message == violated.Message }
+	points := slices.DeleteFunc(slices.Clone(problems), func(p core.Problem) bool {
+		return p.Level != core.ProblemLevelError || !isViolated(p) && p.Code != core.ProblemCodeSpecCheckUnmet
+	})
+	if len(points) == check.Errors && slices.ContainsFunc(points, isViolated) {
 		return nil
 	}
 	return ref
@@ -512,7 +515,11 @@ func unexplained(execution *panelcore.Execution, check recordcore.CheckResult) *
 // warnSpec hands a finished review on. A point that a reviewer calls violated
 // is what the review found, not a fault of the run: an exit of 1 here would
 // keep it from being posted. The no is the gate's, which reads the same point.
-func (c *coordinator) warnSpec(points []string) {
+func (c *coordinator) warnSpec(violated []string) {
+	if len(violated) == 0 {
+		return
+	}
+	points := c.openPoints(violated)
 	for _, point := range points[:min(len(points), shownPoints)] {
 		c.st.warn(core.Msgf("a reviewer says this point of the issue is not met: %s — the review is complete, but gate "+
 			"and post --approve say no to this change; %s", point, panelcore.SpecFix))
@@ -520,6 +527,21 @@ func (c *coordinator) warnSpec(points []string) {
 	if more := len(points) - shownPoints; more > 0 {
 		c.st.warn(core.Msgf("%d more points of the issue are called not met, see spec_checks in review.json", more))
 	}
+}
+
+// openPoints are violated and the points called unmet, in the order of the
+// review.
+func (c *coordinator) openPoints(violated []string) []string {
+	var points []string
+	rows, _ := c.review.Get(unionSpecChecks)
+	for _, row := range jq.Elements(rows) {
+		point := jq.StrOf(readcommon.FieldOf(row, "item"))
+		open := readcommon.FieldOf(row, "status") == evidence.SpecStatusUnmet || slices.Contains(violated, point)
+		if open && !slices.Contains(points, point) {
+			points = append(points, point)
+		}
+	}
+	return points
 }
 
 const shownPoints = 10

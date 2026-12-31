@@ -7001,7 +7001,8 @@ the rounds refuses `repair-exhausted` (a byte-identical repeat) or
 `spec_checks[]` row is handed off instead, with one warning naming the row: its
 evidence is sufficient and the row is the review's own verdict. So is the review
 of two reviewers when one of them calls a point `violated` and no confirmed
-finding backs that: `run` ends with 0 and a warning for each such point, `post`
+finding backs that, also beside points graded `unmet`: `run` ends with 0 and a
+warning for each of these points, `post`
 publishes the review as a comment, and `gate` says no. The exit code of `run`
 says that there is a review, never that the change is fine: ask `gate`.
 

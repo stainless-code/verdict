@@ -8,6 +8,7 @@ import (
 
 	"github.com/stainless-code/verdict/internal/core"
 	panelcore "github.com/stainless-code/verdict/internal/core/panel"
+	recordcore "github.com/stainless-code/verdict/internal/core/record"
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
@@ -94,4 +95,53 @@ func TestAViolatedPointExcusesNoGapInTheMergedReview(t *testing.T) {
 		mutate:   func(_ *testing.T, review *jq.Obj) { review.Delete("receipts") },
 		wantCode: "review-insufficient", wantMessage: "evidence error(s)",
 	})
+}
+
+const unmetRow = `{"item":"It is documented","status":"unmet","note":"Nothing does it."}`
+
+func TestTwoReviewersHandOnViolatedAndUnmetPointsTogether(t *testing.T) {
+	t.Parallel()
+	req, commander := coordinatorFixture(t)
+	commander.finderDoc = strings.TrimSuffix(violatedReview(""), "]}") + "," + unmetRow + "]}"
+	resp, ref := TwoFinders(t.Context(), req)
+	if ref != nil {
+		t.Fatalf("refused: %v", ref)
+	}
+	if got := pointWarnings(resp.Warnings); len(got) != 3 || !strings.Contains(got[2], "not met: It is documented — ") {
+		t.Errorf("warnings = %q, want the unmet point beside the two violated ones", resp.Warnings)
+	}
+	base := readPhaseObject(t, filepath.Join(commander.dir, reviewFile))
+	checkValidateAggregate(t, req, commander.dir, base, validateAggregateCase{
+		mutate:   func(_ *testing.T, review *jq.Obj) { review.Delete("receipts") },
+		wantCode: "review-insufficient", wantMessage: "evidence error(s)",
+	})
+}
+
+func TestOnlyPointsExcuseAnInsufficientReview(t *testing.T) {
+	t.Parallel()
+	execution := &panelcore.Execution{CrossRequired: true, SpecGap: "a reviewer says this point of the issue is not met: A"}
+	violated, unmet := *execution.EvidenceProblem(), core.SpecCheckUnmetProblem(1, "B")
+	other := core.SpecCheckMissingProblem(3, "C")
+	warning := core.Problem{Code: core.ProblemCodeReceiptMissing, Level: core.ProblemLevelWarning, Message: "no receipt"}
+	stale := violated
+	stale.Message = "execution manifest is incomplete"
+	for name, tc := range map[string]struct {
+		problems []core.Problem
+		errors   int
+		handedOn bool
+	}{
+		"violated":                      {problems: []core.Problem{violated}, errors: 1, handedOn: true},
+		"violated and unmet":            {problems: []core.Problem{violated, unmet, unmet, warning}, errors: 3, handedOn: true},
+		"with a point nobody judged":    {problems: []core.Problem{violated, unmet, other}, errors: 3},
+		"with one that was not listed":  {problems: []core.Problem{violated, unmet}, errors: 3},
+		"another gap of the execution":  {problems: []core.Problem{stale, unmet}, errors: 2},
+		"no violated point in the list": {problems: []core.Problem{unmet}, errors: 1},
+	} {
+		check := recordcore.CheckResult{Errors: tc.errors, Evidence: &recordcore.EvidenceCheck{
+			Receipt: &core.EvidenceReceipt{Insufficient: true}, Problems: tc.problems, Errors: tc.errors,
+		}}
+		if ref := unexplained(execution, check); (ref == nil) != tc.handedOn {
+			t.Errorf("%s: refusal = %v, want it handed on = %t", name, ref, tc.handedOn)
+		}
+	}
 }
