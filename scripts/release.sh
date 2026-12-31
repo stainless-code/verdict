@@ -340,23 +340,6 @@ stage_release_commit() {
   echo "release: published $COMMIT_FILE ($sha) on $TAG"
 }
 
-npm_packages() {
-  node - <<'EOF'
-const c = require("./release/contract.json");
-for (const entry of c.archives) console.log(entry.npmPackage);
-console.log(c.npm.wrapper);
-EOF
-}
-
-# npm_published holds once an installer can have the package: npm pack reads the
-# metadata, downloads the tarball and checks its integrity, and --prefer-online
-# keeps it from answering out of its cache. npm lists a version minutes before
-# it serves the file. publish-npm.mjs waits for a listed one and does not upload
-# it again.
-npm_published() {
-  npm pack "$1@$VERSION" --dry-run --json --prefer-online >/dev/null 2>&1
-}
-
 ensure_release_archives() {
   local name
   for name in $(archive_files); do
@@ -369,16 +352,10 @@ ensure_release_archives() {
   done
 }
 
+# stage_npm runs the publisher on a second run too. It does not upload what npm
+# lists, waits for what npm does not serve yet, and compares every package with
+# this build: a wrong one must fail the second run as it failed the first.
 stage_npm() {
-  local missing="" pkg
-  for pkg in $(npm_packages); do
-    npm_published "$pkg" || missing="$missing $pkg"
-  done
-  if [ -z "$missing" ]; then
-    echo "release: npm already has every $VERSION package; skipping publish"
-    return 0
-  fi
-  echo "release: npm does not serve:$missing"
   ensure_release_archives
   require_client
   node scripts/publish-npm.mjs --skip-existing --require-client --client-dist="$VERDICT_CLIENT_DIR"

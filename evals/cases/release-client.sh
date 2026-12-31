@@ -43,13 +43,8 @@ stub "$COPY/bin/gh" gh "case \"\$*\" in
 esac"
 stub "$COPY/bin/goreleaser" goreleaser
 stub "$COPY/bin/bun" bun
-# npm view lists every package. npm pack fails while $COPY/tarball-404 exists,
-# unless it may answer from its cache, as npm 11.11.0 does.
-stub "$COPY/bin/npm" npm "case \"\$1\" in
-  view) echo 9.9.9 ;;
-  pack) case \"\$*\" in *--prefer-online*) [ ! -f '$COPY/tarball-404' ] ;; esac ;;
-esac"
-: >"$COPY/tarball-404"
+# npm has every package.
+stub "$COPY/bin/npm" npm "[ \"\$1\" != view ] || echo 9.9.9"
 stub "$COPY/node_modules/.bin/changeset" changeset
 stub "$COPY/clients/ts/node_modules/.bin/tsc" tsc "out=''
 while [ \$# -gt 0 ]; do
@@ -156,11 +151,11 @@ assert_file_grep "npm publishing is handed that directory" "$LOG" \
 assert_file_nogrep "the release run installed and compiled nothing" "$LOG" '^(bun|tsc|gen-check)( |$)' -E
 
 run_stage npm VERDICT_CLIENT_DIR="$BUILT"
-assert_exit "listed packages whose tarball is a 404: the npm stage runs" 0
-assert_file_grep "they do not count as published" "$LOG" '^publish-npm ' -E
-rm "$COPY/tarball-404"
-run_stage npm VERDICT_CLIENT_DIR="$BUILT"
-assert_exit "every tarball served: the npm stage runs" 0
-assert_file_nogrep "nothing is published again" "$LOG" '^publish-npm ' -E
+assert_exit "npm has every package: the npm stage runs" 0
+assert_file_grep "the publisher checks what npm serves" "$LOG" '^publish-npm --skip-existing ' -E
+printf 'process.exit(1);\n' >>"$COPY/scripts/publish-npm.mjs"
+run_stage all VERDICT_CLIENT_DIR="$BUILT" TAP_PUSH=1
+assert_exit "npm serves other content: the second run fails too" 1
+assert_file_nogrep "and the tap is not touched" "$LOG" 'homebrew-tap' -E
 
 eval_end

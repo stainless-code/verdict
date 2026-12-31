@@ -200,6 +200,28 @@ func TestPublishReportsAWrapperNpmDoesNotServe(t *testing.T) {
 	}
 }
 
+// TestPublishRefusesWrongContentOnEveryRun holds the second run, where npm has
+// all seven packages, to the answer of the first.
+func TestPublishRefusesWrongContentOnEveryRun(t *testing.T) {
+	t.Parallel()
+	registry := newNPMRegistry(t, map[string][]string{wrapperPackage: {"other-content"}})
+	first := registry.run(noWait)
+	checkRun(t, &first, 1, append(registry.platforms(), wrapperPackage))
+	second := registry.run(noWait)
+	checkRun(t, &second, 1, nil, "npm serves other content for "+wrapperPackage+"@1.2.3")
+}
+
+func TestPublishEndsWhenTheListingDoesNotAnswer(t *testing.T) {
+	t.Parallel()
+	registry := newNPMRegistry(t, map[string][]string{"view " + latePackage: {"hang"}})
+	start := time.Now()
+	run := registry.run(longWait, "--view-seconds=5")
+	checkRun(t, &run, 1, run.published(), "npm did not say within 0m05s whether it has "+latePackage+"@1.2.3")
+	if took := time.Since(start); took > time.Minute || slices.Contains(run.published(), wrapperPackage) {
+		t.Errorf("the run took %s and published %q, want it to end there", took, run.published())
+	}
+}
+
 // checkBoundedRun publishes to a registry that gives every platform package the
 // same answers. The run must fail with all six names and reasons. A slow
 // machine makes fewer fetches than maxFetches, never more.

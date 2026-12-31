@@ -265,7 +265,8 @@ To finish a failed publish, re-run all jobs: each stage skips what already
 shipped. npm takes a version once, so for a platform package that npm lists but
 does not serve yet, the second run uploads nothing: it waits for the same file
 and then publishes the wrapper. Until then `latest` stays on the previous
-release. If npm never lists the version, never serves the file, or serves other
+release. Every run compares all seven packages with this build, also when npm
+already has them. If npm never lists the version, never serves the file, or serves other
 content, that version cannot be repaired: release a new patch version. A second
 run of the release commit checks the signature and attests the provenance like
 the first.

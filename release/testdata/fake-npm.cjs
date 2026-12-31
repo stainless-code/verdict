@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // A registry that forgets nothing and serves late. FAKE_NPM_DIR holds what was
 // published and calls.log. FAKE_NPM_PLAN maps a package name to its answers to
-// one fetch after the other; the last one repeats, and "ok" is the default.
+// one fetch after the other; the last one repeats, and "ok" is the default. The
+// key "view <name>" with "hang" is a listing that never answers.
 const fs = require("node:fs");
 const path = require("node:path");
 const zlib = require("node:zlib");
@@ -48,6 +49,11 @@ if (command === "publish") {
   fs.writeFileSync(file(name, "tar"), tar);
 } else if (command === "view") {
   const at = target.lastIndexOf("@");
+  if (plan[`view ${target.slice(0, at)}`]?.[0] === "hang") {
+    process.on("SIGTERM", () => {});
+    setInterval(() => {}, 1000);
+    return;
+  }
   if (!fs.existsSync(file(target.slice(0, at), "tar"))) {
     process.exit(1);
   }

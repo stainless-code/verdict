@@ -18,6 +18,7 @@ import {
 const WAIT_SECONDS = 30 * 60;
 const POLL_SECONDS = 20;
 const FETCH_SECONDS = 2 * 60;
+const VIEW_SECONDS = 2 * 60;
 const LOCAL_PACK_MS = 2 * 60 * 1000;
 
 function seconds(arg, flag) {
@@ -53,6 +54,8 @@ function parseArgs(argv) {
       out.pollSeconds = seconds(arg, "--poll-seconds=");
     } else if (arg.startsWith("--fetch-seconds=")) {
       out.fetchSeconds = seconds(arg, "--fetch-seconds=");
+    } else if (arg.startsWith("--view-seconds=")) {
+      out.viewSeconds = seconds(arg, "--view-seconds=");
     } else {
       throw new Error(`unexpected argument: ${arg}`);
     }
@@ -77,10 +80,18 @@ function npmPublish(pkgDir, extraArgs) {
   }
 }
 
-function npmPublished(name, version) {
+function npmPublished(name, version, timeoutMs) {
   const child = spawnSync(npmBin(), ["view", `${name}@${version}`, "version"], {
     encoding: "utf8",
+    timeout: Math.max(1, Math.ceil(timeoutMs)),
+    killSignal: "SIGKILL",
   });
+  if (child.error?.code === "ETIMEDOUT") {
+    throw new Error(
+      `npm did not say within ${clock(timeoutMs)} whether it has ` +
+        `${name}@${version}. Re-run all jobs once the registry answers`,
+    );
+  }
   return child.status === 0 && child.stdout.trim() === version;
 }
 
@@ -266,8 +277,14 @@ function main(argv) {
   const wrapper = { name: contract.npm.wrapper, dir: tree.wrapperDir };
   let published = 0;
   let skipped = 0;
+  const viewMs = (args.viewSeconds ?? VIEW_SECONDS) * 1000;
+  const wait = {
+    limitMs: (args.waitSeconds ?? WAIT_SECONDS) * 1000,
+    pollMs: (args.pollSeconds ?? POLL_SECONDS) * 1000,
+    fetchMs: (args.fetchSeconds ?? FETCH_SECONDS) * 1000,
+  };
   const publish = (target) => {
-    if (skipExisting && npmPublished(target.name, tree.version)) {
+    if (skipExisting && npmPublished(target.name, tree.version, viewMs)) {
       process.stdout.write(
         `npm: ${target.name}@${tree.version} already published; skipping\n`,
       );
@@ -276,11 +293,6 @@ function main(argv) {
     }
     npmPublish(target.dir, extra);
     published += 1;
-  };
-  const wait = {
-    limitMs: (args.waitSeconds ?? WAIT_SECONDS) * 1000,
-    pollMs: (args.pollSeconds ?? POLL_SECONDS) * 1000,
-    fetchMs: (args.fetchSeconds ?? FETCH_SECONDS) * 1000,
   };
   platforms.forEach(publish);
   const advice =
