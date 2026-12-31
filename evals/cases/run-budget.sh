@@ -135,6 +135,30 @@ assert_file_grep "the usage error names the whole vocabulary" "$EVAL_ERR" \
   "--budget must be auto|light|standard|deep" "-F"
 assert_eq "an unknown --budget launched nothing" "$before" "$(spawns)"
 
+# A monthly limit adds up what the checkout has recorded, and a CI job starts
+# without that. The program has to see the runner's own CI for the warning.
+(
+  cd "$EVAL_SANDBOX" || exit 99
+  printf '%s\n' '{"schema_version":"1","defaults":{"monthly_budget_usd":100}}' >.verdict/config.json
+  git add .verdict/config.json
+  git "${GIT_ID[@]}" commit -qm monthly-base
+)
+BASE_MONTHLY="$(sandbox_git rev-parse HEAD)"
+printf 'top\nnewer line\nbottom\n' >"$EVAL_SANDBOX/notes.txt"
+sandbox_git commit -qam monthly-head
+run_review fetch-local acme/app monthly --base "$BASE_MONTHLY" --json -- notes.txt
+assert_exit "the bundle with a monthly limit is produced" 0
+for ci in true 1 false ""; do
+  want=true
+  if [ -z "$ci" ] || [ "$ci" = false ]; then want=false; fi
+  export CI="$ci"
+  run_review run acme/app local-monthly --finders 1 --agent claude --json
+  assert_exit "a run with a monthly limit and CI='$ci'" 0
+  assert_json_field "with CI='$ci' the warning about the monthly limit is there: $want" "$want" \
+    '[.warnings[] | select(startswith("your monthly limit of $100 counts only what this checkout has recorded"))] | length == 1'
+done
+unset CI
+
 assert_stream_nogrep "the whole case made no host call" "$EVAL_STUBLOG" "stub-gh"
 
 eval_end
