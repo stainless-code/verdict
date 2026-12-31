@@ -130,6 +130,9 @@ func execute(ctx context.Context, st *state) (resp *core.RunResponse, ref *core.
 		return nil, ref
 	}
 	st.folder = dir
+	if resp, ref := st.reviewOfNothing(dir); resp != nil || ref != nil {
+		return resp, ref
+	}
 	def, ref := st.agent()
 	if ref != nil {
 		return nil, ref

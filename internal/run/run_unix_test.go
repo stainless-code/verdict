@@ -112,7 +112,11 @@ const fixtureDiff = "diff --git a/notes.txt b/notes.txt\nindex 1111111..2222222 
 
 func newFixture(t *testing.T) *fixture {
 	t.Helper()
-	root := t.TempDir()
+	// macOS keeps its temp folder behind a link, and no checkout is named by one.
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	dir := filepath.Join(root, ".verdict", "state", bundleSlug)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)

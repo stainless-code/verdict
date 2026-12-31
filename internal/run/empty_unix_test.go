@@ -3,6 +3,7 @@
 package run
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -13,74 +14,125 @@ const (
 	excludedLock = `{"excluded":[{"path":"go.sum","rule_id":"default:generated","pattern":"go.sum","reason":"default","bytes":9}]}`
 	excludedKey  = `{"excluded":[{"path":"deploy/.env","rule_id":"default:secret","pattern":".env","reason":"secret-builtin","bytes":9}]}`
 	unseenFile   = `{"head_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","untracked":{"total":1,"paths":["new.go"]}}`
+	rawLock      = "diff --git a/go.sum b/go.sum\n"
 )
 
-// A review of nothing costs as much as a small one, so no agent starts.
-func TestRunStopsBeforeTheAgentWhenNothingIsThereToReview(t *testing.T) {
+// A review of nothing costs as much as a small one, so no agent starts. What
+// is written instead must not pass for a change that was read.
+func TestRunWritesTheReviewOfNothingItself(t *testing.T) {
 	for name, tc := range map[string]struct {
-		files map[string]string
-		want  []string
+		files   map[string]string
+		summary string
+		slug    string
+		warns   []string
 	}{
-		"nothing changed": {nil, []string{"the diff of this review is empty", "try: ", "--staged", "--range"}},
+		"nothing changed": {summary: "Nothing was reviewed: the change is empty.", warns: []string{"the diff is empty"}},
+		"a pull request":  {slug: "7", summary: "Nothing was reviewed: the change is empty.", warns: []string{"the diff is empty"}},
 		"only files git does not know": {
-			map[string]string{"source.json": unseenFile},
-			[]string{"the diff of this review is empty", "1 untracked file was not reviewed: new.go", "git add"},
+			files: map[string]string{"source.json": unseenFile}, summary: "Nothing was reviewed: the change is empty.",
+			warns: []string{"1 untracked file was not reviewed: new.go", "git add"},
 		},
 		"only an excluded file": {
-			map[string]string{"excluded.json": excludedLock},
-			[]string{"every changed file is excluded from review: go.sum (default:generated)", "--ignore '!go.sum'"},
+			files:   map[string]string{"excluded.json": excludedLock, "full.raw.diff": rawLock},
+			summary: "Nothing was reviewed: every changed file is excluded from review: `go.sum` (default:generated).",
+			warns:   []string{"go.sum (default:generated)", "--ignore '!go.sum'"},
 		},
 		"only a secret file": {
-			map[string]string{"excluded.json": excludedKey},
-			[]string{"every changed file is excluded from review: deploy/.env (default:secret)", "A file that can hold a secret is never reviewed"},
+			files:   map[string]string{"excluded.json": excludedKey, "full.raw.diff": rawLock},
+			summary: "Nothing was reviewed: every changed file is excluded from review: `deploy/.env` (default:secret).",
+			warns:   []string{"A file that can hold a secret is never reviewed"},
+		},
+		"a finding that was settled": {
+			files:   map[string]string{"findings.json": `[{"sig":"a","status":"addressed"}]`},
+			summary: "Nothing was reviewed: the change is empty.",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			assertDiag(t, refusedAsEmpty(t, tc.files), tc.want...)
+			f := newFixture(t)
+			argv := f.plant(t, "review")
+			f.empty(t, tc.slug, tc.files)
+			writeFile(t, filepath.Join(f.dir, "launcher.json"), `{"agent":"claude"}`)
+			code, out, diag := runVerb(t, f, "--agent", "claude")
+			if code != 0 {
+				t.Fatalf("exit = %d, want 0:\n%s%s", code, out, diag)
+			}
+			assertDiag(t, diag, append(tc.warns, "nothing was reviewed: ")...)
+			if got := summaryOf(t, f.dir); got != tc.summary {
+				t.Errorf("summary = %q, want %q", got, tc.summary)
+			}
+			for _, path := range []string{argv, filepath.Join(f.dir, "launcher.json")} {
+				if _, err := os.Stat(path); err == nil {
+					t.Errorf("%s is there: an agent was started, or is named as the author", path)
+				}
+			}
 		})
 	}
 }
 
-// refusedAsEmpty runs a review of an empty diff and returns what it printed.
-func refusedAsEmpty(t *testing.T, files map[string]string) string {
-	t.Helper()
-	f := newFixture(t)
-	argv := f.plant(t, "review")
-	f.empty(t, files)
-	code, out, diag := runVerb(t, f, "--agent", "claude", "--json")
-	if code != 1 || !strings.Contains(out, "nothing-to-review") {
-		t.Errorf("exit = %d, want 1 with nothing-to-review:\n%s", code, out+diag)
+// TestRunStartsTheAgentWhereSomethingIsLeft leaves the diff empty, and one
+// thing beside it that only an agent can judge, or that verdict cannot explain.
+func TestRunStartsTheAgentWhereSomethingIsLeft(t *testing.T) {
+	for name, files := range map[string]map[string]string{
+		"a line to read":                   {"full.diff": fixtureDiff},
+		"a spec or context":                {"context.txt": "the issue"},
+		"evidence of an extension":         {"extension-evidence.json": "{}"},
+		"a finding that is open":           {"findings.json": `[{"sig":"a","status":"open"}]`},
+		"a finding without a status":       {"findings.json": `[{"sig":"a"}]`},
+		"findings that cannot be read":     {"findings.json": `[{"sig":`},
+		"a raw diff nobody accounts for":   {"full.raw.diff": rawLock},
+		"a raw diff and a damaged receipt": {"full.raw.diff": rawLock, "excluded.json": `{"excluded":`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t)
+			argv := f.plant(t, "review")
+			f.empty(t, "", files)
+			_, out, diag := runVerb(t, f, "--agent", "claude")
+			if _, err := os.Stat(argv); err != nil || strings.Contains(diag, "nothing was reviewed") {
+				t.Errorf("no agent was started:\n%s%s", out, diag)
+			}
+		})
 	}
-	if _, err := os.Stat(argv); err == nil {
-		t.Error("the agent was started")
-	}
-	return out + diag
 }
 
-// --print starts nothing, and a pull request is judged where it is fetched.
-func TestRunGoesOnWhereNothingIsSpentOrItIsNoLocalReview(t *testing.T) {
+func TestPrintRendersTheCommandForAnEmptyChange(t *testing.T) {
 	f := newFixture(t)
 	f.plant(t, "review")
-	f.empty(t, nil)
-	if code, _, diag := runVerb(t, f, "--agent", "claude", "--print"); code != 0 {
-		t.Errorf("--print: exit = %d, want 0:\n%s", code, diag)
-	}
-	pull := filepath.Join(f.root, ".verdict", "state", "7")
-	if err := os.Rename(f.dir, pull); err != nil {
-		t.Fatal(err)
-	}
-	f.slug, f.dir = "7", pull
-	if _, _, diag := runVerb(t, f, "--agent", "claude"); strings.Contains(diag, "nothing-to-review") {
-		t.Errorf("a pull request was refused as empty:\n%s", diag)
+	f.empty(t, "", nil)
+	if code, out, diag := runVerb(t, f, "--agent", "claude", "--print"); code != 0 || !strings.Contains(out, "review.json") {
+		t.Errorf("exit = %d, want 0 and the command:\n%s%s", code, out, diag)
 	}
 }
 
-func (f *fixture) empty(t *testing.T, files map[string]string) {
+// empty makes the bundle one of an empty change, named slug when it is given,
+// with files beside it.
+func (f *fixture) empty(t *testing.T, slug string, files map[string]string) {
 	t.Helper()
+	if slug != "" {
+		moved := filepath.Join(filepath.Dir(f.dir), slug)
+		if err := os.Rename(f.dir, moved); err != nil {
+			t.Fatal(err)
+		}
+		f.slug, f.dir = slug, moved
+	}
 	writeFile(t, filepath.Join(f.dir, "full.diff"), "")
 	for name, body := range files {
 		writeFile(t, filepath.Join(f.dir, name), body)
 	}
+}
+
+func summaryOf(t *testing.T, dir string) string {
+	t.Helper()
+	var review struct {
+		Summary  string `json:"summary"`
+		Findings []any  `json:"findings"`
+	}
+	if err := json.Unmarshal(readFile(t, filepath.Join(dir, "review.json")), &review); err != nil {
+		t.Fatal(err)
+	}
+	if review.Findings == nil || len(review.Findings) != 0 {
+		t.Errorf("findings = %v, want an empty list", review.Findings)
+	}
+	return review.Summary
 }
 
 func assertDiag(t *testing.T, diag string, wants ...string) {

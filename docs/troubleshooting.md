@@ -1295,12 +1295,6 @@ Cause: the thread is authored by someone (or something) else — only verdict-au
 
 Fix: resolve only verdict-authored threads (pass the ids from `threads.json`).
 
-## `nothing-to-review`
-
-Cause: `run` was asked to review a local bundle whose diff is empty: nothing had changed where `fetch-local` looked, or every changed file is excluded from review (the message names them with their rule). No agent was started.
-
-Fix: fetch a change that has something in it — `fetch-local` reads your uncommitted changes, `--staged` the staged ones, `--base <branch>` or `--range <base>..<head>` committed ones; `git add` a new file first. To review an excluded file, fetch again with `--ignore '!<path>'`; a file that can hold a secret is never reviewed.
-
 ## `pack-conflict`
 
 Cause: a higher-layer pack declares an id a lower-layer pack already declares, without naming that pack in `replace`; or `replace` names a pack that is not loaded or is not below the declaring pack.

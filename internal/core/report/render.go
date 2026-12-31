@@ -1011,6 +1011,9 @@ func gateEligible(e any) bool {
 
 func cleanHeadline(st *state) []string {
 	if len(st.entries) == 0 {
+		if st.counts.CheckedFiles == 0 {
+			return []string{"nothing was reviewed: the diff holds no file"}
+		}
 		return []string{fmt.Sprintf("no findings — checked %d files", st.counts.CheckedFiles)}
 	}
 	if readcommon.CountOpen(st.entries) > 0 {

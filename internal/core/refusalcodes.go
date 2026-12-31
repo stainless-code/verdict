@@ -200,7 +200,6 @@ var refusalCodes = []string{
 	"not-local",
 	"not-retired",
 	"not-verdict-authored",
-	"nothing-to-review",
 	"pack-conflict",
 	"pack-git-failed",
 	"pack-lock-drift",

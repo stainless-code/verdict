@@ -2,4 +2,4 @@
 "@stainless-code/verdict": patch
 ---
 
-`verdict run` no longer starts an agent for an empty local change. After `fetch-local --staged` with nothing staged, or on a clean tree, it paid for up to four launches and then failed. It now stops first with the new code `nothing-to-review` and says how to fetch a change that has something in it. When every changed file is excluded, it names them with their rule instead of calling the change empty. `--print`, `loop` and pull requests work as before.
+`verdict run` starts no agent for a change with nothing in it to review: an empty diff, or one whose files are all excluded, such as a lockfile alone. It paid for up to four launches before. It now writes the review itself and exits 0, so `record`, `gate` and `post` go on and a job that was green stays green. The warning, the review and the text that `post` publishes say that nothing was reviewed, and name the excluded files with their rule. A change with a spec, context or a finding that is still open gets its agent as before, and so does `loop`.

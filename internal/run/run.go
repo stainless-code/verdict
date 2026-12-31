@@ -165,7 +165,7 @@ func runRequest(r *cli.Runner, req *readcommon.Request, flags *flags) *core.RunR
 		BudgetRaw:              flags.budget,
 		Print:                  flags.print,
 		Resume:                 flags.resume,
-		RefuseEmpty:            true,
+		ReviewEmpty:            true,
 		AllowShell:             flags.allowShell,
 		AllowAgentTooling:      flags.agentTooling,
 		AllowAgentShell:        flags.agentShell,

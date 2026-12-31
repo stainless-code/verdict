@@ -30,8 +30,9 @@ type RunRequest struct { //nolint:govet // field grouping documents the request 
 	ProbeTimeout      time.Duration
 	Print             bool
 	Resume            bool
-	// RefuseEmpty stops a local review of an empty diff before the agent.
-	RefuseEmpty            bool
+	// ReviewEmpty has the review of a change that leaves nothing to look at
+	// written without an agent.
+	ReviewEmpty            bool
 	AllowShell             bool
 	AllowAgentTooling      bool
 	AllowAgentShell        bool

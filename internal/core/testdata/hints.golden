@@ -211,7 +211,6 @@ not-found	try: address the cause above, then re-run the same command
 not-local	try: run the fetch/record step named above first, then re-run
 not-retired	try: check the rule status with learn --status, then re-run
 not-verdict-authored	try: address the cause above, then re-run the same command
-nothing-to-review	try: fetch a change that has something in it, then re-run: verdict fetch-local reads your uncommitted changes, --staged the staged ones, --base <branch> or --range <base>..<head> committed ones
 pack-conflict	try: add "replace": ["<lower pack name>"] to the higher pack's manifest, or rename the conflicting id
 pack-git-failed	try: check the source URL, the ref, your access, and the network, then re-run
 pack-lock-drift	try: re-add the pack with 'verdict pack add <dir|git-url>' so .verdict/verdict.lock records its current tree hash

@@ -198,11 +198,6 @@ var hintRules = []HintRule{
 			"or triage the selected sigs, then re-run",
 	},
 	{
-		codes: []string{"nothing-to-review"},
-		hint: "try: fetch a change that has something in it, then re-run: verdict fetch-local reads your uncommitted changes, " +
-			"--staged the staged ones, --base <branch> or --range <base>..<head> committed ones",
-	},
-	{
 		codes: []string{"no-verify-history"},
 		hint:  "try: run verdict verify on the bundle once, then verify --rerun",
 	},
