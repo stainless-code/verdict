@@ -286,3 +286,53 @@ func TestTheHintForAReviewThatRunsSaysToWait(t *testing.T) {
 		}
 	}
 }
+
+// The bundle can be fetched again while a single reviewer is at work. What it
+// writes is then about a state that the bundle no longer holds.
+func TestAReviewOfAnEarlierStateIsNone(t *testing.T) {
+	t.Parallel()
+	for name, change := range map[string]string{
+		"another diff": "full.diff", "another head": "source.json", "nothing changed": "",
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			req, cmdr, dir := oneReviewer(t, earlyReview, core.Result{}, nil)
+			write := cmdr.write
+			cmdr.write = func() {
+				write()
+				if change != "" {
+					fetchAgain(t, filepath.Join(dir, change))
+				}
+			}
+			_, ref := Run(t.Context(), req)
+			if change == "" {
+				if ref != nil {
+					t.Errorf("run = %v", ref)
+				}
+				return
+			}
+			requireRef(t, ref, codeStaleArtifact, "was fetched again while claude was at work")
+			assertNoReview(t, req, dir, "was fetched again while claude was at work")
+		})
+	}
+}
+
+func requireRef(t *testing.T, ref *core.RefusalError, code, says string) {
+	t.Helper()
+	if ref == nil || ref.Code != code || !strings.Contains(ref.Message, says) {
+		t.Fatalf("refusal = %v, want %s that says %q", ref, code, says)
+	}
+}
+
+// fetchAgain gives the file one letter of another state.
+func fetchAgain(t *testing.T, path string) {
+	t.Helper()
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	moved := strings.Replace(strings.Replace(string(raw), "new line 1", "new line I", 1), "aaaa", "aaab", 1)
+	if err := os.WriteFile(path, []byte(moved), 0o600); err != nil || moved == string(raw) {
+		t.Fatalf("%s did not change: %v", path, err)
+	}
+}

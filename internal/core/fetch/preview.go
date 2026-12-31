@@ -31,7 +31,10 @@ func (c *fetchRunCtx) claimBundleDir(root, dir string) *core.RefusalError {
 		return stateRefusal(serr, dir)
 	}
 	c.dir, c.bundleRoot, c.createdDir = dir, root, created
-	return nil
+	if c.open == nil {
+		return nil
+	}
+	return c.open()
 }
 
 func (c *fetchRunCtx) discardCreatedBundle() string {
@@ -45,6 +48,7 @@ func (c *fetchRunCtx) discardCreatedBundle() string {
 }
 
 func (st *state) discardRefused(ctx2 *fetchRunCtx, err error) error {
+	ctx2.closeRound()
 	msg := ctx2.discardCreatedBundle()
 	if msg == "" {
 		return err

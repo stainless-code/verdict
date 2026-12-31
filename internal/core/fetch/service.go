@@ -79,7 +79,9 @@ func (st *state) dispatch(ctx context.Context, s *session, req *Request) (*Respo
 		ignore: req.Flags.Ignore, noDefaultExcludes: req.Flags.NoDefaultExcludes,
 		preview: req.Flags.Preview,
 	}
+	ctx2.open = func() *core.RefusalError { return ctx2.openRound(ctx) }
 	defer ctx2.cleanScratch()
+	defer ctx2.closeRound()
 	resp, err := st.build(ctx, ctx2, s, req, f)
 	if err != nil {
 		return nil, st.discardRefused(ctx2, err)
@@ -114,6 +116,7 @@ func (st *state) build(ctx context.Context, ctx2 *fetchRunCtx, s *session, req *
 	if ctx2.previewData != nil {
 		return st.previewed(ctx, ctx2, s, &req.ReadRequest)
 	}
+	ctx2.closeRound()
 	return st.response(ctx2, req, data, next)
 }
 
@@ -185,7 +188,9 @@ func RunLocal(ctx context.Context, req *LocalRequest) (*Response, error) {
 		ignore: req.Flags.Ignore, noDefaultExcludes: req.Flags.NoDefaultExcludes,
 		preview: req.Flags.Preview,
 	}
+	ctx2.open = func() *core.RefusalError { return ctx2.openRound(ctx) }
 	defer ctx2.cleanScratch()
+	defer ctx2.closeRound()
 	resp, err := st.buildLocal(ctx, ctx2, s, req)
 	if err != nil {
 		return nil, st.discardRefused(ctx2, err)
@@ -213,6 +218,7 @@ func (st *state) buildLocal(ctx context.Context, ctx2 *fetchRunCtx, s *session, 
 		return nil, err
 	}
 	writeProvenanceReceipt(ctx2, data)
+	ctx2.closeRound()
 	resp := &Response{
 		Repo:     req.Repo,
 		Pr:       req.Pr,

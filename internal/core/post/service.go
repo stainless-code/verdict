@@ -421,7 +421,9 @@ func (st *state) checkBundle() *core.RefusalError {
 		return &core.RefusalError{Code: codeMissingBundle, Message: core.Msgf(msgMissingBundlePost, st.dir, st.req.Repo, st.req.Pr)}
 	}
 	if !exists(st.flags.ReviewFile) {
-		return &core.RefusalError{Code: codeMissingReviewFile, Message: core.Msgf(msgReviewMissing, st.flags.ReviewFile)}
+		return readcommon.NameEarlierReview(&core.RefusalError{
+			Code: codeMissingReviewFile, Message: core.Msgf(msgReviewMissing, st.flags.ReviewFile),
+		}, st.req.RepoRootPath(), st.dir)
 	}
 	if !exists(st.dir + "/full.diff") {
 		return &core.RefusalError{Code: codeMissingDiff, Message: core.Msgf(msgMissingDiffPost, st.dir)}

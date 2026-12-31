@@ -236,6 +236,9 @@ func (st *svc) bundle() (dir, prov, headFull, now string, ref *core.RefusalError
 		return "", "", "", "", ref
 	}
 	if ref = checkBundleFiles(dir, prov); ref != nil {
+		if ref.Code == codeMissingReviewFile {
+			ref = readcommon.NameEarlierReview(ref, req.RepoRootPath(), dir)
+		}
 		return "", "", "", "", ref
 	}
 	if !req.DryRun {
