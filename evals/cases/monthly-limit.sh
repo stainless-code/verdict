@@ -1,0 +1,91 @@
+#!/usr/bin/env bash
+set -euo pipefail
+HERE="$(cd "$(dirname "$0")" && pwd)"
+# shellcheck source=../lib/common.sh
+. "$HERE/../lib/common.sh"
+
+# One user, two repositories: your own monthly limit holds for both together,
+# and a repository's for that one alone.
+SANDBOX="$(cd "$EVAL_SANDBOX" && pwd)"
+AGENTBIN="$SANDBOX/agentbin"
+HOSTS="$SANDBOX/xdg/verdict"
+mkdir -p "$AGENTBIN" "$HOSTS" "$SANDBOX/claude-state/debug"
+export XDG_CONFIG_HOME="$SANDBOX/xdg" CLAUDE_CONFIG_DIR="$SANDBOX/claude-state"
+MONTH="$(date -u +%Y-%m)"
+KEPT="$XDG_STATE_HOME/verdict/spend/$MONTH.jsonl"
+
+# Each launch costs four dollars and finds nothing.
+cat >"$AGENTBIN/claude" <<'STUB'
+#!/usr/bin/env bash
+directive="${!#}"
+artifact="${directive#*Write }"
+artifact="${artifact%% FIRST with \{*}"
+echo '{"schema_version":"1","summary":"Reads fine.","findings":[],"receipts":[{"hunk":"notes.txt\tNEW\t1\t3","quote":"new line"}]}' >"$artifact"
+echo '{"type":"result","subtype":"success","is_error":false,"result":"done","total_cost_usd":4}'
+STUB
+chmod +x "$AGENTBIN/claude"
+export PATH="$AGENTBIN:$PATH"
+
+# repository NAME [CONFIG]: a checkout with a change, and its origin.
+repository() {
+  local dir="$SANDBOX/$1"
+  mkdir -p "$dir/.verdict"
+  git -C "$dir" init -q
+  git -C "$dir" remote add origin "git@github.com:acme/$1.git"
+  printf 'top\nold line\nbottom\n' >"$dir/notes.txt"
+  printf '%s\n' "${2:-{\"schema_version\":\"1\"\}}" >"$dir/.verdict/config.json"
+  commit "$dir" base
+  printf 'top\nnew line\nbottom\n' >"$dir/notes.txt"
+  commit "$dir" change
+}
+
+commit() {
+  git -C "$1" add -A
+  git -C "$1" -c user.email=month@example.com -c user.name=month -c commit.gpgsign=false commit -qm "$2"
+}
+
+# limits USD: your own limit from here on.
+limits() { printf '{"spend":{"monthly_budget_usd":%s}}\n' "$1" >"$HOSTS/settings.json"; }
+
+review() {
+  EVAL_SANDBOX="$SANDBOX/$1" run_review fetch-local acme/app work --base HEAD~1 --json -- notes.txt
+  assert_exit "fetch in $1" 0
+  EVAL_SANDBOX="$SANDBOX/$1" run_review run acme/app local-work --finders 1 --agent claude --json
+}
+
+repository app
+repository site '{"schema_version":"1","defaults":{"monthly_budget_usd":5}}'
+
+review app
+assert_exit "a review without any limit" 0
+assert_file_grep "is kept for the month, under its repository" "$KEPT" '"repository":"github.com/acme/app","usd":4' -F
+
+limits 10
+review site
+assert_exit "a repository's limit does not see what another one cost" 0
+
+limits 7
+review app
+assert_exit "your own limit counts both" 1
+assert_refusal "your own limit" "spend-capped"
+assert_json_field "it names the sum and where most of it went" true \
+  '.error.message | (contains("month-to-date $8") and contains("github.com/acme/site $4"))'
+
+limits 100
+review site
+assert_exit "the second review in a repository with a limit of 5" 0
+review site
+assert_exit "the third one is over it" 1
+assert_json_field "it names this repository only" true \
+  '.error.message | (contains("$5 exceeded in this repository") and contains("month-to-date $8"))'
+
+rm -rf "${SANDBOX:?}/app"
+limits 11
+review site
+assert_json_field "what a deleted clone cost still counts" true '.error.message | contains("month-to-date $12")'
+
+echo 'not a receipt' >>"$KEPT"
+review site
+assert_refusal "a damaged file of the month" "spend-unreadable"
+
+eval_end
