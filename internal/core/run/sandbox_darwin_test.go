@@ -559,11 +559,16 @@ func TestSandboxExecReadsTheFullReviewProfile(t *testing.T) {
 			"/bin/cat " + filepath.Join(root, "app", ".ENV"):                              false,
 			"/bin/cat " + filepath.Join(root, ".verdict", "state", "42", "full.raw.diff"): false,
 		} {
-			run := append([]string{"-p", profile}, strings.Fields(argv)...)
-			out, err := exec.CommandContext(t.Context(), hostsandbox.SandboxExecPath, run...).CombinedOutput() //nolint:gosec // G204: fixed words
-			if (err == nil) != want {
-				t.Errorf("%s: %s under the profile: %v, %s, want it to work = %t", name, argv, err, out, want)
-			}
+			assertWorksUnder(t, name, profile, argv, want)
 		}
+	}
+}
+
+func assertWorksUnder(t *testing.T, name, profile, argv string, want bool) {
+	t.Helper()
+	run := append([]string{"-p", profile}, strings.Fields(argv)...)
+	out, err := exec.CommandContext(t.Context(), hostsandbox.SandboxExecPath, run...).CombinedOutput()
+	if (err == nil) != want {
+		t.Errorf("%s: %s under the profile: %v, %s, want it to work = %t", name, argv, err, out, want)
 	}
 }
