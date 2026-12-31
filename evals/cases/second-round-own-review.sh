@@ -110,35 +110,84 @@ for FORM in local pr; do
   assert_exit "$FORM: gate says yes to it" 0
 done
 
-# The host answers for the new head and then not for its diff.
+# interrupt SIGNAL: a fetch that is stopped between the head and its diff.
+interrupt() {
+  rm -f "$HOST/hangs"
+  touch "$HOST/hang"
+  (cd "$REPO" && exec verdict fetch acme/app 42 >/dev/null 2>&1) &
+  fetching=$!
+  for _ in $(seq 300); do
+    [ ! -e "$HOST/hangs" ] || break
+    sleep 0.1
+  done
+  "${@:2}"
+  kill "-$1" "$fetching"
+  wait "$fetching" 2>/dev/null || true
+  rm -f "$HOST/hang"
+}
+
+# back LABEL: after a fetch that did not finish, nothing counts, and the next
+# whole one brings the good review of the same state back.
+back() {
+  v record acme/app "$SLUG" --json
+  assert_exit "$1: nothing to record in between" 1
+  fetched
+  assert_exit "$1: the next fetch" 0
+  assert_eq "$1: the review is back" "$good" "$(cat "$BUNDLE/review.json" 2>/dev/null)"
+  v record acme/app "$SLUG"
+  assert_exit "$1: and counts" 0
+}
+
+# The change stays as it is, and a fetch of it does not finish.
+FORM=local SLUG=local-work BUNDLE="$REPO/.verdict/state/local-work"
+state '=='
+fetched
+write_review
+good="$(cat "$BUNDLE/review.json")"
+v fetch-local acme/app work -- no/such/file
+back "a mistyped path"
+git -C "$REPO" checkout -q -- notes.txt
+
+FORM=pr SLUG=42 BUNDLE="$REPO/.verdict/state/42"
 state '<'
+fetched
+write_review
+good="$(cat "$BUNDLE/review.json")"
 touch "$HOST/no-diff"
 fetched
-assert_exit "a fetch that breaks off" 1
-v record acme/app 42 --json
-assert_exit "leaves no review for a state nobody fetched" 1
+assert_exit "a host that does not answer for the diff" 1
+assert_file_grep "says that the review comes back" "$EVAL_OUT" "comes back with the next fetch of the same change" -F
 rm "$HOST/no-diff"
+back "a host that does not answer"
+interrupt INT true
+back "Ctrl+C"
+interrupt KILL true
+back "a killed fetch"
 
-# Verdict itself is killed between the new head and its diff.
-fetched
-assert_exit "a whole fetch after that" 0
+# What is written into a bundle that is not whole is about nothing.
+interrupt KILL true
 write_review
-state '>'
-touch "$HOST/hang"
-(cd "$REPO" && exec verdict fetch acme/app 42 >/dev/null 2>&1) &
-fetching=$!
-for _ in $(seq 300); do
-  [ ! -e "$HOST/hangs" ] || break
-  sleep 0.1
-done
-kill -9 "$fetching"
-wait "$fetching" 2>/dev/null || true
-rm "$HOST/hang"
 v record acme/app 42 --json
-assert_exit "a killed fetch leaves no review either" 1
-assert_refusal "after a killed fetch" "missing-review-file"
-assert_file_grep "after a killed fetch record says where the review is" "$EVAL_OUT" "x-superseded/" -F
+assert_exit "a review written after a killed fetch" 1
 fetched
-assert_exit "the next fetch works" 0
+assert_eq "is not taken for the good one" "$good" "$(cat "$BUNDLE/review.json" 2>/dev/null)"
+
+# A force-push away and back to the head that was reviewed.
+first="$(cat "$HOST/head")"
+state '>'
+fetched
+git -C "$REPO" rev-parse "$first" >"$HOST/head"
+fetched
+assert_eq "a force-push back brings the review of that head back" "$good" "$(cat "$BUNDLE/review.json" 2>/dev/null)"
+
+during() {
+  for verb in "record acme/app 42" "post acme/app 42 --approve true --dry-run"; do
+    # shellcheck disable=SC2086 # the words of the command
+    v $verb --json
+    assert_exit "$verb during a fetch" 1
+    assert_refusal "$verb during a fetch" "store-busy"
+  done
+}
+interrupt KILL during
 
 eval_end

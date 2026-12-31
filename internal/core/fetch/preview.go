@@ -48,12 +48,10 @@ func (c *fetchRunCtx) discardCreatedBundle() string {
 }
 
 func (st *state) discardRefused(ctx2 *fetchRunCtx, err error) error {
-	ctx2.closeRound()
-	msg := ctx2.discardCreatedBundle()
-	if msg == "" {
-		return err
+	ctx2.abandonRound()
+	if msg := ctx2.discardCreatedBundle(); msg != "" {
+		ctx2.runner.Warn(msg)
 	}
-	ctx2.runner.Warn(msg)
 	if ref, ok := errors.AsType[*core.RefusalError](err); ok {
 		ref.Warnings = st.warnings
 	}

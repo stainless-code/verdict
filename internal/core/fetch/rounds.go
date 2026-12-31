@@ -3,6 +3,7 @@ package fetchcore
 import (
 	"context"
 	"errors"
+	"path/filepath"
 
 	"github.com/stainless-code/verdict/internal/core"
 	"github.com/stainless-code/verdict/internal/readcommon"
@@ -23,53 +24,75 @@ func (c *fetchRunCtx) openRound(ctx context.Context) *core.RefusalError {
 	release, err := readcommon.LockBundle(ctx, c.dir, storelock.DefaultWait)
 	switch {
 	case errors.Is(err, storelock.ErrBusy):
-		return &core.RefusalError{Code: "store-busy", Message: core.Msgf("another fetch is at work on %s", c.dir)}
+		return readcommon.BundleBusy(c.root, c.dir)
 	case err != nil:
 		return &core.RefusalError{Code: CodeFetchFailed, Message: core.Msgf("could not lock %s for this fetch: %v", c.dir, err)}
 	}
 	c.round = &round{release: release, state: readcommon.BundleState(c.dir)}
-	if c.round.state == "" {
-		return nil
+	if c.round.place, err = readcommon.SetReviewAside(c.dir, c.round.state); err == nil {
+		err = readcommon.BeginFetch(c.dir)
 	}
-	c.round.place, err = readcommon.SetReviewAside(c.dir)
 	if err != nil {
 		return &core.RefusalError{Code: CodeFetchFailed, Message: core.Msgf("could not set the earlier review aside: %v", err)}
 	}
 	return nil
 }
 
-// closeRound puts the review back when the bundle holds the state it was
-// written for, also after a refusal that changed nothing.
+// closeRound ends a fetch that is whole. Where the bundle has no review, it
+// gets back the one that was written for the state it now holds, whichever
+// fetch set it aside.
 func (c *fetchRunCtx) closeRound() {
-	r := c.round
+	r := c.takeRound()
 	if r == nil {
 		return
 	}
-	c.round = nil
 	defer r.release()
-	if r.state == "" {
+	if err := readcommon.EndFetch(c.dir); err != nil {
+		c.runner.Warn(core.Msgf("%v", err))
 		return
 	}
-	if readcommon.BundleState(c.dir) == r.state {
-		c.putBack(r.place)
-		return
-	}
-	// Something may have written a review while the fetch ran.
-	later, err := readcommon.SetReviewAside(c.dir)
+	// Written while the fetch ran, so nobody can say about which state.
+	written, err := readcommon.SetReviewAside(c.dir, "")
 	if err != nil {
-		c.runner.Warn(core.Msgf("could not set the earlier review aside: %v", err))
+		c.runner.Warn(core.Msgf("could not set aside a review that was written during this fetch: %v", err))
 	}
-	if r.place != "" || later != "" {
-		c.runner.Warn(core.Msgf("the change is not the one the review in this bundle was written for: that review does not "+
-			"count for it and is kept in %s; findings that were recorded stay", c.runner.display(readcommon.EarlierReview(c.dir))))
+	back, err := readcommon.BringReviewBack(c.dir, readcommon.BundleState(c.dir))
+	if err != nil {
+		c.runner.Warn(core.Msgf("could not bring the review of this state back: %v", err))
+	}
+	if r.place != "" && r.place != back {
+		c.keptIn(r.place, "is about an earlier state of the change, so it does not count for this one")
+	}
+	if written != "" {
+		c.keptIn(written, "was written while this fetch ran, so it does not count")
 	}
 }
 
-func (c *fetchRunCtx) putBack(place string) {
-	if place == "" {
+// abandonRound ends a fetch that refused. What it wrote may be a part of
+// another state, which the next fetch replaces. One that refused before it
+// wrote any leaves the bundle as it was.
+func (c *fetchRunCtx) abandonRound() {
+	if c.round != nil && readcommon.FetchChangedNothing(c.dir, c.round.state) {
+		c.closeRound()
 		return
 	}
-	if err := readcommon.PutReviewBack(c.dir, place); err != nil {
-		c.runner.Warn(core.Msgf("could not put the review back from %s: %v", place, err))
+	r := c.takeRound()
+	if r == nil {
+		return
 	}
+	defer r.release()
+	if r.place != "" {
+		c.keptIn(r.place, "is set aside, because this fetch did not finish; it comes back with the next fetch of the same change")
+	}
+}
+
+func (c *fetchRunCtx) takeRound() *round {
+	r := c.round
+	c.round = nil
+	return r
+}
+
+func (c *fetchRunCtx) keptIn(place, why string) {
+	c.runner.Warn(core.Msgf("the review in this bundle %s: %s; findings that were recorded stay", why,
+		c.runner.display(filepath.Join(c.dir, place, "review.json"))))
 }

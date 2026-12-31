@@ -69,10 +69,12 @@ func (st *state) run(ctx context.Context) (*Response, *core.RefusalError) {
 	if ref := st.checkSummaryFlag(); ref != nil {
 		return nil, st.withWarnings(ref)
 	}
-	if ref := st.openBundle(); ref != nil {
+	release, ref := st.openBundle(ctx)
+	if ref != nil {
 		return nil, st.withWarnings(ref)
 	}
-	ctx, ref := st.pinBundleHost(ctx)
+	defer release()
+	ctx, ref = st.pinBundleHost(ctx)
 	if ref != nil {
 		return nil, st.withWarnings(ref)
 	}
@@ -338,13 +340,22 @@ func hostMismatch(format string, a ...any) *core.RefusalError {
 	return &core.RefusalError{Code: core.CodeHostMismatch, Message: core.Msgf(format, a...)}
 }
 
-func (st *state) openBundle() *core.RefusalError {
-	dir, ref := readcommon.ResolveWritableBundleDir(st.req.RepoRootPath(), st.req.Pr)
+// openBundle keeps a fetch out until the review is posted: what goes to the
+// host must be about the change that was read.
+func (st *state) openBundle(ctx context.Context) (release func(), ref *core.RefusalError) {
+	st.dir, ref = readcommon.ResolveWritableBundleDir(st.req.RepoRootPath(), st.req.Pr)
 	if ref != nil {
-		return ref
+		return nil, ref
 	}
-	st.dir = dir
-	return st.checkBundle()
+	release, ref = readcommon.HoldBundle(ctx, st.req.RepoRootPath(), st.dir)
+	if ref != nil {
+		return nil, ref
+	}
+	if ref := st.checkBundle(); ref != nil {
+		release()
+		return nil, ref
+	}
+	return release, nil
 }
 
 func (st *state) prepare(ctx context.Context) *core.RefusalError {

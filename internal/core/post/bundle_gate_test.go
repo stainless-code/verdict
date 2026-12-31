@@ -103,6 +103,7 @@ func writeTestFileOrFail(t *testing.T, path, content string) {
 	}
 }
 
+// treePaths leaves out the lock that keeps a fetch out: it holds nothing.
 func treePaths(t *testing.T, root string) []string {
 	t.Helper()
 	var paths []string
@@ -110,7 +111,7 @@ func treePaths(t *testing.T, root string) []string {
 		if err != nil {
 			return err
 		}
-		if path != root {
+		if path != root && filepath.Ext(path) != ".lock" {
 			paths = append(paths, path)
 		}
 		return nil

@@ -41,6 +41,10 @@ func (st *state) holdReview(ctx context.Context, args *launchArgs) (release func
 	case err != nil:
 		return nil, st.refuse(codeRecordFailed, core.Msgf("cannot lock %s for this review: %v", args.bundle, err))
 	}
+	if ref := readcommon.FetchUnfinished(st.req.RepoRootPath(), args.bundleRoot()); ref != nil {
+		release()
+		return nil, ref
+	}
 	return release, nil
 }
 

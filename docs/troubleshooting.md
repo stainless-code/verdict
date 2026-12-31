@@ -1083,7 +1083,7 @@ Fix: check the config path and permissions named above, then re-run.
 
 ## `missing-bundle`
 
-Cause: the bundle is absent — nothing fetched it yet. For `backtest score`, the run has no `mine.json` (never mined) or no `prs/` records (never replayed).
+Cause: the bundle is absent — nothing fetched it yet — or its latest fetch was killed or failed halfway, so it may hold parts of two states. For `backtest score`, the run has no `mine.json` (never mined) or no `prs/` records (never replayed).
 
 Fix: run `fetch` first (`verdict fetch <owner>/<repo> <pr>`, or `verdict fetch-local` for a local bundle). For a backtest run, mine it (`verdict backtest mine --since … --run <id>`) and replay it (`verdict backtest replay --run <id> --agent <name>`) before scoring.
 
@@ -1773,7 +1773,7 @@ Fix: apply the remedy for what the message says, then re-run.
 
 ## `stale-review-artifact`
 
-Cause: `review.json` predates the launch (an earlier run's), and the agent wrote no new one. Or the bundle was fetched again while the agent was at work, so what it wrote is about an earlier state; run the review again then. `record` refuses the same way when a fetch ends while it reads the bundle. A review launches the agent once more before it gives up; the message says so, and names the tool calls the agent CLI refused where it reports them.
+Cause: `review.json` predates the launch (an earlier run's), and the agent wrote no new one. Or the bundle was fetched again while the agent was at work, so what it wrote is about an earlier state; run the review again then. A review launches the agent once more before it gives up; the message says so, and names the tool calls the agent CLI refused where it reports them.
 
 Fix: delete the stale `review.json` (or let the agent overwrite it), then re-run.
 
@@ -1781,7 +1781,7 @@ From `drain`, the file is `drain.replies.json`. From `demo`, re-run for a fresh 
 
 ## `store-busy`
 
-Cause: another write held the store's lock — `.verdict/incidents.jsonl.lock` for `--incident`, `.verdict/kb.jsonl.lock` for `--rule`, `--pack`, `--retire`, and `--restore`, the same `kb.jsonl.lock` for the credit rewrite a `record` or `triage` flip performs, `.verdict/reverts.jsonl.lock` for `backtest reverts`, `.verdict/state/fetch-<bundle>.lock` for two fetches of one bundle, and `.verdict/state/review-<bundle>.lock` for two reviews of one — for the whole five-second wait, so this write did nothing. The lock is the operating system's and its holder is alive, so nothing is stale to clear.
+Cause: another write held the store's lock — `.verdict/incidents.jsonl.lock` for `--incident`, `.verdict/kb.jsonl.lock` for `--rule`, `--pack`, `--retire`, and `--restore`, the same `kb.jsonl.lock` for the credit rewrite a `record` or `triage` flip performs, `.verdict/reverts.jsonl.lock` for `backtest reverts`, and `.verdict/state/fetch-<bundle>.lock` for a `fetch`, `record` or `post` of a bundle that another of them is at work on — for the whole five-second wait, so this write did nothing. The lock is the operating system's and its holder is alive, so nothing is stale to clear. A second `verdict run` on a bundle that is being reviewed waits one second for `.verdict/state/review-<bundle>.lock`, because a review takes minutes.
 
 Fix: re-run the write once the other one finishes; a holder that crashed or was killed already released the lock, so a retry succeeds at once. Deleting the lock file never helps — it carries no state, and the next write creates it again.
 

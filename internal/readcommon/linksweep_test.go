@@ -32,7 +32,7 @@ func TestAReviewBehindALinkedBundleStaysWhereItIs(t *testing.T) {
 		t.Fatal(err)
 	}
 	linkOrSkip(t, outside, dir)
-	if _, err := SetReviewAside(dir); err == nil || !strings.Contains(err.Error(), storepath.ErrLinked.Error()) {
+	if _, err := SetReviewAside(dir, "s"); err == nil || !strings.Contains(err.Error(), storepath.ErrLinked.Error()) {
 		t.Errorf("set aside through a link: %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(outside, reviewDocument)); err != nil {

@@ -28,13 +28,31 @@ import (
 
 // Run executes `record <owner/repo> <pr|local-slug>` and returns the typed
 // response or refusal.
-//
-//nolint:revive // the gate order is the service contract
 func Run(ctx context.Context, req *Request) (*Response, *core.RefusalError) {
 	st := &svc{req: req, warnings: append([]string{}, req.Warnings...)}
 	if err := ctx.Err(); err != nil {
 		return nil, &core.RefusalError{Code: codeCanceled, Message: "canceled before record completed"}
 	}
+	release, ref := st.hold(ctx)
+	if ref != nil {
+		return nil, st.withWarnings(ref)
+	}
+	defer release()
+	return st.record(ctx)
+}
+
+// hold keeps a fetch out while the review and its change are read, and what is
+// about to be recorded in the bundle.
+func (st *svc) hold(ctx context.Context) (release func(), ref *core.RefusalError) {
+	dir, ref := readcommon.ResolveWritableBundleDir(st.req.RepoRootPath(), st.req.Pr)
+	if ref != nil {
+		return nil, ref
+	}
+	return readcommon.HoldBundle(ctx, st.req.RepoRootPath(), dir)
+}
+
+//nolint:revive // the gate order is the service contract
+func (st *svc) record(ctx context.Context) (*Response, *core.RefusalError) {
 	dir, prov, headFull, now, ref := st.bundle()
 	if ref != nil {
 		return nil, st.withWarnings(ref)
@@ -245,7 +263,6 @@ func (st *svc) bundle() (dir, prov, headFull, now string, ref *core.RefusalError
 			return "", "", "", "", recordFailed(err)
 		}
 	}
-	st.state = readcommon.BundleState(dir)
 	return dir, prov, resolveHead(dir, st.store, prov), req.TimeUTC(), nil
 }
 
@@ -291,10 +308,6 @@ func (st *svc) checkLocalFresh(ctx context.Context, dir string) *core.RefusalErr
 func (st *svc) mergeAndName(
 	ctx context.Context, dir, prov, headFull string, review *jq.Obj,
 ) (MergeResult, *costNamePass, *core.RefusalError) {
-	// What moves after this shows in the receipt, which names what was read.
-	if ref := st.unmoved(dir); ref != nil {
-		return MergeResult{}, nil, ref
-	}
 	names, ref := st.planCostNames(dir)
 	if ref != nil {
 		return MergeResult{}, nil, ref
@@ -307,16 +320,6 @@ func (st *svc) mergeAndName(
 		return MergeResult{}, nil, ref
 	}
 	return res, names, nil
-}
-
-// unmoved refuses a review and a diff that were not read from one state: a
-// fetch ended in between.
-func (st *svc) unmoved(dir string) *core.RefusalError {
-	if readcommon.BundleState(dir) == st.state {
-		return nil
-	}
-	return &core.RefusalError{Code: "stale-review-artifact", Message: core.Msgf("%s was fetched again while record read it, so "+
-		"its review may be about an earlier state of the change; run the review again", readcommon.DisplayPath(st.req.RepoRootPath(), dir))}
 }
 
 func (st *svc) merge(ctx context.Context, dir, prov, headFull string, review *jq.Obj) (MergeResult, *core.RefusalError) {
@@ -362,7 +365,6 @@ type svc struct {
 	check      *core.CheckSummary
 	store      *readcommon.Bundle
 	reviewSHA  string
-	state      string
 	normalized []byte
 	repairs    []Problem
 	hunkRows   []hunks.Hunk

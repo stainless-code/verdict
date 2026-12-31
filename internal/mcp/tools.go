@@ -640,7 +640,7 @@ func invokeFetch(ctx context.Context, req *fetchcore.Request) (*jq.Obj, *core.Re
 	if err != nil {
 		return nil, commandRefusal(err)
 	}
-	return wireData(resp.Data), nil
+	return withWarnings(wireData(resp.Data), resp.Warnings), nil
 }
 
 func invokeFetchLocal(ctx context.Context, req *fetchcore.LocalRequest) (*jq.Obj, *core.RefusalError) {
@@ -648,7 +648,16 @@ func invokeFetchLocal(ctx context.Context, req *fetchcore.LocalRequest) (*jq.Obj
 	if err != nil {
 		return nil, commandRefusal(err)
 	}
-	return wireData(resp.Data), nil
+	return withWarnings(wireData(resp.Data), resp.Warnings), nil
+}
+
+// withWarnings tells an agent what the command line would print, such as where
+// a fetch put the review of an earlier state.
+func withWarnings(data *jq.Obj, warnings []string) *jq.Obj {
+	if len(warnings) > 0 {
+		data.Set("warnings", core.StringValues(warnings))
+	}
+	return data
 }
 
 func commandRefusal(err error) *core.RefusalError {

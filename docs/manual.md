@@ -908,13 +908,20 @@ where a mode file says so);
 everything else in a bundle dir is script-owned.
 
 A bundle holds one state of the change: its head, or your uncommitted work, and
-the diff as `fetch` showed it. A `fetch` that brings another state moves
-`review.json` and `review.unfinished.json` to `x-superseded/<id>/` before it
-writes anything, and says where they are: the review was written for the state
-before and does not count for this one. Fetching the same state again puts them
-back, also after a fetch that refused. A review that is at work stays where it
-is, and `run` refuses `stale-review-artifact` at its end when the state has
-moved. Recorded findings are not touched.
+the diff as `fetch` showed it. Every `fetch` moves `review.json` and
+`review.unfinished.json` to `x-superseded/<id>/` before it writes anything, with
+the state they were written for, and says where they are. When the bundle ends up
+with that state again, they come back: after the same fetch, after the next one
+when this one failed or was killed, and after a force-push back to an earlier
+head. A review of another state does not count for this one.
+
+While a fetch is at work, `.fetch.unfinished` lies in the bundle. If it is still
+there afterwards, the bundle may hold parts of two states, and `run`, `record` and
+`post` refuse `missing-bundle` until the next fetch. `fetch`, `record` and `post`
+keep out of each other's way: each waits up to five seconds for the other, then
+refuses `store-busy`. A review that is at work stays where it is, and `run`
+refuses `stale-review-artifact` at its end when the state has moved. Recorded
+findings are not touched.
 
 `plan.txt` is not a bundle file: the combined plan is captured in `run.json`,
 and `plan.txt` is the fence label for its rendered section in the

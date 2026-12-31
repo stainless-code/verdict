@@ -81,7 +81,7 @@ func (st *state) dispatch(ctx context.Context, s *session, req *Request) (*Respo
 	}
 	ctx2.open = func() *core.RefusalError { return ctx2.openRound(ctx) }
 	defer ctx2.cleanScratch()
-	defer ctx2.closeRound()
+	defer ctx2.abandonRound()
 	resp, err := st.build(ctx, ctx2, s, req, f)
 	if err != nil {
 		return nil, st.discardRefused(ctx2, err)
@@ -190,7 +190,7 @@ func RunLocal(ctx context.Context, req *LocalRequest) (*Response, error) {
 	}
 	ctx2.open = func() *core.RefusalError { return ctx2.openRound(ctx) }
 	defer ctx2.cleanScratch()
-	defer ctx2.closeRound()
+	defer ctx2.abandonRound()
 	resp, err := st.buildLocal(ctx, ctx2, s, req)
 	if err != nil {
 		return nil, st.discardRefused(ctx2, err)
