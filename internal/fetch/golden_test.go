@@ -274,6 +274,22 @@ func promptFiles(t *testing.T, dir string) {
 	}
 }
 
+// seedNewerRules commits a store of one rule, then a change, then a second
+// rule and a retired one.
+func seedNewerRules(t *testing.T, dir, _ string) {
+	t.Helper()
+	const old = `{"id":"old-rule","status":"active","rule":"Old","tags":[],"appliesTo":[],"severity":"important"}` + "\n"
+	writePrompts(t, dir)
+	seedBase(t, dir, map[string]string{".verdict/kb.jsonl": old})
+	writeFile(t, dir, "notes.txt", "top\n")
+	runGit(t, dir, "add", "notes.txt")
+	runGit(t, dir, "commit", "-qm", "second")
+	writeFile(t, dir, ".verdict/kb.jsonl", old+
+		strings.ReplaceAll(old, "old-rule", "new-rule")+
+		strings.ReplaceAll(strings.ReplaceAll(old, "old-rule", "gone-rule"), "active", "retired"))
+	runGit(t, dir, "commit", "-qam", "a rule")
+}
+
 // seedBase makes the sandbox a git repo whose one commit tracks the given
 // review controls (force-added past .gitignore) and returns that commit: the
 // PR base the canned payloads name. Controls written to the worktree after
@@ -923,6 +939,19 @@ func TestFetchGoldenLocal(t *testing.T) {
 		t.Helper()
 		writePrompts(t, dir)
 	}, nil, "fetch-local", "acme/app", "demo", "--json")
+}
+
+func TestFetchGoldenLocalRangeEnds(t *testing.T) {
+	t.Parallel()
+	first := func(t *testing.T, dir, _ string) {
+		t.Helper()
+		writePrompts(t, dir)
+		seedBase(t, dir, nil)
+	}
+	golden.Pin(t, harness, "local-range-first-commit", first, nil,
+		"fetch-local", "acme/app", "demo", "--range", "HEAD")
+	golden.Pin(t, harness, "local-range-one-commit", seedNewerRules, nil,
+		"fetch-local", "acme/app", "demo", "--range", "main")
 }
 
 // TestFetchGoldenLocalShowPrompts proves fetch-local's human-mode prompt

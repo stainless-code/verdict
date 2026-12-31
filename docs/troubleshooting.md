@@ -361,9 +361,9 @@ Fix: re-run with one of `github|gitlab|gitcafe|forgejo|bitbucket|azure` (default
 
 ## `bad-range`
 
-Cause: this checkout cannot resolve one end of `--range` (or the two have no merge-base).
+Cause: this checkout cannot resolve one end of `--range` (or the two have no merge-base), or `--range` names one commit instead of two ends.
 
-Fix: pass commits, branches or tags it has, as in `--range <base>..<head>`; `git fetch` one that is missing first.
+Fix: pass commits, branches or tags it has, as in `--range <base>..<head>`; `git fetch` one that is missing first. For one commit alone pass `--range <commit>~1..<commit>`, for everything after it `--base <commit>`.
 
 ## `bad-reason`
 

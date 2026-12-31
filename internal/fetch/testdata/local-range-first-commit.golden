@@ -1,0 +1,7 @@
+exit: 1
+--- stdout ---
+
+--- stderr ---
+error: --range takes two ends, and 'HEAD' names one commit: it is the first commit, so no range reviews it alone; --base HEAD reviews every commit after it
+try: pass commits, branches or tags that this checkout has, as in --range <base>..<head> (git log --oneline and git branch -a list them); fetch one that is missing first
+--- files ---
