@@ -1430,7 +1430,7 @@ The review doesn’t back up what it says: a quoted line isn’t in the change, 
 
 Verdict can’t shut your agent into a sandbox here, so it doesn’t start it. The message says why.
 
-**Do this:** On Linux, install `bubblewrap` and take `claude`, `codex`, `opencode` or `pi`. More cases are [below this list](#when-the-sandbox-doesnt-start). For a change that you trust: `--allow-unsandboxed-review`.
+**Do this:** On Linux, install `bubblewrap` and take `claude`, `codex`, `opencode` or `pi`. More cases are [below this list](#when-the-sandbox-doesnt-start). When there is no sandbox at all, and you trust the change: `--allow-unsandboxed-review`.
 
 ### `rigor-below-floor`
 
@@ -1700,7 +1700,7 @@ There is no Verdict for this system.
 
 This isn’t the number of a version.
 
-**Do this:** Write it like `--version 0.10.0`.
+**Do this:** Write it like `--version 0.10.1`.
 
 ### `upgrade-failed`
 
@@ -1823,7 +1823,9 @@ For [`review-sandbox-unavailable`](#review-sandbox-unavailable) and [`sandbox-un
 | `over its limit of 1500` | A folder has too many files. Move some into a folder below |
 | `hard link`, `under another name` | A login has a second name somewhere. Delete that one, or make it a copy |
 | `is a link by way of` | A settings file of your agent leads into a folder that the review may write to. Let the link end somewhere else, or put a copy there |
-| `changed while the sandbox was being built` | Something is writing there. Run it again when it is done |
+| `changed while the sandbox was being built`, or `in each of 3 tries` | Another program is changing that folder, often `~/.cache`. Run it again when it is done |
+| `which the sandbox hides, while it was being built` | A secret file, such as `.env`, was deleted or renamed at that moment. Run it again when nothing changes it |
+| `no room to hide`, or `too large to look through` | You have very many secret files, or a very large folder. Review in a fresh clone without your secret files, or in CI |
 | the `.git` folder, or a `git pointer` | Your copy of the repository is unusual, for example a damaged worktree. Try `git worktree repair`, or a fresh clone |
 | a submodule | Get it first: `git submodule update --init` |
 | a port below 1024 | On Linux, your local model has to use a higher one |

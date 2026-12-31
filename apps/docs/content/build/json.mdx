@@ -49,6 +49,8 @@ verdict gate acme/shop local-work --max-severity important --json 2>/dev/null
 
 So look at `error` first. A gate that says no isn’t an error: `error` is `null`, and `data.passed` is `false`.
 
+For `run`, 0 only means that there is a review now. Whether the change is fine, `gate` says, after `record` or `post`.
+
 ## A script
 
 This prints why a review can’t merge. It needs `jq`:

@@ -5,13 +5,13 @@ seo:
 description: What to change for each version of Verdict that breaks something, with the command or the file before and after.
 ---
 
-Verdict is before version 1.0, so a step such as 0.9 to 0.10 can change something that you use. A step in the last number only repairs. Update when it suits you, and pin the version in your CI:
+Verdict is before version 1.0, so a step such as 0.9 to 0.10 can change something that you use. A step in the last number only repairs, and rarely needs something from you. Update when it suits you, and pin the version in your CI:
 
 {/* not run: installs */}
 
 ```sh
 verdict upgrade --dry-run
-npm i -g @stainless-code/verdict@0.10.0
+npm i -g @stainless-code/verdict@0.10.1
 ```
 
 This page has the steps for each version that breaks something. [The changelog](/changelog) has everything else.
@@ -23,6 +23,15 @@ After an update, get the change again before you go on with an open review. An o
 ```sh
 verdict fetch acme/shop 12
 ```
+
+## 0.10.1: your keys and your scripts
+
+- **Replace keys that an agent could have read.** Before 0.10.1, it could still open a `.env` or a private key in your repository. Did you review with real keys there? Verdict can’t tell whether one was read.
+- **Does your agent sign in with such a file inside the repository?** It doesn’t find it any more. Move the file out of the repository, or name it in a variable such as `GOOGLE_APPLICATION_CREDENTIALS`.
+- **Thousands of such files, on Linux:** the review can refuse to start. Review in a fresh clone without them.
+- **A script that takes exit code 0 of `run` for a yes:** it only means that there is a review. Use `record` or `post`, then ask `gate`.
+
+[Which files can it read?](/concepts/sandbox#which-files-can-it-read) says what is hidden now, and what isn’t.
 
 ## 0.10: your open reviews
 

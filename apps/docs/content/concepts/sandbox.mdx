@@ -30,11 +30,28 @@ Your agent can read your repository and most other files on your computer. It ca
 
 **The usual places for keys and logins** are `~/.ssh`, `~/.aws`, `~/.config/gh`, Docker, Kubernetes, the cloud tools, `.netrc`, `.npmrc`, the keychain, and the logins of all agents that Verdict knows. The agent’s own login stays readable, because it needs that one.
 
-**Only the name and the place count.** A key in `~/notes.txt` isn’t hidden, and neither is one in the middle of your code, or the `.env` of another project. [Leave files out](/rules/leave-out#can-my-agent-still-read-them) has the names that count as a secret.
+**Files that are named like a secret** are hidden in every folder and every worktree of your repository, also when Git ignores them. The copy that your agent works in doesn’t have them either. [Leave files out](/rules/leave-out#which-names-count-as-a-secret) has the names. Your older reviews, in `.verdict/state`, are hidden too.
 
-**Files that Git ignores** aren’t in the copy that your agent works in. But they are still in your own folder, and there it can read them like any other file.
+**Other files that Git ignores** aren’t in the copy. But they are still in your own folder, and there your agent can read them.
 
 What it reads, it can send to its model, because it has to reach that. This is the same as without Verdict.
+
+### What can it still find?
+
+Only the name and the place count, not what is in a file. So these stay readable:
+
+- A key in a file with an ordinary name, such as `~/notes.txt`, or in the middle of your code.
+- The `.env` of another project.
+- A secret file that you renamed, or that has a second name (a hard link).
+- On Linux, a secret file that appears while the review runs.
+- What your agent signs in with, and the folder that it is installed in.
+- For an agent with a shell, the history of Git. A key that was ever committed is in there.
+
+**Nothing in your repository is hidden** on Windows, with `--allow-unsandboxed-review`, and from Codex on a Mac. [The manual](https://github.com/stainless-code/verdict/blob/main/docs/manual.md#review-sandbox) has the rare cases.
+
+### And when Verdict can’t hide them?
+
+Then the review doesn’t start. This can happen on Linux, with thousands of such files or a very large folder. Review in a fresh clone without your secret files, or in CI.
 
 ## Can it search the web?
 
@@ -79,7 +96,7 @@ They count for one command. No file and no variable can set them, so a repositor
 
 ## Other programs that run
 
-- **`verdict verify --sandbox`** runs a test without any network, also on a Mac. Without that option, the test runs as you.
+- **`verdict verify --sandbox`** runs a test without any network, also on a Mac. The test can still read a `.env` in your repository, because many tests need it. Without that option, the test runs as you.
 - **`verdict loop`** lets your agent edit your files while it fixes. This part has no sandbox.
 - **An [extension](/build/extensions)** has no network either, and only runs when you listed it with its checksum.
 

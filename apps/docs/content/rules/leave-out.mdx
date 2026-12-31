@@ -31,7 +31,7 @@ preview: 1 included, 2 excluded (318 bytes reviewed, 266 excluded)
 Two kinds of files are always left out:
 
 - **Written by a program:** lockfiles, minified files, snapshots, `dist`, `vendor`, and what `.gitattributes` marks as `linguist-generated`.
-- **Files for secrets:** `.env` and its relatives, private keys, `.npmrc`, `credentials.json`, the state of Terraform and others. Templates such as `.env.example` stay in.
+- **Files for secrets:** `.env`, private keys and others, [by their name](#which-names-count-as-a-secret).
 
 ## Leave out more
 
@@ -49,17 +49,28 @@ The last line brings something back that would be missing otherwise. Commit the 
 
 For a single review, use `--ignore "translations/**"`.
 
+## Which names count as a secret?
+
+| Kind | Names |
+| --- | --- |
+| Variables | `.env`, `.env.*`, `.envrc` |
+| Keys and certificates | `*.pem`, `*.key`, `*.p12`, `*.pfx`, `*.jks`, `*.ppk`, `*.keystore`, `id_rsa`, `id_ed25519`, `id_ecdsa`, `id_dsa` |
+| Logins | `.netrc`, `.npmrc`, `.pypirc`, `.pgpass`, `.htpasswd`, `credentials.json`, `kubeconfig` |
+| Terraform | `*.tfstate`, `*.tfstate.*` |
+
+Large and small letters are the same. Templates stay in: `.env.example`, `.env.sample`, `.env.template`, `.env.dist` and `.env.defaults`.
+
 ## Can I bring a secret file back?
 
 No. No option and no pattern does that. Renaming doesn’t help either: a file that was called `.env` before the change stays out.
 
 ## Can my agent still read them?
 
-**Files for secrets: no.** They aren’t in the copy that your agent works in, and the sandbox hides them in your own folder. This isn’t so on Windows, with `--allow-unsandboxed-review`, and with Codex on a Mac.
+**Files for secrets: no.** They aren’t in the copy that your agent works in, and the sandbox hides them in your own folder. This isn’t so on Windows, with `--allow-unsandboxed-review`, and with Codex on a Mac. A file that you renamed yourself, such as `.env` to `notes.txt`, isn’t hidden either.
 
 **All others: yes.** A lockfile, or a file from `.verdict/ignore`, is only taken out of the change that is reviewed. Your agent can still open it to understand the rest.
 
-[Which files can it read?](/concepts/sandbox#which-files-can-it-read) has the whole answer.
+[What can it still find?](/concepts/sandbox#what-can-it-still-find) has the whole list.
 
 ## What about a key inside a file?
 

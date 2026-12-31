@@ -18,7 +18,7 @@ The message of Verdict ends with a line that starts with `try:`. That is often a
 
 Your agent only starts inside a sandbox, and there is none. `verdict doctor` names the command that helps on your system. On Linux, that is mostly [installing `bubblewrap`](/start/install#linux). In a container, it also needs the right to create namespaces. Windows has no such sandbox: use WSL, or give your consent with `--allow-unsandboxed-review`.
 
-On Linux, this also comes for an agent that isn’t tested there. [Which agent reviews?](/agents) lists the ones that are.
+On Linux, this also comes for an agent that isn’t tested there. [Which agent reviews?](/agents) lists the ones that are. When the message is about secret files, review in a fresh clone without them.
 
 ### “gives its model a shell” or `agent-has-shell`
 
@@ -84,7 +84,9 @@ Verdict costs nothing. Your agent uses its model up to four times for one review
 
 ### Does Verdict see my code?
 
-Verdict runs on your computer and has no server. Your agent sends what it reads to the provider of its model. It can read your repository and most other files on your computer. It can’t read the usual places for keys and logins, nor files in your repository that are named like a secret, such as `.env`. A key in any other file isn’t hidden: [Which files can it read?](/concepts/sandbox#which-files-can-it-read) [What the agent can reach](/concepts/sandbox) has the details.
+Verdict runs on your computer and has no server. Your agent sends what it reads to the provider of its model. It can read your repository and most other files on your computer. It can’t read the usual places for keys and logins, nor files in your repository that are named like a secret, such as `.env`. A key in any other file isn’t hidden: [What can it still find?](/concepts/sandbox#what-can-it-still-find)
+
+Did you review with a version before 0.10.1 while real keys were in such files? Verdict can’t tell whether your agent read one, so replace those keys.
 
 ### Can I use a local model?
 

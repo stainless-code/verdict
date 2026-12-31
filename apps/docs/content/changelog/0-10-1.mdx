@@ -1,0 +1,28 @@
+---
+title: Verdict 0.10.1
+seo:
+  title: Verdict 0.10.1, what changed
+description: "Your reviewing agent can’t open the secret files in your repository any more, and a change that misses its issue gets its review in CI too."
+type: changelog
+slug: changelog/0-10-1
+date: 2026-12-31
+changelog:
+  version: 0.10.1
+---
+
+## Safer
+
+- **Your agent can’t open the secret files in your repository any more,** such as `.env` or a private key. Until now they were only left out of the change, and it could still find them. [Which files can it read?](/concepts/sandbox#which-files-can-it-read)
+
+## Corrected
+
+- **A change that breaks a point of its issue gets its review in CI too.** With two reviewers, the job stopped before it posted anything. Now the review names the point, and the gate still says no. [Every pull request](/review/every-pull-request)
+- **On Linux, a review starts more reliably.** When another program changes a folder at the wrong moment, Verdict tries again, three times in all.
+
+## Look at this before you update
+
+- **Did you review while real keys were in such files?** Verdict can’t tell whether an agent read one. To be safe, replace those keys.
+- **These files aren’t hidden everywhere:** not on Windows, not with `--allow-unsandboxed-review`, and not from Codex on a Mac. [What can it still find?](/concepts/sandbox#what-can-it-still-find)
+- **A script that takes exit code 0 of `run` for a yes** has to ask `gate`.
+
+[Update to a new version](/reference/updating) has all steps, and every detail is in [the release on GitHub](https://github.com/stainless-code/verdict/releases/tag/v0.10.1).

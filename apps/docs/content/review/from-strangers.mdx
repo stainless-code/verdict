@@ -32,6 +32,7 @@ These are the usual commands. The protection is on by default, and you don’t c
 ## What stays open?
 
 - **It can still read a lot:** your repository and most other files on your computer. It can’t read the usual places for keys and logins, nor files in your repository that are named like a secret, such as `.env`. An agent that was talked over can write what it reads into the review. Read a review before you post it.
+- **Older versions hid less.** Did you review with a version before 0.10.1 while real keys were in such files? Verdict can’t tell whether your agent read one, so replace those keys.
 - **On a Mac, the network is open.** The agent has no tool to search or fetch with, but the sandbox wouldn’t stop one. On Linux, it only lets through what goes to the provider of its model.
 - **On a Mac, it can see the variables of your other programs.** Don’t keep keys in the environment of an editor or a terminal that stays open.
 - **On Windows there is no sandbox.** Review strangers on Linux or in WSL.
@@ -41,7 +42,7 @@ These are the usual commands. The protection is on by default, and you don’t c
 
 ## Try their code
 
-Reading is one thing, running is another. Their tests are their code, so run them in the sandbox, without network and without your keys:
+Reading is one thing, running is another. Their tests are their code, so run them in the sandbox, without network and without your saved logins:
 
 {/* not run: system */}
 
@@ -50,7 +51,7 @@ gh pr checkout 12
 verdict verify acme/shop 12 --sandbox
 ```
 
-[Prove that a fix works](/guides/prove-a-fix) shows where the command comes from. The strongest wall is another machine: a virtual one, or a CI runner that has no keys.
+[Prove that a fix works](/guides/prove-a-fix) shows where the command comes from. Their tests can still read a `.env` in your repository, so do this in a clone without one. The strongest wall is another machine: a virtual one, or a CI runner that has no keys.
 
 ## In CI
 

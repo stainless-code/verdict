@@ -10,7 +10,7 @@
       },
       "devDependencies": {
         "@playwright/test": "1.65.2",
-        "@stainless-code/verdict": "0.10.0",
+        "@stainless-code/verdict": "0.10.1",
         "@types/bun": "1.4.0",
         "@types/node": "26.1.2",
         "@types/three": "0.187.0",
@@ -389,19 +389,19 @@
 
     "@sindresorhus/is": ["@sindresorhus/is@4.6.0", "", {}, "sha512-t09vSN3MdfsyCHoFcTRCH/iUtG7OJ0CsjzB8cjAmKc/va/kIgeDI/TxsigdncE/4be734m0cvIYwNaV4i2XqAw=="],
 
-    "@stainless-code/verdict": ["@stainless-code/verdict@0.10.0", "", { "optionalDependencies": { "@stainless-code/verdict-darwin-arm64": "0.10.0", "@stainless-code/verdict-darwin-x64": "0.10.0", "@stainless-code/verdict-linux-arm64": "0.10.0", "@stainless-code/verdict-linux-x64": "0.10.0", "@stainless-code/verdict-win32-arm64": "0.10.0", "@stainless-code/verdict-win32-x64": "0.10.0" }, "bin": { "verdict": "bin/verdict.js" } }, "sha512-K3PLfqD+nYm0RXAgpJQDOWaeHC+d0R3nFfygPMbV/X8VvXYjjcNuSEQX+8giu97WpbNwYSQoAPE1unKrUfb0XA=="],
+    "@stainless-code/verdict": ["@stainless-code/verdict@0.10.1", "", { "optionalDependencies": { "@stainless-code/verdict-darwin-arm64": "0.10.1", "@stainless-code/verdict-darwin-x64": "0.10.1", "@stainless-code/verdict-linux-arm64": "0.10.1", "@stainless-code/verdict-linux-x64": "0.10.1", "@stainless-code/verdict-win32-arm64": "0.10.1", "@stainless-code/verdict-win32-x64": "0.10.1" }, "bin": { "verdict": "bin/verdict.js" } }, "sha512-7/F57h6q1bI7HpYStk4D+2Z/B9CCco7j8gc0piMGMpsFS0wXMKG9keuPLYDKsVHuW3DA20qGyFtMhmXhHKQt5A=="],
 
-    "@stainless-code/verdict-darwin-arm64": ["@stainless-code/verdict-darwin-arm64@0.10.0", "", { "os": "darwin", "cpu": "arm64" }, "sha512-PAYLge3tGVRVDMjVK58q71TUJb2mKwjz3kBLpr2kJ5HT1rUgLT6fPJQQ6u6AStgSjzLvil7nOHwbgkLB7Lzv2Q=="],
+    "@stainless-code/verdict-darwin-arm64": ["@stainless-code/verdict-darwin-arm64@0.10.1", "", { "os": "darwin", "cpu": "arm64" }, "sha512-7x56Wp7qj9ZBXnCIon2/63qGNDoitqbs8xhXeyd4Mwx1Rftbw1ZuMEcIPsuPHbi5bjjfp+hRZL4zel5UsRdo+A=="],
 
-    "@stainless-code/verdict-darwin-x64": ["@stainless-code/verdict-darwin-x64@0.10.0", "", { "os": "darwin", "cpu": "x64" }, "sha512-hN5WzEk/IhDj7xAFIDGWze4J2aLCVjnANUck0gL80Ll4kWqcOWK0oBx05Tia1fOgBha5bHlSzlxlzms2U7oJ3A=="],
+    "@stainless-code/verdict-darwin-x64": ["@stainless-code/verdict-darwin-x64@0.10.1", "", { "os": "darwin", "cpu": "x64" }, "sha512-lB6Lzjavd5bVNshdrZmxpTWyIt7E7lsgGCsA1Q3tQ6iS8/or7Q70vqjR9l9b0utVLBkGW+LnOzW+SKCXGrXdAA=="],
 
-    "@stainless-code/verdict-linux-arm64": ["@stainless-code/verdict-linux-arm64@0.10.0", "", { "os": "linux", "cpu": "arm64" }, "sha512-tf6LhKo2Jeu9DnnashmoEgAL/AVyDe7Z6b8aFrF4T2xQBJDz13JdzzcN+SIAU2ZHbPvGJrcwLe5ixRLKR/VHcQ=="],
+    "@stainless-code/verdict-linux-arm64": ["@stainless-code/verdict-linux-arm64@0.10.1", "", { "os": "linux", "cpu": "arm64" }, "sha512-f+6+WsraJUSVOtJLVQRLMvryqmQGUFiethnsOp8/buYnr+4Anq/WIRDrbWIdkqYXVn/TE5Ip/uywqQm8b3LhqQ=="],
 
-    "@stainless-code/verdict-linux-x64": ["@stainless-code/verdict-linux-x64@0.10.0", "", { "os": "linux", "cpu": "x64" }, "sha512-RCPm6RDogN9d2Zur455Dkzwjh5wAh5Ro9zoRdtq9rOupoe5+PcVCTGU1NEbFBkDw4dqTe6MdGI9EZO22oi2+Eg=="],
+    "@stainless-code/verdict-linux-x64": ["@stainless-code/verdict-linux-x64@0.10.1", "", { "os": "linux", "cpu": "x64" }, "sha512-HF23Sfx8KfDjyNsh0yNs/dthy+6FeGUrirWtxMVVyIxVPjmeUm0V1iPLwznymulFFfJuJNmxLkcVnhDFownRuQ=="],
 
-    "@stainless-code/verdict-win32-arm64": ["@stainless-code/verdict-win32-arm64@0.10.0", "", { "os": "win32", "cpu": "arm64" }, "sha512-ZikRlVaTS9s8IIUXlIL5C641JctYSQIAn6evkGZuiccufAD1gWTYxzM8zmiZvzjd1h/9PaBohU5hKv3dt2uivg=="],
+    "@stainless-code/verdict-win32-arm64": ["@stainless-code/verdict-win32-arm64@0.10.1", "", { "os": "win32", "cpu": "arm64" }, "sha512-YdvD5eg8DIE1ebKbjbMAWjcIbeS9jRW9AaUfeAJ7KGktvUB5rYGc+q1e/TkSvDJcgPSPj8gvBpShiCubIXMJ1Q=="],
 
-    "@stainless-code/verdict-win32-x64": ["@stainless-code/verdict-win32-x64@0.10.0", "", { "os": "win32", "cpu": "x64" }, "sha512-HwPwA3UyyFcX1gLJvOCVDiJ0Ejuf5t3+zLIDhSXLZYuamKqbXxfpSsVlf9KjVQ9kWX88Bo4kOHGthRmC5ClhSw=="],
+    "@stainless-code/verdict-win32-x64": ["@stainless-code/verdict-win32-x64@0.10.1", "", { "os": "win32", "cpu": "x64" }, "sha512-mlNuCX+rIIG9/kGiGXRzCsw5ObblGQEqMXmd4HJxvQexVXocpAa6o4oQMJ9ClZLvWmxvhlo196iCtJSX1nPAXg=="],
 
     "@standard-schema/spec": ["@standard-schema/spec@1.1.0", "", {}, "sha512-l2aFy5jALhniG5HgqrD6jXLi/rUWrKvqN/qJx6yoJsgKhblVd+iqqU4RCXavm/jPityDo5TCvKMnpjKnOriy0w=="],
 
