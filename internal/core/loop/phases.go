@@ -82,10 +82,15 @@ func (p *flowPhases) review(
 	req.OnSpend, req.Admit = launches.measured, launches.admit
 	ran, ref := runcore.WithAgents(ctx, req, p.req.Flow.Agents)
 	launches.settleLast(ctx)
-	if ref != nil {
-		return launches.warnings, ref
+	switch {
+	case ref == nil:
+		return append(launches.warnings, ran.Warnings...), nil
+	case launches.refused != nil:
+		// The missing file is what the refused launch was for. What stopped the
+		// review is the refusal, and the run's warnings name the file.
+		return append(launches.warnings, ref.Warnings...), launches.refused
 	}
-	return append(launches.warnings, ran.Warnings...), nil
+	return launches.warnings, ref
 }
 
 // reviewLaunches is the launches of one review, each admitted and priced on a
@@ -98,6 +103,8 @@ type reviewLaunches struct {
 	model    string
 	attempts []*attemptCost
 	warnings []string
+	// refused is why a launch was not admitted, nil while each one was.
+	refused *core.RefusalError
 }
 
 func (l *reviewLaunches) measured(attempt int, usd, pricedBy string) {
@@ -107,6 +114,11 @@ func (l *reviewLaunches) measured(attempt int, usd, pricedBy string) {
 }
 
 func (l *reviewLaunches) admit(ctx context.Context, attempt int) *core.RefusalError {
+	l.refused = l.admitNext(ctx, attempt)
+	return l.refused
+}
+
+func (l *reviewLaunches) admitNext(ctx context.Context, attempt int) *core.RefusalError {
 	l.settleLast(ctx)
 	if attempt > 1 && l.p.spentOut != nil {
 		if ref := l.p.spentOut(l.p.cost(l.dir)); ref != nil {

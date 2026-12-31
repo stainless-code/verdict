@@ -49,6 +49,7 @@ type agentCommander struct {
 	fixCapped        bool
 	rejectUsage      bool
 	coverageLate     bool
+	forgetful        bool
 	followsProcedure bool
 }
 
@@ -134,6 +135,9 @@ func (a *agentCommander) review(checkout, artifact string) {
 	}
 	dir := filepath.Dir(artifact)
 	a.reviews++
+	if a.forgetful {
+		return
+	}
 	findings, receipts := a.findings(checkout), hunkReceipts(a.t, dir)
 	if findings != "[]" && a.severity != "informational" {
 		receipts = "[]"

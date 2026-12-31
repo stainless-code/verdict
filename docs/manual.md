@@ -6878,8 +6878,8 @@ a consumer can validate what it reads. It is always the four stages in pipeline 
 recipe declared none. `sha256` is over the selected entry's canonical JSON, so
 any field change moves it and the same document always hashes the same.
 
-A recipe **declares; it never dispatches**. `run` launches one process and
-never chooses a model: the recipe reaches the agent as one directive paragraph
+A recipe **declares; it never dispatches**. `run` launches the agent, once for
+each finder, cross-check and repair round, and never chooses a model: the recipe reaches the agent as one directive paragraph
 naming every resolved lens in order with its hint and caps, the synthesizer
 hint, and the declared budget, closing with the fact that these are
 declarations, not selections. Only validated ids, enums, bounded integers, and
