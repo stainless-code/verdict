@@ -29,7 +29,9 @@ Verdict runs verified copies of both. The engine therefore has to be one
 self-contained file, as the release binary is, not a package manager's wrapper
 script. The program is a Python script, and its interpreter is not pinned: the
 first line names `/usr/bin/python3`, so edit that line to the absolute path you
-trust before you record the digest.
+trust before you record the digest. On macOS, use the path that
+`xcrun -f python3` prints: `/usr/bin/python3` is a stand-in there that looks for
+the real one, which adds seconds to each start in Verdict's sandbox.
 
 ```json
 {

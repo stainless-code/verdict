@@ -1,11 +1,13 @@
 package extensioncore_test
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/stainless-code/verdict/internal/config"
@@ -29,16 +31,25 @@ fi
 printf ']}'
 `
 
-func opengrep(t *testing.T) config.PersonalExtension {
+const shippedPython = "/usr/bin/python3"
+
+// opengrep is the shipped program, with python in its first line as its README
+// has a user put it there.
+func opengrep(t *testing.T, python string) config.PersonalExtension {
 	t.Helper()
 	requireSandbox(t)
-	if _, err := os.Stat("/usr/bin/python3"); err != nil {
+	if _, err := os.Stat(python); err != nil {
 		testenv.SkipMechanismf(t, "no python3 where the program's first line names it")
 	}
 	body, err := os.ReadFile(filepath.Join("..", "..", "..", "contrib", "scanner-evidence", "verdict-evidence-opengrep"))
 	if err != nil {
 		t.Fatal(err)
 	}
+	shipped, rest, _ := bytes.Cut(body, []byte("\n"))
+	if string(shipped) != "#!"+shippedPython+" -I" {
+		t.Fatalf("the program begins with %q", shipped)
+	}
+	body = append([]byte("#!"+python+" -I\n"), rest...)
 	dir := t.TempDir()
 	program, engine := filepath.Join(dir, "verdict-evidence-opengrep"), filepath.Join(dir, "opengrep")
 	writeExecutable(t, program, string(body))
@@ -56,7 +67,7 @@ func opengrep(t *testing.T) config.PersonalExtension {
 
 func TestOpengrepConforms(t *testing.T) {
 	t.Parallel()
-	ext := opengrep(t)
+	ext := opengrep(t, requirePython(t, runtime.GOOS))
 	got, err := host(t, "").Conform(t.Context(), &ext)
 	if err != nil {
 		t.Fatal(err)
@@ -71,9 +82,10 @@ func TestOpengrepConforms(t *testing.T) {
 	}
 }
 
+// This one keeps the first line as it is shipped.
 func TestOpengrepScans(t *testing.T) {
 	t.Parallel()
-	ext := opengrep(t)
+	ext := opengrep(t, shippedPython)
 	got, err := host(t, "").Scan(t.Context(), &ext, content())
 	if err != nil {
 		t.Fatal(err)
@@ -89,7 +101,7 @@ func TestOpengrepScans(t *testing.T) {
 
 func TestServiceTest(t *testing.T) {
 	t.Parallel()
-	ext := opengrep(t)
+	ext := opengrep(t, requirePython(t, runtime.GOOS))
 	pin := func(path, sum string) map[string]any { return map[string]any{"path": path, "sha256": sum} }
 	entry := pin(ext.Path, ext.SHA256)
 	entry["kind"] = "evidence"
