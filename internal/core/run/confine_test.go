@@ -287,7 +287,7 @@ func fakeCanonical(t *testing.T, files map[string]string) (*workspace, string) {
 		writeUnder(t, canon, filepath.FromSlash(rel), body)
 	}
 	ws := &workspace{taken: true, tree: canon, base: t.TempDir(), name: "tree", git: contenttree.Git{Root: root}}
-	if err := ws.seal(canon, &withheld{rules: exclude.Secrets()}); err != nil {
+	if err := ws.oldSeal(canon, &withheld{rules: exclude.Secrets()}); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {

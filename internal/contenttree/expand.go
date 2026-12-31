@@ -17,6 +17,7 @@ const (
 	attrFilter   = "filter"
 	attrIdent    = "ident"
 	attrEncoding = "working-tree-encoding"
+	attrText     = "text"
 	attrSet      = "set"
 	attrUnset    = "unset"
 	attrNone     = "unspecified"
@@ -26,13 +27,14 @@ const (
 type pathAttrs struct {
 	filter  string
 	expands bool
+	raw     bool // git keeps every line ending
 }
 
 func (g Git) attributes(ctx context.Context, paths []string) (map[string]pathAttrs, error) {
 	if len(paths) == 0 {
 		return map[string]pathAttrs{}, nil
 	}
-	cmd := g.command("", "check-attr", flagZ, "--stdin", attrFilter, attrIdent, attrEncoding)
+	cmd := g.command("", "check-attr", flagZ, "--stdin", attrFilter, attrIdent, attrEncoding, attrText)
 	cmd.Stdin = strings.NewReader(strings.Join(paths, nul) + nul)
 	cmd.OutputCap = listCap
 	res, err := g.check(ctx, cmd)
@@ -54,6 +56,8 @@ func withAttr(a pathAttrs, name, value string) pathAttrs {
 	switch name {
 	case attrFilter:
 		a.filter = value
+	case attrText:
+		a.raw = value == attrUnset
 	case attrIdent:
 		a.expands = a.expands || value == attrSet
 	case attrEncoding:

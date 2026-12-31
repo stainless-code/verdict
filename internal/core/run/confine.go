@@ -173,17 +173,26 @@ func (w *workspace) take(ctx context.Context, secrets *withheld) (string, error)
 		return "", errNoCommander
 	}
 	contenttree.SweepSnapshots(ctx, w.git, base, time.Now())
-	dir, _, err := w.git.SnapshotUnder(ctx, base, w.deadline)
+	left := newSieve(w.git.Root, secrets)
+	dir, err := w.git.CopyUnder(ctx, base, w.deadline, left.take)
 	if err != nil {
 		return "", jq.Sealed("snapshot the reviewed tree", err)
 	}
-	if err := w.detach(ctx, dir); err != nil {
-		return "", jq.Sealed("detach the snapshot", errors.Join(err, w.git.RemoveCheckout(ctx, dir)))
-	}
-	if err := w.seal(dir, secrets); err != nil {
+	if err := w.seal(dir, left); err != nil {
 		return "", jq.Sealed("seal the snapshot", errors.Join(err, contenttree.RemoveTree(dir)))
 	}
 	return dir, nil
+}
+
+func (w *workspace) seal(dir string, left *sieve) error {
+	if err := left.missed(dir); err != nil {
+		return err
+	}
+	slices.Sort(left.links)
+	w.dropped, w.secrets, w.masked = left.links, left.secrets, left.config.sorted()
+	var err error
+	w.print, err = fingerprint(dir)
+	return err
 }
 
 func (w *workspace) place(base string) string {
@@ -193,68 +202,10 @@ func (w *workspace) place(base string) string {
 	return privateBase(w.git.Root, base, w.env)
 }
 
-func (w *workspace) seal(dir string, secrets *withheld) error {
-	dropped, err := stripLinks(dir)
-	if err != nil {
-		return err
-	}
-	w.dropped = dropped
-	if w.secrets, err = secrets.removeFrom(dir); err != nil {
-		return err
-	}
-	if w.masked, err = maskProjectConfig(dir); err != nil {
-		return err
-	}
-	if err := readOnly(dir); err != nil {
-		return err
-	}
-	w.print, err = fingerprint(dir)
-	return err
-}
-
-func stripLinks(dir string) ([]string, error) {
-	var links []string
-	err := walkRel(dir, func(p, rel string, d fs.DirEntry) error {
-		if d.Type()&fs.ModeSymlink == 0 {
-			return nil
-		}
-		links = append(links, rel)
-		return storepath.Remove(p)
-	})
-	slices.Sort(links)
-	if err != nil {
-		return nil, jq.Sealed("drop the snapshot's symlinks", err)
-	}
-	return links, nil
-}
-
-func readOnly(dir string) error {
-	dirs := []string{dir}
-	err := walkRel(dir, func(p, _ string, d fs.DirEntry) error {
-		if d.IsDir() {
-			dirs = append(dirs, p)
-			return nil
-		}
-		info, err := d.Info()
-		if err != nil {
-			return err //nolint:wrapcheck // sealed below
-		}
-		return os.Chmod(p, info.Mode().Perm()&ownerBits&^writeBits)
-	})
-	for i := len(dirs) - 1; i >= 0 && err == nil; i-- {
-		err = os.Chmod(dirs[i], readOnlyDirMode)
-	}
-	if err != nil {
-		return jq.Sealed("make the snapshot read-only", err)
-	}
-	return nil
-}
-
 // Windows applies no directory mode, and only the read-only attribute of a
 // file.
 const (
 	readOnlyDirMode = 0o500
-	ownerBits       = 0o700
 	writeBits       = 0o222
 )
 
@@ -275,20 +226,6 @@ func fingerprint(dir string) (string, error) {
 		return "", jq.Sealed("fingerprint the snapshot", err)
 	}
 	return hex.EncodeToString(h.Sum(nil)), nil
-}
-
-func (w *workspace) detach(ctx context.Context, dir string) error {
-	pointer := filepath.Join(dir, gitDir)
-	if info, err := os.Lstat(pointer); err != nil || !info.Mode().IsRegular() {
-		return jq.NewErrf("%s is not a worktree's .git file", pointer)
-	}
-	if err := storepath.Remove(pointer); err != nil {
-		return jq.Sealed("remove "+pointer, err)
-	}
-	if err := w.git.Prune(ctx); err != nil {
-		return jq.Sealed("prune the snapshot's registration", err)
-	}
-	return nil
 }
 
 func snapshotBase(root, tmp string, env map[string]string, git bool) (string, error) {
@@ -673,14 +610,6 @@ func walkRel(src string, visit func(p, rel string, d fs.DirEntry) error) error {
 	})
 }
 
-// Segments compare case-insensitively: APFS and NTFS fold case.
-func treeExcluded(rel string, d fs.DirEntry) bool {
-	if slices.ContainsFunc(strings.Split(rel, slash), func(seg string) bool { return strings.EqualFold(seg, gitDir) }) {
-		return true
-	}
-	return contenttree.HasPathPrefixFold(rel, stateRel) || (strings.EqualFold(rel, config.VerdictDir) && !d.IsDir())
-}
-
 func (v *view) leaveOut(root, rel, shown string, patterns [][]string) bool {
 	entry := matchedConfig(root, strings.Split(rel, slash), patterns)
 	if entry != "" {
@@ -700,7 +629,7 @@ func (v *view) copyTree(src string, budget *hashBudget) error {
 	to := copier{stamps: v.tree, summed: budget.sum}
 	return walkRel(src, func(p, rel string, d fs.DirEntry) error {
 		switch {
-		case treeExcluded(rel, d), v.leaveOut(src, rel, rel, v.omits):
+		case stateOrGit(rel, d.IsDir()), v.leaveOut(src, rel, rel, v.omits):
 			return skipEntry(d)
 		case d.Type()&fs.ModeSymlink != 0:
 			v.dropped = append(v.dropped, rel)

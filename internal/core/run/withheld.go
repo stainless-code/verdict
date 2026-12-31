@@ -13,7 +13,6 @@ import (
 	"github.com/stainless-code/verdict/internal/exclude"
 	"github.com/stainless-code/verdict/internal/hunks"
 	"github.com/stainless-code/verdict/internal/jq"
-	"github.com/stainless-code/verdict/internal/storepath"
 )
 
 const (
@@ -84,23 +83,6 @@ func (w *withheld) covers(name string) (string, bool) {
 func secretPattern(rules []exclude.Rule, name string) (string, bool) {
 	rule, drop := exclude.SecretRule(rules, name, "")
 	return strings.TrimPrefix(rule.Pattern, "*/"), drop
-}
-
-// removeFrom takes the files out of the snapshot that every copy is made from.
-func (w *withheld) removeFrom(tree string) (maskedConfig, error) {
-	var left maskedConfig
-	err := walkRel(tree, func(p, rel string, d fs.DirEntry) error {
-		pattern, ok := w.covers(rel)
-		if d.IsDir() || !ok {
-			return nil
-		}
-		left.add(rel, pattern)
-		return storepath.Remove(p)
-	})
-	if err != nil {
-		return maskedConfig{}, jq.Sealed("leave the tree's secret files out", err)
-	}
-	return left, nil
 }
 
 // leaveOut goes by the rule alone: the names of a change are paths of the

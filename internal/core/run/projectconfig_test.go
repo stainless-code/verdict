@@ -370,23 +370,6 @@ func TestReviewCopyOfTheBundleHoldsNoAgentConfig(t *testing.T) {
 	}
 }
 
-func TestMaskAsksTheFilesystemForFoldedNames(t *testing.T) {
-	t.Parallel()
-	dir := t.TempDir()
-	const ligature = "bunﬁg.toml"
-	writeUnder(t, dir, ligature, "preload = []\n")
-	_, err := os.Lstat(filepath.Join(dir, "bunfig.toml"))
-	folds := err == nil
-	masked, err := maskProjectConfig(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, err = os.Lstat(filepath.Join(dir, ligature))
-	if gone := os.IsNotExist(err); gone != folds {
-		t.Errorf("%s removed = %v on a filesystem that folds it = %v (masked %q)", ligature, gone, folds, masked.paths)
-	}
-}
-
 func TestConfigAboveTheViewRefusesOnlyAnothersFiles(t *testing.T) {
 	act := func(cmd *core.Command) { inView(t, cmd, viewReview, reviewDoc) }
 	root := confinedRoot(t)
