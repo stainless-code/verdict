@@ -155,7 +155,7 @@ for ci in true 1 false ""; do
   run_review run acme/app local-monthly --finders 1 --agent claude --json
   assert_exit "a run with a monthly limit and CI='$ci'" 0
   assert_json_field "with CI='$ci' the warning about the monthly limit is there $want times" "$want" \
-    '[.warnings[] | select(startswith("your monthly limit of $100 counts only what this checkout has recorded"))] | length'
+    '[.warnings[] | select(startswith("your monthly limit of $100 counts only what this runner has recorded"))] | length'
 done
 unset CI
 

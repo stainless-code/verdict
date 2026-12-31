@@ -7151,9 +7151,10 @@ only when a spend guard is set: `REVIEW_BUDGET_USD` env (wins) or the typed
 `budget_usd` default in `.verdict/config.json`, resolved per file group. The
 monthly spend ceiling (`monthly_budget_usd` in `defaults` and `spend.monthly_budget_usd`
 in personal settings) caps month-to-date recorded spend plus the pending run's
-projected cost. Precedence is stricter wins: the effective ceiling is the smaller
-of the repo and personal caps, the personal layer can never raise the repo ceiling,
-and both are exposed in the config spend view (`monthly_budget_usd`,
+projected cost. Each counts something else: your own holds for all repositories
+you review on this computer together, the repository's for that one alone, and the
+first one reached stops the run ([what they count](#what-the-monthly-limits-count)).
+Neither can raise the other, and both are exposed in the config spend view (`monthly_budget_usd`,
 `monthly_repo_cap`, `monthly_personal_cap`). A ceiling set in either layer is
 validated strictly: a positive finite number, refusing `bad-config` for negative,
 `NaN`, `Inf`, or non-numeric values. Unset leaves a group with no ordinary monetary
@@ -7224,10 +7225,38 @@ same moment can both pass it. Without any limit the receipt of a run with one
 finder asks nothing: a ledger that cannot take it, or a cost nobody reports, neither
 stops the run nor prints a warning.
 
-The monthly ceiling (`monthly_budget_usd`) is month-to-date spend — exact
-decimal sum of cost receipts in `.verdict/state/*/budget.json` and `cost.json`
-whose `at` timestamp is in the current UTC `YYYY-MM` — plus the pending run's
-projected cost. When the sum exceeds `monthly_budget_usd`, `run` refuses typed
+#### What the monthly limits count
+
+Both count what **you** reviewed on **this computer** in the current UTC month:
+
+| Limit            | Where it is set                                         | What counts toward it                            |
+| ---------------- | ------------------------------------------------------- | ------------------------------------------------ |
+| yours            | `spend.monthly_budget_usd` in the operator settings     | all repositories together                        |
+| the repository's | `defaults.monthly_budget_usd` in `.verdict/config.json` | this repository, in all its clones and worktrees |
+
+What a colleague spends, or you on another computer, counts toward neither. For
+that, set a limit at your provider.
+
+- `run` and `loop` keep the cost of each run in
+  `<state home>/verdict/spend/<YYYY-MM>.jsonl` (`$XDG_STATE_HOME`, else
+  `~/.local/state`, on Windows `%LOCALAPPDATA%`), with and without a limit. Each
+  line names its repository: the host and path of its `origin`, or its git folder
+  where there is none. A cost stays there when you delete the bundle or the clone.
+- Before a run starts, the receipts of all worktrees of its repository are taken
+  over into that file, each one once. The first time in a month `run` says so:
+  `$1.50 from earlier runs in github.com/acme/app now counts toward your monthly
+limit too`. What you spent in another repository before verdict kept this file is
+  missing until you run verdict there, so the first month's sum can be too low.
+- A run that is at work counts with what it will likely cost, for your other runs:
+  its `--max-cost-usd`, or else the median of what runs in its repository cost this
+  month. That ends when its cost is known, or when it cannot be running any more. A
+  run without any limit counts only once it has ended.
+- A refusal names the sum, and for your own limit the repositories that cost most.
+- Without a home folder there is no such file: `run` warns, and only what this
+  checkout has recorded counts.
+
+The sum is the exact decimal sum of the receipts whose `at` is in the month, plus
+the pending run's projected cost. When it exceeds the limit, `run` refuses typed
 `spend-capped` before launching any agent process. The per-invocation
 `--consent-over-budget` flag is the sole consent and is never persisted. `run` reads
 the ceiling its bundle captured at the `fetch`, so after raising your own, fetch

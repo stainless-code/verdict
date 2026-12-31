@@ -582,7 +582,7 @@ func mtdOfBoth(mtd *core.ReportMTD) string {
 		}
 		return " of " + whose + " $" + strconv.FormatFloat(*limit, 'f', -1, mtdFloatBits)
 	}
-	line := "mtd: " + mtd.Month + " " + mtdSpend(mtd, "") + of(mtd.MonthlyPersonalCap, "your") +
+	line := fmt.Sprintf("mtd: %s %s", mtd.Month, mtdSpend(mtd, "")) + of(mtd.MonthlyPersonalCap, "your") +
 		", $" + visibleUSD(strconv.FormatFloat(*mtd.RepositoryUSD, 'f', -1, mtdFloatBits), "") + " in this repository" +
 		of(mtd.MonthlyRepoCap, "its")
 	if mtd.RemainingUSD != nil {

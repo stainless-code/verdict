@@ -438,7 +438,7 @@ func (st *state) warnMonthlyInCI(monthlyCap string) {
 	if ci := st.req.Env["CI"]; monthlyCap == "" || ci == "" || ci == "false" {
 		return
 	}
-	st.warn("your monthly limit of $" + monthlyCap + " counts only what this checkout has recorded, and a CI job usually starts " +
+	st.warn("your monthly limit of $" + monthlyCap + " counts only what this runner has recorded, and a CI job usually starts " +
 		"with nothing: it cannot hold over several jobs. Limit one run with " + flagMaxCost + ", and set a monthly limit on " +
 		"the key at your provider: " + core.CICostURL)
 }
