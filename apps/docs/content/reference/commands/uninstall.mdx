@@ -42,7 +42,7 @@ This command only removes the program. The rest stays until you delete it, so be
 | The log of what you ran | Delete `~/.local/state/verdict`, on Windows `%LOCALAPPDATA%\verdict` |
 | Your reviews | Delete `.verdict/state` in each repository |
 | The file for your CI | Delete `verdict-review.yml` and the include in `.gitlab-ci.yml`, then the secret and the variable at your code host |
-| The rules of the repository | Delete the rest of `.verdict` |
+| The rules of the repository | Delete the rest of `.verdict`. `.verdict/loop` in it is only what `verdict loop` wrote down |
 
 **Careful with the last one.** Everything in `.verdict` except `state` is usually committed, and belongs to your team. Deleting the whole folder deletes the rules too.
 

@@ -8,6 +8,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { harmOf } from "../../examples/pages";
 import { FAQS } from "../components/seo/faqs";
 import { header, sidebar } from "../navigation";
 import { product } from "../product";
@@ -131,6 +132,9 @@ function codeProblems(body: string): string[] {
       .map(
         ([, , , , code = ""]) => `code without a language: ${startOf(code)}`,
       ),
+    ...fences
+      .filter(([, , , language = ""]) => language.trim() === "sh")
+      .flatMap(([, , , , code = ""]) => harmOf(code)),
   ];
 }
 

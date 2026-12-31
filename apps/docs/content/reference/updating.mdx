@@ -11,6 +11,13 @@ Verdict is before version 1.0, so a step such as 0.9 to 0.10 can change somethin
 
 ```sh
 verdict upgrade --dry-run
+```
+
+That shows what would happen. To install one exact version, such as for your CI:
+
+{/* not run: installs */}
+
+```sh
 npm i -g @stainless-code/verdict@0.11.0
 ```
 
@@ -26,14 +33,16 @@ verdict fetch acme/shop 12
 
 ## 0.11: does it concern you?
 
-With two reviewers, no limit in dollars, and no script around Verdict, there is nothing to do.
+Look at these four rows. When none of them is about you, there is nothing to do for 0.11.
+
+**Do you come from a version before 0.10.1?** Then read [the part about your keys](#0101-your-keys-and-your-scripts) as well. You may have to replace some.
 
 | Is this you? | What is different | Do this |
 | --- | --- | --- |
 | You have a limit in dollars, and review with one reviewer | That review counts now, and can refuse, also in CI when the runner keeps the folder | See below |
 | You call `fetch-local --range` with one commit | It refuses with `bad-range` and exit code 1 | `--range abc123~1..abc123` for that commit, `--base abc123` for everything after it |
 | Your code host names changed files but sends no change | `fetch` refuses with `fetch-failed` | Fetch again |
-| A script reads `.run.out` after a review with one reviewer | It is JSON for `claude`, `codex`, `opencode` and `pi` | Take the answer out of the JSON. For `claude`, `-- --output-format text` keeps the text, but then no cost is recorded |
+| A script reads `.run.out` after a review with one reviewer | It is JSON for `claude`, `codex`, `opencode` and `pi` | Read the answer from the JSON. For `claude`, it is in the field `result`, and `-- --output-format text` brings the plain text back, but then no cost is recorded |
 
 **One reviewer** means `--finders 1`, `--budget light`, `finders: 1` in a file, or a small change with `--budget auto`. The extension for VS Code uses `--budget auto`.
 
@@ -47,7 +56,7 @@ With two reviewers, no limit in dollars, and no script around Verdict, there is 
 
 - **A green `verdict run` can mean that there was nothing to review.** [`gate` says so](/rules/leave-out#what-if-nothing-is-left), with `--json` in `data.note`.
 - **An agent that writes nothing is started once more,** and you pay for that start too. A limit for the month holds for it as well.
-- **Claude Code doesn’t read its own notes in a review any more,** also not from a folder in `autoMemoryDirectory`. Put what a review has to know into [your rules](/rules/teach).
+- **Claude Code doesn’t read its own notes in a review any more.** It writes these for itself while you work, and you can choose their folder with `autoMemoryDirectory`. Your own sessions still read them. Put what a review has to know into [your rules](/rules/teach).
 
 ## 0.10.1: your keys and your scripts
 

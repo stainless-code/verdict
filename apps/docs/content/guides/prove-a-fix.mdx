@@ -70,7 +70,7 @@ verdict verify acme/shop 12 --sandbox
 receipt: .verdict/state/12/verify-receipt.json
 ```
 
-The command ran in a clean copy of the code, without network and without your keys. Verdict wrote down the command, the result, and the exact code that it ran on.
+The command ran in a clean copy of the code, without network and without your saved logins. Verdict wrote down the command, the result, and the exact code that it ran on.
 
 Now claim that the finding is fixed, and let Verdict check the claim against that:
 
@@ -129,7 +129,7 @@ Before anything runs, Verdict looks at the command. It refuses what deletes a lo
 {/* shop: real */}
 
 ```json title=".verdict/state/local-work/patch.json"
-{ "verifyCmd": "rm -rf ~/" }
+{ "verifyCmd": "rm -rf build" }
 ```
 
 ```sh
@@ -141,7 +141,7 @@ error: refusing verifyCmd: matched 'rm -rf' (rm with a recursive flag destroys w
 try: rewrite verifyCmd to stay in-repo and non-destructive (run the test runner, not rm/mkfs/dd), then re-run
 ```
 
-This catches mistakes, not a clever attack. For that, there is the sandbox. Without `--sandbox`, the command runs as you.
+This catches mistakes, not a clever attack. Without `--sandbox`, the command runs as you. With it, there is no network and no saved login, but the command can still read most files on your computer. For somebody else’s code, [use a machine without keys](/review/from-strangers#try-their-code).
 
 ## What does it prove?
 

@@ -7,11 +7,11 @@ description: A change over 512,000 bytes is refused instead of skimmed. Leave fi
 
 Verdict refuses a change of more than 512,000 bytes. An agent that gets too much at once skims it, and then the review looks complete and isn’t.
 
-{/* shop: change */}
+Here, a file with 30,000 prices is staged:
+
+{/* shop: large */}
 
 ```sh
-for i in $(seq 1 30000); do echo "export const price$i = $i;"; done > prices.js
-git add .
 verdict fetch-local acme/shop big --staged
 ```
 

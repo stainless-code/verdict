@@ -50,19 +50,20 @@ When `fetch-local` says `empty diff`, nothing is staged or changed. `run` then s
 
 ## What will my agent see?
 
-Look at the list before you spend anything:
+Look at the list before you spend anything. Here, a `.env` and a lockfile are staged as well:
+
+{/* shop: with-secret */}
 
 ```sh
-printf 'KEY=1\n' > .env
-git add .env
 verdict fetch-local acme/shop coupon --staged --preview
 ```
 
 ```text
 …
-preview: 1 included, 1 excluded (318 bytes reviewed, 115 excluded)
+preview: 1 included, 2 excluded (318 bytes reviewed, 266 excluded)
   include cart.js (source, 318 bytes)
   exclude .env (default:secret, .env, secret-builtin, 115 bytes)
+  exclude package-lock.json (default:generated, package-lock.json, default, 151 bytes)
 …
 no bundle written: preview stops before the bundle directory
 ```
@@ -73,7 +74,10 @@ Files that are named like a secret are never part of the change that is reviewed
 
 Give it along, and [each of its points gets an answer](/rules/issue-or-spec):
 
+{/* shop: change */}
+
 ```sh
+git add cart.js
 verdict fetch-local acme/shop coupon --staged --spec issue.md
 ```
 

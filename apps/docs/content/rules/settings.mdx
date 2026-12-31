@@ -21,7 +21,8 @@ Without any settings, you say what blocks with each command. For a team it’s b
 Commit it. From then on, an open finding that is important or worse stops the merge, whatever the command says:
 
 ```sh
-git add .verdict && git commit -qm "Rules for reviews"
+git add .verdict/config.json
+git commit -qm "Rules for reviews" -- .verdict/config.json
 git add cart.js
 verdict fetch-local acme/shop coupon --staged
 verdict run acme/shop local-coupon --agent claude

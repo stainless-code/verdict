@@ -13,7 +13,7 @@ export const ways = {
       "verdict record acme/shop local-work",
       "verdict gate acme/shop local-work --max-severity important",
     ].join("\n"),
-    text: "The same agent reviews twice, and the second time it doesn’t know what it said before. Each quote is compared with the change, unread lines are named, and the last command ends with 0 or 1.",
+    text: "The same agent reviews twice, and the second time it doesn’t know what it said before. Each quote is compared with the change, unread lines are named, and the last command ends with 0 only for a yes.",
   },
 };
 

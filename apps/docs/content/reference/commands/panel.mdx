@@ -20,7 +20,7 @@ Sometimes two reviewers aren’t enough, for example for a payment. `panel` writ
 
 ```sh
 git add .verdict/config.json
-git commit -qm "Three models look at each change"
+git commit -qm "Three models look at each change" -- .verdict/config.json
 git add cart.js
 verdict fetch-local acme/shop work --staged
 verdict run acme/shop local-work --agent claude --finders 1

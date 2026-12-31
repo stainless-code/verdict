@@ -92,4 +92,4 @@ else:
     pathlib.Path(path).write_text(json.dumps(review))
 
 if pathlib.Path(__file__).name == "claude" and "--output-format" in sys.argv:
-    print(json.dumps({"type": "result", "result": "Done.", "total_cost_usd": 0.02}))
+    print(json.dumps({"type": "result", "result": "Done.", "total_cost_usd": 0.16}))

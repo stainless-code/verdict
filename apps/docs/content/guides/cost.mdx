@@ -22,21 +22,23 @@ verdict report acme/shop local-coupon --cost
 
 ```text
 …
-measured: $0.08 from 1 spend receipt(s) the agent CLIs priced
+measured: $0.64 from 1 spend receipt(s) the agent CLIs priced
 …
 ```
 
-The number comes from your agent, and the one above is invented for this shop.
+`measured:` is the line that counts. The number comes from your agent, and one receipt is one `verdict run` with everything that it started. The one above is invented, but near a real one. The line `cost:` above it is only for agents that write down their own numbers. It mostly says `n/a`.
 
 ## What is realistic?
 
-**Count on more than half a dollar, also for a tiny change.** One real trial, on 31 December 2026: Claude Code with Sonnet, two reviewers, a change of seven lines. Two reviews cost 1.25 dollars together, or a bit more. Even a tiny change starts four runs of your agent.
+**Count on more than half a dollar, also for a tiny change.** A real trial on 31 December 2026, with Claude Code and Sonnet: two full reviews of a change of seven lines cost a bit more than 60 cents each. A full review is two reviewers and two checks, so even a tiny change starts your agent four times.
 
-Your own numbers depend on the model and on the size of the change, so look at a few of your reviews. When one agent didn’t say what it cost, the sum begins with `at least`.
+Your own numbers depend on the model and on the size of the change, so look at a few of your reviews. When an agent didn’t say what it cost, the printed sum starts with the words `at least`.
 
 ## Set a limit
 
-For a month, there are two places. One is for you, in all your repositories:
+**Each folder counts on its own.** With 50 dollars and three repositories, it can become 150 in a month. `verdict demo` doesn’t count at all. For one total, set a limit at the provider of your model.
+
+A limit for the month can stand in two places. One is for you, and applies to each of your repositories:
 
 {/* not run: system */}
 
@@ -53,7 +55,8 @@ The other is in the repository, for everybody who works on it:
 ```
 
 ```sh
-git add .verdict && git commit -qm "A limit for the month"
+git add .verdict/config.json
+git commit -qm "A limit for the month" -- .verdict/config.json
 ```
 
 When both are there, the smaller one counts.
@@ -77,9 +80,9 @@ When both are there, the smaller one counts.
 | --- | --- |
 | This one review anyway | Add `--consent-over-budget` to `run` |
 | More for you | Raise your own limit, fetch again, then run |
-| More for the repository | Bring the change to the branch where the review starts, fetch again, then run |
+| More for the repository | Commit the new limit. For a pull request, merge it into the branch that the pull request goes into. Fetch again, then run |
 
-The review that goes over the limit still runs, because nobody knows its cost before. Only a second try for an agent that wrote nothing doesn’t start then. Verdict can’t stop a model in the middle. For a hard limit, use the one of your provider.
+The review that goes over the limit still runs, because nobody knows its cost before. Once the limit is reached, Verdict doesn’t start a silent agent a second time. Verdict can’t stop a model in the middle. For a hard limit, use the one of your provider.
 
 ## Limit one review
 

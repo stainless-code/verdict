@@ -81,6 +81,8 @@ For a model on your own computer, that is a port instead: [Verdict with pi](/age
 
 Two things stay open there, and no setting closes them. The network is open, although your agent has no tool to search or fetch with. And it can see the variables of your other programs. For a change from a stranger, keep keys out of variables, or review on Linux.
 
+When Verdict itself was started with such a variable, it warns: “cannot hide other processes’ environments”, and the name. For your own code, you can go on. Otherwise start it from a terminal without that variable: `env -u GITHUB_TOKEN verdict run …`.
+
 Codex uses its own sandbox on a Mac. It can’t write outside its copy, but [it can read your keys](/agents/codex#what-do-i-agree-to), also a `.env`.
 
 ## What do I give up with each option?
@@ -96,7 +98,7 @@ They count for one command. No file and no variable can set them, so a repositor
 
 ## Other programs that run
 
-- **`verdict verify --sandbox`** runs a test without any network, also on a Mac. The test can still read a `.env` in your repository, because many tests need it. Without that option, the test runs as you.
+- **`verdict verify --sandbox`** runs a test without any network, also on a Mac. The test can still read most files on your computer, also a `.env`, of this project and of others. So [run a stranger’s code](/review/from-strangers#try-their-code) on a machine without keys. Without that option, the test runs as you.
 - **`verdict loop`** lets your agent edit your files while it fixes. This part has no sandbox.
 - **An [extension](/build/extensions)** has no network either, and only runs when you listed it with its checksum.
 

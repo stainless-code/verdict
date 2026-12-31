@@ -80,7 +80,7 @@ A check that is wrong too often is soon ignored. So [dismiss what is wrong](/gui
 4. Verdict posts one review.
 5. The gate answers.
 
-A pull request with only a lockfile costs nothing: no agent starts, the posted text says that nothing was reviewed, and the check is green.
+**A pull request that changes only files that are left out passes unread.** That is a lockfile, `dist` or `vendor`, for example. No agent starts, the posted text says that nothing was reviewed, and the check is green. To have such a folder read, [bring it back](/rules/leave-out#leave-out-more).
 
 Pushing again cancels the run that is under way.
 

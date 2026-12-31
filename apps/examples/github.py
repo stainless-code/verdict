@@ -36,6 +36,9 @@ def option(name):
 
 
 state = json.loads(STATE.read_text())
+if ARGS == ["pr", "checkout", str(state["number"])]:
+    git("switch", "-q", "coupon")
+    sys.exit(0)
 NUMBER, ME = state["number"], "ada"
 BASE, HEAD = git("rev-parse", "main").strip(), git("rev-parse", "coupon").strip()
 ISSUE = (SHOP / "issue.md").read_text()

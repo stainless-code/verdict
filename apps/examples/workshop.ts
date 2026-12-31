@@ -49,6 +49,16 @@ export const SITUATIONS = [
   "proved",
 ] as const;
 
+/** Changes that a page only looks at, so that no block has to make such files. */
+export const CHANGES = [
+  /** `cart.js`, a `.env` and a lockfile, all staged. */
+  "with-secret",
+  /** Only a lockfile, staged. */
+  "only-lockfile",
+  /** `cart.js` and a file of a megabyte, both staged. */
+  "large",
+] as const;
+
 /** Reviews of the change, each recorded and ready for the gate. */
 export const REVIEWS = [
   "made-up",
@@ -102,6 +112,8 @@ const HAS_PULL_REQUEST: readonly string[] = SITUATIONS.slice(2);
 
 const isReview = (name: string): name is Review =>
   (REVIEWS as readonly string[]).includes(name);
+const isChange = (name: string): name is (typeof CHANGES)[number] =>
+  (CHANGES as readonly string[]).includes(name);
 const isSituation = (name: string): name is Situation =>
   (SITUATIONS as readonly string[]).includes(name);
 
@@ -119,6 +131,12 @@ export interface Workshop {
   write: (file: string, text: string) => void;
   close: () => void;
 }
+
+const prices = (): string =>
+  Array.from(
+    { length: 30_000 },
+    (_, index) => `export const price${index + 1} = ${index + 1};\n`,
+  ).join("");
 
 /** Mira asks something below the first comment. */
 function answer(file: string): void {
@@ -163,7 +181,7 @@ async function prove(
 
 /** Opens the shop in a situation, or with a review that is recorded as `local-work`. */
 export async function openWorkshop(name: string): Promise<Workshop> {
-  if (!isReview(name) && !isSituation(name)) {
+  if (!isReview(name) && !isSituation(name) && !isChange(name)) {
     throw new Error(`there is no situation "${name}"`);
   }
   const root = realpathSync(mkdtempSync(join(PLACE, "verdict-shop-")));
@@ -290,8 +308,14 @@ export async function openWorkshop(name: string): Promise<Workshop> {
       if (name === "proved") await prove(must, write);
       else await must("git switch -q main");
     }
-  } else if (name !== "clean") {
+  } else if (name !== "clean" && name !== "only-lockfile") {
     take(isReview(name) ? changeOf(name) : "change");
+  }
+  if (isChange(name)) {
+    if (name === "with-secret") write(".env", "KEY=1\n");
+    if (name === "large") write("prices.js", prices());
+    else write("package-lock.json", "{}\n");
+    await must("git add .");
   }
   if (isReview(name)) {
     const issue = name === "not-asked" ? " --spec issue.md" : "";

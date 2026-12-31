@@ -48,7 +48,7 @@ verdict demo
 …
 ```
 
-`demo` prints much more around this: what it does, and the review as it would look on a pull request. The findings are what matters. It changes none of your files, and it can’t post. What your agent finds, and how it says it, is different each time.
+`demo` prints much more around this: what it does, and the review as it would look on a pull request. The findings are what matters. `walked` says [how sure the reviewer is](/concepts/evidence#how-sure-is-a-finding): it followed the code step by step. It changes none of your files, and it can’t post. What your agent finds, and how it says it, is different each time.
 
 ## Review it for real
 
@@ -73,9 +73,11 @@ verdict record acme/shop local-work
 
 **Did your agent write nothing?** This happens, and Verdict starts it once more by itself. If that doesn’t help, `run` ends with an error that says “wrote no”. Then run the command that stands behind `re-enter:`. [Questions and problems](/help#my-agent-wrote-nothing) has more.
 
+**On a Mac, a long warning can come first:** “cannot hide other processes’ environments”. It names variables of your terminal that look like keys, because a program that the agent starts could read them. With your own code, you can go on. For somebody else’s, [take them out first](/concepts/sandbox#on-a-mac).
+
 Lines that start with `»` say what is happening. The line `next: feed` is for people who start their agent by hand. You can skip both.
 
-The review stays on your computer, in `.verdict/state`, and Git ignores that folder. Your agent sends the change to its model, as always, and [that is what a review costs](/guides/cost).
+The review stays on your computer, in `.verdict/state`, and Git ignores that folder. `git status` shows `.verdict/` as new all the same: that is one small file, `.verdict/.gitignore`. Commit it, so that nobody commits a review. Your agent sends the change to its model, as always, and [that is what a review costs](/guides/cost).
 
 ## Can this merge?
 
@@ -191,7 +193,7 @@ About the code that was reviewed, and no other. Somebody adds one more line and 
 
 ```sh
 echo "// One more line" >> cart.js
-git commit -qam "Take a coupon off the total"
+git commit -qm "Take a coupon off the total" -- cart.js
 verdict gate acme/shop local-work --max-severity important || echo "exit $?"
 ```
 

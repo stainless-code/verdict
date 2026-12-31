@@ -15,7 +15,7 @@ verdict run acme/shop 12 --agent claude
 verdict record acme/shop 12
 ```
 
-These are the usual commands. The protection is on by default, and you don’t check out the branch.
+These are the usual commands. The protection is on by default. Reading a change needs no checkout. [Running it does](#try-their-code).
 
 ## What can’t it do?
 
@@ -42,16 +42,46 @@ These are the usual commands. The protection is on by default, and you don’t c
 
 ## Try their code
 
-Reading is one thing, running is another. Their tests are their code, so run them in the sandbox, without network and without your saved logins:
+Reading is one thing, running is another: their tests are their code.
 
-{/* not run: system */}
+**Do it on a machine without keys,** a virtual one or a CI runner. `verify --sandbox` closes the network and hides your saved logins. But a test in it can read most other files on the computer, also the `.env` of this project and of every other one. A clone without a `.env` helps only for this one.
+
+On that machine, get the repository, the change and the branch:
+
+{/* not run: account */}
 
 ```sh
+gh repo clone acme/shop shop-12
+cd shop-12
+```
+
+{/* shop: pull-request */}
+
+```sh
+verdict fetch acme/shop 12
 gh pr checkout 12
+```
+
+Say which command to run, in the folder of the review:
+
+```json title=".verdict/state/12/patch.json"
+{ "verifyCmd": "node --test" }
+```
+
+And run it:
+
+```sh
 verdict verify acme/shop 12 --sandbox
 ```
 
-[Prove that a fix works](/guides/prove-a-fix) shows where the command comes from. Their tests can still read a `.env` in your repository, so do this in a clone without one. The strongest wall is another machine: a virtual one, or a CI runner that has no keys.
+```text
+…
+» verify: node --test (timeout 300s)
+» exit=1 timed_out=false
+…
+```
+
+`exit=1` is the answer of their tests: here, one of them fails. This needs no review and no agent. When the tests need `node_modules`, [share the folder](/guides/prove-a-fix#it-needs-node_modules).
 
 ## In CI
 

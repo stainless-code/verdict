@@ -58,7 +58,8 @@ Two runs of the same model share its blind spots. For something delicate, plan r
 ```
 
 ```sh
-git add .verdict && git commit -qm "Three reviewers"
+git add .verdict/config.json
+git commit -qm "Three reviewers" -- .verdict/config.json
 git add cart.js
 verdict fetch-local acme/shop coupon --staged
 verdict run acme/shop local-coupon --agent claude --finders 1

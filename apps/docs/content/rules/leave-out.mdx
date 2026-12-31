@@ -8,14 +8,11 @@ search:
   keywords: ["nothing was reviewed", "lockfile", ".env", "can the agent read .env", "key inside a file", "secret", "ignore files"]
 ---
 
-The review is only about what is worth it. Look at the list first:
+The review is only about what is worth it. Look at the list first. Here, somebody has staged a `.env` and a lockfile together with the change:
 
-{/* shop: change */}
+{/* shop: with-secret */}
 
 ```sh
-printf 'KEY=1\n' > .env
-printf '{}\n' > package-lock.json
-git add .
 verdict fetch-local acme/shop coupon --staged --preview
 ```
 
@@ -62,11 +59,11 @@ Large and small letters are the same. Templates stay in: `.env.example`, `.env.s
 
 ## Can I bring a secret file back?
 
-No. No option and no pattern does that. Renaming doesn’t help either: a file that was called `.env` before the change stays out.
+No. No option and no pattern does that. Renaming it in the change doesn’t help either: it is still left out of the review.
 
 ## Can my agent still read them?
 
-**Files for secrets: no.** They aren’t in the copy that your agent works in, and the sandbox hides them in your own folder. This isn’t so on Windows, with `--allow-unsandboxed-review`, and with Codex on a Mac. A file that you renamed yourself, such as `.env` to `notes.txt`, isn’t hidden either.
+**Files for secrets: no.** They aren’t in the copy that your agent works in, and the sandbox hides them in your own folder. This isn’t so on Windows, with `--allow-unsandboxed-review`, and with Codex on a Mac. And a secret file that has an ordinary name now, such as `notes.txt`, is left out of the review, but not hidden: your agent can open it in your folder.
 
 **All others: yes.** A lockfile, or a file from `.verdict/ignore`, is only taken out of the change that is reviewed. Your agent can still open it to understand the rest.
 
@@ -74,13 +71,11 @@ No. No option and no pattern does that. Renaming doesn’t help either: a file t
 
 ## What if nothing is left?
 
-Then no agent starts, and the review costs nothing. The answer is a yes that says so:
+Then no agent starts, and the review costs nothing. The answer is a yes that says so. Here, only a lockfile is staged:
 
-{/* shop: change */}
+{/* shop: only-lockfile */}
 
 ```sh
-printf '{}\n' > package-lock.json
-git add package-lock.json
 verdict fetch-local acme/shop packages --staged
 verdict run acme/shop local-packages --agent claude
 verdict record acme/shop local-packages

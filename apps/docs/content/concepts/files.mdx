@@ -55,7 +55,7 @@ A review of your own changes is in `.verdict/state/local-` and its name.
 | `record.json` | `record` | What was compared, and the decision |
 | `verify-receipt.json` | `verify` | A test, its result, and the code that it ran on |
 | `post.json` | `post` | What was posted, and about which commit |
-| `budget.json` | `run` | What it cost, with two reviewers |
+| `budget.json` | `run` | What it cost |
 | `cost.json` | Your agent, if it does | What it says that it used |
 
 Your agent writes only `review.json`, and when you ask for it, a claim that something is fixed. The rest comes from Verdict. [Files and schemas](/reference/schemas) describes them all.
@@ -66,9 +66,9 @@ Your agent writes only `review.json`, and when you ask for it, a claim that some
 | --- | --- |
 | `.verdict/config.json`, the rules | `.verdict/state/`, the reviews |
 | `.verdict/kb.jsonl`, what you taught it | `.verdict/index/`, `.verdict/backtest/` |
-| `.verdict/ignore`, `.verdict/packs/` | |
+| `.verdict/ignore`, `.verdict/packs/`, `.verdict/.gitignore` | `.verdict/loop/`, what `verdict loop` did in each round |
 
-You don’t have to remember that. Verdict writes a `.verdict/.gitignore` for the right column.
+Verdict writes a `.verdict/.gitignore` for the right column, with one gap: `.verdict/loop/` isn’t in it yet. After a `verdict loop`, add the files that you want to commit one by one, and delete that folder when you don’t need it.
 
 ## What is outside my repository?
 

@@ -180,7 +180,7 @@ Then the review is about other code, and there is no answer, with exit code 3. T
 
 ```sh
 echo "// One more line" >> cart.js
-git commit -qam "One more line"
+git commit -qm "One more line" -- cart.js
 verdict gate acme/shop local-work --max-severity important || echo "exit $?"
 ```
 

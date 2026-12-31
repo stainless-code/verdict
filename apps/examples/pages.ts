@@ -127,3 +127,41 @@ export function difference(shown: string, output: string): string | undefined {
   }
   return isLoose || at === lines.length ? undefined : `(more: ${lines[at]})`;
 }
+
+/** Files that a command may write, because nobody has one with that name already. */
+const NEW_FILE = /^(?:issue|item|findings|SHOP)-[\w-]+\.md$/u;
+
+/**
+ * What a command would do to a project of the reader's own, when it is pasted there: a
+ * block may not overwrite, stage, commit or delete anything that it doesn't name.
+ */
+export function harmOf(command: string): string[] {
+  const harm: string[] = [];
+  /** A folder that the block has made itself may go again. */
+  const own = command.includes("d=$(mktemp -d)") ? 'rm -rf "$d"' : undefined;
+  for (const written of command.split("\n")) {
+    const line = own ? written.replace(own, "") : written;
+    if (/\bgit add (?:\.|-A|--all|-u)(?:\s|$)/u.test(line)) {
+      harm.push(`stages everything: ${line}`);
+    }
+    if (/\bgit commit\b(?!.* -- \S)/u.test(line)) {
+      harm.push(
+        `commits what is staged already, so name the files after --: ${line}`,
+      );
+    }
+    if (
+      /\brm -\w*r|\bgit (?:reset|clean|stash|restore|checkout \.)/u.test(line)
+    ) {
+      harm.push(`can delete work: ${line}`);
+    }
+    const quoted = line.replaceAll(/"[^"]*"|'[^']*'|<\w+>/gu, "");
+    for (const [, file = ""] of quoted.matchAll(
+      /(?<![>\d&-])>(?![>&])\s*([^\s|;]+)/gu,
+    )) {
+      if (file !== "/dev/null" && !NEW_FILE.test(file)) {
+        harm.push(`overwrites ${file}: ${line}`);
+      }
+    }
+  }
+  return harm;
+}

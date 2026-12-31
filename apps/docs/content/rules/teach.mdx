@@ -29,7 +29,8 @@ A good rule says what must be true, and is about your code. â€œWrite clean codeâ
 Fetch a change. The folder of the review has a file with all the rules that your agent gets, and yours stands first:
 
 ```sh
-git add .verdict && git commit -qm "A rule about prices"
+git add .verdict/kb.jsonl
+git commit -qm "A rule about prices" -- .verdict/kb.jsonl
 git add cart.js
 verdict fetch-local acme/shop work --staged
 head -3 .verdict/state/local-work/kb.txt
@@ -106,7 +107,8 @@ One of your own: retire it, as above. One that comes with Verdict: name it in th
 ```
 
 ```sh
-git add .verdict && git commit -qm "Without the rule about sorting"
+git add .verdict/config.json
+git commit -qm "Without the rule about sorting" -- .verdict/config.json
 git add cart.js
 verdict fetch-local acme/shop work --staged 2>&1 | grep -o "kb: .* rule(s)"
 ```

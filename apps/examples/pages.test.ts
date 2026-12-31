@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { difference, excerpt, GATE, stepsOf } from "./pages";
+import { difference, excerpt, GATE, harmOf, stepsOf } from "./pages";
 
 test("a page is a story of files and commands", () => {
   const page = [
@@ -61,4 +61,28 @@ test("a question mark asks for all lines, or for some", () => {
   );
   expect(() => excerpt("? six", "one\ntwo")).toThrow("nothing printed six");
   expect(difference("…", "one")).toBeDefined();
+});
+
+test("a block that is pasted into a real project harms nothing there", () => {
+  for (const bad of [
+    "printf 'KEY=1\\n' > .env",
+    "git add .",
+    "git add -A",
+    "git add .verdict && git commit -qm 'A limit'",
+    "git commit -qam 'One more line'",
+    "rm -rf build",
+  ]) {
+    expect(harmOf(bad)).toHaveLength(1);
+  }
+  for (const good of [
+    "git add cart.js",
+    "git add .verdict/config.json",
+    'git commit -qm "A limit" -- .verdict/config.json',
+    "glab issue view 12 > issue-12.md",
+    'verdict triage a/b c --rationale "1 > 0"',
+    "verdict gate a/b c 2>/dev/null",
+    'echo "// One more line" >> cart.js',
+  ]) {
+    expect(harmOf(good)).toEqual([]);
+  }
 });

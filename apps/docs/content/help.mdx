@@ -12,7 +12,7 @@ The message of Verdict ends with a line that starts with `try:`. That is often a
 
 `verdict doctor` checks the login for your code host, your agent and the sandbox. For what is missing, it names the command that helps.
 
-## The review doesn’t start
+## The review doesn’t start, or doesn’t finish
 
 ### “bubblewrap (bwrap) is not on PATH” or `review-sandbox-unavailable`
 
@@ -30,14 +30,14 @@ Verdict starts your agent by its name, so that has to work in your terminal too.
 
 ### My agent wrote nothing
 
-The message says “wrote no” and the name of a file, “and neither did a second launch”: your agent ended without an answer, and Verdict had already started it once more. Run the command that stands behind `re-enter:` in the message. When one of the reviewers was done, it has `--resume`, and only the missing part runs again. Where it says `REDACTED`, put back what you had written there.
+The message says “wrote no” and the name of a file, “and neither did a second launch”: your agent ended without an answer, and Verdict had already started it once more. Run the command that stands behind `re-enter:` in the message. When one of the reviewers was done, it has `--resume`, and only the missing part runs again. Verdict writes `REDACTED` in place of a value that could be secret. Put back what you had written there.
 
 If it happens again, look for the cause:
 
 - **The login or the limit of your agent.** Start your agent by itself and ask it something.
 - **Your own settings for your agent.** They can forbid it to read or write without asking.
 - **What it wasn’t allowed to do.** “it was refused: Write …” mostly means that the model mistyped a path. That often works the next time.
-- **What it says.** The end of its answer is in the message, and all of it in a file `.run.out`, below the folder of the review. For Claude Code, Codex, OpenCode and pi, that file is JSON.
+- **What it says.** The end of its answer is in the message, and all of it in `.verdict/state/local-work/x-finder-1/.run.out`, for the second reviewer in `x-finder-2`. With one reviewer, it is `.run.out` in the folder of the review itself. `ls` doesn’t show that file, because its name starts with a dot. For Claude Code, Codex, OpenCode and pi, that file is JSON.
 
 `verdict run … --print --finders 1` prints the command that Verdict uses, so you can try it yourself. Another agent or a larger model often helps.
 
