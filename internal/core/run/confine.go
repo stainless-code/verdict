@@ -1275,12 +1275,14 @@ func (st *state) spawnBoxed(ctx context.Context, args *launchArgs, argv []string
 		return st.spawnBare(ctx, args, argv, tap, v, env)
 	}
 	env = hostsandbox.OverrideEnv(env, st.box.trustEnv(env))
-	launch, err := st.box.launch(v.cwd)
-	defer st.dropLaunch(launch)
-	if err != nil {
-		return nil, &core.StartError{Err: jq.NewErrf("could not build its review sandbox (%v) — nothing ran", err)}
-	}
-	return st.spawnHeld(ctx, args, argv, tap, v, launch.box, env)
+	return relaunched(ctx, st.box, func(box *reviewBox) (*core.Result, error) {
+		launch, err := box.launch(v.cwd)
+		defer st.dropLaunch(launch)
+		if err != nil {
+			return nil, &core.StartError{Err: jq.NewErrf("could not build its review sandbox (%v) — nothing ran", err)}
+		}
+		return st.spawnHeld(ctx, args, argv, tap, v, launch.box, env)
+	})
 }
 
 func (st *state) spawnBare(ctx context.Context, args *launchArgs, argv []string, tap *agentusage.Tap, v *view,
@@ -1347,9 +1349,12 @@ func gatedStart(box *reviewBox, hidden *hostsandbox.Hidden, argv []string,
 ) (*core.Result, error) {
 	var res *core.Result
 	var runErr error
-	err := box.gated(hidden, argv, func(held []string, files []*os.File) error {
+	err := box.gated(hidden, argv, func(held []string, files []*os.File) (string, error) {
 		res, runErr = spawn(held, files)
-		return runErr
+		if res == nil {
+			return "", runErr
+		}
+		return res.OwnOutput(), runErr
 	})
 	if err != nil {
 		return nil, &core.StartError{Err: err}

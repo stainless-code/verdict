@@ -6252,6 +6252,16 @@ file that is already a second name of one. A file saved by renaming a new one
 over it is an ordinary save, and the new one is shown. The check reads the
 sandbox's process under `/proc`.
 
+Folders come and go in a home and its `~/.cache` in ordinary use, and one that
+does so while `bwrap` mounts it ends the launch before the command starts. Such
+a launch is planned again and tried again, three tries in all, for a review,
+`verify --sandbox` and an extension; after the last, the refusal names the path.
+Nothing is started twice: `bwrap` waits for verdict before it starts the
+command, and a launch that verdict let go is never tried again. A later try is
+also held to the earlier plans, so a credential that was moved or relinked
+between two tries is refused, not shown. Every other refusal below stands at
+once.
+
 A launch refuses (`review-sandbox-unavailable`, or `sandbox-unavailable` from
 `verify`), naming what to fix, when:
 

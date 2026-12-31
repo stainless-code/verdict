@@ -1,0 +1,169 @@
+package hostsandbox
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+)
+
+const (
+	shippedTries = 3
+	triesPause   = 50 * time.Millisecond
+)
+
+var mostTries = shippedTries
+
+// TriesForTest sets how often a launch is planned for the rest of this process
+// and returns the function that restores the shipped number. A test that keeps
+// its home in the user's cache directory shares that directory with every other
+// program: more tries keep what those do there from deciding it. No product
+// caller touches it.
+func TriesForTest(tries int) (restore func()) {
+	prev := mostTries
+	mostTries = tries
+	return func() { mostTries = prev }
+}
+
+// ChurnError is a launch that ran nothing because path, an entry of a directory
+// the sandbox rebuilds, came or went while bubblewrap built it. Of the refusals
+// to launch it is the only one that a new plan may answer.
+type ChurnError struct {
+	path  string
+	tries int
+}
+
+// Error implements error.
+func (e *ChurnError) Error() string {
+	times := ""
+	if e.tries > 1 {
+		times = fmt.Sprintf(", in each of %d tries (this path in the last one)", e.tries)
+	}
+	return fmt.Sprintf("another program created, deleted or replaced %s while the sandbox was being built%s; "+
+		"nothing ran: run it again once nothing is changing the entries of %s", e.path, times, filepath.Dir(e.path))
+}
+
+// Tries is every try at one command's launch. A try is planned anew, so what
+// one plan hid could be absent from the next: a key moved out of its directory
+// between two plans is an ordinary file to the second. Tries therefore judges
+// each launch by the plans of all tries so far, and a later try is never let
+// through where an earlier one would have been stopped.
+type Tries struct {
+	hidden  []*Hidden
+	unmoved []func() error
+	made    int
+}
+
+// Judge counts a try and returns what its gate must hold the launch to: hidden
+// and unmoved as this try planned them, and as every try before it did.
+func (t *Tries) Judge(hidden *Hidden, unmoved func() error) (*Hidden, func() error) {
+	t.made++
+	all := new(Hidden)
+	if hidden != nil {
+		*all = *hidden
+	}
+	all.earlier = t.hidden
+	if hidden != nil {
+		t.hidden = append(slices.Clip(t.hidden), hidden)
+	}
+	if unmoved != nil {
+		t.unmoved = append(t.unmoved, unmoved)
+	}
+	return all, t.stillUnmoved
+}
+
+func (t *Tries) stillUnmoved() error {
+	for _, unmoved := range t.unmoved {
+		if err := unmoved(); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Again reports, after a short pause, whether err leaves another try to plan:
+// it says that an entry came or went, tries are left, and ctx is not over. A
+// [ChurnError] it gives up on says how often the launch was tried.
+func (t *Tries) Again(ctx context.Context, err error) bool {
+	churned, ok := errors.AsType[*ChurnError](err)
+	if !ok {
+		return false
+	}
+	churned.tries = t.made
+	if t.made >= mostTries {
+		return false
+	}
+	select {
+	case <-ctx.Done():
+		return false
+	case <-time.After(triesPause):
+		return true
+	}
+}
+
+// goneMount matches bubblewrap's report that it could not mount a path because
+// it was gone. A directory removed before the mount is "No such file or
+// directory"; one removed between the mount and its look at the mount table is
+// there under a name that ends in " (deleted)". Releases differ in whether they
+// put /oldroot before the source.
+var goneMount = regexp.MustCompile(`(?m)^(?:<\d+>)?bwrap: Can't bind mount (?:/oldroot)?(/.*?) on /.*: ` +
+	`(?:.*: No such file or directory|Unable to find ".* \(deleted\)" in mount table)$`)
+
+// Refused ends the gate of a launch that has returned, with err and having
+// printed output, and reports why the command never ran, nil where it did or
+// where the launch failed for a reason of its own. It is a [ChurnError] when
+// bubblewrap ended because a path was gone when it was mounted. remedy words a
+// launch too long to start.
+func (g *Gate) Refused(output string, err error, remedy string) error {
+	refused := cmp.Or(g.Finish(), TooLong(err, remedy))
+	if refused != nil || err != nil {
+		return refused //nolint:wrapcheck // the gate's own
+	}
+	return g.ended(output)
+}
+
+// ended asks first whether the command can have begun. bubblewrap waits for g
+// before it starts it, and where g let it go, output may be the command's own
+// words.
+func (g *Gate) ended(output string) error {
+	if g.Started() {
+		return nil
+	}
+	if gone := goneMount.FindStringSubmatch(output); gone != nil {
+		return &ChurnError{path: strings.Clone(gone[1])}
+	}
+	return nil
+}
+
+// cameOrWent reports that m does not hold only because its entry was deleted or
+// replaced by another file or directory since the plan. An entry that is or was
+// a link, or that showed or now names something hidden, was relinked: that is
+// refused for good.
+func (g *Gate) cameOrWent(m *mount, root string, table map[string][]string) bool {
+	if m.option != roBindTryOption || m.held != nil && isLink(m.held.Info) {
+		return false
+	}
+	got, err := os.Lstat(root + m.landed(table))
+	if err != nil || g.hides(m, got) {
+		return false
+	}
+	now, err := os.Lstat(m.led)
+	if errors.Is(err, fs.ErrNotExist) {
+		return true
+	}
+	return err == nil && !g.hides(m, now)
+}
+
+func (g *Gate) hides(m *mount, info fs.FileInfo) bool {
+	shows, err := g.hidden.shows(info, m.at, m.through)
+	return err != nil || shows != "" || isLink(info)
+}
+
+func isLink(info fs.FileInfo) bool { return info.Mode()&fs.ModeSymlink != 0 }

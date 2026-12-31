@@ -16,6 +16,7 @@ import (
 	"github.com/stainless-code/verdict/internal/config"
 	"github.com/stainless-code/verdict/internal/core"
 	"github.com/stainless-code/verdict/internal/hostsandbox"
+	"github.com/stainless-code/verdict/internal/jq"
 	"github.com/stainless-code/verdict/internal/readcommon"
 	"github.com/stainless-code/verdict/internal/storepath"
 )
@@ -123,6 +124,7 @@ func seatbeltLiteral(path string) (string, *core.RefusalError) {
 type sandbox struct {
 	cleanup     func() error
 	unmoved     func() error
+	again       func() (*sandbox, *core.RefusalError)
 	hidden      *hostsandbox.Hidden
 	files       []*os.File
 	tool        string
@@ -152,23 +154,34 @@ func (sb *sandbox) spawn(ctx context.Context, commander core.Commander, cmd *cor
 		res, err := commander.Run(ctx, cmd)
 		return res, nil, err //nolint:wrapcheck // the caller words the failure
 	}
-	launch := &hostsandbox.Launch{
-		Argv: cmd.Argv, Extra: cmd.ExtraFiles, Hidden: sb.hidden, Unmoved: sb.unmoved, Rules: sb.rules,
-		Remedy: "shrink the environment or verify.share, or move files out of the directories the sandbox rebuilds",
-	}
+	launch := sb.launch(cmd.Argv[len(sb.prefix):], cmd.ExtraFiles)
 	res, refused, err := hostsandbox.Run(ctx, launch, func(argv []string, files []*os.File) (core.Result, error) {
 		held := *cmd
 		held.Argv, held.ExtraFiles = argv, files
 		return commander.Run(ctx, &held)
-	}, vanishedMount)
+	}, core.Result.OwnOutput)
 	if refused != nil {
 		return res, unavailable(refused), nil
 	}
 	return res, nil, err //nolint:wrapcheck // as above
 }
 
-func vanishedMount(res core.Result) bool {
-	return hostsandbox.VanishedMount(res.Stdout + res.Stderr)
+func (sb *sandbox) launch(command []string, extra []*os.File) *hostsandbox.Launch {
+	launch := &hostsandbox.Launch{
+		Argv: slices.Concat(sb.prefix, command), Extra: extra, Hidden: sb.hidden, Unmoved: sb.unmoved, Rules: sb.rules,
+		Remedy: "shrink the environment or verify.share, or move files out of the directories the sandbox rebuilds",
+	}
+	if sb.again != nil {
+		launch.Again = func() (*hostsandbox.Launch, error) {
+			planned, ref := sb.again()
+			if ref != nil {
+				return nil, jq.NewErr(ref.Message)
+			}
+			planned.rules = sb.rules
+			return planned.launch(command, extra), nil
+		}
+	}
+	return launch
 }
 
 func (sb *sandbox) childEnv(base []string) []string {
@@ -244,6 +257,7 @@ func linuxSandboxMechanism(root string, in sandboxInputs, networkOnly bool) (*sa
 	return &sandbox{
 		tool: bwrapTool, mechanism: sandboxMechanismBwrap, prefix: prefix, files: shareFiles(in.sharedDirs()),
 		hidden: hidden, rules: rules, unmoved: func() error { return hostsandbox.Unmoved(written, resolved) },
+		again: func() (*sandbox, *core.RefusalError) { return linuxSandboxMechanism(root, in, networkOnly) },
 	}, nil
 }
 

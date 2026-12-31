@@ -1443,7 +1443,9 @@ func TestATooLongSandboxLaunchIsThePolicysRefusal(t *testing.T) {
 	t.Parallel()
 	box := &reviewBox{mechanism: hostsandbox.BwrapTool}
 	err := box.gated(new(hostsandbox.Hidden), []string{"bwrap", "--", "true"},
-		func([]string, []*os.File) error { return &core.StartError{Err: fmt.Errorf("start: %w", syscall.E2BIG)} })
+		func([]string, []*os.File) (string, error) {
+			return "", &core.StartError{Err: fmt.Errorf("start: %w", syscall.E2BIG)}
+		})
 	if _, refused := errors.AsType[*policyError](err); !refused || !strings.Contains(err.Error(), "shrink the environment") {
 		t.Errorf("gated = %v, want the policy's refusal naming the length", err)
 	}

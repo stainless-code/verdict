@@ -1,60 +1,54 @@
 package hostsandbox
 
 import (
-	"cmp"
 	"context"
 	"os"
-	"strings"
 )
 
-const buildAttempts = 3
-
-// Launch is one command's bwrap launch: what [NewGate] arms for each attempt.
+// Launch is one command's bwrap launch: what [NewGate] arms for a try.
 type Launch struct {
 	Unmoved func() error
-	Hidden  *Hidden
-	Remedy  string
-	Argv    []string
-	Extra   []*os.File
-	Rules   Rules
+	// Again plans the launch anew for another try. Without it there is one.
+	Again  func() (*Launch, error)
+	Hidden *Hidden
+	Remedy string
+	Argv   []string
+	Extra  []*os.File
+	Rules  Rules
 }
 
-// VanishedMount reports whether output, what a launch printed, is
-// bubblewrap's report of a path that was gone when it came to mount it.
-func VanishedMount(output string) bool {
-	return strings.Contains(output, "bwrap: Can't bind mount") && strings.Contains(output, "No such file or directory")
-}
-
-// Run arms a gate for l and has spawn run the held launch, and does it again
-// while bubblewrap ends before the gate lets the command start and vanished
-// says of the result that a path was gone when it was mounted. bubblewrap opens
-// every path it mounts when it reaches it, so an entry the host removes between
-// its look and its mount fails the whole launch ("Can't bind mount ... No such
-// file or directory", exit 1) even where the bind is `-try`: nothing ran, and
-// the entry is gone for the next look. Any other failure to build the sandbox
-// is the same on the next try, and stands. The plan is not made again: every
-// attempt launches l.Argv as it was planned, and is checked against l.Hidden
-// and l.Unmoved as they were captured. What each attempt does afresh is the
-// gate: it reads the mounts off the argv, takes its hold on every source, arms
-// a new filter and new pipes, and checks the mounts bubblewrap made. So a
-// relaunch succeeds where the entry the host removed is bound with `-try`,
-// which bubblewrap skips once its path is gone, and sees no entry the host
-// added since the plan. The refusal is of a launch that ran nothing: it failed
-// the gate's check or was too long to start. Past the last attempt, or once ctx
-// is over, spawn's last result stands.
+// Run arms a gate for l and has spawn run the held launch. ended is what the
+// launch printed when it ended by itself, empty for one that was stopped.
+//
+// A launch that ran nothing because an entry came or went while bubblewrap
+// built the sandbox ([ChurnError]) is planned anew and tried again, a few
+// times at most. bubblewrap opens every path it mounts when it reaches it, so
+// an entry the host removes between its look and its mount fails the whole
+// launch, even where the bind is `-try`. The new plan lists the directories
+// again, and the gate holds it to the earlier plans too ([Tries]). Nothing else
+// is tried again: not a launch whose command began, which the gate knows
+// because it is what lets the command begin, and not any other refusal or
+// failure, which stands. refused is of a launch that ran nothing.
 func Run[R any](ctx context.Context, l *Launch, spawn func(argv []string, files []*os.File) (R, error),
-	vanished func(R) bool,
+	ended func(R) string,
 ) (res R, refused, err error) {
-	for attempt := 1; ; attempt++ {
-		gate, gateErr := NewGate(l.Argv, l.Extra, l.Hidden, l.Unmoved, l.Rules)
+	for tries := new(Tries); ; {
+		hidden, unmoved := tries.Judge(l.Hidden, l.Unmoved)
+		gate, gateErr := NewGate(l.Argv, l.Extra, hidden, unmoved, l.Rules)
 		if gateErr != nil {
 			return res, gateErr, nil
 		}
 		res, err = spawn(gate.Argv, gate.Files)
-		long := TooLong(err, l.Remedy)
-		refused = cmp.Or(gate.Finish(), long)
-		if refused != nil || gate.Started() || err != nil || ctx.Err() != nil || !vanished(res) || attempt >= buildAttempts {
-			return res, refused, err //nolint:wrapcheck // the caller words spawn's own failure
+		refused = gate.Refused(ended(res), err, l.Remedy)
+		if l, refused = tries.next(ctx, l, refused); l == nil {
+			return res, refused, err
 		}
 	}
+}
+
+func (t *Tries) next(ctx context.Context, l *Launch, refused error) (*Launch, error) {
+	if l.Again == nil || !t.Again(ctx, refused) {
+		return nil, refused
+	}
+	return l.Again()
 }

@@ -244,7 +244,7 @@ func probe(ctx context.Context, commander core.Commander, argv []string) (output
 	if argv[0] == hostsandbox.SandboxExecPath {
 		res, err = spawn(argv, nil)
 	} else {
-		res, refused, err = hostsandbox.Run(ctx, &hostsandbox.Launch{Argv: argv}, spawn, func(core.Result) bool { return false })
+		res, refused, err = hostsandbox.Run(ctx, &hostsandbox.Launch{Argv: argv}, spawn, core.Result.OwnOutput)
 	}
 	if failed := cmp.Or(refused, err); failed != nil {
 		return failed.Error(), false

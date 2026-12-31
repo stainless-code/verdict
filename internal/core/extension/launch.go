@@ -352,18 +352,14 @@ func (h *Host) confined(ctx context.Context, l *launch, cmd *core.Command) (core
 }
 
 func (h *Host) bwrapped(ctx context.Context, l *launch, cmd *core.Command) (core.Result, error) {
-	plan, err := l.box.bwrap()
-	if err != nil {
-		return core.Result{}, err
-	}
 	left, err := unnamedFile()
 	if err != nil {
 		return core.Result{}, err
 	}
 	defer func() { _ = left.Close() }()
-	launch := &hostsandbox.Launch{
-		Argv: append(plan.prefix, cmd.Argv...), Extra: []*os.File{left}, Hidden: plan.hidden, Unmoved: plan.unmoved,
-		Rules: hostsandbox.Rules{CountedMemory: true}, Remedy: "move files out of the directories the sandbox rebuilds",
+	launch, err := l.box.launch(cmd.Argv, left)
+	if err != nil {
+		return core.Result{}, err
 	}
 	res, refused, err := hostsandbox.Run(ctx, launch, func(argv []string, files []*os.File) (core.Result, error) {
 		held := *cmd
@@ -372,12 +368,24 @@ func (h *Host) bwrapped(ctx context.Context, l *launch, cmd *core.Command) (core
 			_, _ = again.Seek(0, io.SeekStart) //nolint:errcheck // a reader that cannot rewind is read from where it stands
 		}
 		return h.Commander.Run(ctx, &held)
-	}, func(res core.Result) bool { return hostsandbox.VanishedMount(res.Stdout + res.Stderr) })
+	}, core.Result.OwnOutput)
 	if refused != nil {
 		return res, refused //nolint:wrapcheck // the gate's message is the refusal's reason
 	}
 	markLeftBehind(&res, left)
 	return res, err //nolint:wrapcheck // as above
+}
+
+func (b *box) launch(command []string, left *os.File) (*hostsandbox.Launch, error) {
+	plan, err := b.bwrap()
+	if err != nil {
+		return nil, err
+	}
+	return &hostsandbox.Launch{
+		Argv: append(plan.prefix, command...), Extra: []*os.File{left}, Hidden: plan.hidden, Unmoved: plan.unmoved,
+		Rules: hostsandbox.Rules{CountedMemory: true}, Remedy: "move files out of the directories the sandbox rebuilds",
+		Again: func() (*hostsandbox.Launch, error) { return b.launch(command, left) },
+	}, nil
 }
 
 func markLeftBehind(res *core.Result, left *os.File) {

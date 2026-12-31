@@ -135,6 +135,7 @@ type reviewBox struct {
 	upstreamEnv     []string
 	relayBinary     string
 	control         *os.File
+	tries           *hostsandbox.Tries
 	shellFileLogins []statePath
 	written         []string
 	homes           []string
@@ -496,7 +497,7 @@ func (st *state) buildBox(ctx context.Context, def *agentcatalog.Launch) (*revie
 	if st.req.Print {
 		return box, "", nil
 	}
-	why, perr := st.probeBox(ctx, box)
+	why, perr := relaunched(ctx, box, func(planned *reviewBox) (string, error) { return st.probeBox(ctx, planned) })
 	return box, why, unproven(box.mechanism, why, perr)
 }
 
@@ -648,12 +649,12 @@ func (st *state) probeBox(ctx context.Context, box *reviewBox) (string, error) {
 	pctx, cancel := context.WithTimeout(ctx, reviewProbeTimeout)
 	defer cancel()
 	var res core.Result
-	if gerr := box.gated(hidden, argv, func(held []string, files []*os.File) error {
+	if gerr := box.gated(hidden, argv, func(held []string, files []*os.File) (string, error) {
 		res, err = st.commander().Run(pctx, &core.Command{
 			Argv: held, Env: env, Dir: private, ExtraFiles: files,
 			OutputCap: reviewProbeCap,
 		})
-		return err //nolint:wrapcheck // worded by probeAnswer, classified by gated
+		return res.OwnOutput(), err // worded by probeAnswer, classified by gated
 	}); gerr != nil {
 		return "", gerr
 	}
@@ -689,25 +690,25 @@ func (b *reviewBox) hiddenFiles() (*hostsandbox.Hidden, error) {
 }
 
 func (b *reviewBox) gated(hidden *hostsandbox.Hidden, argv []string,
-	spawn func(held []string, files []*os.File) error,
+	spawn func(held []string, files []*os.File) (output string, err error),
 ) error {
 	var gate *hostsandbox.Gate
 	var files []*os.File
 	if b.mechanism == hostsandbox.BwrapTool {
-		held, err := hostsandbox.NewGate(argv, b.inherited(), hidden, func() error {
-			return hostsandbox.Unmoved(b.written, b.credentials)
-		}, b.rules)
+		tries := cmp.Or(b.tries, new(hostsandbox.Tries))
+		hidden, unmoved := tries.Judge(hidden, func() error { return hostsandbox.Unmoved(b.written, b.credentials) })
+		held, err := hostsandbox.NewGate(argv, b.inherited(), hidden, unmoved, b.rules)
 		if err != nil {
 			return &policyError{err: err}
 		}
 		gate, argv, files = held, held.Argv, held.Files
 	}
-	ran := spawn(argv, files)
+	output, ran := spawn(argv, files)
 	if gate == nil {
 		return nil
 	}
-	long := hostsandbox.TooLong(ran, "shrink the environment, or move files out of the directories the sandbox rebuilds")
-	if err := cmp.Or(gate.Finish(), long); err != nil {
+	if err := gate.Refused(output, ran,
+		"shrink the environment, or move files out of the directories the sandbox rebuilds"); err != nil {
 		return &policyError{err: err}
 	}
 	return nil
@@ -755,10 +756,10 @@ func (st *state) missingPart(ctx context.Context, box *reviewBox, dir string, en
 	}
 	filtered := false
 	plain := *box
-	plain.control = nil
-	err = plain.gated(new(hostsandbox.Hidden), argv, func(held []string, files []*os.File) error {
+	plain.control, plain.tries = nil, nil
+	err = plain.gated(new(hostsandbox.Hidden), argv, func(held []string, files []*os.File) (string, error) {
 		filtered = runs(held, files)
-		return nil
+		return "", nil
 	})
 	if err != nil || !filtered {
 		return "load the review sandbox's system call filter", "run a kernel with seccomp filtering"
