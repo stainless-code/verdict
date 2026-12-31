@@ -976,3 +976,24 @@ func TestUninstallKeepsTheInstallersCopyForUninstall(t *testing.T) {
 		t.Errorf("the receipt is gone: %v", err)
 	}
 }
+
+// Following the installer's advice for a renamed copy would remove the receipt
+// of the program that is installed beside it.
+func TestUninstallOfARenamedCopySparesTheInstalledProgram(t *testing.T) {
+	dir, target, _ := installerLayout(t)
+	raw, err := os.ReadFile(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := filepath.Join(dir, "verdict-old")
+	if err := os.WriteFile(old, raw, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	req := baseRequest(t)
+	req.Executable = old
+	req.Env["VERDICT_INSTALL"], req.Env["VERDICT_INSTALL_METHOD"] = dir, "unknown"
+	_, ref := upgrade.Uninstall(context.Background(), &req)
+	if ref == nil || !strings.Contains(ref.Message, "delete that file") || strings.Contains(ref.Message, "VERDICT_INSTALL_METHOD") {
+		t.Errorf("refusal = %v, want the advice to delete this file only", ref)
+	}
+}

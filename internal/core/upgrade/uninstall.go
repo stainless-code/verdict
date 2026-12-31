@@ -2,7 +2,6 @@ package upgrade
 
 import (
 	"context"
-	"os"
 	"path/filepath"
 
 	"github.com/stainless-code/verdict/internal/core"
@@ -117,11 +116,11 @@ func uninstallRefusal(det *detection) *core.RefusalError {
 }
 
 // deleteAdvice is for a program that nobody is known to have installed. The
-// installer leaves a receipt beside its own, and may have written a PATH line:
-// that copy is not done with by deleting the file.
+// installer leaves a receipt that names its own, and may have written a PATH
+// line: that copy is not done with by deleting the file.
 func deleteAdvice(det *detection) string {
 	dir := filepath.Dir(det.exe)
-	if _, err := os.Lstat(filepath.Join(dir, receiptName)); err != nil {
+	if !receiptNames(filepath.Join(dir, receiptName), filepath.Base(det.exe)) {
 		return "delete that file: nothing else was installed with it"
 	}
 	shown, ok := shellArg(det.goos, dir)
