@@ -1,5 +1,27 @@
 # @stainless-code/verdict
 
+## 0.13.1
+
+### Patch Changes
+
+- 673ac2c: A review no longer stops now and then with `could not make its review snapshot` and `no such file or directory` when two agents work at once.
+
+  `run` copies the bundle for each agent. If it replaced a file in the bundle for one agent at that moment, such as `budget.json`, the copy for the other could stumble over the temporary file, which was already gone. This has been so since 0.8.0. Now the copy leaves these temporary files out. If any other file of the bundle goes missing meanwhile, the run still refuses.
+
+- 2098010: `verdict run` compares every copy with what verdict wrote into it, whatever the size of a file, and ends sooner.
+
+  After each agent, `run` names what changed in the agent's copy outside its answer. For that it now reads every file of the copy again, on every system, without a limit on size or number. The first copy, which the copies of the agents are made from, is compared the same way each time it is used, and a difference ends the run before an agent starts.
+
+  It is faster all the same: several folders are compared at once, and deleting a copy no longer changes the mode of every file first. A whole `run` with one reviewer that answers at once, on the TypeScript repository (70,190 files), on the machines of GitHub Actions, the middle one of three runs:
+
+  |         | 0.12.0     | now        |
+  | ------- | ---------- | ---------- |
+  | Linux   | 18.9 s     | 14.5 s     |
+  | macOS   | 1 min 35 s | 1 min 23 s |
+  | Windows | 2 min 55 s | 2 min 29 s |
+
+  The times vary from run to run and from machine to machine: on macOS from 77 to 86 s now, on Windows from 145 to 157 s.
+
 ## 0.13.0
 
 ### Minor Changes
