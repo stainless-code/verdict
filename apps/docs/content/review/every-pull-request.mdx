@@ -25,7 +25,7 @@ next: commit .github/workflows/verdict-review.yml with .verdict/, set the reposi
 
 The folder `.verdict` holds [the rules for your repository](/rules/settings). Commit it together with the file.
 
-### Does it change what is there?
+## Does it change what is there?
 
 No. When your repository has rules, they stay as they are, and only the file for the CI is new. When that file exists too, Verdict stops and changes nothing. This prints today’s version, so that you can compare:
 
@@ -79,6 +79,8 @@ A check that is wrong too often is soon ignored. So [dismiss what is wrong](/gui
 3. Your agent reviews. It doesn’t get the token of GitHub, only the key of its model.
 4. Verdict posts one review.
 5. The gate answers.
+
+The run can end at step 3, for example when a point of the linked issue isn’t met. Then the check is red and the reason is in its log, but nothing is posted.
 
 Pushing again cancels the run that is under way.
 
