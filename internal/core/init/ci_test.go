@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/stainless-code/verdict/internal/core"
 )
 
 type wiredCase struct {
@@ -688,5 +690,30 @@ func requireSandboxBeforeFetch(t *testing.T, ci, agent string) {
 	}
 	if bytes.Contains(body, []byte("sysctl")) {
 		t.Errorf("%s for %s changes a kernel setting of the runner", ci, agent)
+	}
+}
+
+// The option refuses an agent whose cost verdict cannot read.
+func TestWorkflowNamesTheCostLimitWhereItWorks(t *testing.T) {
+	t.Parallel()
+	for _, ci := range ProviderNames() {
+		for agent, want := range map[string]bool{"claude": true, "opencode": true, "gemini": false} {
+			t.Run(ci+" for "+agent, func(t *testing.T) { checkCostComment(t, ci, agent, want) })
+		}
+	}
+}
+
+func checkCostComment(t *testing.T, ci, agent string, limitable bool) {
+	t.Helper()
+	raw, ref := RenderWorkflowSpec(WorkflowSpec{CI: ci, Agent: agent, KeySecret: "REVIEW_KEY"})
+	if ref != nil {
+		t.Fatal(ref)
+	}
+	for says, want := range map[string]bool{
+		"--max-cost-usd <usd>": limitable, "Set one on the key, at your provider.": true, core.CICostURL: true,
+	} {
+		if got := strings.Contains(string(raw), says); got != want {
+			t.Errorf("it says %q: %t, want %t", says, got, want)
+		}
 	}
 }

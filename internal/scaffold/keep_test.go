@@ -152,9 +152,9 @@ func TestACIRunNamesTheAgentAndItsKey(t *testing.T) {
 	}{
 		"the default agent": {want: "next: add the step that installs claude to " + workflowPath + ", unless your runner has it " +
 			"(a comment there marks the place), commit " + workflowPath + " with .verdict/, " +
-			"set the repository secret ANTHROPIC_API_KEY, set the repository variable VERDICT_VERSION"},
+			"set the repository secret ANTHROPIC_API_KEY (a key with a spend limit at your provider), set the repository variable VERDICT_VERSION"},
 		"a named agent and secret": {
-			want: "set the repository secret REVIEW_KEY, set the repository variable",
+			want: "set the repository secret REVIEW_KEY (a key with a spend limit at your provider), set the repository variable",
 			args: []string{"--agent", "codex", "--key-secret", "REVIEW_KEY"},
 		},
 	} {

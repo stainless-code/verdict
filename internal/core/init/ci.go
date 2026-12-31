@@ -316,6 +316,7 @@ type renderOptions struct {
 	needsShell    bool
 	boxed         bool
 	reachesModel  bool
+	pricesItself  bool
 }
 
 func (st *state) workflowFor() ([]byte, *core.RefusalError) {
@@ -346,12 +347,16 @@ func (p *ciProvider) installNext(agent string) string {
 }
 
 // keyNext names what the review signs in with.
+// limitedKey is said of the agent's key: no monthly limit of verdict's holds
+// over several CI jobs.
+const limitedKey = " (a key with a spend limit at your provider)"
+
 func (p *ciProvider) keyNext(secret string) string {
 	store := firstNonEmpty(p.keyStore, "repository secret")
 	if p.hostLogin == "" {
-		return fmt.Sprintf(", set the %s %s", store, secret)
+		return fmt.Sprintf(", set the %s %s%s", store, secret, limitedKey)
 	}
-	return fmt.Sprintf(", set the %ss %s and %s", store, secret, p.hostLogin)
+	return fmt.Sprintf(", set the %ss %s%s and %s", store, secret, limitedKey, p.hostLogin)
 }
 
 // WorkflowSpec is one generated workflow's inputs.
@@ -451,6 +456,7 @@ func wiredOptions(agent, keySecret string) (renderOptions, *core.RefusalError) {
 		boxed:         len(row.Launch.BoxedArgs) > 0,
 		reachesModel:  len(row.Launch.EgressHosts) > 0,
 		install:       row.Launch.Install,
+		pricesItself:  row.Launch.Usage != nil,
 	}, nil
 }
 
@@ -642,6 +648,17 @@ func permissionComment(opts *renderOptions, indent string) string {
 		hint + ",\n" + indent + "# appended by you inside agent_args when the run needs it.\n"
 }
 
+// costComment stands above the line that runs the agent. The option refuses an
+// agent whose cost verdict cannot read, so it is named only for the others.
+func costComment(opts *renderOptions, indent string) string {
+	limit := indent + "# A monthly limit cannot hold here: a job starts without the costs of the" + newlineStr +
+		indent + "# others. Set one on the key, at your provider."
+	if opts.pricesItself {
+		limit += " To limit one review, add" + newlineStr + indent + "# --max-cost-usd <usd> after the agent's name below."
+	}
+	return limit + newlineStr + indent + "# " + core.CICostURL + newlineStr
+}
+
 func reviewGrant(launch *agentcatalog.Launch) string {
 	parts := make([]string, 0, len(launch.ReviewWriteArgs))
 	for _, arg := range launch.ReviewWriteArgs {
@@ -657,7 +674,7 @@ func renderWorkflow(ci *ciProvider, opts *renderOptions) []byte {
 		skillEnv(opts), opts.skillAgent,
 		ci.vars.repository, ci.vars.pr, ci.vars.hostEnv, ci.vars.fetchFlag,
 		ci.vars.readyStep, opts.agent, ci.vars.agentClear, opts.keyEnv, opts.keySecret,
-		runnerHint(opts, githubRunIndent), permissionComment(opts, githubRunIndent),
+		runnerHint(opts, githubRunIndent), permissionComment(opts, githubRunIndent)+costComment(opts, githubRunIndent),
 		opts.modelFlag, ci.vars.events, ci.vars.concurrencyGroup, ci.vars.concurrencyNote,
 		sandboxStep(ci.name),
 	)
@@ -754,7 +771,7 @@ func renderGitLabWorkflow(ci *ciProvider, opts *renderOptions) []byte {
 	body := fmt.Appendf(nil, gitlabWorkflowTemplate,
 		ci.vars.repository, ci.vars.pr, opts.agent, gitlabVariables(opts),
 		SetupVerdictPin, skillEnv(opts), ci.vars.fetchFlag,
-		runnerHint(opts, gitlabRunIndent), permissionComment(opts, gitlabRunIndent),
+		runnerHint(opts, gitlabRunIndent), permissionComment(opts, gitlabRunIndent)+costComment(opts, gitlabRunIndent),
 		opts.modelFlag, sandboxSetup(ci.name, gitlabRunIndent),
 	)
 	return append([]byte(ci.workflowHeader(opts.renew)), body...)

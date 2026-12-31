@@ -28,6 +28,9 @@ inputs:
   max-severity:
     description: "String enum — critical, important, or informational. An open finding of this severity or a worse one fails the merge gate."
     default: important
+  max-cost-usd:
+    description: "String — the most one review may cost, in US dollars, passed as --max-cost-usd to verdict run. Empty for no limit. A review that reaches it is not posted, so set it well above what one usually costs. Needs verdict 0.12.0 or later."
+    default: ""
   anthropic-api-key:
     description: "Secret string — caller's Anthropic key, only for the agent step."
     default: ""
@@ -52,6 +55,7 @@ runs:
         ALLOW_AGENT_SHELL: ${{ inputs.allow-agent-shell }}
         ALLOW_AGENT_TOOLING: ${{ inputs.allow-agent-tooling }}
         MAX_SEVERITY: ${{ inputs.max-severity }}
+        MAX_COST_USD: ${{ inputs.max-cost-usd }}
       run: |
         [[ "$VERSION" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 2
         [[ "$AGENT" =~ ^(claude|codex|cursor|opencode)$ ]] || exit 2
@@ -62,6 +66,10 @@ runs:
         [[ "$ALLOW_AGENT_TOOLING" =~ ^(true|false)$ ]] || exit 2
         [[ "$MAX_SEVERITY" =~ ^(critical|important|informational)$ ]] || {
           echo "::error::max-severity must be critical, important or informational"
+          exit 2
+        }
+        [[ "$MAX_COST_USD" =~ ^([0-9]+(\.[0-9]+)?)?$ ]] || {
+          echo "::error::max-cost-usd must be a dollar amount such as 5 or 2.50, or empty"
           exit 2
         }
     - name: Install verdict
@@ -148,6 +156,7 @@ runs:
         VERDICT_AGENT: ${{ inputs.agent }}
         VERDICT_ALLOW_AGENT_SHELL: ${{ inputs.allow-agent-shell }}
         VERDICT_ALLOW_AGENT_TOOLING: ${{ inputs.allow-agent-tooling }}
+        VERDICT_MAX_COST_USD: ${{ inputs.max-cost-usd }}
         GH_TOKEN: ""
         GITHUB_TOKEN: ""
         OPENAI_API_KEY: ${{ inputs.openai-api-key }}
@@ -160,6 +169,9 @@ runs:
         fi
         if [[ "$VERDICT_ALLOW_AGENT_TOOLING" == true ]]; then
           set -- "$@" --allow-agent-tooling
+        fi
+        if [[ -n "$VERDICT_MAX_COST_USD" ]]; then
+          set -- "$@" --max-cost-usd "$VERDICT_MAX_COST_USD"
         fi
         verdict run "$VERDICT_REPOSITORY" "$VERDICT_PR" \
           --agent "$VERDICT_AGENT" "$@"

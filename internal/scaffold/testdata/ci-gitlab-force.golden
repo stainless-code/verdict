@@ -117,6 +117,10 @@ verdict-review:
       #   curl -fsSL https://claude.ai/install.sh | bash
       # verdict adds only a write scoped to the review bundle (--allowedTools=Edit(./.verdict/state/<pr>/**/*.json));
       # this agent's broader documented flag, --permission-mode acceptEdits, stays yours to append inside agent_args.
+      # A monthly limit cannot hold here: a job starts without the costs of the
+      # others. Set one on the key, at your provider. To limit one review, add
+      # --max-cost-usd <usd> after the agent's name below.
+      # https://github.com/stainless-code/verdict/blob/main/docs/ci-recipe.md#limit-what-reviews-cost
       (
         unset GITLAB_TOKEN GLAB_TOKEN GITLAB_ACCESS_TOKEN OAUTH_TOKEN CI_JOB_TOKEN GLAB_ENABLE_CI_AUTOLOGIN GH_TOKEN GITHUB_TOKEN
         agent_args=()
@@ -152,7 +156,7 @@ not committed yet; a review reads these from a commit, so commit them first:
 ?? .verdict/.gitignore
 ?? .verdict/config.json
 ?? .verdict/kb.jsonl
-next: add the steps that install claude and glab to .gitlab/ci/verdict-review.yml, unless your runner has them (comments there mark the places), commit .gitlab/ci/verdict-review.yml and .gitlab-ci.yml with .verdict/, set the masked CI/CD variables ANTHROPIC_API_KEY and GITLAB_TOKEN (a project access token with the api scope), set the CI/CD variable VERDICT_VERSION to a release with run --agent, then open a merge request
+next: add the steps that install claude and glab to .gitlab/ci/verdict-review.yml, unless your runner has them (comments there mark the places), commit .gitlab/ci/verdict-review.yml and .gitlab-ci.yml with .verdict/, set the masked CI/CD variables ANTHROPIC_API_KEY (a key with a spend limit at your provider) and GITLAB_TOKEN (a project access token with the api scope), set the CI/CD variable VERDICT_VERSION to a release with run --agent, then open a merge request
 --- stderr ---
 warn: --force replaces .gitlab/ci/verdict-review.yml, and 1 line(s) of it are lost
 warn: init cannot read which agent .gitlab/ci/verdict-review.yml runs now, so name it yourself: verdict init --ci gitlab --agent <name> --key-secret <NAME> --force
@@ -261,6 +265,10 @@ verdict-review:
       #   curl -fsSL https://claude.ai/install.sh | bash
       # verdict adds only a write scoped to the review bundle (--allowedTools=Edit(./.verdict/state/<pr>/**/*.json));
       # this agent's broader documented flag, --permission-mode acceptEdits, stays yours to append inside agent_args.
+      # A monthly limit cannot hold here: a job starts without the costs of the
+      # others. Set one on the key, at your provider. To limit one review, add
+      # --max-cost-usd <usd> after the agent's name below.
+      # https://github.com/stainless-code/verdict/blob/main/docs/ci-recipe.md#limit-what-reviews-cost
       (
         unset GITLAB_TOKEN GLAB_TOKEN GITLAB_ACCESS_TOKEN OAUTH_TOKEN CI_JOB_TOKEN GLAB_ENABLE_CI_AUTOLOGIN GH_TOKEN GITHUB_TOKEN
         agent_args=()

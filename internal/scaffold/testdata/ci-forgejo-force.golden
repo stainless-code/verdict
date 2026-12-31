@@ -158,6 +158,10 @@ jobs:
           #   curl -fsSL https://claude.ai/install.sh | bash
           # verdict adds only a write scoped to the review bundle (--allowedTools=Edit(./.verdict/state/<pr>/**/*.json));
           # this agent's broader documented flag, --permission-mode acceptEdits, stays yours to append inside agent_args.
+          # A monthly limit cannot hold here: a job starts without the costs of the
+          # others. Set one on the key, at your provider. To limit one review, add
+          # --max-cost-usd <usd> after the agent's name below.
+          # https://github.com/stainless-code/verdict/blob/main/docs/ci-recipe.md#limit-what-reviews-cost
           agent_args=()
           if [ -n "${VERDICT_MODEL:-}" ]; then agent_args=(-- --model "$VERDICT_MODEL"); fi
           verdict run "$VERDICT_REPOSITORY" "$VERDICT_PR" --agent "$VERDICT_AGENT" "${agent_args[@]}"
@@ -201,7 +205,7 @@ not committed yet; a review reads these from a commit, so commit them first:
 ?? .verdict/.gitignore
 ?? .verdict/config.json
 ?? .verdict/kb.jsonl
-next: add the step that installs claude to .forgejo/workflows/verdict-review.yml, unless your runner has it (a comment there marks the place), commit .forgejo/workflows/verdict-review.yml with .verdict/, set the repository secret ANTHROPIC_API_KEY, set the repository variable VERDICT_VERSION to a release with run --agent, then open a pull request
+next: add the step that installs claude to .forgejo/workflows/verdict-review.yml, unless your runner has it (a comment there marks the place), commit .forgejo/workflows/verdict-review.yml with .verdict/, set the repository secret ANTHROPIC_API_KEY (a key with a spend limit at your provider), set the repository variable VERDICT_VERSION to a release with run --agent, then open a pull request
 --- stderr ---
 warn: --force replaces .forgejo/workflows/verdict-review.yml, and 1 line(s) of it are lost
 warn: init cannot read which agent .forgejo/workflows/verdict-review.yml runs now, so name it yourself: verdict init --ci forgejo --agent <name> --key-secret <NAME> --force
@@ -340,6 +344,10 @@ jobs:
           #   curl -fsSL https://claude.ai/install.sh | bash
           # verdict adds only a write scoped to the review bundle (--allowedTools=Edit(./.verdict/state/<pr>/**/*.json));
           # this agent's broader documented flag, --permission-mode acceptEdits, stays yours to append inside agent_args.
+          # A monthly limit cannot hold here: a job starts without the costs of the
+          # others. Set one on the key, at your provider. To limit one review, add
+          # --max-cost-usd <usd> after the agent's name below.
+          # https://github.com/stainless-code/verdict/blob/main/docs/ci-recipe.md#limit-what-reviews-cost
           agent_args=()
           if [ -n "${VERDICT_MODEL:-}" ]; then agent_args=(-- --model "$VERDICT_MODEL"); fi
           verdict run "$VERDICT_REPOSITORY" "$VERDICT_PR" --agent "$VERDICT_AGENT" "${agent_args[@]}"

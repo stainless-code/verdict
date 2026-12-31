@@ -242,7 +242,7 @@ func TestRootPipelineIsNeverOverwritten(t *testing.T) {
 const (
 	gitlabInstallNext = "add the steps that install claude and glab to .gitlab/ci/verdict-review.yml, unless your runner has them " +
 		"(comments there mark the places), "
-	gitlabStoreNext = "set the masked CI/CD variables ANTHROPIC_API_KEY and GITLAB_TOKEN (a project access token with the api scope), " +
+	gitlabStoreNext = "set the masked CI/CD variables ANTHROPIC_API_KEY (a key with a spend limit at your provider) and GITLAB_TOKEN (a project access token with the api scope), " +
 		"set the CI/CD variable VERDICT_VERSION to a release with run --agent, then open a merge request"
 	rootCreatedNext = gitlabInstallNext +
 		"commit .gitlab/ci/verdict-review.yml and .gitlab-ci.yml with .verdict/, " + gitlabStoreNext
