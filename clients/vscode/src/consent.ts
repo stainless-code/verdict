@@ -11,8 +11,8 @@ const OVER_BUDGET = [
 
 /**
  * Runs the steps of one review, and asks when one of them is refused on cost.
- * A yes holds for the rest of that review, but only for the reason it was
- * given to: another limit asks again.
+ * A yes holds for the rest of that review, but only for the reasons it was
+ * given to: another limit, or one more beside it, asks again.
  */
 export class Consent {
   private readonly given = new Set<string>();
@@ -36,14 +36,15 @@ export class Consent {
     ) {
       return false;
     }
-    if (this.given.has(error.code)) return true;
+    const reasons = explain(error);
+    if (this.given.has(reasons)) return true;
     const choice = await vscode.window.showWarningMessage(
       "Verdict refused this review on cost.",
-      { modal: true, detail: explain(error) },
+      { modal: true, detail: reasons },
       "Run Over Budget",
     );
     if (choice !== "Run Over Budget") return false;
-    this.given.add(error.code);
+    this.given.add(reasons);
     return true;
   }
 }

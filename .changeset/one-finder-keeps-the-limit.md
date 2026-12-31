@@ -12,4 +12,4 @@ What to change: if you set one of these limits, a review with one finder can now
 - A review with one finder counts once, at the larger amount, when its agent or you also wrote a `cost.json` for it.
 - When an agent fails, `verdict run` shows both its answer and the reason it printed, with one finder and with two. Tokens and passwords are redacted there also where they stand inside JSON, and now in `output_tail` too.
 - An agent whose failing answer mentions `unknown option --output-format` is no longer started, and paid, a second time.
-- The VS Code extension asks for your consent when `run` refuses a review on cost, as it did for `fetch`.
+- The VS Code extension asks for your consent when `run` refuses a review on cost, as it did for `fetch`. A refusal because of an unknown cost also says when the monthly limit is already over, because one consent lifts both.
