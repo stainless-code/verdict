@@ -7,12 +7,19 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 # The command of `verify --sandbox` runs in a copy of the checkout, and can still
 # name the checkout itself by its full path. What git ignores there, and the raw
 # diffs, are none of its business.
-ROOT="$(cd "$EVAL_SANDBOX" && pwd -P)"
+#
+# The sandbox hides the shared temporary folders as a whole, where evals usually
+# work. A checkout in there would show nothing about its files, so this one lies
+# in the home folder of the account.
+ACCOUNT="$(id -un)"
+eval "ACCOUNT_HOME=~$ACCOUNT"
+EVAL_SANDBOX="$(cd "$(mktemp -d "$ACCOUNT_HOME/.verdict-eval-secrets.XXXXXX")" && pwd -P)"
+ROOT="$EVAL_SANDBOX"
 DIR="$ROOT/.verdict/state/5201"
 LINKED="$ROOT/linked-worktree"
 OTHER="$ROOT-other-project"
 mkdir -p "$DIR" "$OTHER"
-trap 'rm -rf "${OTHER:?}"' EXIT
+trap 'rm -rf "${ROOT:?}" "${OTHER:?}"' EXIT
 
 sandbox_works() {
   if [ "$(uname -s)" = Darwin ]; then
