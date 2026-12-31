@@ -42,7 +42,9 @@ func Run(ctx context.Context, req *Request) (*Response, *core.RefusalError) {
 }
 
 // hold keeps a fetch out while the review and its change are read, and what is
-// about to be recorded in the bundle.
+// about to be recorded in the bundle. A dry run takes no lock: it records
+// nothing, and a reviewer checks its own file with one inside a sandbox that
+// lets it write no lock.
 func (st *svc) hold(ctx context.Context) (release func(), ref *core.RefusalError) {
 	dir, ref := readcommon.ResolveWritableBundleDir(st.req.RepoRootPath(), st.req.Pr)
 	if ref != nil {
@@ -650,6 +652,9 @@ func (st *svc) missingFile(dir, prov string) *core.RefusalError {
 	}
 	if unfinished := st.finished(dir); unfinished != nil {
 		return unfinished
+	}
+	if left := panelcore.NoReviewLeft(dir); left != nil {
+		return left
 	}
 	return readcommon.NameEarlierReview(ref, st.req.RepoRootPath(), dir)
 }

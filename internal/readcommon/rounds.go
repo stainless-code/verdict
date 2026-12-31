@@ -208,9 +208,12 @@ func latestRound(dir string, fits func(place string) bool) string {
 	return latest
 }
 
-// EarlierReview is the latest review that was set aside in dir, "" without one.
+// EarlierReview is the latest review that a fetch set aside in dir, "" without
+// one. What a run retired to the same folder carries no state.
 func EarlierReview(dir string) string {
-	place := latestRound(dir, func(place string) bool { return !absent(filepath.Join(dir, place, reviewDocument)) })
+	place := latestRound(dir, func(place string) bool {
+		return !absent(filepath.Join(dir, place, reviewDocument)) && !absent(filepath.Join(dir, place, earlierState))
+	})
 	if place == "" {
 		return ""
 	}

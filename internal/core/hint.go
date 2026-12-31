@@ -592,6 +592,10 @@ const hintGapUnlisted = "try: address the gap the message above names, then re-r
 const hintReviewersUnfinished = "try: run the re-enter line below: it starts only what is still to do. " +
 	"What each agent said is in launcher.json under x-finder-N/; if one keeps failing, pass another with --agent <name>"
 
+const hintResumeOffered = "try: finish it with the same 'verdict run' command plus --resume, then re-run"
+
+const hintRunAgain = "try: start the review again with 'verdict run', without --resume, then re-run"
+
 const hintSliceOffered = "try: re-fetch with chunking on (--chunk, or the typed chunk default) " +
 	"to review the file as line-range slices"
 
@@ -661,6 +665,10 @@ func contentHint(ref *RefusalError) string {
 	switch {
 	case ref.NoCommit:
 		return hintNoCommit
+	case ref.ResumeOffered:
+		return hintResumeOffered
+	case ref.RunAgain:
+		return hintRunAgain
 	case ref.ReviewRunning:
 		return hintReviewRunning
 	case ref.ChunksMissing:

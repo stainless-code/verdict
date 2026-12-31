@@ -36,6 +36,8 @@ const (
 	recordFile            = "record.json"
 	postFile              = "post.json"
 	fieldFinders          = "finders"
+	launcherFile          = "launcher.json"
+	statusComplete        = "complete"
 )
 
 // CodeQuote locates the checker evidence independently of the finding.
@@ -105,8 +107,7 @@ func CheckExecution(dir string, review *jq.Obj) *Execution {
 	if review == nil {
 		review = rootReview
 	}
-	if rootReview == nil || review == nil || captured == nil {
-		state.Gap = "execution review or captured run missing"
+	if state.nothingToCheck(captured, rootReview, review) {
 		return state
 	}
 	if !state.referencesMatch(captured, rootReview, review) {
@@ -122,6 +123,18 @@ func CheckExecution(dir string, review *jq.Obj) *Execution {
 	return state
 }
 
+func (s *Execution) nothingToCheck(captured, rootReview, review *jq.Obj) bool {
+	switch {
+	case captured != nil && rootReview == nil && s.stopped():
+		s.partial, s.Gap = true, gapNoReview
+	case captured == nil || rootReview == nil || review == nil:
+		s.Gap = "execution review or captured run missing"
+	default:
+		return false
+	}
+	return true
+}
+
 // digestOf is the digest of a file that was read, "" for one that is not there.
 func digestOf(raw []byte) string {
 	if raw == nil {
@@ -135,7 +148,7 @@ func executionState(dir string) *Execution {
 		dir: dir, Eligible: make(map[string]bool), Expected: make(map[string][]string),
 		Checked: make(map[string][]any), Origins: make(map[string][]string),
 	}
-	manifest, _ := readObject(dir, "launcher.json")
+	manifest, _ := readObject(dir, launcherFile)
 	if id := jq.StrOf(readcommon.FieldOf(manifest, executionIDKey)); id != "" {
 		state.ID = id
 		state.Active = true
@@ -272,9 +285,9 @@ func digest(raw []byte) string {
 }
 
 func (s *Execution) readBound(dir string) (manifest, plan *jq.Obj, planRaw, diff []byte, gap string) {
-	manifest, _ = readObject(dir, "launcher.json")
+	manifest, _ = readObject(dir, launcherFile)
 	if manifest != nil {
-		s.partial = readcommon.FieldOf(manifest, fieldStatus) != "complete"
+		s.partial = readcommon.FieldOf(manifest, fieldStatus) != statusComplete
 	}
 	plan, planRaw = readObject(dir, filepath.Join(executionVerification, "plan.json"))
 	diff, err := readArtifact(dir, "full.diff", coreexec.FetchOutputCap)
@@ -313,7 +326,7 @@ func (s *Execution) checkFiles(dir string, review *jq.Obj, raw []byte) string {
 	}
 	s.blockingGap(Findings(review))
 	s.specGap(review)
-	if readcommon.FieldOf(manifest, fieldStatus) != "complete" {
+	if readcommon.FieldOf(manifest, fieldStatus) != statusComplete {
 		return gapIncomplete
 	}
 	return ""
@@ -599,13 +612,57 @@ const (
 	gapIncomplete     = "execution manifest is incomplete"
 	gapPlanMissing    = "execution plan missing"
 	gapReceiptMissing = "execution panel receipt missing"
+	gapNoReview       = "the reviewers left no review.json"
 )
+
+// stopped reports a manifest that never became complete.
+func (s *Execution) stopped() bool {
+	manifest, _ := readObject(s.dir, launcherFile)
+	return manifest != nil && readcommon.FieldOf(manifest, fieldStatus) != statusComplete
+}
+
+// NoReviewLeft refuses a bundle whose latest run had two reviewers and ended
+// before either review was taken over, and names the way on. It is nil for a
+// bundle that is only waiting for its first review.
+func NoReviewLeft(dir string) *core.RefusalError {
+	execution := CheckExecution(dir, nil)
+	if execution.Gap != gapNoReview {
+		return nil
+	}
+	ref := &core.RefusalError{Code: readcommon.CodeReviewUnfinished}
+	drift, unreadable := execution.ResumeBlock()
+	switch {
+	case unreadable != "":
+		ref.RestoreInput = unreadable
+		ref.Message = core.Msgf("%s, and its run cannot be resumed: %s", execution.failed(), unreadable)
+	case drift != "":
+		ref.RunAgain = true
+		ref.Message = core.Msgf("%s, and its run cannot be resumed: %s", execution.failed(), drift)
+	default:
+		ref.ResumeOffered = true
+		ref.Message = core.Msgf("%s", execution.failed())
+	}
+	return ref
+}
+
+func (s *Execution) failed() string {
+	manifest, _ := readObject(s.dir, launcherFile)
+	rows, ok := readcommon.FieldOf(manifest, "failures").([]any)
+	if !ok || len(rows) == 0 {
+		return "the latest review did not finish: it is still running, or it was killed"
+	}
+	phases := make([]string, 0, len(rows))
+	for _, row := range rows {
+		phases = append(phases, core.Msgf("%s %s", jq.StrOf(readcommon.FieldOf(row, "phase")), jq.StrOf(readcommon.FieldOf(row, "code"))))
+	}
+	return "the latest review did not finish and left no review.json: " + strings.Join(phases, ", ")
+}
 
 // Incomplete reports whether a two-finder execution stopped before it
 // finished with a gap `run --resume` repairs.
 func (s *Execution) Incomplete() bool {
 	return s != nil && s.CrossRequired && s.partial &&
-		(s.Gap == gapIncomplete || s.Gap == gapPlanMissing || s.Gap == gapReceiptMissing)
+		(s.Gap == gapIncomplete || s.Gap == gapPlanMissing || s.Gap == gapReceiptMissing || s.Gap == gapNoReview)
 }
 
 // ResumeSchema is the version of the launcher record's resume block this
@@ -648,7 +705,7 @@ var sealedInputs = []struct{ file, key string }{
 }
 
 func checkResume(dir string) resumeCheck {
-	manifest, _ := readObject(dir, "launcher.json")
+	manifest, _ := readObject(dir, launcherFile)
 	if manifest == nil {
 		return resumeCheck{unreadable: "launcher.json cannot be read"}
 	}

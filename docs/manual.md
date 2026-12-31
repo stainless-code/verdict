@@ -4888,7 +4888,8 @@ finding with missing, refuted, or unverified cross evidence does not gate as
 confirmed, and approval is insufficient — after the execution finishes and after
 its artifacts are gone, not only while it is live. While the execution is
 stopped short — its manifest is not complete and its gap is a failed phase or
-an aggregate plan or panel receipt the run never wrote — `gate` fails in every
+an aggregate plan or panel receipt the run never wrote, or no `review.json` at
+all, since both reviewers failed — `gate` fails in every
 mode and names one recovery: the same `run` with `--resume`, then `record`.
 It offers that only when what the bundle alone can prove still matches the
 resume record: `full.diff`, `run.json`, `context.txt`, `threads.json`, the

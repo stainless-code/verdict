@@ -1576,8 +1576,13 @@ blocks where an earlier review of the same head is recorded. The file stays in t
 Fix: if the review is still running, wait until it has ended. Otherwise run the
 same `verdict run` command again and let it end. To write the
 review yourself instead, delete `review.json` and `review.unfinished.json` from
-the bundle first. If two reviewers were at work, `review-insufficient` says how
-to go on.
+the bundle first.
+
+If two reviewers were at work and left no `review.json`, the message names what
+stopped each of them, and `gate` reads its findings `unknown`. Finish that run
+with the same `verdict run` command plus `--resume`; where the bundle has changed
+since, the message says so, and you start it again without `--resume`. If one of
+the two left a review, `review-insufficient` says how to go on.
 
 ## `rigor-below-floor`
 

@@ -107,3 +107,16 @@ func TestAReviewAtWorkStaysWhereItIs(t *testing.T) {
 		t.Errorf("the review of a running reviewer went to %q", place)
 	}
 }
+
+func TestAReviewThatARunRetiredIsNotOfAnEarlierState(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	place := filepath.Join(dir, EarlierRounds, "retired")
+	if err := os.MkdirAll(place, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	writeRound(t, place, "one")
+	if earlier := EarlierReview(dir); earlier != "" {
+		t.Errorf("%s is called the review of an earlier state, and nothing says of which", earlier)
+	}
+}

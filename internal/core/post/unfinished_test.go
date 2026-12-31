@@ -74,3 +74,21 @@ func TestPostTakesAReviewOfAnotherTool(t *testing.T) {
 		t.Errorf("post --review-file with a finished review = %v", ref)
 	}
 }
+
+func TestPostNamesTheRunThatLeftNoReview(t *testing.T) {
+	t.Chdir(t.TempDir())
+	postBundle(t, wholeReview)
+	if err := errors.Join(
+		os.Remove(unfinishedDir+"/review.json"),
+		writeTestFile(unfinishedDir+"/run.json", `{"execution":{"id":"a1","finders":2}}`),
+		writeTestFile(unfinishedDir+"/launcher.json", `{"execution_id":"a1","status":"in-progress","failures":[{"phase":"x-finder-1","code":"agent-failed"}]}`),
+	); err != nil {
+		t.Fatal(err)
+	}
+	if ref := postFrom(t, unfinishedDir+"/review.json"); ref == nil || ref.Code != readcommon.CodeReviewUnfinished {
+		t.Errorf("post = %v, want review-unfinished for the run that failed", ref)
+	}
+	if ref := postFrom(t, "nowhere.json"); ref == nil || ref.Code != codeMissingReviewFile {
+		t.Errorf("post = %v, want missing-review-file for a file of the caller's own", ref)
+	}
+}

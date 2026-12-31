@@ -27,6 +27,10 @@ cat >"$AGENTBIN/custom-agent" <<'STUB'
 #!/usr/bin/env bash
 set -euo pipefail
 printf 'argc=%s\n' "$#" >>"$STUB_LOG"
+if [ -e "$HOME/.custom-agent/fail" ]; then
+  echo "custom-agent: no answer" >&2
+  exit 7
+fi
 i=0
 for arg in "$@"; do
   printf 'arg[%s]=%s\n' "$i" "$(printf '%s' "$arg" | tr '\n' ' ')" >>"$STUB_LOG"
@@ -64,6 +68,16 @@ esac
 if [ -z "$artifact" ] || [ "$artifact" = "$rest" ]; then
   echo "custom-agent: the directive named no review path" >&2
   exit 2
+fi
+if [ -e "$HOME/.custom-agent/clean" ]; then
+  printf '%s\n' '{"schema_version":"1","summary":"Reads fine.","findings":[],"receipts":[{"hunk":"notes.txt\tNEW\t1\t3","quote":"new line"}]}' >"$artifact"
+  if [ -e "$HOME/.custom-agent/dry" ]; then
+    status=0
+    "$(dirname "$0")/verdict" record acme/app local-custom --dry-run >"$HOME/.custom-agent/dry.out" 2>&1 || status=$?
+    echo "status=$status" >>"$HOME/.custom-agent/dry.out"
+    touch .verdict/state/written 2>/dev/null && echo "it can write there" >>"$HOME/.custom-agent/dry.out"
+  fi
+  exit 0
 fi
 printf '%s\n' '{"schema_version":"1","summary":"Nit: one note, nothing blocking.","findings":[{"path":"notes.txt","line":2,"side":"RIGHT","claim":"Nit: rename this line.","quote":"new line","confidence":"high","severity":"informational","rigor":"walked"}],"receipts":[{"hunk":"notes.txt\tNEW\t1\t3","quote":"new line"}]}' >"$artifact"
 STUB
@@ -133,6 +147,43 @@ assert_exit "an unknown name refuses" 1
 assert_refusal "unknown custom name" "unknown-agent"
 assert_json_field "the refusal labels the prefs source" "true" \
   '.error.message | contains("operator-defined in prefs: local")'
+
+# The procedure tells the agent to check its own review with a dry run. The
+# sandbox lets it write beside no bundle.
+cp "$EVAL_CLI" "$AGENTBIN/verdict"
+touch "$HOME/.custom-agent/clean" "$HOME/.custom-agent/dry"
+run_review run acme/app "$LOCAL" --finders 1 --agent local --allow-agent-tooling --allow-agent-shell --json
+assert_exit "a review that checks itself" 0
+assert_file_grep "the agent's dry run works in the sandbox" "$HOME/.custom-agent/dry.out" "status=0"
+assert_file_nogrep "where the agent can write no lock" "$HOME/.custom-agent/dry.out" "it can write there"
+rm "$HOME/.custom-agent/dry"
+
+two_reviewers() {
+  run_review run acme/app "$LOCAL" --finders 2 --agent local --allow-agent-tooling --allow-agent-shell --json "$@"
+}
+two_reviewers
+assert_exit "two reviewers review" 0
+run_review record acme/app "$LOCAL" --json
+assert_exit "their review records" 0
+touch "$HOME/.custom-agent/fail"
+two_reviewers
+assert_exit "both reviewers fail" 7
+run_review record acme/app "$LOCAL"
+assert_exit "record refuses what they left" 1
+cat "$EVAL_OUT" "$EVAL_ERR" >"$SANDBOX/record.txt"
+assert_file_grep "record names both that failed" "$SANDBOX/record.txt" "x-finder-1 agent-failed, x-finder-2 agent-failed"
+assert_file_grep "record names the way on" "$SANDBOX/record.txt" "try: finish it with the same 'verdict run' command plus --resume"
+assert_file_nogrep "record calls no review one of an earlier state" "$SANDBOX/record.txt" "earlier state"
+run_review gate acme/app "$LOCAL" --max-severity important --live skip
+assert_exit "gate says no" 1
+cat "$EVAL_OUT" "$EVAL_ERR" >"$SANDBOX/gate.txt"
+assert_file_grep "gate names the way on" "$SANDBOX/gate.txt" "with the same verdict run command plus --resume"
+assert_file_nogrep "gate sends nobody to a file that is gone" "$SANDBOX/gate.txt" "gaps in review.json"
+rm "$HOME/.custom-agent/fail"
+two_reviewers --resume
+assert_exit "the way it names works" 0
+run_review record acme/app "$LOCAL" --json
+assert_exit "and records" 0
 
 rm -f "$DIR/review.json" "$DIR/launcher.json"
 printf '%s\n' '{"schema_version":"1","agents":{"local":{"binary":"custom-agent"}}}' >"$EVAL_SANDBOX/.verdict/config.json"

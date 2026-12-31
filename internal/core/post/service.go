@@ -13,6 +13,7 @@ import (
 	"github.com/stainless-code/verdict/internal/controls"
 	"github.com/stainless-code/verdict/internal/core"
 	packcore "github.com/stainless-code/verdict/internal/core/pack"
+	panelcore "github.com/stainless-code/verdict/internal/core/panel"
 	recordcore "github.com/stainless-code/verdict/internal/core/record"
 	"github.com/stainless-code/verdict/internal/diagram"
 	"github.com/stainless-code/verdict/internal/forgejo"
@@ -341,7 +342,8 @@ func hostMismatch(format string, a ...any) *core.RefusalError {
 }
 
 // openBundle keeps a fetch out until the review is posted: what goes to the
-// host must be about the change that was read.
+// host must be about the change that was read. A dry run sends nothing and
+// takes no lock.
 func (st *state) openBundle(ctx context.Context) (release func(), ref *core.RefusalError) {
 	st.dir, ref = readcommon.ResolveWritableBundleDir(st.req.RepoRootPath(), st.req.Pr)
 	if ref != nil {
@@ -466,12 +468,15 @@ func (st *state) missingReview() *core.RefusalError {
 	if ref := st.unfinishedReview(nil); ref != nil {
 		return ref
 	}
-	if !exists(st.flags.ReviewFile) {
-		return readcommon.NameEarlierReview(&core.RefusalError{
-			Code: codeMissingReviewFile, Message: core.Msgf(msgReviewMissing, st.flags.ReviewFile),
-		}, st.req.RepoRootPath(), st.dir)
+	if exists(st.flags.ReviewFile) {
+		return nil
 	}
-	return nil
+	if left := panelcore.NoReviewLeft(st.dir); left != nil && recordcore.InBundle(st.dir, st.flags.ReviewFile) {
+		return left
+	}
+	return readcommon.NameEarlierReview(&core.RefusalError{
+		Code: codeMissingReviewFile, Message: core.Msgf(msgReviewMissing, st.flags.ReviewFile),
+	}, st.req.RepoRootPath(), st.dir)
 }
 
 // unfinishedReview refuses a file of a bundle whose reviewer did not finish.
