@@ -28,6 +28,9 @@ type Entry struct {
 	USD json.Number `json:"usd,omitempty"`
 	// AtLeast is the known part of a cost that is not known as a whole.
 	AtLeast json.Number `json:"at_least_usd,omitempty"`
+	// Superseded takes the receipt out of the month: another one of its bundle
+	// speaks for the same run now. It is never written.
+	Superseded bool `json:"-"`
 }
 
 // RepositorySum is what one repository, or all of them, cost in a month.
@@ -84,28 +87,28 @@ func AddToMonth(base, month string, entries []Entry) error {
 	if err != nil {
 		return err
 	}
-	at := make(map[string]int, len(kept))
-	for i := range kept {
-		at[kept[i].ID] = i
-	}
-	changed := false
-	for _, entry := range entries {
-		i, known := at[entry.ID]
-		switch {
-		case !known:
-			at[entry.ID] = len(kept)
-			kept = append(kept, entry)
-		case kept[i] == entry, kept[i].USD != "" && entry.USD == "":
-			continue
-		default:
-			kept[i] = entry
-		}
-		changed = true
-	}
-	if !changed {
+	merged := mergeMonth(kept, entries)
+	if slices.Equal(kept, merged) {
 		return nil
 	}
-	return writeMonth(MonthFile(base, month), kept)
+	return writeMonth(MonthFile(base, month), merged)
+}
+
+func mergeMonth(kept, entries []Entry) []Entry {
+	merged := slices.Clone(kept)
+	for _, entry := range entries {
+		i := slices.IndexFunc(merged, func(have Entry) bool { return have.ID == entry.ID })
+		switch {
+		case i < 0 && !entry.Superseded:
+			merged = append(merged, entry)
+		case i < 0:
+		case entry.Superseded:
+			merged = slices.Delete(merged, i, i+1)
+		case merged[i].USD == "" || entry.USD != "":
+			merged[i] = entry
+		}
+	}
+	return merged
 }
 
 func writeMonth(path string, entries []Entry) error {

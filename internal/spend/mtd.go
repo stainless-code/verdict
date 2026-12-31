@@ -120,24 +120,48 @@ func (m *MTD) settle(t *tally) {
 // tally adds up the receipts that count. Each of them comes to count once,
 // whatever else in its bundle speaks of the same run.
 type tally struct {
-	sum     *big.Rat
+	sum *big.Rat
+	// seen is told of every receipt, nil where nobody asks.
+	seen    func(row *jq.Obj, usd *big.Rat, how counted)
 	known   int
 	unknown int
 }
+
+// counted says how a receipt went into the sum.
+type counted int
+
+const (
+	countedNot counted = iota
+	countedPart
+	countedWhole
+)
 
 func newTally() *tally { return &tally{sum: new(big.Rat)} }
 
 // count takes one receipt. usd is nil where nobody can say what it cost, and
 // not whole where it is only the known part.
-func (t *tally) count(_ *jq.Obj, usd *big.Rat, whole bool) {
+func (t *tally) count(row *jq.Obj, usd *big.Rat, whole bool) {
 	if usd != nil {
 		t.sum.Add(t.sum, usd)
 	}
+	how := countedPart
 	if whole {
+		how = countedWhole
 		t.known++
-		return
+	} else {
+		t.unknown++
 	}
-	t.unknown++
+	if t.seen != nil {
+		t.seen(row, usd, how)
+	}
+}
+
+// pass is for a receipt that does not count, since another one speaks for the
+// same run.
+func (t *tally) pass(row *jq.Obj) {
+	if t.seen != nil {
+		t.seen(row, nil, countedNot)
+	}
 }
 
 func aggregateBundle(bundleDir, month string, t *tally) []error {
@@ -156,6 +180,8 @@ func aggregateBundle(bundleDir, month string, t *tally) []error {
 	if !perSpawn {
 		meta.said = joinRecords(ledger, files)
 		countRecorded(files, month, t, meta)
+	} else {
+		passRecorded(files, t)
 	}
 	aggregateLedger(ledger, month, t, meta)
 	return bad
@@ -273,6 +299,16 @@ func countRecorded(files []recordFile, month string, t *tally, meta *recordedMet
 	}
 }
 
+func passRecorded(files []recordFile, t *tally) {
+	for _, file := range files {
+		for _, rec := range file.rows {
+			if row, ok := rec.(*jq.Obj); ok {
+				t.pass(row)
+			}
+		}
+	}
+}
+
 func recordedCostNames(bundleDir string) ([]string, error) {
 	chunks, err := globChunkNames(bundleDir)
 	if err != nil {
@@ -381,7 +417,11 @@ func globChunkNames(bundleDir string) ([]string, error) {
 
 func processCostRecord(rec any, month string, t *tally, meta *recordedMeta) {
 	obj, ok := rec.(*jq.Obj)
-	if !ok || meta.said.receiptOf[obj] != nil {
+	if !ok {
+		return
+	}
+	if meta.said.receiptOf[obj] != nil {
+		t.pass(obj)
 		return
 	}
 	at, _ := obj.Get("at")
@@ -395,6 +435,7 @@ func processCostRecord(rec any, month string, t *tally, meta *recordedMeta) {
 	atTime, _ := atTimeOf(at)
 	exec := stringFieldOf(obj, fieldExecutionID)
 	if meta.measuredOwner(exec, atTime) {
+		t.pass(obj)
 		return
 	}
 	meta.note(exec, atTime)
@@ -419,10 +460,8 @@ func countLedgerReceipt(receipt any, month string, seen map[string]bool, t *tall
 	if !isInMonth(at, month) {
 		return
 	}
-	if isLedgerSuppressed(obj, at, meta) {
-		return
-	}
-	if isDuplicate(obj, seen) {
+	if isLedgerSuppressed(obj, at, meta) || isDuplicate(obj, seen) {
+		t.pass(obj)
 		return
 	}
 	if said := meta.saidOf(obj); said != nil {
