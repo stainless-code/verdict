@@ -23,6 +23,9 @@ func RepositoryName(ctx context.Context, cmdr Commander, root string) string {
 }
 
 func gitLine(ctx context.Context, cmdr Commander, root string, args ...string) string {
+	if cmdr == nil {
+		return ""
+	}
 	res, err := cmdr.Run(ctx, &Command{Argv: gitcmd.Argv(root, args...), Env: gitcmd.Env(nil)})
 	if err != nil || res.ExitCode != 0 || res.StdoutTruncated {
 		return ""

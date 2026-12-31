@@ -144,7 +144,10 @@ type ReportCost struct { //nolint:govet // field order is the published property
 
 // ReportMTD is the month-to-date spend aggregate carried by report --cost.
 type ReportMTD struct {
+	// KnownUSD is for all repositories of the user on this computer, and
+	// RepositoryUSD the part of the one at hand.
 	KnownUSD           *float64 `json:"known_usd,omitempty"`
+	RepositoryUSD      *float64 `json:"repository_usd,omitempty"`
 	MonthlyCapUSD      *float64 `json:"monthly_cap_usd,omitempty"`
 	RemainingUSD       *float64 `json:"remaining_usd,omitempty"`
 	MonthlyRepoCap     *float64 `json:"monthly_repo_cap,omitempty"`

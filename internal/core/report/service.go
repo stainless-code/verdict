@@ -148,7 +148,7 @@ func Run(ctx context.Context, req *Request) (*Response, *core.RefusalError) {
 	if ref := loadGatePolicy(ctx, st); ref != nil {
 		return nil, ref
 	}
-	attachCostMTD(st)
+	attachCostMTD(ctx, st)
 
 	evaluateCompliance(st)
 	st.approval = approval.Evaluate(st.entries, flags.Check, flags.Category, st.decisionCompliance,
@@ -423,15 +423,15 @@ func loadStateCost(st *state) {
 	st.receipts = res.Receipts
 }
 
-func attachCostMTD(st *state) {
+func attachCostMTD(ctx context.Context, st *state) {
 	if !st.flags.Cost {
 		return
 	}
-	attachMTD(st)
+	attachMTD(ctx, st)
 }
 
-func attachMTD(st *state) {
-	mtd := monthToDate(st)
+func attachMTD(ctx context.Context, st *state) {
+	mtd := monthToDate(ctx, st)
 	if mtd == nil {
 		return
 	}
@@ -446,6 +446,9 @@ func mtdWire(mtd *core.ReportMTD) *jq.Obj {
 	o := jq.NewObj("month", mtd.Month)
 	if mtd.KnownUSD != nil {
 		o.Set("known_usd", *mtd.KnownUSD)
+	}
+	if mtd.RepositoryUSD != nil {
+		o.Set("repository_usd", *mtd.RepositoryUSD)
 	}
 	o.Set("known_count", mtd.KnownCount)
 	o.Set("unknown_count", mtd.UnknownCount)

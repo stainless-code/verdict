@@ -556,6 +556,9 @@ func appendMeasured(lines []string, cost *jq.Obj) []string {
 
 func mtdHuman(mtd *core.ReportMTD) string {
 	counts := fmt.Sprintf("(%d priced, %d unknown)", mtd.KnownCount, mtd.UnknownCount)
+	if mtd.RepositoryUSD != nil {
+		return mtdOfBoth(mtd) + " " + counts
+	}
 	if mtd.MonthlyCapUSD == nil {
 		return fmt.Sprintf("mtd: %s %s %s — no ceiling", mtd.Month, mtdSpend(mtd, ""), counts)
 	}
@@ -568,6 +571,24 @@ func mtdHuman(mtd *core.ReportMTD) string {
 			mtd.Month, known, ceiling, rem, counts)
 	}
 	return fmt.Sprintf("mtd: %s %s of $%s ceiling %s", mtd.Month, known, ceiling, counts)
+}
+
+// mtdOfBoth names what all repositories cost beside your own limit, and what
+// this one did beside the repository's.
+func mtdOfBoth(mtd *core.ReportMTD) string {
+	of := func(limit *float64, whose string) string {
+		if limit == nil {
+			return ""
+		}
+		return " of " + whose + " $" + strconv.FormatFloat(*limit, 'f', -1, mtdFloatBits)
+	}
+	line := "mtd: " + mtd.Month + " " + mtdSpend(mtd, "") + of(mtd.MonthlyPersonalCap, "your") +
+		", $" + visibleUSD(strconv.FormatFloat(*mtd.RepositoryUSD, 'f', -1, mtdFloatBits), "") + " in this repository" +
+		of(mtd.MonthlyRepoCap, "its")
+	if mtd.RemainingUSD != nil {
+		line += ", remaining $" + visibleUSD(strconv.FormatFloat(*mtd.RemainingUSD, 'f', -1, mtdFloatBits), "")
+	}
+	return line
 }
 
 func mtdSpend(mtd *core.ReportMTD, ceiling string) string {
