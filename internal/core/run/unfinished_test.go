@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -291,28 +292,16 @@ func TestTheHintForAReviewThatRunsSaysToWait(t *testing.T) {
 // writes is then about a state that the bundle no longer holds.
 func TestAReviewOfAnEarlierStateIsNone(t *testing.T) {
 	t.Parallel()
-	for name, change := range map[string]string{
-		"another diff": "full.diff", "another head": "source.json", "nothing changed": "",
-	} {
+	const says = "was fetched again while claude was at work"
+	for name, change := range map[string]string{"another diff": "full.diff", "another head": "source.json"} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			req, cmdr, dir := oneReviewer(t, earlyReview, core.Result{}, nil)
 			write := cmdr.write
-			cmdr.write = func() {
-				write()
-				if change != "" {
-					fetchAgain(t, filepath.Join(dir, change))
-				}
-			}
+			cmdr.write = func() { write(); fetchAgain(t, filepath.Join(dir, change)) }
 			_, ref := Run(t.Context(), req)
-			if change == "" {
-				if ref != nil {
-					t.Errorf("run = %v", ref)
-				}
-				return
-			}
-			requireRef(t, ref, codeStaleArtifact, "was fetched again while claude was at work")
-			assertNoReview(t, req, dir, "was fetched again while claude was at work")
+			requireRef(t, ref, codeStaleArtifact, says)
+			assertNoReview(t, req, dir, says)
 		})
 	}
 }
@@ -335,4 +324,64 @@ func fetchAgain(t *testing.T, path string) {
 	if err := os.WriteFile(path, []byte(moved), 0o600); err != nil || moved == string(raw) {
 		t.Fatalf("%s did not change: %v", path, err)
 	}
+}
+
+// rejecting is an agent that does not know --output-format, and whose binary is
+// gone when it is started again without it.
+type rejecting struct {
+	*scripted
+	starts int
+}
+
+func (r *rejecting) Run(ctx context.Context, cmd *core.Command) (core.Result, error) {
+	if !slices.Contains(cmd.Argv, "-p") {
+		return r.scripted.Run(ctx, cmd)
+	}
+	r.starts++
+	if r.starts > 1 {
+		return core.Result{}, &core.StartError{Err: errors.New("no such file")}
+	}
+	return core.Result{ExitCode: 1, Stdout: "error: unknown option '--output-format'\n"}, nil
+}
+
+func TestAFirstStartCountsWhenTheSecondFails(t *testing.T) {
+	t.Parallel()
+	req, inner, dir := oneReviewer(t, "", core.Result{}, nil)
+	writeUnder(t, dir, reviewFile, earlyReview)
+	cmdr := &rejecting{scripted: inner}
+	req.Commander, req.MeasureSpend = cmdr, true
+	if _, ref := Run(t.Context(), req); ref == nil || ref.Code != codeAgentSpawnFailed || cmdr.starts != 2 {
+		t.Fatalf("run = %v after %d starts, want agent-spawn-failed after 2", ref, cmdr.starts)
+	}
+	assertNoReview(t, req, dir, "could not start agent")
+}
+
+func TestOneReviewAtATimeOnABundle(t *testing.T) {
+	t.Parallel()
+	req, cmdr, _ := oneReviewer(t, earlyReview, core.Result{}, nil)
+	write, second := cmdr.write, &scripted{}
+	cmdr.write = func() {
+		write()
+		other, rt := *req, *req.Runtime
+		rt.Commander, other.Runtime = second, &rt
+		_, ref := Run(t.Context(), &other)
+		if ref == nil || ref.Code != "store-busy" || !strings.Contains(ref.Message, "another verdict run is reviewing") || second.calls != 0 {
+			t.Errorf("a second run = %v after %d launches, want store-busy before any", ref, second.calls)
+		}
+	}
+	if _, ref := Run(t.Context(), req); ref != nil {
+		t.Fatalf("the first run = %v", ref)
+	}
+	if ref := recorded(t, req); ref != nil {
+		t.Errorf("record = %v", ref)
+	}
+}
+
+func TestTheMarkIsNamedBeforeTheMissingFile(t *testing.T) {
+	t.Parallel()
+	req, _, _ := oneReviewer(t, "", core.Result{ExitCode: 1}, nil)
+	if _, ref := Run(t.Context(), req); ref == nil {
+		t.Fatal("the run passed")
+	}
+	requireRef(t, recorded(t, req), readcommon.CodeReviewUnfinished, "claude exited 1")
 }

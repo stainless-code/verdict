@@ -2,6 +2,7 @@ package run
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -11,6 +12,7 @@ import (
 	"github.com/stainless-code/verdict/internal/core/coverage"
 	recordcore "github.com/stainless-code/verdict/internal/core/record"
 	"github.com/stainless-code/verdict/internal/readcommon"
+	"github.com/stainless-code/verdict/internal/storelock"
 )
 
 type begun struct {
@@ -24,6 +26,27 @@ type begun struct {
 // itself, so what it wrote is a review, and `record` judges it once more.
 var judged = []string{recordcore.CodeBadReviewInput, codeRepairExhausted, coverage.CodeIncomplete, core.CodeReviewInsufficient}
 
+// holdReview lets one review at a time work on a bundle. The system frees the
+// lock when verdict is killed.
+func (st *state) holdReview(ctx context.Context, args *launchArgs) (release func(), ref *core.RefusalError) {
+	if st.readsNoState() {
+		return func() {}, nil
+	}
+	release, err := readcommon.LockReview(ctx, args.bundleRoot(), reviewWait)
+	switch {
+	case errors.Is(err, storelock.ErrBusy):
+		return nil, st.refuse("store-busy", core.Msgf("another verdict run is reviewing %s: wait until it has ended", args.bundle))
+	case ctx.Err() != nil:
+		return nil, st.refuse(codeCanceled, msgCanceled)
+	case err != nil:
+		return nil, st.refuse(codeRecordFailed, core.Msgf("cannot lock %s for this review: %v", args.bundle, err))
+	}
+	return release, nil
+}
+
+// reviewWait covers a run that is just ending. A review takes minutes.
+const reviewWait = time.Second
+
 // beginReview marks the bundle's review as unfinished before the first launch.
 // An agent writes its file early and improves it, so a file that is there says
 // nothing about whether the reviewer was done. The phases of two finders have
@@ -32,7 +55,9 @@ func (st *state) beginReview(args *launchArgs) *core.RefusalError {
 	if args.begun != nil || args.abs != filepath.Join(args.bundleRoot(), reviewFile) {
 		return nil
 	}
-	begun := &begun{before: readcommon.ReviewUnfinished(args.dir), at: core.NowUTC(st.now()), state: readcommon.BundleState(args.bundleRoot())}
+	begun := &begun{
+		before: readcommon.ReviewUnfinished(args.dir), at: core.NowUTC(st.now()), state: readcommon.BundleState(args.bundleRoot()),
+	}
 	if err := readcommon.WriteUnfinished(args.dir, &readcommon.Unfinished{Agent: args.def.Name, StartedAt: begun.at}); err != nil {
 		return st.refuse(codeRecordFailed, err.Error())
 	}

@@ -1091,3 +1091,5 @@ notes.txt (+3/-1)
 ## coverage manifest
 files in PR: 1 | files with diff hunks: 1
 omitted: (none)
+--- file C/.verdict/state/fetch-4701.lock ---
+

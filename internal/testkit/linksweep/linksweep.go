@@ -18,6 +18,7 @@ import (
 
 const (
 	bundle = ".verdict/state/42"
+	state  = ".verdict/state"
 	home   = ".verdict"
 )
 
@@ -62,6 +63,7 @@ var Writers = map[string]string{
 	"internal/serve.takeBundleLock":              bundle,
 
 	"internal/core/fetch.writeContextFiles": bundle,
+	"internal/readcommon.lockBeside":        state,
 	"internal/core/learn.persistRejection":  ".verdict/learning-rejections",
 	"internal/core/learn.writeProposal":     ".verdict/learnings/learn-42",
 	"internal/core/pack.openPacksRoot":      ".verdict/packs",

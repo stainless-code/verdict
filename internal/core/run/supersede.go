@@ -24,6 +24,11 @@ func (st *state) launchSelected(ctx context.Context, args *launchArgs, rounds in
 	if ref := st.reuseRefusal(); ref != nil {
 		return nil, ref
 	}
+	release, ref := st.holdReview(ctx, args)
+	if ref != nil {
+		return nil, ref
+	}
+	defer release()
 	if ref := st.refuseMovedState(ctx, args.target.evidence); ref != nil {
 		return nil, ref
 	}

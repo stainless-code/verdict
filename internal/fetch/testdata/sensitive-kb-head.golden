@@ -1133,3 +1133,5 @@ omitted: (none)
 ## excluded
 1 files, 90 bytes — receipt: excluded.json:
 - .env (default:secret, 90 bytes)
+--- file C/.verdict/state/fetch-4715.lock ---
+

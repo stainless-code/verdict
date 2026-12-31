@@ -1346,3 +1346,5 @@ omitted: (none)
 - chunk-01: huge.txt slice 1/3, new lines 1-8256
 - chunk-02: huge.txt slice 2/3, new lines 8257-16512
 - chunk-03: huge.txt slice 3/3, new lines 16513-20000
+--- file C/.verdict/state/fetch-4705.lock ---
+

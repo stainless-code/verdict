@@ -1185,3 +1185,5 @@ b.txt (+1/-0)
 ## coverage manifest
 files in PR: 2 | files with diff hunks: 2
 omitted: (none)
+--- file C/.verdict/state/fetch-4717.lock ---
+

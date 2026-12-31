@@ -420,10 +420,8 @@ func (st *state) checkBundle() *core.RefusalError {
 	if !readcommon.IsDir(st.dir) {
 		return &core.RefusalError{Code: codeMissingBundle, Message: core.Msgf(msgMissingBundlePost, st.dir, st.req.Repo, st.req.Pr)}
 	}
-	if !exists(st.flags.ReviewFile) {
-		return readcommon.NameEarlierReview(&core.RefusalError{
-			Code: codeMissingReviewFile, Message: core.Msgf(msgReviewMissing, st.flags.ReviewFile),
-		}, st.req.RepoRootPath(), st.dir)
+	if ref := st.missingReview(); ref != nil {
+		return ref
 	}
 	if !exists(st.dir + "/full.diff") {
 		return &core.RefusalError{Code: codeMissingDiff, Message: core.Msgf(msgMissingDiffPost, st.dir)}
@@ -450,14 +448,34 @@ func (st *state) gateControls() *core.RefusalError {
 	return packcore.CheckLock(snap)
 }
 
-func (st *state) loadReview() *core.RefusalError {
-	unfinished := readcommon.ReviewUnfinished(st.dir)
-	if unfinished != nil && recordcore.InBundle(st.dir, st.flags.ReviewFile) {
-		return unfinished.Refusal(st.req.RepoRootPath(), st.dir)
+func (st *state) missingReview() *core.RefusalError {
+	if ref := st.unfinishedReview(nil); ref != nil {
+		return ref
 	}
+	if !exists(st.flags.ReviewFile) {
+		return readcommon.NameEarlierReview(&core.RefusalError{
+			Code: codeMissingReviewFile, Message: core.Msgf(msgReviewMissing, st.flags.ReviewFile),
+		}, st.req.RepoRootPath(), st.dir)
+	}
+	return nil
+}
+
+// unfinishedReview refuses a file of a bundle whose reviewer did not finish.
+// It also refuses a copy of its review, which raw is once it was read.
+func (st *state) unfinishedReview(raw []byte) *core.RefusalError {
+	unfinished := readcommon.ReviewUnfinished(st.dir)
+	if unfinished == nil || !recordcore.InBundle(st.dir, st.flags.ReviewFile) && !recordcore.SameReview(st.dir, raw) {
+		return nil
+	}
+	return unfinished.Refusal(st.req.RepoRootPath(), st.dir)
+}
+
+func (st *state) loadReview() *core.RefusalError {
 	review, raw, err := recordcore.LoadReview(st.dir, st.flags.ReviewFile)
-	if unfinished != nil && recordcore.SameReview(st.dir, raw) {
-		return unfinished.Refusal(st.req.RepoRootPath(), st.dir)
+	// After the read: a run marks the review before its agent writes, so a draft
+	// that was read always has its mark by now.
+	if ref := st.unfinishedReview(raw); ref != nil {
+		return ref
 	}
 	if err != nil {
 		return refusalOrFailed(err)

@@ -50,6 +50,7 @@ var directMutations = map[string]int{
 	"internal/core/run/supersede.go":   4,
 	"internal/core/verify/receipt.go":  1,
 	"internal/core/verify/share.go":    4,
+	"internal/readcommon/rounds.go":    3,
 	"internal/repro/repro.go":          3,
 
 	"internal/core/journal/journal.go": 1,

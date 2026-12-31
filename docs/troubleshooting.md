@@ -1781,7 +1781,7 @@ From `drain`, the file is `drain.replies.json`. From `demo`, re-run for a fresh 
 
 ## `store-busy`
 
-Cause: another write held the store's lock — `.verdict/incidents.jsonl.lock` for `--incident`, `.verdict/kb.jsonl.lock` for `--rule`, `--pack`, `--retire`, and `--restore`, the same `kb.jsonl.lock` for the credit rewrite a `record` or `triage` flip performs, `.verdict/reverts.jsonl.lock` for `backtest reverts`, and `.verdict/state/fetch-<bundle>.lock` for two fetches of one bundle — for the whole five-second wait, so this write did nothing. The lock is the operating system's and its holder is alive, so nothing is stale to clear.
+Cause: another write held the store's lock — `.verdict/incidents.jsonl.lock` for `--incident`, `.verdict/kb.jsonl.lock` for `--rule`, `--pack`, `--retire`, and `--restore`, the same `kb.jsonl.lock` for the credit rewrite a `record` or `triage` flip performs, `.verdict/reverts.jsonl.lock` for `backtest reverts`, `.verdict/state/fetch-<bundle>.lock` for two fetches of one bundle, and `.verdict/state/review-<bundle>.lock` for two reviews of one — for the whole five-second wait, so this write did nothing. The lock is the operating system's and its holder is alive, so nothing is stale to clear.
 
 Fix: re-run the write once the other one finishes; a holder that crashed or was killed already released the lock, so a retry succeeds at once. Deleting the lock file never helps — it carries no state, and the next write creates it again.
 

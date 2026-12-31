@@ -1116,3 +1116,5 @@ f00.txt (+1/-1)
 files in PR: 2 | files with diff hunks: 1
 omitted (no hunks — binary, renamed without changes, or mode-only):
 - f101.txt
+--- file C/.verdict/state/fetch-4712.lock ---
+

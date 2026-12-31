@@ -29,6 +29,11 @@ func approveFrom(t *testing.T, file string) *core.RefusalError {
 	}); err != nil {
 		t.Fatal(err)
 	}
+	return postFrom(t, file)
+}
+
+func postFrom(t *testing.T, file string) *core.RefusalError {
+	t.Helper()
 	cmdr := postCommander(t)
 	cmdr.out["gh\x00api\x00user\x00--jq\x00.login"] = scriptResult{stdout: "reviewer-bot\n"}
 	var warnings, human []string

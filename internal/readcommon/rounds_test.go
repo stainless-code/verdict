@@ -6,9 +6,9 @@ import (
 	"testing"
 )
 
-func writeRound(t *testing.T, dir, name, body string) {
+func writeRound(t *testing.T, dir, body string) {
 	t.Helper()
-	if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, reviewDocument), []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -31,46 +31,48 @@ func setAside(t *testing.T, dir string) string {
 	return place
 }
 
+func requireRound(t *testing.T, dir, review, earlier string, marked bool) {
+	t.Helper()
+	got, was, mark := readRound(t, filepath.Join(dir, reviewDocument)), readRound(t, EarlierReview(dir)), ReviewUnfinished(dir) != nil
+	if got != review || was != earlier || mark != marked {
+		t.Fatalf("review %q, earlier %q, marked %v; want %q, %q, %v", got, was, mark, review, earlier, marked)
+	}
+}
+
 func TestAReviewGoesAsideAndBack(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	if place := setAside(t, dir); place != "" || EarlierReview(dir) != "" {
+	if place := setAside(t, dir); place != "" {
 		t.Fatalf("an empty bundle has a review in %q", place)
 	}
-	writeRound(t, dir, reviewDocument, "one")
+	writeRound(t, dir, "one")
 	if err := WriteUnfinished(dir, &Unfinished{Agent: "claude", Code: "agent-failed"}); err != nil {
 		t.Fatal(err)
 	}
 	place := setAside(t, dir)
-	if got := readRound(t, EarlierReview(dir)); place == "" || got != "one" || ReviewUnfinished(dir) != nil {
-		t.Fatalf("set aside to %q: %q, mark %v", place, got, ReviewUnfinished(dir))
-	}
+	requireRound(t, dir, "missing", "one", false)
 	if err := PutReviewBack(dir, place); err != nil {
 		t.Fatal(err)
 	}
-	if readRound(t, filepath.Join(dir, reviewDocument)) != "one" || ReviewUnfinished(dir) == nil || EarlierReview(dir) != "" {
-		t.Error("the review and its mark are not back")
-	}
+	requireRound(t, dir, "one", "missing", true)
 }
 
 func TestANewerReviewIsNotOverwritten(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	writeRound(t, dir, reviewDocument, "one")
+	writeRound(t, dir, "one")
 	place := setAside(t, dir)
-	writeRound(t, dir, reviewDocument, "two")
+	writeRound(t, dir, "two")
 	if err := PutReviewBack(dir, place); err != nil {
 		t.Fatal(err)
 	}
-	if readRound(t, filepath.Join(dir, reviewDocument)) != "two" || readRound(t, EarlierReview(dir)) != "one" {
-		t.Error("one of the two reviews is lost")
-	}
+	requireRound(t, dir, "two", "one", false)
 }
 
 func TestAReviewAtWorkStaysWhereItIs(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	writeRound(t, dir, reviewDocument, "one")
+	writeRound(t, dir, "one")
 	if err := WriteUnfinished(dir, &Unfinished{Agent: "claude"}); err != nil {
 		t.Fatal(err)
 	}

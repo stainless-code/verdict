@@ -18,6 +18,7 @@ import (
 
 const (
 	reviewDocument  = "review.json"
+	codeNoReview    = "missing-review-file"
 	earlierRounds   = "x-superseded"
 	earlierDirMode  = 0o700
 	earlierNameSize = 8
@@ -27,7 +28,17 @@ const (
 // of a review. The lock lies beside the bundle, since a refused first fetch
 // removes the folder itself.
 func LockBundle(ctx context.Context, dir string, wait time.Duration) (func(), error) {
-	unlock, err := storelock.AcquireContext(ctx, filepath.Join(filepath.Dir(dir), "fetch-"+filepath.Base(dir)), wait)
+	return lockBeside(ctx, dir, "fetch-", wait)
+}
+
+// LockReview keeps two reviews of one bundle apart: they write the same file,
+// and the first to end would let the other's draft count.
+func LockReview(ctx context.Context, dir string, wait time.Duration) (func(), error) {
+	return lockBeside(ctx, dir, "review-", wait)
+}
+
+func lockBeside(ctx context.Context, dir, what string, wait time.Duration) (func(), error) {
+	unlock, err := storelock.AcquireContext(ctx, filepath.Join(filepath.Dir(dir), what+filepath.Base(dir)), wait)
 	if err != nil {
 		return nil, err //nolint:wrapcheck // the caller asks which of the lock's errors it is
 	}
@@ -116,7 +127,7 @@ func EarlierReview(dir string) string {
 // NameEarlierReview adds to a refusal for a missing review where the one of an
 // earlier state is, so that nobody takes it for lost.
 func NameEarlierReview(ref *core.RefusalError, root, dir string) *core.RefusalError {
-	if earlier := EarlierReview(dir); earlier != "" {
+	if earlier := EarlierReview(dir); ref.Code == codeNoReview && earlier != "" {
 		ref.Message = core.Msgf("%s; the latest review of an earlier state is kept in %s",
 			core.Trusted(ref.Message), DisplayPath(root, earlier))
 	}
