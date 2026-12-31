@@ -25,14 +25,15 @@ reverts.jsonl.lock
 wrote: .verdict/config.json
 wrote: .verdict/kb.jsonl
 wrote: .verdict/.gitignore
-check-tree: dirty worktree — commit or stash first:
+not committed yet; a review reads these from a commit, so commit them first:
 ?? .verdict/.gitignore
 ?? .verdict/config.json
 ?? .verdict/kb.jsonl
+check-tree: dirty worktree — commit or stash first:
 ?? dirty.txt
 next: pin real panel slugs in .verdict/config.json, then fetch
 --- stderr ---
-warn: init completed; the worktree has uncommitted changes (see check-tree above)
+warn: init completed; the worktree has other uncommitted changes (see check-tree above)
 --- files ---
 --- file C/.verdict/.gitignore ---
 /state/

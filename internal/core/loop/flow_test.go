@@ -49,6 +49,7 @@ type agentCommander struct {
 	fixCapped        bool
 	rejectUsage      bool
 	coverageLate     bool
+	forgetful        bool
 	followsProcedure bool
 }
 
@@ -134,16 +135,22 @@ func (a *agentCommander) review(checkout, artifact string) {
 	}
 	dir := filepath.Dir(artifact)
 	a.reviews++
+	if a.forgetful {
+		return
+	}
 	findings, receipts := a.findings(checkout), hunkReceipts(a.t, dir)
 	if findings != "[]" && a.severity != "informational" {
 		receipts = "[]"
 	}
 	write(a.t, artifact, `{"schema_version":"1","summary":"Reviewed the notes change.","findings":`+findings+
 		a.coverage(dir)+`,"receipts":`+receipts+`}`)
-	if (a.measured && !a.selfReportToo) || (a.repairNoCost && a.reviews == 2) {
-		return
+	if a.reportsCost() {
+		write(a.t, filepath.Join(dir, "cost.json"), a.costRecord())
 	}
-	write(a.t, filepath.Join(dir, "cost.json"), a.costRecord())
+}
+
+func (a *agentCommander) reportsCost() bool {
+	return (!a.measured || a.selfReportToo) && (!a.repairNoCost || a.reviews != 2)
 }
 
 func (a *agentCommander) coverage(dir string) string {

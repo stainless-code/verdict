@@ -87,6 +87,9 @@ func coverageIdentity(st *state) string {
 
 func gateCoverageCheck(st *state) core.GateDimension {
 	status, detail, count := coverageVerdict(st, readStoredCoverage(&st.reviews))
+	if st.nothing != "" && status == dimPass {
+		detail = st.nothing
+	}
 	if note := readcommon.UntrackedNote(st.dir); note != "" {
 		detail += "; " + note
 	}

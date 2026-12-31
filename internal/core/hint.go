@@ -189,6 +189,8 @@ var hintRules = []HintRule{
 		codes: []string{"unrecorded-compare-bundle"},
 		hint:  "try: record or post the baseline bundle first, then re-run report --compare",
 	},
+	{codes: []string{"missing-sig"}, hint: "try: pass the sig of one finding as --sig <sig>; " +
+		"verdict report lists every finding of this review with its sig"},
 	{prefix: "missing-", hint: "try: run the fetch/record step named above first, then re-run"},
 	{
 		codes: []string{"no-selected-findings"},
@@ -315,7 +317,10 @@ var hintRules = []HintRule{
 		"each file it names, then re-run — no consent flag lifts this"},
 	{codes: []string{"spend-capped"}, hint: "try: re-run with --consent-over-budget once the spend is approved, " +
 		"or raise the ceiling the message names: the personal spend ceiling (spend.budget_usd in the operator settings) " +
-		"or the monthly ceiling (monthly_budget_usd), then re-run"},
+		"or the monthly ceiling (monthly_budget_usd). Then fetch again; a ceiling in the repository's .verdict/config.json " +
+		"counts only once it is on the base branch"},
+	{codes: []string{"budget-unknown"}, hint: "try: re-run with --consent-over-budget, or turn off " +
+		"require_known_estimate and fetch again"},
 	{codes: []string{"bad-usage"}, hint: "try: fix the usage record named above to match " +
 		"schemas/usage.schema.json, then re-run"},
 	{codes: []string{"duplicate-payload"}, hint: "try: re-run with --force to repost the identical payload — " +
@@ -425,6 +430,13 @@ var hintRules = []HintRule{
 	{codes: []string{"bad-baseline"}, hint: "try: pass exactly one baseline query parameter naming a bundle in the same root"},
 	{codes: []string{"bad-adjudication"}, hint: "try: fix the record entry named above, then re-run " +
 		"bench/runner -render <report> -adjudication <record>"},
+	{
+		codes: []string{"bad-range"}, hint: "try: pass commits, branches or tags that this checkout has, as in " +
+			"--range <base>..<head> (git log --oneline and git branch -a list them); fetch one that is missing first",
+		verbs: &verbLines{
+			demo: "try: change a file, or name a public pull request to review",
+		},
+	},
 	{prefix: "bad-", hint: "try: re-run with one of the valid values named above"},
 	{codes: []string{"already-learned"}, hint: "try: cite the existing rule id instead of learning it twice"},
 	{codes: []string{"verify-destructive"}, hint: "try: rewrite verifyCmd to stay in-repo and " +
@@ -574,6 +586,9 @@ func ExactRefusalCodes() []string {
 
 const hintGapUnlisted = "try: address the gap the message above names, then re-run"
 
+const hintReviewersUnfinished = "try: run the re-enter line below: it starts only what is still to do. " +
+	"What each agent said is in launcher.json under x-finder-N/; if one keeps failing, pass another with --agent <name>"
+
 const hintSliceOffered = "try: re-fetch with chunking on (--chunk, or the typed chunk default) " +
 	"to review the file as line-range slices"
 
@@ -646,6 +661,8 @@ func contentHint(ref *RefusalError) string {
 		return hintSecretsUnhidden
 	case ref.SandboxMissing:
 		return noOptOutSandboxHint + "; --allow-unsandboxed-review runs a PR you trust without the sandbox"
+	case ref.ReviewersUnfinished:
+		return hintReviewersUnfinished
 	case ref.Code == CodeReviewInsufficient && len(ref.Problems) == 0:
 		return hintGapUnlisted
 	}

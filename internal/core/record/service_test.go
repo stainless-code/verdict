@@ -200,6 +200,45 @@ func TestRunRecordKBCite(t *testing.T) {
 	}
 }
 
+// The review reads its rules from the commit it starts at. A rule the checkout
+// has by now is not unknown, and the store is not absent.
+func TestRunRecordKBSaysTheRuleCameLater(t *testing.T) {
+	const (
+		first = `{"id":"rec-rule","status":"active"}` + "\n"
+		newer = "ignoring kb rule 'late-rule': .verdict/kb.jsonl has it now, " +
+			"but it is not among the rules this review started with"
+	)
+	for _, tc := range []struct{ name, atFetch, cite, want string }{
+		{"no store at the start", "", "late-rule", newer},
+		{"store without the rule at the start", first, "late-rule", newer},
+		{"a rule nobody has", "", "nope-missing", "ignoring unknown kb rule 'nope-missing'"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := warningsAfterALaterRule(t, tc.atFetch, tc.cite)
+			if !slices.Contains(got, tc.want) {
+				t.Errorf("warnings = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// warningsAfterALaterRule records a finding that cites a rule, where late-rule
+// joined the store only after the review took its rules.
+func warningsAfterALaterRule(t *testing.T, atFetch, cite string) []string {
+	t.Helper()
+	bundle(t, "local-late", reviewJSON(`,"kb":["`+cite+`"]`))
+	if atFetch != "" {
+		testkit.WriteFile(t, ".verdict/kb.jsonl", atFetch)
+	}
+	c := &testkit.Collector{}
+	req := recordRequest(t, c, "local-late")
+	testkit.WriteFile(t, ".verdict/kb.jsonl", atFetch+`{"id":"late-rule","status":"active"}`+"\n")
+	if _, ref := recordcore.Run(context.Background(), req); ref != nil {
+		t.Fatalf("Run refusal: %v", ref)
+	}
+	return c.Warnings
+}
+
 const bundledSecInjection = `[{"id":"sec-injection","score":0.5,"hits":0,"judged":0,` +
 	`"severity":"critical","source":"pack:verdict/security@1.1.0"}]` + "\n"
 

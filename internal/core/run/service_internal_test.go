@@ -1291,11 +1291,12 @@ const quickPipelineDirective = "Review acme/app PR 42 and write exactly one revi
 	"update that same file with {\"schema_version\": \"1\", \"findings\": [{\"path\": ..., \"line\": 2, " +
 	"\"severity\": ..., \"claim\": ..., \"quote\": ..., \"confidence\": ...}], \"spec_checks\": [], " +
 	"\"receipts\": [], \"coverage\": [], \"summary\": ...} (optional \"resolved\" and \"triage\"). Write nothing else in the bundle.\n\n" +
-	"verdict launched this one process and validates that file; it does not read your prose, retry " +
-	"you, or post. Do not post, merge, or push: publishing is an explicit verdict post.\n\n" +
+	"verdict launched this one process and validates that file, so write it " +
+	"before you finish. Do not post, merge, or push: publishing is an explicit verdict post.\n\n" +
 	"The review pipeline is recipe quick@1.2.3 (repo): lenses logic (model sonnet, max_files 8, " +
 	"max_findings 6); synthesize (model opus); dedupe; rank; budget_usd 1.2. These are declarations, " +
-	"not selections: verdict launched this one process and never chose a model.\n"
+	"not selections: verdict launched this one process and never chose a model.\n\n" +
+	"Pass every file path to your tools relative to the current working directory; never write out the absolute path.\n"
 
 type stageRefusalCase struct {
 	stage    string

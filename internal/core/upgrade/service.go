@@ -20,7 +20,6 @@ import (
 
 	"github.com/stainless-code/verdict/internal/core"
 	"github.com/stainless-code/verdict/internal/jq"
-	"github.com/stainless-code/verdict/internal/shellquote"
 )
 
 // Install channels.
@@ -128,6 +127,7 @@ type detection struct {
 	InstallDir string
 	Receipt    string
 	exe        string
+	goos       string
 	Code       string
 	Reason     string
 	Command    string
@@ -220,7 +220,7 @@ func detect(req *Request) (*detection, *core.RefusalError) {
 			Message: core.Msgf("could not resolve the running verdict binary: %s; reinstall with: %s", errText(err), installerCommand()),
 		}
 	}
-	det := &detection{Channel: ChannelUnknown, exe: exe, InstallDir: req.installDir()}
+	det := &detection{Channel: ChannelUnknown, exe: exe, goos: req.platform(), InstallDir: req.installDir()}
 
 	if det.InstallDir != "" {
 		det.Receipt = filepath.Join(det.InstallDir, receiptName)
@@ -331,11 +331,7 @@ func applySafety(req *Request, det *detection) (*detection, *core.RefusalError) 
 	}
 	switch det.Channel {
 	case ChannelProject:
-		root := projectRoot(filepath.Dir(det.exe))
-		det.Code = codeProjectLocal
-		det.Command = "npm install " + npmPackage + "@latest"
-		det.Reason = fmt.Sprintf("project-local install at %s: the upgrade belongs in the project manifest/lockfile; "+
-			"run: cd %s && %s", det.exe, shellquote.Arg(root), det.Command)
+		projectSafety(det)
 	case ChannelSkill:
 		root := skillRoot(det.exe)
 		det.Code = codeSkillCopy
@@ -433,27 +429,29 @@ func skillRoot(exe string) string {
 	return dir
 }
 
-func projectRoot(dir string) string {
-	for range projectWalkDepth {
-		if hasManifest(dir) {
-			return dir
+// projectSafety says what updates a copy below node_modules, or that verdict
+// cannot tell.
+func projectSafety(det *detection) {
+	owner, ok := ownerOf(det.goos, det.exe)
+	switch {
+	case !ok:
+		det.Code = codeUnidentified
+		det.Reason = det.exe + " is below a node_modules folder, and no manifest there names " + npmPackage +
+			": update it with whatever put it there"
+	case owner.upgrade == "":
+		det.Code = codeUnidentified
+		det.Reason = fmt.Sprintf("global install at %s: update it with the npm that has its global packages in %s", det.exe, owner.folder)
+	case owner.global:
+		det.Code, det.Command = codeUnidentified, owner.upgrade
+		det.Reason = fmt.Sprintf("global install at %s, in a folder that verdict does not update itself; run: %s", det.exe, owner.upgrade)
+	default:
+		det.Code = codeProjectLocal
+		det.Reason = fmt.Sprintf("project-local install at %s: the upgrade belongs in the project manifest/lockfile; %s",
+			det.exe, owner.at("run: ", owner.upgrade))
+		if !owner.inFolder {
+			det.Command = owner.upgrade
 		}
-		parent := filepath.Dir(dir)
-		if parent == dir {
-			break
-		}
-		dir = parent
 	}
-	return dir
-}
-
-func hasManifest(dir string) bool {
-	for _, name := range []string{"package.json", "package-lock.json", "pnpm-lock.yaml", "yarn.lock", "bun.lock", "bun.lockb"} {
-		if info, err := os.Stat(filepath.Join(dir, name)); err == nil && !info.IsDir() {
-			return true
-		}
-	}
-	return false
 }
 
 func installerCommand() string {
@@ -579,7 +577,7 @@ func receiptInstalledBy(path, goos string) string {
 			return doc.InstalledBy
 		}
 	}
-	if goos == "windows" {
+	if goos == windows {
 		return windowsInstallBy
 	}
 	return defaultInstallBy

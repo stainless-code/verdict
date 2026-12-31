@@ -22,6 +22,7 @@ import (
 
 	"github.com/stainless-code/verdict/internal/core"
 	"github.com/stainless-code/verdict/internal/core/upgrade"
+	"github.com/stainless-code/verdict/internal/shellquote"
 )
 
 func nonRoot() *int {
@@ -298,6 +299,7 @@ func assertNoStaging(t *testing.T, dir string) {
 func TestDetectChannels(t *testing.T) {
 	home := t.TempDir()
 	tmp := t.TempDir()
+	writeAt(t, filepath.Join(home, "proj", "package.json"), namesVerdict)
 	cases := []struct {
 		name    string
 		exe     string
@@ -335,6 +337,46 @@ func TestDetectChannels(t *testing.T) {
 				t.Errorf("command = %v; want %q", resp.Command, tc.wantCmd)
 			}
 		})
+	}
+}
+
+// TestProjectInstallNamesTheProject lays the installs out as npm and pnpm do.
+// Each package folder holds a package.json of its own, and so does the project.
+func TestProjectInstallNamesTheProject(t *testing.T) {
+	const platform = "verdict-darwin-arm64"
+	for name, at := range map[string]string{
+		"npm":           filepath.Join("node_modules", "@stainless-code", platform),
+		"nested in npm": filepath.Join("node_modules", "@stainless-code", "verdict", "node_modules", "@stainless-code", platform),
+		"pnpm": filepath.Join("node_modules", ".pnpm", "@stainless-code+"+platform+"@1.2.3", "node_modules",
+			"@stainless-code", platform),
+	} {
+		t.Run(name, func(t *testing.T) { checkNamesProject(t, at) })
+	}
+}
+
+func checkNamesProject(t *testing.T, at string) {
+	t.Helper()
+	project := filepath.Join(t.TempDir(), "my app")
+	dir := filepath.Join(project, at)
+	if err := os.MkdirAll(filepath.Join(dir, "bin"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeAt(t, filepath.Join(dir, "package.json"), "{}")
+	writeAt(t, filepath.Join(project, "package.json"), namesVerdict)
+	req := baseRequest(t)
+	req.Executable = writeBinary(t, filepath.Join(dir, "bin"), "verdict", "x")
+	req.GOOS = "linux"
+	want := "cd " + shellquote.Arg(project) + " && npm "
+	_, upgraded := upgrade.Run(t.Context(), &req)
+	assertSays(t, upgraded, want+"install")
+	_, removed := upgrade.Uninstall(t.Context(), &req)
+	assertSays(t, removed, want+"uninstall")
+}
+
+func assertSays(t *testing.T, ref *core.RefusalError, want string) {
+	t.Helper()
+	if ref == nil || !strings.Contains(ref.Message, want) {
+		t.Errorf("refusal = %v, want %q", ref, want)
 	}
 }
 
@@ -771,7 +813,9 @@ func TestUninstall(t *testing.T) {
 	} {
 		t.Run("refuses "+tc.channel, func(t *testing.T) {
 			req := baseRequest(t)
-			req.Executable = filepath.Join(t.TempDir(), "node_modules", "verdict", "bin", "verdict")
+			project := t.TempDir()
+			writeAt(t, filepath.Join(project, "package.json"), namesVerdict)
+			req.Executable = filepath.Join(project, "node_modules", "verdict", "bin", "verdict")
 			req.Env["VERDICT_INSTALL_METHOD"] = tc.channel
 			_, ref := upgrade.Uninstall(context.Background(), &req)
 			if ref == nil || ref.Code != "uninstall-foreign" || !strings.Contains(ref.Message, tc.want) {
@@ -858,6 +902,8 @@ func TestProjectLocalReasonBareRoot(t *testing.T) {
 	}
 }
 
+const namesVerdict = `{"dependencies":{"@stainless-code/verdict":"^1.0.0"}}`
+
 const shellSafeRunes = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_./:@%+=,-"
 
 func shellSafePath(s string) bool {
@@ -878,12 +924,7 @@ func cdArgument(t *testing.T, reason string) string {
 
 func projectLocalReason(t *testing.T, root string) string {
 	t.Helper()
-	if err := os.MkdirAll(root, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(root, "package.json"), []byte("{}"), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	writeAt(t, filepath.Join(root, "package.json"), namesVerdict)
 	req := baseRequest(t)
 	req.Executable = filepath.Join(root, "node_modules", "verdict", "bin", "verdict")
 	req.DryRun = true

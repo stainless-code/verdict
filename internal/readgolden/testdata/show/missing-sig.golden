@@ -11,9 +11,9 @@ exit: 1
   "data": null,
   "error": {
     "code": "missing-sig",
-    "message": "show needs --sig <sig> (short prefix ok)\ntry: run the fetch/record step named above first, then re-run"
+    "message": "show needs --sig <sig> (short prefix ok)\ntry: pass the sig of one finding as --sig <sig>; verdict report lists every finding of this review with its sig"
   }
 }
 --- stderr ---
-re-enter: verdict show acme/app 5101 --json
+re-enter: verdict show acme/app 5101 --sig '<sig>' --json
 --- files ---

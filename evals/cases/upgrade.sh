@@ -372,7 +372,7 @@ fi
 
 PROJECT_ROOT="$CASE/project"
 mkdir -p "$PROJECT_ROOT/node_modules/@stainless-code/verdict/bin"
-printf '{"name":"demo"}\n' > "$PROJECT_ROOT/package.json"
+printf '{"name":"demo","devDependencies":{"@stainless-code/verdict":"^0.10.0"}}\n' > "$PROJECT_ROOT/package.json"
 cp "$EVAL_CLI" "$PROJECT_ROOT/node_modules/@stainless-code/verdict/bin/verdict"
 run_cli "$PROJECT_ROOT/node_modules/@stainless-code/verdict/bin/verdict" "" upgrade --json
 if [ "$EVAL_STATUS" -eq 1 ] && [ "$(envelope_code)" = "upgrade-project-local" ] \

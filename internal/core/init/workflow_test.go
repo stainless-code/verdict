@@ -221,10 +221,8 @@ func TestRootPipelineIsCreatedOnlyWhenAbsent(t *testing.T) {
 	if !bytes.Equal(wrote, mustRootFile(t)) {
 		t.Fatalf("the written root pipeline is not the rendered bytes:\n%s", wrote)
 	}
-	if want := "commit .gitlab/ci/verdict-review.yml and .gitlab-ci.yml with .verdict/, " +
-		"set the CI/CD variable VERDICT_VERSION to a release with run --agent, " +
-		"then open a merge request"; resp.Next != want {
-		t.Fatalf("next = %q, want %q", resp.Next, want)
+	if resp.Next != rootCreatedNext {
+		t.Fatalf("next = %q, want %q", resp.Next, rootCreatedNext)
 	}
 	if resp.Data.IncludeSnippet != IncludeSnippet("gitlab") {
 		t.Fatalf("include_snippet = %q", resp.Data.IncludeSnippet)
@@ -241,9 +239,16 @@ func TestRootPipelineIsNeverOverwritten(t *testing.T) {
 	}
 }
 
-const rootPresentNext = "commit .gitlab/ci/verdict-review.yml with .verdict/, " +
-	"add the include to .gitlab-ci.yml yourself, set the CI/CD variable " +
-	"VERDICT_VERSION to a release with run --agent, then open a merge request"
+const (
+	gitlabInstallNext = "add the steps that install claude and glab to .gitlab/ci/verdict-review.yml, unless your runner has them " +
+		"(comments there mark the places), "
+	gitlabStoreNext = "set the masked CI/CD variables ANTHROPIC_API_KEY and GITLAB_TOKEN (a project access token with the api scope), " +
+		"set the CI/CD variable VERDICT_VERSION to a release with run --agent, then open a merge request"
+	rootCreatedNext = gitlabInstallNext +
+		"commit .gitlab/ci/verdict-review.yml and .gitlab-ci.yml with .verdict/, " + gitlabStoreNext
+	rootPresentNext = gitlabInstallNext +
+		"commit .gitlab/ci/verdict-review.yml with .verdict/, add the include to .gitlab-ci.yml yourself, " + gitlabStoreNext
+)
 
 func assertRootPipelineKept(t *testing.T, force bool) {
 	t.Helper()

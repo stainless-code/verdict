@@ -147,7 +147,10 @@ func TestAdmittedPriceStillMeasuresTheSpawn(t *testing.T) {
 	req.Env["HOME"] = home
 	req.Agent, req.MeasureSpend, req.AllowAgentShell = "codex", true, true
 	req.PassThrough = []string{"-m", "gpt-5"}
-	req.Admit = func(context.Context, int) *core.RefusalError {
+	req.Admit = func(_ context.Context, attempt int) *core.RefusalError {
+		if attempt > 1 {
+			return &core.RefusalError{Code: "spend-capped", Message: "one launch is enough here"}
+		}
 		if err := os.Remove(filepath.Join(home, ".config", "verdict", "settings.json")); err != nil {
 			t.Error(err)
 		}

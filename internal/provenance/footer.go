@@ -5,6 +5,7 @@ import (
 
 	"github.com/stainless-code/verdict/internal/core"
 	"github.com/stainless-code/verdict/internal/overrides"
+	"github.com/stainless-code/verdict/internal/readcommon"
 	"github.com/stainless-code/verdict/internal/untrusted"
 )
 
@@ -24,11 +25,22 @@ type FooterOpts struct {
 	AttributionTextSet     bool
 }
 
-const placeholderBase = "Reviewed with [**Verdict {version}**](" + core.DefaultProductURL + ")"
+const placeholderBase = "Reviewed" + placeholderTool
 
-func baseAttribution(root string) string {
-	withVersion := strings.ReplaceAll(placeholderBase, "{version}", ToolVersion(root))
-	return strings.ReplaceAll(withVersion, "{product_url}", core.DefaultProductURL)
+const placeholderTool = " with [**Verdict {version}**](" + core.DefaultProductURL + ")"
+
+// placeholderAttribution is the attribution of the bundle in dir. It says
+// "written" of a text about a change that nobody reviewed.
+func placeholderAttribution(dir string) string {
+	if readcommon.NothingReviewedNote(dir) != "" {
+		return "Written" + placeholderTool
+	}
+	return placeholderBase
+}
+
+// BaseAttribution is the built-in attribution of the bundle in dir.
+func BaseAttribution(dir, root string) string {
+	return strings.ReplaceAll(placeholderAttribution(dir), "{version}", ToolVersion(root))
 }
 
 // RenderFooter renders one merged block at the body end, or ""
@@ -68,14 +80,14 @@ func footerValues(o *FooterOpts) overrides.Values {
 		FilesReviewed:   FileCount(o.Dir),
 		HeadShort:       untrusted.InlineProse(HeadShort(o.Dir)),
 		Model:           untrusted.InlineProse(OverrideModel(o.Dir, o.ReviewModel)),
-		BaseAttribution: baseAttribution(o.Root),
+		BaseAttribution: BaseAttribution(o.Dir, o.Root),
 	}
 }
 
 func footerAttribution(o *FooterOpts, vals *overrides.Values) string {
 	attr := o.PublishAttributionText
 	if attr == "" {
-		attr = placeholderBase
+		attr = placeholderAttribution(o.Dir)
 	}
 	if frag, ref := o.Overrides.AttributionText(); ref == nil && frag != "" && !o.AttributionTextSet {
 		attr = frag

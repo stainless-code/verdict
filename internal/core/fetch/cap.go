@@ -90,7 +90,7 @@ func checkTotalDiffSize(r *session, res *config.Resolved, fullDiff string, lim f
 		return active, nil
 	}
 	if total == 0 {
-		r.Warn("empty diff (0 bytes) — bundle kept, review proceeds on empty diff")
+		r.Warn("empty diff (0 bytes) — bundle kept, but there is nothing in it to review")
 	}
 	return false, nil
 }

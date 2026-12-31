@@ -5,6 +5,7 @@
 package run
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -48,6 +49,7 @@ const (
 	codeAgentFailed      = "agent-failed"
 	codeNoArtifact       = "no-review-artifact"
 	codeStaleArtifact    = "stale-review-artifact"
+	codeSpendCapped      = "spend-capped"
 	codeUnknownAgent     = "unknown-agent"
 	codeRecordFailed     = "agent-record-failed"
 	codeSeedPathUnsafe   = "seed-path-unsafe"
@@ -117,7 +119,10 @@ func checkAgents(agents []config.PersonalAgent) *core.RefusalError {
 }
 
 func execute(ctx context.Context, st *state) (resp *core.RunResponse, ref *core.RefusalError) {
-	defer func() { st.carry(resp, ref) }()
+	defer func() {
+		ref = st.limitFirst(ref)
+		st.carry(resp, ref)
+	}()
 	st.meter = &meter{}
 	st.usage = &usageGate{}
 	st.prices = admittedPrices(st.req)
@@ -129,6 +134,13 @@ func execute(ctx context.Context, st *state) (resp *core.RunResponse, ref *core.
 		return nil, ref
 	}
 	st.folder = dir
+	if resp, ref := st.reviewOfNothing(dir); resp != nil || ref != nil {
+		return resp, ref
+	}
+	return st.launchAgent(ctx, dir)
+}
+
+func (st *state) launchAgent(ctx context.Context, dir string) (*core.RunResponse, *core.RefusalError) {
 	def, ref := st.agent()
 	if ref != nil {
 		return nil, ref
@@ -302,6 +314,9 @@ func (st *state) compose(a *launchArgs, req *core.RunRequest, bundle, artifact s
 	default:
 		a.prompt = stageDirective(req.Repo, req.Pr, bundle, artifact, local, hasContext, a.plan, a.staged)
 	}
+	if st.drainDigest == "" && !filepath.IsAbs(bundle) {
+		a.prompt += newline + relativePaths + newline
+	}
 	if a.coverage && st.drainDigest == "" {
 		a.prompt += "\n" + coverageParagraph + "\n"
 	}
@@ -394,6 +409,7 @@ func (st *state) invoke(ctx context.Context, args *launchArgs, rounds int) (*cor
 		return nil, ref
 	}
 
+	defer st.settleOneFinder(ctx, args.target.evidence)
 	st.warnLaunch(&args.def)
 	if st.roundLoop(rounds) {
 		return st.repairLoop(ctx, args, rounds)
@@ -615,6 +631,8 @@ type state struct { //nolint:govet // request first: the service reads one invoc
 	ws          *workspace
 	box         *reviewBox
 	twoFinders  bool
+	// unlimited is true of a run with one finder that no spend limit holds.
+	unlimited bool
 }
 
 type syncProgress struct {
@@ -665,8 +683,13 @@ type launchArgs struct {
 	grant        []string
 	usage        []string
 	timeout      int
+	launches     int
 	coverage     bool
 	coverageSoft bool
+	// againAsked is once a reviewer left no file, again once it was launched a
+	// second time for that.
+	againAsked bool
+	again      bool
 }
 
 func (st *state) carry(resp *core.RunResponse, ref *core.RefusalError) {
@@ -907,16 +930,12 @@ func (st *state) launch(ctx context.Context, args *launchArgs) (*core.RunRespons
 	}
 	st.human(core.Msgf("» recipe: %s@%s (%s)", args.plan.Name, args.plan.Version, args.plan.Source))
 	st.human(core.Msgf("» run: %s (timeout %ds)", strings.Join(rec.Argv, " "), args.timeout))
-	if ref := st.admit(ctx, 1); ref != nil {
+	if ref := st.admitNext(ctx, args); ref != nil {
 		return nil, ref
 	}
-	spawn, err := st.spawnAgent(ctx, args, args.prompt)
-	st.recordSpend(args, 1, spawn, err)
-	if ref := args.checkpoint(); ref != nil {
+	spawn, ref, err := st.spawnForFile(ctx, args, rec, args.prompt, launched)
+	if ref != nil {
 		return nil, ref
-	}
-	if salvageAllowed(ctx, spawn, err) && st.salvageReview(args, st.agentText(spawn)) {
-		rec.Salvaged = true
 	}
 	return st.finish(ctx, args, rec, launched, started, spawn, err, nil, argSecrets)
 }
@@ -963,7 +982,7 @@ func (st *state) spawnAt(ctx context.Context, path string, argv []string, timeou
 		Env:           env,
 		Dir:           dir,
 		OutputCap:     coreexec.VerifyOutputCap,
-		StderrTailCap: tailCap,
+		StderrTailCap: stderrTailCap,
 		GracePeriod:   agentGracePeriod,
 		NewSession:    session,
 		ExtraFiles:    extra,
@@ -1016,7 +1035,7 @@ func (st *state) finish(ctx context.Context, args *launchArgs, rec *launcher, la
 	res := spawn.res
 	ref := st.verdict(ctx, args, spawn, spawnErr, art)
 	ended := st.now()
-	if writeRef := st.recordOutcome(rec, args.dir, ended, started, res, art, rep, argSecrets); writeRef != nil {
+	if writeRef := st.recordOutcome(rec, args.dir, ended, started, spawn, art, rep, argSecrets); writeRef != nil {
 		if ref == nil {
 			ref = writeRef
 		} else {
@@ -1105,14 +1124,15 @@ func (st *state) verdict(ctx context.Context, args *launchArgs, spawn spawned, s
 			"%s ran past the %ds watchdog and was killed (raise --timeout)",
 			args.def.Name, args.timeout))
 	case res.ExitCode != 0:
-		return st.agentFailed(args, res)
+		return st.agentFailed(args, spawn)
 	case streamFailed:
 		return st.streamFailed(args, res, reason, detail)
 	}
-	return st.artifactRefusal(args, art, res)
+	return st.artifactRefusal(args, art, spawn)
 }
 
-func (st *state) agentFailed(args *launchArgs, res *core.Result) *core.RefusalError {
+func (st *state) agentFailed(args *launchArgs, out spawned) *core.RefusalError {
+	res := out.res
 	binary := limitName(args)
 	limited := agentUsageLimited(binary, len(args.usage) != 0 || (binary == nameCodex && codexJSON(args.argv)), res)
 	var hint core.Trusted
@@ -1123,7 +1143,7 @@ func (st *state) agentFailed(args *launchArgs, res *core.Result) *core.RefusalEr
 		hint = newline + hint
 	}
 	return &core.RefusalError{Code: codeAgentFailed, AgentUsageLimited: limited, Message: core.Msgf("%s exited %d%s%s",
-		args.def.Name, res.ExitCode, core.Trusted(st.agentOutput(args, res)), hint)}
+		args.def.Name, res.ExitCode, core.Trusted(st.agentOutput(args, out)), hint)}
 }
 
 // Windows installs the same CLI behind an extension.
@@ -1153,8 +1173,14 @@ func (st *state) streamFailed(args *launchArgs, res *core.Result, reason, detail
 
 func (st *state) redact(args *launchArgs, text string) string {
 	_, argSecrets := st.displayArgv(args)
-	return scrubSecrets(verifycore.SanitizeTail(text, st.req.Environ), st.req.Environ,
-		verifycore.StripControlledSecrets(argSecrets))
+	return st.redactAll(text, argSecrets)
+}
+
+func (st *state) redactAll(text string, argSecrets []string) string {
+	argSecrets = verifycore.StripControlledSecrets(argSecrets)
+	return throughEscapes(text, func(text string) string {
+		return scrubSecrets(verifycore.SanitizeTail(text, st.req.Environ), st.req.Environ, argSecrets)
+	})
 }
 
 func (st *state) signInHint(args *launchArgs) core.Trusted {
@@ -1166,12 +1192,44 @@ func (st *state) signInHint(args *launchArgs) core.Trusted {
 		agentsWith(func(def *agentcatalog.Launch) bool { return def.SandboxSignIn == agentcatalog.SignInVerified })))
 }
 
+// stderrTailCap keeps far more than is ever shown, so that a secret the cut
+// goes through is not near the end that is.
+const stderrTailCap = 256 << 10
+
+// readable is what the agent printed, for a person and redacted: all of it, or
+// its own words where verdict asked it for the machine format that carries its
+// cost. A commander puts both streams into [core.Result.Stdout], so the words
+// come from the tap, which saw stdout alone.
+func (st *state) readable(out spawned, argSecrets []string) string {
+	if out.res == nil {
+		return ""
+	}
+	if out.tap == nil {
+		return st.redactAll(out.res.Stdout+out.res.Stderr, argSecrets)
+	}
+	said, diagnostics := st.redactAll(agentusage.Said(out.tap), argSecrets), st.diagnostics(out.res, argSecrets)
+	if said != "" && diagnostics != "" {
+		said += newline
+	}
+	return said + diagnostics
+}
+
+// diagnostics is the redacted end of stderr.
+func (st *state) diagnostics(res *core.Result, argSecrets []string) string {
+	text := cmp.Or(res.StderrTail, tailOf(res.Stderr, tailCap))
+	if res.StderrTailCut {
+		text = afterCut(text, slices.Concat(secretValues(st.req.Environ), argSecrets))
+	}
+	return st.redactAll(text, argSecrets)
+}
+
 const messageTailCap = 600
 
 const agentOutputTag = "  agent: "
 
-func (st *state) agentOutput(args *launchArgs, res *core.Result) string {
-	clean := st.redact(args, res.Stdout+res.Stderr)
+func (st *state) agentOutput(args *launchArgs, out spawned) string {
+	_, argSecrets := st.displayArgv(args)
+	clean := st.readable(out, argSecrets)
 	tail := strings.TrimSpace(strings.ToValidUTF8(tailOf(clean, messageTailCap), ""))
 	if tail == "" {
 		return ""
@@ -1179,30 +1237,31 @@ func (st *state) agentOutput(args *launchArgs, res *core.Result) string {
 	return "\nagent output (tail, redacted):\n" + strings.TrimSuffix(untrusted.Passthrough(agentOutputTag, tail), "\n")
 }
 
-func (st *state) artifactRefusal(args *launchArgs, art artifactState, res *core.Result) *core.RefusalError {
+func (st *state) artifactRefusal(args *launchArgs, art artifactState, out spawned) *core.RefusalError {
 	switch {
 	case !art.exists:
-		return &core.RefusalError{Code: codeNoArtifact, Message: core.Msgf("%s exited 0 but wrote no %s%s",
-			args.def.Name, args.artifact, core.Trusted(st.agentOutput(args, res)))}
+		return &core.RefusalError{Code: codeNoArtifact, Message: core.Msgf("%s exited 0 but wrote no %s%s%s",
+			args.def.Name, args.artifact, core.Trusted(twice(args)+st.denied(args, out)), core.Trusted(st.agentOutput(args, out)))}
 	case !art.regular:
 		return st.refuse(codeNoArtifact, args.artifact+" is not a regular file — the artifact must be one JSON file")
 	case !art.fresh:
-		return st.refuse(codeStaleArtifact, fmt.Sprintf(
-			"%s predates this run (written %s, launched %s): the agent did not write it",
-			args.artifact, core.NowUTC(art.mtime), core.NowUTC(art.launched)))
+		return &core.RefusalError{Code: codeStaleArtifact, Message: core.Msgf(
+			"%s predates this run (written %s, launched %s): the agent did not write it%s%s",
+			args.artifact, core.NowUTC(art.mtime), core.NowUTC(art.launched),
+			core.Trusted(twice(args)+st.denied(args, out)), core.Trusted(st.agentOutput(args, out)))}
 	}
 	return nil
 }
 
 func (st *state) recordOutcome(rec *launcher, dir string, ended, started time.Time,
-	res *core.Result, art artifactState, rep *core.RunRepair, argSecrets []string,
+	out spawned, art artifactState, rep *core.RunRepair, argSecrets []string,
 ) *core.RefusalError {
-	if res != nil {
+	if res := out.res; res != nil {
 		output := res.Stdout + res.Stderr
 		if err := writeRunOutput(filepath.Join(dir, runOutputFile), output); err != nil {
 			st.warn(err.Error())
 		}
-		rec.OutputTail = st.tail(output, argSecrets)
+		rec.OutputTail = strings.ToValidUTF8(tailOf(st.readable(out, argSecrets), tailCap), "")
 		rec.Exit = &res.ExitCode
 		rec.TimedOut = &res.TimedOut
 	}
@@ -1219,10 +1278,6 @@ func (st *state) recordOutcome(rec *launcher, dir string, ended, started time.Ti
 	}
 	_, ref := writeLauncher(filepath.Join(dir, launcherFile), rec)
 	return ref
-}
-
-func (st *state) tail(output string, argSecrets []string) string {
-	return scrubSecrets(tailOf(output, tailCap), st.req.Environ, argSecrets)
 }
 
 func (st *state) response(args *launchArgs, rec *launcher, res *core.Result, art artifactState,

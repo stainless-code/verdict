@@ -1,0 +1,7 @@
+exit: 1
+--- stdout ---
+
+--- stderr ---
+error: --range takes two ends, and 'HEAD' names one commit: this clone is shallow and does not hold the commit before it, so run git fetch --deepen=1 (or git fetch --unshallow); then --range 'HEAD~1..HEAD' reviews that commit alone
+try: pass commits, branches or tags that this checkout has, as in --range <base>..<head> (git log --oneline and git branch -a list them); fetch one that is missing first
+--- files ---

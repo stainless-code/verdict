@@ -72,6 +72,20 @@ func FindRow(rows []*jq.Obj, id string) *jq.Obj {
 	return nil
 }
 
+// NewerRules lists the ids of the active rules in now that before does not
+// hold, in the order now has them.
+func NewerRules(before, now []*jq.Obj) []string {
+	var ids []string
+	for _, row := range now {
+		id, _ := row.Get("id")
+		status, _ := row.Get("status")
+		if name, ok := id.(string); ok && ValidID(name) && status == statusActive && FindRow(before, name) == nil {
+			ids = append(ids, name)
+		}
+	}
+	return ids
+}
+
 // AppendHistory appends one event object to the row's history array
 // (missing or non-array history reads empty).
 func AppendHistory(row *jq.Obj, ev *jq.Obj) {

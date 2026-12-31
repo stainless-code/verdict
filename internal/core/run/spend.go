@@ -32,17 +32,55 @@ func (st *state) authorizeSpend(ctx context.Context, dir string, rounds int) *co
 	if st.drainDigest != "" {
 		return nil
 	}
-	captured, _, err := config.ReadRunState(dir)
-	if err != nil {
-		return st.unreadableSpendCapture(dir, err)
+	captured, ref := st.spendCapture(dir)
+	if ref != nil {
+		return ref
 	}
-	if captured == nil || captured.Execution == nil {
-		if st.req.SpendPlan != nil {
-			return st.refuse(codeBadFlags, "spend plan requires a captured S5 execution")
-		}
+	switch {
+	case captured != nil && captured.Execution != nil && (st.twoFinders || !st.req.SpendReceipt):
+		return st.authorizeSpendPlan(ctx, dir, captured, rounds)
+	case st.req.SpendPlan != nil:
+		return st.refuse(codeBadFlags, "spend plan requires a captured S5 execution")
+	case !st.req.SpendReceipt:
 		return nil
 	}
-	return st.authorizeSpendPlan(ctx, dir, captured, rounds)
+	return st.authorizeOneFinder(ctx, dir, captured, rounds)
+}
+
+// spendCapture is what the fetch captured, nil when there is none to go by.
+func (st *state) spendCapture(dir string) (*config.RunState, *core.RefusalError) {
+	captured, _, err := config.ReadRunState(dir)
+	if err != nil {
+		return nil, st.unreadableSpendCapture(dir, err)
+	}
+	return captured, nil
+}
+
+// authorizeOneFinder holds a run with one finder to the limits a run with two
+// is held to. Nothing says beforehand what it will cost, so its projection is
+// unknown.
+func (st *state) authorizeOneFinder(ctx context.Context, dir string, captured *config.RunState, rounds int) *core.RefusalError {
+	named := config.RunState{}
+	if captured != nil {
+		named = *captured
+	}
+	named.Execution = &core.ExecutionReference{ID: "run-" + receiptNonce()}
+	if policy := st.spendPolicy(&named); policy == (spend.Policy{}) {
+		st.recordWithoutLimit(ctx, dir, named.Execution.ID, rounds)
+		return nil
+	}
+	return st.authorizeProjection(ctx, dir, &named, rounds, []spend.Phase{}, spend.Projection{Unknown: []string{}})
+}
+
+// recordWithoutLimit writes the receipt of a run that no limit holds. Nothing
+// depends on it, so a ledger that cannot take it neither stops the run nor is
+// worth a word, and neither is a cost that nobody reports.
+func (st *state) recordWithoutLimit(ctx context.Context, dir, execution string, rounds int) {
+	st.unlimited = true
+	unknown := spend.Projection{Unknown: []string{}}
+	if ref := st.spendReceipt(ctx, dir, execution, rounds, []spend.Phase{}, unknown, spend.Policy{}); ref != nil {
+		st.receiptID = ""
+	}
 }
 
 func captureRefusal(err error) *core.RefusalError {
@@ -90,10 +128,11 @@ func (st *state) authorizeProjection(ctx context.Context, dir string, captured *
 	if ref := st.authorizeMonthlyCap(projection, policy); ref != nil {
 		return ref
 	}
-	return st.checkAndRecord(ctx, dir, captured, rounds, phases, projection, policy)
+	st.warnUncounted(policy.MonthlyCap)
+	return st.checkAndRecord(ctx, dir, captured.Execution.ID, rounds, phases, projection, policy)
 }
 
-func (st *state) checkAndRecord(ctx context.Context, dir string, captured *config.RunState, rounds int,
+func (st *state) checkAndRecord(ctx context.Context, dir, execution string, rounds int,
 	phases []spend.Phase, projection spend.Projection, policy spend.Policy,
 ) *core.RefusalError {
 	authorization := spend.Authorize(projection, policy, st.req.ConsentOverBudget)
@@ -101,9 +140,10 @@ func (st *state) checkAndRecord(ctx context.Context, dir string, captured *confi
 		return st.refuse(authorization.Code, "hard billing caps are unsupported — remove spend.enforce_cap")
 	}
 	if authorization.Code != "" {
-		return st.refuse(authorization.Code, "S5 spend authorization required — pass run --consent-over-budget for this invocation")
+		return st.refuse(authorization.Code, "S5 spend authorization required — pass run --consent-over-budget for this invocation, "+
+			"or change the setting that asks for it and fetch again")
 	}
-	return st.spendReceipt(ctx, dir, captured.Execution.ID, rounds, phases, projection, policy)
+	return st.spendReceipt(ctx, dir, execution, rounds, phases, projection, policy)
 }
 
 func (st *state) acquireMonthlyLock(ctx context.Context) (func(), *core.RefusalError) {
@@ -140,10 +180,14 @@ func (st *state) authorizeMonthlyCap(projection spend.Projection, policy spend.P
 	}
 	projected := projectedString(projection)
 	projUnknown := projectionUnknown(projection, projected)
+	combined := sumExact(mtd.KnownUSD, projected)
 	if refusal := st.checkMonthlyUnknown(policy, mtd.UnknownCount > 0, projUnknown); refusal != nil {
+		// One consent lifts both limits, so it hears of both.
+		if spend.Exceeds(combined, policy.MonthlyCap) {
+			refusal.Message = core.Msgf("%s; and the %s", refusal.Message, monthlyExceedsMessage(policy, mtd, projected, combined))
+		}
 		return refusal
 	}
-	combined := sumExact(mtd.KnownUSD, projected)
 	return st.checkMonthlyExceeds(policy, mtd, projected, combined, projUnknown)
 }
 
@@ -168,13 +212,14 @@ func (st *state) checkMonthlyUnknown(policy spend.Policy, mtdUnknown, projUnknow
 		culprit = "month-to-date has unknown-cost receipts"
 	}
 	msg := "monthly spend unknown — " + culprit +
-		" — the operator settings require a known estimate — consent before this run starts or price the receipts"
+		" — the operator settings require a known estimate — pass run --consent-over-budget for this invocation, or turn off " +
+		"spend.require_known_estimate there and fetch again"
 	return st.refuse("budget-unknown", msg)
 }
 
 func (st *state) checkMonthlyExceeds(policy spend.Policy, mtd spend.MTD, projected, combined string, projUnknown bool) *core.RefusalError {
 	if combined != "" && spend.Exceeds(combined, policy.MonthlyCap) && !st.req.ConsentOverBudget {
-		return st.refuse("spend-capped", monthlyExceedsMessage(policy, mtd, projected, combined))
+		return st.refuse(codeSpendCapped, monthlyExceedsMessage(policy, mtd, projected, combined))
 	}
 	if mtd.UnknownCount > 0 || projUnknown {
 		st.warnMonthlyUnknown(mtd, projUnknown)
@@ -195,8 +240,12 @@ func monthlyExceedsMessage(policy spend.Policy, mtd spend.MTD, projected, combin
 		"or " + raiseMonthlyCeiling
 }
 
-const raiseMonthlyCeiling = "raise the monthly ceiling: spend.monthly_budget_usd in the operator settings " +
-	"or defaults.monthly_budget_usd in .verdict/config.json, whichever is lower"
+// raiseMonthlyCeiling names both places and what else each needs: run reads
+// what the fetch captured, and the fetch reads the repository's settings from
+// the commit the review starts at.
+const raiseMonthlyCeiling = "raise the monthly ceiling, whichever is lower. Your own is spend.monthly_budget_usd in the operator " +
+	"settings: raise it and fetch again, a review keeps the limits of its fetch. The repository's is " +
+	"defaults.monthly_budget_usd in .verdict/config.json: get the change onto the base branch, then fetch again"
 
 func projectedString(p spend.Projection) string {
 	if p.Total != nil {
@@ -256,7 +305,9 @@ func (st *state) spendPolicy(captured *config.RunState) spend.Policy {
 	if st.req.SpendPolicy != nil {
 		current := *st.req.SpendPolicy
 		current.Budget = policy.Budget
-		current.MonthlyCap = policy.MonthlyCap
+		if captured.Resolved != nil {
+			current.MonthlyCap = policy.MonthlyCap
+		}
 		policy = current
 	}
 	if value := st.req.Env["REVIEW_BUDGET_USD"]; value != "" {
@@ -306,7 +357,7 @@ func resolvedBudget(settings *config.Resolved) string {
 func (st *state) spendReceipt(ctx context.Context, dir, execution string, rounds int, phases []spend.Phase,
 	projection spend.Projection, policy spend.Policy,
 ) *core.RefusalError {
-	topology := jq.NewObj("execution_id", execution, "finders", 2, "rounds", rounds, "recipe", st.req.Recipe, "phases", phases)
+	topology := jq.NewObj("execution_id", execution, "finders", st.finders(), "rounds", rounds, "recipe", st.req.Recipe, "phases", phases)
 	st.receiptID = execution + "@" + st.now().UTC().Format(time.RFC3339Nano) + "-" + receiptNonce()
 	record := jq.NewObj("at", core.NowUTC(st.now()), "execution_id", execution, "scope", spend.ScopeInvocation,
 		"invocation_id", st.receiptID,
@@ -318,6 +369,25 @@ func (st *state) spendReceipt(ctx context.Context, dir, execution string, rounds
 		record.Set("consent", "--consent-over-budget")
 	}
 	return st.updateLedger(ctx, dir, func(ledger []any) []any { return append(ledger, record) })
+}
+
+func (st *state) finders() int {
+	if st.twoFinders {
+		return finderCount
+	}
+	return 1
+}
+
+// warnUncounted says before the agent starts that a monthly limit will not see
+// this run, because nothing reads what it costs.
+func (st *state) warnUncounted(monthlyCap string) {
+	def, ok := st.lookupAgent(st.req.Agent)
+	if monthlyCap == "" || !ok {
+		return
+	}
+	if why := unpriceable(st.req.Env, &def, st.req.PassThrough, st.prices); why != "" {
+		st.warn("this run will not count toward your monthly limit of $" + monthlyCap + ": " + why)
+	}
 }
 
 // receiptNonce draws from crypto/rand, whose Read never fails.

@@ -241,7 +241,10 @@ func checkedBlock(st *state) []string {
 	if st.nAllOpen != 0 {
 		return nil
 	}
-	files := checkedFiles(st.dir)
+	if st.nothing != "" {
+		return []string{"", strings.ToUpper(st.nothing[:1]) + st.nothing[1:] + ".", ""}
+	}
+	files := st.checkedFiles()
 	if files == "" {
 		return nil
 	}
@@ -286,6 +289,14 @@ func checkedHeading(st *state) []string {
 }
 
 const checkedShown = 7
+
+// checkedFiles lists the files of the change, none when nothing was reviewed.
+func (st *state) checkedFiles() string {
+	if st.nothing != "" {
+		return ""
+	}
+	return checkedFiles(st.dir)
+}
 
 func checkedFiles(dir string) string {
 	if isRegular(dir + prJSONSuffix) {
@@ -366,7 +377,7 @@ func substitutePlaceholders(text string, st *state) string {
 		HeadShort:     untrusted.InlineProse(provenance.HeadShort(st.dir)),
 		Model:         untrusted.InlineProse(provenance.OverrideModel(st.dir, st.req.ReviewModel())),
 	}
-	vals.BaseAttribution = "Reviewed with [**Verdict " + vals.Version + "**](" + core.DefaultProductURL + ")"
+	vals.BaseAttribution = provenance.BaseAttribution(st.dir, st.req.RootPath())
 	return overrides.Substitute(text, vals)
 }
 

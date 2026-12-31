@@ -21,6 +21,7 @@ import (
 	"github.com/stainless-code/verdict/internal/provenance"
 	"github.com/stainless-code/verdict/internal/readcommon"
 	"github.com/stainless-code/verdict/internal/reviewstate"
+	"github.com/stainless-code/verdict/internal/shellquote"
 )
 
 func runLocalTail(ctx context.Context, ctx2 *fetchRunCtx, req *LocalRequest) (*core.FetchData, string, error) {
@@ -131,6 +132,8 @@ func localPolicy(
 	}
 	ctx2.runCfg = rc
 	rc.root = localGitRoot(req, f)
+	warnNewerRules(r, rc.root, mode.baseSHA)
+	warnOtherSettings(r, rc.root, mode.baseSHA)
 	for _, warn := range rc.envWarns {
 		r.Warn(warn)
 	}
@@ -392,7 +395,7 @@ func localStats(
 	writeLocalBinaryWarns(r, numstat)
 	if len(paths) > 0 && !hasNonEmptyLine(listed) {
 		shown := strings.Join(paths, spaceSep) + " "
-		r.Warn(fmt.Sprintf("paths filter matched nothing: %s— bundle empty, review proceeds on empty diff", shown))
+		r.Warn(fmt.Sprintf("paths filter matched nothing: %s— bundle kept, but there is nothing in it to review", shown))
 	}
 	return total, adds, dels, diffSHA, nil
 }
@@ -596,14 +599,14 @@ func resolveScanMode(ctx context.Context, s *session) (localMode, error) {
 }
 
 func scanUnbornRefusal(ctx context.Context, s *session) *core.RefusalError {
-	branch, err := s.gitLine(ctx, "symbolic-ref", "-q", gitHeadRef)
+	branch, err := s.gitLine(ctx, "symbolic-ref", flagQuiet, gitHeadRef)
 	if err != nil || branch == "" {
 		return &core.RefusalError{
 			Code:    CodeFetchFailed,
 			Message: "could not resolve HEAD: --scan needs a commit to review against, or an unborn branch",
 		}
 	}
-	res, rerr := s.run(ctx, gitCmdRevParse, flagVerify, "-q", branch)
+	res, rerr := s.run(ctx, gitCmdRevParse, flagVerify, flagQuiet, branch)
 	if rerr == nil && strings.TrimSpace(res.Stdout) != "" {
 		return &core.RefusalError{
 			Code:    CodeFetchFailed,
@@ -633,7 +636,7 @@ func scanUnbornBranch(ctx context.Context, s *session) bool {
 }
 
 func resolveStashMode(ctx context.Context, s *session, f *LocalFlags) (localMode, error) {
-	if _, err := s.run(ctx, gitCmdRevParse, "-q", flagVerify, stashRefPrefix+f.StashN+"}"); err != nil {
+	if _, err := s.run(ctx, gitCmdRevParse, flagQuiet, flagVerify, stashRefPrefix+f.StashN+"}"); err != nil {
 		return localMode{}, &core.RefusalError{
 			Code:    "bad-stash",
 			Message: core.Msgf("no such stash: stash@{%s} (see git stash list)", f.StashN),
@@ -726,7 +729,7 @@ func resolveThreeDot(ctx context.Context, s *session, spec string) (localMode, e
 	if err != nil {
 		return localMode{}, &core.RefusalError{Code: codeBadRange, Message: core.Msgf("no merge-base for '%s'", spec)}
 	}
-	head, err := s.gitLine(ctx, gitCmdRevParse, flagVerify, rb+"^{commit}")
+	head, err := s.gitLine(ctx, gitCmdRevParse, flagVerify, rb+commitSuffix)
 	if err != nil {
 		return localMode{}, &core.RefusalError{Code: codeBadRange, Message: core.Msgf("cannot resolve range head '%s'", rb)}
 	}
@@ -734,20 +737,40 @@ func resolveThreeDot(ctx context.Context, s *session, spec string) (localMode, e
 }
 
 func resolveTwoDot(ctx context.Context, s *session, spec string) (localMode, error) {
-	ra, rb := spec, spec
-	if strings.Contains(spec, "..") {
-		ra, _, _ = strings.Cut(spec, "..")
-		_, rb, _ = strings.CutLast(spec, "..")
-	}
-	base, err := s.gitLine(ctx, gitCmdRevParse, flagVerify, ra+"^{commit}")
+	ra, _, twoEnds := strings.Cut(spec, "..")
+	base, err := s.gitLine(ctx, gitCmdRevParse, flagVerify, ra+commitSuffix)
 	if err != nil {
 		return localMode{}, &core.RefusalError{Code: codeBadRange, Message: core.Msgf("cannot resolve range base '%s'", ra)}
 	}
-	head, err := s.gitLine(ctx, gitCmdRevParse, flagVerify, rb+"^{commit}")
+	if !twoEnds {
+		return localMode{}, oneCommitRefusal(ctx, s, spec, base)
+	}
+	_, rb, _ := strings.CutLast(spec, "..")
+	head, err := s.gitLine(ctx, gitCmdRevParse, flagVerify, rb+commitSuffix)
 	if err != nil {
 		return localMode{}, &core.RefusalError{Code: codeBadRange, Message: core.Msgf("cannot resolve range head '%s'", rb)}
 	}
 	return localMode{kind: modeRange, baseSHA: base, headSHA: head, headRef: rb, rangeVal: spec}, nil
+}
+
+// oneCommitRefusal answers a --range that names one commit. Git would compare
+// that commit with the files in the worktree, which is neither the commit
+// itself nor a range, so the reader is given the two things it can mean.
+func oneCommitRefusal(ctx context.Context, s *session, spec, commit string) error {
+	alone := "--range " + shellquote.Arg(spec+"~1.."+spec) + " reviews that commit alone"
+	says := alone
+	if s.gitLineOrEmpty(ctx, gitCmdRevParse, flagQuiet, flagVerify, spec+"~1"+commitSuffix) == "" {
+		says = "it is the first commit, so no range reviews it alone"
+		if s.gitLineOrEmpty(ctx, gitCmdRevParse, "--is-shallow-repository") == "true" {
+			says = "this clone is shallow and does not hold the commit before it, so run git fetch --deepen=1 " +
+				"(or git fetch --unshallow); then " + alone
+		}
+	}
+	// Nothing comes after the newest commit.
+	if s.gitLineOrEmpty(ctx, gitCmdRevParse, gitHeadRef) != commit {
+		says += "; --base " + shellquote.Arg(spec) + " reviews every commit after it"
+	}
+	return &core.RefusalError{Code: codeBadRange, Message: core.Msgf("--range takes two ends, and '%s' names one commit: %s", spec, says)}
 }
 
 func (s *session) gitLine(ctx context.Context, args ...string) (string, error) {

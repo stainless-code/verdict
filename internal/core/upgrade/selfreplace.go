@@ -59,7 +59,7 @@ func selfReplace(ctx context.Context, req *Request, det *detection) (Response, *
 				"the installed binary is untouched", version, err),
 		}
 	}
-	if req.platform() == "windows" {
+	if req.platform() == windows {
 		return windowsHandoff(ctx, req, det, &result, version)
 	}
 	if err := replaceInstalled(req, det, &result, version); err != nil {

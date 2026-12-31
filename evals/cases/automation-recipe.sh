@@ -391,7 +391,7 @@ run_recipe_step
 assert_exit "the step fails when the agent writes no review" 1
 assert_json_field "both missing artifacts remain failed" "2" \
   '[.failures[] | select(.code == "no-review-artifact")] | length' "$PR_DIR/launcher.json"
-assert_eq "three topology legs launch four, four, then two processes" "10" "$(recipe_spawns)"
+assert_eq "a reviewer that leaves no file is launched twice: four, six, then four processes" "14" "$(recipe_spawns)"
 assert_eq "the shipped agent step made zero host calls" "$gh_before" "$(gh_calls)"
 unset STUB_AGENT_MODE ANTHROPIC_API_KEY VERDICT_AGENT
 

@@ -547,6 +547,9 @@ func attachReceipts(dir string, res *CostResult) {
 	if measured := spend.SumMeasured(spend.MeasuredRows(res.Receipts)); measured.Rows > 0 {
 		res.Cost.Set(KeyMeasuredUSD, jq.Number(measured.USD))
 		res.Cost.Set(KeyMeasuredReceipts, measured.Rows)
+		if measured.Partial > 0 {
+			res.Cost.Set(KeyMeasuredPartial, measured.Partial)
+		}
 	}
 }
 
@@ -554,6 +557,9 @@ func attachReceipts(dir string, res *CostResult) {
 const (
 	KeyMeasuredUSD      = "measured_usd"
 	KeyMeasuredReceipts = "measured_receipts"
+	// KeyMeasuredPartial counts the receipts that hold only a part of what
+	// their run cost, which makes measured_usd the least it cost.
+	KeyMeasuredPartial = "measured_partial_receipts"
 )
 
 func receiptsValue(receipts []any) any {

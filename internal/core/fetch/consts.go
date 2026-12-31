@@ -85,6 +85,8 @@ const (
 	flagRepo           = "-R"
 	flagResource       = "--resource"
 	flagVerify         = "--verify"
+	flagQuiet          = "-q"
+	commitSuffix       = "^{commit}"
 
 	gitCmdDiff        = "diff"
 	gitCmdRevParse    = "rev-parse"

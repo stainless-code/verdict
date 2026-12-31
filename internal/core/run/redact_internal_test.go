@@ -78,7 +78,7 @@ func TestDirectiveNamesTheArtifact(t *testing.T) {
 		builtinPlan(t))
 	for _, want := range []string{
 		"acme/app PR 42", ".verdict/state/42", "review.json", "PR.json",
-		"schema_version", "does not read your prose",
+		"schema_version", "write it before you finish",
 	} {
 		if !strings.Contains(strings.ToLower(pr), strings.ToLower(want)) {
 			t.Errorf("directive does not name %q:\n%s", want, pr)
@@ -103,8 +103,8 @@ const pipelineDirective = "Review acme/app PR 42 and write exactly one review fi
 	"update that same file with {\"schema_version\": \"1\", \"findings\": [{\"path\": ..., \"line\": 2, " +
 	"\"severity\": ..., \"claim\": ..., \"quote\": ..., \"confidence\": ...}], \"spec_checks\": [], " +
 	"\"receipts\": [], \"coverage\": [], \"summary\": ...} (optional \"resolved\" and \"triage\"). Write nothing else in the bundle.\n\n" +
-	"verdict launched this one process and validates that file; it does not read your prose, retry " +
-	"you, or post. Do not post, merge, or push: publishing is an explicit verdict post.\n\n" +
+	"verdict launched this one process and validates that file, so write it " +
+	"before you finish. Do not post, merge, or push: publishing is an explicit verdict post.\n\n" +
 	"The review pipeline is recipe default@1.0.0 (builtin): lenses none; synthesize; dedupe; rank. " +
 	"These are declarations, not selections: verdict launched this one process and never chose a model.\n"
 

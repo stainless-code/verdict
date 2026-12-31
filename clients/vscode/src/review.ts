@@ -4,6 +4,7 @@ import { VerdictRefusalError } from "../../ts/src/errors.js";
 import type { PreviewData } from "../../ts/src/types.gen.js";
 import { client, explain } from "./cli.js";
 import { canWrite, config } from "./config.js";
+import { Consent } from "./consent.js";
 import type { Session, Sessions } from "./sessions.js";
 
 export type ReviewKind = "staged" | "branch" | "pr";
@@ -14,8 +15,6 @@ interface Target {
   fetch: [verb: string, args: string[]];
   pr: boolean;
 }
-
-const OVER_BUDGET = ["budget-exceeded", "spend-capped", "budget-unknown"];
 
 export class Reviewer implements vscode.Disposable {
   private readonly running = new Set<string>();
@@ -137,29 +136,21 @@ export class Reviewer implements vscode.Disposable {
         const steps = async (): Promise<void> => {
           const [verb, args] = target.fetch;
           progress.report({ message: "building the bundle" });
-          try {
-            await verdict.run(verb, args, options);
-          } catch (error) {
-            if (abort.signal.aborted || !(await consent(error))) throw error;
-            await verdict.run(
-              verb,
-              [...args, "--consent-over-budget"],
-              options,
-            );
-          }
+          const consent = new Consent();
+          await consent.run(
+            (yes) => verdict.run(verb, [...args, ...yes], options),
+            abort.signal,
+          );
           progress.report({ message: `${agent} is reviewing` });
-          await verdict.run(
-            "run",
-            [
-              repo,
-              target.bundle,
-              "--agent",
-              agent,
-              "--budget",
-              "auto",
-              ...flags,
-            ],
-            options,
+          const launch = [repo, target.bundle, "--agent", agent];
+          await consent.run(
+            (yes) =>
+              verdict.run(
+                "run",
+                [...launch, "--budget", "auto", ...yes, ...flags],
+                options,
+              ),
+            abort.signal,
           );
           if (!target.pr) {
             progress.report({ message: "recording the findings" });
@@ -264,21 +255,6 @@ async function ask(
   });
   if (!number) return undefined;
   return { bundle: number, fetch: ["fetch", [repo, number]], pr: true };
-}
-
-async function consent(error: unknown): Promise<boolean> {
-  if (
-    !(error instanceof VerdictRefusalError) ||
-    !OVER_BUDGET.includes(error.code)
-  ) {
-    return false;
-  }
-  const choice = await vscode.window.showWarningMessage(
-    "Verdict refused this review on cost.",
-    { modal: true, detail: explain(error) },
-    "Run Over Budget",
-  );
-  return choice === "Run Over Budget";
 }
 
 export function usd(value: number): string {

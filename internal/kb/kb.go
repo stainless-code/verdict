@@ -6,6 +6,7 @@
 package kb
 
 import (
+	"errors"
 	"fmt"
 	"path/filepath"
 	"regexp"
@@ -210,8 +211,7 @@ func (n *normalizer) live(s string) bool {
 		if n.c.Bundled[s] {
 			return true
 		}
-		n.c.warnBundledGap()
-		n.c.Warn(fmt.Sprintf("ignoring unknown kb rule '%s' (no %s yet)", s, File))
+		n.c.warnUnknown(s)
 		return false
 	}
 	switch st := n.c.storeStatus(s); st {
@@ -223,12 +223,26 @@ func (n *normalizer) live(s string) bool {
 		if n.c.Bundled[s] {
 			return true
 		}
-		n.c.warnBundledGap()
-		n.c.Warn(fmt.Sprintf("ignoring unknown kb rule '%s'", s))
+		n.c.warnUnknown(s)
 	default:
 		n.c.Warn(fmt.Sprintf("kb store unreadable — ignoring cited rule '%s'", s))
 	}
 	return false
+}
+
+// warnUnknown says why a cited id is dropped. The store the review reads is
+// the one from its base, so a rule the checkout has by now is named as such.
+func (c *Ctx) warnUnknown(id string) {
+	c.warnBundledGap()
+	rows, err := ReadRows(c.Root)
+	switch {
+	case FindRow(rows, id) != nil:
+		c.Warn(fmt.Sprintf("ignoring kb rule '%s': %s has it now, but it is not among the rules this review started with", id, File))
+	case errors.Is(err, ErrMissing):
+		c.Warn(fmt.Sprintf("ignoring unknown kb rule '%s' (no %s yet)", id, File))
+	default:
+		c.Warn(fmt.Sprintf("ignoring unknown kb rule '%s'", id))
+	}
 }
 
 func (c *Ctx) storeStatus(id string) string {

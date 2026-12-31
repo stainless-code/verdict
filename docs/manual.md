@@ -1452,7 +1452,8 @@ A finding's `kb` cite is known when the store holds the rule active, or when
 the store has no row for it and the bundle's manifest lists it as a pack rule
 (the rules `kb.txt` handed the agent, such as the built-in `sec-injection`):
 `record` keeps either cite, with or without `.verdict/kb.jsonl`. Any other id
-warns `ignoring unknown kb rule` and drops. When the bundle has a `kb.txt`
+warns `ignoring unknown kb rule` and drops; when the checkout's store holds it by
+now, the warning says that it is not among the rules the review started with. When the bundle has a `kb.txt`
 but its manifest is missing or unreadable, pack rules cannot be recognized:
 the first cite that falls through to unknown also warns that the manifest is
 missing (once per run); re-fetch the bundle to restore it. A pack rule carries no counters, so
@@ -1518,7 +1519,8 @@ pack file at a path the snapshot cannot carry — a name holding a colon, which
 no Windows checkout can hold. The base is `PR.json`'s base
 commit for `fetch`, and the mode base for `fetch-local` (`HEAD`, the merge-base for
 `--base`, the range base, the stash parent), so uncommitted edits to a control are
-not read. Environment knobs (`REVIEW_PANEL`, `REVIEW_MAX_BYTES`, `REVIEW_BUDGET_USD`,
+not read. When your checkout holds rules in `.verdict/kb.jsonl` that the mode base
+does not, `fetch-local` warns with their number and names. Environment knobs (`REVIEW_PANEL`, `REVIEW_MAX_BYTES`, `REVIEW_BUDGET_USD`,
 `REVIEW_KB_*`) still win over the file layer. A default run prints nothing extra;
 the JSON envelope gains `data.controls` (`policy`, `sha`, `files`).
 
@@ -4970,7 +4972,8 @@ repeat when one stopped the loop, because the receipt calls that review's
 evidence sufficient and `record` records it. A finder's warning is led by its
 phase name (`x-finder-1`) and says the review goes to the union. The one-shot
 `--rounds 1` hand-off emits no warning. A crash, a timeout, a
-missing or stale artifact, or a byte-identical repeat stops the loop at once; a
+missing or stale artifact that a second launch did not write either, or a byte-identical
+repeat stops the loop at once; a
 repeat with evidence gaps left is `review-insufficient`, and a shape-only repeat
 stays `repair-exhausted`. `--json` carries the loop in
 `data.repair` (rounds, rounds to valid, per-round hashes, problems, and each
@@ -5096,9 +5099,10 @@ branches on none of it. With no prompt flag the argv is
 `<binary> <agent flags> [<your arguments>...] <directive>`; with one it is
 `<binary> <agent flags> [<your arguments>...] <prompt flag> <directive>`, so a
 pass-through flag can never be swallowed as the prompt flag's value.
-`--print` renders the same bytes a launch spawns. A spawn whose spend verdict
-measures also carries the row's structured-output request (see **Measured agent
-spend** under Cost control); a plain launch does not.
+`--print` renders the bytes a launch spawns, less one option: where the row has
+one, a launch also asks the agent for the output format that carries its cost
+(see **Measured agent spend** under Cost control). The printed command leaves
+that out, so it answers in text when you run it by hand.
 
 | Name          | Binary and agent flags           | Prompt placement       | Official install                                                                                                                       | Flag that lets it write the artifact                                                             | Source                                                                                                                             |
 | ------------- | -------------------------------- | ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
@@ -5335,19 +5339,22 @@ When the cache is shared too, move it (`XDG_CACHE_HOME`) or the temp directory
 Where a CLI documents a switch for project configuration, a review launch sets
 it as well, over whatever your environment holds:
 
-| Agent      | Set on a review launch                                                   | Source                                                                                                                                                                                                |
-| ---------- | ------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `claude`   | `--setting-sources=user`, `--strict-mcp-config`                          | [Claude CLI reference](https://code.claude.com/docs/en/cli-reference.md)                                                                                                                              |
-| `copilot`  | `GITHUB_COPILOT_PROMPT_MODE_REPO_HOOKS=false`                            | [Copilot CLI](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference)                                                                                               |
-| `hermes`   | `HERMES_ENABLE_PROJECT_PLUGINS=0`                                        | [plugins.py](https://github.com/NousResearch/hermes-agent/blob/main/hermes_cli/plugins.py)                                                                                                            |
-| `kilo`     | `KILO_DISABLE_PROJECT_CONFIG=1`, `KILO_NO_DAEMON=1`                      | [flag.ts](https://github.com/Kilo-Org/kilocode/blob/main/packages/core/src/flag/flag.ts), [client.ts](https://github.com/Kilo-Org/kilocode/blob/main/packages/opencode/src/kilocode/daemon/client.ts) |
-| `opencode` | `OPENCODE_CONFIG_PROJECT_DISABLE=1`, `OPENCODE_DISABLE_PROJECT_CONFIG=1` | [server-process.ts](https://github.com/anomalyco/opencode/blob/v2.4.5/packages/cli/src/server-process.ts)                                                                                             |
-| `pi`       | `--no-approve`                                                           | [Pi CLI](https://github.com/badlogic/pi-mono/blob/main/packages/coding-agent/docs/cli.md)                                                                                                             |
+| Agent      | Set on a review launch                                                               | Source                                                                                                                                                                                                |
+| ---------- | ------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `claude`   | `--setting-sources=user`, `--strict-mcp-config`, `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` | [Claude CLI reference](https://code.claude.com/docs/en/cli-reference.md), [environment variables](https://code.claude.com/docs/en/env-vars.md)                                                        |
+| `copilot`  | `GITHUB_COPILOT_PROMPT_MODE_REPO_HOOKS=false`                                        | [Copilot CLI](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference)                                                                                               |
+| `hermes`   | `HERMES_ENABLE_PROJECT_PLUGINS=0`                                                    | [plugins.py](https://github.com/NousResearch/hermes-agent/blob/main/hermes_cli/plugins.py)                                                                                                            |
+| `kilo`     | `KILO_DISABLE_PROJECT_CONFIG=1`, `KILO_NO_DAEMON=1`                                  | [flag.ts](https://github.com/Kilo-Org/kilocode/blob/main/packages/core/src/flag/flag.ts), [client.ts](https://github.com/Kilo-Org/kilocode/blob/main/packages/opencode/src/kilocode/daemon/client.ts) |
+| `opencode` | `OPENCODE_CONFIG_PROJECT_DISABLE=1`, `OPENCODE_DISABLE_PROJECT_CONFIG=1`             | [server-process.ts](https://github.com/anomalyco/opencode/blob/v2.4.5/packages/cli/src/server-process.ts)                                                                                             |
+| `pi`       | `--no-approve`                                                                       | [Pi CLI](https://github.com/badlogic/pi-mono/blob/main/packages/coding-agent/docs/cli.md)                                                                                                             |
 
 The `claude` flags go on every `claude` review launch, `--allow-shell` or not,
 and every `--print` render: `--setting-sources=user` loads your own
 `~/.claude/settings.json` and never the tree's, and `--strict-mcp-config`
-starts no MCP server a project file declares. A project setting your review
+starts no MCP server a project file declares.
+`CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` turns off the notes Claude keeps for itself
+between sessions: a review runs in a new snapshot each time, and the path of
+that notes folder led agents to mistype the snapshot's own. A project setting your review
 needs (a model, an environment value) belongs in your user settings. The flags
 that would undo that or point the agent outside its snapshot are verdict's on
 a review launch: `claude`'s `--settings`, `--setting-sources`, `--plugin-dir`,
@@ -6871,8 +6878,8 @@ a consumer can validate what it reads. It is always the four stages in pipeline 
 recipe declared none. `sha256` is over the selected entry's canonical JSON, so
 any field change moves it and the same document always hashes the same.
 
-A recipe **declares; it never dispatches**. `run` launches one process and
-never chooses a model: the recipe reaches the agent as one directive paragraph
+A recipe **declares; it never dispatches**. `run` launches the agent, once for
+each finder, cross-check and repair round, and never chooses a model: the recipe reaches the agent as one directive paragraph
 naming every resolved lens in order with its hint and caps, the synthesizer
 hint, and the declared budget, closing with the fact that these are
 declarations, not selections. Only validated ids, enums, bounded integers, and
@@ -6961,6 +6968,16 @@ them through `error.code`, and an `agent-failed` message names the status the
 agent itself returned (`<agent> exited <n>`). Only `agent-failed` passes that
 status through; every other refusal exits with verdict's own code.
 
+A reviewer that exits `0` without its file is launched once more, a finder and a
+cross-checker alike, once over all its rounds. A warning says so, and names the
+tool calls the agent CLI refused where it reports them (`claude`): a mistyped
+path is the usual cause. Both launches count as spend, and under a monthly
+ceiling the second starts only while the month has room. Where it has none, the run
+ends with the limit's own code, such as `spend-capped`, and then names what is
+missing. A file that is there
+and wrong is no such case: the repair rounds take it. `drain`'s launch and the
+loop's fix are never repeated.
+
 `agent-failed` and `no-review-artifact` carry the tail of what the agent printed
 (a provider's `402`, a refused write), scrubbed of your credentials, token shapes, authorization headers, and terminal
 escapes, and capped at 600 bytes; `.run.out` keeps the full stream. When every finder of a two-finder
@@ -6982,8 +6999,10 @@ a re-run line; verdict never adds it to the argv itself. The `re-enter:` line
 repeats the invocation as argv quoted the way `--print` quotes it, so no
 operand runs as a second shell command. It keeps the shape of the arguments
 after `--`, since `--resume` refuses a different argument list: a bare flag
-name (`--name`, `-x`) stays, `--name=value` keeps its name, and every value —
-model and budget values included — is `***REDACTED***`. The line is scrubbed of
+name (`--name`, `-x`) stays, `--name=value` keeps its name, and every value is
+`***REDACTED***`, except what `--model`, `-m`, `--max-turns`,
+`--max-budget-usd`, and `--max-cost` take when it has the shape of a model name
+or a number. The line is scrubbed of
 the environment's credentials and token shapes, and whenever it redacts
 anything a trailing shell comment asks for the values back. A refusal over an
 execution `--resume` continues re-enters with `--resume` already among
@@ -6998,8 +7017,9 @@ Plus the shared codes: `missing-bundle` (fetch first), `bad-flags` (no
 `--stage` without `--print` and `--recipe`, outside the plan's stages, or
 against a pass-through model when the stage declares one),
 `bad-timeout`, `canceled` (exit 3), and usage errors (exit 2).
-With `--rounds 1` there is no retry, no re-prompt, and no repair pass: fix the
-invocation and run again. With `--rounds N` (the default is 2) the only
+With `--rounds 1` there is no re-prompt and no repair pass: fix the
+invocation and run again. Only a reviewer that exits `0` without its file is launched
+once more, whatever `--rounds` says. With `--rounds N` (the default is 2) the other
 repetition is the launch→check pair: an invalid `review.json` re-prompts the
 agent with the checker's fix list, up to N rounds; a shape problem left after
 the rounds refuses `repair-exhausted` (a byte-identical repeat) or
@@ -7160,12 +7180,25 @@ spend reads unpriced — a warning line naming the settings row — instead of a
 number nothing could justify; nothing books it as $0. One invocation, and every
 round of a `loop`, is measured with the prices read when it was admitted.
 
+`run` holds one finder and two to these limits alike, before the first agent
+starts. `loop` checks the monthly ceiling before each launch. `demo`, `drain`
+and `backtest replay` check none of them and leave no receipt here; `backtest
+replay` has `--budget-usd`. Under a monthly ceiling, `run` says before it
+launches an agent whose cost it cannot read that the run will not count toward
+the ceiling. The check reads what earlier runs recorded, so two runs started at the
+same moment can both pass it. Without any limit the receipt of a run with one
+finder asks nothing: a ledger that cannot take it, or a cost nobody reports, neither
+stops the run nor prints a warning.
+
 The monthly ceiling (`monthly_budget_usd`) is month-to-date spend — exact
 decimal sum of cost receipts in `.verdict/state/*/budget.json` and `cost.json`
 whose `at` timestamp is in the current UTC `YYYY-MM` — plus the pending run's
 projected cost. When the sum exceeds `monthly_budget_usd`, `run` refuses typed
 `spend-capped` before launching any agent process. The per-invocation
-`--consent-over-budget` flag is the sole consent and is never persisted. With
+`--consent-over-budget` flag is the sole consent and is never persisted. `run` reads
+the ceiling its bundle captured at the `fetch`, so after raising your own, fetch
+again. The repository's, in `.verdict/config.json`, is read from the commit the
+review starts at: the change has to be on the base branch before you fetch. With
 `require_known_estimate`, an unknown leg (either an unpriced receipt in the
 month or an unpriced phase of the pending run) refuses typed `budget-unknown`
 until consented; without it the ceiling is enforced against known spend only
@@ -7175,12 +7208,12 @@ same rule as `loop --max-cost-usd` above — refuses typed `budget-unpriceable`
 before launching anything, unless the invocation consents. `report --cost` shows the
 month-to-date block (`mtd` in JSON, `mtd:` in human) with the ceiling, remaining,
 and priced/unknown counts when a cap is configured, and omits it entirely when
-no cap is set. Shipped `verdict run` carries no built-in pricing table — the
-pending run's projection is estimated from comparable past runs' recorded costs,
-so a repo with no priced history has an unknown pending projection. The ceiling
-then enforces against month-to-date known spend alone and warns about the unknown
-pending leg, unless `require_known_estimate` refuses the run typed
-`budget-unknown` until consented.
+no cap is set. `verdict run` never estimates the pending run, neither from a pricing
+table nor from past runs (`fetch` does that, for `budget_usd`), so its projection is
+always unknown. The ceiling then enforces against month-to-date known spend alone
+and warns about the unknown pending leg. With `require_known_estimate` every `run`
+therefore refuses typed `budget-unknown` until that invocation passes
+`--consent-over-budget`; a higher limit does not help.
 
 #### Unreadable spend receipts (`spend-unreadable`)
 
@@ -7305,17 +7338,19 @@ the bundle is written: an explicit handoff never silently degrades.
 #### Measured agent spend (spawn receipts)
 
 Every agent spawn that writes a ledger receipt — the self-review loop's review
-attempts and fix, and each launch of a two-finder `run` execution — is priced
+attempts and fix, and each launch of a `run`, with one finder or two — is priced
 from the agent CLI's own output first. The agent catalog declares, for each CLI
 whose docs state one, the structured output that carries a run's cost or usage;
-verdict requests it on those spawns only (a plain `run` and `demo` keep their
-argv) and reads it from the agent's stdout as it streams — stdout alone, never
+verdict requests it on those spawns only (`demo`, `drain` and `backtest replay`
+keep their argv) and reads it from the agent's stdout as it streams — stdout alone, never
 the merged stderr, and never the launcher's tail-capped capture — keeping only
 the lines the format needs, bounded per line and in total. It trusts nothing
 that does not match the documented shape: a half-written object anywhere in the
 stream, an over-long line, an overflowing stream, a quoted, negative, or
 out-of-bounds amount (more than 64 characters or an exponent past 12), or an
-unrecognized stream measures nothing, never a partial total. Claude's result is
+unrecognized stream measures nothing, never a partial total. What a refusal and
+`launcher.json`'s `output_tail` quote is the agent's own text out of that
+output; `.run.out` holds the bytes as they came. Claude's result is
 read only as the stream's final line. An operator's own spelling of the same
 output flag after `--` wins, and that spawn is not measured; an older CLI that
 rejects the flag (a non-zero exit naming it beside an unknown-option error) has
@@ -7365,9 +7400,15 @@ falls through the sources like any other. Each receipt records its source in
 `priced_by`, with `agent` and `model`. A bundle receipted per spawn is counted
 from those receipts alone: the agent's bundle-level `cost.json` beside them is
 never counted a second time, so a measured spawn outranks the self-report
-outright. A two-finder execution's spend receipt is settled to the measured
+outright. The spend receipt of a `run`, with one finder or two, is settled to the measured
 total once every one of its spawns was measured (to zero when none of them
-started); otherwise it keeps its projection. A settled `measured` or `tokens`
+started); otherwise it keeps its projection, and `measured_at_least_usd` says
+what the launches that did report add up to. That part counts as spent, and the
+run as one of unknown cost; `report --cost` then says `at least`. So a run that
+was interrupted and resumed keeps the cost of what came before. A run with one
+finder counts once, at the larger of two amounts: its receipt, and the `cost.json` that
+was written after the run started, by the agent or by you. The file's own time decides
+that, not the `at` in it, so `cp -R` of a bundle can change the sum. With two finders a settled `measured` or `tokens`
 receipt is never displaced by a self-report: a `cost.json` written after it,
 with no newer invocation of that execution in between, is not counted. Receipts
 count per invocation, settled or not, so a resumed execution's spend is counted
@@ -7387,7 +7428,7 @@ wrote. The publish footer prices a
 two-finder bundle from its current execution once every invocation of it
 settled, before any agent-written phase record, and a bundle no self-report
 priced from its measured spawn receipts. The `fetch` estimate reads each
-two-finder execution as one comparable standard-tier run (a receipt names no
+execution of `run`, with one finder or two, as one comparable standard-tier run (a receipt names no
 effort), however many invocations a resume took: every invocation settled
 prices it, and any unsettled one leaves its measured part a known lower bound.
 A `cost.json` record that a measured invocation receipt owns — the latest
@@ -7421,8 +7462,9 @@ stdout keeps the run non-interactive: nothing asks a question when nothing can
 answer it, which is what keeps CI, evals, and scripts on the documented contract.
 Ctrl-D aborts before anything is written.
 
-`init` writes the standard local control files, then runs check-tree
-validation (same filter: own `.verdict/state/` scratch ignored). What your team
+`init` writes the standard local control files, then looks at the worktree
+(same filter as check-tree: own `.verdict/state/` scratch ignored). It lists its own
+files as not committed yet, and only other changes as a dirty worktree. What your team
 wrote stays. A file that exists only gains what it lacks: settings the preset
 has and yours does not, starter rules whose `id` is missing, ignore lines. That
 needs `--yes`, or an interactive confirm when stdin is a tty. Without either,
@@ -7601,7 +7643,8 @@ variable.
   `brew upgrade stainless-code/tap/verdict` (the formula owns the version, so
   `--version` refuses). Project-local `node_modules` (the manifest/lockfile
   owns it), skill copies (`npx skills update` / the skill bootstrap),
-  sudo/admin, unwritable targets, and unidentifiable paths refuse typed with
+  global npm folders outside the usual places (nvm, fnm, mise, volta, a prefix of
+  yours), sudo/admin, unwritable targets, and unidentifiable paths refuse typed with
   the exact remediation command — never a silent privilege escalation and no
   download in a refusal path. `--dry-run` prints the channel and planned
   action and touches nothing; `--json` emits the standard envelope;
@@ -8101,7 +8144,7 @@ bundle from the worktree instead of the API:
 | `fetch-local owner/repo x --scan <path>`             | synthesized added-file diff from the files                                          | none, marked dirty                                            |
 
 Flags are mutually exclusive (one diff source per bundle); an empty diff,
-including a paths filter that matches nothing, exits 0 with an `empty diff (0 bytes)` warning and the bundle kept: the review proceeds on the empty diff.
+including a paths filter that matches nothing, exits 0 with an `empty diff (0 bytes)` warning and the bundle kept. `verdict run` starts no agent for a change that leaves nothing to look at, a pull request included: an empty diff, or one whose files are all excluded. It exits 0, warns `nothing was reviewed`, and writes a `review.json` whose summary says the same and names the excluded files with their rule, so `record`, `gate` and `post` go on as after any review without findings. `gate`, `ready`, `report` and the posted text say `nothing was reviewed` too, and name no file as reviewed. When the diff is empty and `excluded.json` cannot be read, they say that it cannot be told. A pull request whose host lists changed files but sends an empty diff for them is refused as `fetch-failed`. An agent still starts when there is something else to judge: a spec or context, evidence of an extension, or a finding that is still open. `loop` starts its agent as before.
 The default worktree diff (`git diff HEAD`, or the same diff against the empty tree in a repository with no commit yet, where the anchor is the empty tree's id) omits untracked files, names them for the whole repository wherever you run it, and warns to stage or commit;
 `source.json` keeps their names (`untracked`: `total` and the first 20 `paths`), and a passing `gate` says in its verdict line how many files were not reviewed;
 `--staged` includes them after `git add`; binary or mode-only changes are
@@ -10713,18 +10756,19 @@ the exact argv.
 
 The loop stops on the first of:
 
-| Stop           | When                                                                                                                                                                                       |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `pass`         | the round's gate passed                                                                                                                                                                    |
-| `max-rounds`   | the last round's gate failed (`--max-rounds` 1–20, default 3)                                                                                                                              |
-| `timeout`      | the `--timeout` deadline (default `600s`; `600`, `600s`, `10m`) ran out during a phase, Git snapshot setup, or an agent launch                                                             |
-| `cost-budget`  | the summed round `cost_usd` reached `--max-cost-usd`, a round's spend could not be measured while `--max-cost-usd` is set (`budget-unknown`), or the monthly spend ceiling refused a spawn |
-| `no-progress`  | no finding open after the previous round was resolved — every previous open sig is still open                                                                                              |
-| `agent-failed` | the agent process failed; the refusal is `run`'s own, carried as-is                                                                                                                        |
-| `refused`      | any other typed refusal (`coverage-stale`, `review-insufficient`, `agent-missing`, …), carried in `refusal`                                                                                |
+| Stop           | When                                                                                                                                                                                                                                         |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pass`         | the round's gate passed                                                                                                                                                                                                                      |
+| `max-rounds`   | the last round's gate failed (`--max-rounds` 1–20, default 3)                                                                                                                                                                                |
+| `timeout`      | the `--timeout` deadline (default `600s`; `600`, `600s`, `10m`) ran out during a phase, Git snapshot setup, or an agent launch                                                                                                               |
+| `cost-budget`  | the summed round `cost_usd`, or what the launches inside a round cost so far, reached `--max-cost-usd`, a round's spend could not be measured while `--max-cost-usd` is set (`budget-unknown`), or the monthly spend ceiling refused a spawn |
+| `no-progress`  | no finding open after the previous round was resolved — every previous open sig is still open                                                                                                                                                |
+| `agent-failed` | the agent process failed; the refusal is `run`'s own, carried as-is                                                                                                                                                                          |
+| `refused`      | any other typed refusal (`coverage-stale`, `review-insufficient`, `agent-missing`, …), carried in `refusal`                                                                                                                                  |
 
-Every spawn the loop makes — each review attempt (the first launch and the
-repair round `run` may add) and the fix — is admitted right before it starts:
+Every spawn the loop makes — each review attempt (the first launch, the one more a
+reviewer without a file gets, and the repair round `run` may add) and the fix — is
+admitted right before it starts, once the launch before it is priced on its receipt:
 the repository's monthly ceiling (`monthly_budget_usd`, the stricter of the
 repository and personal values) is checked against month-to-date known spend,
 exactly as `run` does for a priced execution; `require_known_estimate` refuses
@@ -11083,7 +11127,9 @@ the agent step could not start; a skipped job reads as a pass to branch
 protection, which is the honest cost. Remove that line only to opt in with a
 token and key you control for untrusted code.
 
-Commit the workflow with the controls, set the repository variable
+The `next:` line lists what is still missing: the step that installs the agent, the
+commit, the secret with its key, and the variable. Commit the workflow with the
+controls, set the repository variable
 `VERDICT_VERSION` to a release containing `run --agent` (`v0.7.0` or newer), and
 require the `review + merge gate` check in branch protection.
 
@@ -11181,7 +11227,9 @@ which defaults to GitHub, so an air-gapped instance must mirror
 line, and set `VERDICT_DOWNLOAD_URL` to the mirror's release base for the
 job.
 
-Commit the workflow with the controls, set the repository variable
+The `next:` line lists what is still missing: the step that installs the agent, the
+commit, the secret with its key, and the variable. Commit the workflow with the
+controls, set the repository variable
 `VERDICT_VERSION` to a release containing `run --agent` (`v0.7.0` or newer), and
 require the `review + merge gate` check in branch protection. `--print` previews
 the file and writes nothing; an existing workflow needs `--yes`/`--force` (or an

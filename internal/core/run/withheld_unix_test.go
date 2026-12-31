@@ -8,9 +8,12 @@ import (
 	"testing"
 )
 
+// searchCopy fails at its end: an agent that exits 0 without a review is
+// started again, and would report twice.
 const searchCopy = `#!/bin/sh
 /usr/bin/grep -rl CANARY- "$PWD/.." 2>/dev/null | /usr/bin/sed 's/^/LEAKED /'
 /usr/bin/grep -l "package after" src/main.go .verdict/state/42/full.diff | /usr/bin/sed 's/^/SHOWN /'
+exit 7
 `
 
 func TestNoSecretOfTheRuleReachesTheSandboxedCopy(t *testing.T) {
@@ -27,8 +30,8 @@ func TestNoSecretOfTheRuleReachesTheSandboxedCopy(t *testing.T) {
 func assertSandboxedCopyClean(t *testing.T, state string) {
 	t.Helper()
 	_, ref, log := sandboxedRun(t, secretRoot(t, state), t.TempDir(), searchCopy)
-	if ref == nil || ref.Code != "no-review-artifact" {
-		t.Errorf("refusal = %v, want only the review that the stub never wrote", ref)
+	if ref == nil || ref.Code != codeAgentFailed {
+		t.Errorf("refusal = %v, want only the failure the stub ends with", ref)
 	}
 	if strings.Contains(log, "LEAKED ") {
 		t.Errorf("the copy holds secrets:\n%.2000s", log)

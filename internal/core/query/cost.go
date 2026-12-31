@@ -21,14 +21,33 @@ const (
 	costRoundScale   = 10000
 )
 
+// measuredPart is what spend receipts measured: rows receipts, partial of them
+// of runs in which an agent did not say what it cost.
+type measuredPart struct {
+	usd     *big.Rat
+	rows    int
+	partial int
+}
+
+func (m *measuredPart) add(other measuredPart) {
+	if other.usd == nil || other.rows == 0 {
+		return
+	}
+	if m.usd == nil {
+		m.usd = new(big.Rat)
+	}
+	m.usd.Add(m.usd, other.usd)
+	m.rows += other.rows
+	m.partial += other.partial
+}
+
 type costBucket struct {
-	measured      *big.Rat
+	measured      measuredPart
 	runs          int
 	modelRuns     int
 	input         float64
 	output        float64
 	est           float64
-	measuredRows  int
 	inputUnknown  bool
 	outputUnknown bool
 	estKnown      bool
@@ -47,12 +66,11 @@ func (l *Layer) Cost(ctx context.Context, by string) (*View, error) {
 	return aggregate.result(), nil
 }
 
-type costAggregate struct { //nolint:govet // the dimension and its measured sum read before the embedded state
-	buckets      map[string]*costBucket
-	view         *View
-	by           string
-	measured     *big.Rat
-	measuredRows int
+type costAggregate struct {
+	buckets  map[string]*costBucket
+	view     *View
+	by       string
+	measured measuredPart
 	aggregateState
 }
 
@@ -71,20 +89,19 @@ func (a *costAggregate) addBundle(layer *Layer, root Root, bundle string, known 
 		a.fail(root, bundle, "corrupt-store", strings.Join(rollup.Warns, "; "))
 		return
 	}
-	measured, measuredRows := rollupMeasured(rollup.Cost)
-	if !present && measuredRows == 0 {
+	measured := rollupMeasured(rollup.Cost)
+	if !present && measured.rows == 0 {
 		a.fail(root, bundle, "missing-cost", "cost record is absent")
 		return
 	}
-	a.addMeasuredTotal(measured)
-	a.measuredRows += measuredRows
+	a.measured.add(measured)
 	if a.by == keyModel {
 		addModelRecords(a.buckets, records)
 		return
 	}
 	label := costLabel(a.by, bundleRepo(dir), dir)
 	addRollupBucket(a.buckets, label, rollup.Cost, records)
-	addMeasured(costBucketFor(a.buckets, label), measured, measuredRows)
+	costBucketFor(a.buckets, label).measured.add(measured)
 }
 
 func (a *costAggregate) observeBundle(layer *Layer, root Root, bundle string, known map[string]bool) (string, bool) {
@@ -101,43 +118,23 @@ func (a *costAggregate) observeBundle(layer *Layer, root Root, bundle string, kn
 	return dir, true
 }
 
-func rollupMeasured(cost *jq.Obj) (*big.Rat, int) {
+func rollupMeasured(cost *jq.Obj) measuredPart {
 	lit, ok := field(cost, readcommon.KeyMeasuredUSD).(jq.Number)
 	if !ok {
-		return nil, 0
+		return measuredPart{}
 	}
 	usd, ok := spend.ParseAmount(string(lit))
 	if !ok {
-		return nil, 0
+		return measuredPart{}
 	}
 	rows, _ := jq.IntOf(field(cost, readcommon.KeyMeasuredReceipts))
-	return usd, rows
-}
-
-func (a *costAggregate) addMeasuredTotal(usd *big.Rat) {
-	if usd == nil {
-		return
-	}
-	if a.measured == nil {
-		a.measured = new(big.Rat)
-	}
-	a.measured.Add(a.measured, usd)
-}
-
-func addMeasured(bucket *costBucket, usd *big.Rat, rows int) {
-	if rows == 0 || usd == nil {
-		return
-	}
-	if bucket.measured == nil {
-		bucket.measured = new(big.Rat)
-	}
-	bucket.measured.Add(bucket.measured, usd)
-	bucket.measuredRows += rows
+	partial, _ := jq.IntOf(field(cost, readcommon.KeyMeasuredPartial))
+	return measuredPart{usd: usd, rows: rows, partial: partial}
 }
 
 func (a *costAggregate) result() *View {
 	rows := costRows(a.buckets, a.by)
-	var totals any = costTotals(a.buckets, a.by, a.measured, a.measuredRows)
+	var totals any = costTotals(a.buckets, a.by, a.measured)
 	if a.partial {
 		totals = nil
 		rows = []any{}
@@ -285,18 +282,21 @@ func costRows(buckets map[string]*costBucket, by string) []any {
 			measuredCost(buckets[key].input+buckets[key].output, buckets[key].inputUnknown || buckets[key].outputUnknown),
 			"est_usd", costEstimate(by, buckets[key]),
 		)
-		addMeasuredKeys(row, buckets[key].measured, buckets[key].measuredRows)
+		addMeasuredKeys(row, buckets[key].measured)
 		rows = append(rows, row)
 	}
 	return rows
 }
 
-func addMeasuredKeys(obj *jq.Obj, usd *big.Rat, rows int) {
-	if rows == 0 || usd == nil {
+func addMeasuredKeys(obj *jq.Obj, measured measuredPart) {
+	if measured.rows == 0 || measured.usd == nil {
 		return
 	}
-	obj.Set(readcommon.KeyMeasuredUSD, jq.Number(spend.FormatRat(usd)))
-	obj.Set(readcommon.KeyMeasuredReceipts, rows)
+	obj.Set(readcommon.KeyMeasuredUSD, jq.Number(spend.FormatRat(measured.usd)))
+	obj.Set(readcommon.KeyMeasuredReceipts, measured.rows)
+	if measured.partial > 0 {
+		obj.Set(readcommon.KeyMeasuredPartial, measured.partial)
+	}
 }
 
 func costEstimate(by string, bucket *costBucket) any {
@@ -313,7 +313,7 @@ func measuredCost(value float64, unknown bool) any {
 	return roundCost(value)
 }
 
-func costTotals(buckets map[string]*costBucket, by string, measured *big.Rat, measuredRows int) *jq.Obj {
+func costTotals(buckets map[string]*costBucket, by string, measured measuredPart) *jq.Obj {
 	total := sumCostBuckets(buckets)
 	totals := jq.NewObj(
 		"runs", total.runs,
@@ -323,7 +323,7 @@ func costTotals(buckets map[string]*costBucket, by string, measured *big.Rat, me
 		"total_tokens", measuredCost(total.input+total.output, total.inputUnknown || total.outputUnknown),
 		"est_usd", costEstimate(by, total),
 	)
-	addMeasuredKeys(totals, measured, measuredRows)
+	addMeasuredKeys(totals, measured)
 	return totals
 }
 

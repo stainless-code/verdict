@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stainless-code/verdict/internal/core"
 	reportcore "github.com/stainless-code/verdict/internal/core/report"
 )
 
@@ -73,4 +74,40 @@ func TestPassNamesWhatThePullRequestDoesNotShow(t *testing.T) {
 	if note := runReportChecked(t, req, flags).Gate.Note; note != want {
 		t.Errorf("note %q, want %q", note, want)
 	}
+}
+
+// Where nothing was there to review, no line may be read as "reviewed".
+func TestPassSaysThatNothingWasReviewed(t *testing.T) {
+	const want = "nothing was reviewed: every changed file is excluded from review"
+	req := excludedOnly(t)
+	resp := runReportChecked(t, req, &reportcore.Flags{Check: "important", Coverage: "require", Live: "skip"})
+	if dim := dimOf(t, resp, "coverage"); dim.Status != "pass" || dim.Detail != want {
+		t.Errorf("coverage: %s %q, want a pass with %q", dim.Status, dim.Detail, want)
+	}
+	if !resp.Gate.Passed || resp.Gate.Note != want {
+		t.Errorf("passed %t with the note %q, want %q", resp.Gate.Passed, resp.Gate.Note, want)
+	}
+	resp = runReportChecked(t, req, &reportcore.Flags{Output: "report.md"})
+	human, file := strings.Join(resp.Human, "\n"), string(resp.Output.Content)
+	wantLines(t, human, want)
+	wantLines(t, file, "\n\nNothing was reviewed: every changed file is excluded from review.\n\n")
+	if strings.Contains(human, "checked 1 files") || strings.Contains(file, "What we checked") {
+		t.Errorf("report calls a file checked that nobody looked at:\n%s\n%s", human, file)
+	}
+}
+
+func excludedOnly(t *testing.T) core.ReadRequest {
+	t.Helper()
+	req := fixture(t, "[]")
+	for name, body := range map[string]string{
+		"full.diff":     "",
+		"full.raw.diff": "diff --git a/vendor/x/a.go b/vendor/x/a.go\n",
+		"excluded.json": `{"excluded":[{"path":"vendor/x/a.go","rule_id":"default:generated"}]}`,
+		"PR.json":       `{"state":"OPEN","headRefOid":"` + storeHeadSHA + `","files":[{"path":"vendor/x/a.go","additions":1}]}`,
+		"record.json": `{"schema_version":"1","status":"pr","head":"` + storeHeadSHA + `","coverage":{"total":0,"exempt":0},` +
+			passingEvidence() + `}`,
+	} {
+		writeFile(t, ".verdict/state/5101/"+name, body)
+	}
+	return req
 }

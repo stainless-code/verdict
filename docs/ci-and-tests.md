@@ -94,7 +94,7 @@ itself made zero host calls).
 **What it proves.** The default produces four isolated processes when both
 finders report a candidate; removing a bound receipt makes approval insufficient.
 With `--finders 1`, `--print` renders the exact argv and spawns and writes
-nothing. A single-finder launch spawns exactly one process in the repository root, hands it
+nothing. A single-finder launch that writes its file spawns exactly one process in the repository root, hands it
 the directive after the operator's pass-through flags, and accepts exactly one
 fresh `review.json`; `launcher.json` records the agent, the resolved binary,
 the redacted argv (`<prompt>` placeholder, `***REDACTED***` secret operand
@@ -111,7 +111,7 @@ this case grades review judgment — calibration does. Freshness is a
 modification-time comparison at one-second granularity, so the guarantee is
 "not older than the launch", never "written by this agent": an artifact left
 behind in the same second as the launch record reads as fresh by design.
-`run` never posts: with `--rounds 1` it never records, repairs, or retries (with `--rounds N`, the default 2, it repeats only the launch→check pair, up to N rounds, and still records nothing): the dry-run leg proves the
+`run` never posts: with `--rounds 1` it never records or repairs, and launches again only a reviewer that exited `0` without its file, once (with `--rounds N`, the default 2, it also repeats the launch→check pair, up to N rounds, and still records nothing): the dry-run leg proves the
 review is postable, not that anything was submitted. `--timeout` is a kill
 budget, not a cost or turn bound, and none of this touches the host.
 

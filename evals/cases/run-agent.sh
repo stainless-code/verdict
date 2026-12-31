@@ -192,28 +192,29 @@ assert_json_field "launch names its provenance record" ".verdict/state/$LOCAL/la
 assert_json_field "launch hands off, it does not record" \
   "record the review with verdict record acme/app $LOCAL" '.next'
 assert_json_field "launch's recorded argv carries the restriction, then the operator's flags" "true" \
-  '(.data.argv | map(select(. == "<prompt>")) | length) == 1 and (.data.argv | index("--disallowedTools=Bash,PowerShell,LSP,WebFetch,WebSearch")) == 2 and (.data.argv | index("--setting-sources=user")) == 3 and (.data.argv | index("--strict-mcp-config")) == 4 and (.data.argv | index("--permission-mode")) == 5 and (.data.argv | index("default")) == 6 and (.data.argv | index("--allowedTools=Edit(./.verdict/state/local-launch/**/*.json)")) == 7 and (.data.argv | index("--model")) == 8'
+  '(.data.argv | map(select(. == "<prompt>")) | length) == 1 and (.data.argv | index("--disallowedTools=Bash,PowerShell,LSP,WebFetch,WebSearch")) == 4 and (.data.argv | index("--setting-sources=user")) == 5 and (.data.argv | index("--strict-mcp-config")) == 6 and (.data.argv | index("--permission-mode")) == 7 and (.data.argv | index("default")) == 8 and (.data.argv | index("--allowedTools=Edit(./.verdict/state/local-launch/**/*.json)")) == 9 and (.data.argv | index("--model")) == 10'
 assert_eq "launch ran exactly one agent process" "1" "$(spawns)"
 assert_file_grep "the agent got the shipped non-interactive flag" "$STUB_AGENT_LOG" '^arg\[0\]=-p$'
+assert_file_grep "the agent was asked for its cost" "$STUB_AGENT_LOG" '^arg\[1\]=--output-format$'
 assert_file_grep "the agent got the row's discovery restriction" "$STUB_AGENT_LOG" \
-  '^arg\[1\]=--disallowedTools=Bash,PowerShell,LSP,WebFetch,WebSearch$'
+  '^arg\[3\]=--disallowedTools=Bash,PowerShell,LSP,WebFetch,WebSearch$'
 assert_file_grep "the agent loads only the operator's own settings" "$STUB_AGENT_LOG" \
-  '^arg\[2\]=--setting-sources=user$'
+  '^arg\[4\]=--setting-sources=user$'
 assert_file_grep "the agent loads no MCP server from the reviewed tree" "$STUB_AGENT_LOG" \
-  '^arg\[3\]=--strict-mcp-config$'
+  '^arg\[5\]=--strict-mcp-config$'
 assert_file_grep "no settings defaultMode widens the agent's writes" "$STUB_AGENT_LOG" \
-  '^arg\[4\]=--permission-mode$'
-assert_file_grep "the permission mode is the default one" "$STUB_AGENT_LOG" '^arg\[5\]=default$'
+  '^arg\[6\]=--permission-mode$'
+assert_file_grep "the permission mode is the default one" "$STUB_AGENT_LOG" '^arg\[7\]=default$'
 assert_file_grep "the agent got a write grant scoped to its own bundle" "$STUB_AGENT_LOG" \
-  'arg[6]=--allowedTools=Edit(./.verdict/state/local-launch/**/*.json)' -Fx
+  'arg[8]=--allowedTools=Edit(./.verdict/state/local-launch/**/*.json)' -Fx
 assert_file_grep "the agent got the operator's pass-through flags in order" "$STUB_AGENT_LOG" \
-  '^arg\[7\]=--model$'
-assert_file_grep "the operator's flag kept its operand" "$STUB_AGENT_LOG" '^arg\[8\]=opus$'
+  '^arg\[9\]=--model$'
+assert_file_grep "the operator's flag kept its operand" "$STUB_AGENT_LOG" '^arg\[10\]=opus$'
 assert_file_grep "the directive arrived whole as the last argument" "$STUB_AGENT_LOG" \
-  '^arg\[9\]=Review acme/app local change local-launch and write exactly one review file\.'
+  '^arg\[11\]=Review acme/app local change local-launch and write exactly one review file\.'
 assert_file_grep "the directive named the one artifact to write" "$STUB_AGENT_LOG" \
-  '^arg\[9\]=.*Write .verdict/state/local-launch/review.json FIRST with '
-assert_file_grep "nothing follows the directive" "$STUB_AGENT_LOG" '^argc=10$'
+  '^arg\[11\]=.*Write .verdict/state/local-launch/review.json FIRST with '
+assert_file_grep "nothing follows the directive" "$STUB_AGENT_LOG" '^argc=12$'
 assert_file_nogrep "the agent never ran in the repository root" "$STUB_AGENT_LOG" "cwd=$SANDBOX" "-Fx"
 assert_file_grep "the agent ran in a review snapshot" "$STUB_AGENT_LOG" '^cwd=.*/verdict-snapshot-[^/]*/[^/]*$'
 
@@ -221,13 +222,13 @@ rm -f "$STUB_AGENT_LOG"
 run_review run acme/app "$LOCAL" --finders 1 --agent claude --json -- --tools Read
 assert_exit "a pass-through tool flag still launches" 0
 assert_file_grep "the row's shell denial stays first" "$STUB_AGENT_LOG" \
-  '^arg\[1\]=--disallowedTools=Bash,PowerShell,LSP,WebFetch,WebSearch$'
-assert_file_grep "the operator's tool flag reached the child" "$STUB_AGENT_LOG" '^arg\[6\]=--tools$'
-assert_file_grep "the operator's tool flag kept its operand" "$STUB_AGENT_LOG" '^arg\[7\]=Read$'
+  '^arg\[3\]=--disallowedTools=Bash,PowerShell,LSP,WebFetch,WebSearch$'
+assert_file_grep "the operator's tool flag reached the child" "$STUB_AGENT_LOG" '^arg\[8\]=--tools$'
+assert_file_grep "the operator's tool flag kept its operand" "$STUB_AGENT_LOG" '^arg\[9\]=Read$'
 assert_file_nogrep "the operator's tool flag replaces verdict's review grant" "$STUB_AGENT_LOG" \
   "Edit(" "-F"
 assert_json_field "the recorded argv keeps the denial and hides the operator's tool flag" "true" \
-  '.data.argv[2] == "--disallowedTools=Bash,PowerShell,LSP,WebFetch,WebSearch" and .data.argv[3] == "--setting-sources=user" and .data.argv[4] == "--strict-mcp-config" and .data.argv[5] == "--permission-mode" and .data.argv[6] == "default" and .data.argv[7] == "***REDACTED***" and .data.argv[8] == "***REDACTED***"'
+  '.data.argv[4] == "--disallowedTools=Bash,PowerShell,LSP,WebFetch,WebSearch" and .data.argv[5] == "--setting-sources=user" and .data.argv[6] == "--strict-mcp-config" and .data.argv[7] == "--permission-mode" and .data.argv[8] == "default" and .data.argv[9] == "***REDACTED***" and .data.argv[10] == "***REDACTED***"'
 
 assert_json_field "launcher.json carries its own schema_version" "1" '.schema_version' "$LAUNCHER"
 assert_json_field "launcher.json records the agent name" "claude" '.agent' "$LAUNCHER"
@@ -340,10 +341,10 @@ run_review run acme/app "$LOCAL" --finders 1 --agent claude --json \
   -- --api-key "$ANTHROPIC_API_KEY" --fast
 assert_exit "a launch carrying a credential still succeeds" 0
 assert_json_field "the recorded argv redacts the secret operand" "***REDACTED***" \
-  '.argv[8]' "$LAUNCHER"
+  '.argv[10]' "$LAUNCHER"
 assert_file_nogrep "the record carries no secret bytes" "$LAUNCHER" "$SECRET" "-F"
 assert_json_field "unknown flags and their operands stay hidden" "true" \
-  '.argv[8:11] == ["***REDACTED***", "***REDACTED***", "***REDACTED***"]' "$LAUNCHER"
+  '.argv[10:13] == ["***REDACTED***", "***REDACTED***", "***REDACTED***"]' "$LAUNCHER"
 assert_file_grep "the child received the real credential" "$STUB_AGENT_LOG" \
   "^arg\\[[0-9]+\\]=$SECRET$" "-E"
 unset ANTHROPIC_API_KEY
@@ -356,10 +357,10 @@ run_review run acme/app "$LOCAL" --finders 1 --agent claude --json \
 export STUB_AGENT_LOG="$CLAUDE_CONFIG_DIR/debug/agent-argv.log"
 assert_exit "a child that echoes its own argv still launches" 0
 assert_json_field "the record still marks the credential's position" "true" \
-  '.output_tail | contains("arg[7]=***REDACTED***") and contains("arg[8]=***REDACTED***")' "$LAUNCHER"
+  '.output_tail | contains("arg[9]=***REDACTED***") and contains("arg[10]=***REDACTED***")' "$LAUNCHER"
 assert_file_nogrep "the record carries no credential the child printed" "$LAUNCHER" "$ARG_SECRET" "-F"
 assert_file_grep "the child received the real credential (raw log)" "$LOCAL_DIR/.run.out" \
-  "^arg\\[8\\]=$ARG_SECRET$" "-E"
+  "^arg\\[10\\]=$ARG_SECRET$" "-E"
 assert_eq "the child's raw log is operator-only" "-rw-------" \
   "$(ls -l "$LOCAL_DIR/.run.out" | cut -c1-10)"
 

@@ -827,21 +827,64 @@ func (st *state) cannotWriteControl(t string) *core.RefusalError {
 }
 
 func (st *state) reportTree(ctx context.Context) bool {
-	treeOut, treeClean, rest := st.checkTree(ctx)
-	st.humanf("%s\n", treeOut)
-	if !treeClean && rest != "" {
-		st.humanf("%s\n", rest)
+	raw, err := st.gitStatus(ctx)
+	if err != nil {
+		st.humanf("check-tree: not a git repo\n")
+		st.warn("init completed, but this folder is not in a git repository: a review reads .verdict/ from a commit")
+		return false
 	}
-	if !treeClean {
-		st.warn("init completed; the worktree has uncommitted changes (see check-tree above)")
+	lines := trimTrailingBlanks(strings.Split(raw, newlineStr))
+	own, others := st.splitDirt(dirtLines(lines))
+	if len(own) > 0 {
+		st.humanf("not committed yet; a review reads these from a commit, so commit them first:\n%s\n", strings.Join(own, newlineStr))
 	}
-	return treeClean
+	if len(others) > 0 {
+		st.humanf("check-tree: dirty worktree — commit or stash first:\n%s\n", strings.Join(others, newlineStr))
+		st.warn("init completed; the worktree has other uncommitted changes (see check-tree above)")
+	}
+	if len(own)+len(others) > 0 {
+		return false
+	}
+	st.humanf("check-tree: clean (%d .verdict/ scratch line(s) ignored)\n", len(lines))
+	return true
+}
+
+// splitDirt parts the files init looks after from everything else: right
+// after a run those are new by design, and no fault of the worktree.
+func (st *state) splitDirt(lines []string) (own, others []string) {
+	mine := st.ownPaths()
+	for _, line := range lines {
+		if len(line) > statusPrefix && slices.Contains(mine, line[statusPrefix:]) {
+			own = append(own, line)
+		} else {
+			others = append(others, line)
+		}
+	}
+	return own, others
+}
+
+// statusPrefix is the width of the two state letters and the space git
+// status --porcelain puts before a path.
+const statusPrefix = 3
+
+func (st *state) ownPaths() []string {
+	var paths []string
+	for _, name := range targets {
+		paths = append(paths, reviewDotName+"/"+name)
+	}
+	if st.ci != nil {
+		paths = append(paths, st.ci.path())
+	}
+	if st.rootBody != nil && st.rootState != statusPresent {
+		paths = append(paths, st.ci.root.name)
+	}
+	return paths
 }
 
 func (st *state) reportNext(vals presetVals, controls []control, treeClean bool, workflow []byte, wfStatus string) {
 	next := "pin real panel slugs in .verdict/config.json, then fetch"
 	if workflow != nil {
-		next = st.workflowNext(len(controls) > 0)
+		next = st.workflowNext(len(controls) > 0, wfStatus)
 	}
 	st.humanf("next: %s\n", next)
 	st.at = st.req.TimeUTC()
@@ -869,7 +912,7 @@ func (st *state) reportNext(vals presetVals, controls []control, treeClean bool,
 	}
 }
 
-func (st *state) workflowNext(controls bool) string {
+func (st *state) workflowNext(controls bool, status string) string {
 	commit, with := "commit "+st.ci.path(), ""
 	if controls {
 		with = " with .verdict/"
@@ -882,8 +925,20 @@ func (st *state) workflowNext(controls bool) string {
 	default:
 		commit += " and " + st.ci.root.name + with
 	}
-	return commit + ", set the " + st.ci.variableStore() + " VERDICT_VERSION to a release with " +
+	return st.withAgent(commit, status) + ", set the " + st.ci.variableStore() + " VERDICT_VERSION to a release with " +
 		"run --agent, then open a " + st.ci.prNoun()
+}
+
+// withAgent adds what the generated workflow needs around it. A file that
+// init left alone can run another agent with another key, so nothing is
+// claimed about that one.
+func (st *state) withAgent(commit, status string) string {
+	spec := st.spec()
+	opts, ref := wiredOptions(spec.Agent, spec.KeySecret)
+	if ref != nil || status == statusPresent {
+		return commit
+	}
+	return st.ci.installNext(spec.Agent) + commit + st.ci.keyNext(opts.keySecret)
 }
 
 func presetFiles(vals presetVals, share ...string) map[string]string {
@@ -997,21 +1052,6 @@ func countObjects(vals []any) int {
 		}
 	}
 	return objects
-}
-
-func (st *state) checkTree(ctx context.Context) (out string, clean bool, rest string) {
-	raw, err := st.gitStatus(ctx)
-	if err != nil {
-		return "check-tree: not a git repo", false, ""
-	}
-	lines := strings.Split(raw, newlineStr)
-	lines = trimTrailingBlanks(lines)
-	restLines := dirtLines(lines)
-	if len(restLines) == 0 {
-		own := len(lines) - len(restLines)
-		return fmt.Sprintf("check-tree: clean (%d .verdict/ scratch line(s) ignored)", own), true, ""
-	}
-	return "check-tree: dirty worktree — commit or stash first:", false, strings.Join(restLines, newlineStr)
 }
 
 func (st *state) gitStatus(ctx context.Context) (string, error) {

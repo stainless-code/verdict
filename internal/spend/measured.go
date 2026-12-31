@@ -10,8 +10,8 @@ import (
 const fieldScope = "scope"
 
 // ScopeInvocation marks the ledger row one `run` invocation writes when it
-// authorizes a two-finder execution; the run settles it in place with the
-// spend its spawns measured.
+// authorizes its launches; the run settles it in place with the spend its
+// spawns measured.
 const ScopeInvocation = "invocation"
 
 // Measured is one bundle's spend the agent CLIs' own output priced: the
@@ -19,6 +19,9 @@ const ScopeInvocation = "invocation"
 type Measured struct {
 	USD  string
 	Rows int
+	// Partial counts the rows of runs some of whose launches did not say what
+	// they cost. With any, USD is the least the bundle cost.
+	Partial int
 }
 
 // MeasuredRow is one ledger row priced from the agent CLI's own output.
@@ -26,6 +29,7 @@ type MeasuredRow struct {
 	USD       *big.Rat
 	Execution string
 	Scope     string
+	Partial   bool
 }
 
 // MeasuredSpend reads a bundle's budget.json and sums its measured rows.
@@ -48,16 +52,15 @@ func MeasuredRows(ledger []any) []MeasuredRow {
 	var rows []MeasuredRow
 	for _, row := range ledger {
 		obj, ok := row.(*jq.Obj)
-		if !ok || !settledMeasured(obj) {
+		if !ok {
 			continue
 		}
-		projected, _ := obj.Get("projected_usd")
-		usd, ok := ratOfJSONNumber(projected)
+		usd, partial, ok := measuredAmountOf(obj)
 		if !ok || isDuplicate(obj, seen) {
 			continue
 		}
 		rows = append(rows, MeasuredRow{
-			USD: usd, Execution: stringFieldOf(obj, fieldExecutionID), Scope: stringFieldOf(obj, fieldScope),
+			USD: usd, Partial: partial, Execution: stringFieldOf(obj, fieldExecutionID), Scope: stringFieldOf(obj, fieldScope),
 		})
 	}
 	return rows
@@ -68,11 +71,24 @@ func SumMeasured(rows []MeasuredRow) Measured {
 	if len(rows) == 0 {
 		return Measured{}
 	}
-	sum := new(big.Rat)
+	sum, partial := new(big.Rat), 0
 	for _, row := range rows {
 		sum.Add(sum, row.USD)
+		if row.Partial {
+			partial++
+		}
 	}
-	return Measured{USD: FormatRat(sum), Rows: len(rows)}
+	return Measured{USD: FormatRat(sum), Rows: len(rows), Partial: partial}
+}
+
+func measuredAmountOf(obj *jq.Obj) (usd *big.Rat, partial, ok bool) {
+	if settledMeasured(obj) {
+		projected, _ := obj.Get("projected_usd")
+		usd, ok = ratOfJSONNumber(projected)
+		return usd, false, ok
+	}
+	usd, ok = measuredAtLeast(obj)
+	return usd, true, ok
 }
 
 // DisplayUSD renders an exact USD literal at the precision every money line
@@ -116,8 +132,11 @@ type InvocationRun struct {
 // token-priced invocation. An execution with any invocation still unsettled
 // is not Complete: its USD is a known lower bound, not its price.
 func InvocationRuns(bundleDir string) []InvocationRun {
-	acc := runAccumulator{seen: map[string]bool{}, index: map[string]int{}, pending: map[string]int{}}
-	for _, row := range readLedger(bundleDir) {
+	ledger := readLedger(bundleDir)
+	acc := runAccumulator{
+		seen: map[string]bool{}, index: map[string]int{}, pending: map[string]int{}, said: bundleSelfReports(bundleDir, ledger),
+	}
+	for _, row := range ledger {
 		if obj, ok := row.(*jq.Obj); ok {
 			acc.add(obj)
 		}
@@ -136,6 +155,7 @@ type runAccumulator struct {
 	seen    map[string]bool
 	index   map[string]int
 	pending map[string]int
+	said    *selfReports
 	runs    []InvocationRun
 	priced  []bool
 }
@@ -145,9 +165,16 @@ func (a *runAccumulator) add(obj *jq.Obj) {
 		return
 	}
 	i := a.slot(stringFieldOf(obj, fieldExecutionID))
+	if said := a.said.byReceipt[obj]; said != nil && measuredSome(obj) {
+		usd, whole := said.cost(obj)
+		a.runs[i] = InvocationRun{USD: usd, Execution: a.runs[i].Execution, Complete: whole}
+		a.priced[i] = true
+		return
+	}
 	usd, settled := settledAmount(obj)
 	if !settled {
 		a.pend(obj, i)
+		a.addPart(obj, i)
 		return
 	}
 	if isDuplicate(obj, a.seen) {
@@ -155,6 +182,13 @@ func (a *runAccumulator) add(obj *jq.Obj) {
 	}
 	if stringFieldOf(obj, "priced_by") != PricedNotStarted {
 		a.runs[i].USD.Add(a.runs[i].USD, usd)
+		a.priced[i] = true
+	}
+}
+
+func (a *runAccumulator) addPart(obj *jq.Obj, i int) {
+	if part, ok := measuredAtLeast(obj); ok {
+		a.runs[i].USD.Add(a.runs[i].USD, part)
 		a.priced[i] = true
 	}
 }
@@ -200,11 +234,14 @@ func settledAmount(obj *jq.Obj) (*big.Rat, bool) {
 // measured sum), so the record is owned when it names such an execution, or,
 // naming none, when the latest invocation row at or before it (any, when the
 // record carries no readable time) belongs to one. A self-report is never an
-// extra run beside measured spend of the same execution.
+// extra run beside measured spend of the same execution. A run with one finder
+// owns the record that was written in it.
 func InvocationOwner(bundleDir string) func(exec string, at any) bool {
 	ledger := readLedger(bundleDir)
 	measured, untimed := measuredExecutions(ledger)
-	o := ownership{owners: invocationOwners(ledger), measured: measured, untimed: untimed}
+	o := ownership{
+		owners: invocationOwners(ledger), measured: measured, untimed: untimed, said: bundleSelfReports(bundleDir, ledger),
+	}
 	return o.owns
 }
 
@@ -212,7 +249,7 @@ func measuredExecutions(ledger []any) (measured map[string]bool, untimed bool) {
 	measured = map[string]bool{}
 	for _, row := range ledger {
 		obj, ok := row.(*jq.Obj)
-		if !ok || stringFieldOf(obj, fieldScope) != ScopeInvocation || !settledMeasured(obj) {
+		if !ok || stringFieldOf(obj, fieldScope) != ScopeInvocation || oneFinder(obj) || !measuredSome(obj) {
 			continue
 		}
 		measured[stringFieldOf(obj, fieldExecutionID)] = true
@@ -225,12 +262,16 @@ func measuredExecutions(ledger []any) (measured map[string]bool, untimed bool) {
 }
 
 type ownership struct {
+	said     *selfReports
 	measured map[string]bool
 	owners   []ledgerOwner
 	untimed  bool
 }
 
 func (o ownership) owns(exec string, at any) bool {
+	if receipt := o.said.byKey[recordKey{exec: exec, at: atString(at)}]; receipt != nil {
+		return measuredSome(receipt)
+	}
 	if exec != unidentifiedExecID {
 		return o.measured[exec]
 	}
@@ -249,7 +290,7 @@ func invocationOwners(ledger []any) []ledgerOwner {
 	var owners []ledgerOwner
 	for _, row := range ledger {
 		obj, ok := row.(*jq.Obj)
-		if !ok || stringFieldOf(obj, fieldScope) != ScopeInvocation {
+		if !ok || stringFieldOf(obj, fieldScope) != ScopeInvocation || oneFinder(obj) {
 			continue
 		}
 		if owner, ok := ledgerOwnerOf(obj); ok {

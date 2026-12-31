@@ -361,9 +361,9 @@ Fix: re-run with one of `github|gitlab|gitcafe|forgejo|bitbucket|azure` (default
 
 ## `bad-range`
 
-Cause: the `--range` base ref cannot be resolved (or has no merge-base).
+Cause: this checkout cannot resolve one end of `--range` (or the two have no merge-base), or `--range` names one commit instead of two ends.
 
-Fix: pass a resolvable base ref, then re-run.
+Fix: pass commits, branches or tags it has, as in `--range <base>..<head>`; `git fetch` one that is missing first. For one commit alone pass `--range <commit>~1..<commit>`, for everything after it `--base <commit>`.
 
 ## `bad-reason`
 
@@ -545,13 +545,13 @@ Fix: re-run with `--consent-over-budget` once the spend is approved, or raise `R
 
 Cause: no usable cost projection exists and the operator settings require a known estimate.
 
-Fix: re-run with `--consent-over-budget` to consent to the blind run (or relax `require_known_estimate`).
+Fix: re-run with `--consent-over-budget` to consent to the blind run (or turn off `require_known_estimate` and fetch again). `run` never knows beforehand what it will cost, so with that setting every `run` needs the flag; a higher limit does not help.
 
 ## `budget-unpriceable`
 
 Cause: a cost cap is set — `loop --max-cost-usd`, or a monthly ceiling with `require_known_estimate` on `run` — and verdict cannot price the agent's launch: it reports only token usage (codex) and its model is unnamed (an `--oss` or `--local-provider` run needs `-m`), the operator has not priced the model it names, or your `--` arguments choose the agent's output format (`--output-format text` for `claude`), which stops verdict requesting the output it measures. Its spend would be unknown, so the cap could not be enforced; verdict refuses before the first spawn instead of paying for one blind — except a `run` whose invocation passes `--consent-over-budget`, which accepts the unknown spend. An agent CLI that reports its own cost (`claude`, `opencode`, `pi`) needs no price, and is refused only for that output-format override.
 
-Fix: price the model the launch runs, under `spend.prices` in the operator settings, e.g. `{"spend":{"prices":{"gpt-5.2":{"input":1.25,"cached_input":0.125,"output":10}}}}`; for codex also name the model — `-- -m <model>`, or `model` in its `config.toml`. Remove an output-format override from your `--` arguments. The refusal prints the exact row for the model it resolved. Alternatively review with an agent whose CLI reports its cost, or drop the cap and bound the loop with `--max-rounds` and `--timeout` (on `run`, pass `--consent-over-budget` for the invocation).
+Fix: price the model the launch runs, under `spend.prices` in the operator settings, e.g. `{"spend":{"prices":{"gpt-5.2":{"input":1.25,"cached_input":0.125,"output":10}}}}`; for codex also name the model — `-- -m <model>`, or `model` in its `config.toml`. Remove an output-format override from your `--` arguments. The refusal prints the exact row for the model it resolved. Alternatively review with an agent whose CLI reports its cost, or drop the cap (for `run`, fetch again after that) and bound the loop with `--max-rounds` and `--timeout` (on `run`, pass `--consent-over-budget` for the invocation).
 
 ## `bundle-ambiguous`
 
@@ -844,10 +844,13 @@ Fix: add it under `extensions` with its kind, absolute path and `sha256` ([the e
 ## `fetch-failed`
 
 Cause: the provider CLI call failed, or verdict could not write a bundle
-context artifact. From `demo`, also a repository that holds no commit yet.
+context artifact. Also a host that lists changed files and sends an empty diff
+for them. From `demo`, also a repository that holds no commit yet.
 
 Fix: in a repository without a commit, make a first one and change something.
 Otherwise run `gh auth status` and confirm the repo/PR spelling for provider failures.
+For an empty diff, fetch again; if it stays empty, fetch the branch with
+`verdict fetch-local` instead.
 For a context write failure, make the bundle directory writable and re-run.
 
 ## `filtered-out`
@@ -1218,7 +1221,7 @@ Fix: re-run `record` with a reproduction block so the bundle retains the artifac
 
 ## `no-review-artifact`
 
-Cause: the agent exited `0` but wrote no usable artifact (`review.json`, or `drain.replies.json` for `drain`): none, or a non-file. A broken invocation and a declined review both end here.
+Cause: the agent exited `0` but wrote no usable artifact (`review.json`, or `drain.replies.json` for `drain`): none, or a non-file. A broken invocation and a declined review both end here. A review launches the agent once more before it gives up, so with `neither did a second launch` it happened twice; `it was refused: Write <path>` names a tool call the agent CLI did not allow, most often a path the agent mistyped.
 
 Fix: if the agent declined the content, re-run with another agent (`--agent <name>`). Otherwise the fix follows the verb that launched it:
 
@@ -1731,7 +1734,10 @@ Fix: narrow the `--spec` file under 150 checklist items or split the PR, then re
 
 Cause: the projected run cost exceeds the personal spend ceiling (`spend.budget_usd`, checked by `fetch`), or month-to-date spend plus the pending projection exceeds the monthly ceiling (`monthly_budget_usd`, checked by `run`). The message names which.
 
-Fix: re-run with `--consent-over-budget` once the spend is approved, or raise the ceiling the message names, then re-run. The monthly ceiling is the lower of `spend.monthly_budget_usd` in the operator settings and `defaults.monthly_budget_usd` in `.verdict/config.json`, so raise the lower one.
+Fix: re-run with `--consent-over-budget` once the spend is approved, or raise the ceiling the message names. The monthly ceiling is the lower of two, so raise the lower one:
+
+- `spend.monthly_budget_usd` in the operator settings, your own: raise it, fetch again, then run. A review keeps the limits of its fetch, so `run` alone refuses again.
+- `defaults.monthly_budget_usd` in `.verdict/config.json`, the repository's: it is read from the commit the review starts at. Get the change onto the base branch first, then fetch again and run. Raising it in the checkout, or on the branch under review, changes nothing.
 
 ## `spend-unreadable`
 
@@ -1748,7 +1754,7 @@ Fix: apply the remedy for what the message says, then re-run.
 
 ## `stale-review-artifact`
 
-Cause: `review.json` predates the launch (an earlier run's).
+Cause: `review.json` predates the launch (an earlier run's), and the agent wrote no new one. A review launches the agent once more before it gives up; the message says so, and names the tool calls the agent CLI refused where it reports them.
 
 Fix: delete the stale `review.json` (or let the agent overwrite it), then re-run.
 
@@ -1898,7 +1904,7 @@ Fix: run the installer as the owning user — reinstall without sudo using the p
 
 Cause: the binary is a project-local install — the upgrade belongs in the project manifest/lockfile.
 
-Fix: run `npm install @stainless-code/verdict@latest` in the project root.
+Fix: run the command the message prints. It names the folder whose `package.json` names verdict, and the project's own package manager.
 
 ## `upgrade-skill-copy`
 
@@ -1908,9 +1914,9 @@ Fix: update the skill with `npx skills update`, or bootstrap with `./scripts/ver
 
 ## `upgrade-unidentified`
 
-Cause: the running binary (or its install channel) could not be identified.
+Cause: the running binary (or its install channel) could not be identified, or it lies in a global folder of a package manager that `upgrade` does not update itself, such as one of nvm, fnm, mise or volta.
 
-Fix: reinstall with the printed installer command.
+Fix: run the printed command. When the message names none, no manifest says who put the binary there: update it with whatever did.
 
 ## `upgrade-version-unsupported`
 

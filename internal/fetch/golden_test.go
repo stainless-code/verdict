@@ -274,6 +274,22 @@ func promptFiles(t *testing.T, dir string) {
 	}
 }
 
+// seedNewerRules commits a store of one rule, then a change, then a second
+// rule and a retired one.
+func seedNewerRules(t *testing.T, dir, _ string) {
+	t.Helper()
+	const old = `{"id":"old-rule","status":"active","rule":"Old","tags":[],"appliesTo":[],"severity":"important"}` + "\n"
+	writePrompts(t, dir)
+	seedBase(t, dir, map[string]string{".verdict/kb.jsonl": old})
+	writeFile(t, dir, "notes.txt", "top\n")
+	runGit(t, dir, "add", "notes.txt")
+	runGit(t, dir, "commit", "-qm", "second")
+	writeFile(t, dir, ".verdict/kb.jsonl", old+
+		strings.ReplaceAll(old, "old-rule", "new-rule")+
+		strings.ReplaceAll(strings.ReplaceAll(old, "old-rule", "gone-rule"), "active", "retired"))
+	runGit(t, dir, "commit", "-qam", "a rule")
+}
+
 // seedBase makes the sandbox a git repo whose one commit tracks the given
 // review controls (force-added past .gitignore) and returns that commit: the
 // PR base the canned payloads name. Controls written to the worktree after
@@ -445,11 +461,18 @@ func TestFetchGoldenGitHub(t *testing.T) {
 	golden.Pin(t, harness, "controls-contents-error", baseAbsent,
 		map[string]string{"GH_FAIL_MATCH": "contents", "GH_FAIL_TEXT": "gh: Server Error (HTTP 500)"},
 		"fetch", "acme/app", "4701", "--json")
-	golden.Pin(t, harness, "empty-diff", func(t *testing.T, dir, _ string) {
+	emptyDiff := func(t *testing.T, dir, _ string) {
 		t.Helper()
 		promptFiles(t, dir)
 		stubPR(t, dir)
 		writeCanned(t, dir, "full.diff", "")
+	}
+	golden.Pin(t, harness, "empty-diff-of-listed-files", emptyDiff, nil, "fetch", "acme/app", "4701", "--json")
+	golden.Pin(t, harness, "empty-diff", func(t *testing.T, dir, home string) {
+		t.Helper()
+		emptyDiff(t, dir, home)
+		writeCanned(t, dir, "pr.json", strings.ReplaceAll(readCanned(t, dir, "pr.json"),
+			`{"path":"notes.txt","additions":3,"deletions":1}`, ""))
 	}, nil, "fetch", "acme/app", "4701", "--json")
 }
 
@@ -923,6 +946,37 @@ func TestFetchGoldenLocal(t *testing.T) {
 		t.Helper()
 		writePrompts(t, dir)
 	}, nil, "fetch-local", "acme/app", "demo", "--json")
+}
+
+func TestFetchGoldenLocalRangeEnds(t *testing.T) {
+	t.Parallel()
+	first := func(t *testing.T, dir, _ string) {
+		t.Helper()
+		writePrompts(t, dir)
+		seedBase(t, dir, nil)
+	}
+	golden.Pin(t, harness, "local-range-first-commit", first, nil,
+		"fetch-local", "acme/app", "demo", "--range", "HEAD")
+	golden.Pin(t, harness, "local-range-one-commit", seedNewerRules, nil,
+		"fetch-local", "acme/app", "demo", "--range", "main~1")
+	golden.Pin(t, harness, "local-range-newest-commit", seedNewerRules, nil,
+		"fetch-local", "acme/app", "demo", "--range", "main")
+	golden.Pin(t, harness, "local-range-shallow", func(t *testing.T, dir, _ string) {
+		t.Helper()
+		from := t.TempDir()
+		seedNewerRules(t, from, "")
+		runGit(t, dir, "clone", "-q", "--depth", "1", "--no-local", "file://"+from, ".")
+		writePrompts(t, dir)
+	}, nil, "fetch-local", "acme/app", "demo", "--range", "HEAD")
+	golden.Pin(t, harness, "local-range-other-settings", func(t *testing.T, dir, home string) {
+		t.Helper()
+		seedNewerRules(t, dir, home)
+		writeFile(t, dir, ".verdict/config.json", typedConfigJSON(`"monthly_budget_usd":0.01`))
+	}, nil, "fetch-local", "acme/app", "demo", "--range", "HEAD~1..HEAD")
+	golden.Pin(t, harness, "local-range-newer-rules", seedNewerRules, nil,
+		"fetch-local", "acme/app", "demo", "--range", "HEAD~2..HEAD")
+	golden.Pin(t, harness, "local-range-head-rules", seedNewerRules, nil,
+		"fetch-local", "acme/app", "demo", "--range", "HEAD~2..HEAD", "--allow-head-controls")
 }
 
 // TestFetchGoldenLocalShowPrompts proves fetch-local's human-mode prompt

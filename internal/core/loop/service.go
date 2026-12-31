@@ -138,12 +138,32 @@ func Run(ctx context.Context, req *Request) (*Response, *core.RefusalError) {
 	return run(ctx, req, &flowPhases{req: req})
 }
 
+func (lp *loop) follow(ph phases) {
+	lp.ph = ph
+	if flow, ok := ph.(*flowPhases); ok {
+		flow.spentOut = lp.spentOut
+	}
+}
+
+// spentOut answers a launch inside a round: the check between two rounds
+// comes too late for the repair of a review that already took the ceiling.
+func (lp *loop) spentOut(spent spend.MTD) *core.RefusalError {
+	if lp.overCostWith(spent) {
+		return &core.RefusalError{Code: codeSpendCapped, Message: core.Msgf("the launches so far reached --max-cost-usd %s, "+
+			"so the agent was not started again", lp.req.MaxCostUSD)}
+	}
+	if blind := lp.unmeasurable(len(lp.data.Rounds)+1, spent); blind != nil {
+		return &core.RefusalError{Code: blind.Code, Message: core.Msgf("%s", core.Trusted(blind.Message))}
+	}
+	return nil
+}
+
 func run(ctx context.Context, req *Request, ph phases) (*Response, *core.RefusalError) {
 	if ref := validate(req); ref != nil {
 		return nil, ref
 	}
 	lp := newLoop(req)
-	lp.ph = ph
+	lp.follow(ph)
 	if req.VerifyNoSandbox {
 		lp.warn("--no-sandbox: verify runs the fix agent's own command unsandboxed, as you")
 	}

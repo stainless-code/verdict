@@ -39,6 +39,7 @@ type Tap struct { //nolint:govet // the stream fields read in lifecycle order, n
 	lines    [][]byte
 	last     []byte
 	pending  []byte
+	plain    []string
 	prices   agentcatalog.Prices
 	failure  string
 	detail   string
@@ -48,6 +49,9 @@ type Tap struct { //nolint:govet // the stream fields read in lifecycle order, n
 	overflow bool
 	skipping bool
 	wrote    bool
+	spoke    bool
+
+	plainBytes int
 }
 
 // NewTap is a tap for one format.
@@ -83,7 +87,7 @@ func (t *Tap) Feed(p []byte) {
 func (t *Tap) Lose() {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	t.overflow = true
+	t.overflow, t.spoke = true, true
 	if t.format == agentcatalog.UsagePiJSON {
 		t.failure, t.detail = piUnreadable, ""
 	}
@@ -127,7 +131,7 @@ func (t *Tap) buffer(p []byte) {
 		head := make([]byte, recordHeadBytes)
 		n := copy(head, t.pending)
 		t.judge(head[:n+copy(head[n:], p)], false)
-		t.overflow, t.skipping, t.pending = true, true, nil
+		t.overflow, t.skipping, t.pending, t.spoke = true, true, nil, true
 		return
 	}
 	t.pending = append(t.pending, p...)
@@ -141,6 +145,11 @@ func (t *Tap) endLine() {
 		return
 	}
 	t.last = append(t.last[:0], line...)
+	if isRecord(line) {
+		t.spoke = true
+	} else {
+		t.keepPlain(line)
+	}
 	cut := line[0] == '{' && !json.Valid(line)
 	t.judge(line, !cut)
 	if cut {
@@ -176,10 +185,13 @@ func keeps(format string, line []byte) bool {
 		return false
 	}
 	switch format {
+	case agentcatalog.UsageClaudeJSON:
+		_, ok := claudeResult(line)
+		return ok
 	case agentcatalog.UsageCodexJSONL:
-		return bytes.Contains(line, []byte(codexTurnCompleted)) || bytes.Contains(line, []byte(codexAgentMessage))
+		return bytes.Contains(line, []byte(codexTurnCompleted)) || bytes.Contains(line, []byte(codexAgentMessage)) || isEventError(line)
 	case agentcatalog.UsageOpenCodeJSONL:
-		return bytes.Contains(line, []byte(openCodeStepFinish)) || bytes.Contains(line, []byte(`"text"`))
+		return bytes.Contains(line, []byte(openCodeStepFinish)) || bytes.Contains(line, []byte(`"text"`)) || isEventError(line)
 	case agentcatalog.UsagePiJSON:
 		return bytes.Contains(line, []byte(piMessageEnd)) || bytes.Contains(line, []byte(piCompactionEnd)) ||
 			bytes.Contains(line, []byte(piAgentSettled))

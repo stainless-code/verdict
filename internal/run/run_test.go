@@ -357,8 +357,8 @@ func TestReentryKeepsAgentArguments(t *testing.T) {
 	if done {
 		t.Fatalf("parsed=%+v", parsed)
 	}
-	want := `verdict run acme/app 42 --resume --agent claude --json -- --model '***REDACTED***' ` +
-		`'--max-turns=***REDACTED***' -p --permission-mode '***REDACTED***' '***REDACTED***'` +
+	want := `verdict run acme/app 42 --resume --agent claude --json -- --model opus ` +
+		`--max-turns=12 -p --permission-mode '***REDACTED***' '***REDACTED***'` +
 		`  # replace each '***REDACTED***' with the agent argument you passed`
 	if got := reentry(testReq(), &parsed, true, parsed.resume, nil); got != want {
 		t.Fatalf("re-entry = %s\nwant       %s", got, want)
@@ -386,6 +386,45 @@ func TestReentryNeverPrintsCredentials(t *testing.T) {
 			t.Errorf("%s: re-entry = %s, want the credential redacted and the note", name, got)
 		}
 	}
+}
+
+// TestReentryShowsAModelName keeps the printed command usable: a model is what
+// people pass most, and its name is no secret. What is not shaped like one
+// stays hidden, whatever the option is called.
+func TestReentryShowsAModelName(t *testing.T) {
+	t.Parallel()
+	for value, shown := range map[string]bool{
+		"sonnet": true, "claude-opus-4-5-20251101": true, "gpt-5.2-codex": true, "o4-mini": true, "gpt-4o": true,
+		"openrouter/qwen/qwen3-coder:free": true, "us.anthropic.claude-sonnet-4-5-20250929-v1:0": true,
+		"hunter2hunter2": false, "AKIAIOSFODNN7EXAMPLE": false, "9f8e7d6c5b4a": false, "Zq81x7Yw": false,
+		"123456789012": false, "correcthorsebatterystaple": false, "a b": false, "ghp_abcdefghij": false,
+		"123e4567-e89b-12d3-a456-426614174000": false, "user:pass@host": false, "": false,
+	} {
+		for _, pass := range [][]string{{"--model", value}, {"-m", value}, {"--model=" + value}} {
+			got := reentryPassing(pass)
+			if is := got == "verdict run acme/app 42 --agent claude -- "+RenderCommand(pass); is != shown {
+				t.Errorf("%q: re-entry = %s, want the value shown: %v", pass, got, shown)
+			}
+		}
+	}
+}
+
+func TestReentryHidesAValueOutsideTheModelOptions(t *testing.T) {
+	t.Parallel()
+	const value = "sonnet-secret"
+	for _, pass := range [][]string{{"--api-key", value}, {"--api-key=" + value}, {"-k", value}, {value}, {"--model", "opus", value}} {
+		if got := reentryPassing(pass); strings.Contains(got, value) {
+			t.Errorf("%q: re-entry = %s, want the value hidden", pass, got)
+		}
+	}
+	if got := reentryPassing([]string{"--model", value}, "MODEL_API_KEY="+value); strings.Contains(got, value) {
+		t.Errorf("re-entry = %s, want a value the environment holds as a secret hidden", got)
+	}
+}
+
+func reentryPassing(pass []string, environ ...string) string {
+	f := &flags{agent: "claude", timeout: DefaultTimeoutS, rounds: DefaultRounds, pass: pass}
+	return reentry(testReq(), f, false, false, environ)
 }
 
 func TestReentryNotesEveryRedaction(t *testing.T) {
@@ -418,6 +457,18 @@ func TestReentryResumesBeforeTheSeparator(t *testing.T) {
 	want := `verdict run acme/app 42 --resume --agent agy -- --dangerously-skip-permissions`
 	if got := refusalReentry(testReq(), f, false, nil, resp, ref); got != want {
 		t.Fatalf("re-entry = %s\nwant       %s", got, want)
+	}
+}
+
+func TestReentryDoesNotRepeatAnUnknownAgent(t *testing.T) {
+	t.Parallel()
+	f := &flags{agent: "claud", timeout: DefaultTimeoutS, rounds: DefaultRounds}
+	want := `verdict run acme/app 42 --agent '<name>'`
+	if got := refusalReentry(testReq(), f, false, nil, nil, &core.RefusalError{Code: "unknown-agent"}); got != want {
+		t.Errorf("re-entry = %s, want %s", got, want)
+	}
+	if f.agent != "claud" {
+		t.Errorf("the flags were changed: agent = %q", f.agent)
 	}
 }
 

@@ -45,6 +45,9 @@ type coordinator struct {
 }
 
 func (c *coordinator) check() *core.RefusalError {
+	if c.st != nil {
+		defer c.st.meter.holdBooks()()
+	}
 	c.snapMu.RLock()
 	defer c.snapMu.RUnlock()
 	return c.snapshot.check(c.dir)
@@ -461,6 +464,7 @@ func (c *coordinator) executionGap(execution *panelcore.Execution) *core.Refusal
 	}
 	c.settleResumable(execution)
 	ref := c.st.refuse("review-insufficient", execution.Problem()+c.causeLines())
+	ref.ReviewersUnfinished = len(c.failures) > 0
 	carryBlocked(ref, c.resumeBlocked)
 	return ref
 }

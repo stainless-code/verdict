@@ -50,9 +50,12 @@ type Result struct {
 	// left processes running behind it. They were ended.
 	Decoy bool
 	// Unended marks a Decoy whose processes may still run.
-	Unended          bool
-	StdoutTruncated  bool
-	StderrTruncated  bool
+	Unended         bool
+	StdoutTruncated bool
+	StderrTruncated bool
+	// StderrTailCut is true when StderrTail begins in the middle of what the
+	// process wrote, which can be in the middle of a line, and of a secret.
+	StderrTailCut    bool
 	StdoutTapped     bool
 	StdoutStreamed   bool
 	Stopped          bool

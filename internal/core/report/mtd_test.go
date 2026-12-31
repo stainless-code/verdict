@@ -347,13 +347,30 @@ func TestCostShowsMeasuredSpendNotConsent(t *testing.T) {
 		t.Errorf("cost lines = %q, want %q", lines, want)
 	}
 	for _, line := range lines {
-		if strings.Contains(line, "consented") || strings.Contains(line, "=null") {
+		if strings.Contains(line, "unrecorded") || strings.Contains(line, "consented") || strings.Contains(line, "=null") {
 			t.Errorf("cost line %q, want no consent claim and no null token count", line)
 		}
 	}
 	data := buildData(st)
 	if data.Cost.MeasuredUSD == nil || *data.Cost.MeasuredUSD != 1.30604299999999994 || data.Cost.MeasuredReceipts != 1 {
 		t.Fatalf("envelope measured = %v over %d, want 1.30604299999999994 over 1", data.Cost.MeasuredUSD, data.Cost.MeasuredReceipts)
+	}
+}
+
+func TestCostSaysAtLeastWhereAnAgentDidNotSay(t *testing.T) {
+	dir := t.TempDir()
+	writeCostless(t, dir, "budget.json", `[
+  {"at":"2026-11-24T10:00:00Z","execution_id":"a","scope":"invocation","invocation_id":"a@1","projected_usd":null,"measured_at_least_usd":0.06},
+  {"at":"2026-11-24T11:00:00Z","execution_id":"a","scope":"invocation","invocation_id":"a@2","projected_usd":0.02,"priced_by":"measured"}
+]`)
+	st := &state{dir: dir, flags: Flags{Cost: true}, req: newRequest(dir, time.Now())}
+	loadStateCost(st)
+	want := "measured: at least $0.08 from 2 spend receipt(s) the agent CLIs priced; in 1 of them an agent did not say what it cost"
+	if lines := costHuman(st); !slices.Contains(lines, want) {
+		t.Errorf("cost lines = %q, want %q", lines, want)
+	}
+	if data := buildData(st); data.Cost.MeasuredPartialReceipts != 1 {
+		t.Errorf("envelope partial receipts = %d, want 1", data.Cost.MeasuredPartialReceipts)
 	}
 }
 

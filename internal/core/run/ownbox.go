@@ -54,7 +54,7 @@ func (st *state) checkOwnBox(ctx context.Context, args *launchArgs, v *view, env
 		return nil
 	}
 	if anywhere := st.ownBoxFails(ctx, args, v.tmp, env); anywhere != "" {
-		st.warn(core.Msgf("could not check that the sandbox of %s starts (%s)", args.def.Name, anywhere))
+		st.warn(core.Msgf("could not check that the sandbox of %s starts (%s)", args.def.Name, st.redact(args, anywhere)))
 		return nil
 	}
 	return &core.StartError{Err: &policyError{err: jq.NewErrf(

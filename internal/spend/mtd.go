@@ -132,10 +132,11 @@ func aggregateBundle(bundleDir, month string, sum *big.Rat, known, unknown *int)
 	}
 	owners, perSpawn := ledgerOwners(ledger)
 	meta := &recordedMeta{maxAt: map[string]time.Time{}, owners: owners}
-	records, unread := readRecorded(bundleDir)
+	files, unread := readRecorded(bundleDir)
 	bad = append(bad, unread...)
 	if !perSpawn {
-		countRecorded(records, month, sum, known, unknown, meta)
+		meta.said = joinRecords(ledger, files)
+		countRecorded(files, month, sum, known, unknown, meta)
 	}
 	aggregateLedger(ledger, month, sum, known, unknown, meta)
 	return bad
@@ -156,7 +157,7 @@ func ledgerOwners(ledger []any) ([]ledgerOwner, bool) {
 			continue
 		}
 		perSpawn = perSpawn || stringFieldOf(obj, "scope") == ScopeSpawn
-		if owner, ok := ledgerOwnerOf(obj); ok {
+		if owner, ok := ledgerOwnerOf(obj); ok && !oneFinder(obj) {
 			owners = append(owners, owner)
 		}
 	}
@@ -174,20 +175,38 @@ func readLedger(bundleDir string) []any {
 func ledgerOwnerOf(obj *jq.Obj) (ledgerOwner, bool) {
 	at, _ := obj.Get("at")
 	when, ok := atTimeOf(at)
-	return ledgerOwner{at: when, exec: stringFieldOf(obj, fieldExecutionID), measured: settledMeasured(obj)}, ok
+	return ledgerOwner{at: when, exec: stringFieldOf(obj, fieldExecutionID), measured: measuredSome(obj)}, ok
 }
 
 const fieldExecutionID = "execution_id"
+
+// FieldMeasuredAtLeast is on the receipt of a run some of whose launches did
+// not say what they cost: the sum of those that did. The run counts as unknown,
+// and this part of it as spent.
+const FieldMeasuredAtLeast = "measured_at_least_usd"
+
+func measuredAtLeast(obj *jq.Obj) (*big.Rat, bool) {
+	least, _ := obj.Get(FieldMeasuredAtLeast)
+	return ratOfJSONNumber(least)
+}
 
 func settledMeasured(obj *jq.Obj) bool {
 	by := stringFieldOf(obj, "priced_by")
 	return by == PricedMeasured || by == PricedTokens
 }
 
+// measuredSome is true of a receipt that outranks what the agent wrote into
+// cost.json: at least a part of the run was measured.
+func measuredSome(obj *jq.Obj) bool {
+	_, partly := measuredAtLeast(obj)
+	return partly || settledMeasured(obj)
+}
+
 const unidentifiedExecID = ""
 
 type recordedMeta struct {
 	maxAt  map[string]time.Time
+	said   *selfReports
 	owners []ledgerOwner
 }
 
@@ -212,7 +231,7 @@ func (m *recordedMeta) note(exec string, at time.Time) {
 	m.maxAt[exec] = at
 }
 
-func readRecorded(bundleDir string) (records []any, bad []error) {
+func readRecorded(bundleDir string) (files []recordFile, bad []error) {
 	names, err := recordedCostNames(bundleDir)
 	if err != nil {
 		bad = []error{err}
@@ -222,23 +241,25 @@ func readRecorded(bundleDir string) (records []any, bad []error) {
 		if err != nil {
 			bad = append(bad, err)
 		}
-		records = append(records, rows...)
+		files = append(files, recordFile{rows: rows, written: writtenAt(bundleDir, name)})
 	}
-	return records, bad
+	return files, bad
 }
 
-func countRecorded(records []any, month string, sum *big.Rat, known, unknown *int, meta *recordedMeta) {
-	for _, rec := range records {
-		processCostRecord(rec, month, sum, known, unknown, meta)
+func countRecorded(files []recordFile, month string, sum *big.Rat, known, unknown *int, meta *recordedMeta) {
+	for _, file := range files {
+		for _, rec := range file.rows {
+			processCostRecord(rec, month, sum, known, unknown, meta)
+		}
 	}
 }
 
 func recordedCostNames(bundleDir string) ([]string, error) {
 	chunks, err := globChunkNames(bundleDir)
 	if err != nil {
-		return []string{"cost.json"}, err
+		return []string{costFile}, err
 	}
-	names := append([]string{"cost.json"}, manifestChunkNames(bundleDir)...)
+	names := append([]string{costFile}, manifestChunkNames(bundleDir)...)
 	names = append(names, chunks...)
 	slices.Sort(names)
 	return slices.Compact(names), nil
@@ -341,7 +362,7 @@ func globChunkNames(bundleDir string) ([]string, error) {
 
 func processCostRecord(rec any, month string, sum *big.Rat, known, unknown *int, meta *recordedMeta) {
 	obj, ok := rec.(*jq.Obj)
-	if !ok {
+	if !ok || meta.said.receiptOf[obj] != nil {
 		return
 	}
 	at, _ := obj.Get("at")
@@ -389,7 +410,30 @@ func countLedgerReceipt(receipt any, month string, seen map[string]bool, sum *bi
 	if isDuplicate(obj, seen) {
 		return
 	}
+	if said := meta.saidOf(obj); said != nil {
+		countRun(said, obj, sum, known, unknown)
+		return
+	}
 	countLedgerValue(obj, sum, known, unknown)
+}
+
+func (m *recordedMeta) saidOf(receipt *jq.Obj) *selfReport {
+	if m.said == nil {
+		return nil
+	}
+	return m.said.byReceipt[receipt]
+}
+
+func countRun(said *selfReport, receipt *jq.Obj, sum *big.Rat, known, unknown *int) {
+	usd, whole := said.cost(receipt)
+	if usd != nil {
+		sum.Add(sum, usd)
+	}
+	if whole {
+		*known++
+		return
+	}
+	*unknown++
 }
 
 func isInMonth(at any, month string) bool { return sameMonth(at, month) }
@@ -411,7 +455,7 @@ func isLedgerSuppressed(obj *jq.Obj, at any, meta *recordedMeta) bool {
 	if !ok {
 		return true
 	}
-	if settledMeasured(obj) {
+	if measuredSome(obj) {
 		return false
 	}
 	if recMaxAt, ok := meta.maxAt[stringFieldOf(obj, fieldExecutionID)]; ok {
@@ -442,7 +486,11 @@ func countLedgerValue(obj *jq.Obj, sum *big.Rat, known, unknown *int) {
 		*known++
 		return
 	}
-	if rat, ok := knownSubtotalOf(obj); ok {
+	rat, ok := measuredAtLeast(obj)
+	if !ok {
+		rat, ok = knownSubtotalOf(obj)
+	}
+	if ok {
 		sum.Add(sum, rat)
 	}
 	*unknown++

@@ -28,7 +28,7 @@ wrote: .verdict/.gitignore
 check-tree: not a git repo
 next: pin real panel slugs in .verdict/config.json, then fetch
 --- stderr ---
-warn: init completed; the worktree has uncommitted changes (see check-tree above)
+warn: init completed, but this folder is not in a git repository: a review reads .verdict/ from a commit
 --- files ---
 --- file C/.verdict/.gitignore ---
 /state/

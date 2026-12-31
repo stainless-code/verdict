@@ -14,6 +14,11 @@ const reviewDocument = `{"schema_version": "1", "findings": ` +
 	`[{"path": ..., "line": 2, "severity": ..., "claim": ..., "quote": ..., "confidence": ...}], ` +
 	`"spec_checks": [], "receipts": [], "coverage": [], "summary": ...}`
 
+// relativePaths stands in every reviewer's prompt that names its files relative
+// to where it runs: that is a copy with a long path, which agents mistype.
+const relativePaths = "Pass every file path to your tools relative to the current working directory; " +
+	"never write out the absolute path."
+
 const emptyReviewDocument = `{"schema_version": "1", "findings": []}`
 
 func directive(repo, pr, bundle, artifact string, local, hasContext bool, plan *recipe.Plan) string {
@@ -23,8 +28,8 @@ func directive(repo, pr, bundle, artifact string, local, hasContext bool, plan *
 	write := fmt.Sprintf("Write %s FIRST with %s, then update that same file with %s (optional "+
 		"\"resolved\" and \"triage\"). Write nothing else in the bundle.",
 		artifact, emptyReviewDocument, reviewDocument)
-	boundary := "verdict launched this one process and validates that file; it does "
-	boundary += "not read your prose, retry you, or post. Do not post, merge, or "
+	boundary := "verdict launched this one process and validates that file, so write it "
+	boundary += "before you finish. Do not post, merge, or "
 	boundary += "push: publishing is an explicit verdict post."
 	return head + paragraphGap + read + paragraphGap + write + paragraphGap + boundary +
 		paragraphGap + recipeParagraph(plan) + "\n"
@@ -56,8 +61,8 @@ func stageDirective(repo, pr, bundle, artifact string, local, hasContext bool, p
 		read += fmt.Sprintf(" Read %s, the review the previous stage wrote.", artifact)
 	}
 	write := stageWriteLine(artifact, at.index)
-	boundary := "verdict rendered this one command and launches nothing for you: it does " +
-		"not read your prose, retry you, post, or chain the stages. The later stages " +
+	boundary := "verdict rendered this one command and launches nothing for you, so write " +
+		"that file before you finish, and do not start the next stage. The later stages " +
 		"read the file you write, so keep every value the earlier stages declared."
 	return head + paragraphGap + read + paragraphGap + stageTask(at) + paragraphGap + write + paragraphGap + boundary + "\n"
 }

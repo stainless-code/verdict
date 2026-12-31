@@ -96,7 +96,7 @@ type roundOutcome struct {
 	resp       *core.RunResponse
 	ref        *core.RefusalError
 	review     []byte
-	res        *core.Result
+	spawn      spawned
 	art        artifactState
 	next       roundState
 	check      recordcore.CheckResult
@@ -113,33 +113,31 @@ func (st *state) repairRound(ctx context.Context, args *launchArgs, rec *launche
 	}
 	prompt := st.roundPrompt(args, rep, in, k, n)
 	st.human(core.Msgf("» round %d/%d: %s (timeout %ds)", k, n, strings.Join(rec.Argv, " "), args.timeout))
-	if ref := st.admit(ctx, k); ref != nil {
+	if ref := st.admitNext(ctx, args); ref != nil {
 		return roundOutcome{stop: true, ref: ref}
 	}
 	roundStarted := st.now()
-	spawn, spawnErr := st.spawnAgent(ctx, args, prompt)
-	roundRes := spawn.res
-	st.recordSpend(args, k, spawn, spawnErr)
-	if ref := args.checkpoint(); ref != nil {
+	spawn, ref, spawnErr := st.spawnForFile(ctx, args, rec, prompt, launched)
+	if ref != nil {
 		return roundOutcome{stop: true, ref: ref}
 	}
+	roundRes := spawn.res
 	wallS := st.now().Sub(roundStarted).Seconds()
 	st.writeRoundOut(args, k, roundRes)
-	st.maybeSalvage(ctx, args, rec, spawn, spawnErr)
 	roundArt := inspectArtifact(args.abs, launched)
 	if ref := st.verdict(ctx, args, spawn, spawnErr, roundArt); ref != nil {
 		st.writeCrashRoundReview(args, k)
-		return st.stopped(args, rec, rep, started, roundRes, roundArt, ref, argSecrets)
+		return st.stopped(args, rec, rep, started, spawn, roundArt, ref, argSecrets)
 	}
 	review, readRef := readRoundReview(args, roundRes)
 	if readRef != nil {
-		return st.stopped(args, rec, rep, started, roundRes, roundArt, readRef, argSecrets)
+		return st.stopped(args, rec, rep, started, spawn, roundArt, readRef, argSecrets)
 	}
 	check, checkRef := args.checkReview(review)
 	if checkRef != nil {
-		return st.stopped(args, rec, rep, started, roundRes, roundArt, checkRef, argSecrets)
+		return st.stopped(args, rec, rep, started, spawn, roundArt, checkRef, argSecrets)
 	}
-	return st.checkedRound(args, rec, rep, started, roundRes, roundArt, in, &roundBytes{
+	return st.checkedRound(args, rec, rep, started, spawn, roundArt, in, &roundBytes{
 		review: review, check: check, prompt: prompt, wallS: wallS,
 	}, k, argSecrets)
 }
@@ -152,7 +150,7 @@ type roundBytes struct {
 }
 
 func (st *state) checkedRound(args *launchArgs, rec *launcher, rep *core.RunRepair,
-	started time.Time, res *core.Result, art artifactState, in roundState, out *roundBytes, k int,
+	started time.Time, spawn spawned, art artifactState, in roundState, out *roundBytes, k int,
 	argSecrets []string,
 ) roundOutcome {
 	effective, settled := repair.Settle(out.check, in.asked)
@@ -170,7 +168,7 @@ func (st *state) checkedRound(args *launchArgs, rec *launcher, rep *core.RunRepa
 	next := roundState{
 		prior: out.review, asked: repair.RepairableQuotes(effective, settled), unlisted: repair.UnlistedOf(effective),
 	}
-	last := roundOutcome{review: out.review, res: res, art: art, next: next, check: out.check, work: effective}
+	last := roundOutcome{review: out.review, spawn: spawn, art: art, next: next, check: out.check, work: effective}
 	if k > 1 && bytes.Equal(out.review, in.prior) {
 		last.noProgress, last.stop = true, true
 		last.resp, last.ref = st.repairRefusal(args, rec, rep, started, &last, argSecrets)
@@ -180,11 +178,11 @@ func (st *state) checkedRound(args *launchArgs, rec *launcher, rep *core.RunRepa
 		return last
 	}
 	if ref := repair.InsufficientRefusal(out.check, ""); ref != nil {
-		return st.stopped(args, rec, rep, started, res, art, ref, argSecrets)
+		return st.stopped(args, rec, rep, started, spawn, art, ref, argSecrets)
 	}
 	st.publishRound(rep, k)
 	last.stop = true
-	last.resp, last.ref, last.review = st.roundSucceeded(args, rec, rep, started, res, art, out.review, argSecrets)
+	last.resp, last.ref, last.review = st.roundSucceeded(args, rec, rep, started, spawn, art, out.review, argSecrets)
 	return last
 }
 
@@ -202,10 +200,10 @@ func (st *state) roundPrompt(args *launchArgs, rep *core.RunRepair, in roundStat
 }
 
 func (st *state) stopped(args *launchArgs, rec *launcher, rep *core.RunRepair,
-	started time.Time, res *core.Result, art artifactState, ref *core.RefusalError, argSecrets []string,
+	started time.Time, spawn spawned, art artifactState, ref *core.RefusalError, argSecrets []string,
 ) roundOutcome {
-	resp, ref, res, art := st.roundFailed(args, rec, rep, started, res, art, ref, argSecrets)
-	return roundOutcome{resp: resp, ref: ref, res: res, art: art, stop: true}
+	resp, ref, spawn, art := st.roundFailed(args, rec, rep, started, spawn, art, ref, argSecrets)
+	return roundOutcome{resp: resp, ref: ref, spawn: spawn, art: art, stop: true}
 }
 
 func evidenceSummary(check recordcore.CheckResult, settled []string) *core.RunEvidence {
@@ -250,23 +248,23 @@ func (st *state) maybeSalvage(ctx context.Context, args *launchArgs, rec *launch
 }
 
 func (st *state) roundSucceeded(args *launchArgs, rec *launcher, rep *core.RunRepair,
-	started time.Time, res *core.Result, art artifactState, review []byte, argSecrets []string,
+	started time.Time, spawn spawned, art artifactState, review []byte, argSecrets []string,
 ) (*core.RunResponse, *core.RefusalError, []byte) {
 	ended := st.now()
-	if writeRef := st.recordOutcome(rec, args.dir, ended, started, res, art, rep, argSecrets); writeRef != nil {
-		return st.refused(writeRef, res, ended), writeRef, nil
+	if writeRef := st.recordOutcome(rec, args.dir, ended, started, spawn, art, rep, argSecrets); writeRef != nil {
+		return st.refused(writeRef, spawn.res, ended), writeRef, nil
 	}
-	return st.response(args, rec, res, art, started, ended, rep), nil, review
+	return st.response(args, rec, spawn.res, art, started, ended, rep), nil, review
 }
 
 func (st *state) roundFailed(args *launchArgs, rec *launcher, rep *core.RunRepair,
-	started time.Time, res *core.Result, art artifactState, ref *core.RefusalError, argSecrets []string,
-) (*core.RunResponse, *core.RefusalError, *core.Result, artifactState) {
+	started time.Time, spawn spawned, art artifactState, ref *core.RefusalError, argSecrets []string,
+) (*core.RunResponse, *core.RefusalError, spawned, artifactState) {
 	ended := st.now()
-	if writeRef := st.recordOutcome(rec, args.dir, ended, started, res, art, rep, argSecrets); writeRef != nil {
+	if writeRef := st.recordOutcome(rec, args.dir, ended, started, spawn, art, rep, argSecrets); writeRef != nil {
 		st.warn(writeRef.Message)
 	}
-	return st.refused(ref, res, ended), ref, res, art
+	return st.refused(ref, spawn.res, ended), ref, spawn, art
 }
 
 func (st *state) repairRefusal(args *launchArgs, rec *launcher, rep *core.RunRepair,
@@ -287,18 +285,18 @@ func (st *state) repairRefusal(args *launchArgs, rec *launcher, rep *core.RunRep
 	ref := neverValidRefusal(&attempt, last.check, check, rep.Rounds, last.noProgress, note)
 	if ref != nil && args.coverageSoft && ref.Code == coverage.CodeIncomplete {
 		st.handOff(args.finder, &attempt, owed, note)
-		resp, okRef, _ := st.roundSucceeded(args, rec, rep, started, last.res, last.art, last.review, argSecrets)
+		resp, okRef, _ := st.roundSucceeded(args, rec, rep, started, last.spawn, last.art, last.review, argSecrets)
 		return resp, okRef
 	}
 	if ref != nil {
 		ended := st.now()
-		if writeRef := st.recordOutcome(rec, args.dir, ended, started, last.res, last.art, rep, argSecrets); writeRef != nil {
+		if writeRef := st.recordOutcome(rec, args.dir, ended, started, last.spawn, last.art, rep, argSecrets); writeRef != nil {
 			st.warn(writeRef.Message)
 		}
-		return st.refused(ref, last.res, ended), ref
+		return st.refused(ref, last.spawn.res, ended), ref
 	}
 	st.handOff(args.finder, &attempt, owed, note)
-	resp, okRef, _ := st.roundSucceeded(args, rec, rep, started, last.res, last.art, last.review, argSecrets)
+	resp, okRef, _ := st.roundSucceeded(args, rec, rep, started, last.spawn, last.art, last.review, argSecrets)
 	return resp, okRef
 }
 

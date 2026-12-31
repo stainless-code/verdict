@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -62,7 +63,13 @@ func fakeAgent(mode string) int {
 		return leaveBehind(os.Getenv("FAKE_LEFTOVER"))
 	case "diagnostic":
 		fmt.Fprint(os.Stdout, os.Getenv("FAKE_STDOUT"))
+		time.Sleep(streamGap)
 		fmt.Fprint(os.Stderr, os.Getenv("FAKE_STDERR"))
+		return 7
+	case "diagnostic, stderr first":
+		fmt.Fprint(os.Stderr, os.Getenv("FAKE_STDERR"))
+		time.Sleep(streamGap)
+		fmt.Fprint(os.Stdout, os.Getenv("FAKE_STDOUT"))
 		return 7
 	case "exit":
 		fmt.Fprintln(os.Stderr, "fake agent: the model refused the request")
@@ -79,6 +86,10 @@ func fakeAgent(mode string) int {
 		return 0
 	}
 }
+
+// streamGap keeps what the fake writes to its two streams in order: verdict
+// reads each through a pipe of its own.
+const streamGap = 50 * time.Millisecond
 
 func argvBytes(argv []string) []byte {
 	return []byte(strings.Join(argv, "\x00") + "\x00")
@@ -101,7 +112,11 @@ const fixtureDiff = "diff --git a/notes.txt b/notes.txt\nindex 1111111..2222222 
 
 func newFixture(t *testing.T) *fixture {
 	t.Helper()
-	root := t.TempDir()
+	// macOS keeps its temp folder behind a link, and no checkout is named by one.
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	dir := filepath.Join(root, ".verdict", "state", bundleSlug)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
@@ -289,7 +304,7 @@ func TestRunLaunchesAndHandsOff(t *testing.T) {
 		t.Fatalf("exit = %d\nstdout: %s\nstderr: %s", code, out, errOut)
 	}
 	for _, want := range []string{
-		"» round 1/2: claude -p --disallowedTools=Bash,PowerShell,LSP,WebFetch,WebSearch --setting-sources=user --strict-mcp-config --permission-mode default --allowedTools=Edit(./.verdict/state/local-work/**/*.json) <prompt>", "» wrote .verdict/state/local-work/review.json",
+		"» round 1/2: claude -p --output-format json --disallowedTools=Bash,PowerShell,LSP,WebFetch,WebSearch --setting-sources=user --strict-mcp-config --permission-mode default --allowedTools=Edit(./.verdict/state/local-work/**/*.json) <prompt>", "» wrote .verdict/state/local-work/review.json",
 		"» recorded .verdict/state/local-work/launcher.json",
 	} {
 		if !strings.Contains(out, want) {
@@ -370,7 +385,7 @@ func TestRunPrintMatchesTheRealInvocation(t *testing.T) {
 	argv[0] = "claude"
 	assertPrintedMatchesSpawned(t, printed, argv)
 	assertArgvPrefix(t, argv, []string{
-		"claude", "-p", "--disallowedTools=Bash,PowerShell,LSP,WebFetch,WebSearch", "--setting-sources=user", "--strict-mcp-config", "--permission-mode", "default", "--allowedTools=Edit(./.verdict/state/local-work/**/*.json)",
+		"claude", "-p", "--output-format", "json", "--disallowedTools=Bash,PowerShell,LSP,WebFetch,WebSearch", "--setting-sources=user", "--strict-mcp-config", "--permission-mode", "default", "--allowedTools=Edit(./.verdict/state/local-work/**/*.json)",
 		"--model", "opus",
 	})
 }
@@ -672,8 +687,14 @@ func assertPrintTouchesNothing(t *testing.T, f *fixture, args []string) string {
 	return printed
 }
 
+// assertPrintedMatchesSpawned compares what --print shows with what a launch
+// ran. A launch also asks the agent for its cost, in a format no one reads.
 func assertPrintedMatchesSpawned(t *testing.T, printed string, argv []string) {
 	t.Helper()
+	if !slices.Equal(argv[2:4], []string{"--output-format", "json"}) {
+		t.Fatalf("spawned %q, want the cost asked for", argv)
+	}
+	argv = slices.Delete(slices.Clone(argv), 2, 4)
 	if got := RenderCommand(argv) + "\n"; got != printed {
 		t.Fatalf("--print differs from the real invocation:\nprinted: %q\nspawned: %q", printed, got)
 	}

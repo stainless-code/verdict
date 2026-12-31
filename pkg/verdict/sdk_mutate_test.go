@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"os"
-	"slices"
 	"strings"
 	"testing"
 
@@ -337,13 +336,11 @@ func requireInitArtifacts(t *testing.T, warnings []string, human string) {
 		t.Errorf(".verdict/config.json = %q, want the standard preset", cfg)
 	}
 	requireFilesExist(t, ".verdict/config.json", ".verdict/kb.jsonl", ".verdict/.gitignore")
-	if !slices.ContainsFunc(warnings, func(w string) bool {
-		return strings.Contains(w, "non-.verdict dirt") || strings.Contains(w, "uncommitted")
-	}) {
-		t.Errorf("warnings = %v, want a truthful uncommitted-changes warning", warnings)
+	if len(warnings) != 0 {
+		t.Errorf("warnings = %v, want none about the files init wrote", warnings)
 	}
-	if !strings.Contains(human, "check-tree: dirty worktree") {
-		t.Errorf("human = %q, want the check-tree summary", human)
+	if !strings.Contains(human, "not committed yet; ") || strings.Contains(human, "dirty worktree") {
+		t.Errorf("human = %q, want its files named as not committed yet", human)
 	}
 }
 

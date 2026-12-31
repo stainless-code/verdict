@@ -511,9 +511,14 @@ var catalog = []Agent{
 			},
 			ReviewWriteArgs:     []string{claudeReviewGrant},
 			ReviewWriteCitation: docClaudePermissions,
-			KeyEnv:              "ANTHROPIC_API_KEY",
-			KeyEnvCitation:      docClaudeCLI,
-			Binary:              nameClaude, ModelFlag: modelFlag,
+			// Its notes folder is named after the snapshot, whose path they put
+			// into the request in a second, dashed spelling that agents then
+			// mistype. A snapshot is new each time, so there are no notes to lose.
+			ReviewEnv:         []string{"CLAUDE_CODE_DISABLE_AUTO_MEMORY=1"},
+			ReviewEnvCitation: "https://code.claude.com/docs/en/env-vars.md",
+			KeyEnv:            "ANTHROPIC_API_KEY",
+			KeyEnvCitation:    docClaudeCLI,
+			Binary:            nameClaude, ModelFlag: modelFlag,
 			EgressHosts:    []string{hostAnthropic, hostClaudeSignIn},
 			EgressEnv:      []string{"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1"},
 			EgressCitation: egressVerifiedLive,

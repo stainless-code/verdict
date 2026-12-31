@@ -63,13 +63,14 @@ fi
 run_review fetch-local acme/app demo --base "$BASE" -- notes.txt
 assert_exit "default human run succeeds" 0
 assert_stream_nogrep "the default run prints no controls line (stderr)" "$EVAL_ERR" 'allow-head-controls|controls resolved|» controls' "-iE"
+assert_file_grep "the default run names the head rule it leaves out" "$EVAL_ERR" 'does not use 1 of the rules in your .verdict/kb.jsonl: evil-rule\.'
 assert_stream_nogrep "the default run prints no controls line (stdout)" "$EVAL_OUT" 'allow-head-controls|controls resolved|» controls' "-iE"
 if [ "$(calls)" = "$mark" ]; then
   good "the git path made zero gh calls"
 else
   bad "gh was called on the git path"
 fi
-cp -r "$BUNDLE/controls" "$EVAL_SANDBOX/snap-controls"
+cp -R "$BUNDLE/controls" "$EVAL_SANDBOX/snap-controls"
 cp "$BUNDLE/controls.json" "$EVAL_SANDBOX/snap-controls.json"
 
 (
@@ -97,7 +98,7 @@ printf '[]' | eval_write_findings "$PR"
 eval_write_review "$PR" <<'EOF'
 {"schema_version":"1","body":"> ✅ Looks good — nothing to flag here, enough length.","approved":false,"comments":[]}
 EOF
-cp -r "$EVAL_SANDBOX/snap-controls" "$EVAL_SANDBOX/.verdict/state/$PR/controls"
+cp -R "$EVAL_SANDBOX/snap-controls" "$EVAL_SANDBOX/.verdict/state/$PR/controls"
 cp "$EVAL_SANDBOX/snap-controls.json" "$EVAL_SANDBOX/.verdict/state/$PR/controls.json"
 run_review post acme/app "$PR" --dry-run
 assert_exit "post dry-run succeeds" 0

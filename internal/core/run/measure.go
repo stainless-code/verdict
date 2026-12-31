@@ -25,6 +25,37 @@ type meter struct { //nolint:govet // measured spend reads before the counters t
 	mu         sync.Mutex
 	unpriced   int
 	notStarted int
+	stopped    *core.RefusalError
+	books      sync.Mutex
+}
+
+// holdBooks keeps two things apart: writing the receipt of a run while its
+// agents work, and checking the evidence in the same folder. The file the
+// receipt goes through is no change to the evidence.
+func (m *meter) holdBooks() (release func()) {
+	if m == nil {
+		return func() {}
+	}
+	m.books.Lock()
+	return m.books.Unlock
+}
+
+// stop keeps the first refusal of a further launch.
+func (m *meter) stop(ref *core.RefusalError) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.stopped == nil {
+		m.stopped = ref
+	}
+}
+
+func (m *meter) stoppedBy() *core.RefusalError {
+	if m == nil {
+		return nil
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.stopped
 }
 
 func (m *meter) add(measured agentusage.Measurement) {
@@ -70,21 +101,25 @@ func (m *meter) firstUnpriced(key string) bool {
 	return true
 }
 
-func (m *meter) total() (string, string, bool) {
+// metered is what one run's launches cost: usd is all of it, or the least it
+// can be when some of them did not say.
+type metered struct {
+	usd      string
+	pricedBy string
+	partial  bool
+}
+
+func (m *meter) total() (metered, bool) {
 	if m == nil {
-		return "", "", false
+		return metered{}, false
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	switch {
-	case m.unpriced > 0:
-		return "", "", false
-	case len(m.priced) == 0 && m.notStarted > 0:
-		return "0", spend.PricedNotStarted, true
-	case len(m.priced) == 0:
-		return "", "", false
+	if len(m.priced) == 0 {
+		return metered{usd: "0", pricedBy: spend.PricedNotStarted}, m.notStarted > 0 && m.unpriced == 0
 	}
-	return agentusage.Sum(m.priced)
+	usd, pricedBy, ok := agentusage.Sum(m.priced)
+	return metered{usd: usd, pricedBy: pricedBy, partial: m.unpriced > 0}, ok
 }
 
 type usageGate struct {
@@ -92,7 +127,7 @@ type usageGate struct {
 }
 
 func (st *state) measuring() bool {
-	return st.req.MeasureSpend || st.twoFinders
+	return st.req.MeasureSpend || st.req.SpendReceipt || st.twoFinders
 }
 
 func (st *state) usageArgs(def *agentcatalog.Launch) []string {
@@ -122,11 +157,12 @@ func (a *launchArgs) fixed() []string {
 
 func (st *state) spawnAgent(ctx context.Context, args *launchArgs, prompt string) (spawned, error) {
 	out, err := st.spawnTapped(ctx, args, prompt)
-	if err != nil || !usageRejected(args, out.res) {
+	if err != nil || !usageRejected(args, out) {
 		return out, err
 	}
-	flag := usageFlag(args.usage)
-	st.warn(args.def.Name + " rejected " + flag + ": this run continues without measuring its spend")
+	if !st.unlimited {
+		st.warn(args.def.Name + " rejected " + usageFlag(args.usage) + ": this run continues without measuring its spend")
+	}
 	if st.usage != nil {
 		st.usage.off.Store(true)
 	}
@@ -204,20 +240,18 @@ var usageRejectionPhrases = []string{
 	"unrecognized option", "unrecognized argument", "invalid option", "no such option",
 }
 
-func usageRejected(args *launchArgs, res *core.Result) bool {
-	if len(args.usage) == 0 || res == nil || res.ExitCode == 0 || res.TimedOut {
+// usageRejected is true when the program refused verdict's option for its
+// machine format, which costs nothing. A program that wrote anything in that
+// format took the option: it was paid, and what its answer mentions is no
+// refusal.
+func usageRejected(args *launchArgs, out spawned) bool {
+	res := out.res
+	if len(args.usage) == 0 || res == nil || res.ExitCode == 0 || res.TimedOut || out.tap == nil || out.tap.Spoke() {
 		return false
 	}
-	out := strings.ToLower(res.Stdout + res.Stderr)
-	if !strings.Contains(out, strings.ToLower(usageFlag(args.usage))) {
-		return false
-	}
-	for _, phrase := range usageRejectionPhrases {
-		if strings.Contains(out, phrase) {
-			return true
-		}
-	}
-	return false
+	text := strings.ToLower(res.Stdout + res.Stderr)
+	return strings.Contains(text, strings.ToLower(usageFlag(args.usage))) &&
+		slices.ContainsFunc(usageRejectionPhrases, func(phrase string) bool { return strings.Contains(text, phrase) })
 }
 
 func (st *state) recordSpend(args *launchArgs, attempt int, out spawned, err error) (agentusage.Measurement, bool) {
@@ -249,7 +283,7 @@ func (st *state) recordSpend(args *launchArgs, attempt int, out spawned, err err
 }
 
 func (st *state) warnUnpriced(def *agentcatalog.Launch, model string) {
-	if def.Usage == nil || !st.meter.firstUnpriced(def.Name+"\x00"+model) {
+	if st.unlimited || def.Usage == nil || !st.meter.firstUnpriced(def.Name+"\x00"+model) {
 		return
 	}
 	switch def.Usage.Format {
@@ -344,32 +378,45 @@ func modelValue(args []string, i int, arg string) (string, bool) {
 	return "", false
 }
 
+// settleOneFinder leaves the receipt two finders share to the coordinator: each
+// of them ends here too, and the first does not know what the second costs.
+func (st *state) settleOneFinder(ctx context.Context, dir string) {
+	if !st.twoFinders {
+		st.settleExecution(context.WithoutCancel(ctx), dir)
+	}
+}
+
 func (st *state) settleExecution(ctx context.Context, dir string) {
 	if st.receiptID == "" {
 		return
 	}
-	usd, pricedBy, ok := st.meter.total()
+	cost, ok := st.meter.total()
 	if !ok {
 		return
 	}
 	ref := st.updateLedger(ctx, dir, func(ledger []any) []any {
 		for _, row := range ledger {
-			settleRow(row, st.receiptID, usd, pricedBy)
+			settleRow(row, st.receiptID, cost)
 		}
 		return ledger
 	})
-	if ref != nil {
+	if ref != nil && !st.unlimited {
 		st.warn("could not settle the measured spend on the spend receipt: " + ref.Message)
 	}
 }
 
-func settleRow(row any, receiptID, usd, pricedBy string) {
+func settleRow(row any, receiptID string, cost metered) {
 	obj, ok := row.(*jq.Obj)
 	if !ok {
 		return
 	}
-	if id, _ := obj.Get("invocation_id"); id == receiptID {
-		obj.Set("projected_usd", json.Number(usd))
-		obj.Set("priced_by", pricedBy)
+	if id, _ := obj.Get("invocation_id"); id != receiptID {
+		return
 	}
+	if cost.partial {
+		obj.Set(spend.FieldMeasuredAtLeast, json.Number(cost.usd))
+		return
+	}
+	obj.Set("projected_usd", json.Number(cost.usd))
+	obj.Set("priced_by", cost.pricedBy)
 }

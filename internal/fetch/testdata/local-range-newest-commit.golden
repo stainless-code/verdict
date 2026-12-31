@@ -1,0 +1,7 @@
+exit: 1
+--- stdout ---
+
+--- stderr ---
+error: --range takes two ends, and 'main' names one commit: --range 'main~1..main' reviews that commit alone
+try: pass commits, branches or tags that this checkout has, as in --range <base>..<head> (git log --oneline and git branch -a list them); fetch one that is missing first
+--- files ---
