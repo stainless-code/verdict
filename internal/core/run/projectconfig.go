@@ -1,7 +1,6 @@
 package run
 
 import (
-	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
@@ -14,7 +13,6 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 	"github.com/stainless-code/verdict/internal/hostsandbox"
 	"github.com/stainless-code/verdict/internal/jq"
-	"github.com/stainless-code/verdict/internal/storepath"
 )
 
 type maskedConfig struct {
@@ -33,26 +31,6 @@ func (m *maskedConfig) sorted() maskedConfig {
 	slices.Sort(out.entries)
 	out.entries = slices.Compact(out.entries)
 	return out
-}
-
-func maskProjectConfig(dir string) (maskedConfig, error) {
-	var masked maskedConfig
-	patterns := configPatterns(agentcatalog.ProjectConfigPaths())
-	err := walkRel(dir, func(p, rel string, d fs.DirEntry) error {
-		entry := matchedConfig(dir, strings.Split(rel, slash), patterns)
-		if entry == "" {
-			return nil
-		}
-		masked.add(rel, entry)
-		if err := storepath.RemoveAll(p); err != nil {
-			return err //nolint:wrapcheck // sealed below
-		}
-		return skipEntry(d)
-	})
-	if err != nil {
-		return maskedConfig{}, jq.Sealed("leave the tree's agent configuration out", err)
-	}
-	return masked.sorted(), nil
 }
 
 func configPatterns(paths []string) [][]string {

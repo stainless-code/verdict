@@ -203,7 +203,7 @@ func gitAlias(name, goos string) bool {
 		return true
 	}
 	upper := strings.ToUpper(name)
-	return goos == "windows" && strings.HasPrefix(upper, "GIT~") && len(upper) > len("GIT~") &&
+	return goos == goosWindows && strings.HasPrefix(upper, "GIT~") && len(upper) > len("GIT~") &&
 		strings.Trim(upper[len("GIT~"):], "0123456789") == ""
 }
 

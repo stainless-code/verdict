@@ -151,7 +151,7 @@ re-fetch to pin it.
 `verdict demo [<public-github-pr-url>] [--agent <name>] [--keep] [--timeout <secs>]
 [--allow-agent-tooling] [--allow-agent-shell] [--json]` reviews one change with
 no setup: it changes no file of your checkout and it cannot post. The agent reads
-a snapshot of the checkout, for which git keeps a few unreferenced objects in
+a snapshot of the checkout, for which git may keep a few unreferenced objects in
 `.git` until its next clean-up.
 `--allow-agent-tooling` accepts an agent that may start [tooling of its
 own](#tooling-an-agent-starts-by-itself) and `--allow-agent-shell` one [whose
@@ -5681,13 +5681,15 @@ sits beside the checkout; the cache directory must lie outside both the
 checkout and the temp directory, and without one the review refuses before
 creating anything. A launch verdict does not sandbox moves there too when
 another user can write to the temp directory or one above it (see
-[Review configuration](#review-configuration)). The tree is the
-content-bound snapshot
+[Review configuration](#review-configuration)). The tree has the
+content of the snapshot
 `verify` takes (the index paths with their working-tree bytes, no filter,
-hook, or Git LFS program run), taken once per execution and copied afresh for
+hook, or Git LFS program run). It is copied from your checkout once per execution,
+without a file that must not be in it ever being opened, and afresh for
 each launch, with a copy of the bundle at its usual
 `.verdict/state/<bundle>/` path, so every path a directive names resolves
-unchanged. Untracked and ignored files (`node_modules`, build output, local
+unchanged. A file that you change while that copy is made is in it as `run` finds it
+when it gets there, and one that you delete before that is missing. Untracked and ignored files (`node_modules`, build output, local
 config) are not in it: a review reads the diff and the source, not installed
 dependencies. It also leaves out the files that the built-in secret rules cover (see
 [Exclusions and withholding](exclusions.md#diff-exclusions)) and the tree's agent
@@ -5727,11 +5729,13 @@ exactly as before. The loop's fix phase is the one launch that runs in your
 checkout: editing it is its job.
 
 The copy holds nothing that leads back to your repository. The execution's
-snapshot drops its worktree pointer and registration as soon as it is named,
+snapshot is a folder of plain files that git does not know of,
 and each copy's `.git` is an empty repository of its own — no history, no
 hooks — so no `.git` an agent could follow leads to your repository's hooks
 or config, where a planted file would run on your next commit; agent CLIs that
-look for a git checkout (codex, opencode) find the copy itself. A copy holds
+look for a git checkout (codex, opencode) find the copy itself. Every
+folder on the way to a file must be one of the checkout: where a link has taken its
+place and a tracked file is found behind it, the review refuses. A copy holds
 no symlink at all — a review reads files, and a link can lead out of the copy,
 directly or through another — and no `.git` or `.verdict/state` of the tree's,
 at any depth and in any case (`.Verdict/State` is the bundle's own path on

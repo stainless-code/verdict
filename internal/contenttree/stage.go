@@ -255,7 +255,7 @@ func (g Git) source(e entry, info fs.FileInfo, copyTo string) (mode, src string,
 // mode, and a link is a file holding its target.
 func fileModeOf(e entry, info fs.FileInfo) string {
 	switch {
-	case runtime.GOOS == "windows" && (e.mode == execMode || e.mode == symlinkMode):
+	case runtime.GOOS == goosWindows && (e.mode == execMode || e.mode == symlinkMode):
 		return e.mode
 	case info.Mode()&ownerExec != 0:
 		return execMode

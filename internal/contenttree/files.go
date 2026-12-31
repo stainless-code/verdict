@@ -13,6 +13,8 @@ import (
 
 const opCreate = "create "
 
+const goosWindows = "windows"
+
 const (
 	dirPerm       os.FileMode = 0o755
 	filePerm      os.FileMode = 0o644
