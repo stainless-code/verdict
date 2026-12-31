@@ -1328,9 +1328,18 @@ func (st *state) spawnHeld(ctx context.Context, args *launchArgs, argv []string,
 		return nil, unbuiltSandbox(err)
 	}
 	defer launch.close(args.def.Name)
+	st.warnOnce(launch.box.notes)
 	return gatedStart(launch.box, hidden, launch.argv, func(held []string, files []*os.File) (*core.Result, error) {
 		return st.spawnAt(ctx, "", held, args.timeout, tap, v.cwd, launch.env, true, files...)
 	})
+}
+
+func (st *state) warnOnce(notes []string) {
+	for _, note := range notes {
+		if !slices.Contains(st.warnings, note) {
+			st.warn(note)
+		}
+	}
 }
 
 func gatedStart(box *reviewBox, hidden *hostsandbox.Hidden, argv []string,

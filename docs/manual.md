@@ -5823,6 +5823,25 @@ and services").
   snapshot directory beside the launch's own is unreadable; on Linux one in
   a hidden temp root is too. Everything else stays readable: the agent reads
   the tree and its own config.
+- **Secret files of your checkout** cannot be read either, tracked by git or
+  not. They are the files that the built-in rules withhold
+  ([Exclusions and withholding](exclusions.md#diff-exclusions)), such as `.env`,
+  `id_rsa`, and `*.pem`, in every folder of the checkout, `node_modules`
+  included, and in every worktree of the repository. A review launch looks for
+  them each time, which takes about 0.3 seconds in a checkout of 100,000 files.
+  These stay readable: files in the agent's own data and settings folders, files in
+  the top folder of the checkout that the agent is installed in, and the file
+  that one of these variables names: `NODE_EXTRA_CA_CERTS`, `SSL_CERT_FILE`,
+  `REQUESTS_CA_BUNDLE`, `CURL_CA_BUNDLE`, `AWS_CA_BUNDLE`,
+  `GOOGLE_APPLICATION_CREDENTIALS`, `CLAUDE_CODE_CLIENT_CERT`, and
+  `CLAUDE_CODE_CLIENT_KEY`. Limits: on macOS the rule goes by the name of the file
+  that a link leads to, and `codex` there has only its own sandbox, which does not
+  hide them. On Linux a secret file that you create during the review is hidden
+  where its folder had one at the start, unless that folder is large; one in
+  another folder can be read. Linux hides at most 900 files one by one, and a
+  warning names those beyond. The history in the checkout's `.git` stays readable,
+  so an agent with a shell (`--allow-shell`) can read a secret that was ever
+  committed.
 - **Sockets and services.** On macOS every unix socket is closed by the
   profile but the resolver's and syslog's — an ssh agent, gpg-agent, Docker
   Desktop, tmux, a language server — and so is every connection to `127.0.0.1`

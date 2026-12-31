@@ -115,9 +115,12 @@ var socketEnv = []string{
 var keychainState = filepath.Join("Library", "Keychains")
 
 type reviewBox struct {
-	projects        *statePath
-	project         *agentcatalog.ProjectState
-	table           func() ([]string, error)
+	projects *statePath
+	project  *agentcatalog.ProjectState
+	table    func() ([]string, error)
+	secrets  *checkoutSecrets
+	// notes are what one launch's policy could not hide.
+	notes           []string
 	mechanism       string
 	runner          string
 	posture         string
@@ -464,7 +467,7 @@ func (st *state) buildBox(ctx context.Context, def *agentcatalog.Launch) (*revie
 	if err != nil {
 		return nil, "", err
 	}
-	box.treeOpen = st.req.AllowShell
+	box.treeOpen, box.secrets = st.req.AllowShell, st.checkoutSecrets(ctx, env)
 	root, reviewer := st.workDir(), ownLogins(def)
 	box.table = func() ([]string, error) { return in.ReviewLocations(reviewer, root, true) }
 	if _, err := box.prefix([]string{filepath.Join(os.TempDir(), contenttree.SnapshotPrefix+"plan")}, "", false); err != nil {
@@ -814,6 +817,7 @@ type launchBox struct {
 
 func (b *reviewBox) launch(cwd string) (*launchBox, error) {
 	fresh := *b
+	fresh.notes = nil
 	out := &launchBox{box: &fresh}
 	if err := fresh.relist(); err != nil {
 		return out, err
@@ -970,6 +974,7 @@ func seatbeltReviewProfile(writable []string, bin string, box *reviewBox) (strin
 			b.WriteString(hostsandbox.SeatbeltDeviceWrites + hostsandbox.SeatbeltTTYDenial)
 			return nil
 		},
+		func() error { return box.secrets.seatbelt(&b, box, bin) },
 		func() error { return hostsandbox.PrefixDenials(&b, box.credentials) },
 		func() error { return seatbeltStateRules(&b, box.state, true) },
 		func() error { return seatbeltStateRules(&b, box.readOnly, false) },
@@ -1148,7 +1153,8 @@ func bwrapReviewArgv(writable []string, bin string, box *reviewBox) ([]string, e
 	if err != nil {
 		return nil, err
 	}
-	argv := slices.Concat(hostsandbox.ReviewHead(), mounts, hostsandbox.ReviewSpaces(), []string{hostsandbox.ReviewNetwork},
+	secrets := box.withholdSecrets(view, bin, hidden)
+	argv := slices.Concat(hostsandbox.ReviewHead(), mounts, secrets.Argv, hostsandbox.ReviewSpaces(), []string{hostsandbox.ReviewNetwork},
 		pairs(hostsandbox.Tmpfs, hidden))
 	if resolver, ok := hiddenResolver(hidden); ok {
 		argv = append(argv, hostsandbox.ROBind, resolver, resolver)
@@ -1178,7 +1184,7 @@ func bwrapReviewArgv(writable []string, bin string, box *reviewBox) ([]string, e
 	if !box.abridged {
 		argv = append(argv, view.Remounts(slices.Concat(writable, state))...)
 	}
-	argv = append(argv, pairs("--remount-ro", hidden)...)
+	argv = append(argv, pairs("--remount-ro", slices.Concat(secrets.Rebuilt, hidden))...)
 	return slices.Concat(argv, bwrapReviewTail, relay), nil
 }
 

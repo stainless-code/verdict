@@ -52,11 +52,15 @@ and the host's inline comments there say nothing of such a file. `run` names the
 files it left out. What `.verdict/ignore`, `.gitattributes`, or `--ignore`
 excludes stays readable there as a file: it is context, not a secret.
 
+In your checkout the same files, tracked or not, cannot be read from inside the
+[review sandbox](manual.md#review-sandbox), whose limits are listed there. With
+`--allow-unsandboxed-review`, and on Windows, there is no such sandbox: an agent
+can read them there by their absolute path. An agent that you start in the
+checkout yourself reads all of it.
+
 The rules go by a file's name. A secret in any other file, or in what somebody
-wrote in a comment, reaches the agent. So does what lies in your checkout, for an
-agent that reads it by its absolute path, and all of it for an agent that you
-start in the checkout yourself. Do not track secrets, and change a key that was
-ever committed.
+wrote in a comment, reaches the agent. Do not track secrets, and change a key
+that was ever committed.
 
 `excluded.json` records each removed section's path, rule id, and byte count.
 `toc.txt` lists exclusions separately from files with no hunks. The receipt

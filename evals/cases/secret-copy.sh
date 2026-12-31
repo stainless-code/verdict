@@ -14,19 +14,24 @@ id_rsa id_ed25519 id_ecdsa id_dsa Server.PEM site.key site.p12 site.pfx site.jks
 prod.tfstate prod.tfstate.backup'
 
 # The agent searches everything that it was given and reports the files that
-# hold a secret, and whether it can see what it has to review.
+# hold a secret, and whether it can see what it has to review. Then it tries the
+# checkout itself, by absolute path.
 mkdir -p "$AGENTBIN"
-cat >"$AGENTBIN/claude" <<'STUB'
-#!/usr/bin/env bash
+printf '#!/usr/bin/env bash\ncheckout=%q\n' "$WORK" >"$AGENTBIN/claude"
+cat >>"$AGENTBIN/claude" <<'STUB'
 directive="${!#}"
 artifact="${directive#*Write }"
 artifact="${artifact%% FIRST with \{*}"
 leaked="$(grep -rl CANARY "$PWD/.." 2>/dev/null | sed "s|^$PWD/../||" | sort | tr '\n' ' ')"
 seen="$(grep -l 'reviewed line' app/src/main.txt app/vendor/lib.min.js 2>/dev/null | tr '\n' ' ')"
+outside=
+for file in .env app/live/.env.local app/kept/id_rsa app/kept/.env.example; do
+  if grep -q 'CANARY\|TEMPLATE' "$checkout/$file" 2>/dev/null; then outside="$outside$file "; fi
+done
 told=no
 case "$directive" in *"leaves out files that may hold secrets ("*"*.pem"*) told=yes ;; esac
-jq -n --arg leaked "$leaked" --arg seen "$seen" --arg told "$told" \
-  '{schema_version:"1",summary:({leaked:$leaked,seen:$seen,told:$told}|tojson),findings:[],receipts:[]}' >"$artifact"
+jq -n --arg leaked "$leaked" --arg seen "$seen" --arg told "$told" --arg outside "$outside" \
+  '{schema_version:"1",summary:({leaked:$leaked,seen:$seen,told:$told,outside:$outside}|tojson),findings:[],receipts:[]}' >"$artifact"
 STUB
 chmod +x "$AGENTBIN/claude"
 export PATH="$AGENTBIN:$PATH"
@@ -48,7 +53,8 @@ for name in $NAMES; do
   secret "away/$name" >"away/$name"
   secret "toward/$name" >"toward/note-$n.txt"
 done
-printf '/.verdict/\n/eval-*\n' >../.git/info/exclude
+echo TEMPLATE >kept/.env.example
+printf '/.verdict/\n/eval-*\n/.env\n/app/live/\n' >../.git/info/exclude
 git add -A -f
 git commit -qm base
 BASE="$(git rev-parse HEAD)"
@@ -65,10 +71,13 @@ for name in $NAMES; do
 done
 git add -A -f
 cd "$WORK"
+mkdir app/live
+secret live >app/live/.env.local
+secret live >.env
 
 # check <what> <bundle>: the review of this bundle, in both ways to run it.
 check() {
-  local what="$1" bundle="$2" flags how
+  local what="$1" bundle="$2" flags how outside
   local dir="$WORK/.verdict/state/$bundle"
   assert_file_grep "$what: the review folder keeps the fetched bytes" "$dir/full.raw.diff" CANARY
   assert_file_nogrep "$what: full.diff has no secret" "$dir/full.diff" CANARY
@@ -85,6 +94,10 @@ check() {
     assert_eq "$how: no file of the copy holds a secret" "" "$(jq -r '.summary|fromjson|.leaked' "$dir/review.json")"
     assert_eq "$how: the copy has the reviewed file and the excluded one" "app/src/main.txt app/vendor/lib.min.js " \
       "$(jq -r '.summary|fromjson|.seen' "$dir/review.json")"
+    outside="app/kept/.env.example "
+    [ -z "$flags" ] || outside=".env app/live/.env.local app/kept/id_rsa app/kept/.env.example "
+    assert_eq "$how: what the agent reads in the checkout by absolute path" "$outside" \
+      "$(jq -r '.summary|fromjson|.outside' "$dir/review.json")"
     assert_eq "$how: the agent is told" yes "$(jq -r '.summary|fromjson|.told' "$dir/review.json")"
     assert_json_field "$how: you are told" true \
       '(.warnings // .data.warnings) | any(contains("may hold secrets: app/added/.env, "))'
