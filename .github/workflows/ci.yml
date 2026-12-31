@@ -181,23 +181,26 @@ jobs:
         run: make build && ./evals/one.sh installer-binary
 
   installers-windows:
-    name: 📥 Installers (windows)
+    name: 📥 Installers (windows, ${{ matrix.shell }})
     needs: changes
     if: needs.changes.outputs.full == 'true'
     runs-on: windows-latest
     timeout-minutes: 20
+    # Windows PowerShell 5.1 and PowerShell 7.
+    strategy:
+      fail-fast: false
+      matrix:
+        shell: [powershell, pwsh]
+    defaults:
+      run:
+        shell: ${{ matrix.shell }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
 
-      - name: install.ps1 tests (Windows PowerShell 5.1)
-        shell: powershell
-        run: ./evals/cases/installer-binary.ps1
-
-      - name: install.ps1 tests (PowerShell 7)
-        shell: pwsh
+      - name: install.ps1 tests
         run: ./evals/cases/installer-binary.ps1
 
   go:
@@ -215,9 +218,10 @@ jobs:
           persist-credentials: false
 
       - name: Setup Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        id: go
+        uses: ./.github/actions/go
         with:
-          go-version-file: go.mod
+          name: tests
 
       - name: Harness deps (bash/jq/git used by Go tests and stubs)
         shell: bash
@@ -250,22 +254,13 @@ jobs:
 
       - name: Go gate (gofmt, vet, mod verify, race tests, vuln)
         shell: bash
-        run: make ci-go
+        run: make ci-go 2>&1 | tee "$RUNNER_TEMP/go.log"
 
-      - name: golangci-lint (repo config, pinned v2.15.x)
-        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
-        with:
-          version: v2.15.0
-          args: --timeout=10m
-
-      - name: golangci-lint (GOOS=windows, CGO_ENABLED=0)
-        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
-        env:
-          GOOS: windows
-          CGO_ENABLED: "0"
-        with:
-          version: v2.15.0
-          args: --timeout=10m
+      - name: Times of the packages
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        shell: bash
+        run: node scripts/ci-times.mjs packages "$RUNNER_TEMP/go.log" >>"$GITHUB_STEP_SUMMARY"
 
       - name: Prove the golden tests ran (no silent skip)
         shell: bash
@@ -289,6 +284,61 @@ jobs:
           grep '^--- PASS: TestNoHostSocketIsReachable' "$RUNNER_TEMP/extension-guard.log"
           grep -E -- '--- PASS: TestSharedMemoryIsRefusedOnLinux' "$RUNNER_TEMP/extension-guard.log"
 
+      - name: Store the Go cache
+        if: github.ref == 'refs/heads/main'
+        uses: ./.github/actions/go-save
+        with:
+          key: ${{ steps.go.outputs.key }}
+          hit: ${{ steps.go.outputs.hit }}
+
+  go-lint:
+    # The linter reads the files of one system at a time. The three run here, so
+    # that a pull request learns of a finding in a macOS file too.
+    name: 🧹 Go lint (${{ matrix.goos }})
+    needs: changes
+    if: needs.changes.outputs.full == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - goos: linux
+            goarch: amd64
+          - goos: windows
+            goarch: amd64
+          - goos: darwin
+            goarch: arm64
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Setup Go
+        id: go
+        uses: ./.github/actions/go
+        with:
+          name: lint-${{ matrix.goos }}
+
+      - name: golangci-lint (repo config, pinned v2.15.x)
+        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
+        env:
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+          CGO_ENABLED: "0"
+        with:
+          version: v2.15.0
+          args: --timeout=10m
+          skip-cache: true
+
+      - name: Store the Go cache
+        if: github.ref == 'refs/heads/main'
+        uses: ./.github/actions/go-save
+        with:
+          key: ${{ steps.go.outputs.key }}
+          hit: ${{ steps.go.outputs.hit }}
+
   go-macos:
     name: 🐹 Go (macos-latest)
     needs: changes
@@ -302,9 +352,10 @@ jobs:
           persist-credentials: false
 
       - name: Setup Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        id: go
+        uses: ./.github/actions/go
         with:
-          go-version-file: go.mod
+          name: tests
 
       - name: Harness deps (bash/jq/git used by Go tests and stubs)
         shell: bash
@@ -316,28 +367,26 @@ jobs:
 
       - name: Go gate (gofmt, vet, mod verify, race tests, vuln)
         shell: bash
-        run: make ci-go
+        run: make ci-go 2>&1 | tee "$RUNNER_TEMP/go.log"
 
-      - name: golangci-lint (repo config, pinned v2.15.x)
-        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
-        with:
-          version: v2.15.0
-          args: --timeout=10m
-
-      - name: golangci-lint (GOOS=windows, CGO_ENABLED=0)
-        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
-        env:
-          GOOS: windows
-          CGO_ENABLED: "0"
-        with:
-          version: v2.15.0
-          args: --timeout=10m
+      - name: Times of the packages
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        shell: bash
+        run: node scripts/ci-times.mjs packages "$RUNNER_TEMP/go.log" >>"$GITHUB_STEP_SUMMARY"
 
       - name: Prove the golden tests ran (no silent skip)
         shell: bash
         run: |
           go test -count=1 -v -run '^TestGateGolden$' ./internal/core/verify/ > "$RUNNER_TEMP/golden-guard.log" 2>&1
           grep -q '^--- PASS: TestGateGolden' "$RUNNER_TEMP/golden-guard.log"
+
+      - name: Store the Go cache
+        if: github.ref == 'refs/heads/main'
+        uses: ./.github/actions/go-save
+        with:
+          key: ${{ steps.go.outputs.key }}
+          hit: ${{ steps.go.outputs.hit }}
 
   go-windows:
     name: 🐹 Go Windows
@@ -352,9 +401,10 @@ jobs:
           persist-credentials: false
 
       - name: Setup Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        id: go
+        uses: ./.github/actions/go
         with:
-          go-version-file: go.mod
+          name: tests
 
       - name: Harness deps (bash/jq/git used by Go tests and stubs)
         shell: bash
@@ -389,7 +439,20 @@ jobs:
           CGO_ENABLED: "1"
         run: |
           gcc --version
-          go test -race -shuffle=on -count=1 -timeout=25m ./...
+          go test -race -shuffle=on -count=1 -timeout=25m ./... 2>&1 | tee "$RUNNER_TEMP/go.log"
+
+      - name: Times of the packages
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        shell: bash
+        run: node scripts/ci-times.mjs packages "$RUNNER_TEMP/go.log" >>"$GITHUB_STEP_SUMMARY"
+
+      - name: Store the Go cache
+        if: github.ref == 'refs/heads/main'
+        uses: ./.github/actions/go-save
+        with:
+          key: ${{ steps.go.outputs.key }}
+          hit: ${{ steps.go.outputs.hit }}
 
   cross:
     name: 🌍 Cross
@@ -404,9 +467,10 @@ jobs:
           persist-credentials: false
 
       - name: Setup Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        id: go
+        uses: ./.github/actions/go
         with:
-          go-version-file: go.mod
+          name: cross
 
       - name: Build and vet every shipped GOOS/GOARCH
         shell: bash
@@ -415,6 +479,13 @@ jobs:
       - name: Ratchet the release binary and the module graph
         shell: bash
         run: make size
+
+      - name: Store the Go cache
+        if: github.ref == 'refs/heads/main'
+        uses: ./.github/actions/go-save
+        with:
+          key: ${{ steps.go.outputs.key }}
+          hit: ${{ steps.go.outputs.hit }}
 
   fuzz:
     name: 🎲 Fuzz (nightly)
@@ -679,7 +750,7 @@ jobs:
       - name: Install GoReleaser (pinned)
         shell: bash
         run: |
-          GOBIN="${{ runner.temp }}/grbin" go install "github.com/goreleaser/goreleaser/v2@v2.19.0"
+          scripts/install-goreleaser.sh "${{ runner.temp }}/grbin"
           echo "${{ runner.temp }}/grbin" >> "$GITHUB_PATH"
 
       - name: Snapshot the whole release train (publishes nothing)
@@ -995,7 +1066,7 @@ jobs:
     # ADVISORY_JOBS are reported but never block: a schedule-only lane reports
     # `skipped` on a pull request, and a skip is not a pass.
     env:
-      REQUIRED_JOBS: changes format lint installer installers installers-macos installers-windows go go-macos go-windows cross evals evals-macos docs ts-client vscode zed addresses generated-workflow audit release-dry-run
+      REQUIRED_JOBS: changes format lint installer installers installers-macos installers-windows go go-lint go-macos go-windows cross evals evals-macos docs ts-client vscode zed addresses generated-workflow audit release-dry-run
       MACOS_JOBS: installers-macos go-macos evals-macos
       MACOS_ADVISORY_EVENTS: push workflow_dispatch
       ADVISORY_JOBS: fuzz bench
@@ -1009,6 +1080,7 @@ jobs:
         installers-macos,
         installers-windows,
         go,
+        go-lint,
         go-macos,
         go-windows,
         cross,
@@ -1028,6 +1100,9 @@ jobs:
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
     steps:
       - name: Required lanes succeeded, advisory lanes reported
         shell: bash
@@ -1077,3 +1152,18 @@ jobs:
 
       - name: OK
         run: echo "CI requirements satisfied"
+
+      - name: Checkout
+        if: always()
+        continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Times of the jobs
+        if: always()
+        continue-on-error: true
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/ci-times.mjs jobs >>"$GITHUB_STEP_SUMMARY"

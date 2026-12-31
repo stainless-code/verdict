@@ -125,8 +125,9 @@ Every PR must clear all of these; CI enforces each one:
    break fails here instead of in the release job. The nightly schedule also
    runs `make fuzz`; no pull request pays for it.
 3. **Linter-clean.** `golangci-lint run ./...` with the repo's
-   `.golangci.yml` (CI runs the pinned action; zero issues, no new
-   `//nolint`).
+   `.golangci.yml` (CI runs the pinned action once each for the files of
+   Linux, Windows, and macOS: set `GOOS` to see what it sees; zero issues, no
+   new `//nolint`).
 4. **Formatted.** `bun fmt --check .` before pushing; fix only what it
    flags, and never reflow `procedure/prompts/` examples.
 5. **A changeset when the repo's practice requires one.** See

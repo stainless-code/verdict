@@ -390,7 +390,11 @@ func runProbeFailure(t *testing.T) ([]byte, *sandboxCommander, *core.RefusalErro
 		t.Fatal(err)
 	}
 	cmdr := &sandboxCommander{errs: []error{errors.New(`exec: "` + hostSandboxTool() + `": executable file not found in $PATH`)}}
-	req := sandboxRequest([]string{"PATH=/bin", "HOME=/home/eval"}, cmdr)
+	home := "/home/eval"
+	if runtime.GOOS == "darwin" {
+		home = "/Users/eval" // macOS asks its automounter about each path below /home
+	}
+	req := sandboxRequest([]string{"PATH=/bin", "HOME=" + home}, cmdr)
 	req.RepoRoot = root
 	req.Warnings = []string{"prefs warning"}
 	_, ref := verifycore.Run(context.Background(), req)
