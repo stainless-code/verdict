@@ -406,7 +406,7 @@ var publisherCalls = []string{
 	`[ -x node_modules/.bin/changeset ] ||`,
 	`node_modules/.bin/changeset git-tag`,
 	`node scripts/release-notes.mjs "$VERSION" > "$NOTES_FILE"`,
-	`[ "$(npm view "$1@$VERSION" version 2>/dev/null || true)" = "$VERSION" ]`,
+	`npm pack "$1@$VERSION" --dry-run --json >/dev/null 2>&1`,
 	`node scripts/publish-npm.mjs --skip-existing --require-client --client-dist="$VERDICT_CLIENT_DIR"`,
 	`node scripts/generate-formula.mjs --version "$VERSION" --dist dist --out dist/verdict.rb`,
 	`sh scripts/brew-audit.sh dist/verdict.rb`,

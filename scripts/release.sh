@@ -348,8 +348,12 @@ console.log(c.npm.wrapper);
 EOF
 }
 
+# npm_published holds once an installer can have the package: npm pack reads the
+# metadata, downloads the tarball and checks its integrity. npm lists a version
+# minutes before it serves the file. publish-npm.mjs waits for a listed one and
+# does not upload it again.
 npm_published() {
-  [ "$(npm view "$1@$VERSION" version 2>/dev/null || true)" = "$VERSION" ]
+  npm pack "$1@$VERSION" --dry-run --json >/dev/null 2>&1
 }
 
 ensure_release_archives() {
@@ -373,7 +377,7 @@ stage_npm() {
     echo "release: npm already has every $VERSION package; skipping publish"
     return 0
   fi
-  echo "release: npm is missing:$missing"
+  echo "release: npm does not serve:$missing"
   ensure_release_archives
   require_client
   node scripts/publish-npm.mjs --skip-existing --require-client --client-dist="$VERDICT_CLIENT_DIR"

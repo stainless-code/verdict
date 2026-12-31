@@ -218,8 +218,11 @@ prints it without the changeset commit ids and `release.sh` passes it as
 `gh release edit` unless it already matches — so a release reads as the curated
 changeset entry, not a commit list, and an empty body fails the run instead of
 shipping. Then `scripts/publish-npm.mjs` publishes six
-`@stainless-code/verdict-<os>-<arch>` platform packages plus the wrapper (no
-postinstall, so `--ignore-scripts` installs work). The same run renders
+`@stainless-code/verdict-<os>-<arch>` platform packages, waits up to 30 minutes
+until npm serves every one of them with the content of this build, and only then
+publishes the wrapper (no postinstall, so `--ignore-scripts` installs work). npm
+accepts a package minutes before it serves the file, and an install leaves out a
+platform package it cannot fetch without an error. The same run renders
 `dist/verdict.rb` for the `stainless-code/tap` Homebrew tap.
 
 After a release is published, move the pins that people copy to it, in one PR:
@@ -259,7 +262,11 @@ that file cover it as they cover the archives. `extension-registries` then calls
 [`publish-extension.yml`](.github/workflows/publish-extension.yml), which
 verifies the signature and the `.vsix` digest before it installs the publishers.
 To finish a failed publish, re-run all jobs: each stage skips what already
-shipped.
+shipped. npm takes a version once, so for a platform package that npm lists but
+does not serve yet, the second run uploads nothing: it waits for the same file
+and then publishes the wrapper. Until then `latest` stays on the previous
+release. If npm never serves the file, or serves other content, that version
+cannot be repaired: release a new patch version.
 
 A signing certificate names the workflow file of the job that asked for it, so
 any job of `release.yml` with `id-token: write` could sign a release that the

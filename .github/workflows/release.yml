@@ -108,7 +108,9 @@ jobs:
     name: Release
     needs: [client, vsix]
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # The build takes about 10. publish-npm.mjs may wait 30 for the platform
+    # packages and 15 for the wrapper.
+    timeout-minutes: 60
     environment: release
     permissions:
       contents: write

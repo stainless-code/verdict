@@ -43,7 +43,12 @@ stub "$COPY/bin/gh" gh "case \"\$*\" in
 esac"
 stub "$COPY/bin/goreleaser" goreleaser
 stub "$COPY/bin/bun" bun
-stub "$COPY/bin/npm" npm
+# npm view lists every package; npm pack fails while $COPY/tarball-404 exists.
+stub "$COPY/bin/npm" npm "case \"\$1\" in
+  view) echo 9.9.9 ;;
+  pack) [ ! -f '$COPY/tarball-404' ] ;;
+esac"
+: >"$COPY/tarball-404"
 stub "$COPY/node_modules/.bin/changeset" changeset
 stub "$COPY/clients/ts/node_modules/.bin/tsc" tsc "out=''
 while [ \$# -gt 0 ]; do
@@ -148,5 +153,13 @@ assert_exit "the release run succeeds with the built client" 0
 assert_file_grep "npm publishing is handed that directory" "$LOG" \
   "^publish-npm --skip-existing --require-client --client-dist=$BUILT\$" -E
 assert_file_nogrep "the release run installed and compiled nothing" "$LOG" '^(bun|tsc|gen-check)( |$)' -E
+
+run_stage npm VERDICT_CLIENT_DIR="$BUILT"
+assert_exit "listed packages whose tarball is a 404: the npm stage runs" 0
+assert_file_grep "they do not count as published" "$LOG" '^publish-npm ' -E
+rm "$COPY/tarball-404"
+run_stage npm VERDICT_CLIENT_DIR="$BUILT"
+assert_exit "every tarball served: the npm stage runs" 0
+assert_file_nogrep "nothing is published again" "$LOG" '^publish-npm ' -E
 
 eval_end
