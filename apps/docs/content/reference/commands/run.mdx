@@ -70,8 +70,8 @@ run <owner/repo> <pr|local-name>
     [--finders <1|2, default 2>] [--budget <auto|light|standard|deep>] [--recipe <slug>]
     [--stage <n>] [--timeout <secs, default 300>] [--rounds <n, default 2>]
     [--print] [--resume] [--allow-shell] [--allow-agent-tooling] [--allow-agent-shell]
-    [--allow-unsandboxed-review] [--require-coverage]
-    [-- <agent args>...] [--json]
+    [--allow-unsandboxed-review] [--require-coverage] [--max-cost-usd <usd>]
+    [--consent-over-budget] [-- <agent args>...] [--json]
   launch YOUR agent as two isolated whole-diff finders with opposite-finder cross-checks.
   --finders 1 restores one finder; --print/--stage require it. Recipes supply declarative context.
   --resume continues the two-finder execution launcher.json records instead of
@@ -130,6 +130,8 @@ run <owner/repo> <pr|local-name>
   A flag that takes the prompt places it immediately before the directive.
   A binary whose name clashes with another tool answers a harmless help probe
   before launch; a mismatch refuses agent-mismatch without starting an agent.
+  --max-cost-usd stops the run once its launches cost that much (run-cost-limit).
+  It can cost more: each agent at work may finish its answer (claude) or its launch.
   --timeout gives Git snapshot setup and each agent launch separate budgets.
   A non-zero agent exit is the process exit code (agent-failed); the watchdog
   timeout (agent-timeout), a missing binary (agent-missing), and a spawn failure
