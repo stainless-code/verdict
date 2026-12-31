@@ -78,7 +78,9 @@ head, so no fork code runs beside your secrets (see the manual's _Every PR_).
    The coordinator writes `.verdict/state/<pr>/review.json` at
    `schema_version: "2"`, bound to the execution and cross receipts.
    A missing or stale phase artifact makes the automatic execution
-   `review-insufficient`, so a silent agent cannot reach `post`.
+   `review-insufficient`, so a silent agent cannot reach `post`. A review that
+   calls a point of the issue violated is a review: `run` ends with 0 and names the
+   point, `post` publishes it, and the merge gate says no.
    With `--finders 1`, the single-finder contract writes one v1 review and
    refuses `no-review-artifact` or `stale-review-artifact` directly.
 6. **Post** — `verdict post <repo> <pr>` validates anchors, merges

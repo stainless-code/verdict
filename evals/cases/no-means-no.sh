@@ -87,7 +87,7 @@ reviewed() { # dir reason finders
   rm .verdict/state/7/source.json
   printf '{"state":"OPEN","headRefOid":"%s","baseRefOid":"%s","author":{"login":"teammate"},"url":"https://github.com/acme/app/pull/7"}\n' \
     "$(git rev-parse HEAD)" "$(git rev-parse main)" >.verdict/state/7/PR.json
-  REASON="$2" "$EVAL_CLI" run acme/app 7 --agent claude --finders "$3" --rounds 1 || true
+  REASON="$2" "$EVAL_CLI" run acme/app 7 --agent claude --finders "$3" --rounds 1 && echo 0 >run.exit || echo $? >run.exit
   [ -f .verdict/state/7/review.json ]
 }
 
@@ -171,6 +171,20 @@ answers() { # gate-and-ready ready--check post--approve
 for spec in $ROWS; do
   reviewers="${spec#*:} reviewer(s)"
   assert_eq "${spec%:*}, $reviewers" "$(expected "${spec%:*}" "${spec#*:}")" "$(paste -sd'|' "$ROOT/rows/$spec")"
+done
+
+# `run` says whether there is a review, not what the review says: a point called
+# violated ends with 0 like one called unmet, so that a CI job goes on to post
+# it. The gate rows above hold the no. A review with a hole still ends with 1.
+for spec in violated:1 violated:2 split:2 unmet:1 unmet:2; do
+  assert_eq "run ends with a review, ${spec%:*}, ${spec#*:} reviewer(s)" 0 "$(cat "$ROOT/${spec%:*}-${spec#*:}/run.exit")"
+done
+for spec in unconfirmed:2 misquoted:2 unread:2 ungraded:2 interrupted:2; do
+  assert_eq "run ends without one, ${spec%:*}, ${spec#*:} reviewer(s)" 1 "$(cat "$ROOT/${spec%:*}-${spec#*:}/run.exit")"
+done
+for spec in violated-2 split-2; do
+  assert_file_grep "run names the point, $spec" "$ROOT/$spec.log" 'a reviewer says this point of the issue is not met: The line is new .* gate and post --approve say no'
+  assert_eq "the review is posted as a comment, $spec" COMMENT "$(jq -r .event "$ROOT/$spec-post/sent.json")"
 done
 
 # Forcing past an open point is allowed, and says so where people read it.

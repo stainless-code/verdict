@@ -724,7 +724,7 @@ of them.
 | Verb     | What it does with the evidence verdict                                                                                                                                                                                                   |
 | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `record` | writes `record.json` with the receipt and, when anything is insufficient, a withheld approval whose reason is the first gap. Exit 0.                                                                                                     |
-| `run`    | feeds the gaps into its repair rounds and refuses `review-insufficient` when they survive them.                                                                                                                                          |
+| `run`    | feeds the gaps into its repair rounds and refuses `review-insufficient` when they survive them. A point called `violated` is no gap: `run` names it and ends with 0.                                                                     |
 | `report` | withholds `data.approval` and warns once; the advisory read never fails.                                                                                                                                                                 |
 | `gate`   | fails the always-on `spec` dimension on a `violated` or `unmet` spec check, sufficient receipt or not; fails the always-on `evidence` dimension, naming `review-insufficient`, only when the receipt is missing, stale, or insufficient. |
 | `post`   | publishes the findings with the insufficient lead and never approves; a binding approval refuses `review-insufficient`, and `--force` does not waive it.                                                                                 |
@@ -6999,7 +6999,11 @@ the rounds refuses `repair-exhausted` (a byte-identical repeat) or
 `bad-review-input` (a spent cap), and evidence left insufficient refuses
 `review-insufficient`. A review whose only remaining error is an `unmet`
 `spec_checks[]` row is handed off instead, with one warning naming the row: its
-evidence is sufficient and the row is the review's own verdict.
+evidence is sufficient and the row is the review's own verdict. So is the review
+of two reviewers when one of them calls a point `violated` and no confirmed
+finding backs that: `run` ends with 0 and a warning for each such point, `post`
+publishes the review as a comment, and `gate` says no. The exit code of `run`
+says that there is a review, never that the change is fine: ask `gate`.
 
 The launch is recorded in `.verdict/state/<bundle>/launcher.json`: agent name,
 resolved binary path, the argv shape (directive replaced by `<prompt>`,

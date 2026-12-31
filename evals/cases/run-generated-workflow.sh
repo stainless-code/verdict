@@ -67,6 +67,9 @@ case "$*" in
   "pr checks 42 "*) printf '[]' ;;
   "api repos/acme/app/pulls/42/reviews --paginate" | "api repos/acme/app/pulls/42/comments --paginate") printf '[]' ;;
   "api repos/acme/app/pulls/42 --jq .head.sha") printf '%s' "$HEAD_SHA" ;;
+  "api graphql "*closingIssuesReferences*)
+    cat "$FIXTURE/closing.json" ;;
+  "api repos/acme/app/issues/12"*) cat "$FIXTURE/issue.json" ;;
   "api graphql "*)
     printf '{"data":{"repository":{"pullRequest":{"reviewThreads":{"pageInfo":{"hasNextPage":false},"nodes":[]}}}}}' ;;
   "api repos/acme/app/pulls/42/reviews --method POST "*)
@@ -104,29 +107,35 @@ value_of() {
   esac
 }
 
-ran=""
-for file in "$STEPS"/*.name; do
-  step="${file%.name}"
-  name="$(cat "$file")"
-  if [ -f "$step.uses" ]; then
-    case "$(cat "$step.uses")" in
-      actions/checkout@* | stainless-code/verdict/setup-verdict@*) continue ;;
-      *) bail "$name uses an action this case does not stand in for" ;;
-    esac
-  fi
-  vars=()
-  while IFS= read -r line; do
-    [ -z "$line" ] || vars+=("${line%%: *}=$(value_of "${line#*: }")")
-  done < <(cat "$step.env" 2>/dev/null)
-  case "${vars[*]-}" in *"=UNKNOWN "*) bail "$name uses an expression this case does not know: ${vars[*]}" ;; esac
-  EVAL_STATUS=0
-  (cd "$REPO" && env ${vars[@]+"${vars[@]}"} bash --noprofile --norc -eo pipefail "$step.run" </dev/null) \
-    >"$EVAL_OUT" 2>"$EVAL_ERR" || EVAL_STATUS=$?
-  assert_exit "$name" 0
-  [ "$EVAL_STATUS" -eq 0 ] || { grep UNREGISTERED "$FIXTURE/calls.log" || true; }
-  [ "$EVAL_STATUS" -eq 0 ] || bail "the generated workflow stops at: $name"
-  ran="$ran|$name"
-done
+run_steps() { # gate-exit: every step runs in order, as long as the one before ended with 0
+  ran=""
+  for file in "$STEPS"/*.name; do
+    step="${file%.name}"
+    name="$(cat "$file")"
+    if [ -f "$step.uses" ]; then
+      case "$(cat "$step.uses")" in
+        actions/checkout@* | stainless-code/verdict/setup-verdict@*) continue ;;
+        *) bail "$name uses an action this case does not stand in for" ;;
+      esac
+    fi
+    vars=()
+    while IFS= read -r line; do
+      [ -z "$line" ] || vars+=("${line%%: *}=$(value_of "${line#*: }")")
+    done < <(cat "$step.env" 2>/dev/null)
+    case "${vars[*]-}" in *"=UNKNOWN "*) bail "$name uses an expression this case does not know: ${vars[*]}" ;; esac
+    EVAL_STATUS=0
+    (cd "$REPO" && env ${vars[@]+"${vars[@]}"} bash --noprofile --norc -eo pipefail "$step.run" </dev/null) \
+      >"$EVAL_OUT" 2>"$EVAL_ERR" || EVAL_STATUS=$?
+    want=0
+    case "$name" in "Merge gate"*) want="$1" ;; esac
+    assert_exit "$name" "$want"
+    [ "$EVAL_STATUS" -eq "$want" ] || { grep UNREGISTERED "$FIXTURE/calls.log" || true; }
+    [ "$EVAL_STATUS" -eq "$want" ] || bail "the generated workflow stops at: $name"
+    ran="$ran|$name"
+  done
+}
+echo '{"data":{"repository":{"pullRequest":{"closingIssuesReferences":{"pageInfo":{"hasNextPage":false},"nodes":[]}}}}}' >"$FIXTURE/closing.json"
+run_steps 0
 assert_eq "every step with a run body ran" \
   "|Install the review skill|$SANDBOX_STEP|Fetch the PR bundle|Readiness pre-check (saves agent spend)|Agent review (verdict run --agent, your agent + your key)|Post the review|Review summary (advisory, never gates)|Merge gate (findings + freshness + coverage + live threads)" \
   "$ran"
@@ -140,5 +149,28 @@ fi
 assert_eq "one review reached the host" 1 "$(grep -c '/reviews --method POST' "$FIXTURE/calls.log")"
 assert_eq "it carries the finding" notes.txt "$(jq -r '.comments[0].path' "$FIXTURE/posted.json")"
 assert_file_nogrep "every host call was one the case knows" "$FIXTURE/calls.log" '^UNREGISTERED'
+
+# Two reviewers read an issue whose point the change does not meet. The job is
+# red at the gate, and by then the pull request has the review that says why.
+sed 's/"nodes":\[\]/"nodes":[{"number":12,"url":"https:\/\/github.com\/acme\/app\/issues\/12","repository":{"nameWithOwner":"acme\/app"}}]/' \
+  "$FIXTURE/closing.json" >"$FIXTURE/linked.json" && mv "$FIXTURE/linked.json" "$FIXTURE/closing.json"
+printf '{"number":12,"title":"Rename","html_url":"https://github.com/acme/app/issues/12","body":"- The line is gone","state":"open"}' >"$FIXTURE/issue.json"
+cat >"$BIN/claude" <<'STUB'
+#!/usr/bin/env bash
+directive="${!#}"
+artifact="${directive#*Write }"
+printf '%s' '{"schema_version":"1","summary":"The line is still there.","findings":[],
+  "spec_checks":[{"item":"The line is gone","status":"violated","evidence":{"path":"notes.txt","line":2,"quote":"new line"}}],
+  "coverage":[{"file":"notes.txt","ranges":"all"}],
+  "receipts":[{"hunk":"notes.txt\tNEW\t1\t3","quote":"new line"}]}' >"${artifact%% FIRST with \{*}"
+STUB
+rm -rf "$REPO/.verdict/state" "$FIXTURE/posted.json"
+: >"$FIXTURE/calls.log"
+run_steps 1
+assert_file_grep "the gate names the point" "$EVAL_OUT" '^gate: spec .* fail .*The line is gone'
+assert_eq "the review reached the host before the gate" 1 "$(grep -c '/reviews --method POST' "$FIXTURE/calls.log")"
+assert_eq "it is a comment" COMMENT "$(jq -r .event "$FIXTURE/posted.json")"
+assert_eq "it says that the point is not met" true "$(jq '.body | contains("The line is gone")' "$FIXTURE/posted.json")"
+assert_file_nogrep "every host call was one the case knows, again" "$FIXTURE/calls.log" '^UNREGISTERED'
 
 eval_end

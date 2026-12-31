@@ -454,12 +454,19 @@ func (c *coordinator) resumeOffer() {
 	c.resumeBlocked = blocked
 }
 
+func (c *coordinator) executionGap(execution *panelcore.Execution) *core.RefusalError {
+	if execution.Problem() == "" || execution.SpecOnly() {
+		return nil
+	}
+	c.settleResumable(execution)
+	ref := c.st.refuse("review-insufficient", execution.Problem()+c.causeLines())
+	carryBlocked(ref, c.resumeBlocked)
+	return ref
+}
+
 func (c *coordinator) validateAggregate() *core.RefusalError {
 	execution := panelcore.CheckExecution(c.dir, nil)
-	if execution.Problem() != "" {
-		c.settleResumable(execution)
-		ref := c.st.refuse("review-insufficient", execution.Problem()+c.causeLines())
-		carryBlocked(ref, c.resumeBlocked)
+	if ref := c.executionGap(execution); ref != nil {
 		return ref
 	}
 	raw := coordinatorBytes(c.review)
@@ -477,12 +484,45 @@ func (c *coordinator) validateAggregate() *core.RefusalError {
 	if ref := recordcore.ReviewRefusal(check, false); ref != nil {
 		return ref
 	}
-	if ref := repair.InsufficientRefusal(check, ""); ref != nil {
+	if ref := unexplained(execution, check); ref != nil {
 		return ref
 	}
+	c.warnSpec(execution.SpecPoints)
 	c.aggregateResponse()
 	return nil
 }
+
+// unexplained refuses a review with a gap, unless its one error is a point that
+// a reviewer calls violated. An error of any other kind, or one that the list
+// had no room for, still ends the run.
+func unexplained(execution *panelcore.Execution, check recordcore.CheckResult) *core.RefusalError {
+	ref := repair.InsufficientRefusal(check, "")
+	if ref == nil || !execution.SpecOnly() || check.Errors != 1 {
+		return ref
+	}
+	want := execution.EvidenceProblem()
+	if slices.ContainsFunc(repair.Problems(check), func(p core.Problem) bool {
+		return p.Level == want.Level && p.Code == want.Code && p.Message == want.Message
+	}) {
+		return nil
+	}
+	return ref
+}
+
+// warnSpec hands a finished review on. A point that a reviewer calls violated
+// is what the review found, not a fault of the run: an exit of 1 here would
+// keep it from being posted. The no is the gate's, which reads the same point.
+func (c *coordinator) warnSpec(points []string) {
+	for _, point := range points[:min(len(points), shownPoints)] {
+		c.st.warn(core.Msgf("a reviewer says this point of the issue is not met: %s — the review is complete, but gate "+
+			"and post --approve say no to this change; %s", point, panelcore.SpecFix))
+	}
+	if more := len(points) - shownPoints; more > 0 {
+		c.st.warn(core.Msgf("%d more points of the issue are called not met, see spec_checks in review.json", more))
+	}
+}
+
+const shownPoints = 10
 
 func (c *coordinator) runDiscovery(ctx context.Context) *core.RefusalError {
 	args, ref := c.prepareDiscovery()
