@@ -425,6 +425,10 @@ func ReadLedger(path string) ([]draincore.LedgerEntry, error) {
 }
 
 func draft(ctx context.Context, r *cli.Runner, req Request, fl *flags, dir string, plan *draincore.File) (int, bool) {
+	_, policy, ref := runlaunch.Personal(req.Env)
+	if ref != nil {
+		return r.Refuse(ref), true
+	}
 	launch := &core.RunRequest{
 		Runtime: r.Read(core.ReadRequest{Runtime: &core.Runtime{Env: req.Env}}, coreexec.Watchdog{}).Runtime,
 		Repo:    req.Repo, Pr: req.Pr, RepoRoot: req.RepoRoot,
@@ -437,6 +441,8 @@ func draft(ctx context.Context, r *cli.Runner, req Request, fl *flags, dir strin
 
 		AllowAgentTooling: fl.agentTooling,
 		AllowAgentShell:   fl.agentShell,
+		SpendPolicy:       policy,
+		SpendReceipt:      true,
 	}
 	if launch.TimeoutRaw == "" {
 		launch.TimeoutRaw = runverb.DefaultTimeoutS

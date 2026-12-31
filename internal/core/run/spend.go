@@ -29,7 +29,7 @@ const (
 )
 
 func (st *state) authorizeSpend(ctx context.Context, dir string, rounds int) *core.RefusalError {
-	if st.drainDigest != "" {
+	if st.drainDigest != "" && !st.req.SpendReceipt {
 		return nil
 	}
 	captured, ref := st.spendCapture(dir)
