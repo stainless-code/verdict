@@ -169,3 +169,11 @@ func TestAFailureNamedInTheStreamIsShown(t *testing.T) {
 		})
 	}
 }
+
+// One line can be longer than what is kept of stderr. Its end says why.
+func TestAFailedAgentShowsTheEndOfALongLine(t *testing.T) {
+	const reason = "ERROR: Invalid API key or expired login"
+	message, tail := failedSaying(t, way{"claude", "1", "diagnostic"}, "", strings.Repeat("retrying, ", 9000)+reason)
+	assertShows(t, message, reason)
+	assertShows(t, tail, reason)
+}

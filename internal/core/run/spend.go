@@ -179,10 +179,14 @@ func (st *state) authorizeMonthlyCap(projection spend.Projection, policy spend.P
 	}
 	projected := projectedString(projection)
 	projUnknown := projectionUnknown(projection, projected)
+	combined := sumExact(mtd.KnownUSD, projected)
 	if refusal := st.checkMonthlyUnknown(policy, mtd.UnknownCount > 0, projUnknown); refusal != nil {
+		// One consent lifts both limits, so it hears of both.
+		if spend.Exceeds(combined, policy.MonthlyCap) {
+			refusal.Message += "; and the " + monthlyExceedsMessage(policy, mtd, projected, combined)
+		}
 		return refusal
 	}
-	combined := sumExact(mtd.KnownUSD, projected)
 	return st.checkMonthlyExceeds(policy, mtd, projected, combined, projUnknown)
 }
 

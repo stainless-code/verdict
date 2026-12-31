@@ -971,7 +971,7 @@ func (st *state) spawnAt(ctx context.Context, path string, argv []string, timeou
 		Env:           env,
 		Dir:           dir,
 		OutputCap:     coreexec.VerifyOutputCap,
-		StderrTailCap: tailCap,
+		StderrTailCap: stderrTailCap,
 		GracePeriod:   agentGracePeriod,
 		NewSession:    session,
 		ExtraFiles:    extra,
@@ -1181,22 +1181,35 @@ func (st *state) signInHint(args *launchArgs) core.Trusted {
 		agentsWith(func(def *agentcatalog.Launch) bool { return def.SandboxSignIn == agentcatalog.SignInVerified })))
 }
 
-// readable is what the agent printed, for a person: all of it, or its own words
-// where verdict asked it for the machine format that carries its cost. A
-// commander puts both streams into [core.Result.Stdout], so the words come from
-// the tap, which saw stdout alone.
-func readable(out spawned) string {
+// stderrTailCap keeps far more than is ever shown, so that a secret the cut
+// goes through is not near the end that is.
+const stderrTailCap = 256 << 10
+
+// readable is what the agent printed, for a person and redacted: all of it, or
+// its own words where verdict asked it for the machine format that carries its
+// cost. A commander puts both streams into [core.Result.Stdout], so the words
+// come from the tap, which saw stdout alone.
+func (st *state) readable(out spawned, argSecrets []string) string {
 	if out.res == nil {
 		return ""
 	}
 	if out.tap == nil {
-		return out.res.Stdout + out.res.Stderr
+		return st.redactAll(out.res.Stdout+out.res.Stderr, argSecrets)
 	}
-	said, diagnostics := agentusage.Said(out.tap), cmp.Or(out.res.StderrTail, tailOf(out.res.Stderr, tailCap))
+	said, diagnostics := st.redactAll(agentusage.Said(out.tap), argSecrets), st.diagnostics(out.res, argSecrets)
 	if said != "" && diagnostics != "" {
 		said += newline
 	}
 	return said + diagnostics
+}
+
+// diagnostics is the redacted end of stderr.
+func (st *state) diagnostics(res *core.Result, argSecrets []string) string {
+	text := cmp.Or(res.StderrTail, tailOf(res.Stderr, tailCap))
+	if res.StderrTailCut {
+		text = afterCut(text, slices.Concat(secretValues(st.req.Environ), argSecrets))
+	}
+	return st.redactAll(text, argSecrets)
 }
 
 const messageTailCap = 600
@@ -1204,7 +1217,8 @@ const messageTailCap = 600
 const agentOutputTag = "  agent: "
 
 func (st *state) agentOutput(args *launchArgs, out spawned) string {
-	clean := st.redact(args, readable(out))
+	_, argSecrets := st.displayArgv(args)
+	clean := st.readable(out, argSecrets)
 	tail := strings.TrimSpace(strings.ToValidUTF8(tailOf(clean, messageTailCap), ""))
 	if tail == "" {
 		return ""
@@ -1236,7 +1250,7 @@ func (st *state) recordOutcome(rec *launcher, dir string, ended, started time.Ti
 		if err := writeRunOutput(filepath.Join(dir, runOutputFile), output); err != nil {
 			st.warn(err.Error())
 		}
-		rec.OutputTail = st.tail(readable(out), argSecrets)
+		rec.OutputTail = strings.ToValidUTF8(tailOf(st.readable(out, argSecrets), tailCap), "")
 		rec.Exit = &res.ExitCode
 		rec.TimedOut = &res.TimedOut
 	}
@@ -1253,10 +1267,6 @@ func (st *state) recordOutcome(rec *launcher, dir string, ended, started time.Ti
 	}
 	_, ref := writeLauncher(filepath.Join(dir, launcherFile), rec)
 	return ref
-}
-
-func (st *state) tail(output string, argSecrets []string) string {
-	return strings.ToValidUTF8(tailOf(st.redactAll(output, argSecrets), tailCap), "")
 }
 
 func (st *state) response(args *launchArgs, rec *launcher, res *core.Result, art artifactState,

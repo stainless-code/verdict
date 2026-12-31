@@ -13,7 +13,6 @@ import (
 	"io"
 	"os"
 	osexec "os/exec"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -77,8 +76,7 @@ func (d Watchdog) Run(ctx context.Context, cmd *core.Command) (core.Result, erro
 	if stderr != nil {
 		res.StderrTail = stderr.String()
 		if stderr.Truncated() {
-			res.StderrTail = TrimTailNotice(res.StderrTail, cmd.StderrTailCap)
-			_, res.StderrTail, _ = strings.Cut(res.StderrTail, "\n")
+			res.StderrTail, res.StderrTailCut = TrimTailNotice(res.StderrTail, cmd.StderrTailCap), true
 		}
 	}
 	return res, nil

@@ -23,6 +23,9 @@ func agentUsageLimited(agent string, structured bool, res *core.Result) bool {
 	if stderr == "" {
 		stderr = tailOf(res.Stderr, tailCap)
 	}
+	if res.StderrTailCut {
+		_, stderr, _ = strings.Cut(stderr, newline)
+	}
 	if limitDiagnostic(agent, finalDiagnostic(agent, verifycore.SanitizeTail(stderr, nil))) {
 		return true
 	}

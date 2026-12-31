@@ -191,3 +191,53 @@ func TestOnlyTheWholeRunSettlesItsReceipt(t *testing.T) {
 		t.Errorf("bundle spend = %+v, want 0.02 known and the run's cost unknown", total)
 	}
 }
+
+// TestACutStderrShowsNoPartOfASecret keeps the end of a long stderr that
+// begins in the middle of a secret, and shrinks so far when it is redacted
+// that its start is shown too.
+func TestACutStderrShowsNoPartOfASecret(t *testing.T) {
+	t.Parallel()
+	secret := strings.Repeat("k3y-", 1000) + "\nk3y<\"3nd"
+	quoted := strings.NewReplacer("\n", `\n`, `"`, `\"`).Replace(secret)
+	long := strings.Repeat("retrying, ", 900)
+	for name, text := range map[string]string{
+		"its first line":        secret[2001:] + "\n" + strings.Repeat(secret+"\n", 20) + "the reason",
+		"its last line":         secret[len(secret)-4:] + "\nthe reason",
+		"written as JSON":       quoted[2001:] + "\", more\n" + "the reason",
+		"one long line":         secret[4001:] + long + "the reason",
+		"a header of its own":   "c dXNlcjprM3ktazN5LQ==\nthe reason",
+		"no secret, one line":   long + "the reason",
+		"no secret, many lines": "half a line\n" + long + "\nthe reason",
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			req, cmdr, dir := oneFinder(t, nil, "", claudeResult(t, "I could not continue.", "0.25"))
+			req.Environ = append(req.Environ, "SERVICE_PASSWORD="+secret)
+			cmdr.res.ExitCode, cmdr.res.StderrTailCut, cmdr.res.StderrTail = 3, true, text
+			_, ref := Run(t.Context(), req)
+			if ref == nil || !strings.Contains(ref.Message, "the reason") {
+				t.Fatalf("refusal = %v, want the end of stderr", ref)
+			}
+			shown := ref.Message + string(readFile(t, dir+"/launcher.json"))
+			for _, part := range []string{"k3y", "3nd", "dXNl"} {
+				if strings.Contains(shown, part) {
+					t.Errorf("%q of the secret is readable: %.300s", part, shown)
+				}
+			}
+		})
+	}
+}
+
+// TestARefusalForAnUnknownCostNamesTheLimitToo answers a consent that lifts
+// both limits.
+func TestARefusalForAnUnknownCostNamesTheLimitToo(t *testing.T) {
+	t.Parallel()
+	for spent, over := range map[string]bool{"0.5": false, "1.5": true} {
+		req, _, _ := oneFinder(t, &spend.Policy{MonthlyCap: "1", RequireKnown: true}, spent, "")
+		_, ref := Run(t.Context(), req)
+		if ref == nil || ref.Code != "budget-unknown" ||
+			strings.Contains(ref.Message, "monthly spend ceiling $1 exceeded — month-to-date $1.5") != over {
+			t.Errorf("spent %s: refusal = %v, want budget-unknown, naming the ceiling: %v", spent, ref, over)
+		}
+	}
+}

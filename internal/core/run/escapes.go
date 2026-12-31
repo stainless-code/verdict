@@ -1,8 +1,10 @@
 package run
 
 import (
+	"bytes"
 	"encoding/json"
 	"regexp"
+	"strings"
 )
 
 var escapeRun = regexp.MustCompile(`(?:\\(?:u[0-9a-fA-F]{4}|["\\/bfnrt]))+`)
@@ -33,4 +35,50 @@ func unescaped(run string) string {
 		return run
 	}
 	return text
+}
+
+// longestUnknown is more than a token or a header takes that redaction knows
+// by its beginning only.
+const longestUnknown = 4 << 10
+
+// afterCut drops the start of a text that was cut anywhere: the rest of a
+// secret the cut went through, which redaction would not know, and the rest of
+// that line. Of a text that is one long line it keeps the end.
+func afterCut(text string, secrets []string) string {
+	rest := 0
+	for _, secret := range secrets {
+		for _, written := range append(jsonForms(secret), secret) {
+			rest = max(rest, overlap(written, text))
+		}
+	}
+	text = text[rest:]
+	if _, lines, ok := strings.Cut(text, newline); ok {
+		return lines
+	}
+	return text[min(len(text), longestUnknown):]
+}
+
+// overlap is the length of the longest end of secret that text begins with.
+func overlap(secret, text string) int {
+	for n := min(len(secret), len(text)); n > 0; n-- {
+		if strings.HasPrefix(text, secret[len(secret)-n:]) {
+			return n
+		}
+	}
+	return 0
+}
+
+// jsonForms is how a JSON string can hold secret, with "<" and its like
+// escaped or not.
+func jsonForms(secret string) []string {
+	var forms []string
+	for _, html := range []bool{true, false} {
+		var out bytes.Buffer
+		enc := json.NewEncoder(&out)
+		enc.SetEscapeHTML(html)
+		if enc.Encode(secret) == nil {
+			forms = append(forms, strings.TrimSuffix(strings.TrimPrefix(strings.TrimSpace(out.String()), `"`), `"`))
+		}
+	}
+	return forms
 }

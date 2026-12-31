@@ -43,7 +43,10 @@ type Result struct {
 	Stdout     string
 	Stderr     string
 	StderrTail string
-	ExitCode   int
+	// StderrTailCut is true when StderrTail begins in the middle of what the
+	// process wrote, which can be in the middle of a line, and of a secret.
+	StderrTailCut bool
+	ExitCode      int
 	// TimedOut is true past the budget, and with Decoy.
 	TimedOut bool
 	// Decoy marks a command that exited by itself, with ExitCode its own, and
