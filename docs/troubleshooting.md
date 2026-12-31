@@ -1603,7 +1603,7 @@ Fix: remove the named path from the bundle, then re-run.
 
 Cause: `run --max-cost-usd` ended the run. Its launches cost as much as the limit allows, too little of it was left for another launch, `claude` stopped at its part of it, or a launch did not say what it cost, so the limit could not be held. The message says what the run cost and what is missing.
 
-Fix: with two finders, where the message offers it, re-run with `--resume`: finished reviewers are kept, and the new run has the whole limit to itself. Otherwise run again with a higher `--max-cost-usd`, or with a smaller change (`fetch` with a paths filter). When a launch did not say what it cost, a higher limit does not help: run again, and if that ends the same way, run without `--max-cost-usd` and bound the run with `--timeout` and `--rounds`. See [A limit for one run](manual.md#a-limit-for-one-run-run---max-cost-usd).
+Fix: with two finders, where the message offers it, re-run with `--resume`: finished reviewers are kept, and the new run has the whole limit to itself. Otherwise run again with a higher `--max-cost-usd`, or with a smaller change (`fetch` with a paths filter). When a launch did not say what it cost, a higher limit does not help: run again, and if that ends the same way, run without `--max-cost-usd` and bound the run with `--timeout` and `--rounds`. See [A limit for one run](https://github.com/stainless-code/verdict/blob/main/docs/manual.md#a-limit-for-one-run-run---max-cost-usd).
 
 ## `run-mismatch`
 
