@@ -47,7 +47,7 @@ type staged struct {
 }
 
 func (g Git) batchIDs(ctx context.Context, b *hashBatch, copyTo string) (map[string]string, staged, error) {
-	if g.recheck != nil {
+	if g.recheck != nil && !g.recheck.fresh {
 		ids, err := g.exactIDs(ctx, b)
 		return ids, staged{}, err
 	}

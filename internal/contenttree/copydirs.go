@@ -199,7 +199,8 @@ func (f *found) look(dir *os.Root) error {
 	case info.Mode()&fs.ModeSymlink != 0:
 		f.kind = Link
 	case info.Mode().IsRegular():
-		f.exec = fileModeOf(f.entry, info) == execMode
+		f.now = fileModeOf(f.entry, info)
+		f.exec = f.now == execMode
 	default:
 		f.kind = absent
 	}

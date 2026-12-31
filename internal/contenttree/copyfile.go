@@ -49,13 +49,14 @@ func (c *copying) copyFiles(dir *os.Root, files []*found) error {
 func (c *copying) copyFile(dir *os.Root, f *found, buf []byte) (convert bool, err error) {
 	in, err := openIn(dir, path.Base(f.path))
 	if errors.Is(err, fs.ErrNotExist) {
-		return false, nil // deleted since the look
+		f.kind = absent // deleted since the look
+		return false, nil
 	}
 	if err != nil {
 		return false, err
 	}
 	defer func() { _ = in.Close() }()
-	out, err := os.OpenFile(c.to(f.path), os.O_WRONLY|os.O_CREATE|os.O_EXCL, f.perm())
+	out, err := os.OpenFile(c.to(f.path), os.O_WRONLY|os.O_CREATE|os.O_EXCL, c.modes.of(f))
 	if err != nil {
 		return false, err //nolint:wrapcheck // the path error names it
 	}

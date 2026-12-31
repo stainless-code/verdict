@@ -232,7 +232,7 @@ func TestOwnDirsHasOnlyWhatItMade(t *testing.T) {
 	root := rootWith(t)
 	at := func(name string) string { return filepath.Join(root.Name(), name) }
 	var own ownDirs
-	isNew, err := own.mkdir(at("mine"))
+	isNew, err := own.mkdir(at("mine"), ownerDirPerm)
 	if err := errors.Join(err, root.Mkdir("other", 0o700)); err != nil || !isNew {
 		t.Fatal(isNew, err)
 	}
