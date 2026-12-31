@@ -215,3 +215,15 @@ func dropName(name string) bool {
 func gitPinned(name string) bool {
 	return gitLeak(name) || slices.ContainsFunc(gitIdentity, func(kv [2]string) bool { return kv[0] == name })
 }
+
+// GitSetting is env with one of git's settings changed. A repository's own
+// configuration cannot change those that [GitConfig] sets.
+func GitSetting(env []string, key, value string) []string {
+	for _, kv := range env {
+		name, set, _ := strings.Cut(kv, envSep)
+		if n, ok := strings.CutPrefix(name, "GIT_CONFIG_KEY_"); ok && set == key {
+			return append(slices.Clone(env), "GIT_CONFIG_VALUE_"+n+envSep+value)
+		}
+	}
+	panic("testenv sets no " + key)
+}
