@@ -39,7 +39,7 @@ func TestCopyRefusesAFileMadeAgainAfterTheWalkSawIt(t *testing.T) {
 	}
 	at := filepath.Join(src, "a.go")
 	recreateAt(t, at)
-	to := copier{stamps: map[string]stamp{}, summed: func(string, int64) bool { return false }}
+	to := copier{stamps: map[string]stamp{}}
 	err = to.entry(at, filepath.Join(dst, "a.go"), "a.go", entries[0])
 	if err == nil || !strings.Contains(err.Error(), "changed while it was copied") {
 		t.Errorf("the copy gave %v, want the changed file refused", err)
@@ -63,7 +63,7 @@ func TestAViewAncestorMadeAgainIsNamedReplaced(t *testing.T) {
 	t.Parallel()
 	for _, rel := range []string{".verdict", ".verdict/state"} {
 		ws, root := fakeCanonical(t, map[string]string{"src/main.go": originalMain})
-		v, err := ws.open(t.Context(), bundleDir(root), here, expectedArtifacts(here, reviewFile, nil), 30)
+		v, err := ws.open(t.Context(), bundleDir(root), here, 30)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -92,7 +92,7 @@ func assertSettledRefuses(t *testing.T, rel, want string) {
 	ws, root := fakeCanonical(t, map[string]string{"src/main.go": originalMain})
 	bundle := bundleDir(root)
 	expect := expectedArtifacts(here, reviewFile, nil)
-	v, err := ws.open(t.Context(), bundle, here, expect, 30)
+	v, err := ws.open(t.Context(), bundle, here, 30)
 	if err != nil {
 		t.Fatal(err)
 	}

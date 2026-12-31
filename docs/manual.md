@@ -5712,11 +5712,12 @@ agent left unreadable in the bundle copy is named as `(unreadable)` and not
 copied back, whether or not the launch expected it; Linux names one it did not
 expect with the other discarded writes. The discarded-writes
 warning checks the review snapshot's files — the tree's and the bundle copy's
-alike — for changes to size, modification time, and mode. It also checks
-content for files up to 1 MiB, spending one budget of 64 MiB or 16,384 files
-per launch in walk order, tree first; a larger file, or one past the budget, is
-compared by metadata only, so a same-size rewrite that restores its
-modification time can slip through there. A write
+alike — for changes to size, modification time, and mode, and reads each one
+again, whatever its size, to compare its SHA-256 with that of the bytes verdict
+wrote. So it also names a rewrite that puts all three back, and one by a
+process that an earlier agent left running, from the moment the copy is made. A
+file that git writes into the copy counts from when verdict has read it back. What
+is put back before the agent ends is not named. A write
 beyond the wrapper (further up with `..`, or to an absolute path) is neither
 discarded nor seen by the copy: the review sandbox blocks it on macOS and
 Linux, and `claude`'s (while your own Claude settings allow no write tool)
@@ -5755,9 +5756,8 @@ fingerprinted when it is taken — every entry's path, mode, size, and
 modification time, plus its inode and change time on unix — and a launch
 that changed it anyway refuses every later launch's copy
 (`agent-spawn-failed`, naming the change) instead of handing the change on.
-On unix that catches any write, even one that restores a file's size, mode,
-and modification time, since the change time moves with it; on Windows a
-same-size rewrite that restores the modification time is not caught.
+Each copy is also compared with the SHA-256 that verdict took of every file when
+it wrote the snapshot, on every system, and a difference refuses the same way.
 
 What holds, and for whom. The agent starts in its copy, where every agent's
 edit tools aim, so its writes to paths that resolve inside the copy land
