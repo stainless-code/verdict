@@ -1,9 +1,13 @@
 package run
 
 import (
+	"cmp"
 	"context"
+	"encoding/json"
 	"slices"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/stainless-code/verdict/internal/core"
 	"github.com/stainless-code/verdict/internal/core/journal"
@@ -57,12 +61,20 @@ func (m *month) mostOfIt() string {
 	return ", most of it in " + strings.Join(most, ", ")
 }
 
+// monthBase is the user's state folder, "" for one without a home.
+func (st *state) monthBase() string {
+	if st.req.Runtime == nil {
+		return ""
+	}
+	return journal.StateDir(st.req.Env)
+}
+
 // monthSoFar takes the receipts of this repository over into the user's file
 // for the month and adds that up. Without a home folder there is no such file,
 // and only what this checkout recorded counts. The caller holds the lock.
 func (st *state) monthSoFar(ctx context.Context) (*month, *core.RefusalError) {
 	root, now := st.req.RepoRootPath(), st.now()
-	base := journal.StateDir(st.req.Env)
+	base := st.monthBase()
 	if base == "" {
 		mtd := spend.AggregateMTD(readcommon.StateDir(root), now)
 		return &month{all: mtd, here: mtd, alone: true}, unreadableSpend(mtd.Unreadable)
@@ -83,11 +95,12 @@ func (st *state) monthSoFar(ctx context.Context) (*month, *core.RefusalError) {
 	if err != nil {
 		return nil, unreadableSpend([]error{err})
 	}
-	return sumMonth(entries, of, name), nil
+	return sumMonth(entries, spend.Asking{Own: receiptIDPrefix + st.receiptID, At: now}, name), nil
 }
 
-func sumMonth(entries []spend.Entry, of, name string) *month {
-	total, repositories := spend.SumMonth(entries)
+func sumMonth(entries []spend.Entry, who spend.Asking, name string) *month {
+	of := spend.MonthFor(who.At)
+	total, repositories := spend.SumMonth(entries, who)
 	sums := &month{all: total.MTD(of), here: spend.MTD{Month: of}, most: repositories}
 	if i := slices.IndexFunc(repositories, func(r spend.RepositorySum) bool { return r.Repository == name }); i >= 0 {
 		sums.here = repositories[i].MTD(of)
@@ -95,10 +108,50 @@ func sumMonth(entries []spend.Entry, of, name string) *month {
 	return sums
 }
 
+// reserveMonth tells the user's other runs what this one will likely cost while
+// it is at work: its projection, its own limit, or what runs in this repository
+// usually cost. The caller holds the lock.
+func (st *state) reserveMonth(ctx context.Context, projection spend.Projection, rounds int) *core.RefusalError {
+	base, now := st.monthBase(), st.now()
+	if base == "" || st.receiptID == "" {
+		return nil
+	}
+	of, name := spend.MonthFor(now), core.RepositoryName(ctx, st.req.Commander, st.req.RepoRootPath())
+	entries, err := spend.ReadMonth(base, of)
+	if err != nil {
+		return unreadableSpend([]error{err})
+	}
+	likely := cmp.Or(projectedString(projection), st.req.MaxCostUSD, spend.UsualCost(entries, name))
+	if likely == "" {
+		return nil
+	}
+	held := spend.Entry{
+		ID: receiptIDPrefix + st.receiptID, At: core.NowUTC(now), Repository: name, Reserved: json.Number(likely),
+		Until: now.Add(st.longest(rounds)).UTC().Format(time.RFC3339),
+	}
+	if err := spend.AddToMonth(base, of, []spend.Entry{held}); err != nil {
+		return unreadableSpend([]error{err})
+	}
+	return nil
+}
+
+const receiptIDPrefix = "invocation:"
+
+// longest is how long this run can be at work: each round and its second
+// launch up to the watchdog, and with two reviewers their checks after that.
+func (st *state) longest(rounds int) time.Duration {
+	seconds, err := strconv.Atoi(cmp.Or(st.req.TimeoutRaw, DefaultTimeoutS))
+	if err != nil {
+		seconds = 0
+	}
+	const launchesEach = 2
+	return time.Duration(seconds*max(rounds, 1)*launchesEach*st.finders()) * time.Second
+}
+
 // keepMonth writes down what this run cost where the user's other repositories
 // find it, with and without a limit: one that is set later counts it too.
 func (st *state) keepMonth(ctx context.Context) {
-	base := journal.StateDir(st.req.Env)
+	base := st.monthBase()
 	if base == "" || !st.req.SpendReceipt || !st.meter.launched() {
 		return
 	}

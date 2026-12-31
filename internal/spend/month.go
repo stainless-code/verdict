@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/stainless-code/verdict/internal/atomic"
 	"github.com/stainless-code/verdict/internal/jq"
@@ -28,6 +29,10 @@ type Entry struct {
 	USD json.Number `json:"usd,omitempty"`
 	// AtLeast is the known part of a cost that is not known as a whole.
 	AtLeast json.Number `json:"at_least_usd,omitempty"`
+	// Reserved is what a run that is not settled will likely cost. It counts for
+	// other runs until Until, when this one cannot be running any more.
+	Reserved json.Number `json:"reserved_usd,omitempty"`
+	Until    string      `json:"reserved_until,omitempty"`
 	// Superseded takes the receipt out of the month: another one of its bundle
 	// speaks for the same run now. It is never written.
 	Superseded bool `json:"-"`
@@ -76,7 +81,7 @@ func ReadMonth(base, month string) ([]Entry, error) {
 }
 
 func (e *Entry) valid() bool {
-	for _, amount := range []json.Number{e.USD, e.AtLeast} {
+	for _, amount := range []json.Number{e.USD, e.AtLeast, e.Reserved} {
 		if _, ok := ParseAmount(amount.String()); amount != "" && !ok {
 			return false
 		}
@@ -101,19 +106,34 @@ func AddToMonth(base, month string, entries []Entry) error {
 
 func mergeMonth(kept, entries []Entry) []Entry {
 	merged := slices.Clone(kept)
-	for _, entry := range entries {
-		i := slices.IndexFunc(merged, func(have Entry) bool { return have.ID == entry.ID })
-		switch {
-		case i < 0 && !entry.Superseded:
-			merged = append(merged, entry)
-		case i < 0:
-		case entry.Superseded:
-			merged = slices.Delete(merged, i, i+1)
-		case merged[i].USD == "" || entry.USD != "":
-			merged[i] = entry
-		}
+	for i := range entries {
+		merged = mergeEntry(merged, &entries[i])
 	}
 	return merged
+}
+
+func mergeEntry(merged []Entry, entry *Entry) []Entry {
+	i := slices.IndexFunc(merged, func(have Entry) bool { return have.ID == entry.ID })
+	switch {
+	case i < 0 && entry.Superseded:
+	case i < 0:
+		merged = append(merged, *entry)
+	case entry.Superseded:
+		merged = slices.Delete(merged, i, i+1)
+	case merged[i].USD == "" || entry.USD != "":
+		merged[i] = entry.after(&merged[i])
+	}
+	return merged
+}
+
+// after is the entry in the place of the one before it. The bundle it was read
+// from knows of no reservation, so that stays until the run is settled.
+func (e *Entry) after(before *Entry) Entry {
+	next := *e
+	if e.USD == "" && e.Reserved == "" {
+		next.Reserved, next.Until = before.Reserved, before.Until
+	}
+	return next
 }
 
 func writeMonth(path string, entries []Entry) error {
@@ -134,9 +154,16 @@ func writeMonth(path string, entries []Entry) error {
 	return nil
 }
 
+// Asking is the run that wants to know the sum: its own reservation is not for
+// itself.
+type Asking struct {
+	At  time.Time
+	Own string
+}
+
 // SumMonth adds the receipts up, for all repositories together and for each,
 // the most expensive first.
-func SumMonth(entries []Entry) (total RepositorySum, repositories []RepositorySum) {
+func SumMonth(entries []Entry, who Asking) (total RepositorySum, repositories []RepositorySum) {
 	amounts, all := map[string]*big.Rat{}, new(big.Rat)
 	sums := map[string]*RepositorySum{}
 	entries = slices.DeleteFunc(slices.Clone(entries), func(e Entry) bool { return strings.HasPrefix(e.ID, known) })
@@ -145,7 +172,7 @@ func SumMonth(entries []Entry) (total RepositorySum, repositories []RepositorySu
 		if sums[name] == nil {
 			sums[name], amounts[name] = &RepositorySum{Repository: name}, new(big.Rat)
 		}
-		usd := entries[i].count(sums[name])
+		usd := entries[i].count(sums[name], who)
 		amounts[name].Add(amounts[name], usd)
 		all.Add(all, usd)
 	}
@@ -165,14 +192,36 @@ func SumMonth(entries []Entry) (total RepositorySum, repositories []RepositorySu
 	return total, repositories
 }
 
-func (e *Entry) count(sum *RepositorySum) *big.Rat {
+func (e *Entry) count(sum *RepositorySum, who Asking) *big.Rat {
 	if usd, ok := ParseAmount(e.USD.String()); ok {
 		sum.Known++
 		return usd
 	}
 	sum.Unknown++
-	if part, ok := ParseAmount(e.AtLeast.String()); ok {
-		return part
+	part, ok := ParseAmount(e.AtLeast.String())
+	if !ok {
+		part = new(big.Rat)
 	}
-	return new(big.Rat)
+	until, err := time.Parse(time.RFC3339, e.Until)
+	if held, ok := ParseAmount(e.Reserved.String()); ok && err == nil && e.ID != who.Own && who.At.Before(until) && held.Cmp(part) > 0 {
+		return held
+	}
+	return part
+}
+
+// UsualCost is the median of what the settled runs of a repository cost, ""
+// without any.
+func UsualCost(entries []Entry, repository string) string {
+	var amounts []*big.Rat
+	for i := range entries {
+		usd, ok := ParseAmount(entries[i].USD.String())
+		if ok && entries[i].Repository == repository && !strings.HasPrefix(entries[i].ID, known) {
+			amounts = append(amounts, usd)
+		}
+	}
+	if len(amounts) == 0 {
+		return ""
+	}
+	slices.SortFunc(amounts, func(a, b *big.Rat) int { return a.Cmp(b) })
+	return FormatRat(amounts[len(amounts)/mtdBigTwo])
 }

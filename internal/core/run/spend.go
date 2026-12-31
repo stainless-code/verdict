@@ -14,7 +14,6 @@ import (
 	"github.com/stainless-code/verdict/internal/atomic"
 	"github.com/stainless-code/verdict/internal/config"
 	"github.com/stainless-code/verdict/internal/core"
-	"github.com/stainless-code/verdict/internal/core/journal"
 	panelcore "github.com/stainless-code/verdict/internal/core/panel"
 	"github.com/stainless-code/verdict/internal/jq"
 	"github.com/stainless-code/verdict/internal/readcommon"
@@ -132,7 +131,10 @@ func (st *state) authorizeProjection(ctx context.Context, dir string, captured *
 	st.warnUncounted(policy.MonthlyCap)
 	st.warnMonthlyInCI(policy.MonthlyCap)
 	st.warnMonthlyAlone(policy.MonthlyCap)
-	return st.checkAndRecord(ctx, dir, captured.Execution.ID, rounds, phases, projection, policy)
+	if ref := st.checkAndRecord(ctx, dir, captured.Execution.ID, rounds, phases, projection, policy); ref != nil {
+		return ref
+	}
+	return st.reserveMonth(ctx, projection, rounds)
 }
 
 func (st *state) checkAndRecord(ctx context.Context, dir, execution string, rounds int,
@@ -154,7 +156,7 @@ func (st *state) checkAndRecord(ctx context.Context, dir, execution string, roun
 // checkout, like the sums.
 func (st *state) acquireMonthlyLock(ctx context.Context) (func(), *core.RefusalError) {
 	store := filepath.Join(readcommon.StateDir(st.req.RepoRootPath()), "monthly-spend")
-	if base := journal.StateDir(st.req.Env); base != "" {
+	if base := st.monthBase(); base != "" {
 		store = filepath.Join(filepath.Dir(spend.MonthFile(base, "")), "month")
 	}
 	if err := storepath.MkdirAll(filepath.Dir(store), stateDirMode); err != nil {
@@ -168,7 +170,7 @@ func (st *state) acquireMonthlyLock(ctx context.Context) (func(), *core.RefusalE
 }
 
 func (st *state) holdMonthlyLock(ctx context.Context, policy spend.Policy) (func(), *core.RefusalError) {
-	if policy.MonthlyCap == "" {
+	if policy.MonthlyCap == "" && st.monthBase() == "" {
 		return func() {}, nil
 	}
 	return st.acquireMonthlyLock(ctx)
@@ -350,7 +352,10 @@ func capturedSpendPolicy(captured *config.RunState) spend.Policy {
 	}
 	policy.Budget = resolvedBudget(settings)
 	policy.MonthlyCap = monthlyCapString(settings)
-	policy.Monthly = &spend.MonthlyLimits{Yours: usdOf(settings.Spend.MonthlyPersonalCap), Repository: usdOf(settings.Spend.MonthlyRepoCap)}
+	limits := spend.MonthlyLimits{Yours: usdOf(settings.Spend.MonthlyPersonalCap), Repository: usdOf(settings.Spend.MonthlyRepoCap)}
+	if limits != (spend.MonthlyLimits{}) {
+		policy.Monthly = &limits
+	}
 	return policy
 }
 
@@ -420,7 +425,7 @@ func (st *state) warnUncounted(monthlyCap string) {
 }
 
 func (st *state) warnMonthlyAlone(monthlyCap string) {
-	if monthlyCap != "" && journal.StateDir(st.req.Env) == "" {
+	if monthlyCap != "" && st.monthBase() == "" {
 		st.warn("this user has no home folder to keep a month's costs in, so your monthly limit of $" + monthlyCap +
 			" counts only what this checkout has recorded")
 	}

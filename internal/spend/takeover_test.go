@@ -42,7 +42,7 @@ func TestEveryWorktreeIsTakenOverAndToldOfOnce(t *testing.T) {
 	if got := takeOver(t, base, main, linked); got != "" {
 		t.Errorf("told again: %q", got)
 	}
-	if total, _ := SumMonth(readBack(t, base)); total.USD != "1" || total.Known != 2 {
+	if total, _ := SumMonth(readBack(t, base), Asking{}); total.USD != "1" || total.Known != 2 {
 		t.Errorf("month = %+v, want $1 for two runs", total)
 	}
 }

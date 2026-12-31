@@ -25,7 +25,7 @@ func taken(t *testing.T, base, bundle string, files map[string]string) Repositor
 	if err := AddToMonth(base, "2026-12", rows); err != nil {
 		t.Fatal(err)
 	}
-	total, _ := SumMonth(readBack(t, base))
+	total, _ := SumMonth(readBack(t, base), Asking{})
 	return total
 }
 

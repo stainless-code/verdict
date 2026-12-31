@@ -84,7 +84,7 @@ func TestAReviewWithoutALimitIsKeptForTheMonth(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if total, _ := spend.SumMonth(entries); total.USD != "0.25" || total.Known != 1 {
+	if total, _ := spend.SumMonth(entries, spend.Asking{}); total.USD != "0.25" || total.Known != 1 {
 		t.Errorf("month = %+v, want the one review for $0.25", total)
 	}
 }
@@ -98,5 +98,24 @@ func requireRefusal(t *testing.T, ref *core.RefusalError, says []string) {
 		if !strings.Contains(ref.Message, want) {
 			t.Errorf("message %q lacks %q", ref.Message, want)
 		}
+	}
+}
+
+// The other run is in another repository, so it sees only the user's file.
+func TestARunThatIsAtWorkCountsForTheNext(t *testing.T) {
+	t.Parallel()
+	policy := spend.Policy{MonthlyCap: "20", Monthly: &spend.MonthlyLimits{Yours: "20"}}
+	first := monthlyRun(t, &policy)
+	first.req.MaxCostUSD, first.receiptID = "8", "e1@now"
+	if ref := first.reserveMonth(t.Context(), spend.Projection{}, 1); ref != nil {
+		t.Fatal(ref)
+	}
+	second := monthlyRun(t, &policy)
+	second.req.Env["XDG_STATE_HOME"] = first.req.Env["XDG_STATE_HOME"]
+	if ref := second.authorizeMonthlyCap(t.Context(), costing(2), policy); ref == nil || !strings.Contains(ref.Message, "$18.5") {
+		t.Errorf("refusal = %v, want one that counts the $8 of the run at work", ref)
+	}
+	if ref := first.authorizeMonthlyCap(t.Context(), costing(2), policy); ref != nil {
+		t.Errorf("a run counts its own reservation: %v", ref)
 	}
 }

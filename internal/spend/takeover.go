@@ -23,7 +23,7 @@ func TakeOver(base, month, repository string, stateDirs []string) (earlier strin
 	}
 	seen := Entry{ID: known + repository, Repository: repository, USD: "0"}
 	if !slices.ContainsFunc(kept, func(have Entry) bool { return have.ID == seen.ID }) {
-		if sum, _ := SumMonth(mergeMonth(nil, found)); sum.USD != "0" {
+		if sum, _ := SumMonth(mergeMonth(nil, found), Asking{}); sum.USD != "0" {
 			earlier = sum.USD
 		}
 		found = append(found, seen)

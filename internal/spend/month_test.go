@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 func addTo(t *testing.T, base string, entries ...Entry) {
@@ -94,7 +95,7 @@ func TestAMonthIsSummedPerRepository(t *testing.T) {
 		{ID: "c", Repository: "small", USD: "0.2"},
 		{ID: "d", Repository: "big", AtLeast: "0.5"},
 		{ID: "e", Repository: "open"},
-	})
+	}, Asking{})
 	if want := (RepositorySum{USD: "3.8", Known: 3, Unknown: 2}); total != want {
 		t.Errorf("total = %+v, want %+v", total, want)
 	}
@@ -105,5 +106,54 @@ func TestAMonthIsSummedPerRepository(t *testing.T) {
 	}
 	if !reflect.DeepEqual(repositories, want) {
 		t.Errorf("repositories = %+v, want the biggest first: %+v", repositories, want)
+	}
+}
+
+// Two runs that start together: the second must see what the first will likely
+// cost, until the first is settled or cannot be running any more.
+func TestARunningReviewReservesItsCost(t *testing.T) {
+	t.Parallel()
+	base, now := t.TempDir(), time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)
+	const id = "invocation:i1"
+	pending := Entry{ID: id, At: "2026-12-03T10:00:00Z", Repository: "r"}
+	held := pending
+	held.Reserved, held.Until = "2", "2026-12-03T10:30:00Z"
+	addTo(t, base, held)
+	addTo(t, base, pending) // taken over again from its bundle, which knows of no reservation
+	for name, tc := range map[string]struct {
+		at   time.Time
+		own  string
+		want string
+	}{
+		"for another run":     {now, "", "2"},
+		"for itself":          {now, id, "0"},
+		"after it could last": {now.Add(time.Hour), "", "0"},
+	} {
+		if total, _ := SumMonth(readBack(t, base), Asking{Own: tc.own, At: tc.at}); total.USD != tc.want || total.Unknown != 1 {
+			t.Errorf("%s: %+v, want $%s", name, total, tc.want)
+		}
+	}
+	settled := pending
+	settled.USD = "0.5"
+	addTo(t, base, settled)
+	if total, _ := SumMonth(readBack(t, base), Asking{At: now}); total.USD != "0.5" || total.Unknown != 0 {
+		t.Errorf("settled: %+v, want what it cost only", total)
+	}
+}
+
+func TestTheUsualCostIsTheMedianOfTheRepository(t *testing.T) {
+	t.Parallel()
+	entries := []Entry{
+		{ID: "a", Repository: "r", USD: "1"},
+		{ID: "b", Repository: "r", USD: "9"},
+		{ID: "c", Repository: "r", USD: "2"},
+		{ID: "d", Repository: "other", USD: "50"},
+		{ID: "e", Repository: "r"},
+	}
+	if got := UsualCost(entries, "r"); got != "2" {
+		t.Errorf("usual cost = %q, want 2", got)
+	}
+	if got := UsualCost(entries, "new"); got != "" {
+		t.Errorf("usual cost of a new repository = %q, want none", got)
 	}
 }
