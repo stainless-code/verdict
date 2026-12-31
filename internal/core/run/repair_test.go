@@ -533,8 +533,8 @@ func TestRepairSilentSecondRoundIsStale(t *testing.T) {
 	if ref.Code != codeStaleArtifact {
 		t.Fatalf("code = %q, want %q", ref.Code, codeStaleArtifact)
 	}
-	if cmdr.calls != 2 {
-		t.Fatalf("spawns = %d, want 2: the silent round must stop the loop", cmdr.calls)
+	if cmdr.calls != 3 {
+		t.Fatalf("spawns = %d, want 3: the silent round gets one more launch, and then stops the loop", cmdr.calls)
 	}
 }
 

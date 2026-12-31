@@ -669,8 +669,13 @@ type launchArgs struct {
 	grant        []string
 	usage        []string
 	timeout      int
+	launches     int
 	coverage     bool
 	coverageSoft bool
+	// againAsked is once a reviewer left no file, again once it was launched a
+	// second time for that.
+	againAsked bool
+	again      bool
 }
 
 func (st *state) carry(resp *core.RunResponse, ref *core.RefusalError) {
@@ -911,16 +916,12 @@ func (st *state) launch(ctx context.Context, args *launchArgs) (*core.RunRespons
 	}
 	st.human(core.Msgf("» recipe: %s@%s (%s)", args.plan.Name, args.plan.Version, args.plan.Source))
 	st.human(core.Msgf("» run: %s (timeout %ds)", strings.Join(rec.Argv, " "), args.timeout))
-	if ref := st.admit(ctx, 1); ref != nil {
+	if ref := st.admitNext(ctx, args); ref != nil {
 		return nil, ref
 	}
-	spawn, err := st.spawnAgent(ctx, args, args.prompt)
-	st.recordSpend(args, 1, spawn, err)
-	if ref := args.checkpoint(); ref != nil {
+	spawn, ref, err := st.spawnForFile(ctx, args, rec, args.prompt, launched)
+	if ref != nil {
 		return nil, ref
-	}
-	if salvageAllowed(ctx, spawn, err) && st.salvageReview(args, st.agentText(spawn)) {
-		rec.Salvaged = true
 	}
 	return st.finish(ctx, args, rec, launched, started, spawn, err, nil, argSecrets)
 }
@@ -1211,14 +1212,15 @@ func (st *state) agentOutput(args *launchArgs, out spawned) string {
 func (st *state) artifactRefusal(args *launchArgs, art artifactState, out spawned) *core.RefusalError {
 	switch {
 	case !art.exists:
-		return &core.RefusalError{Code: codeNoArtifact, Message: core.Msgf("%s exited 0 but wrote no %s%s",
-			args.def.Name, args.artifact, core.Trusted(st.agentOutput(args, out)))}
+		return &core.RefusalError{Code: codeNoArtifact, Message: core.Msgf("%s exited 0 but wrote no %s%s%s",
+			args.def.Name, args.artifact, core.Trusted(twice(args)+st.denied(args, out)), core.Trusted(st.agentOutput(args, out)))}
 	case !art.regular:
 		return st.refuse(codeNoArtifact, args.artifact+" is not a regular file — the artifact must be one JSON file")
 	case !art.fresh:
-		return st.refuse(codeStaleArtifact, fmt.Sprintf(
-			"%s predates this run (written %s, launched %s): the agent did not write it",
-			args.artifact, core.NowUTC(art.mtime), core.NowUTC(art.launched)))
+		return &core.RefusalError{Code: codeStaleArtifact, Message: core.Msgf(
+			"%s predates this run (written %s, launched %s): the agent did not write it%s%s",
+			args.artifact, core.NowUTC(art.mtime), core.NowUTC(art.launched),
+			core.Trusted(twice(args)+st.denied(args, out)), core.Trusted(st.agentOutput(args, out)))}
 	}
 	return nil
 }

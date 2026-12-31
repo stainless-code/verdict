@@ -113,19 +113,17 @@ func (st *state) repairRound(ctx context.Context, args *launchArgs, rec *launche
 	}
 	prompt := st.roundPrompt(args, rep, in, k, n)
 	st.human(core.Msgf("» round %d/%d: %s (timeout %ds)", k, n, strings.Join(rec.Argv, " "), args.timeout))
-	if ref := st.admit(ctx, k); ref != nil {
+	if ref := st.admitNext(ctx, args); ref != nil {
 		return roundOutcome{stop: true, ref: ref}
 	}
 	roundStarted := st.now()
-	spawn, spawnErr := st.spawnAgent(ctx, args, prompt)
-	roundRes := spawn.res
-	st.recordSpend(args, k, spawn, spawnErr)
-	if ref := args.checkpoint(); ref != nil {
+	spawn, ref, spawnErr := st.spawnForFile(ctx, args, rec, prompt, launched)
+	if ref != nil {
 		return roundOutcome{stop: true, ref: ref}
 	}
+	roundRes := spawn.res
 	wallS := st.now().Sub(roundStarted).Seconds()
 	st.writeRoundOut(args, k, roundRes)
-	st.maybeSalvage(ctx, args, rec, spawn, spawnErr)
 	roundArt := inspectArtifact(args.abs, launched)
 	if ref := st.verdict(ctx, args, spawn, spawnErr, roundArt); ref != nil {
 		st.writeCrashRoundReview(args, k)

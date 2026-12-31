@@ -4970,7 +4970,8 @@ repeat when one stopped the loop, because the receipt calls that review's
 evidence sufficient and `record` records it. A finder's warning is led by its
 phase name (`x-finder-1`) and says the review goes to the union. The one-shot
 `--rounds 1` hand-off emits no warning. A crash, a timeout, a
-missing or stale artifact, or a byte-identical repeat stops the loop at once; a
+missing or stale artifact that a second launch did not write either, or a byte-identical
+repeat stops the loop at once; a
 repeat with evidence gaps left is `review-insufficient`, and a shape-only repeat
 stays `repair-exhausted`. `--json` carries the loop in
 `data.repair` (rounds, rounds to valid, per-round hashes, problems, and each
@@ -5336,19 +5337,22 @@ When the cache is shared too, move it (`XDG_CACHE_HOME`) or the temp directory
 Where a CLI documents a switch for project configuration, a review launch sets
 it as well, over whatever your environment holds:
 
-| Agent      | Set on a review launch                                                   | Source                                                                                                                                                                                                |
-| ---------- | ------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `claude`   | `--setting-sources=user`, `--strict-mcp-config`                          | [Claude CLI reference](https://code.claude.com/docs/en/cli-reference.md)                                                                                                                              |
-| `copilot`  | `GITHUB_COPILOT_PROMPT_MODE_REPO_HOOKS=false`                            | [Copilot CLI](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference)                                                                                               |
-| `hermes`   | `HERMES_ENABLE_PROJECT_PLUGINS=0`                                        | [plugins.py](https://github.com/NousResearch/hermes-agent/blob/main/hermes_cli/plugins.py)                                                                                                            |
-| `kilo`     | `KILO_DISABLE_PROJECT_CONFIG=1`, `KILO_NO_DAEMON=1`                      | [flag.ts](https://github.com/Kilo-Org/kilocode/blob/main/packages/core/src/flag/flag.ts), [client.ts](https://github.com/Kilo-Org/kilocode/blob/main/packages/opencode/src/kilocode/daemon/client.ts) |
-| `opencode` | `OPENCODE_CONFIG_PROJECT_DISABLE=1`, `OPENCODE_DISABLE_PROJECT_CONFIG=1` | [server-process.ts](https://github.com/anomalyco/opencode/blob/v2.4.5/packages/cli/src/server-process.ts)                                                                                             |
-| `pi`       | `--no-approve`                                                           | [Pi CLI](https://github.com/badlogic/pi-mono/blob/main/packages/coding-agent/docs/cli.md)                                                                                                             |
+| Agent      | Set on a review launch                                                               | Source                                                                                                                                                                                                |
+| ---------- | ------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `claude`   | `--setting-sources=user`, `--strict-mcp-config`, `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` | [Claude CLI reference](https://code.claude.com/docs/en/cli-reference.md), [environment variables](https://code.claude.com/docs/en/env-vars.md)                                                        |
+| `copilot`  | `GITHUB_COPILOT_PROMPT_MODE_REPO_HOOKS=false`                                        | [Copilot CLI](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference)                                                                                               |
+| `hermes`   | `HERMES_ENABLE_PROJECT_PLUGINS=0`                                                    | [plugins.py](https://github.com/NousResearch/hermes-agent/blob/main/hermes_cli/plugins.py)                                                                                                            |
+| `kilo`     | `KILO_DISABLE_PROJECT_CONFIG=1`, `KILO_NO_DAEMON=1`                                  | [flag.ts](https://github.com/Kilo-Org/kilocode/blob/main/packages/core/src/flag/flag.ts), [client.ts](https://github.com/Kilo-Org/kilocode/blob/main/packages/opencode/src/kilocode/daemon/client.ts) |
+| `opencode` | `OPENCODE_CONFIG_PROJECT_DISABLE=1`, `OPENCODE_DISABLE_PROJECT_CONFIG=1`             | [server-process.ts](https://github.com/anomalyco/opencode/blob/v2.4.5/packages/cli/src/server-process.ts)                                                                                             |
+| `pi`       | `--no-approve`                                                                       | [Pi CLI](https://github.com/badlogic/pi-mono/blob/main/packages/coding-agent/docs/cli.md)                                                                                                             |
 
 The `claude` flags go on every `claude` review launch, `--allow-shell` or not,
 and every `--print` render: `--setting-sources=user` loads your own
 `~/.claude/settings.json` and never the tree's, and `--strict-mcp-config`
-starts no MCP server a project file declares. A project setting your review
+starts no MCP server a project file declares.
+`CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` turns off the notes Claude keeps for itself
+between sessions: a review runs in a new snapshot each time, and the path of
+that notes folder led agents to mistype the snapshot's own. A project setting your review
 needs (a model, an environment value) belongs in your user settings. The flags
 that would undo that or point the agent outside its snapshot are verdict's on
 a review launch: `claude`'s `--settings`, `--setting-sources`, `--plugin-dir`,
@@ -6962,6 +6966,14 @@ them through `error.code`, and an `agent-failed` message names the status the
 agent itself returned (`<agent> exited <n>`). Only `agent-failed` passes that
 status through; every other refusal exits with verdict's own code.
 
+A reviewer that exits `0` without its file is launched once more, a finder and a
+cross-checker alike, once over all its rounds. A warning says so, and names the
+tool calls the agent CLI refused where it reports them (`claude`): a mistyped
+path is the usual cause. Both launches count as spend, and under a monthly
+ceiling the second starts only while the month has room. A file that is there
+and wrong is no such case: the repair rounds take it. `drain`'s launch and the
+loop's fix are never repeated.
+
 `agent-failed` and `no-review-artifact` carry the tail of what the agent printed
 (a provider's `402`, a refused write), scrubbed of your credentials, token shapes, authorization headers, and terminal
 escapes, and capped at 600 bytes; `.run.out` keeps the full stream. When every finder of a two-finder
@@ -6999,8 +7011,9 @@ Plus the shared codes: `missing-bundle` (fetch first), `bad-flags` (no
 `--stage` without `--print` and `--recipe`, outside the plan's stages, or
 against a pass-through model when the stage declares one),
 `bad-timeout`, `canceled` (exit 3), and usage errors (exit 2).
-With `--rounds 1` there is no retry, no re-prompt, and no repair pass: fix the
-invocation and run again. With `--rounds N` (the default is 2) the only
+With `--rounds 1` there is no re-prompt and no repair pass: fix the
+invocation and run again. Only a reviewer that exits `0` without its file is launched
+once more, whatever `--rounds` says. With `--rounds N` (the default is 2) the other
 repetition is the launch→check pair: an invalid `review.json` re-prompts the
 agent with the checker's fix list, up to N rounds; a shape problem left after
 the rounds refuses `repair-exhausted` (a byte-identical repeat) or
@@ -10732,18 +10745,19 @@ the exact argv.
 
 The loop stops on the first of:
 
-| Stop           | When                                                                                                                                                                                       |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `pass`         | the round's gate passed                                                                                                                                                                    |
-| `max-rounds`   | the last round's gate failed (`--max-rounds` 1–20, default 3)                                                                                                                              |
-| `timeout`      | the `--timeout` deadline (default `600s`; `600`, `600s`, `10m`) ran out during a phase, Git snapshot setup, or an agent launch                                                             |
-| `cost-budget`  | the summed round `cost_usd` reached `--max-cost-usd`, a round's spend could not be measured while `--max-cost-usd` is set (`budget-unknown`), or the monthly spend ceiling refused a spawn |
-| `no-progress`  | no finding open after the previous round was resolved — every previous open sig is still open                                                                                              |
-| `agent-failed` | the agent process failed; the refusal is `run`'s own, carried as-is                                                                                                                        |
-| `refused`      | any other typed refusal (`coverage-stale`, `review-insufficient`, `agent-missing`, …), carried in `refusal`                                                                                |
+| Stop           | When                                                                                                                                                                                                                                         |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pass`         | the round's gate passed                                                                                                                                                                                                                      |
+| `max-rounds`   | the last round's gate failed (`--max-rounds` 1–20, default 3)                                                                                                                                                                                |
+| `timeout`      | the `--timeout` deadline (default `600s`; `600`, `600s`, `10m`) ran out during a phase, Git snapshot setup, or an agent launch                                                                                                               |
+| `cost-budget`  | the summed round `cost_usd`, or what the launches inside a round cost so far, reached `--max-cost-usd`, a round's spend could not be measured while `--max-cost-usd` is set (`budget-unknown`), or the monthly spend ceiling refused a spawn |
+| `no-progress`  | no finding open after the previous round was resolved — every previous open sig is still open                                                                                                                                                |
+| `agent-failed` | the agent process failed; the refusal is `run`'s own, carried as-is                                                                                                                                                                          |
+| `refused`      | any other typed refusal (`coverage-stale`, `review-insufficient`, `agent-missing`, …), carried in `refusal`                                                                                                                                  |
 
-Every spawn the loop makes — each review attempt (the first launch and the
-repair round `run` may add) and the fix — is admitted right before it starts:
+Every spawn the loop makes — each review attempt (the first launch, the one more a
+reviewer without a file gets, and the repair round `run` may add) and the fix — is
+admitted right before it starts, once the launch before it is priced on its receipt:
 the repository's monthly ceiling (`monthly_budget_usd`, the stricter of the
 repository and personal values) is checked against month-to-date known spend,
 exactly as `run` does for a priced execution; `require_known_estimate` refuses

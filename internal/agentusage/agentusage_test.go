@@ -3,6 +3,7 @@ package agentusage
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -243,5 +244,27 @@ func writeConfig(t *testing.T, home, name, body string) {
 	t.Helper()
 	if err := os.WriteFile(filepath.Join(home, name), []byte(body), 0o600); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestDenialsNameTheToolAndThePath(t *testing.T) {
+	t.Parallel()
+	const refused = `{"type":"result","is_error":false,"result":"permission denied","permission_denials":[` +
+		`{"tool_name":"Write","tool_use_id":"a","tool_input":{"file_path":"/tmp/x-1-shop/verdicts.json","content":"{}"}},` +
+		`{"tool_name":"Bash","tool_use_id":"b","tool_input":{"command":"rm -rf /"}}]}`
+	want := []string{"Write /tmp/x-1-shop/verdicts.json", "Bash"}
+	if got := Denials(Capture(agentcatalog.UsageClaudeJSON, []byte(refused))); !slices.Equal(got, want) {
+		t.Errorf("Denials = %q, want %q", got, want)
+	}
+	for name, stdout := range map[string]string{
+		"none": `{"type":"result","result":"done","permission_denials":[]}`, "text": "permission denied",
+		"another event": `{"type":"assistant","permission_denials":[{"tool_name":"Write"}]}`, "no output": "",
+	} {
+		if got := Denials(Capture(agentcatalog.UsageClaudeJSON, []byte(stdout))); len(got) != 0 {
+			t.Errorf("%s: Denials = %q, want none", name, got)
+		}
+	}
+	if got := Denials(Capture(agentcatalog.UsagePiJSON, []byte(refused))); got != nil {
+		t.Errorf("another agent's output: Denials = %q, want none", got)
 	}
 }

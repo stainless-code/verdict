@@ -43,7 +43,8 @@ becoming an orchestrator.
     By default `run` starts two isolated finders, has each cross-check the
     other's candidates, and re-prompts a finder whose `review.json` is invalid
     or short of evidence (`--rounds`, default 2). `--finders 1 --rounds 1` is
-    one process and one shot. Either way there is no daemon and no queue: `run`
+    one process and one shot, and a second one only when the first exits without
+    writing its file. Either way there is no daemon and no queue: `run`
     requires a fresh `review.json` — present, a regular file, not older than the
     launch record — then stops. It never posts, and it names the next command
     (`record` here, `post` for a PR bundle) instead of running it. The agent
@@ -101,8 +102,9 @@ serves the Procedure and the schemas through `verdict skill`.
   `review.json` predates this launch. Fix: delete the stale file and run again.
 
 A non-zero agent exit is the process exit code (`agent-failed`); the watchdog
-kill is `agent-timeout` (default 300 seconds, `--timeout` to move it). A crash,
-a timeout, or a missing or stale `review.json` is not retried. An invalid or
+kill is `agent-timeout` (default 300 seconds, `--timeout` to move it). A crash
+or a timeout is not retried. An agent that exits `0` without a fresh
+`review.json` is launched once more, then the run refuses. An invalid or
 under-evidenced one is re-prompted with the checker's fix list, up to
 `--rounds` rounds (default 2; `--rounds 1` for none).
 

@@ -2,7 +2,9 @@ package agentusage
 
 import (
 	"encoding/json"
+	"strings"
 
+	"github.com/stainless-code/verdict/internal/agentcatalog"
 	"github.com/stainless-code/verdict/internal/spend"
 )
 
@@ -29,6 +31,34 @@ func claudeCost(last []byte) (Measurement, bool) {
 		return Measurement{}, false
 	}
 	return Measurement{USD: spend.FormatRat(usd), PricedBy: spend.PricedMeasured}, true
+}
+
+// Denials lists the tool calls the agent CLI refused, as its structured stdout
+// says: the tool, and the path it was for where there is one. Only claude says.
+func Denials(t *Tap) []string {
+	if t.format != agentcatalog.UsageClaudeJSON {
+		return nil
+	}
+	_, last, _, ok := t.settled()
+	if !ok {
+		return nil
+	}
+	var result struct {
+		Denials []struct {
+			Tool  string `json:"tool_name"`
+			Input struct {
+				Path string `json:"file_path"`
+			} `json:"tool_input"`
+		} `json:"permission_denials"`
+	}
+	if _, ok := claudeResult(last); !ok || json.Unmarshal(last, &result) != nil {
+		return nil
+	}
+	calls := make([]string, 0, len(result.Denials))
+	for _, d := range result.Denials {
+		calls = append(calls, strings.TrimSpace(d.Tool+" "+d.Input.Path))
+	}
+	return calls
 }
 
 func claudeText(last []byte) (string, bool) {

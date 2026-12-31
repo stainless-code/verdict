@@ -1218,7 +1218,7 @@ Fix: re-run `record` with a reproduction block so the bundle retains the artifac
 
 ## `no-review-artifact`
 
-Cause: the agent exited `0` but wrote no usable artifact (`review.json`, or `drain.replies.json` for `drain`): none, or a non-file. A broken invocation and a declined review both end here.
+Cause: the agent exited `0` but wrote no usable artifact (`review.json`, or `drain.replies.json` for `drain`): none, or a non-file. A broken invocation and a declined review both end here. A review launches the agent once more before it gives up, so with `neither did a second launch` it happened twice; `it was refused: Write <path>` names a tool call the agent CLI did not allow, most often a path the agent mistyped.
 
 Fix: if the agent declined the content, re-run with another agent (`--agent <name>`). Otherwise the fix follows the verb that launched it:
 
@@ -1748,7 +1748,7 @@ Fix: apply the remedy for what the message says, then re-run.
 
 ## `stale-review-artifact`
 
-Cause: `review.json` predates the launch (an earlier run's).
+Cause: `review.json` predates the launch (an earlier run's), and the agent wrote no new one. A review launches the agent once more before it gives up; the message says so, and names the tool calls the agent CLI refused where it reports them.
 
 Fix: delete the stale `review.json` (or let the agent overwrite it), then re-run.
 
