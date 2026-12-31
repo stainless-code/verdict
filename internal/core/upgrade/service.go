@@ -20,7 +20,6 @@ import (
 
 	"github.com/stainless-code/verdict/internal/core"
 	"github.com/stainless-code/verdict/internal/jq"
-	"github.com/stainless-code/verdict/internal/shellquote"
 )
 
 // Install channels.
@@ -331,11 +330,7 @@ func applySafety(req *Request, det *detection) (*detection, *core.RefusalError) 
 	}
 	switch det.Channel {
 	case ChannelProject:
-		root := projectRoot(filepath.Dir(det.exe))
-		det.Code = codeProjectLocal
-		det.Command = "npm install " + npmPackage + "@latest"
-		det.Reason = fmt.Sprintf("project-local install at %s: the upgrade belongs in the project manifest/lockfile; "+
-			"run: cd %s && %s", det.exe, shellquote.Arg(root), det.Command)
+		projectSafety(det)
 	case ChannelSkill:
 		root := skillRoot(det.exe)
 		det.Code = codeSkillCopy
@@ -433,33 +428,23 @@ func skillRoot(exe string) string {
 	return dir
 }
 
-// projectRoot is the folder whose manifest names verdict: the one that holds
-// the outermost node_modules. Below it every package folder has a package.json
-// of its own.
-func projectRoot(dir string) string {
-	if at := strings.Index(filepath.ToSlash(dir)+"/", nodeModulesSeg); at >= 0 {
-		return filepath.Clean(dir[:at+1])
+// projectSafety says what updates a copy below node_modules, or that verdict
+// cannot tell.
+func projectSafety(det *detection) {
+	owner, ok := ownerOf(det.exe)
+	switch {
+	case !ok:
+		det.Code = codeUnidentified
+		det.Reason = det.exe + " is below a node_modules folder, and no manifest there names " + npmPackage +
+			": update it with whatever put it there"
+	case owner.global:
+		det.Code, det.Command = codeUnidentified, owner.upgrade
+		det.Reason = fmt.Sprintf("global install at %s, in a folder that verdict does not update itself; run: %s", det.exe, owner.upgrade)
+	default:
+		det.Code, det.Command = codeProjectLocal, owner.upgrade
+		det.Reason = fmt.Sprintf("project-local install at %s: the upgrade belongs in the project manifest/lockfile; run: %s",
+			det.exe, owner.upgrade)
 	}
-	for range projectWalkDepth {
-		if hasManifest(dir) {
-			return dir
-		}
-		parent := filepath.Dir(dir)
-		if parent == dir {
-			break
-		}
-		dir = parent
-	}
-	return dir
-}
-
-func hasManifest(dir string) bool {
-	for _, name := range []string{"package.json", "package-lock.json", "pnpm-lock.yaml", "yarn.lock", "bun.lock", "bun.lockb"} {
-		if info, err := os.Stat(filepath.Join(dir, name)); err == nil && !info.IsDir() {
-			return true
-		}
-	}
-	return false
 }
 
 func installerCommand() string {

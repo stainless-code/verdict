@@ -299,6 +299,7 @@ func assertNoStaging(t *testing.T, dir string) {
 func TestDetectChannels(t *testing.T) {
 	home := t.TempDir()
 	tmp := t.TempDir()
+	writeAt(t, filepath.Join(home, "proj", "package.json"), namesVerdict)
 	cases := []struct {
 		name    string
 		exe     string
@@ -360,11 +361,8 @@ func checkNamesProject(t *testing.T, at string) {
 	if err := os.MkdirAll(filepath.Join(dir, "bin"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	for _, holder := range []string{project, dir} {
-		if err := os.WriteFile(filepath.Join(holder, "package.json"), []byte("{}"), 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
+	writeAt(t, filepath.Join(dir, "package.json"), "{}")
+	writeAt(t, filepath.Join(project, "package.json"), namesVerdict)
 	req := baseRequest(t)
 	req.Executable = writeBinary(t, filepath.Join(dir, "bin"), "verdict", "x")
 	want := "cd " + shellquote.Arg(project) + " && npm "
@@ -814,7 +812,9 @@ func TestUninstall(t *testing.T) {
 	} {
 		t.Run("refuses "+tc.channel, func(t *testing.T) {
 			req := baseRequest(t)
-			req.Executable = filepath.Join(t.TempDir(), "node_modules", "verdict", "bin", "verdict")
+			project := t.TempDir()
+			writeAt(t, filepath.Join(project, "package.json"), namesVerdict)
+			req.Executable = filepath.Join(project, "node_modules", "verdict", "bin", "verdict")
 			req.Env["VERDICT_INSTALL_METHOD"] = tc.channel
 			_, ref := upgrade.Uninstall(context.Background(), &req)
 			if ref == nil || ref.Code != "uninstall-foreign" || !strings.Contains(ref.Message, tc.want) {
@@ -901,6 +901,8 @@ func TestProjectLocalReasonBareRoot(t *testing.T) {
 	}
 }
 
+const namesVerdict = `{"dependencies":{"@stainless-code/verdict":"^1.0.0"}}`
+
 const shellSafeRunes = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_./:@%+=,-"
 
 func shellSafePath(s string) bool {
@@ -921,12 +923,7 @@ func cdArgument(t *testing.T, reason string) string {
 
 func projectLocalReason(t *testing.T, root string) string {
 	t.Helper()
-	if err := os.MkdirAll(root, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(root, "package.json"), []byte("{}"), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	writeAt(t, filepath.Join(root, "package.json"), namesVerdict)
 	req := baseRequest(t)
 	req.Executable = filepath.Join(root, "node_modules", "verdict", "bin", "verdict")
 	req.DryRun = true

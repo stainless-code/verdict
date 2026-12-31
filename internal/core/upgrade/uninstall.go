@@ -2,7 +2,6 @@ package upgrade
 
 import (
 	"context"
-	"fmt"
 	"path/filepath"
 
 	"github.com/stainless-code/verdict/internal/core"
@@ -97,10 +96,17 @@ func uninstallRefusal(det *detection) *core.RefusalError {
 				det.exe, skillRoot(det.exe)),
 		}
 	}
+	command := uninstallCommand(det)
+	if command == "" {
+		return &core.RefusalError{
+			Code: codeUninstallGate,
+			Message: core.Msgf("%s is not installer-managed, and no manifest beside its node_modules folder names %s: "+
+				"remove it with whatever put it there", det.exe, npmPackage),
+		}
+	}
 	return &core.RefusalError{
-		Code: codeUninstallGate,
-		Message: core.Msgf("%s is not installer-managed; remove it with: %s",
-			det.exe, uninstallCommand(det)),
+		Code:    codeUninstallGate,
+		Message: core.Msgf("%s is not installer-managed; remove it with: %s", det.exe, command),
 	}
 }
 
@@ -117,7 +123,8 @@ func uninstallCommand(det *detection) string {
 	case ChannelBrew:
 		return "brew uninstall " + brewTarget
 	case ChannelProject:
-		return fmt.Sprintf("cd %s && npm uninstall %s", shellquote.Arg(projectRoot(filepath.Dir(det.exe))), npmPackage)
+		owner, _ := ownerOf(det.exe)
+		return owner.remove
 	case ChannelSkill:
 		cmd, _ := skillUninstallCommand(det.exe)
 		return cmd

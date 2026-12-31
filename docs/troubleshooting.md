@@ -1904,7 +1904,7 @@ Fix: run the installer as the owning user — reinstall without sudo using the p
 
 Cause: the binary is a project-local install — the upgrade belongs in the project manifest/lockfile.
 
-Fix: run `npm install @stainless-code/verdict@latest` in the project root.
+Fix: run the command the message prints. It names the folder whose `package.json` names verdict, and the project's own package manager.
 
 ## `upgrade-skill-copy`
 
@@ -1914,9 +1914,9 @@ Fix: update the skill with `npx skills update`, or bootstrap with `./scripts/ver
 
 ## `upgrade-unidentified`
 
-Cause: the running binary (or its install channel) could not be identified.
+Cause: the running binary (or its install channel) could not be identified, or it lies in a global folder of a package manager that `upgrade` does not update itself, such as one of nvm, fnm, mise or volta.
 
-Fix: reinstall with the printed installer command.
+Fix: run the printed command. When the message names none, no manifest says who put the binary there: update it with whatever did.
 
 ## `upgrade-version-unsupported`
 

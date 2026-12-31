@@ -7638,7 +7638,8 @@ variable.
   `brew upgrade stainless-code/tap/verdict` (the formula owns the version, so
   `--version` refuses). Project-local `node_modules` (the manifest/lockfile
   owns it), skill copies (`npx skills update` / the skill bootstrap),
-  sudo/admin, unwritable targets, and unidentifiable paths refuse typed with
+  global npm folders outside the usual places (nvm, fnm, mise, volta, a prefix of
+  yours), sudo/admin, unwritable targets, and unidentifiable paths refuse typed with
   the exact remediation command — never a silent privilege escalation and no
   download in a refusal path. `--dry-run` prints the channel and planned
   action and touches nothing; `--json` emits the standard envelope;

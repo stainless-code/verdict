@@ -1,0 +1,193 @@
+package upgrade
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/stainless-code/verdict/internal/jq"
+	"github.com/stainless-code/verdict/internal/shellquote"
+)
+
+// npmOwner is who put a copy below a node_modules folder there. Its commands
+// are printed only for a folder whose manifest names verdict, or as a global
+// one: npm run in a folder without a manifest removes everything beside it.
+type npmOwner struct {
+	upgrade string
+	remove  string
+	folder  string
+	global  bool
+}
+
+const (
+	manifestFile = "package.json"
+	voltaImages  = "/tools/image/packages/"
+	maxManifest  = 4 << 20
+	cdCommand    = "cd "
+)
+
+// ownerOf reads the folder that holds the outermost node_modules. The packages
+// further in are not asked: they have manifests of their own, and the one that
+// brought verdict along would lose its other packages.
+func ownerOf(exe string) (npmOwner, bool) {
+	path := filepath.ToSlash(exe)
+	at := strings.Index(path, nodeModulesSeg)
+	if at < 0 {
+		return npmOwner{}, false
+	}
+	dir, inside := filepath.FromSlash(path[:at]), path[at+len(nodeModulesSeg):]
+	if owner, ok := globalOwner(dir, inside); ok {
+		return owner, true
+	}
+	return projectOwner(dir)
+}
+
+// globalOwner knows the global folders by their layout. Some of them have a
+// manifest that names verdict, and are still no project.
+func globalOwner(dir, inside string) (npmOwner, bool) {
+	at := filepath.ToSlash(dir) + "/"
+	latest := npmPackage + "@latest"
+	owner := npmOwner{folder: dir, global: true}
+	switch {
+	case strings.Contains(at, voltaImages):
+		owner.upgrade, owner.remove = "volta install "+latest, "volta uninstall "+npmPackage
+	case strings.Contains(at, "/pnpm/global/"):
+		owner.upgrade, owner.remove = "pnpm add -g "+latest, "pnpm remove -g "+npmPackage
+	case strings.HasSuffix(at, "/install/global/"):
+		owner.upgrade, owner.remove = "bun add -g "+latest, "bun remove -g "+npmPackage
+	case strings.HasSuffix(strings.ToLower(at), "/yarn/global/"):
+		owner.upgrade, owner.remove = "yarn global add "+latest, "yarn global remove "+npmPackage
+	case !strings.HasPrefix(inside, npmPackage) || isFile(filepath.Join(dir, manifestFile)):
+		return npmOwner{}, false
+	case filepath.Base(dir) == libDir:
+		owner.folder = filepath.Dir(dir)
+		owner.npmGlobal()
+	case isFile(filepath.Join(dir, "verdict.cmd")):
+		owner.npmGlobal()
+	default:
+		return npmOwner{}, false
+	}
+	return owner, true
+}
+
+// npmGlobal names the prefix: the npm on PATH may belong to another Node.
+func (o *npmOwner) npmGlobal() {
+	at := " -g --prefix " + shellquote.Arg(o.folder) + " " + npmPackage
+	o.upgrade, o.remove = "npm install"+at+"@latest", "npm uninstall"+at
+}
+
+type manifest struct {
+	Dependencies         map[string]any  `json:"dependencies"`
+	DevDependencies      map[string]any  `json:"devDependencies"`
+	OptionalDependencies map[string]any  `json:"optionalDependencies"`
+	PeerDependencies     map[string]any  `json:"peerDependencies"`
+	Workspaces           json.RawMessage `json:"workspaces"`
+	PackageManager       string          `json:"packageManager"`
+}
+
+func readManifest(dir string) (manifest, bool) {
+	raw, err := jq.CappedFile(filepath.Join(dir, manifestFile), maxManifest)
+	if err != nil {
+		return manifest{}, false
+	}
+	var m manifest
+	return m, json.Unmarshal(raw, &m) == nil
+}
+
+func (m *manifest) namesVerdict() bool {
+	return slices.ContainsFunc([]map[string]any{m.Dependencies, m.DevDependencies, m.OptionalDependencies, m.PeerDependencies},
+		func(deps map[string]any) bool { _, ok := deps[npmPackage]; return ok })
+}
+
+func projectOwner(dir string) (npmOwner, bool) {
+	m, ok := readManifest(dir)
+	if !ok {
+		return npmOwner{}, false
+	}
+	at := dir
+	if !m.namesVerdict() {
+		if at = workspaceNaming(dir, &m); at == "" {
+			return npmOwner{}, false
+		}
+	}
+	commands := projectCommands[projectManager(at)]
+	cd := cdCommand + shellquote.Arg(at) + " && "
+	return npmOwner{folder: at, upgrade: cd + commands[0], remove: cd + commands[1]}, true
+}
+
+// workspaceNaming is the first package of a workspace that names verdict,
+// which npm keeps in the node_modules of the whole workspace.
+func workspaceNaming(dir string, m *manifest) string {
+	var patterns []string
+	if json.Unmarshal(m.Workspaces, &patterns) != nil {
+		var held struct {
+			Packages []string `json:"packages"`
+		}
+		if json.Unmarshal(m.Workspaces, &held) != nil {
+			return ""
+		}
+		patterns = held.Packages
+	}
+	for _, pattern := range patterns {
+		found, err := filepath.Glob(filepath.Join(dir, filepath.FromSlash(pattern)))
+		if err != nil {
+			continue
+		}
+		for _, member := range found {
+			if inner, ok := readManifest(member); ok && inner.namesVerdict() {
+				return member
+			}
+		}
+	}
+	return ""
+}
+
+// projectCommands is how each package manager updates and removes a package a
+// manifest names. Another manager than the project's own would rebuild its
+// node_modules.
+var projectCommands = map[string][2]string{
+	ChannelNPM:  {"npm install " + npmPackage + "@latest", "npm uninstall " + npmPackage},
+	ChannelPNPM: {"pnpm update --latest " + npmPackage, "pnpm remove " + npmPackage},
+	ChannelBun:  {"bun update --latest " + npmPackage, "bun remove " + npmPackage},
+	ChannelYarn: {"yarn add " + npmPackage + "@latest", "yarn remove " + npmPackage},
+}
+
+var lockFiles = []struct{ name, manager string }{
+	{"package-lock.json", ChannelNPM},
+	{"npm-shrinkwrap.json", ChannelNPM},
+	{"pnpm-lock.yaml", ChannelPNPM},
+	{"pnpm-workspace.yaml", ChannelPNPM},
+	{"bun.lock", ChannelBun},
+	{"bun.lockb", ChannelBun},
+	{"yarn.lock", ChannelYarn},
+}
+
+// projectManager goes by the nearest lock file or packageManager field: a
+// workspace has them at its root.
+func projectManager(dir string) string {
+	for range projectWalkDepth {
+		if m, ok := readManifest(dir); ok {
+			name, _, _ := strings.Cut(m.PackageManager, "@")
+			if _, known := projectCommands[name]; known {
+				return name
+			}
+		}
+		for _, lock := range lockFiles {
+			if isFile(filepath.Join(dir, lock.name)) {
+				return lock.manager
+			}
+		}
+		if filepath.Dir(dir) == dir {
+			break
+		}
+		dir = filepath.Dir(dir)
+	}
+	return ChannelNPM
+}
+
+func isFile(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && !info.IsDir()
+}

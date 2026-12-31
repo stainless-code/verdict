@@ -40,7 +40,7 @@ func spacedProject(t *testing.T) string {
 	if err := os.MkdirAll(root, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(root, "package.json"), []byte("{}"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(root, "package.json"), []byte(`{"dependencies":{"@stainless-code/verdict":"^1.0.0"}}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	return root
