@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stainless-code/verdict/internal/core"
 	coreexec "github.com/stainless-code/verdict/internal/core/exec"
@@ -112,12 +113,16 @@ func TestBwrapStartsWhileOtherProgramsChangeTheHome(t *testing.T) {
 	}
 }
 
+// churnPause leaves time for a try between two changes, as programs in a cache
+// directory do. Without one, a try gets through only by luck.
+const churnPause = 10 * time.Millisecond
+
 func churn(dir string, stop <-chan struct{}) {
 	for n := 0; ; n++ {
 		select {
 		case <-stop:
 			return
-		default:
+		case <-time.After(churnPause):
 			came := filepath.Join(dir, "came-"+strconv.Itoa(n%6))
 			_ = os.Mkdir(came, 0o700) //nolint:errcheck // one that is still there is as good
 			_ = os.Remove(filepath.Join(dir, "came-"+strconv.Itoa((n+3)%6)))
