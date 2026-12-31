@@ -679,7 +679,7 @@ jobs:
       - name: Install GoReleaser (pinned)
         shell: bash
         run: |
-          GOBIN="${{ runner.temp }}/grbin" go install "github.com/goreleaser/goreleaser/v2@v2.19.0"
+          scripts/install-goreleaser.sh "${{ runner.temp }}/grbin"
           echo "${{ runner.temp }}/grbin" >> "$GITHUB_PATH"
 
       - name: Snapshot the whole release train (publishes nothing)
