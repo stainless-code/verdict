@@ -1,5 +1,6 @@
 import * as vscode from "vscode";
 import type { VerdictClient } from "../../ts/src/client.js";
+import { VerdictRefusalError } from "../../ts/src/errors.js";
 import type { PreviewData } from "../../ts/src/types.gen.js";
 import { client, explain } from "./cli.js";
 import { canWrite, config } from "./config.js";
