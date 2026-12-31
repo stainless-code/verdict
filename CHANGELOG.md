@@ -1,5 +1,37 @@
 # @stainless-code/verdict
 
+## 0.12.0
+
+### Minor Changes
+
+- bc87b33: `verdict run --max-cost-usd <usd>` starts no further launch for a review that has cost that much. Before each further launch it adds up what the launches so far have cost, and starts none once that reaches the limit, or when less is left than a quarter of what they cost on average. The first launch always starts, since nothing says yet what it costs. So a run can cost more than the limit: inside a launch only `claude` stops, after the answer that crosses the amount, and the other agents finish it, however much it costs. A review that finishes over the limit counts, with a warning, and one that the limit stops is not posted. Two reviewers start with half each. When the limit ends a run, it refuses `run-cost-limit` and says what the run cost, what is missing and how to go on. With two finders a finished reviewer is kept, and `--resume` starts only the rest. A run that ends well says at its end what it cost beside the limit, or that the agent reported no cost, so that the limit could not be checked. There is no limit unless you pass one. The Action takes it as `max-cost-usd`.
+
+  A monthly limit in verdict cannot hold in CI, because each job starts without the costs of the others. `run` now warns when it meets such a limit there. The CI files from `init --ci` and its `next:` line say what does hold: a spend limit on the key, at your provider. The docs link to those pages.
+
+  A review also counts as unfinished when `claude` exits 0 but reports in its result that it broke off. It counted as finished before. Verdict sees this only in the result it asks for itself; with your own `--output-format` after `--` it is not seen, and `run` warns about that at the launch.
+
+  When both reviewers of the first run failed, `gate` names that run and the way on, instead of only the missing `findings.json`. The hint for a missing review no longer offers to write it by hand where two reviewers were asked for, and `run --print --rounds 3` shows a command that works.
+
+  `verdict uninstall` no longer says to delete the file where the installer put it there and `VERDICT_INSTALL_METHOD` says otherwise: it names the way that also removes the receipt, and with `--remove-path` the PATH line.
+
+### Patch Changes
+
+- e72f022: `verdict run` starts its agents sooner in big repositories.
+
+  Before the first agent starts, `run` copies the tracked files of your checkout, so that no agent works in the checkout itself. Until now it read every file several times and let git store and name the whole copy, which only `verify` needs. It now reads each file once, several at a time on Linux and macOS. A whole `run` with one reviewer that answers at once, on the TypeScript repository (70,190 files, 431 MB), measured on the machines of GitHub Actions, the middle one of three runs:
+
+  |         | before     | now        |
+  | ------- | ---------- | ---------- |
+  | Linux   | 15.6 s     | 9.8 s      |
+  | macOS   | 2 min 31 s | 1 min 27 s |
+  | Windows | 3 min 10 s | 2 min 43 s |
+
+  The times vary from run to run: on macOS from 1 min 14 s to 1 min 34 s now, and one run on Windows took as long as before. How much you gain depends on your disk and on the number of files.
+
+  The agents see the same files as before, byte for byte. Files that no agent may see, such as secrets and agent configuration, are no longer opened at all; before, they were copied first and then removed. If a folder of the repository has been replaced by a symbolic link and a tracked file is found behind it, `run` still refuses, and now says which file it is and what to do. A file that is replaced by a link while it is being copied is refused as well, or copied as it was before; its new content never gets into the copy.
+
+  `run` no longer leaves a commit and a tree in `.git` for each review. A file that you change while the copy is made is in it as `run` finds it when it gets there, and one that you delete before that is missing, as before.
+
 ## 0.11.3
 
 ### Patch Changes
