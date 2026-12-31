@@ -3,6 +3,9 @@ title: Questions and problems
 seo:
   title: "Verdict: common problems and answers"
 description: Why the review refuses to start, why the gate says no although nothing was found, why nothing was posted, and other questions with short answers.
+search:
+  boost: 2
+  keywords: ["agent wrote nothing", "wrote no review", "resume", "try again"]
 ---
 
 The message of Verdict ends with a line that starts with `try:`. That is often all you need. [All errors](/reference/errors) has a paragraph for each one. It goes by the short code, which `--json` prints as `error.code`.
@@ -24,6 +27,18 @@ This agent can run commands, and Verdict has no safe way to forbid it. A pull re
 ### “is not installed” or `agent-missing`
 
 Verdict starts your agent by its name, so that has to work in your terminal too. The message has the command to install it.
+
+### My agent wrote nothing
+
+The message says “wrote no” and the name of a file: your agent ended without an answer. Run the command that stands behind `re-enter:` in the message. When one of the reviewers was done, it has `--resume`, and only the missing part runs again. Where it says `REDACTED`, put back what you had written behind `--`, such as the name of the model.
+
+If it happens again, look for the cause:
+
+- **The login or the limit of your agent.** Start your agent by itself and ask it something.
+- **Your own settings for your agent.** They can forbid it to read or write without asking.
+- **What it says.** The end of its answer is in the message, and all of it in a file `.run.out`, below the folder of the review.
+
+`verdict run … --print --finders 1` prints the command that Verdict uses, so you can try it yourself. Another agent or a larger model often helps.
 
 ### “exceeds its cap 512000 bytes” or `diff-too-large`
 
@@ -69,7 +84,7 @@ Verdict costs nothing. Your agent uses its model up to four times for one review
 
 ### Does Verdict see my code?
 
-Verdict runs on your computer and has no server. Your agent sends what it reads to the provider of its model. **Keys in your repository can be among it:** [Can my agent still read them?](/rules/leave-out#can-my-agent-still-read-them) [What the agent can reach](/concepts/sandbox) has the details.
+Verdict runs on your computer and has no server. Your agent sends what it reads to the provider of its model. It can read your repository and most other files on your computer. It can’t read the usual places for keys and logins, nor files in your repository that are named like a secret, such as `.env`. A key in any other file isn’t hidden: [Which files can it read?](/concepts/sandbox#which-files-can-it-read) [What the agent can reach](/concepts/sandbox) has the details.
 
 ### Can I use a local model?
 

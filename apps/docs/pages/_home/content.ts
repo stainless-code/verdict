@@ -107,7 +107,7 @@ export const facts = [
   },
   {
     title: "What your agent can’t do",
-    text: "Write into your files, search the web, or read the keys of your computer while it reviews. It works on a copy, in the sandbox of your system. One that runs commands needs your consent.",
+    text: "Change your files, search the web, or open the usual places for keys and logins. It can read most other files on your computer, and your repository without the files that are named like a secret, such as .env.",
     href: "/concepts/sandbox",
     link: "What it can reach",
   },

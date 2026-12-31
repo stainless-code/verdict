@@ -5,7 +5,7 @@ seo:
 description: Say what is wrong, what you won’t fix and what comes later, each with a reason. A later review of the same pull request remembers it.
 search:
   boost: 2
-  keywords: ["dismiss a finding", "false positive", "ignore a finding"]
+  keywords: ["when to stop", "too many findings", "dismiss a finding", "false positive", "ignore a finding"]
 ---
 
 Not every finding is right, and not every right one has to be fixed today. You decide, and Verdict remembers.
@@ -47,6 +47,21 @@ triaged 6a0a0aed -> false-positive — for the reviewed lines at cart.js:6; a la
 | Not decided | `open` | Yes, if it is serious enough |
 
 The reason needs 30 characters. In half a year, somebody will want to know why.
+
+## When do I stop?
+
+A review after a fix can bring new findings, even more than before. The reviewers start from nothing each time, and they see the new lines too. So don’t aim for an empty list. Stop when nothing is left that is right and serious.
+
+The shortest way to a yes:
+
+1. Fix what is right and serious, all of it at once.
+2. Review once more, under the same name.
+3. Go through what is open and important, and say one thing about each: fixed, wrong, accepted, or later. `verdict next` names one after the other.
+4. Leave the rest. A finding below your limit stops nothing.
+
+**Don’t change the code any more after step 3.** A decision ends when its lines change, or for `addressed` when its file changes, and then you would have to say it again.
+
+No command closes many at once: each decision has its own reason. [`verdict loop`](/guides/fix-and-review-again) can do the rounds for you, with your agent. It stops after three.
 
 ## How long does a decision count?
 

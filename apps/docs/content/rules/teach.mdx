@@ -20,7 +20,7 @@ verdict learn --rule "Every price is a whole number of cents, never a decimal" -
 learned whole-cents -> .verdict/kb.jsonl (scope *.js, rigor pointed)
 ```
 
-The rule stands in `.verdict/kb.jsonl`. **It counts once you have committed that file.** For a pull request, it has to be on the branch that the pull request goes into. Then your agent gets it along whenever a change touches a file that fits the scope.
+The rule stands in `.verdict/kb.jsonl`. **It counts once you have committed that file.** For a pull request, it has to be on the branch that the pull request goes into. For your own commits, with `--base` or `--range`, it has to be there where the range starts. Then your agent gets it along whenever a change touches a file that fits the scope.
 
 A good rule says what must be true, and is about your code. “Write clean code” helps nobody.
 

@@ -5,7 +5,7 @@ seo:
 description: Generated files and lockfiles are left out, and files for secrets always are. Add your own, look at the list before a review, and see what was left out.
 search:
   boost: 2
-  keywords: ["key inside a file", "secret", "ignore files"]
+  keywords: [".env", "can the agent read .env", "key inside a file", "secret", "ignore files"]
 ---
 
 The review is only about what is worth it. Look at the list first:
@@ -55,9 +55,11 @@ No. No option and no pattern does that. Renaming doesn’t help either: a file t
 
 ## Can my agent still read them?
 
-**Yes, many of them.** Leaving a file out takes it out of the change that your agent is asked to review. But your agent works in a copy of your repository, and there it can read other files too. So a file that is left out isn’t a secret from your agent, or from the provider of its model.
+**Files for secrets: no.** They aren’t in the copy that your agent works in, and the sandbox hides them in your own folder. This isn’t so on Windows, with `--allow-unsandboxed-review`, and with Codex on a Mac.
 
-Don’t keep keys in a repository at all. For keys outside of it, there is [the sandbox](/concepts/sandbox).
+**All others: yes.** A lockfile, or a file from `.verdict/ignore`, is only taken out of the change that is reviewed. Your agent can still open it to understand the rest.
+
+[Which files can it read?](/concepts/sandbox#which-files-can-it-read) has the whole answer.
 
 ## What about a key inside a file?
 

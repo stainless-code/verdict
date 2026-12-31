@@ -41,6 +41,10 @@ Say it when you fetch. Everything after that stays the same.
 | Whole files, without any change | `--scan src/cart` |
 | Only some of it | `-- src/cart` at the end |
 
+**The rules come from where the change starts.** With `--base main`, those are the ones on `main`. With `--range v1.2.0..HEAD`, they are the ones of `v1.2.0`, so [a rule that you added later](/rules/teach#was-my-rule-used) isn’t used.
+
+When `fetch-local` says `empty diff`, stop there. Nothing is staged or changed, and a review would only cost money.
+
 `git add` a file that Git doesn’t know yet, and use `--staged`. Otherwise it isn’t reviewed, and even a yes says so: “1 untracked file was not reviewed: new.txt”.
 
 ## What will my agent see?
@@ -98,6 +102,8 @@ From there, [post it like any other review](/review/pull-request#post-it).
 
 A review takes minutes, so it doesn’t belong into a commit hook. The answer does: `gate` reads what is there and starts no agent. A hook that runs `verdict gate` stops a push when the review that you name said no.
 
-**A yes is about the code that was reviewed.** You can stage and commit that code, and it stays a yes. When anything else has changed, `gate` refuses with exit code 3 and names the file. So an old yes lets nothing new through.
+**A yes is about the code that was reviewed.** You can stage and commit that code, and it stays a yes. When something else is committed, `gate` refuses with exit code 3 and names the file. So an old yes lets nothing new through.
 
-There is one exception. For a stash, or for a range that doesn’t end at your newest commit, the yes is about those commits alone, and says so.
+An edit that isn’t committed yet counts as well, with one difference. After `--staged`, only what is staged matters: `gate` doesn’t look at an edit until you stage it.
+
+There is one exception for commits. For a stash, or for a range that doesn’t end at your newest commit, the yes is about those commits alone, and says so.

@@ -55,7 +55,8 @@ A review of your own changes is in `.verdict/state/local-` and its name.
 | `record.json` | `record` | What was compared, and the decision |
 | `verify-receipt.json` | `verify` | A test, its result, and the code that it ran on |
 | `post.json` | `post` | What was posted, and about which commit |
-| `cost.json`, `budget.json` | `run` | What it used |
+| `budget.json` | `run` | What it cost, with two reviewers |
+| `cost.json` | Your agent, if it does | What it says that it used |
 
 Your agent writes only `review.json`, and when you ask for it, a claim that something is fixed. The rest comes from Verdict. [Files and schemas](/reference/schemas) describes them all.
 

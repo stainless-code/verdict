@@ -24,14 +24,14 @@ These are the usual commands. The protection is on by default, and you don’t c
 | Run a command through your agent | A reviewing agent has no shell. One that can’t work without it [needs your consent](/agents) |
 | Send your code out with a search | A reviewing agent [has no tool for the web](/concepts/sandbox#can-it-search-the-web) |
 | Change your files | The agent works on a copy, and can write only its answer |
-| Read your keys | The sandbox hides `~/.ssh`, `~/.aws`, the logins of `gh`, Docker and others |
+| Read your keys | The sandbox hides the usual places, such as `~/.ssh` and the login of `gh`, and files that are named like a secret, such as `.env` |
 | Change the rules for the review | They come from the branch that the pull request goes into |
 | Get an approval by asking for it | Verdict decides that from the findings. Your agent can’t |
 | Hide a problem by reading less | Every unread line is counted, and stops the merge |
 
 ## What stays open?
 
-- **It can still read your code.** An agent that was talked over can write what it reads into the review. Read a review before you post it.
+- **It can still read a lot:** your repository and most other files on your computer. It can’t read the usual places for keys and logins, nor files in your repository that are named like a secret, such as `.env`. An agent that was talked over can write what it reads into the review. Read a review before you post it.
 - **On a Mac, the network is open.** The agent has no tool to search or fetch with, but the sandbox wouldn’t stop one. On Linux, it only lets through what goes to the provider of its model.
 - **On a Mac, it can see the variables of your other programs.** Don’t keep keys in the environment of an editor or a terminal that stays open.
 - **On Windows there is no sandbox.** Review strangers on Linux or in WSL.

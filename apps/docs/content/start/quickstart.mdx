@@ -71,6 +71,8 @@ verdict record acme/shop local-work
 2. `run` starts your agent twice, and neither knows of the other. Then each one checks what the other found.
 3. `record` compares every quoted line with your change, and writes down what holds. Here, that is one finding: it is open, it is important, and then come its place, what it says, and its name in brackets.
 
+**Did your agent write nothing?** This happens, and then `run` ends with an error that says “wrote no”. Run the command that stands behind `re-enter:`. [Questions and problems](/help#my-agent-wrote-nothing) has more.
+
 Lines that start with `»` say what is happening. The line `next: feed` is for people who start their agent by hand. You can skip both.
 
 The review stays on your computer, in `.verdict/state`, and Git ignores that folder. Your agent sends the change to its model, as always, and [that is what a review costs](/guides/cost).
@@ -151,9 +153,19 @@ exit 0
 
 Yes. “Not in HEAD” only means that you haven’t committed `cart.js` yet. Instead of your word, [a test can show that the fix works](/guides/prove-a-fix).
 
+### The new review found something else
+
+That is normal. A fresh look nearly always finds one more thing, and you don’t have to get to zero. Stop when nothing is open that is right and serious:
+
+- **Smaller findings** don’t stop this gate. Leave them.
+- **Each important one** needs a fix or a decision. A decision is one `triage`, as below.
+- **Change as little as you can.** Each change needs another review.
+
+[When do I stop?](/guides/sort-findings#when-do-i-stop) has the shortest way.
+
 ## It’s wrong: say so
 
-Perhaps this shop always sends a coupon, and the reviewers couldn’t know. Then nothing has to be fixed. Dismiss the finding, with your reason:
+Perhaps this shop always sends a coupon, and the reviewers couldn’t know. Then nothing has to be fixed. Dismiss the finding, with your reason in at least 30 characters:
 
 {/* shop: real */}
 

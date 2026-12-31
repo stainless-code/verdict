@@ -3,6 +3,9 @@ title: What does a review cost?
 seo:
   title: Limit what AI code review spends
 description: Verdict costs nothing, your model does. See what each review used, and set a limit for one run or for the month.
+search:
+  boost: 2
+  keywords: ["cost of a review", "price", "how expensive"]
 ---
 
 Verdict costs nothing. Your agent uses its model, up to four times for one review: two reviewers, and two checks. When an answer isn’t valid, Verdict asks for it once more. See what that was:
@@ -23,7 +26,13 @@ measured: $0.08 from 1 spend receipt(s) the agent CLIs priced
 …
 ```
 
-The number comes from your agent. The one above is only an example. Yours depends on the model and on the size of the change, so look at a few of your own reviews.
+The number comes from your agent, and the one above is invented for this shop.
+
+## What is realistic?
+
+**Count on more than half a dollar, also for a tiny change.** One real trial, on 31 December 2026: Claude Code with Sonnet, two reviewers, a change of seven lines. Two reviews cost 1.25 dollars together, or a bit more. Even a tiny change starts four runs of your agent.
+
+Your own numbers depend on the model and on the size of the change, so look at a few of your reviews. The sum can be too low: when a run broke off and you went on with `--resume`, the first part can be missing.
 
 ## Set a limit
 
@@ -44,7 +53,7 @@ When it is reached, `verdict run` doesn’t start. You can have a limit of your 
 ## Spend less
 
 - **`--budget auto`** takes one reviewer for a small change.
-- **`--finders 1`** always takes one.
+- **`--finders 1`** always takes one. It costs less, but you don’t see how much.
 - **`verdict ready --check` first**, so that nobody reviews a draft: [Wait for the checks](/guides/wait-for-checks).
 - **[Leave out](/rules/leave-out)** what nobody has to read.
 - **[Only the new commits](/review/new-commits)** after the first review.
@@ -52,7 +61,9 @@ When it is reached, `verdict run` doesn’t start. You can have a limit of your 
 
 ## My agent reports no cost
 
-Claude Code, OpenCode and pi report it. Codex reports tokens, so tell Verdict your prices, in dollars for a million tokens:
+With one reviewer (`--finders 1`), Verdict doesn’t ask for it at the moment, and says `cost: unrecorded`. A limit for the month doesn’t count these reviews either.
+
+With two reviewers, Claude Code, OpenCode and pi report it. Codex reports tokens, so tell Verdict your prices, in dollars for a million tokens:
 
 {/* not run: system */}
 

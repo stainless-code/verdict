@@ -23,7 +23,7 @@ wrote: .github/workflows/verdict-review.yml
 next: commit .github/workflows/verdict-review.yml with .verdict/, set the repository variable VERDICT_VERSION to a release with run --agent, then open a pull request
 ```
 
-The folder `.verdict` holds [the rules for your repository](/rules/settings). Commit it together with the file.
+The folder `.verdict` holds [the rules for your repository](/rules/settings). Commit it together with the file. The line about a “dirty worktree” only means that you haven’t done that yet.
 
 ## Does it change what is there?
 
@@ -80,11 +80,11 @@ A check that is wrong too often is soon ignored. So [dismiss what is wrong](/gui
 4. Verdict posts one review.
 5. The gate answers.
 
-When a reviewer says that the change breaks a point of the linked issue, the run ends at step 3. The check is red and the reason is in its log, but nothing is posted.
+When a reviewer says that the change breaks a point of the linked issue, Verdict treats the review as not finished, and the run ends at step 3. The check is red and the reason is in its log, but nothing is posted.
 
 Pushing again cancels the run that is under way.
 
-The step “Install the review skill” gives your agent the instructions of Verdict. The names `lead` and `lens-1` in `.verdict/config.json` [only hold a place](/rules/settings#start-with-a-template).
+The step “Install the review skill” gives your agent the instructions of Verdict. In `.verdict/config.json` stand two invented names, `lead` and `lens-1`: [replace or delete them](/rules/settings#start-with-a-template).
 
 ## What will your security team ask?
 
@@ -116,7 +116,9 @@ It takes the place of the line with `ANTHROPIC_API_KEY`. This comes from the doc
 
 ### What can your agent reach?
 
-Your repository and its model. It has no tool for the web, and on Linux the sandbox lets nothing else through. It doesn’t get the token of GitHub. [What the agent can reach](/concepts/sandbox) has the whole list.
+It can read your repository and most other files on the runner. It can’t read the usual places for keys and logins, nor files in your repository that are named like a secret, such as `.env`. So don’t leave a key in another place on a runner of your own.
+
+It doesn’t get the token of GitHub, and it has no tool for the web. On Linux, the sandbox lets nothing through but what goes to its model. [What the agent can reach](/concepts/sandbox) has the whole list.
 
 ## Pull requests from forks
 

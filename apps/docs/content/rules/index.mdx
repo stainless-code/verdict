@@ -27,7 +27,7 @@ gate: skipped live_threads
 exit 0
 ```
 
-One line for each check, then the answer. “Attested” means that your agent says it has read the line, and “receipted” that it has quoted one there. “Not in HEAD” is no problem: `cart.js` isn’t committed yet. When the answer is no, the findings behind it follow, and the last line starts with `try:` and says what to do.
+One line for each check, then the answer. Two words in it are special. An “attested” line is one that your agent says it has read. A “receipted” part is one from which it has quoted a line. “Not in HEAD” is no problem: `cart.js` isn’t committed yet. When the answer is no, the findings behind it follow, and the last line starts with `try:` and says what to do.
 
 ## Which checks are there?
 
@@ -190,7 +190,7 @@ try: re-run fetch-local, review the new bundle, then record again
 exit 3
 ```
 
-Staging and committing what was reviewed changes nothing. [Your own changes](/review/your-changes) has more about that.
+Staging and committing what was reviewed changes nothing. After a `--staged` review, an edit that isn’t staged yet doesn’t count. [Your own changes](/review/your-changes) has more about that.
 
 ## Your repository has its own rules
 
