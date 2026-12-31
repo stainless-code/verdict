@@ -29,6 +29,24 @@ var secretExts = []string{"pem", "key", "p12", "pfx", "jks", "ppk", "keystore"}
 
 var secretRules = buildSecretRules()
 
+// secretMarks has, for each rule, the text that every path it matches
+// contains. A review looks at each file of a repository, and nearly all have
+// none of them.
+var secretMarks = buildSecretMarks()
+
+func buildSecretMarks() []string {
+	var marks []string
+	for _, rule := range secretRules {
+		marks = append(marks, strings.Trim(rule.Pattern, "*/"))
+	}
+	slices.Sort(marks)
+	return slices.Compact(marks)
+}
+
+func marked(normalized string) bool {
+	return slices.ContainsFunc(secretMarks, func(mark string) bool { return strings.Contains(normalized, mark) })
+}
+
 func buildSecretRules() []Rule {
 	var rules []Rule
 	add := func(pattern string) {
@@ -64,13 +82,20 @@ func Secrets() []Rule { return slices.Clone(secretRules) }
 // means the section is withheld: renaming `.env` to `notes.txt` would otherwise
 // publish the file's contents in the diff.
 func SecretRule(rules []Rule, file, old string) (Rule, bool) {
-	rule, drop := Excluded(rules, normalizeSecretPath(file), "")
+	rule, drop := secretRule(rules, normalizeSecretPath(file))
 	if !drop && old != "" {
-		if oldRule, oldDrop := Excluded(rules, normalizeSecretPath(old), ""); oldDrop {
+		if oldRule, oldDrop := secretRule(rules, normalizeSecretPath(old)); oldDrop {
 			return oldRule, true
 		}
 	}
 	return rule, drop
+}
+
+func secretRule(rules []Rule, normalized string) (Rule, bool) {
+	if !marked(normalized) {
+		return Rule{}, false
+	}
+	return Excluded(rules, normalized, "")
 }
 
 func normalizeSecretPath(p string) string {

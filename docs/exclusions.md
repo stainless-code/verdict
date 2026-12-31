@@ -45,10 +45,18 @@ preserve its bytes, including an unterminated final line. Patch identity uses
 the raw diff. `sensitive.txt` scans the raw diff, so an excluded credential path
 still appears there.
 
-These rules decide what is in the diff. The copy of the repository that an agent
-reviews in still holds the files, except `.env` and other settings files, and
-`full.raw.diff` there holds the fetched bytes. Do not track secrets, and change a
-key that was ever committed.
+The built-in secret rules also hold in the copy of the repository that `run` gives
+an agent. A file that they cover is not in it, changed or not, nor under the other
+name of a rename. `full.raw.diff` is not in it, and `incremental.diff`, the chunks,
+and the host's inline comments there say nothing of such a file. `run` names the
+files it left out. What `.verdict/ignore`, `.gitattributes`, or `--ignore`
+excludes stays readable there as a file: it is context, not a secret.
+
+The rules go by a file's name. A secret in any other file, or in what somebody
+wrote in a comment, reaches the agent. So does what lies in your checkout, for an
+agent that reads it by its absolute path, and all of it for an agent that you
+start in the checkout yourself. Do not track secrets, and change a key that was
+ever committed.
 
 `excluded.json` records each removed section's path, rule id, and byte count.
 `toc.txt` lists exclusions separately from files with no hunks. The receipt

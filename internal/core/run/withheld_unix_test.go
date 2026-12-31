@@ -1,0 +1,38 @@
+//go:build darwin || linux
+
+package run
+
+import (
+	"strings"
+	"testing"
+)
+
+const searchCopy = `#!/bin/sh
+/usr/bin/grep -rl CANARY- "$PWD/.." 2>/dev/null | /usr/bin/sed 's/^/LEAKED /'
+/usr/bin/grep -l "package after" src/main.go .verdict/state/42/full.diff | /usr/bin/sed 's/^/SHOWN /'
+`
+
+func TestNoSecretOfTheRuleReachesTheSandboxedCopy(t *testing.T) {
+	t.Parallel()
+	requireReviewSandbox(t)
+	for _, state := range secretStates[:3] {
+		t.Run(state, func(t *testing.T) {
+			t.Parallel()
+			assertSandboxedCopyClean(t, state)
+		})
+	}
+}
+
+func assertSandboxedCopyClean(t *testing.T, state string) {
+	t.Helper()
+	_, ref, log := sandboxedRun(t, secretRoot(t, state), t.TempDir(), searchCopy)
+	if ref == nil || ref.Code != "no-review-artifact" {
+		t.Errorf("refusal = %v, want only the review that the stub never wrote", ref)
+	}
+	if strings.Contains(log, "LEAKED ") {
+		t.Errorf("the copy holds secrets:\n%.2000s", log)
+	}
+	if got := strings.Count(log, "SHOWN "); got != 2 {
+		t.Errorf("the copy shows %d of the 2 reviewed files:\n%.2000s", got, log)
+	}
+}

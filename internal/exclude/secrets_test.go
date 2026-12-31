@@ -2,6 +2,7 @@ package exclude
 
 import (
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -121,5 +122,20 @@ func TestSecretsOrderPutsNegationsLast(t *testing.T) {
 	}
 	if slices.ContainsFunc(rules[firstNegation:], func(r Rule) bool { return !r.Negate }) {
 		t.Fatal("Secrets() puts an exclusion after a negation; the template would be lost")
+	}
+}
+
+// The quick look before the rules must never miss what a rule matches.
+func TestEverySecretRuleHasAMarkOfItsOwn(t *testing.T) {
+	t.Parallel()
+	for _, rule := range Secrets() {
+		mark := strings.Trim(rule.Pattern, "*/")
+		if mark == "" || strings.ContainsAny(mark, `*?[]\`) {
+			t.Errorf("pattern %q has no plain text that every match contains", rule.Pattern)
+		}
+		path := strings.ToUpper(strings.ReplaceAll(rule.Pattern, "*", "a/b"))
+		if got, _ := SecretRule(Secrets(), path, ""); got.ID != SecretID {
+			t.Errorf("SecretRule(%q) = %+v, want a rule of the set", path, got)
+		}
 	}
 }

@@ -17,7 +17,7 @@ var infoWord = regexp.MustCompile(`^[A-Za-z0-9_+.-]*$`)
 
 func TestPromptsHashUnchanged(t *testing.T) {
 	t.Chdir(t.TempDir())
-	const want = "364c9e919e415737ddc1e048cedddcb8a8d8650ad23f37fbf88075e20ddb5f92"
+	const want = "ba1bfa16a8e543f5d45c71fb51eed314ec97f562686470bb40f6b52a451accd8"
 	if got := PromptsHash(); got != want {
 		t.Fatalf("PromptsHash = %s, want %s from the embedded payload", got, want)
 	}

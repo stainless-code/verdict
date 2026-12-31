@@ -39,10 +39,10 @@ func TestCopyRefusesAFileMadeAgainAfterTheWalkSawIt(t *testing.T) {
 	}
 	at := filepath.Join(src, "a.go")
 	recreateAt(t, at)
-	err = copyEntry(at, filepath.Join(dst, "a.go"), "a.go", entries[0], map[string]stamp{},
-		func(string, int64) bool { return false })
+	to := copier{stamps: map[string]stamp{}, summed: func(string, int64) bool { return false }}
+	err = to.entry(at, filepath.Join(dst, "a.go"), "a.go", entries[0])
 	if err == nil || !strings.Contains(err.Error(), "changed while it was copied") {
-		t.Errorf("copyEntry = %v, want the changed file refused", err)
+		t.Errorf("the copy gave %v, want the changed file refused", err)
 	}
 }
 

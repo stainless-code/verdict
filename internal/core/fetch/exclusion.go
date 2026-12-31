@@ -60,15 +60,7 @@ func filterExcluded(ctx2 *fetchRunCtx) error {
 func excludedDiff(raw string, defaults, explicit []exclude.Rule, attrs []byte) (string, ExcludedFile) {
 	receipt := ExcludedFile{SchemaVersion: "1", Excluded: []ExcludedPath{}}
 	secrets := exclude.Secrets()
-	lines := strings.SplitAfter(raw, "\n")
-	var kept strings.Builder
-	cursor := 0
-	files := hunks.Files(raw)
-	for i := range files {
-		f := &files[i]
-		start, end := f.StartLine-1, min(f.EndLine, len(lines))
-		kept.WriteString(strings.Join(lines[cursor:start], ""))
-		section := strings.Join(lines[start:end], "")
+	kept := hunks.Cut(raw, func(f *hunks.File, section string) bool {
 		rule, drop := exclusionRule(secrets, defaults, explicit, attrs, f.Path, f.OldPath)
 		for at := 0; at < len(f.Also) && !drop; at++ {
 			rule, drop = exclusionRule(secrets, defaults, explicit, attrs, f.Also[at], "")
@@ -78,14 +70,11 @@ func excludedDiff(raw string, defaults, explicit []exclude.Rule, attrs []byte) (
 				Path: f.Path, OldPath: f.OldPath, RuleID: rule.ID, Pattern: rule.Pattern, Reason: rule.Reason, Bytes: len(section),
 			})
 			receipt.ExcludedBytes += len(section)
-		} else {
-			kept.WriteString(section)
 		}
-		cursor = end
-	}
-	kept.WriteString(strings.Join(lines[cursor:], ""))
-	receipt.KeptBytes = kept.Len()
-	return kept.String(), receipt
+		return drop
+	})
+	receipt.KeptBytes = len(kept)
+	return kept, receipt
 }
 
 func (c *fetchRunCtx) exclusions() *ExcludedFile {

@@ -1,6 +1,7 @@
 package run
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -104,6 +105,7 @@ type workspace struct {
 	print    string
 	dropped  []string
 	masked   maskedConfig
+	secrets  maskedConfig
 	git      contenttree.Git
 	mu       sync.Mutex
 	taken    bool
@@ -137,14 +139,14 @@ func viewName(root string) string {
 	return name
 }
 
-func (w *workspace) canonical(ctx context.Context, timeout int) (string, error) {
+func (w *workspace) canonical(ctx context.Context, secrets *withheld, timeout int) (string, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if !w.taken {
 		w.taken = true
 		sctx, cancel := context.WithTimeout(ctx, time.Duration(timeout)*time.Second)
 		defer cancel()
-		w.tree, w.err = w.take(sctx)
+		w.tree, w.err = w.take(sctx, secrets)
 		if errors.Is(sctx.Err(), context.DeadlineExceeded) {
 			w.err = errSnapshotTimeout
 			if w.tree != "" && contenttree.RemoveTree(w.tree) == nil {
@@ -155,7 +157,7 @@ func (w *workspace) canonical(ctx context.Context, timeout int) (string, error) 
 	return w.tree, w.err
 }
 
-func (w *workspace) take(ctx context.Context) (string, error) {
+func (w *workspace) take(ctx context.Context, secrets *withheld) (string, error) {
 	git := contenttree.InCheckout(w.git.Root)
 	base, err := snapshotBase(w.git.Root, contenttree.Resolved(tempDir(w.env, runtime.GOOS)), w.env, git)
 	if err != nil {
@@ -178,7 +180,7 @@ func (w *workspace) take(ctx context.Context) (string, error) {
 	if err := w.detach(ctx, dir); err != nil {
 		return "", jq.Sealed("detach the snapshot", errors.Join(err, w.git.RemoveCheckout(ctx, dir)))
 	}
-	if err := w.seal(dir); err != nil {
+	if err := w.seal(dir, secrets); err != nil {
 		return "", jq.Sealed("seal the snapshot", errors.Join(err, contenttree.RemoveTree(dir)))
 	}
 	return dir, nil
@@ -191,12 +193,15 @@ func (w *workspace) place(base string) string {
 	return privateBase(w.git.Root, base, w.env)
 }
 
-func (w *workspace) seal(dir string) error {
+func (w *workspace) seal(dir string, secrets *withheld) error {
 	dropped, err := stripLinks(dir)
 	if err != nil {
 		return err
 	}
 	w.dropped = dropped
+	if w.secrets, err = secrets.removeFrom(dir); err != nil {
+		return err
+	}
 	if w.masked, err = maskProjectConfig(dir); err != nil {
 		return err
 	}
@@ -442,6 +447,7 @@ type view struct {
 	rel     string
 	dropped []string
 	masked  maskedConfig
+	secrets *withheld
 	omits   [][]string
 	root    *os.Root
 	pins    []pin
@@ -459,13 +465,23 @@ type stamp struct {
 	mode  fs.FileMode
 }
 
+func (w *workspace) cleanTree(ctx context.Context, bundle string, timeout int) (string, *withheld, error) {
+	secrets, err := newWithheld(bundle)
+	if err != nil {
+		return "", nil, err
+	}
+	tree, err := w.canonical(ctx, secrets, timeout)
+	if err != nil {
+		return "", nil, err
+	}
+	secrets.left = w.secrets.sorted()
+	return tree, secrets, w.unchanged(tree)
+}
+
 func (w *workspace) open(ctx context.Context, bundle, own string, expect expectation, timeout int, omits ...string,
 ) (*view, error) {
-	tree, err := w.canonical(ctx, timeout)
+	tree, secrets, err := w.cleanTree(ctx, bundle, timeout)
 	if err != nil {
-		return nil, err
-	}
-	if err := w.unchanged(tree); err != nil {
 		return nil, err
 	}
 	rel, err := bundleRel(bundle)
@@ -479,7 +495,8 @@ func (w *workspace) open(ctx context.Context, bundle, own string, expect expecta
 	}
 	v := &view{
 		wrapper: wrapper, cwd: filepath.Join(wrapper, w.name), tmp: filepath.Join(wrapper, privateTmp), rel: rel,
-		dropped: slices.Clone(w.dropped), masked: w.masked.sorted(), omits: configPatterns(omits),
+		dropped: slices.Clone(w.dropped), masked: w.masked.sorted(), secrets: secrets,
+		omits: configPatterns(omits),
 	}
 	if above := foreignConfigAbove(v.cwd); above != "" {
 		return nil, jq.Sealed("place the view", errors.Join(refuseAbove(above, "TMPDIR"), contenttree.RemoveTree(wrapper)))
@@ -638,7 +655,7 @@ func (v *view) fill(tree, bundle, own string, expect expectation) error {
 	if err := storepath.MkdirAll(v.answer, viewDirMode); err != nil {
 		return jq.Sealed(opCreate+v.answer, err)
 	}
-	v.masked = v.masked.sorted()
+	v.masked, v.secrets.left = v.masked.sorted(), v.secrets.left.sorted()
 	return nil
 }
 
@@ -680,6 +697,7 @@ func (v *view) copyTree(src string, budget *hashBudget) error {
 	if src == "" {
 		return nil
 	}
+	to := copier{stamps: v.tree, summed: budget.sum}
 	return walkRel(src, func(p, rel string, d fs.DirEntry) error {
 		switch {
 		case treeExcluded(rel, d), v.leaveOut(src, rel, rel, v.omits):
@@ -688,7 +706,7 @@ func (v *view) copyTree(src string, budget *hashBudget) error {
 			v.dropped = append(v.dropped, rel)
 			return nil
 		}
-		return copyEntry(p, filepath.Join(v.cwd, filepath.FromSlash(rel)), rel, d, v.tree, budget.sum)
+		return to.entry(p, filepath.Join(v.cwd, filepath.FromSlash(rel)), rel, d)
 	})
 }
 
@@ -718,16 +736,18 @@ func (v *view) copyBundle(src, own string, expect expectation, budget *hashBudge
 	v.seed = map[string]stamp{}
 	ownTop, _, _ := strings.Cut(own, slash)
 	left := slices.Concat(configPatterns(agentcatalog.ProjectConfigPaths()), v.omits)
+	to := copier{stamps: v.seed, clean: v.secrets.cleaner}
+	to.summed = func(rel string, size int64) bool { return expect(rel) > 0 || budget.sum(rel, size) }
 	return walkRel(src, func(p, rel string, d fs.DirEntry) error {
 		top, _, _ := strings.Cut(rel, slash)
 		switch {
-		case strings.HasPrefix(top, "x-") && top != ownTop, v.leaveOut(src, rel, v.rel+slash+rel, left):
+		case strings.HasPrefix(top, "x-") && top != ownTop, v.secrets.leaveOut(rel, v.rel+slash+rel, d),
+			v.leaveOut(src, rel, v.rel+slash+rel, left):
 			return skipEntry(d)
-		case strings.HasSuffix(d.Name(), storelock.LockSuffix):
+		case strings.HasSuffix(d.Name(), storelock.LockSuffix), d.Name() == rawDiffFile:
 			return nil
 		}
-		summed := func(rel string, size int64) bool { return expect(rel) > 0 || budget.sum(rel, size) }
-		return copyEntry(p, filepath.Join(v.bundle, filepath.FromSlash(rel)), rel, d, v.seed, summed)
+		return to.entry(p, filepath.Join(v.bundle, filepath.FromSlash(rel)), rel, d)
 	})
 }
 
@@ -763,7 +783,15 @@ func realDir(dir string, mayExist bool) error {
 	return nil
 }
 
-func copyEntry(src, dst, rel string, d fs.DirEntry, stamps map[string]stamp, summed func(string, int64) bool) error {
+// copier copies entries and stamps what it wrote, so that settle can tell what
+// the agent changed.
+type copier struct {
+	stamps map[string]stamp
+	summed func(rel string, size int64) bool
+	clean  func(rel string) cleaner
+}
+
+func (c *copier) entry(src, dst, rel string, d fs.DirEntry) error {
 	info, err := d.Info()
 	if err != nil {
 		return jq.Sealed("stat "+src, err)
@@ -780,13 +808,26 @@ func copyEntry(src, dst, rel string, d fs.DirEntry, stamps map[string]stamp, sum
 		}
 		defer held.Close()
 		identityTaken(src)
-		return copyStampedFile(src, dst, held.Info, summed(rel, held.Info.Size()), rel, stamps)
+		return c.file(src, dst, rel, held.Info)
 	}
 	return nil
 }
 
-func copyStampedFile(src, dst string, info fs.FileInfo, summed bool, rel string, stamps map[string]stamp) error {
-	sum, err := copyFile(src, dst, info, summed)
+func (c *copier) file(src, dst, rel string, info fs.FileInfo) error {
+	in, err := openWalked(src, info)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = in.Close() }()
+	from, size, summed := io.Reader(in), info.Size(), c.summed(rel, info.Size())
+	if clean := c.cleanerOf(rel); clean != nil {
+		raw, err := clean.read(in)
+		if err != nil {
+			return jq.Sealed("copy "+src, err)
+		}
+		from, size, summed = bytes.NewReader(raw), int64(len(raw)), true
+	}
+	sum, err := writeCopy(dst, from, info, summed)
 	if err != nil {
 		return err
 	}
@@ -795,16 +836,18 @@ func copyStampedFile(src, dst string, info fs.FileInfo, summed bool, rel string,
 	if err != nil {
 		return jq.Sealed("stat "+dst, err)
 	}
-	stamps[rel] = stamp{mtime: info.ModTime(), size: info.Size(), mode: copied.Mode(), sum: sum}
+	c.stamps[rel] = stamp{mtime: info.ModTime(), size: size, mode: copied.Mode(), sum: sum}
 	return nil
 }
 
-func copyFile(src, dst string, info fs.FileInfo, summed bool) (sum [sha256.Size]byte, err error) {
-	in, err := openWalked(src, info)
-	if err != nil {
-		return sum, err
+func (c *copier) cleanerOf(rel string) cleaner {
+	if c.clean == nil {
+		return nil
 	}
-	defer func() { _ = in.Close() }()
+	return c.clean(rel)
+}
+
+func writeCopy(dst string, in io.Reader, info fs.FileInfo, summed bool) (sum [sha256.Size]byte, err error) {
 	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, info.Mode().Perm()|viewFileMode)
 	if err != nil {
 		return sum, jq.Sealed(opCreate+dst, err)
@@ -819,7 +862,7 @@ func copyFile(src, dst string, info fs.FileInfo, summed bool) (sum [sha256.Size]
 		err = cerr
 	}
 	if err != nil {
-		return sum, jq.Sealed("copy "+src, err)
+		return sum, jq.Sealed("copy to "+dst, err)
 	}
 	if summed {
 		copy(sum[:], hash.Sum(nil))
@@ -1196,7 +1239,8 @@ func (st *state) spawnReview(ctx context.Context, args *launchArgs, argv []strin
 	}
 	st.warnDropped(v.dropped)
 	st.warnMasked(v.masked.paths)
-	res, err := st.spawnBoxed(ctx, args, maskedNote(argv, v.masked.entries), tap, v)
+	st.warnWithheld(v.secrets.left.paths)
+	res, err := st.spawnBoxed(ctx, args, withheldNote(maskedNote(argv, v.masked.entries), v.secrets.left.entries), tap, v)
 	if res != nil {
 		s := v.settle(bundle, expect)
 		st.warnSettled(args.def.Name, &s)
