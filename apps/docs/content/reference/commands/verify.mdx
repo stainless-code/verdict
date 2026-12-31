@@ -37,7 +37,7 @@ receipt: .verdict/state/local-work/verify-receipt.json
 
 {/* end */}
 
-The command runs in a clean copy of your code. With `--sandbox`, it has no network and can’t read your saved logins. It can still read most other files, also a `.env`. Without it, it runs as you.
+The command runs in a clean copy of your code. With `--sandbox`, it has no network, and can’t read your saved logins or the secret files of this repository, such as `.env`. [Other files stay readable](/concepts/sandbox#what-can-a-test-still-read). Without it, it runs as you.
 
 Verdict stores the command, the result, and the exact code that it ran on. If the code changes, the proof doesn’t count any more. `--rerun` runs a stored command again.
 

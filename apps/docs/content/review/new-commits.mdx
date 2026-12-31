@@ -20,7 +20,7 @@ done: .verdict/state/12/PR.json .verdict/state/12/full.diff .verdict/state/12/to
 …
 ```
 
-Now the review has two parts: the whole change, and only what is new. Your agent reads the new part first, and looks at the rest where it needs it. Your findings from the last time are still there.
+Now the review has two parts: the whole change, and only what is new. Your agent reads the new part first, and looks at the rest where it needs it. Your findings from the last time are still there. The last review itself doesn’t count for the new commit: `fetch` puts it aside, so nobody can record or post it by mistake.
 
 You don’t have to look for the commit. `verdict gate` names it when the review is out of date, together with the command:
 

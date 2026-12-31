@@ -1020,9 +1020,9 @@ The settings of your agent couldn’t be written.
 
 ### `missing-bundle`
 
-There is no review with this name or number here yet.
+There is no review with this name or number here yet. Or the last `fetch` broke off halfway, or is still at work.
 
-**Do this:** Get the change first, with `verdict fetch` or `verdict fetch-local`. A review of your own begins with `local-`, such as `local-work`. For `backtest`, run `mine` and `replay` before `score`.
+**Do this:** Get the change, with `verdict fetch` or `verdict fetch-local`. A review of your own begins with `local-`, such as `local-work`. For `backtest`, run `mine` and `replay` before `score`.
 
 ### `missing-chunk-coverage`
 
@@ -1080,7 +1080,7 @@ This review was never posted, so there is nothing to compare it with.
 
 ### `missing-review-file`
 
-There is no review yet: `review.json` is missing.
+There is no review of this state yet: `review.json` is missing. When you fetched the change again after a new commit or an edit, the old review is in `x-superseded/` and doesn’t count for the new state.
 
 **Do this:** Let your agent review: `verdict run … --agent claude`. If you did, look at what it said at the end.
 
@@ -1436,7 +1436,7 @@ Verdict can’t shut your agent into a sandbox here, so it doesn’t start it. T
 
 Your agent failed, ran out of time or was stopped before its review was done, or it is still at work. What it wrote until then doesn’t count, also with `--force`, because the findings may be missing.
 
-**Do this:** If it is still running, wait. Otherwise start the same `verdict run` again and let it end. To write the review yourself, first delete `review.json` and `review.unfinished.json` in the folder of the review.
+**Do this:** If it is still running, wait. Otherwise start the same `verdict run` again and let it end. After a run with two reviewers, add `--resume`, unless the message says that the change is another one now. To write the review yourself, first delete `review.json` and `review.unfinished.json` in the folder of the review.
 
 ### `rigor-below-floor`
 
@@ -1462,7 +1462,7 @@ There is a `backtest` run with this name already, with other settings.
 
 `verify --sandbox` can’t build its sandbox here, so the command didn’t run. The message says why.
 
-**Do this:** On Linux, install `bubblewrap`. More cases are [below this list](#when-the-sandbox-doesnt-start). For a command that you trust, leave `--sandbox` out.
+**Do this:** On Linux, install `bubblewrap`. When your folder is too large, or has too many secret files, use a fresh clone without them. More cases are [below this list](#when-the-sandbox-doesnt-start). For a command that you trust, leave `--sandbox` out.
 
 ### `sarif-too-large`
 
@@ -1574,15 +1574,15 @@ Verdict can’t read what an earlier review has cost, and doesn’t want to coun
 
 ### `stale-review-artifact`
 
-Your agent wrote no new review, also not when it was started once more, and the one that is there is old.
+Your agent wrote no new review, also not when it was started once more, and the one that is there is old. Or somebody fetched the change again while your agent was at work, so its review is about an earlier state.
 
-**Do this:** Delete `review.json` in the folder of the review, then run it again.
+**Do this:** Run the review again. If the message comes back, delete `review.json` in the folder of the review first.
 
 ### `store-busy`
 
-Another Verdict is writing into the same file.
+Another Verdict is at work on the same review, or writes into the same file. Only one `verdict run` at a time can review a change, and `fetch`, `record` and `post` wait up to five seconds for each other.
 
-**Do this:** Wait a moment and try again. Don’t delete the lock file, that doesn’t help.
+**Do this:** For a `run`, wait until it has ended. Otherwise wait a moment and try again. `record --dry-run` and `post --dry-run` don’t wait for anybody. Don’t delete the lock file, that doesn’t help.
 
 ## T
 

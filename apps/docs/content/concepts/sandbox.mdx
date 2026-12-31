@@ -43,9 +43,10 @@ Only the name and the place count, not what is in a file. So these stay readable
 - A key in a file with an ordinary name, such as `~/notes.txt`, or in the middle of your code.
 - The `.env` of another project.
 - A secret file that you renamed, or that has a second name (a hard link).
+- On a Mac, the file that a linked `.env` leads to.
 - On Linux, a secret file that appears while the review runs.
 - What your agent signs in with, and the folder that it is installed in.
-- For an agent with a shell, the history of Git. A key that was ever committed is in there.
+- For an agent with a shell, what Git holds. A key that was ever committed is in there, and so is a `.env` in a stash.
 
 **Nothing in your repository is hidden** on Windows, with `--allow-unsandboxed-review`, and from Codex on a Mac. [The manual](https://github.com/stainless-code/verdict/blob/main/docs/manual.md#review-sandbox) has the rare cases.
 
@@ -98,9 +99,21 @@ They count for one command. No file and no variable can set them, so a repositor
 
 ## Other programs that run
 
-- **`verdict verify --sandbox`** runs a test without any network, also on a Mac. The test can still read most files on your computer, also a `.env`, of this project and of others. So [run a stranger’s code](/review/from-strangers#try-their-code) on a machine without keys. Without that option, the test runs as you.
+- **`verdict verify --sandbox`** runs a test without any network, also on a Mac. It hides the same secret files as in a review, but [some stay readable](#what-can-a-test-still-read). Without that option, the test runs as you.
 - **`verdict loop`** lets your agent edit your files while it fixes. This part has no sandbox.
 - **An [extension](/build/extensions)** has no network either, and only runs when you listed it with its checksum.
+
+### What can a test still read?
+
+With `verify --sandbox`, a test can’t read your saved logins, nor the secret files of your repository and its worktrees. These stay readable:
+
+- **A secret file that is committed,** such as `server.pem`. The copy that the test runs in has all files that Git tracks.
+- **What you share with it** under `verify.share`.
+- **The secret files of your other projects,** by their full path.
+- **A second name of a secret file** (a hard link), and on a Mac the file that a linked `.env` leads to.
+- **What Git holds,** such as a stash, or a key that was committed once.
+
+There is no network, but what the test prints is stored in the folder of the review. So [run a stranger’s code](/review/from-strangers#try-their-code) on a machine without keys.
 
 ## How do I know that this is true?
 

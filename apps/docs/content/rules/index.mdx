@@ -190,6 +190,8 @@ try: re-run fetch-local, review the new bundle, then record again
 exit 3
 ```
 
+Fetch the new state, and review that. The old review doesn’t count for it, and `record` refuses it. The findings that you have recorded stay, with your decisions.
+
 Staging and committing what was reviewed changes nothing. After a `--staged` review, an edit that isn’t staged yet doesn’t count. [Your own changes](/review/your-changes) has more about that.
 
 ## The last review didn’t finish

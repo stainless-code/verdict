@@ -31,6 +31,13 @@ After an update, get the change again before you go on with an open review. An o
 verdict fetch acme/shop 12
 ```
 
+## 0.11.2: was the review about this commit?
+
+- **Look at approvals and passed gates that came after a new commit.** Before 0.11.2, an old review could stay in place when you fetched again, and count for a commit that nobody had reviewed. When you aren’t sure that a review ran after your last fetch, review again.
+- **Did you run `verify --sandbox` on code that you don’t trust?** A test could read a `.env` or a key in your repository by its full path, and print it. Look at the output in the folder of the review.
+- **A test of yours that read `.env` by its full path** doesn’t find it any more. Pass the value with `--env-allowlist NAME`.
+- **A script that starts two `verdict run` for the same change at once:** the second one refuses with `store-busy`.
+
 ## 0.11.1: did a review fail before?
 
 This is about reviews with one reviewer, in 0.11.0 and older. When the agent failed or ran out of time, what it had written still counted. Without findings in it, that could become a yes.

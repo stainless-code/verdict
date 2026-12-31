@@ -141,7 +141,7 @@ error: refusing verifyCmd: matched 'rm -rf' (rm with a recursive flag destroys w
 try: rewrite verifyCmd to stay in-repo and non-destructive (run the test runner, not rm/mkfs/dd), then re-run
 ```
 
-This catches mistakes, not a clever attack. Without `--sandbox`, the command runs as you. With it, there is no network and no saved login, but the command can still read most files on your computer. For somebody else’s code, [use a machine without keys](/review/from-strangers#try-their-code).
+This catches mistakes, not a clever attack. Without `--sandbox`, the command runs as you. With it, there is no network, no saved login and no `.env` of this repository, but [the command can still read other files](/concepts/sandbox#what-can-a-test-still-read). When a test needs a value from your `.env`, pass it with `--env-allowlist NAME`. For somebody else’s code, [use a machine without keys](/review/from-strangers#try-their-code).
 
 ## What does it prove?
 
