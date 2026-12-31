@@ -58,20 +58,18 @@ func AggregateMTD(stateDir string, now time.Time) MTD {
 		m.Unreadable = []error{err}
 		return m
 	}
-	sum := new(big.Rat)
-	known := 0
-	unknown := 0
+	t := newTally()
 	for _, e := range entries {
 		dir := filepath.Join(stateDir, e.Name())
 		switch {
 		case e.IsDir() && IsCheckout(dir):
 		case e.IsDir():
-			m.Unreadable = append(m.Unreadable, aggregateBundle(dir, month, sum, &known, &unknown)...)
+			m.Unreadable = append(m.Unreadable, aggregateBundle(dir, month, t)...)
 		case e.Type() != 0:
 			m.Unreadable = append(m.Unreadable, linkedBundle(dir)...)
 		}
 	}
-	m.settle(sum, known, unknown)
+	m.settle(t)
 	return m
 }
 
@@ -105,23 +103,44 @@ func linkedBundle(path string) []error {
 // crosses a UTC month boundary is not understated. Month is left empty.
 func BundleTotal(bundleDir string) MTD {
 	m := MTD{}
-	sum := new(big.Rat)
-	known := 0
-	unknown := 0
-	m.Unreadable = aggregateBundle(bundleDir, allMonths, sum, &known, &unknown)
-	m.settle(sum, known, unknown)
+	t := newTally()
+	m.Unreadable = aggregateBundle(bundleDir, allMonths, t)
+	m.settle(t)
 	return m
 }
 
-func (m *MTD) settle(sum *big.Rat, known, unknown int) {
-	if known > 0 || sum.Sign() != 0 {
-		m.KnownUSD = FormatRat(sum)
-		m.KnownCount = known
+func (m *MTD) settle(t *tally) {
+	if t.known > 0 || t.sum.Sign() != 0 {
+		m.KnownUSD = FormatRat(t.sum)
+		m.KnownCount = t.known
 	}
-	m.UnknownCount = unknown
+	m.UnknownCount = t.unknown
 }
 
-func aggregateBundle(bundleDir, month string, sum *big.Rat, known, unknown *int) []error {
+// tally adds up the receipts that count. Each of them comes to count once,
+// whatever else in its bundle speaks of the same run.
+type tally struct {
+	sum     *big.Rat
+	known   int
+	unknown int
+}
+
+func newTally() *tally { return &tally{sum: new(big.Rat)} }
+
+// count takes one receipt. usd is nil where nobody can say what it cost, and
+// not whole where it is only the known part.
+func (t *tally) count(_ *jq.Obj, usd *big.Rat, whole bool) {
+	if usd != nil {
+		t.sum.Add(t.sum, usd)
+	}
+	if whole {
+		t.known++
+		return
+	}
+	t.unknown++
+}
+
+func aggregateBundle(bundleDir, month string, t *tally) []error {
 	if err := linkedStore(bundleDir); err != nil {
 		return []error{err}
 	}
@@ -136,9 +155,9 @@ func aggregateBundle(bundleDir, month string, sum *big.Rat, known, unknown *int)
 	bad = append(bad, unread...)
 	if !perSpawn {
 		meta.said = joinRecords(ledger, files)
-		countRecorded(files, month, sum, known, unknown, meta)
+		countRecorded(files, month, t, meta)
 	}
-	aggregateLedger(ledger, month, sum, known, unknown, meta)
+	aggregateLedger(ledger, month, t, meta)
 	return bad
 }
 
@@ -246,10 +265,10 @@ func readRecorded(bundleDir string) (files []recordFile, bad []error) {
 	return files, bad
 }
 
-func countRecorded(files []recordFile, month string, sum *big.Rat, known, unknown *int, meta *recordedMeta) {
+func countRecorded(files []recordFile, month string, t *tally, meta *recordedMeta) {
 	for _, file := range files {
 		for _, rec := range file.rows {
-			processCostRecord(rec, month, sum, known, unknown, meta)
+			processCostRecord(rec, month, t, meta)
 		}
 	}
 }
@@ -360,7 +379,7 @@ func globChunkNames(bundleDir string) ([]string, error) {
 	return names, nil
 }
 
-func processCostRecord(rec any, month string, sum *big.Rat, known, unknown *int, meta *recordedMeta) {
+func processCostRecord(rec any, month string, t *tally, meta *recordedMeta) {
 	obj, ok := rec.(*jq.Obj)
 	if !ok || meta.said.receiptOf[obj] != nil {
 		return
@@ -380,22 +399,18 @@ func processCostRecord(rec any, month string, sum *big.Rat, known, unknown *int,
 	}
 	meta.note(exec, atTime)
 	est, _ := obj.Get("est_usd")
-	if rat, ok := ratOfJSONNumber(est); ok {
-		sum.Add(sum, rat)
-		*known++
-		return
-	}
-	*unknown++
+	usd, ok := ratOfJSONNumber(est)
+	t.count(obj, usd, ok)
 }
 
-func aggregateLedger(ledger []any, month string, sum *big.Rat, known, unknown *int, meta *recordedMeta) {
+func aggregateLedger(ledger []any, month string, t *tally, meta *recordedMeta) {
 	seen := map[string]bool{}
 	for _, receipt := range ledger {
-		countLedgerReceipt(receipt, month, seen, sum, known, unknown, meta)
+		countLedgerReceipt(receipt, month, seen, t, meta)
 	}
 }
 
-func countLedgerReceipt(receipt any, month string, seen map[string]bool, sum *big.Rat, known, unknown *int, meta *recordedMeta) {
+func countLedgerReceipt(receipt any, month string, seen map[string]bool, t *tally, meta *recordedMeta) {
 	obj, ok := receipt.(*jq.Obj)
 	if !ok {
 		return
@@ -411,10 +426,10 @@ func countLedgerReceipt(receipt any, month string, seen map[string]bool, sum *bi
 		return
 	}
 	if said := meta.saidOf(obj); said != nil {
-		countRun(said, obj, sum, known, unknown)
+		countRun(said, obj, t)
 		return
 	}
-	countLedgerValue(obj, sum, known, unknown)
+	countLedgerValue(obj, t)
 }
 
 func (m *recordedMeta) saidOf(receipt *jq.Obj) *selfReport {
@@ -424,16 +439,9 @@ func (m *recordedMeta) saidOf(receipt *jq.Obj) *selfReport {
 	return m.said.byReceipt[receipt]
 }
 
-func countRun(said *selfReport, receipt *jq.Obj, sum *big.Rat, known, unknown *int) {
+func countRun(said *selfReport, receipt *jq.Obj, t *tally) {
 	usd, whole := said.cost(receipt)
-	if usd != nil {
-		sum.Add(sum, usd)
-	}
-	if whole {
-		*known++
-		return
-	}
-	*unknown++
+	t.count(receipt, usd, whole)
 }
 
 func isInMonth(at any, month string) bool { return sameMonth(at, month) }
@@ -479,21 +487,20 @@ func ReadBundleFile(bundleDir, name string) []byte {
 	return openBundleFile(bundleDir, name)
 }
 
-func countLedgerValue(obj *jq.Obj, sum *big.Rat, known, unknown *int) {
+func countLedgerValue(obj *jq.Obj, t *tally) {
 	projected, _ := obj.Get("projected_usd")
 	if rat, ok := ratOfJSONNumber(projected); ok {
-		sum.Add(sum, rat)
-		*known++
+		t.count(obj, rat, true)
 		return
 	}
 	rat, ok := measuredAtLeast(obj)
 	if !ok {
 		rat, ok = knownSubtotalOf(obj)
 	}
-	if ok {
-		sum.Add(sum, rat)
+	if !ok {
+		rat = nil
 	}
-	*unknown++
+	t.count(obj, rat, false)
 }
 
 func knownSubtotalOf(obj *jq.Obj) (*big.Rat, bool) {
