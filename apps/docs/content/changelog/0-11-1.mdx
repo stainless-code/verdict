@@ -1,0 +1,23 @@
+---
+title: Verdict 0.11.1
+seo:
+  title: Verdict 0.11.1, what changed
+description: "A review that your agent didn’t finish doesn’t count any more. After a failed run, the gate says no until a new run ends well."
+type: changelog
+slug: changelog/0-11-1
+date: 2026-12-31
+changelog:
+  version: 0.11.1
+---
+
+## Corrected
+
+- **A review that didn’t finish doesn’t count any more.** Agents often write a first version early. When one then failed or ran out of time, Verdict could take that for the review, and without findings it could become a yes. This was about reviews with one reviewer.
+- **`record` and `post` refuse such a review,** also with `--force`. [What to do then](/help#the-reviewer-did-not-finish-or-review-unfinished)
+- **The gate says no after a failed run,** also when it said yes before. [The last review didn’t finish](/rules#the-last-review-didnt-finish)
+
+## Look at this before you update
+
+A review that a failed run left behind before the update still counts. Run it again, and look at approvals and passed gates that came after a failed run. [Update to a new version](/reference/updating) has the steps.
+
+Every detail is in [the release on GitHub](https://github.com/stainless-code/verdict/releases/tag/v0.11.1).

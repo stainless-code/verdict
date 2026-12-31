@@ -37,7 +37,7 @@ not a real problem? verdict triage acme/shop local-work --sig 6a0a0aed --status 
 
 {/* end */}
 
-A finding that was there before keeps its history and your decision about it. With `--dry-run`, everything is checked and nothing is stored.
+A finding that was there before keeps its history and your decision about it. With `--dry-run`, everything is checked and nothing is stored. A review that your agent didn’t finish [is refused](/reference/errors#review-unfinished).
 
 The review doesn’t have to come from `run`. Any agent, script or person can write `review.json`, and `record` looks at it in the same way. [What counts as proof](/concepts/evidence) explains what is compared.
 

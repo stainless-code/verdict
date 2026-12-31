@@ -41,6 +41,12 @@ If it happens again, look for the cause:
 
 `verdict run … --print --finders 1` prints the command that Verdict uses, so you can try it yourself. Another agent or a larger model often helps.
 
+### “the reviewer did not finish” or `review-unfinished`
+
+Your agent broke off, or ran longer than `--timeout`. Agents often write a first version early, so there can be a review that looks complete and isn’t. Verdict doesn’t count it. Run the review again, and then `record` or `post`.
+
+A gate that said yes before says no after such a run. It stays like that until a run ends well and is recorded.
+
 ### “exceeds its cap 512000 bytes” or `diff-too-large`
 
 [A very large change](/review/large-changes) has three ways out.

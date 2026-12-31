@@ -18,7 +18,7 @@ That shows what would happen. To install one exact version, such as for your CI:
 {/* not run: installs */}
 
 ```sh
-npm i -g @stainless-code/verdict@0.11.0
+npm i -g @stainless-code/verdict@0.11.1
 ```
 
 This page has the steps for each version that breaks something. [The changelog](/changelog) has everything else.
@@ -30,6 +30,14 @@ After an update, get the change again before you go on with an open review. An o
 ```sh
 verdict fetch acme/shop 12
 ```
+
+## 0.11.1: did a review fail before?
+
+This is about reviews with one reviewer, in 0.11.0 and older. When the agent failed or ran out of time, what it had written still counted. Without findings in it, that could become a yes.
+
+- **A review that such a run left behind still counts,** because nothing marks it. Run it again.
+- **Look at approvals and passed gates that came after a failed run.** Nobody may have read the whole change.
+- **A failed run turns a yes into a no now,** until a run ends well and is recorded. A script should stop when `run` doesn’t end with 0.
 
 ## 0.11: does it concern you?
 

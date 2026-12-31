@@ -192,6 +192,10 @@ exit 3
 
 Staging and committing what was reviewed changes nothing. After a `--staged` review, an edit that isn’t staged yet doesn’t count. [Your own changes](/review/your-changes) has more about that.
 
+## The last review didn’t finish
+
+When your agent fails or runs out of time, what it wrote doesn’t count as a review. The gate then says no with exit code 1, on the line `evidence`, also when it said yes before. Run the review again and record it.
+
 ## Your repository has its own rules
 
 A repository can say which findings block, and who has to look at which folder. When it does, `compliance` is one more line in the answer. A pull request is judged by the rules of the branch that it goes into, so it can’t change them for itself. [Rules for your repository](/rules/settings) shows the file.
@@ -201,9 +205,9 @@ A repository can say which findings block, and who has to look at which folder. 
 | Exit code | It means |
 | --- | --- |
 | 0 | Yes |
-| 1 | No, or something couldn’t be checked |
+| 1 | No, or something couldn’t be checked, or the last review didn’t finish |
 | 2 | The command is wrong, for example without any check |
-| 3 | Verdict couldn’t answer: there is no review, or the code has changed since |
+| 3 | Verdict couldn’t answer: no review was ever recorded, or the code has changed since |
 
 With `--json`, `data.passed` is the answer and `data.dimensions` has every check:
 

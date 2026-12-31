@@ -1432,6 +1432,12 @@ Verdict can’t shut your agent into a sandbox here, so it doesn’t start it. T
 
 **Do this:** On Linux, install `bubblewrap` and take `claude`, `codex`, `opencode` or `pi`. More cases are [below this list](#when-the-sandbox-doesnt-start). When there is no sandbox at all, and you trust the change: `--allow-unsandboxed-review`.
 
+### `review-unfinished`
+
+Your agent failed, ran out of time or was stopped before its review was done, or it is still at work. What it wrote until then doesn’t count, also with `--force`, because the findings may be missing.
+
+**Do this:** If it is still running, wait. Otherwise start the same `verdict run` again and let it end. To write the review yourself, first delete `review.json` and `review.unfinished.json` in the folder of the review.
+
 ### `rigor-below-floor`
 
 A finding isn’t backed as well as your rules ask for.
@@ -1700,7 +1706,7 @@ There is no Verdict for this system.
 
 This isn’t the number of a version.
 
-**Do this:** Write it like `--version 0.11.0`.
+**Do this:** Write it like `--version 0.11.1`.
 
 ### `upgrade-failed`
 
