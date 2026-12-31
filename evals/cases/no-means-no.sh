@@ -39,13 +39,24 @@ case "$REASON" in
   unmet | lost-list | cleared-list) status=unmet ;;
   split) [ -n "$second" ] || status=violated ;;
 esac
-jq -n --arg reason "$REASON" --arg status "$status" '
+# Two points, one called violated and one unmet: by both reviewers, split between
+# them, and by both beside a third that nobody judged.
+both=no
+case "$REASON" in mixed | mixed-unjudged | mixed-split) both=yes ;; esac
+if [ "$REASON" = mixed-split ]; then
+  if [ -n "$second" ]; then rows='["met","unmet"]'; else rows='["violated","met"]'; fi
+else
+  rows='["violated","unmet"]'
+fi
+jq -n --arg reason "$REASON" --arg status "$status" --arg both "$both" --argjson rows "$rows" '
   {schema_version: "1", summary: "Read.",
    findings: (if $reason | IN("unrated", "finding", "unconfirmed", "misquoted", "dismissed", "minor") then
      [{path: "notes.txt", line: 2, side: "RIGHT", severity: (if $reason == "minor" then "informational" else "important" end), confidence: "high", rigor: "walked",
        claim: "This line is wrong.", quote: (if $reason == "misquoted" then "another line" else "new line" end)}
       | if $reason == "unrated" then del(.severity) else . end] else [] end),
-   spec_checks: (if $reason | IN("no-issue", "ungraded") then [] else [{item: "The line is new", status: $status}
+   spec_checks: (if $both == "yes" then [["The line is new", $rows[0]], ["The old line stays", $rows[1]]
+     | {item: .[0], status: .[1]} + (if .[1] == "unmet" then {note: "Nothing does it."} else {evidence: {path: "notes.txt", line: 2, quote: "new line"}} end)]
+     elif $reason | IN("no-issue", "ungraded") then [] else [{item: "The line is new", status: $status}
      + (if $status == "unmet" then {note: "Nothing does it."} else {evidence: {path: "notes.txt", line: 2, quote: "new line"}} end)] end),
    receipts: (if $reason == "unread" then [] else [{hunk: "notes.txt\tNEW\t1\t3", quote: "new line"}] end)}
    + (if $reason == "uncovered" then {} else {coverage: [{file: "notes.txt", ranges: "all"}]} end)' >"$artifact"
@@ -80,6 +91,8 @@ reviewed() { # dir reason finders
   git checkout -qb change
   printf 'one\nnew line\nthree\n' >notes.txt
   git commit -qam change
+  case "$2" in mixed*) printf -- '- The old line stays\n' >>../"$(basename "$1").spec.md" ;; esac
+  [ "$2" != mixed-unjudged ] || printf -- '- It is fast\n' >>../"$(basename "$1").spec.md"
   local spec=(--spec ../"$(basename "$1").spec.md")
   [ "$2" != no-issue ] || spec=()
   "$EVAL_CLI" fetch-local acme/app t --base main ${spec[@]+"${spec[@]}"}
@@ -87,7 +100,7 @@ reviewed() { # dir reason finders
   rm .verdict/state/7/source.json
   printf '{"state":"OPEN","headRefOid":"%s","baseRefOid":"%s","author":{"login":"teammate"},"url":"https://github.com/acme/app/pull/7"}\n' \
     "$(git rev-parse HEAD)" "$(git rev-parse main)" >.verdict/state/7/PR.json
-  REASON="$2" "$EVAL_CLI" run acme/app 7 --agent claude --finders "$3" --rounds 1 || true
+  REASON="$2" "$EVAL_CLI" run acme/app 7 --agent claude --finders "$3" --rounds 1 && echo 0 >run.exit || echo $? >run.exit
   [ -f .verdict/state/7/review.json ]
 }
 
@@ -134,7 +147,7 @@ row() { # reason finders: prints "<path> <verb> yes|no" lines
 }
 
 ROWS="unrated:1 unrated:2 clean:1 clean:2 no-issue:1 no-issue:2 minor:1 minor:2 dismissed:1 dismissed:2 violated:1 violated:2 unmet:1 unmet:2 lost-list:1 lost-list:2 cleared-list:1 cleared-list:2 split:2 finding:1 finding:2
-unconfirmed:2 misquoted:1 misquoted:2 unread:1 unread:2 ungraded:1 ungraded:2 uncovered:1 uncovered:2 interrupted:2 old-receipt:1 old-receipt:2 strange-result:1 strange-result:2"
+unconfirmed:2 misquoted:1 misquoted:2 unread:1 unread:2 ungraded:1 ungraded:2 uncovered:1 uncovered:2 interrupted:2 old-receipt:1 old-receipt:2 strange-result:1 strange-result:2 mixed:1 mixed:2 mixed-split:2 mixed-unjudged:2"
 for spec in $ROWS; do
   while [ "$(jobs -pr | wc -l)" -ge 4 ]; do sleep 0.05; done
   (row "${spec%:*}" "${spec#*:}") >"$ROOT/rows/$spec" 2>&1 &
@@ -171,6 +184,24 @@ answers() { # gate-and-ready ready--check post--approve
 for spec in $ROWS; do
   reviewers="${spec#*:} reviewer(s)"
   assert_eq "${spec%:*}, $reviewers" "$(expected "${spec%:*}" "${spec#*:}")" "$(paste -sd'|' "$ROOT/rows/$spec")"
+done
+
+# `run` says whether there is a review, not what the review says: a point called
+# violated ends with 0 like one called unmet, so that a CI job goes on to post
+# it. The gate rows above hold the no. A review with a hole still ends with 1.
+for spec in violated:1 violated:2 split:2 unmet:1 unmet:2 mixed:1 mixed:2 mixed-split:2; do
+  assert_eq "run ends with a review, ${spec%:*}, ${spec#*:} reviewer(s)" 0 "$(cat "$ROOT/${spec%:*}-${spec#*:}/run.exit")"
+done
+for spec in unconfirmed:2 misquoted:2 unread:2 ungraded:2 interrupted:2 mixed-unjudged:2; do
+  assert_eq "run ends without one, ${spec%:*}, ${spec#*:} reviewer(s)" 1 "$(cat "$ROOT/${spec%:*}-${spec#*:}/run.exit")"
+done
+for spec in violated-2 split-2 mixed-2 mixed-split-2; do
+  assert_file_grep "run names the point, $spec" "$ROOT/$spec.log" 'a reviewer says this point of the issue is not met: The line is new .* gate and post --approve say no'
+  assert_eq "the review is posted as a comment, $spec" COMMENT "$(jq -r .event "$ROOT/$spec-post/sent.json")"
+done
+
+for spec in mixed-2 mixed-split-2; do
+  assert_file_grep "run names the unmet point too, $spec" "$ROOT/$spec.log" 'a reviewer says this point of the issue is not met: The old line stays '
 done
 
 # Forcing past an open point is allowed, and says so where people read it.

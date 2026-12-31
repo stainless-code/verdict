@@ -15,6 +15,7 @@ import (
 	"github.com/stainless-code/verdict/internal/contenttree"
 	"github.com/stainless-code/verdict/internal/core"
 	coreexec "github.com/stainless-code/verdict/internal/core/exec"
+	"github.com/stainless-code/verdict/internal/exclude"
 	"github.com/stainless-code/verdict/internal/gitcmd"
 	"github.com/stainless-code/verdict/internal/hostsandbox"
 	"github.com/stainless-code/verdict/internal/testenv"
@@ -286,7 +287,7 @@ func fakeCanonical(t *testing.T, files map[string]string) (*workspace, string) {
 		writeUnder(t, canon, filepath.FromSlash(rel), body)
 	}
 	ws := &workspace{taken: true, tree: canon, base: t.TempDir(), name: "tree", git: contenttree.Git{Root: root}}
-	if err := ws.seal(canon); err != nil {
+	if err := ws.seal(canon, &withheld{rules: exclude.Secrets()}); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {

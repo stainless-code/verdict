@@ -436,15 +436,8 @@ var hintRules = []HintRule{
 	{codes: []string{"verify-repo-escape"}, hint: "try: rewrite verifyCmd with repo-relative paths (/tmp for scratch), then re-run"},
 	{codes: []string{"verify-indirection"}, hint: "try: write the tool word plainly instead of " +
 		"$VAR, then re-run"},
-	{
-		codes: []string{"review-sandbox-unavailable"}, hint: "try: on Linux install bubblewrap and allow " +
-			"unprivileged user namespaces, or pass --agent for one verified there; " +
-			"--allow-unsandboxed-review runs a PR you trust without the sandbox",
-		verbs: &verbLines{
-			demo:  noOptOutSandboxHint,
-			drain: noOptOutSandboxHint,
-		},
-	},
+	{codes: []string{"review-sandbox-unavailable"}, hint: "try: fix what the message names, then re-run; " +
+		"verdict doctor checks the sandbox"},
 	{codes: []string{"sandbox-unavailable"}, hint: "try: on Linux install bubblewrap and allow unprivileged " +
 		"user namespaces; on macOS sandbox-exec ships with the OS — or re-run without --sandbox on a command you trust"},
 	{
@@ -615,6 +608,10 @@ func NoCommitRefusal(code string) *RefusalError {
 const hintChunksMissing = `try: stamp review.json "chunks": ["chunk-01", ...] with every chunk you read; ` +
 	"chunks/manifest.json names them, and coverage[] does not count here; then re-run"
 
+// A change can bring about this refusal, so the line never offers the way
+// without the sandbox.
+const hintSecretsUnhidden = "try: review this change in a fresh clone without your secret files in it, or in CI"
+
 // RefusalHint returns the remediation hint for one refusal.
 func RefusalHint(ref *RefusalError) string {
 	switch {
@@ -645,6 +642,10 @@ func contentHint(ref *RefusalError) string {
 		return hintNoCommit
 	case ref.ChunksMissing:
 		return hintChunksMissing
+	case ref.SecretsUnhidden:
+		return hintSecretsUnhidden
+	case ref.SandboxMissing:
+		return noOptOutSandboxHint + "; --allow-unsandboxed-review runs a PR you trust without the sandbox"
 	case ref.Code == CodeReviewInsufficient && len(ref.Problems) == 0:
 		return hintGapUnlisted
 	}
@@ -671,19 +672,22 @@ func VerbRefusalHint(verb string, ref *RefusalError) string {
 
 const (
 	codeBadRoot = "bad-root"
+	verbDemo    = "demo"
 	verbDrain   = "drain"
 	verbLoop    = "loop"
 )
 
 func verbSpecialHint(verb string, ref *RefusalError, hint string) (string, bool) {
 	switch verb {
-	case "run", "demo", verbDrain, verbLoop:
+	case "run", verbDemo, verbDrain, verbLoop:
 	default:
 		return "", false
 	}
 	switch {
 	case ref.AgentUsageLimited:
 		return hint + " (--agent <name>)", true
+	case ref.SandboxMissing && (verb == verbDemo || verb == verbDrain):
+		return noOptOutSandboxHint, true
 	case ref.SnapshotTimedOut:
 		return hint + ". Raise --timeout if the repository legitimately takes longer to snapshot", true
 	}

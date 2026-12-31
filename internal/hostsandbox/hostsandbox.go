@@ -852,12 +852,23 @@ func Realpath(path string) (string, bool) {
 // SeatbeltLiteral quotes one path for a Seatbelt profile. Backslashes and
 // quotes are escaped; a control character (including a newline) or invalid
 // UTF-8 refuses, because the profile must never be built from a path it
-// cannot represent.
-func SeatbeltLiteral(path string) (string, error) {
-	if err := Representable(path); err != nil {
+// cannot represent. A literal over what sandbox-exec reads refuses too: it
+// takes no profile that has one.
+func SeatbeltLiteral(path string) (string, error) { return seatbeltLiteral(path, path) }
+
+// maxSeatbeltLiteral is measured on macOS 27.2: one character more is "Error
+// reading string", exit 65. It counts what the literal says, not its escapes.
+const maxSeatbeltLiteral = 1023
+
+func seatbeltLiteral(text, path string) (string, error) {
+	if err := Representable(text); err != nil {
 		return "", err
 	}
-	quoted := strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(path)
+	if len(text) > maxSeatbeltLiteral {
+		return "", jq.NewErrf("the sandbox path %q is too long for macOS: its rule takes %d bytes, and sandbox-exec "+
+			"reads at most %d; use a shorter path", path, len(text), maxSeatbeltLiteral)
+	}
+	quoted := strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(text)
 	return `"` + quoted + `"`, nil
 }
 
@@ -903,12 +914,22 @@ func SeatbeltRegexQuote(path string) string {
 
 // SeatbeltRegex renders one rule on the regex `^<quoted path><tail>`.
 func SeatbeltRegex(b *strings.Builder, rule, path, tail string) error {
-	literal, err := SeatbeltLiteral("^" + SeatbeltRegexQuote(path) + tail)
+	filter, err := SeatbeltRegexFilter(path, tail)
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(b, "(%s (regex %s))", rule, literal)
+	fmt.Fprintf(b, "(%s %s)", rule, filter)
 	return nil
+}
+
+// SeatbeltRegexFilter is the filter of [SeatbeltRegex], for a rule with more
+// than one.
+func SeatbeltRegexFilter(path, tail string) (string, error) {
+	literal, err := seatbeltLiteral("^"+SeatbeltRegexQuote(path)+tail, path)
+	if err != nil {
+		return "", err
+	}
+	return "(regex " + literal + ")", nil
 }
 
 // PrefixDenials denies each path and every name that starts with it, whether

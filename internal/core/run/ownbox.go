@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/stainless-code/verdict/internal/core"
+	"github.com/stainless-code/verdict/internal/hostsandbox"
 	"github.com/stainless-code/verdict/internal/jq"
 	"github.com/stainless-code/verdict/internal/storepath"
 )
@@ -62,7 +63,7 @@ func (st *state) checkOwnBox(ctx context.Context, args *launchArgs, v *view, env
 }
 
 func (st *state) ownBoxFails(ctx context.Context, args *launchArgs, dir string, env []string) string {
-	ctx, cancel := context.WithTimeout(ctx, reviewProbeTimeout)
+	ctx, cancel := context.WithTimeout(ctx, hostsandbox.ProbeTime)
 	defer cancel()
 	res, err := st.commander().Run(ctx, &core.Command{
 		Argv: slices.Concat([]string{args.bin}, args.def.OwnBox.Check), Env: env, Dir: dir,
@@ -71,7 +72,7 @@ func (st *state) ownBoxFails(ctx context.Context, args *launchArgs, dir string, 
 	ownExit(&res)
 	switch {
 	case ctx.Err() != nil || res.TimedOut:
-		return "no answer within " + reviewProbeTimeout.String()
+		return "no answer within " + hostsandbox.ProbeTime.String()
 	case err != nil:
 		return err.Error()
 	case res.ExitCode == 0:

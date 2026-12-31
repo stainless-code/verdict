@@ -43,6 +43,25 @@ func Files(diffText string) []File {
 	return s.files
 }
 
+// Cut returns the diff without the sections that drop picks. The bytes that
+// stay are the diff's own.
+func Cut(diffText string, drop func(f *File, section string) bool) string {
+	lines := strings.SplitAfter(diffText, newline)
+	var kept strings.Builder
+	cursor := 0
+	files := Files(diffText)
+	for i := range files {
+		start, end := files[i].StartLine-1, min(files[i].EndLine, len(lines))
+		kept.WriteString(strings.Join(lines[cursor:start], ""))
+		if section := strings.Join(lines[start:end], ""); !drop(&files[i], section) {
+			kept.WriteString(section)
+		}
+		cursor = end
+	}
+	kept.WriteString(strings.Join(lines[cursor:], ""))
+	return kept.String()
+}
+
 type fileScan struct {
 	files  []File
 	names  nameScan

@@ -12,6 +12,10 @@ import (
 
 const releaseVerifyStep = "      - name: Verify the published checksums signature"
 
+const releaseAttestStep = "      - name: Attest build provenance"
+
+const releaseGate = "        if: steps.release.outputs.current == 'true'"
+
 const releaseSigningStep = "      - name: Create Release Pull Request or Publish to npm"
 
 type contractCosign struct {
@@ -29,6 +33,7 @@ func TestReleaseVerifiesPublishedSignature(t *testing.T) {
 	}
 	checkVerifyStep(t, step)
 	checkVerifyFollowsSigning(t, block)
+	checkAttestFollowsVerify(t, block)
 }
 
 func checkVerifyStep(t *testing.T, step []string) {
@@ -39,8 +44,8 @@ func checkVerifyStep(t *testing.T, step []string) {
 			t.Errorf("the verify step no longer runs %q", want)
 		}
 	}
-	if !strings.Contains(joined, "if: steps.changesets.outputs.published == 'true'") {
-		t.Error("the verify step lost its published gate: a Version-PR run that signs nothing would fail it")
+	if !slices.Contains(step, releaseGate) {
+		t.Errorf("the verify step lost its gate %q: a Version-PR run that signs nothing would fail it", releaseGate)
 	}
 	for _, pin := range certificatePins(t) {
 		if !strings.Contains(joined, pin.want) {
@@ -59,6 +64,22 @@ func checkVerifyFollowsSigning(t *testing.T, block []string) {
 	}
 	if slices.Index(block, releaseVerifyStep) < signAt {
 		t.Error("the verify step runs before the signing step: it would grade a bundle that does not exist yet")
+	}
+}
+
+// checkAttestFollowsVerify holds the attestation to the file whose signature
+// was verified: a second run downloads it instead of building it.
+func checkAttestFollowsVerify(t *testing.T, block []string) {
+	t.Helper()
+	step := stepBlock(block, releaseAttestStep)
+	if !slices.Contains(step, releaseGate) {
+		t.Errorf("the attest step lost its gate %q: it would attest a release of another commit", releaseGate)
+	}
+	if want := "          subject-path: ${{ runner.temp }}/signed/checksums.txt"; !slices.Contains(step, want) {
+		t.Errorf("the attest step does not attest the verified download, %q", strings.TrimSpace(want))
+	}
+	if slices.Index(block, releaseAttestStep) < slices.Index(block, releaseVerifyStep) {
+		t.Error("the attest step runs before the verify step: it would attest an unverified file")
 	}
 }
 

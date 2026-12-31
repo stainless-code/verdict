@@ -1,6 +1,7 @@
 package hostsandbox
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"io"
@@ -264,20 +265,34 @@ func (g *Gate) check(proc string) error {
 	if err != nil {
 		return jq.NewErrf("the sandbox's mounts cannot be read (%v); nothing ran", err)
 	}
+	churned, err := g.checkMounts(proc+"/root", table)
+	if err == nil && g.unmoved != nil {
+		err = g.unmoved()
+	}
+	return cmp.Or(err, churned) //nolint:wrapcheck // both are the gate's own
+}
+
+// checkMounts tells a refusal that stands from churned, one that a new plan may
+// answer, so that the first goes before the second.
+func (g *Gate) checkMounts(root string, table map[string][]string) (churned, err error) {
 	for i := range g.mounts {
-		if err := g.checkMount(&g.mounts[i], proc+"/root", table); err != nil {
-			return err
+		err := g.checkMount(&g.mounts[i], root, table)
+		if _, again := errors.AsType[*ChurnError](err); again {
+			churned, err = err, nil
+		}
+		if err != nil {
+			return churned, err
 		}
 	}
-	if g.unmoved != nil {
-		return g.unmoved()
-	}
-	return nil
+	return churned, nil
 }
 
 func (g *Gate) checkMount(m *mount, root string, table map[string][]string) error {
 	if !m.holds(root, table) {
-		return jq.NewErrf("%s changed while the sandbox was being built, and bubblewrap did not mount it as "+
+		if g.cameOrWent(m, root, table) {
+			return &ChurnError{path: m.at}
+		}
+		return jq.NewErrf("%q changed while the sandbox was being built, and bubblewrap did not mount it as "+
 			"planned; nothing ran: run it again once nothing is renaming or relinking that path", m.at)
 	}
 	got, err := m.shown(root, table)
@@ -286,7 +301,7 @@ func (g *Gate) checkMount(m *mount, root string, table map[string][]string) erro
 	}
 	shows, err := g.hidden.shows(got, m.at, m.through)
 	if err == nil && shows != "" {
-		return jq.NewErrf("%s shows %s under another name; nothing ran: remove that name, or move it back, and "+
+		return jq.NewErrf("%q shows %s under another name; nothing ran: remove that name, or move it back, and "+
 			"run it again", m.at, shows)
 	}
 	return err
@@ -323,7 +338,9 @@ func mountTable(path string) (map[string][]string, error) {
 	table := map[string][]string{}
 	for line := range strings.Lines(string(data)) {
 		head, tail, ok := strings.Cut(line, " - ")
-		fields := strings.Fields(head)
+		// The kernel escapes the space, but no other character that
+		// [strings.Fields] would split a name at.
+		fields := strings.Split(head, " ")
 		if !ok || len(fields) < mountFields {
 			continue
 		}

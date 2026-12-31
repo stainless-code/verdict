@@ -354,11 +354,15 @@ func TestReviewCopyOfTheBundleHoldsNoAgentConfig(t *testing.T) {
 		t.Errorf("the bundle copy holds %q, want %q", held, want)
 	}
 	prompt := agent.launches()[0].Argv[len(agent.launches()[0].Argv)-1]
-	if !strings.Contains(prompt, "leaves out agent configuration (.claude, .env.*, .mcp.json, opencode.json)") {
-		t.Errorf("prompt ends %q, want the bundle's left-out entries", prompt[max(0, len(prompt)-300):])
+	for _, want := range []string{
+		"leaves out agent configuration (.claude, .mcp.json, opencode.json)", "leaves out files that may hold secrets (.env.*)",
+	} {
+		assertPromptSays(t, prompt, want)
 	}
 	assertWarned(t, resp.Warnings, "the review snapshot leaves out the tree's agent configuration: "+
-		".verdict/state/42/.claude, .verdict/state/42/files/.env.staging")
+		".verdict/state/42/.claude, .verdict/state/42/files/.mcp.json")
+	assertWarned(t, resp.Warnings, "the review snapshot leaves out 1 file(s) that may hold secrets: "+
+		".verdict/state/42/files/.env.staging — ")
 	for _, rel := range planted {
 		if _, err := os.Lstat(filepath.Join(bundleDir(root), filepath.FromSlash(rel))); err != nil {
 			t.Errorf("the bundle lost %s: %v", rel, err)
@@ -457,5 +461,12 @@ func assertCited(t *testing.T, name string, declared []string, citation string) 
 	t.Helper()
 	if (len(declared) == 0) != (citation == "") {
 		t.Errorf("%s declares %q with citation %q", name, declared, citation)
+	}
+}
+
+func assertPromptSays(t *testing.T, prompt, want string) {
+	t.Helper()
+	if !strings.Contains(prompt, want) {
+		t.Errorf("prompt ends %q, want %q in it", prompt[max(0, len(prompt)-500):], want)
 	}
 }

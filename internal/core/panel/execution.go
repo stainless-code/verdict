@@ -79,6 +79,8 @@ type Execution struct {
 	receiptSHA string
 	reviewSHA  string
 	Gap        string
+	// SpecPoints are all the points that SpecGap stands for.
+	SpecPoints []string
 	Completed  int
 	Active     bool
 	// CrossRequired records that the bundle captured two-finder mode.
@@ -807,12 +809,17 @@ func checkerValues(values []string) []any {
 func (s *Execution) specGap(review *jq.Obj) {
 	rows, _ := review.Get("spec_checks")
 	for _, row := range jq.Elements(rows) {
-		sig := jq.StrOf(readcommon.FieldOf(row, "finding_sig"))
-		if readcommon.FieldOf(row, fieldStatus) == "violated" && !s.Eligible[sig] {
-			s.SpecGap = "a reviewer says this point of the issue is not met: " + jq.StrOf(readcommon.FieldOf(row, "item"))
-			return
+		if s.unbackedViolation(row) {
+			s.SpecPoints = append(s.SpecPoints, jq.StrOf(readcommon.FieldOf(row, "item")))
 		}
 	}
+	if len(s.SpecPoints) > 0 {
+		s.SpecGap = "a reviewer says this point of the issue is not met: " + s.SpecPoints[0]
+	}
+}
+
+func (s *Execution) unbackedViolation(row any) bool {
+	return readcommon.FieldOf(row, fieldStatus) == "violated" && !s.Eligible[jq.StrOf(readcommon.FieldOf(row, "finding_sig"))]
 }
 
 func invalidCompletedCheck(seen map[string]bool, expected []any, check any, checker string) bool {
@@ -846,7 +853,7 @@ func (s *Execution) seal(gap string) {
 		if gap != gapIncomplete {
 			s.Checked = nil
 		}
-		s.SpecGap = ""
+		s.SpecGap, s.SpecPoints = "", nil
 	}
 }
 

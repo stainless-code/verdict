@@ -13,7 +13,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -47,10 +46,7 @@ const (
 	placeholderAnswer   = "{answer}"
 )
 
-const (
-	reviewProbeTimeout = 15 * time.Second
-	reviewProbeCap     = 4 << 10
-)
+const reviewProbeCap = 4 << 10
 
 // A profile that compiles can still deny bash its private TMPDIR.
 const reviewProbeScript = `p=$(mktemp "$TMPDIR/verdict-probe.XXXXXX") && printf ok > "$p" && test -s "$p" && rm -f "$p"`
@@ -115,9 +111,12 @@ var socketEnv = []string{
 var keychainState = filepath.Join("Library", "Keychains")
 
 type reviewBox struct {
-	projects        *statePath
-	project         *agentcatalog.ProjectState
-	table           func() ([]string, error)
+	projects *statePath
+	project  *agentcatalog.ProjectState
+	table    func() ([]string, error)
+	secrets  *checkoutSecrets
+	// notes are what one launch's policy could not hide.
+	notes           []string
 	mechanism       string
 	runner          string
 	posture         string
@@ -132,6 +131,7 @@ type reviewBox struct {
 	upstreamEnv     []string
 	relayBinary     string
 	control         *os.File
+	tries           *hostsandbox.Tries
 	shellFileLogins []statePath
 	written         []string
 	homes           []string
@@ -211,10 +211,9 @@ func (st *state) settleBox(ctx context.Context, def *agentcatalog.Launch) *core.
 	case ctx.Err() != nil:
 		return st.refuse(codeCanceled, msgCanceled)
 	case err != nil:
-		return st.refuse(codeReviewSandboxUnavailable, fmt.Sprintf("review sandbox policy refused: %v — "+
-			"verdict runs no review it cannot sandbox as built%s", err, st.optOutRemedy()))
+		return st.policyRefused(err)
 	case why != "":
-		return st.noBox(def, owned, why)
+		return st.noBox(def, owned, why, box == nil)
 	}
 	st.box = box
 	st.warnUnixSockets(def)
@@ -224,6 +223,23 @@ func (st *state) settleBox(ctx context.Context, def *agentcatalog.Launch) *core.
 	st.warnProcessEnvironments(def)
 	return nil
 }
+
+// policyRefused is about a sandbox that this machine has. What stops it can
+// come from the change under review, so nothing here offers to go without.
+func (st *state) policyRefused(err error) *core.RefusalError {
+	text := err.Error()
+	if !strings.Contains(text, nothingRan) {
+		text += " — " + nothingRan
+	}
+	ref := st.refuse(codeReviewSandboxUnavailable, "review sandbox policy refused: "+text)
+	_, ref.SecretsUnhidden = errors.AsType[*unhiddenError](err)
+	if churned, ok := errors.AsType[*hostsandbox.ChurnError](err); ok && churned.Unhidden() {
+		ref.SecretsUnhidden = true
+	}
+	return ref
+}
+
+const nothingRan = "nothing ran"
 
 func (st *state) noEgress(def *agentcatalog.Launch) *core.RefusalError {
 	if st.req.Print {
@@ -235,15 +251,21 @@ func (st *state) noEgress(def *agentcatalog.Launch) *core.RefusalError {
 		remedy = "once its client honors HTTPS_PROXY, name its provider hosts under agents." + def.Name +
 			".egress_hosts in your prefs"
 	}
-	return st.refuse(codeReviewSandboxUnavailable, fmt.Sprintf("review sandbox unavailable: on Linux a review runs "+
+	ref := st.refuse(codeReviewSandboxUnavailable, fmt.Sprintf("review sandbox unavailable: on Linux a review runs "+
 		"in its own network, and %s is not verified to reach its model through verdict's proxy there; %s%s",
 		def.Name, remedy, st.optOutRemedy()))
+	ref.SandboxMissing = true
+	return ref
 }
 
 func egressVerified() string {
+	return agentsWith(func(def *agentcatalog.Launch) bool { return len(def.EgressHosts) > 0 })
+}
+
+func agentsWith(what func(*agentcatalog.Launch) bool) string {
 	var names []string
 	for _, agent := range agentcatalog.All() {
-		if agent.Launch != nil && len(agent.Launch.EgressHosts) > 0 {
+		if agent.Launch != nil && what(agent.Launch) {
 			names = append(names, agent.Name)
 		}
 	}
@@ -387,7 +409,7 @@ func (st *state) warnOwnSandbox(def *agentcatalog.Launch) {
 		"(~/.ssh, ~/.aws, gh tokens) from its reads", def.Name, args))
 }
 
-func (st *state) noBox(def *agentcatalog.Launch, owned bool, why string) *core.RefusalError {
+func (st *state) noBox(def *agentcatalog.Launch, owned bool, why string, missing bool) *core.RefusalError {
 	if st.req.Print {
 		st.box = &reviewBox{posture: postureUnavailable}
 		return nil
@@ -397,11 +419,13 @@ func (st *state) noBox(def *agentcatalog.Launch, owned bool, why string) *core.R
 		reason = ": your `--` arguments decide its permissions"
 	}
 	remedy := sandboxRemedy(runtime.GOOS)
-	if st.req.UnsandboxedOptOut {
+	if missing && st.req.UnsandboxedOptOut {
 		remedy += ", or pass " + flagAllowUnsandboxed + " " + optOutEffect(def, owned)
 	}
-	return st.refuse(codeReviewSandboxUnavailable, fmt.Sprintf("review sandbox unavailable: %s — %s does not "+
+	ref := st.refuse(codeReviewSandboxUnavailable, fmt.Sprintf("review sandbox unavailable: %s — %s does not "+
 		"review unsandboxed%s; %s", why, def.Name, reason, remedy))
+	ref.SandboxMissing = missing
+	return ref
 }
 
 func sandboxRemedy(goos string) string {
@@ -470,10 +494,13 @@ func (st *state) buildBox(ctx context.Context, def *agentcatalog.Launch) (*revie
 	if _, err := box.prefix([]string{filepath.Join(os.TempDir(), contenttree.SnapshotPrefix+"plan")}, "", false); err != nil {
 		return nil, "", err
 	}
+	if box.secrets, err = st.checkoutSecrets(ctx, env); err != nil {
+		return nil, "", err
+	}
 	if st.req.Print {
 		return box, "", nil
 	}
-	why, perr := st.probeBox(ctx, box)
+	why, perr := relaunched(ctx, box, func(planned *reviewBox) (string, error) { return st.probeBox(ctx, planned) })
 	return box, why, unproven(box.mechanism, why, perr)
 }
 
@@ -622,19 +649,19 @@ func (st *state) probeBox(ctx context.Context, box *reviewBox) (string, error) {
 		return "", &policyError{err: err}
 	}
 	argv = probeArgv(argv, box.mechanism)
-	pctx, cancel := context.WithTimeout(ctx, reviewProbeTimeout)
+	pctx, cancel := context.WithTimeout(ctx, hostsandbox.ProbeTimeOf(argv))
 	defer cancel()
 	var res core.Result
-	if gerr := box.gated(hidden, argv, func(held []string, files []*os.File) error {
+	if gerr := box.gated(hidden, argv, func(held []string, files []*os.File) (string, error) {
 		res, err = st.commander().Run(pctx, &core.Command{
 			Argv: held, Env: env, Dir: private, ExtraFiles: files,
 			OutputCap: reviewProbeCap,
 		})
-		return err //nolint:wrapcheck // worded by probeAnswer, classified by gated
+		return res.OwnOutput(), err // worded by probeAnswer, classified by gated
 	}); gerr != nil {
 		return "", gerr
 	}
-	return st.probeAnswer(ctx, box, &core.Command{Env: env, Dir: private}, &res, err, pctx.Err())
+	return st.probeAnswer(ctx, box, &core.Command{Argv: argv, Env: env, Dir: private}, &res, err, pctx.Err())
 }
 
 func (st *state) probeAnswer(ctx context.Context, box *reviewBox, probe *core.Command, res *core.Result,
@@ -646,7 +673,8 @@ func (st *state) probeAnswer(ctx context.Context, box *reviewBox, probe *core.Co
 	case ran != nil:
 		return fmt.Sprintf("%s could not start (%v)", box.mechanism, ran), nil
 	case res.TimedOut || box.mechanism == hostsandbox.BwrapTool && late != nil:
-		return fmt.Sprintf("%s did not finish its probe within %s", box.mechanism, reviewProbeTimeout), nil //nolint:nilerr // likewise
+		limit := hostsandbox.ProbeTimeOf(probe.Argv)
+		return fmt.Sprintf("%s did not finish its probe within %s", box.mechanism, limit), nil //nolint:nilerr // likewise
 	case res.ExitCode != 0:
 		return st.probeExit(ctx, box, probe, res)
 	}
@@ -666,25 +694,25 @@ func (b *reviewBox) hiddenFiles() (*hostsandbox.Hidden, error) {
 }
 
 func (b *reviewBox) gated(hidden *hostsandbox.Hidden, argv []string,
-	spawn func(held []string, files []*os.File) error,
+	spawn func(held []string, files []*os.File) (output string, err error),
 ) error {
 	var gate *hostsandbox.Gate
 	var files []*os.File
 	if b.mechanism == hostsandbox.BwrapTool {
-		held, err := hostsandbox.NewGate(argv, b.inherited(), hidden, func() error {
-			return hostsandbox.Unmoved(b.written, b.credentials)
-		}, b.rules)
+		tries := cmp.Or(b.tries, new(hostsandbox.Tries))
+		hidden, unmoved := tries.Judge(hidden, func() error { return hostsandbox.Unmoved(b.written, b.credentials) })
+		held, err := hostsandbox.NewGate(argv, b.inherited(), hidden, unmoved, b.rules)
 		if err != nil {
 			return &policyError{err: err}
 		}
 		gate, argv, files = held, held.Argv, held.Files
 	}
-	ran := spawn(argv, files)
+	output, ran := spawn(argv, files)
 	if gate == nil {
 		return nil
 	}
-	long := hostsandbox.TooLong(ran, "shrink the environment, or move files out of the directories the sandbox rebuilds")
-	if err := cmp.Or(gate.Finish(), long); err != nil {
+	if err := gate.Refused(output, ran,
+		"shrink the environment, or move files out of the directories the sandbox rebuilds"); err != nil {
 		return &policyError{err: err}
 	}
 	return nil
@@ -719,7 +747,7 @@ func (st *state) missingPart(ctx context.Context, box *reviewBox, dir string, en
 		return "", ""
 	}
 	argv := slices.Concat([]string{box.runner}, hostsandbox.ReviewHead(), mounts, hostsandbox.ReviewSpaces(), []string{"true"})
-	ctx, cancel := context.WithTimeout(ctx, reviewProbeTimeout)
+	ctx, cancel := context.WithTimeout(ctx, hostsandbox.ProbeTimeOf(argv))
 	defer cancel()
 	runs := func(argv []string, files []*os.File) bool {
 		res, err := st.commander().Run(ctx, &core.Command{
@@ -732,10 +760,10 @@ func (st *state) missingPart(ctx context.Context, box *reviewBox, dir string, en
 	}
 	filtered := false
 	plain := *box
-	plain.control = nil
-	err = plain.gated(new(hostsandbox.Hidden), argv, func(held []string, files []*os.File) error {
+	plain.control, plain.tries = nil, nil
+	err = plain.gated(new(hostsandbox.Hidden), argv, func(held []string, files []*os.File) (string, error) {
 		filtered = runs(held, files)
-		return nil
+		return "", nil
 	})
 	if err != nil || !filtered {
 		return "load the review sandbox's system call filter", "run a kernel with seccomp filtering"
@@ -814,6 +842,7 @@ type launchBox struct {
 
 func (b *reviewBox) launch(cwd string) (*launchBox, error) {
 	fresh := *b
+	fresh.notes = nil
 	out := &launchBox{box: &fresh}
 	if err := fresh.relist(); err != nil {
 		return out, err
@@ -970,6 +999,7 @@ func seatbeltReviewProfile(writable []string, bin string, box *reviewBox) (strin
 			b.WriteString(hostsandbox.SeatbeltDeviceWrites + hostsandbox.SeatbeltTTYDenial)
 			return nil
 		},
+		func() error { return box.secrets.seatbelt(&b, box, bin) },
 		func() error { return hostsandbox.PrefixDenials(&b, box.credentials) },
 		func() error { return seatbeltStateRules(&b, box.state, true) },
 		func() error { return seatbeltStateRules(&b, box.readOnly, false) },
@@ -1144,7 +1174,7 @@ func seatbeltPrefix(b *strings.Builder, rule string, s statePath, tail string) e
 // bwrap can bind only what exists.
 func bwrapReviewArgv(writable []string, bin string, box *reviewBox) ([]string, error) {
 	hidden := hiddenRoots(lstatMode)
-	view, mounts, err := box.viewMounts(hidden)
+	view, mounts, rebuilt, err := box.hostMounts(bin, hidden)
 	if err != nil {
 		return nil, err
 	}
@@ -1178,7 +1208,7 @@ func bwrapReviewArgv(writable []string, bin string, box *reviewBox) ([]string, e
 	if !box.abridged {
 		argv = append(argv, view.Remounts(slices.Concat(writable, state))...)
 	}
-	argv = append(argv, pairs("--remount-ro", hidden)...)
+	argv = append(argv, pairs("--remount-ro", slices.Concat(rebuilt, hidden))...)
 	return slices.Concat(argv, bwrapReviewTail, relay), nil
 }
 
@@ -1243,6 +1273,21 @@ func writableExposure(view *hostsandbox.View, writable []string) error {
 		}
 	}
 	return nil
+}
+
+// hostMounts are the mounts over the host's root: the view of the credential
+// stores, and then what hides the checkout's secrets, with the folders to turn
+// read-only at the end.
+func (b *reviewBox) hostMounts(bin string, hidden []string) (*hostsandbox.View, []string, []string, error) {
+	view, mounts, err := b.viewMounts(hidden)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	secrets, err := b.withholdSecrets(view, bin, hidden)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	return view, slices.Concat(mounts, secrets.Argv), secrets.Rebuilt, nil
 }
 
 func (b *reviewBox) viewMounts(hidden []string) (*hostsandbox.View, []string, error) {

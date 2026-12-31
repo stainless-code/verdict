@@ -1520,7 +1520,7 @@ stale, or unreadable evidence receipt for the decided head, a gating finding
 whose quote is unverified (including a block clause naming one), a missing or
 mismatched changed-hunk receipt, or an unknown, uncovered, or non-code
 specification check. `record` writes the receipt without approval; `run`
-refuses once its repair rounds finish; `gate` fails the
+refuses once its repair rounds finish (a point that a reviewer calls violated is no reason for that: `run` names it and ends with 0); `gate` fails the
 `evidence` dimension; `report` withholds `data.approval`; and `post` refuses a
 binding approval with it, even under `--force`.
 
@@ -1545,12 +1545,15 @@ On Linux the sandbox also rebuilds each directory a credential could appear in, 
 - `the sandbox could not start (<error>): its mounts name every path they hide or bind back` — they and the environment pass what the kernel starts a command with; shrink the environment, or move files out of the rebuilt directories;
 - `<path> is a link by way of <directory>, which the review may write` — one of the agent's own settings, such as `~/.claude/CLAUDE.md`, is a link that leads into that directory, through it, or to a folder around it, so a review could change what your later sessions load; point the link elsewhere, or replace it with a copy;
 - `the writable path <path> holds the credential path <credential>` — an agent state path contains a credential store, often through a relocation variable such as `GH_CONFIG_DIR`; move the store out of it;
+- `another program deleted, renamed or replaced <path>, which the sandbox hides, while it was being built` — a secret file of your checkout, such as `.env`, was deleted or got another name while verdict built the sandbox, so the agent could have read what was in it. Nothing ran. Re-run once nothing is changing that file, or review in a fresh clone without your secret files in it, or in CI;
+- `another program created, deleted or replaced <path> while the sandbox was being built, in each of 3 tries` — entries of that directory, often `~/.cache`, kept changing while verdict built the sandbox, and nothing ran; re-run once the program that changes them is done;
 - `<path> changed while the sandbox was being built` / `the credential path <credential> was relinked while the sandbox was being built` — something moved or relinked the path during the launch, and nothing ran; re-run once it stops;
-- `the sandbox cannot be inspected before the command starts` — let your user read its own processes under `/proc` (a `hidepid` or ptrace restriction can block it).
+- `the sandbox cannot be inspected before the command starts` — let your user read its own processes under `/proc` (a `hidepid` or ptrace restriction can block it);
+- `the review sandbox has no room to hide <n> secret file(s) that lie in the checkout` / `<checkout> is too large to look through for secret files` — the agent could read a file such as `.env` or `*.pem` by its absolute path. The message tells the files that the change does not touch, which are yours, from those that the change names too. A change can bring this about by itself, with very many such files, so do not answer it by leaving the sandbox out: review the change in a fresh clone without your secret files in it, or in CI.
 
 A launch that runs but cannot reach its model there names the refused host in a warning. Add it under `sandbox.egress_hosts` in your settings if your model setup needs it; a model server on your own machine goes under `sandbox.loopback_ports`. A listed host that is still refused is either a remote endpoint spoken to in plain HTTP, which the proxy does not carry (it needs HTTPS, and no list entry changes that), or a name that resolves to your own machine, a link-local or metadata address, or the shared `100.64.0.0/10` range; for a shared-range or LAN address of your machine's, list the address itself.
 
-Fix: on Linux install `bubblewrap`, allow unprivileged user and network namespaces, and review with an agent named above; fix `HOME` or the relocation variable the message names; or re-run with `--allow-unsandboxed-review` for a PR you trust, which runs every review launch without the sandbox (a prompt-injected diff could then write anywhere you can and read your credentials).
+Fix: on Linux install `bubblewrap`, allow unprivileged user and network namespaces, and review with an agent named above; fix `HOME` or the relocation variable the message names. Where the machine has no sandbox at all, or the agent none on it, you can re-run with `--allow-unsandboxed-review` for a PR you trust, which runs every review launch without the sandbox (a prompt-injected diff could then write anywhere you can and read your credentials). `run` names that flag only there. When a sandbox that you have refuses, fix what the message names: the cause can lie in the change.
 
 `drain` and `demo` offer no `--allow-unsandboxed-review`: fix the sandbox the message names and re-run.
 
@@ -1584,6 +1587,7 @@ Cause: the sandbox cannot be enforced — on Linux, no `bubblewrap`, no unprivil
 - `cannot read <credential> (<error>); make it readable` (Linux) — a directory inside a credential store that you own or can write (your own permissions, a group, or an ACL) cannot be listed or searched.
 - `<path> cannot be held open while bubblewrap mounts it (<error>)` (Linux) — verdict holds each bound path open until the sandbox is checked, and nothing ran. The path itself needs no read permission: for `permission denied`, give your user search (`x`) permission on every directory above it; for `too many open files`, raise the open-file limit; then re-run.
 - `the sandbox could not start (<error>): its mounts name every path they hide or bind back` (Linux) — the mounts and the environment together pass what the kernel starts a command with. Shrink the environment or `verify.share`, or move files out of the rebuilt directories.
+- `another program created, deleted or replaced <path> while the sandbox was being built, in each of 3 tries` (Linux) — entries of that directory, often `~/.cache`, kept changing while verdict built the sandbox, and nothing ran. Re-run once the program that changes them is done.
 - `<path> changed while the sandbox was being built` / `the credential path <path> was relinked while the sandbox was being built` / `the sandbox cannot be inspected before the command starts` (Linux) — verdict checks the finished sandbox before the command starts, and nothing ran. Re-run once nothing is moving or relinking the path, or let your user read its own processes under `/proc`.
 - `HOME is unset in the child environment` — the credential paths under `HOME` cannot be named. Keep `HOME` in the child environment (it is on the default allowlist; a `--env-allowlist` or `.verdict/verify-env` setup must not drop it).
 - `HOME "<value>" in the child environment is not an absolute path` — a relative `HOME` names no fixed location to hide. Export an absolute `HOME`.

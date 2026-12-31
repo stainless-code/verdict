@@ -557,3 +557,20 @@ func TestCredentialMountsCoverANestedStoreOnce(t *testing.T) {
 		t.Errorf("mounts = %v, want %v", got, want)
 	}
 }
+
+func TestSeatbeltRefusesALiteralThatMacOSCannotRead(t *testing.T) {
+	t.Parallel()
+	longest := "/" + strings.Repeat("a", maxSeatbeltLiteral-2) + `"`
+	if _, err := SeatbeltLiteral(longest); err != nil {
+		t.Errorf("%d bytes, an escape not counted, refused: %v", len(longest), err)
+	}
+	if got, err := SeatbeltLiteral(longest + "b"); err == nil || !strings.Contains(err.Error(), "/aaaa") {
+		t.Errorf("SeatbeltLiteral of %d bytes = %d bytes, %v; want a refusal with the path", len(longest)+1, len(got), err)
+	}
+	dotted := "/" + strings.Repeat("a.", 400)
+	var b strings.Builder
+	err := SeatbeltRegex(&b, "deny file-read*", dotted, "$")
+	if err == nil || b.Len() != 0 || !strings.Contains(err.Error(), "/a.a.a") {
+		t.Errorf("SeatbeltRegex of an expression over the limit = %v, %q; want a refusal with the path as it is", err, b.String())
+	}
+}

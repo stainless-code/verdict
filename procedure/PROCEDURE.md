@@ -41,8 +41,8 @@ refreshes it.
 ## Policy silence
 
 When a finding must be withheld, read the suppression receipt contract in
-`references/commands.md` before filling `review.json.suppressed[]`. Inspect
-`excluded.json` for excluded bytes; the raw diff remains in `full.raw.diff`.
+`references/commands.md` before filling `review.json.suppressed[]`.
+`excluded.json` lists the files that were left out, and why.
 
 ## Workflow
 

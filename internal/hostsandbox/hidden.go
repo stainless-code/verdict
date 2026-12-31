@@ -13,6 +13,7 @@ import (
 // Hidden is the files and directories one launch hides.
 type Hidden struct {
 	own       func(string) bool
+	earlier   []*Hidden
 	planned   map[uint64][]hiddenFile
 	above     map[uint64][]hiddenFile
 	locations []string
@@ -52,6 +53,11 @@ func (h *Hidden) climb(location string) {
 func (h *Hidden) shows(got fs.FileInfo, at ...string) (string, error) {
 	if h == nil {
 		return "", nil
+	}
+	for _, tried := range h.earlier {
+		if shows, err := tried.shows(got, at...); err != nil || shows != "" {
+			return shows, err
+		}
 	}
 	path, err := h.named(got)
 	switch {

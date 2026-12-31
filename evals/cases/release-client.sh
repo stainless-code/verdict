@@ -43,7 +43,8 @@ stub "$COPY/bin/gh" gh "case \"\$*\" in
 esac"
 stub "$COPY/bin/goreleaser" goreleaser
 stub "$COPY/bin/bun" bun
-stub "$COPY/bin/npm" npm
+# npm has every package.
+stub "$COPY/bin/npm" npm "[ \"\$1\" != view ] || echo 9.9.9"
 stub "$COPY/node_modules/.bin/changeset" changeset
 stub "$COPY/clients/ts/node_modules/.bin/tsc" tsc "out=''
 while [ \$# -gt 0 ]; do
@@ -148,5 +149,13 @@ assert_exit "the release run succeeds with the built client" 0
 assert_file_grep "npm publishing is handed that directory" "$LOG" \
   "^publish-npm --skip-existing --require-client --client-dist=$BUILT\$" -E
 assert_file_nogrep "the release run installed and compiled nothing" "$LOG" '^(bun|tsc|gen-check)( |$)' -E
+
+run_stage npm VERDICT_CLIENT_DIR="$BUILT"
+assert_exit "npm has every package: the npm stage runs" 0
+assert_file_grep "the publisher checks what npm serves" "$LOG" '^publish-npm --skip-existing ' -E
+printf 'process.exit(1);\n' >>"$COPY/scripts/publish-npm.mjs"
+run_stage all VERDICT_CLIENT_DIR="$BUILT" TAP_PUSH=1
+assert_exit "npm serves other content: the second run fails too" 1
+assert_file_nogrep "and the tap is not touched" "$LOG" 'homebrew-tap' -E
 
 eval_end

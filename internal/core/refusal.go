@@ -26,6 +26,11 @@ type RefusalError struct {
 	PatchApplied      bool
 	ReservedNamespace bool
 	NoCommit          bool
+	// SandboxMissing marks a review sandbox that this machine, or the agent on
+	// it, does not have at all. Only then may a hint name the way without one.
+	SandboxMissing bool
+	// SecretsUnhidden marks a sandbox that could not hide a file of the checkout.
+	SecretsUnhidden bool
 	// ChunksMissing marks missing coverage of a bundle split into chunks.
 	ChunksMissing bool
 }

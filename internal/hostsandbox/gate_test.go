@@ -4,7 +4,9 @@ package hostsandbox
 
 import (
 	"bytes"
+	"errors"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -124,14 +126,38 @@ func TestGateRefusesAMountThatIsNotWherePlanned(t *testing.T) {
 	}
 }
 
-func TestMountTableUnescapesMountPoints(t *testing.T) {
+func TestMountTableReadsEveryMountPoint(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "mountinfo")
-	must(t, os.WriteFile(path, []byte("36 35 98:0 / /a\\040b rw,noatime master:1 - tmpfs none rw\n"), 0o600))
-	table, err := mountTable(path)
+	for escaped, want := range map[string]string{
+		`/a\040b`: "/a b", `/a\011b\012c\134d`: "/a\tb\nc\\d", "/a\rb": "/a\rb", "/a\vb\fc": "/a\vb\fc",
+		`/Key\04010.00` + "\u202fAM.pem": "/Key 10.00\u202fAM.pem",
+		"/client\u00a0keys/x":            "/client\u00a0keys/x", "/a\u0085b\u3000c": "/a\u0085b\u3000c",
+	} {
+		must(t, os.WriteFile(path, []byte("36 35 98:0 / "+escaped+" rw,noatime master:1 - tmpfs none rw\n"), 0o600))
+		table, err := mountTable(path)
+		must(t, err)
+		if got := table[want]; !slices.Equal(got, []string{"tmpfs"}) {
+			t.Errorf("%q is read as %q, want %q", escaped, table, want)
+		}
+	}
+}
+
+// An entry with such a name was taken for one that was gone, and what it
+// showed was not looked at.
+func TestGateChecksAnEntryWithAnUnusualName(t *testing.T) {
+	t.Parallel()
+	home := viewHome(t, "client\u00a0keys", "store/key")
+	entry := filepath.Join(home, "client\u00a0keys")
+	hidden, err := NewHidden([]string{filepath.Join(home, "store")}, nil)
 	must(t, err)
-	if got := table["/a b"]; !slices.Equal(got, []string{"tmpfs"}) {
-		t.Errorf("table = %v", table)
+	proc := viewHome(t, "root/")
+	must(t, os.MkdirAll(filepath.Join(proc, "root", home), 0o700))
+	must(t, os.Link(filepath.Join(home, "store", "key"), filepath.Join(proc, "root", entry)))
+	must(t, os.WriteFile(filepath.Join(proc, "mountinfo"), []byte("1 0 0:1 / "+entry+" ro - ext4 x ro\n"), 0o600))
+	g := &Gate{hidden: hidden, mounts: planned(t, roBindTryOption, entry, entry)}
+	if err := g.check(proc); err == nil {
+		t.Error("an entry that shows a hidden file was let through unchecked")
 	}
 }
 
@@ -149,20 +175,227 @@ func TestUnmovedRefusesARelinkedLocation(t *testing.T) {
 	}
 }
 
-func TestVanishedMountIsOnlyBubblewrapsReportOfAGonePath(t *testing.T) {
+// bwrapReports are the sentences that each bubblewrap printed when a path of
+// the plan was gone, or another kind of file, by the time it was mounted:
+// 0.4.1 (Debian 11, RHEL 9), 0.6.1 (Ubuntu 22.04), 0.8.0 (Debian 12), 0.9.0
+// (Ubuntu 24.04), 0.11.0 (Debian 13, and 0.11.1 of Ubuntu 26.04) and 0.13.1.
+// The key is a sentence, the value the path that it names.
+func bwrapReports() map[string]map[string]string {
+	old := map[string]string{
+		"Can't create file at /h/a b.pem: Read-only file system":               "/h/a b.pem",
+		"Can't create file at /h/dir: Is a directory":                          "/h/dir",
+		"Can't mkdir parents for /h/none/gone.pem: Read-only file system":      "/h/none/gone.pem",
+		"Can't mkdir parents for /h/file/gone.pem: Not a directory":            "/h/file/gone.pem",
+		"Can't mkdir /h/none: Read-only file system":                           "/h/none",
+		"Can't mkdir /h/file: Not a directory":                                 "/h/file",
+		"Can't bind mount /oldroot/h/x on /newroot/h/x: " + unmounted + absent: "/h/x",
+	}
+	with := func(more map[string]string, less ...string) map[string]string {
+		out := maps.Clone(old)
+		maps.Copy(out, more)
+		for _, sentence := range less {
+			delete(out, sentence)
+		}
+		return out
+	}
+	table := map[string]string{
+		`Can't bind mount /oldroot/h/x on /newroot/h/x: Unable to find "/newroot/h/x (deleted)" in mount table`: "/h/x",
+	}
+	return map[string]map[string]string{
+		"0.4.1": with(map[string]string{"Can't bind mount /oldroot/h/x on /newroot/h/x: " + absent: "/h/x"},
+			"Can't bind mount /oldroot/h/x on /newroot/h/x: "+unmounted+absent),
+		"0.6.1": with(map[string]string{
+			"Can't bind mount /oldroot/h/x on /newroot/h/x: Unable to find destination in mount table": "/h/x",
+			"Can't bind mount /oldroot/h/x on /newroot/h/x: realpath(destination): " + absent:          "/h/x",
+		}),
+		"0.8.0": with(table), "0.9.0": with(table), "0.11.0": with(table),
+		"0.13.1": {
+			"Can't create file /h/a b.pem: Read-only file system":             "/h/a b.pem",
+			"Can't create file /h/none: Read-only file system":                "/h/none",
+			"Destination is not a file /h/dir":                                "/h/dir",
+			"Destination is not a directory /h/file":                          "/h/file",
+			"Can't mount on symlink destination /h/link":                      "/h/link",
+			"Can't mkdir parents for /h/none/gone.pem: Read-only file system": "/h/none/gone.pem",
+			"Can't mkdir parents for /h/file/gone.pem: Not a directory":       "/h/file/gone.pem",
+			"Can't bind mount /h/a b on /h/a b: " + unmounted + absent:        "/h/a b",
+		},
+	}
+}
+
+const (
+	unmounted = "Unable to mount source on destination: "
+	absent    = "No such file or directory"
+)
+
+func TestEveryBubblewrapsReportOfAChangedPathIsAnotherTry(t *testing.T) {
 	t.Parallel()
-	for output, want := range map[string]bool{
-		"bwrap: Can't bind mount /oldroot/h/x on /newroot/h/x: Unable to mount source on destination: " +
-			"No such file or directory\n": true,
-		"bwrap: Can't mkdir /newroot/h: No such file or directory\n":                   false,
-		"bwrap: Can't get type of source /h/x: No such file or directory\n":            false,
-		"bwrap: No permissions to creating new namespace, likely because the kernel\n": false,
-		"bwrap: Can't bind mount /oldroot/h/x on /newroot/h/x: Permission denied\n":    false,
-		"cat: /h/notes: No such file or directory\n":                                   false,
-		"": false,
-	} {
-		if got := VanishedMount(output); got != want {
-			t.Errorf("VanishedMount(%q) = %v, want %v", output, got, want)
+	for version, reports := range bwrapReports() {
+		for sentence, want := range reports {
+			assertReport(t, version, "bwrap: "+sentence+"\n", want)
+			assertReport(t, version, "<3>bwrap: "+sentence+"\n", want)
 		}
 	}
 }
+
+func TestNoOtherReportIsAnotherTry(t *testing.T) {
+	t.Parallel()
+	for _, output := range []string{
+		`bwrap: Can't bind mount /oldroot/h/x on /newroot/h/x: Unable to find "/newroot/h/x" in mount table`,
+		"bwrap: Can't bind mount /oldroot/h/x on /newroot/h/x: Permission denied",
+		"bwrap: Can't create file /h/x.pem: Permission denied",
+		"bwrap: Can't create file at /h/x.pem: No space left on device",
+		"bwrap: Can't mkdir /newroot/h: " + absent,
+		"bwrap: Can't get type of source /h/x: " + absent,
+		"bwrap: Can't find source path /h/x: " + absent,
+		"bwrap: Can't make a file at /h/x.pem: Read-only file system",
+		"bwrap: No permissions to creating new namespace, likely because the kernel",
+		"cat: /h/notes: " + absent,
+		"",
+	} {
+		assertReport(t, "any", output+"\n", "")
+	}
+}
+
+func assertReport(t *testing.T, version, output, want string) {
+	t.Helper()
+	err := new(Gate).ended(output)
+	churned, _ := errors.AsType[*ChurnError](err)
+	if got := churned != nil; got != (want != "") || got && churned.path != want {
+		t.Errorf("%s: ended(%q) = %v, want the path %q", version, output, err, want)
+	}
+	if err := (&Gate{started: true}).ended(output); err != nil {
+		t.Errorf("%s: ended(%q) = %v once the command had started, want none", version, output, err)
+	}
+}
+
+// TestOnlyAnEntryThatCameOrWentIsAnotherTry holds what bubblewrap mounted
+// against the plan, for an entry changed while it did.
+func TestOnlyAnEntryThatCameOrWentIsAnotherTry(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		meanwhile func(t *testing.T, home, entry string)
+		option    string
+		again     bool
+	}{
+		"deleted": {option: roBindTryOption, again: true, meanwhile: func(t *testing.T, _, entry string) {
+			t.Helper()
+			must(t, os.Remove(entry))
+		}},
+		"replaced": {option: roBindTryOption, again: true, meanwhile: func(t *testing.T, home, entry string) {
+			t.Helper()
+			must(t, os.Rename(filepath.Join(home, "other"), entry))
+		}},
+		"replaced by a link": {option: roBindTryOption, meanwhile: func(t *testing.T, _, entry string) {
+			t.Helper()
+			must(t, os.Remove(entry))
+			must(t, os.Symlink("other", entry))
+		}},
+		"replaced by a key": {option: roBindTryOption, meanwhile: func(t *testing.T, home, entry string) {
+			t.Helper()
+			must(t, os.Rename(filepath.Join(home, "store", "key"), entry))
+		}},
+		"a bind that is no entry": {option: ROBind, meanwhile: func(t *testing.T, _, entry string) {
+			t.Helper()
+			must(t, os.Remove(entry))
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			home := viewHome(t, "entry", "other", "store/key")
+			entry := filepath.Join(home, "entry")
+			hidden, err := NewHidden([]string{filepath.Join(home, "store")}, nil)
+			must(t, err)
+			// The sandbox shows a file that is neither the one planned nor the
+			// one there now: the entry was changed twice.
+			root := viewHome(t, "root/")
+			shown := filepath.Join(root, entry)
+			must(t, os.MkdirAll(filepath.Dir(shown), 0o700))
+			must(t, os.WriteFile(shown, nil, 0o600))
+			g := &Gate{hidden: hidden, mounts: planned(t, tc.option, entry, entry)}
+			tc.meanwhile(t, home, entry)
+			err = g.checkMount(&g.mounts[0], root, map[string][]string{entry: {"ext4"}})
+			_, again := errors.AsType[*ChurnError](err)
+			if err == nil || again != tc.again || !strings.Contains(err.Error(), entry) {
+				t.Errorf("err = %v (another try: %v), want one naming %s, another try: %v", err, again, entry, tc.again)
+			}
+		})
+	}
+}
+
+func TestALaterTryIsHeldToTheEarlierPlans(t *testing.T) {
+	t.Parallel()
+	home := viewHome(t, "entry", "store/key")
+	entry, key := filepath.Join(home, "entry"), filepath.Join(home, "store", "key")
+	hidden, err := NewHidden([]string{filepath.Join(home, "store")}, nil)
+	must(t, err)
+	tries := new(Tries)
+	first, _ := tries.Judge(hidden, func() error { return errors.New("relinked") })
+	if shows, err := first.shows(lstat(t, key), entry); err != nil || shows == "" {
+		t.Errorf("the first try does not know the key: %q, %v", shows, err)
+	}
+	must(t, os.Rename(key, entry))
+	replanned, err := NewHidden([]string{filepath.Join(home, "store")}, nil)
+	must(t, err)
+	if shows, err := replanned.shows(lstat(t, entry), entry); err != nil || shows != "" {
+		t.Fatalf("the second plan alone knows the moved key (%s, %v): this test proves nothing", shows, err)
+	}
+	second, unmoved := tries.Judge(replanned, nil)
+	if shows, err := second.shows(lstat(t, entry), entry); err != nil || !strings.Contains(shows, key) {
+		t.Errorf("shows = %q, %v; want the key the first try hid", shows, err)
+	}
+	if err := unmoved(); err == nil {
+		t.Error("the first try's check of the credential paths no longer counts")
+	}
+}
+
+func TestARefusalThatStandsGoesBeforeAnotherTry(t *testing.T) {
+	t.Parallel()
+	home := viewHome(t, "a", "b", "store/key")
+	hidden, err := NewHidden([]string{filepath.Join(home, "store")}, nil)
+	must(t, err)
+	proc := viewHome(t, "root/")
+	inside := filepath.Join(proc, "root", home)
+	must(t, os.MkdirAll(inside, 0o700))
+	must(t, os.WriteFile(filepath.Join(inside, "a"), nil, 0o600))
+	a, b := filepath.Join(home, "a"), filepath.Join(home, "b")
+	must(t, os.WriteFile(filepath.Join(proc, "mountinfo"),
+		[]byte("1 0 0:1 / "+a+" ro - ext4 x ro\n2 0 0:1 / "+b+" ro - ext4 x ro\n"), 0o600))
+	g := &Gate{hidden: hidden, mounts: planned(t, roBindTryOption, a, a, roBindTryOption, b, b)}
+	must(t, os.Remove(a))
+	must(t, os.Link(filepath.Join(home, "store", "key"), filepath.Join(inside, "b")))
+	must(t, os.Remove(b))
+	must(t, os.Rename(filepath.Join(home, "store", "key"), b))
+	err = g.check(proc)
+	if _, again := errors.AsType[*ChurnError](err); err == nil || again || !strings.Contains(err.Error(), b) {
+		t.Errorf("err = %v, want the refusal of the key at %s, not another try for %s", err, b, a)
+	}
+}
+
+func lstat(t *testing.T, path string) os.FileInfo {
+	t.Helper()
+	info, err := os.Lstat(path)
+	must(t, err)
+	return info
+}
+
+func TestTriesEndAtTheShippedNumber(t *testing.T) {
+	t.Parallel()
+	tries, made := new(Tries), 0
+	var err error
+	for again := true; again; again = tries.Again(t.Context(), err) {
+		tries.Judge(nil, nil)
+		made++
+		err = &policy{&ChurnError{path: "/h/x"}}
+	}
+	if made != shippedTries || !strings.Contains(err.Error(), "in each of 3 tries") {
+		t.Errorf("%d tries, %v; want %d and a message that says so", made, err, shippedTries)
+	}
+	if new(Tries).Again(t.Context(), errors.New("another refusal")) {
+		t.Error("a refusal that stands was tried again")
+	}
+}
+
+type policy struct{ err error }
+
+func (p *policy) Error() string { return p.err.Error() }
+func (p *policy) Unwrap() error { return p.err }

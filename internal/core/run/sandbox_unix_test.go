@@ -44,6 +44,11 @@ func (c *capturedHost) Run(ctx context.Context, cmd *core.Command) (core.Result,
 	res, err := coreexec.Watchdog{}.Run(ctx, cmd)
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	// Git's lists with -z end in no line break, and the next command's output
+	// starts a line of its own.
+	if out := c.out.String(); out != "" && !strings.HasSuffix(out, "\n") {
+		c.out.WriteByte('\n')
+	}
 	c.out.WriteString(res.Stdout)
 	c.out.WriteString(res.Stderr)
 	return res, err
@@ -794,7 +799,9 @@ func TestReviewSandboxHidesALateOpencodeDatabase(t *testing.T) {
 
 func openFIFOWriter(t *testing.T, fifo string, done <-chan string) *os.File {
 	t.Helper()
-	deadline := time.Now().Add(time.Minute)
+	// done ends the wait where the launch ends. A slow machine takes more than a
+	// minute to start one with thousands of mounts.
+	deadline := time.Now().Add(5 * time.Minute)
 	for time.Now().Before(deadline) {
 		f, err := os.OpenFile(fifo, os.O_WRONLY|syscall.O_NONBLOCK, 0)
 		if err == nil {

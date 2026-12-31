@@ -128,6 +128,7 @@ func execute(ctx context.Context, st *state) (resp *core.RunResponse, ref *core.
 	if ref != nil {
 		return nil, ref
 	}
+	st.folder = dir
 	def, ref := st.agent()
 	if ref != nil {
 		return nil, ref
@@ -603,6 +604,7 @@ type state struct { //nolint:govet // request first: the service reads one invoc
 	req         *core.RunRequest
 	progress    *syncProgress
 	drainDigest string
+	folder      string
 	warnings    []string
 	defs        []config.PersonalAgent
 	budget      *core.ReviewBudget
@@ -1083,7 +1085,7 @@ func (st *state) verdict(ctx context.Context, args *launchArgs, spawn spawned, s
 		ref.SnapshotTimedOut = true
 		return ref
 	case policyFailed:
-		return st.refuse(codeReviewSandboxUnavailable, fmt.Sprintf("review sandbox policy refused: %v — nothing ran", policy))
+		return st.policyRefused(policy)
 	case unsafeSeed:
 		return st.refuse(codeSeedPathUnsafe, fmt.Sprintf("%v — nothing ran", seed))
 	case spawnErr != nil:
@@ -1159,12 +1161,9 @@ func (st *state) signInHint(args *launchArgs) core.Trusted {
 	if !st.box.sandboxed() || args.def.SandboxSignIn == agentcatalog.SignInVerified {
 		return ""
 	}
-	hint := core.Msgf("%s's sign-in hasn't been verified inside verdict's review sandbox, "+
-		"which may hide its login; report it", args.def.Name)
-	if st.req.UnsandboxedOptOut {
-		hint += ", or rerun with " + flagAllowUnsandboxed + " (the agent can then read your credentials)"
-	}
-	return core.Trusted(hint)
+	return core.Trusted(core.Msgf("%s's sign-in hasn't been verified inside verdict's review sandbox, "+
+		"which may hide its login; report it, and until then review with one that is verified there: %s", args.def.Name,
+		agentsWith(func(def *agentcatalog.Launch) bool { return def.SandboxSignIn == agentcatalog.SignInVerified })))
 }
 
 const messageTailCap = 600

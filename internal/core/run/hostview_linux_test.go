@@ -3,6 +3,7 @@ package run
 import (
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -19,7 +20,7 @@ func TestReviewSandboxRefusesAKeyUnderAStatePathsName(t *testing.T) {
 	}
 	_, ref, log := sandboxedRunAs(t, "claude", confinedRoot(t), home,
 		"#!/bin/sh\ncat \"$HOME/.claude/settings.json\"\n", "1")
-	if ref == nil || !strings.Contains(ref.Message, settings+" shows "+filepath.Join(home, ".ssh", "id")) {
+	if ref == nil || !strings.Contains(ref.Message, strconv.Quote(settings)+" shows "+filepath.Join(home, ".ssh", "id")) {
 		t.Errorf("refusal = %v, want one naming the state file and the key", ref)
 	}
 	if strings.Contains(log, "another-secret") {

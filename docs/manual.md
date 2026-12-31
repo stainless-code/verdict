@@ -724,7 +724,7 @@ of them.
 | Verb     | What it does with the evidence verdict                                                                                                                                                                                                   |
 | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `record` | writes `record.json` with the receipt and, when anything is insufficient, a withheld approval whose reason is the first gap. Exit 0.                                                                                                     |
-| `run`    | feeds the gaps into its repair rounds and refuses `review-insufficient` when they survive them.                                                                                                                                          |
+| `run`    | feeds the gaps into its repair rounds and refuses `review-insufficient` when they survive them. A point called `violated` is no gap: `run` ends with 0, and with two reviewers it names the point.                                       |
 | `report` | withholds `data.approval` and warns once; the advisory read never fails.                                                                                                                                                                 |
 | `gate`   | fails the always-on `spec` dimension on a `violated` or `unmet` spec check, sufficient receipt or not; fails the always-on `evidence` dimension, naming `review-insufficient`, only when the receipt is missing, stale, or insufficient. |
 | `post`   | publishes the findings with the insufficient lead and never approves; a binding approval refuses `review-insufficient`, and `--force` does not waive it.                                                                                 |
@@ -1286,7 +1286,7 @@ the artifact, who writes it, and whether a verb gates on it.
 | `verify-receipt.json`                     | The patch-path receipt `verify` writes (record and post validate its contents; authorship is not checked against a process with bundle write access, per SECURITY.md): the command `verify` ran, the finding sig `patch.json` named, exit, timeout, posture, and the tree id of the content it ran on (`schema_version` `"2"`).         | `verify` (patch path); `verify` (authorship not enforced)                                                                     | Yes. `record`/`post` flip a `VERIFIED` claim only on a passing receipt for its command, finding, and the graded content.                                                                                                                                                                                                                                                                                                                                              |
 | `verify-history.json`                     | Every `verify` run in the bundle: time, command, content tree, status, exit, and posture; the newest 20 per check.                                                                                                                                                                                                                      | `verify` (patch path, `--group`, `--rerun`)                                                                                   | No. `verify --rerun` replays from it; `record`/`post` read only the receipts.                                                                                                                                                                                                                                                                                                                                                                                         |
 | `filesource.json`                         | Provenance for the PR file list: `source` (`paged` or `cli`), `cli_cap` (100), `provider_ceiling` (3000), `count`, and `truncated` or `paging_error`.                                                                                                                                                                                   | GitHub `fetch`, when the CLI list arrives at its 100-file cap                                                                 | No. It is an advisory coverage note: a paging failure warns and the run proceeds with the CLI's first 100 files.                                                                                                                                                                                                                                                                                                                                                      |
-| `full.raw.diff`                           | The raw pre-exclusion diff, kept as the patch-identity input when a filtered diff would otherwise replace it. No shipped verb writes it today: `fetch` writes the host diff to `full.diff` and records the filtered hash in `run.json` without writing filtered bytes.                                                                  | Nothing today (a future exclusion pass)                                                                                       | Partly. When present it feeds the identity, and `identity.json`'s `raw_diff_sha256` must reproduce it; a present-but-unreadable file refuses instead of falling back to `full.diff`. Absence is normal.                                                                                                                                                                                                                                                               |
+| `full.raw.diff`                           | The fetched diff before any exclusion; `full.diff` is what the exclusions leave of it. The copy that a review runs in does not have it.                                                                                                                                                                                                 | `fetch`/`fetch-local` (and every provider fetch)                                                                              | Partly. It feeds the identity, and `identity.json`'s `raw_diff_sha256` must reproduce it; a present-but-unreadable file refuses instead of falling back to `full.diff`. A folder that an old version fetched may have none.                                                                                                                                                                                                                                           |
 | `sensitive.txt`                           | The advisory manifest of secret-adjacent paths: filename, extension, and added-line content hits, one path and reason per line, behind a comment header.                                                                                                                                                                                | `fetch`/`fetch-local` (and every provider fetch)                                                                              | No. It is advisory, not a gate: flagged paths stay reviewable evidence, the file is removed when nothing is flagged, and its header asks reviewers to name the path, never the value.                                                                                                                                                                                                                                                                                 |
 | `incremental.diff.note`                   | One `incrementalUnavailable: <host stderr head>` line explaining why the GitHub or GitLab compare read produced no delta.                                                                                                                                                                                                               | GitHub/GitLab `fetch --base-sha/--since` on a failed compare, or any other provider on the flag (naming the unsupported host) | No. No verb reads it; it explains the absent `incremental.diff` beside it while the full-diff review proceeds.                                                                                                                                                                                                                                                                                                                                                        |
 | `impact.json`                             | The index hand-off: the answered tree and commit, the diff's `paths`, `coverage`, the row `limit`, and the measured `symbols`, `callers`, and `tests` lists with their truncation counts (null where unanswered), plus `sources: ["index:<tree>"]`. `stale` is true when the named index answers for another tree than the bundle head. | `fetch`/`fetch-local --index <ref                                                                                             | dir>`                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | No. It is review context, not a gate: the same `## impact` section lands on `toc.txt`, capped at 8 KiB, and `--show-prompts` fences it with the rest of `toc.txt`. |
@@ -5653,8 +5653,9 @@ each launch, with a copy of the bundle at its usual
 `.verdict/state/<bundle>/` path, so every path a directive names resolves
 unchanged. Untracked and ignored files (`node_modules`, build output, local
 config) are not in it: a review reads the diff and the source, not installed
-dependencies. It also leaves out the tree's agent configuration (see
-[Review configuration](#review-configuration)). When the agent exits, `run` copies back only the artifacts that
+dependencies. It also leaves out the files that the built-in secret rules cover (see
+[Exclusions and withholding](exclusions.md#diff-exclusions)) and the tree's agent
+configuration (see [Review configuration](#review-configuration)). When the agent exits, `run` copies back only the artifacts that
 launch is expected to write — `review.json` and, beside a bundle-level review,
 `cost.json`, `chunks/chunk-*.cost.json`, `validation.json`, and
 `verification.json`; a finder's `x-finder-N/review.json`; a cross-check's
@@ -5822,6 +5823,54 @@ and services").
   snapshot directory beside the launch's own is unreadable; on Linux one in
   a hidden temp root is too. Everything else stays readable: the agent reads
   the tree and its own config.
+- **Secret files of your checkout.** The sandbox hides the files that the
+  built-in rules withhold
+  ([Exclusions and withholding](exclusions.md#diff-exclusions)), such as `.env`,
+  `id_rsa`, and `*.pem`, tracked by git or not. It looks in every folder of the
+  checkout, `node_modules` included, and in every worktree of the repository, at
+  each launch: some tenths of a second for 100,000 files. It also hides
+  `.verdict/state` in each of them, where the raw diffs of your reviews are.
+
+  Some of these files stay readable on purpose: those in the agent's own data
+  and settings folders, those in the top folder of the checkout that the agent is
+  installed in, and the file that one of these variables names:
+  `NODE_EXTRA_CA_CERTS`, `SSL_CERT_FILE`, `REQUESTS_CA_BUNDLE`, `CURL_CA_BUNDLE`,
+  `AWS_CA_BUNDLE`, `GOOGLE_APPLICATION_CREDENTIALS`, `CLAUDE_CODE_CLIENT_CERT`,
+  and `CLAUDE_CODE_CLIENT_KEY`.
+
+  A review does not start when such a file of yours would stay readable. macOS
+  denies them by name, however many there are. Linux rebuilds a folder without
+  them, or covers a file on its own, and has room for about 2,500 such covers. The
+  files that git does not track come
+  first, then the tracked ones, and last those whose content the change itself
+  brings. Only files of the change can be left over with a warning; for any other
+  the run refuses `review-sandbox-unavailable`. So a repository with more than
+  about 2,500 such files of its own that each need a cover, because they are spread
+  over many folders, gets no review in the sandbox on Linux. Which
+  content is the change's is read from the `index` lines of its diff. Where a host's
+  diff has none, all of these files count as yours, and a change that brings very
+  many of them is refused. A run also refuses when it cannot look through the
+  checkout in 20 seconds. In each of these cases, review in a fresh clone without
+  your secret files in it, or in CI.
+
+  What the sandbox does not cover:
+  - A second name of the file: a hard link to it under a name that is not in the
+    rules, and on macOS a symbolic link to a file whose own name is not.
+  - A file that has another name now, such as `.env` renamed to `notes.txt`.
+  - A folder that you can enter but not list (mode 111, for example). A secret file
+    in it is not found, and on Linux it is not hidden.
+  - On Linux, a secret file or a `.verdict/state` that appears during the review.
+    A new file stays hidden only where the folder was rebuilt because it had a
+    secret file at the start. A folder with a hard link in it is not rebuilt, and
+    neither are further ones once the rebuilt folders have about 400 other entries
+    together.
+  - The history in the checkout's `.git`: an agent with a shell (`--allow-shell`)
+    can read a secret that was ever committed. Patches of a rebase or a `git am`
+    that stopped half way lie there as plain text (`.git/rebase-merge`,
+    `.git/rebase-apply`), and an agent without a shell can read those too: finish or
+    abort it first.
+  - `codex` on macOS, which has only its own sandbox.
+
 - **Sockets and services.** On macOS every unix socket is closed by the
   profile but the resolver's and syslog's — an ssh agent, gpg-agent, Docker
   Desktop, tmux, a language server — and so is every connection to `127.0.0.1`
@@ -6208,6 +6257,20 @@ file that is already a second name of one. A file saved by renaming a new one
 over it is an ordinary save, and the new one is shown. The check reads the
 sandbox's process under `/proc`.
 
+Folders come and go in a home and its `~/.cache` in ordinary use, and one that
+does so while `bwrap` mounts it ends the launch before the command starts. Such
+a launch is planned again and tried again, three tries in all, for a review,
+`verify --sandbox` and an extension; after the last, the refusal names the path.
+Nothing is started twice: `bwrap` waits for verdict before it starts the
+command, and a launch that verdict let go is never tried again. A later try is
+also held to the earlier plans, so a credential that was moved or relinked
+between two tries is refused, not shown. The same goes for the secret files of
+your checkout: a later try starts only when it hides everything that the earlier
+ones hid. A file that was deleted and written back is hidden again; where the
+sandbox hides more than 1,024 paths, the run may refuse then too. For a file that
+stays away, or that has a new name, the run refuses. Every other refusal below
+stands at once.
+
 A launch refuses (`review-sandbox-unavailable`, or `sandbox-unavailable` from
 `verify`), naming what to fix, when:
 
@@ -6392,9 +6455,7 @@ Which rows have signed in inside the review sandbox is listed under
 [Sandboxed sign-in status](#sandboxed-sign-in-status). For every other row — a
 prefs-defined agent's included — a sandboxed review launch that exits non-zero
 appends to its refusal that the agent's sign-in has not been verified inside
-the sandbox, which may hide its login, and names
-`--allow-unsandboxed-review` on the verbs that offer it as the way to rerun
-without the sandbox.
+the sandbox, which may hide its login, and names the agents whose sign-in has.
 
 On Linux `codex` runs in verdict's sandbox like any other agent, so the
 credential table, the [unix socket and keyring
@@ -6475,7 +6536,10 @@ fixes the host: on Linux, installing `bubblewrap` and allowing user and network
 namespaces; on macOS, the Seatbelt probe's own failure, with what to check
 (`/usr/bin/sandbox-exec` present and runnable, and verdict not already inside
 another sandbox); on Windows, that no review sandbox exists there. A verb with
-`--allow-unsandboxed-review` names it too.
+`--allow-unsandboxed-review` names it too where the machine has no sandbox or the
+agent has none on it. Where a sandbox is there and refuses, no line names that
+flag: a change under review can be the cause, with very many secret files for
+one.
 
 `--allow-unsandboxed-review` (on `run` and
 `loop`) runs every review launch without the sandbox, warned — the operator's
@@ -6942,7 +7006,13 @@ the rounds refuses `repair-exhausted` (a byte-identical repeat) or
 `bad-review-input` (a spent cap), and evidence left insufficient refuses
 `review-insufficient`. A review whose only remaining error is an `unmet`
 `spec_checks[]` row is handed off instead, with one warning naming the row: its
-evidence is sufficient and the row is the review's own verdict.
+evidence is sufficient and the row is the review's own verdict. So is the review
+of two reviewers when one of them calls a point `violated` and no confirmed
+finding backs that, also beside points graded `unmet`: `run` ends with 0 and a
+warning for each of the first 10 of these points, `post`
+publishes the review as a comment, and `gate` says no. The exit code of `run`
+says that there is a review, never that the change is fine: `post` or `record`
+the review, then ask `gate`.
 
 The launch is recorded in `.verdict/state/<bundle>/launcher.json`: agent name,
 resolved binary path, the argv shape (directive replaced by `<prompt>`,
@@ -8527,6 +8597,12 @@ name is kept from the command too, with what such a link leads to: a backup
 or a refresh's temporary file is the same secret. The rule is on the name, so it
 also hides `~/.aws-sam` or `~/.config/ghostty`, and, `~/.env` being an
 [agent login file](#agent-login-files), `~/.envrc`.
+
+The rest of your checkout stays readable, by its absolute path, and with it the
+`.env` that git ignores and the raw diffs in `.verdict/state`. That is different
+from the [review sandbox](#review-sandbox), and on purpose: the tests of a project
+may need its `.env`. The command has no network to send it out, but what it
+prints is stored in the review folder.
 
 A missing entry gets no mount of its own. A reviewed root inside one of these paths,
 or inside a directory hidden as a copy of one, refuses `sandbox-unavailable`,
@@ -11417,7 +11493,8 @@ outcomes. It differs from averaging per-severity F1 by class support. See
 ## Exclusions and policy silence
 
 Fetch filters the review diff using trusted `.verdict/ignore`, root linguist
-attributes, and generated-path defaults. `full.raw.diff` retains the input;
+attributes, and generated-path defaults. `full.raw.diff` retains the input,
+and the copy that a review runs in does not have it;
 `excluded.json` and the TOC account for removed bytes. Sensitive scanning keeps
 using the raw diff. Tests remain reviewable by default.
 

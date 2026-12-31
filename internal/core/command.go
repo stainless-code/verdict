@@ -60,6 +60,15 @@ type Result struct {
 	MemoryUnmeasured bool
 }
 
+// OwnOutput is what a process that failed and ended by itself printed, empty
+// for one that was stopped, or left others running.
+func (r Result) OwnOutput() string {
+	if r.ExitCode == 0 || r.TimedOut || r.Stopped || r.MemoryExceeded {
+		return ""
+	}
+	return r.Stdout + r.Stderr + r.StderrTail
+}
+
 // Commander runs one process to completion.
 type Commander interface {
 	Run(ctx context.Context, cmd *Command) (Result, error)

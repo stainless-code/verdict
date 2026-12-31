@@ -45,10 +45,24 @@ preserve its bytes, including an unterminated final line. Patch identity uses
 the raw diff. `sensitive.txt` scans the raw diff, so an excluded credential path
 still appears there.
 
-These rules decide what is in the diff. The copy of the repository that an agent
-reviews in still holds the files, except `.env` and other settings files, and
-`full.raw.diff` there holds the fetched bytes. Do not track secrets, and change a
-key that was ever committed.
+The built-in secret rules also hold in the copy of the repository that `run` gives
+an agent. A file that they cover is not in it, changed or not, nor under the other
+name of a rename. `full.raw.diff` is not in it, and `incremental.diff`, the chunks,
+and the host's inline comments there say nothing of such a file. `run` names the
+files it left out. What `.verdict/ignore`, `.gitattributes`, or `--ignore`
+excludes stays readable there as a file: it is context, not a secret.
+
+The [review sandbox](manual.md#review-sandbox) hides the files that have such a
+name in your checkout, tracked or not, and the review folders in `.verdict/state`.
+It goes by the name that a file has now: one that was renamed from `.env` to
+`notes.txt` is not in the copy, but stays readable in the checkout. The manual
+lists what else it does not cover. With `--allow-unsandboxed-review`, and on Windows,
+there is no such sandbox, and an agent can read them there by their absolute path.
+An agent that you start in the checkout yourself can read all of it.
+
+The rules go by a file's name. A secret in any other file, or in what somebody
+wrote in a comment, reaches the agent. Do not track secrets, and change a key
+that was ever committed.
 
 `excluded.json` records each removed section's path, rule id, and byte count.
 `toc.txt` lists exclusions separately from files with no hunks. The receipt

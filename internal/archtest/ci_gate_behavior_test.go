@@ -25,7 +25,7 @@ type gateCase struct {
 func TestCICompleteGateBehavior(t *testing.T) {
 	workflow := readCIWorkflow(t)
 	gate := parseCIGate(t, workflow)
-	script := gateStepScript(t, workflow)
+	script := stepRunScript(t, workflow, ciGateStep)
 	sh := posixShell(t)
 	if _, err := exec.LookPath("jq"); err != nil {
 		t.Skip("jq not installed: the ci-complete gate is a jq program")
@@ -146,16 +146,16 @@ func gateCases() []gateCase {
 	}
 }
 
-func gateStepScript(t *testing.T, workflow string) string {
+func stepRunScript(t *testing.T, workflow, step string) string {
 	t.Helper()
 	lines := strings.Split(workflow, "\n")
-	start := slices.Index(lines, "      - name: "+ciGateStep)
+	start := slices.Index(lines, "      - name: "+step)
 	if start < 0 {
-		t.Fatalf("ci-complete has no %q step", ciGateStep)
+		t.Fatalf("the workflow has no %q step", step)
 	}
 	run := slices.Index(lines[start:], "        run: |")
 	if run < 0 {
-		t.Fatalf("the %q step has no run block", ciGateStep)
+		t.Fatalf("the %q step has no run block", step)
 	}
 	var body []string
 	for _, line := range lines[start+run+1:] {
@@ -165,7 +165,7 @@ func gateStepScript(t *testing.T, workflow string) string {
 		body = append(body, strings.TrimPrefix(line, "          "))
 	}
 	if strings.TrimSpace(strings.Join(body, "\n")) == "" {
-		t.Fatalf("the %q step has an empty run block", ciGateStep)
+		t.Fatalf("the %q step has an empty run block", step)
 	}
 	return strings.Join(body, "\n")
 }
