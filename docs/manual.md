@@ -7457,8 +7457,9 @@ stdout keeps the run non-interactive: nothing asks a question when nothing can
 answer it, which is what keeps CI, evals, and scripts on the documented contract.
 Ctrl-D aborts before anything is written.
 
-`init` writes the standard local control files, then runs check-tree
-validation (same filter: own `.verdict/state/` scratch ignored). What your team
+`init` writes the standard local control files, then looks at the worktree
+(same filter as check-tree: own `.verdict/state/` scratch ignored). It lists its own
+files as not committed yet, and only other changes as a dirty worktree. What your team
 wrote stays. A file that exists only gains what it lacks: settings the preset
 has and yours does not, starter rules whose `id` is missing, ignore lines. That
 needs `--yes`, or an interactive confirm when stdin is a tty. Without either,
@@ -11120,7 +11121,9 @@ the agent step could not start; a skipped job reads as a pass to branch
 protection, which is the honest cost. Remove that line only to opt in with a
 token and key you control for untrusted code.
 
-Commit the workflow with the controls, set the repository variable
+The `next:` line lists what is still missing: the step that installs the agent, the
+commit, the secret with its key, and the variable. Commit the workflow with the
+controls, set the repository variable
 `VERDICT_VERSION` to a release containing `run --agent` (`v0.7.0` or newer), and
 require the `review + merge gate` check in branch protection.
 
@@ -11218,7 +11221,9 @@ which defaults to GitHub, so an air-gapped instance must mirror
 line, and set `VERDICT_DOWNLOAD_URL` to the mirror's release base for the
 job.
 
-Commit the workflow with the controls, set the repository variable
+The `next:` line lists what is still missing: the step that installs the agent, the
+commit, the secret with its key, and the variable. Commit the workflow with the
+controls, set the repository variable
 `VERDICT_VERSION` to a release containing `run --agent` (`v0.7.0` or newer), and
 require the `review + merge gate` check in branch protection. `--print` previews
 the file and writes nothing; an existing workflow needs `--yes`/`--force` (or an

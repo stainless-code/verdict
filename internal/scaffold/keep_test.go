@@ -140,7 +140,73 @@ func requireOnlyCI(t *testing.T, files map[string]string, flag string) {
 	if after := controlsIn(t, dir); after != before {
 		t.Errorf("the .verdict files are now\n%s\nwas\n%s", after, before)
 	}
-	requireHas(t, "output", out.Stdout, "wrote: "+workflowPath, "next: commit "+workflowPath+", set the")
+	requireHas(t, "output", out.Stdout, "wrote: "+workflowPath, "commit "+workflowPath+", set the")
+}
+
+// A person who runs init --ci for the first time reads what is still missing
+// before a review can start: the agent on the runner and its key.
+func TestACIRunNamesTheAgentAndItsKey(t *testing.T) {
+	for name, tc := range map[string]struct {
+		want string
+		args []string
+	}{
+		"the default agent": {want: "next: add the step that installs claude to " + workflowPath + ", unless your runner has it " +
+			"(a comment there marks the place), commit " + workflowPath + " with .verdict/, " +
+			"set the repository secret ANTHROPIC_API_KEY, set the repository variable VERDICT_VERSION"},
+		"a named agent and secret": {
+			want: "set the repository secret REVIEW_KEY, set the repository variable",
+			args: []string{"--agent", "codex", "--key-secret", "REVIEW_KEY"},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			mkRepo(t, dir)
+			out := runInit(t, dir, 0, append([]string{"--ci", "github"}, tc.args...)...)
+			requireHas(t, "output", out.Stdout, tc.want)
+		})
+	}
+}
+
+// An edited workflow may run another agent with another key.
+func TestACIRunAssumesNothingAboutAnEditedWorkflow(t *testing.T) {
+	dir := t.TempDir()
+	seedStaleAt(t, dir, workflowPath)
+	out := runInit(t, dir, 0, "--ci", "github", "--yes")
+	requireHas(t, "output", out.Stdout, "next: commit "+workflowPath+" with .verdict/, set the repository variable VERDICT_VERSION")
+}
+
+// The files init wrote a moment ago are no fault of the reader's worktree.
+func TestInitDoesNotCallItsOwnFilesDirt(t *testing.T) {
+	const own = "not committed yet; a review reads these from a commit, so commit them first:\n" +
+		"?? .verdict/.gitignore\n?? .verdict/config.json\n?? .verdict/kb.jsonl\n"
+	t.Run("only its own files", func(t *testing.T) {
+		dir := t.TempDir()
+		mkRepo(t, dir)
+		out := runInit(t, dir, 0, "--preset", "standard")
+		requireHas(t, "output", out.Stdout, own)
+		requireNot(t, out.Stdout+out.Stderr, "dirty", "uncommitted changes")
+	})
+	t.Run("and somebody else's", func(t *testing.T) {
+		dir := t.TempDir()
+		dirtyTree(t, dir, "")
+		out := runInit(t, dir, 0, "--preset", "standard")
+		requireHas(t, "output", out.Stdout, own+"check-tree: dirty worktree — commit or stash first:\n?? dirty.txt\n")
+		requireHas(t, "warnings", out.Stderr, "the worktree has other uncommitted changes")
+	})
+	t.Run("no repository", func(t *testing.T) {
+		out := runInit(t, t.TempDir(), 0, "--preset", "standard")
+		requireHas(t, "warnings", out.Stderr, "this folder is not in a git repository")
+		requireNot(t, out.Stderr, "uncommitted changes")
+	})
+}
+
+func requireNot(t *testing.T, text string, parts ...string) {
+	t.Helper()
+	for _, part := range parts {
+		if strings.Contains(text, part) {
+			t.Errorf("output holds %q:\n%s", part, text)
+		}
+	}
 }
 
 func TestACIRunBringsNoDeletedFileBack(t *testing.T) {

@@ -7,9 +7,7 @@ exit: 0
   "pr": null,
   "at": "0000-00-00T00:00:00Z",
   "next": "pin real panel slugs in .verdict/config.json, then fetch",
-  "warnings": [
-    "init completed; the worktree has uncommitted changes (see check-tree above)"
-  ],
+  "warnings": [],
   "data": {
     "preset": "standard",
     "kb_min_judged": 5,
@@ -49,11 +47,10 @@ reverts.jsonl.lock
 wrote: .verdict/config.json
 wrote: .verdict/kb.jsonl
 wrote: .verdict/.gitignore
-check-tree: dirty worktree — commit or stash first:
+not committed yet; a review reads these from a commit, so commit them first:
 ?? .verdict/.gitignore
 ?? .verdict/config.json
 ?? .verdict/kb.jsonl
-warn: init completed; the worktree has uncommitted changes (see check-tree above)
 next: pin real panel slugs in .verdict/config.json, then fetch
 --- files ---
 --- file C/.verdict/.gitignore ---

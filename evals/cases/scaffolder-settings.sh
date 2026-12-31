@@ -37,10 +37,10 @@ for _f in config.json kb.jsonl .gitignore; do
   fi
 done
 INIT_ALL="$(cat "$EVAL_SANDBOX/init-out.txt" "$EVAL_SANDBOX/init-err.txt")"
-if grep -q "check-tree: dirty worktree" <<<"$INIT_ALL" \
+if grep -q "^not committed yet; a review reads these from a commit" <<<"$INIT_ALL" \
   && grep -q "?? .verdict/config.json" <<<"$INIT_ALL" \
-  && grep -q "warn: init completed; the worktree has uncommitted changes" <<<"$INIT_ALL"; then
-  good "init reports the accepted dirty check-tree for its three shared files"
+  && ! grep -q "dirty worktree\|uncommitted changes" <<<"$INIT_ALL"; then
+  good "init asks for its three shared files to be committed and calls nothing dirty"
 else
   bad "init check-tree line: $INIT_ALL"
 fi

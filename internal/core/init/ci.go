@@ -37,6 +37,9 @@ type ciProvider struct { //nolint:govet // the registry's field order documents 
 	vars         *ciVars
 	subject      string
 	versionStore string
+	keyStore     string
+	hostTool     string
+	hostLogin    string
 	root         *ciRoot
 	render       func(*ciProvider, *renderOptions) []byte
 	headerNote   string
@@ -247,6 +250,9 @@ func gitlabProvider() *ciProvider {
 		base:         workflowBase,
 		subject:      "merge request",
 		versionStore: "CI/CD variable",
+		keyStore:     "masked CI/CD variable",
+		hostTool:     "glab",
+		hostLogin:    "GITLAB_TOKEN (a project access token with the api scope)",
 		render:       renderGitLabWorkflow,
 		vars: &ciVars{
 			repository: "$CI_PROJECT_PATH",
@@ -326,6 +332,26 @@ func (st *state) spec() WorkflowSpec {
 		KeySecret:      st.req.KeySecret,
 		CommentTrigger: st.req.CommentTrigger,
 	}
+}
+
+// installNext names the programs the generated file leaves to its reader:
+// verdict installs itself and no other command.
+func (p *ciProvider) installNext(agent string) string {
+	if p.hostTool == "" {
+		return "add the step that installs " + agent + " to " + p.path() +
+			", unless your runner has it (a comment there marks the place), "
+	}
+	return "add the steps that install " + agent + " and " + p.hostTool + " to " + p.path() +
+		", unless your runner has them (comments there mark the places), "
+}
+
+// keyNext names what the review signs in with.
+func (p *ciProvider) keyNext(secret string) string {
+	store := firstNonEmpty(p.keyStore, "repository secret")
+	if p.hostLogin == "" {
+		return fmt.Sprintf(", set the %s %s", store, secret)
+	}
+	return fmt.Sprintf(", set the %ss %s and %s", store, secret, p.hostLogin)
 }
 
 // WorkflowSpec is one generated workflow's inputs.
