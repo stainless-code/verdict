@@ -1,5 +1,45 @@
 # @stainless-code/verdict
 
+## 0.11.0
+
+### Minor Changes
+
+- 60c523e: **Breaking:** `fetch` refuses with `fetch-failed` when the code host lists changed files and sends an empty diff for them; fetch again.
+- d4a530d: **Breaking:** a review with one finder is now held to your spend limits, and records what it cost. Until now `verdict run` with `--finders 1`, `--budget light`, a configured `finders: 1`, or a small change under `--budget auto` checked neither `monthly_budget_usd` nor `require_known_estimate` and left no receipt, so a review started although the month's limit was already spent, and `report --cost` said `cost: unrecorded`.
+
+  What to change: if you set one of these limits, a review with one finder can now refuse, in CI too: `spend-capped` when the month's recorded spend is over the limit, `budget-unknown` or `budget-unpriceable` with `require_known_estimate`. For `spend-capped`, pass `--consent-over-budget` to that run, or raise the limit: your own, then fetch again and run, because a review keeps the limit of its `fetch`; the repository's on the base branch first, because a review reads it from the commit it starts at. The messages say so now. For the other two a higher limit does not help: `run` never has an estimate, so with `require_known_estimate` every run needs `--consent-over-budget`, or turn that setting off and fetch again. `budget_usd` now also sees reviews with one finder: the next `fetch` estimates from what they cost, and can refuse where it had nothing to go by. Without any limit nothing refuses that did not before. If you read the agent's raw output in `.run.out`, note that `claude`, `codex`, `opencode` and `pi` now answer a review with one finder in the JSON that carries their cost, as they did with two. The file holds it as it came; error messages and `output_tail` in `launcher.json` show the agent's text. To keep the plain output, pass the agent's own option after `--` (`-- --output-format text`); that run then records no cost.
+
+  - A run in which one agent did not say what it cost keeps the cost of the others. It used to drop them, so after `--resume` the recorded cost was too low. `report --cost` says `at least`, and the JSON has `measured_partial_receipts`.
+  - With a monthly limit, `run` says before it starts an agent whose cost it cannot read that the run will not count toward the limit.
+  - A monthly limit in your own settings also holds for a review whose fetched files carry no settings.
+  - A review with one finder counts once, at the larger amount, when its agent or you also wrote a `cost.json` for it.
+  - When an agent fails, `verdict run` shows both its answer and the reason it printed, with one finder and with two. Tokens and passwords are redacted there also where they stand inside JSON, and now in `output_tail` too.
+  - An agent whose failing answer mentions `unknown option --output-format` is no longer started, and paid, a second time.
+  - The VS Code extension asks for your consent when `run` refuses a review on cost, as it did for `fetch`. A refusal because of an unknown cost also says when the monthly limit is already over, because one consent lifts both.
+
+- a48fbf7: **Breaking:** `fetch-local --range` with a single commit refuses with `bad-range` and exit 1. With one commit instead of two ends, it compared that commit with the files on disk and called the result a range; on the newest commit that was an empty review. It also exited 0, so a job that passes one commit stayed green and now fails. The message gives the two commands you can mean: one for that commit alone, one for everything after it. In a shallow clone it says how to fetch the commit before.
+
+### Patch Changes
+
+- efbea1b: A review gets a second chance when an agent ended without writing its answer. Verdict launches that reviewer once more, a finder or a cross-checker alike, and says so in a warning. The review fails only when the second launch leaves no answer either. Until now the first such slip ended in `no-review-artifact` or an incomplete execution, and you had to start it again. Both launches count toward your spend, and under a monthly limit the second one starts only while the month has room; otherwise the review ends with `spend-capped`, which says how to go on. An agent that failed, or wrote a file with mistakes, is not launched again for this: the repair rounds take care of the second.
+
+  When both launches end without the file, also when an older one is still there, the error says what the agent was refused, for example a write to a path it mistyped, next to its last words (`claude` reports this).
+
+  Review launches of `claude` now set `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`. The notes folder it names after each review's temporary copy led it to mistype the copy's path. If you point `autoMemoryDirectory` at a folder of your own, reviews no longer read those notes; your own sessions still do.
+
+  `verdict loop` now counts what a launch cost before it starts the next one of the same review, for this second launch and for repair rounds. A monthly limit or `--max-cost-usd` that the first launch used up was checked only after the whole review.
+
+- 2e08823: Five hints now say what to do, where they pointed at something the message did not name. A bad `--range` says what a range takes. A two-finder run in which an agent failed says what `--resume` starts again and where to read what the agent said. `show` without `--sig` asks for the sig before it looks for recorded findings, and says where to find one. The `re-enter:` line after an unknown `--agent` has a place for the name instead of the wrong one again, and `demo` in a repository with nothing to review says what to do.
+- e42c400: `verdict init` no longer calls the files it just wrote a dirty worktree. It lists them as not committed yet and says why they need a commit; only other changes are still reported as dirty. After `init --ci`, the `next:` line also names the step that installs the agent and the secret with its key, and on GitLab `glab` and `GITLAB_TOKEN`, so the first run in CI does not fail for the lack of them.
+- 2838fa4: A local review says when it leaves out rules you have. It reads `.verdict/kb.jsonl` from the commit the change starts at, so a rule committed later, or not committed yet, did not apply, and nothing said so. `fetch-local` now warns with the number and the names of those rules, and says from when on they apply. A finding that cites such a rule no longer gets "unknown kb rule … (no .verdict/kb.jsonl yet)" when the file is there.
+
+  It says the same of `.verdict/config.json`: when the one in your checkout is not the one the review uses, for example because you added a spend limit and did not commit it, `fetch-local` warns. Such a limit was ignored without a word.
+
+- 0282c64: `verdict run` starts no agent for a change with nothing in it to review: an empty diff, or one whose files are all excluded, such as a lockfile alone. It paid for up to four launches before. It now writes the review itself and exits 0, so `record`, `gate` and `post` go on and a job that was green stays green. The warning, the review and the text that `post` publishes say that nothing was reviewed, and name the excluded files with their rule; `gate`, `ready` and `report` say it next to their yes, and none of them calls the files reviewed or the change free of issues. Exit codes stay as they were. A change with a spec, context or a finding that is still open gets its agent as before, and so does `loop`.
+- c377217: The `re-enter:` line after a refused `verdict run` now shows the model you passed after `--` (`-- --model sonnet`) and the `--max-turns`, `--max-budget-usd` and `--max-cost` limits, so you can run it as printed. It hid every value there. Any other option's value stays hidden, and so does a value that is not shaped like a model name or a number, or that your environment holds as a secret.
+- 1d7094d: Reviewers of `verdict run` make fewer slips that cost a second launch. Every reviewer is told to pass file paths relative to its folder, because the long path of the review's copy is easily mistyped. A cross-checker is told to write its results to the file, not into the chat. When a cross-checker had to repair its answer, the prompt named the files by their path in your checkout instead of in its copy; it now names them as the first one does.
+- be439af: `verdict upgrade` and `verdict uninstall` print a command that fits the install. In a project they name the folder whose `package.json` names verdict, workspaces included, and use the project's own package manager; before, they named a folder inside the installed package, where the command changed nothing. For a global install under nvm, fnm, mise, asdf, volta or a prefix of your own, they print the global command for exactly that folder. When no manifest says who installed verdict, they say so and print no command. On Windows the lines fit both `cmd.exe` and PowerShell: for a project they name the folder first and then the command to run there.
+
 ## 0.10.1
 
 ### Patch Changes
