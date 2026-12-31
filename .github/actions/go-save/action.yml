@@ -1,0 +1,31 @@
+name: Store the Go cache
+description: Store what this job compiled and linted, without what it did not use. For the end of a job that began with the go action.
+
+inputs:
+  key:
+    description: The key output of the go action
+    required: true
+  hit:
+    description: The hit output of the go action
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Leave out what this job did not use
+      id: trim
+      if: inputs.hit != 'true'
+      shell: bash
+      run: |
+        scripts/go-cache.sh paths >>"$GITHUB_OUTPUT"
+        scripts/go-cache.sh trim
+
+    - name: Store the cache
+      if: steps.trim.outputs.store == 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ${{ steps.trim.outputs.build }}
+          ${{ steps.trim.outputs.modules }}
+          ${{ steps.trim.outputs.lint }}
+        key: ${{ inputs.key }}

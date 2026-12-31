@@ -1,0 +1,55 @@
+name: Go with a build cache
+description: Set up Go and restore what this job compiled and linted last. actions/setup-go has one cache per system, which the first small job fills for all.
+
+inputs:
+  name:
+    description: The job, whose flags decide what the cache holds
+    required: true
+
+outputs:
+  key:
+    description: The key that go-save stores the cache under
+    value: ${{ steps.key.outputs.key }}
+  hit:
+    description: Whether the cache of this commit was there already
+    value: ${{ steps.cache.outputs.cache-hit }}
+
+runs:
+  using: composite
+  steps:
+    - name: Setup Go
+      id: setup
+      uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      with:
+        go-version-file: go.mod
+        cache: false
+
+    # Each push to main stores a cache, and every other run takes the newest: one
+    # change to internal/core makes most of an older cache useless. GitHub keeps
+    # 10 GB for a repository, and drops what nobody used for the longest time.
+    - name: Name the cache
+      id: key
+      shell: bash
+      env:
+        PREFIX: go-${{ inputs.name }}-${{ runner.os }}-${{ runner.arch }}-${{ steps.setup.outputs.go-version }}-
+      run: |
+        {
+          echo "prefix=$PREFIX"
+          echo "key=$PREFIX$GITHUB_SHA"
+          scripts/go-cache.sh paths
+        } >>"$GITHUB_OUTPUT"
+
+    - name: Restore the cache
+      id: cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ${{ steps.key.outputs.build }}
+          ${{ steps.key.outputs.modules }}
+          ${{ steps.key.outputs.lint }}
+        key: ${{ steps.key.outputs.key }}
+        restore-keys: ${{ steps.key.outputs.prefix }}
+
+    - name: Mark what was restored
+      shell: bash
+      run: scripts/go-cache.sh age
