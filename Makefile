@@ -37,8 +37,10 @@ size:
 	sh scripts/size.sh
 
 .PHONY: test-race
+# Go starts packages in this order, and each one once. The longest come first, so
+# that none of them runs alone at the end.
 test-race:
-	$(GO) test -race -shuffle=on -count=1 ./...
+	$(GO) test -race -shuffle=on -count=1 $(shell cat scripts/long-packages.txt) ./...
 
 FUZZTIME ?= 30s
 FUZZ_TARGETS := \
