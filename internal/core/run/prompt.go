@@ -14,6 +14,11 @@ const reviewDocument = `{"schema_version": "1", "findings": ` +
 	`[{"path": ..., "line": 2, "severity": ..., "claim": ..., "quote": ..., "confidence": ...}], ` +
 	`"spec_checks": [], "receipts": [], "coverage": [], "summary": ...}`
 
+// relativePaths stands in every reviewer's prompt that names its files relative
+// to where it runs: that is a copy with a long path, which agents mistype.
+const relativePaths = "Pass every file path to your tools relative to the current working directory; " +
+	"never write out the absolute path."
+
 const emptyReviewDocument = `{"schema_version": "1", "findings": []}`
 
 func directive(repo, pr, bundle, artifact string, local, hasContext bool, plan *recipe.Plan) string {

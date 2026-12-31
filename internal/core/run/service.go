@@ -303,6 +303,9 @@ func (st *state) compose(a *launchArgs, req *core.RunRequest, bundle, artifact s
 	default:
 		a.prompt = stageDirective(req.Repo, req.Pr, bundle, artifact, local, hasContext, a.plan, a.staged)
 	}
+	if st.drainDigest == "" && !filepath.IsAbs(bundle) {
+		a.prompt += "\n" + relativePaths + "\n"
+	}
 	if a.coverage && st.drainDigest == "" {
 		a.prompt += "\n" + coverageParagraph + "\n"
 	}
