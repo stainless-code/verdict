@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -59,6 +60,9 @@ func TestAWalkStopsAtItsTime(t *testing.T) {
 // and leaves what the reader works with.
 func TestTheSeatbeltRuleNamesWhatIsHidden(t *testing.T) {
 	t.Parallel()
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows has no Seatbelt, and verdict builds no rule there")
+	}
 	c := &Checkout{Roots: []string{"/repo"}, States: []string{"/repo/.verdict/state"}}
 	except, err := Except([]string{"/repo/node_modules"})
 	if err != nil {
