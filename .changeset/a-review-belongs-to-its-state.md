@@ -4,7 +4,7 @@
 
 A review that is in the bundle when you fetch another state of the change no longer counts for the new one.
 
-`verdict fetch` and `fetch-local` replaced the diff of a bundle but left its `review.json`. When a new commit kept the hunks and the quoted lines, `record` took the review of the state before for the new one, `gate --require-head` passed, and `post` could approve it without a review of the new commit. This concerned reviews written by hand as well as those of `run`.
+`verdict fetch` and `fetch-local` replaced the diff of a bundle but left its `review.json`. After a new commit, a review that was already in the bundle could be recorded for the new head, pass `gate`, and be posted as an approval, although nobody had reviewed that commit. This concerned reviews written by hand as well as those of `run`.
 
 A fetch now moves the review to `x-superseded/` in the bundle before it writes anything, and says where. If the bundle ends up with the same head and diff, the review comes back; that also holds after a fetch that failed in between, and after a force-push back to an earlier head. `record` and `post` refuse `missing-review-file` where only an earlier review exists, and name it. Findings that were recorded stay as they are.
 
@@ -14,4 +14,4 @@ Smaller gaps around unfinished reviews are closed too: only one `verdict run` at
 
 When both reviewers of a run failed, `gate` told you to fix a `review.json` that was not there, and `record` to fetch first. Both now name the run that failed and its way on: the same `verdict run` with `--resume`, or without it where the bundle has changed since.
 
-A bundle that an earlier version already fetched over an older review looks like any other. If you are not sure that you ran or wrote a review after your last fetch, do it again before you approve.
+**What to check when you update:** approvals and passed gates that followed a new commit without a new review. A bundle that an earlier version fetched over an older review looks like any other, so review again if you are not sure that you ran or wrote a review after your last fetch.
