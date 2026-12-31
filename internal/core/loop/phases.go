@@ -96,15 +96,15 @@ func (p *flowPhases) review(
 // reviewLaunches is the launches of one review, each admitted and priced on a
 // receipt of its own.
 type reviewLaunches struct {
-	p        *flowPhases
-	req      *core.RunRequest
+	p   *flowPhases
+	req *core.RunRequest
+	// refused is why a launch was not admitted, nil while each one was.
+	refused  *core.RefusalError
 	dir      string
 	prefix   string
 	model    string
 	attempts []*attemptCost
 	warnings []string
-	// refused is why a launch was not admitted, nil while each one was.
-	refused *core.RefusalError
 }
 
 func (l *reviewLaunches) measured(attempt int, usd, pricedBy string) {

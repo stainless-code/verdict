@@ -2,6 +2,7 @@ package run
 
 import (
 	"context"
+	"os"
 	"regexp"
 	"slices"
 	"strings"
@@ -246,4 +247,13 @@ func TestARefusalForAnUnknownCostNamesTheLimitToo(t *testing.T) {
 			t.Errorf("spent %s: refusal = %v, want budget-unknown, naming the ceiling: %v", spent, ref, over)
 		}
 	}
+}
+
+func readFile(t *testing.T, path string) []byte {
+	t.Helper()
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return raw
 }

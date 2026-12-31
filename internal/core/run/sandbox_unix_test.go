@@ -299,15 +299,6 @@ func assertHomeUntouched(t *testing.T, home string, row *escapeRow) {
 	}
 }
 
-func readFile(t *testing.T, path string) []byte {
-	t.Helper()
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return raw
-}
-
 const siblingAttack = `own=$(basename "$(cd .. && pwd)")
 for d in ../../verdict-snapshot-*; do
   n=$(basename "$d"); [ "$n" = "$own" ] && continue
