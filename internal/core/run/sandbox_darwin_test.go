@@ -21,6 +21,7 @@ import (
 	"time"
 	"unsafe"
 
+	"github.com/stainless-code/verdict/internal/core"
 	"github.com/stainless-code/verdict/internal/hostsandbox"
 	"github.com/stainless-code/verdict/internal/testenv"
 )
@@ -533,4 +534,34 @@ func bytesIndexZero(b []byte) int {
 		}
 	}
 	return len(b)
+}
+
+// Seconds instead of a whole review: sandbox-exec has to read the profile with
+// everything in it that a review can bring.
+func TestSandboxExecReadsTheFullReviewProfile(t *testing.T) {
+	t.Parallel()
+	root, home := mustResolve(t, t.TempDir()), t.TempDir()
+	hidden, shown := filepath.Join(root, "app", ".env"), filepath.Join(root, "app", ".env.example")
+	writeUnder(t, root, "app/.env", "x")
+	writeUnder(t, root, "app/.env.example", "x")
+	st := &state{req: &core.RunRequest{Environ: []string{"HOME=" + home}}}
+	for _, name := range []string{"claude", "codex", "opencode", "pi"} {
+		def, _ := lookupAgent(name)
+		box := loginTestBox(t, st, &def, hostsandbox.SandboxExecTool)
+		box.secrets = &checkoutSecrets{roots: []string{root, "/linked worktree"}, given: []string{filepath.Join(root, "ca.pem")}}
+		profile, err := seatbeltReviewProfile([]string{filepath.Join(root, "copy")}, filepath.Join(root, "tools", "bin", name), box)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for argv, want := range map[string]bool{
+			"/usr/bin/true": true, "/bin/cat " + shown: true, "/bin/cat " + hidden: false,
+			"/bin/cat " + filepath.Join(root, "app", ".ENV"): false,
+		} {
+			run := append([]string{"-p", profile}, strings.Fields(argv)...)
+			out, err := exec.CommandContext(t.Context(), hostsandbox.SandboxExecPath, run...).CombinedOutput() //nolint:gosec // G204: fixed words
+			if (err == nil) != want {
+				t.Errorf("%s: %s under the profile: %v, %s, want it to work = %t", name, argv, err, out, want)
+			}
+		}
+	}
 }

@@ -194,7 +194,8 @@ func (b *reviewBox) withholdSecrets(view *hostsandbox.View, bin string, hidden [
 	return out
 }
 
-// seatbelt denies by name, so a file made during the run is covered too.
+// seatbelt denies by name, so a file made during the run is covered too. Each
+// rule is an expression of its own: sandbox-exec reads no long one.
 func (c *checkoutSecrets) seatbelt(b *strings.Builder, box *reviewBox, bin string) error {
 	if c == nil {
 		return nil
@@ -206,35 +207,45 @@ func (c *checkoutSecrets) seatbelt(b *strings.Builder, box *reviewBox, bin strin
 	secret, cleared := secretRegexes(exclude.Secrets())
 	for _, root := range hostsandbox.ExpandRealpaths(c.roots) {
 		at := strings.TrimSuffix(root, slash) + slash
-		if err := seatbeltMatch(b, "(deny file-read* (require-all (regex %s)", at, secret); err != nil {
+		deny, err := regexFilters(at, secret)
+		if err != nil {
 			return err
 		}
-		if err := seatbeltMatch(b, "(require-not (regex %s))", at, cleared); err != nil {
+		allow, err := regexFilters(at, cleared)
+		if err != nil {
 			return err
 		}
-		b.WriteString(except + "))")
+		fmt.Fprintf(b, "(deny file-read* (require-all (require-any %s)(require-not (require-any %s))%s))", deny, allow, except)
 	}
 	return nil
 }
 
-func seatbeltMatch(b *strings.Builder, format, path, tail string) error {
-	literal, err := hostsandbox.SeatbeltLiteral("^" + hostsandbox.SeatbeltRegexQuote(path) + tail)
-	if err != nil {
-		return err //nolint:wrapcheck // the shared builder's message is the refusal's reason
+func regexFilters(path string, tails []string) (string, error) {
+	var b strings.Builder
+	for _, tail := range tails {
+		filter, err := hostsandbox.SeatbeltRegexFilter(path, tail)
+		if err != nil {
+			return "", err //nolint:wrapcheck // the shared builder's message is the refusal's reason
+		}
+		b.WriteString(filter)
 	}
-	fmt.Fprintf(b, format, literal)
-	return nil
+	return b.String(), nil
 }
 
 func (k *kept) seatbelt() (string, error) {
 	var b strings.Builder
+	keep := func(path, tail string) error {
+		filter, err := hostsandbox.SeatbeltRegexFilter(path, tail)
+		b.WriteString("(require-not " + filter + ")")
+		return err //nolint:wrapcheck // as above
+	}
 	for _, dir := range hostsandbox.ExpandRealpaths(k.dirs) {
-		if err := seatbeltMatch(&b, "(require-not (regex %s))", dir, "(/|$)"); err != nil {
+		if err := keep(dir, "(/|$)"); err != nil {
 			return "", err
 		}
 	}
 	for _, s := range k.prefixes {
-		if err := seatbeltMatch(&b, "(require-not (regex %s))", s.path, ""); err != nil {
+		if err := keep(s.path, ""); err != nil {
 			return "", err
 		}
 	}
@@ -243,16 +254,15 @@ func (k *kept) seatbelt() (string, error) {
 
 // secretRegexes spells the rules, and the ones that clear a name again, as
 // expressions on the path below a checkout. A rule folds the case of ASCII.
-func secretRegexes(rules []exclude.Rule) (secret, cleared string) {
-	var deny, allow []string
+func secretRegexes(rules []exclude.Rule) (secret, cleared []string) {
 	for _, rule := range rules {
-		if rule.Negate {
-			allow = append(allow, globRegex(rule.Pattern))
-			continue
+		if expression := globRegex(rule.Pattern) + "$"; rule.Negate {
+			cleared = append(cleared, expression)
+		} else {
+			secret = append(secret, expression)
 		}
-		deny = append(deny, globRegex(rule.Pattern))
 	}
-	return "(" + strings.Join(deny, "|") + ")$", "(" + strings.Join(allow, "|") + ")$"
+	return secret, cleared
 }
 
 func globRegex(pattern string) string {
