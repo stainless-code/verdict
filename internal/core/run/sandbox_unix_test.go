@@ -44,6 +44,11 @@ func (c *capturedHost) Run(ctx context.Context, cmd *core.Command) (core.Result,
 	res, err := coreexec.Watchdog{}.Run(ctx, cmd)
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	// Git's lists with -z end in no line break, and the next command's output
+	// starts a line of its own.
+	if out := c.out.String(); out != "" && !strings.HasSuffix(out, "\n") {
+		c.out.WriteByte('\n')
+	}
 	c.out.WriteString(res.Stdout)
 	c.out.WriteString(res.Stderr)
 	return res, err
