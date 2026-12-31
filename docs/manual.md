@@ -6972,7 +6972,9 @@ A reviewer that exits `0` without its file is launched once more, a finder and a
 cross-checker alike, once over all its rounds. A warning says so, and names the
 tool calls the agent CLI refused where it reports them (`claude`): a mistyped
 path is the usual cause. Both launches count as spend, and under a monthly
-ceiling the second starts only while the month has room. A file that is there
+ceiling the second starts only while the month has room. Where it has none, the run
+ends with the limit's own code, such as `spend-capped`, and then names what is
+missing. A file that is there
 and wrong is no such case: the repair rounds take it. `drain`'s launch and the
 loop's fix are never repeated.
 
@@ -7193,7 +7195,8 @@ decimal sum of cost receipts in `.verdict/state/*/budget.json` and `cost.json`
 whose `at` timestamp is in the current UTC `YYYY-MM` — plus the pending run's
 projected cost. When the sum exceeds `monthly_budget_usd`, `run` refuses typed
 `spend-capped` before launching any agent process. The per-invocation
-`--consent-over-budget` flag is the sole consent and is never persisted. With
+`--consent-over-budget` flag is the sole consent and is never persisted. `run` reads
+the limits its bundle captured at the `fetch`, so after raising one, fetch again. With
 `require_known_estimate`, an unknown leg (either an unpriced receipt in the
 month or an unpriced phase of the pending run) refuses typed `budget-unknown`
 until consented; without it the ceiling is enforced against known spend only
@@ -8139,7 +8142,7 @@ bundle from the worktree instead of the API:
 | `fetch-local owner/repo x --scan <path>`             | synthesized added-file diff from the files                                          | none, marked dirty                                            |
 
 Flags are mutually exclusive (one diff source per bundle); an empty diff,
-including a paths filter that matches nothing, exits 0 with an `empty diff (0 bytes)` warning and the bundle kept. `verdict run` starts no agent for a change that leaves nothing to look at, a pull request included: an empty diff, or one whose files are all excluded. It exits 0, warns `nothing was reviewed`, and writes a `review.json` whose summary says the same and names the excluded files with their rule, so `record`, `gate` and `post` go on as after any review without findings. `gate`, `ready`, `report` and the posted text say `nothing was reviewed` too, and name no file as reviewed. A pull request whose host lists changed files but sends an empty diff for them is refused as `fetch-failed`. An agent still starts when there is something else to judge: a spec or context, evidence of an extension, or a finding that is still open. `loop` starts its agent as before.
+including a paths filter that matches nothing, exits 0 with an `empty diff (0 bytes)` warning and the bundle kept. `verdict run` starts no agent for a change that leaves nothing to look at, a pull request included: an empty diff, or one whose files are all excluded. It exits 0, warns `nothing was reviewed`, and writes a `review.json` whose summary says the same and names the excluded files with their rule, so `record`, `gate` and `post` go on as after any review without findings. `gate`, `ready`, `report` and the posted text say `nothing was reviewed` too, and name no file as reviewed. When the diff is empty and `excluded.json` cannot be read, they say that it cannot be told. A pull request whose host lists changed files but sends an empty diff for them is refused as `fetch-failed`. An agent still starts when there is something else to judge: a spec or context, evidence of an extension, or a finding that is still open. `loop` starts its agent as before.
 The default worktree diff (`git diff HEAD`, or the same diff against the empty tree in a repository with no commit yet, where the anchor is the empty tree's id) omits untracked files, names them for the whole repository wherever you run it, and warns to stage or commit;
 `source.json` keeps their names (`untracked`: `total` and the first 20 `paths`), and a passing `gate` says in its verdict line how many files were not reviewed;
 `--staged` includes them after `git add`; binary or mode-only changes are

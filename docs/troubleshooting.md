@@ -545,13 +545,13 @@ Fix: re-run with `--consent-over-budget` once the spend is approved, or raise `R
 
 Cause: no usable cost projection exists and the operator settings require a known estimate.
 
-Fix: re-run with `--consent-over-budget` to consent to the blind run (or turn off `require_known_estimate`). `run` never knows beforehand what it will cost, so with that setting every `run` needs the flag; a higher limit does not help.
+Fix: re-run with `--consent-over-budget` to consent to the blind run (or turn off `require_known_estimate` and fetch again: a review keeps the settings of its fetch). `run` never knows beforehand what it will cost, so with that setting every `run` needs the flag; a higher limit does not help.
 
 ## `budget-unpriceable`
 
 Cause: a cost cap is set — `loop --max-cost-usd`, or a monthly ceiling with `require_known_estimate` on `run` — and verdict cannot price the agent's launch: it reports only token usage (codex) and its model is unnamed (an `--oss` or `--local-provider` run needs `-m`), the operator has not priced the model it names, or your `--` arguments choose the agent's output format (`--output-format text` for `claude`), which stops verdict requesting the output it measures. Its spend would be unknown, so the cap could not be enforced; verdict refuses before the first spawn instead of paying for one blind — except a `run` whose invocation passes `--consent-over-budget`, which accepts the unknown spend. An agent CLI that reports its own cost (`claude`, `opencode`, `pi`) needs no price, and is refused only for that output-format override.
 
-Fix: price the model the launch runs, under `spend.prices` in the operator settings, e.g. `{"spend":{"prices":{"gpt-5.2":{"input":1.25,"cached_input":0.125,"output":10}}}}`; for codex also name the model — `-- -m <model>`, or `model` in its `config.toml`. Remove an output-format override from your `--` arguments. The refusal prints the exact row for the model it resolved. Alternatively review with an agent whose CLI reports its cost, or drop the cap and bound the loop with `--max-rounds` and `--timeout` (on `run`, pass `--consent-over-budget` for the invocation).
+Fix: price the model the launch runs, under `spend.prices` in the operator settings, e.g. `{"spend":{"prices":{"gpt-5.2":{"input":1.25,"cached_input":0.125,"output":10}}}}`; for codex also name the model — `-- -m <model>`, or `model` in its `config.toml`. Remove an output-format override from your `--` arguments. The refusal prints the exact row for the model it resolved. Alternatively review with an agent whose CLI reports its cost, or drop the cap (for `run`, fetch again after that) and bound the loop with `--max-rounds` and `--timeout` (on `run`, pass `--consent-over-budget` for the invocation).
 
 ## `bundle-ambiguous`
 
@@ -1734,7 +1734,7 @@ Fix: narrow the `--spec` file under 150 checklist items or split the PR, then re
 
 Cause: the projected run cost exceeds the personal spend ceiling (`spend.budget_usd`, checked by `fetch`), or month-to-date spend plus the pending projection exceeds the monthly ceiling (`monthly_budget_usd`, checked by `run`). The message names which.
 
-Fix: re-run with `--consent-over-budget` once the spend is approved, or raise the ceiling the message names, then re-run. The monthly ceiling is the lower of `spend.monthly_budget_usd` in the operator settings and `defaults.monthly_budget_usd` in `.verdict/config.json`, so raise the lower one.
+Fix: re-run with `--consent-over-budget` once the spend is approved, or raise the ceiling the message names, fetch again, then re-run: a review keeps the settings of its fetch, so `run` alone refuses again. The monthly ceiling is the lower of `spend.monthly_budget_usd` in the operator settings and `defaults.monthly_budget_usd` in `.verdict/config.json`, so raise the lower one.
 
 ## `spend-unreadable`
 

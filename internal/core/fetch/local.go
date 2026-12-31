@@ -133,6 +133,7 @@ func localPolicy(
 	ctx2.runCfg = rc
 	rc.root = localGitRoot(req, f)
 	warnNewerRules(r, rc.root, mode.baseSHA)
+	warnOtherSettings(r, rc.root, mode.baseSHA)
 	for _, warn := range rc.envWarns {
 		r.Warn(warn)
 	}

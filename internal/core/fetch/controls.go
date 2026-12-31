@@ -1,8 +1,10 @@
 package fetchcore
 
 import (
+	"bytes"
 	"context"
 	"fmt"
+	"path/filepath"
 	"strings"
 
 	"github.com/stainless-code/verdict/internal/controls"
@@ -13,6 +15,11 @@ import (
 
 // newerRulesShown caps the ids one warning names.
 const newerRulesShown = 5
+
+const (
+	settingsFile = ".verdict/config.json"
+	maxSettings  = 1 << 20
+)
 
 func resolveControls(
 	ctx context.Context, ctx2 *fetchRunCtx, repo, root, baseSHA string, allowHead, allowEmptyBase bool,
@@ -66,6 +73,38 @@ func newerRules(r *session, root string) []string {
 		return nil
 	}
 	return kb.NewerRules(before, now)
+}
+
+// warnOtherSettings says that a local review does not go by the settings in the
+// checkout: a spend limit nobody committed holds nothing, for one.
+func warnOtherSettings(r *session, root, baseSHA string) {
+	if baseSHA == "" || r.controls.File.Policy == controls.PolicyHead {
+		return
+	}
+	now, err := jq.CappedFile(filepath.Join(root, filepath.FromSlash(settingsFile)), maxSettings)
+	if err != nil {
+		return
+	}
+	at, before := "and that commit has none", []byte{}
+	if raw, held := r.readControl(settingsFile); held {
+		at, before = "and the ones there differ", raw
+	}
+	if sameSettings(before, now) {
+		return
+	}
+	r.Warn(fmt.Sprintf("this review does not use the settings in your %s, spend limits included. It reads the ones of the commit it "+
+		"starts at (%s), %s: a change does not bring the settings it is judged by. A review that starts at a commit "+
+		"with yours uses them", settingsFile, readcommon.ShortSHA(baseSHA), at))
+}
+
+// sameSettings compares what two files say, not how they are written.
+func sameSettings(before, now []byte) bool {
+	if bytes.Equal(before, now) {
+		return true
+	}
+	was, errWas := jq.Decode(before)
+	is, errIs := jq.Decode(now)
+	return errWas == nil && errIs == nil && jq.Compact(was) == jq.Compact(is)
 }
 
 func optionalRepoLayer(rc *runConfig) bool { return rc != nil && rc.optional }

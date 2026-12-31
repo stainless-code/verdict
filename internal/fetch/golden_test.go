@@ -968,6 +968,11 @@ func TestFetchGoldenLocalRangeEnds(t *testing.T) {
 		runGit(t, dir, "clone", "-q", "--depth", "1", "--no-local", "file://"+from, ".")
 		writePrompts(t, dir)
 	}, nil, "fetch-local", "acme/app", "demo", "--range", "HEAD")
+	golden.Pin(t, harness, "local-range-other-settings", func(t *testing.T, dir, home string) {
+		t.Helper()
+		seedNewerRules(t, dir, home)
+		writeFile(t, dir, ".verdict/config.json", typedConfigJSON(`"monthly_budget_usd":0.01`))
+	}, nil, "fetch-local", "acme/app", "demo", "--range", "HEAD~1..HEAD")
 	golden.Pin(t, harness, "local-range-newer-rules", seedNewerRules, nil,
 		"fetch-local", "acme/app", "demo", "--range", "HEAD~2..HEAD")
 	golden.Pin(t, harness, "local-range-head-rules", seedNewerRules, nil,

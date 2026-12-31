@@ -317,7 +317,9 @@ var hintRules = []HintRule{
 		"each file it names, then re-run — no consent flag lifts this"},
 	{codes: []string{"spend-capped"}, hint: "try: re-run with --consent-over-budget once the spend is approved, " +
 		"or raise the ceiling the message names: the personal spend ceiling (spend.budget_usd in the operator settings) " +
-		"or the monthly ceiling (monthly_budget_usd), then re-run"},
+		"or the monthly ceiling (monthly_budget_usd), then fetch again: a review keeps the settings of its fetch"},
+	{codes: []string{"budget-unknown"}, hint: "try: re-run with --consent-over-budget, or turn off " +
+		"require_known_estimate and fetch again: a review keeps the settings of its fetch"},
 	{codes: []string{"bad-usage"}, hint: "try: fix the usage record named above to match " +
 		"schemas/usage.schema.json, then re-run"},
 	{codes: []string{"duplicate-payload"}, hint: "try: re-run with --force to repost the identical payload — " +

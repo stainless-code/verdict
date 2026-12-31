@@ -140,7 +140,8 @@ func (st *state) checkAndRecord(ctx context.Context, dir, execution string, roun
 		return st.refuse(authorization.Code, "hard billing caps are unsupported — remove spend.enforce_cap")
 	}
 	if authorization.Code != "" {
-		return st.refuse(authorization.Code, "S5 spend authorization required — pass run --consent-over-budget for this invocation")
+		return st.refuse(authorization.Code, "S5 spend authorization required — pass run --consent-over-budget for this invocation, "+
+			"or change the setting that asks for it and "+fetchForLimits)
 	}
 	return st.spendReceipt(ctx, dir, execution, rounds, phases, projection, policy)
 }
@@ -211,13 +212,14 @@ func (st *state) checkMonthlyUnknown(policy spend.Policy, mtdUnknown, projUnknow
 		culprit = "month-to-date has unknown-cost receipts"
 	}
 	msg := "monthly spend unknown — " + culprit +
-		" — the operator settings require a known estimate — consent before this run starts or price the receipts"
+		" — the operator settings require a known estimate — pass run --consent-over-budget for this invocation, or turn off " +
+		"spend.require_known_estimate there and " + fetchForLimits
 	return st.refuse("budget-unknown", msg)
 }
 
 func (st *state) checkMonthlyExceeds(policy spend.Policy, mtd spend.MTD, projected, combined string, projUnknown bool) *core.RefusalError {
 	if combined != "" && spend.Exceeds(combined, policy.MonthlyCap) && !st.req.ConsentOverBudget {
-		return st.refuse("spend-capped", monthlyExceedsMessage(policy, mtd, projected, combined))
+		return st.refuse(codeSpendCapped, monthlyExceedsMessage(policy, mtd, projected, combined))
 	}
 	if mtd.UnknownCount > 0 || projUnknown {
 		st.warnMonthlyUnknown(mtd, projUnknown)
@@ -239,7 +241,11 @@ func monthlyExceedsMessage(policy spend.Policy, mtd spend.MTD, projected, combin
 }
 
 const raiseMonthlyCeiling = "raise the monthly ceiling: spend.monthly_budget_usd in the operator settings " +
-	"or defaults.monthly_budget_usd in .verdict/config.json, whichever is lower"
+	"or defaults.monthly_budget_usd in .verdict/config.json, whichever is lower. Then " + fetchForLimits
+
+// fetchForLimits ends the advice to change a setting: run reads what the fetch
+// captured, and the same run would refuse again.
+const fetchForLimits = "fetch again: a review keeps the settings of its fetch"
 
 func projectedString(p spend.Projection) string {
 	if p.Total != nil {
