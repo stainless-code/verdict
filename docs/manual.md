@@ -7241,7 +7241,8 @@ that, set a limit at your provider.
   cost, and stop at these limits. It is kept in
   `<state home>/verdict/spend/<YYYY-MM>.jsonl` (`$XDG_STATE_HOME`, else
   `~/.local/state`, on Windows `%LOCALAPPDATA%`), with and without a limit. Each
-  line names its repository: the host and path of its `origin`, or its git folder
+  line names its repository: the host and path of its `origin`, with the port
+  where a web address has an unusual one, or its git folder
   where there is none. A cost stays there when you delete the bundle or the clone.
 - Before a run starts, the receipts of all worktrees of its repository are taken
   over into that file, each one once. The first time in a month `run` says so,
@@ -7285,7 +7286,8 @@ same rule as `loop --max-cost-usd` above — refuses typed `budget-unpriceable`
 before launching anything, unless the invocation consents. `report --cost` shows the
 month-to-date block (`mtd` in JSON, `mtd:` in human) with the ceiling, remaining,
 and priced/unknown counts when a cap is configured, and omits it entirely when
-no cap is set. `verdict run` never estimates the pending run, neither from a pricing
+no cap is set. What is only held for reviews at work is not in the known sum: it
+stands beside it (`held_usd`), and the remainder leaves both out. `verdict run` never estimates the pending run, neither from a pricing
 table nor from past runs (`fetch` does that, for `budget_usd`), so its projection is
 always unknown. The ceiling then enforces against month-to-date known spend alone
 and warns about the unknown pending leg. With `require_known_estimate` every `run`

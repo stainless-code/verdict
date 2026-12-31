@@ -110,6 +110,8 @@ if [ "$(id -u)" != 0 ]; then
   chmod 500 "$(dirname "$KEPT")"
   no_limit "a folder that cannot be written"
   chmod 700 "$(dirname "$KEPT")"
+else
+  skip "root can write to a folder without write permission"
 fi
 
 # The first reviewer has said what it cost, then the run is killed.

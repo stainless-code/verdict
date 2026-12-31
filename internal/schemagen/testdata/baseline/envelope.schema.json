@@ -1007,6 +1007,7 @@
       "properties": {
         "known_usd": { "type": ["number", "null"] },
         "repository_usd": { "type": ["number", "null"] },
+        "held_usd": { "type": ["number", "null"] },
         "monthly_cap_usd": { "type": ["number", "null"] },
         "remaining_usd": { "type": ["number", "null"] },
         "monthly_repo_cap": { "type": ["number", "null"] },

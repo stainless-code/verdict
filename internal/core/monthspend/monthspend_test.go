@@ -27,6 +27,9 @@ func TestTheSumsTellTheRepositoryAtHandFromTheOthers(t *testing.T) {
 	if sums.All.KnownUSD != "3" || sums.Here.KnownUSD != "1" || sums.Most[0].Repository != "other" {
 		t.Errorf("sums = %+v", sums)
 	}
+	if none := place.Sum([]spend.Entry{{ID: "b", Repository: "other", USD: "2"}}, spend.Asking{}); none.Here.KnownUSD != "0" {
+		t.Errorf("a repository without a review this month cost %q, want 0", none.Here.KnownUSD)
+	}
 	if Base(nil) != "" || Base(&core.Runtime{}) != "" {
 		t.Error("a user without a home has a place for the month")
 	}

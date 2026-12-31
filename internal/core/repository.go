@@ -64,7 +64,7 @@ func repositoryName(remote string) string {
 // usual one. That of ssh does not count: one server has it beside its port for
 // https, and a repository must not have a limit for each way to reach it.
 func webPort(u *url.URL) string {
-	usual := map[string]string{schemeHTTP: "80", "https": "443"}[u.Scheme]
+	usual := map[string]string{schemeHTTP: "80", schemeHTTPS: "443"}[u.Scheme]
 	if port := u.Port(); usual != "" && port != "" && port != usual {
 		return ":" + port
 	}

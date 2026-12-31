@@ -397,6 +397,18 @@ func TestMTDHumanRoundsWithoutHiding(t *testing.T) {
 			"tiny remainder", &core.ReportMTD{Month: "2026-11", KnownUSD: &tiny, MonthlyCapUSD: &one, RemainingUSD: &rest, KnownCount: 1},
 			"mtd: 2026-11 known $1 of $1 ceiling, remaining $0.0001 (1 priced, 0 unknown)",
 		},
+		{
+			"both breached", &core.ReportMTD{
+				Month: "2026-11", KnownUSD: &breach, RepositoryUSD: &breach, MonthlyPersonalCap: &one, MonthlyRepoCap: &one, KnownCount: 1,
+			},
+			"mtd: 2026-11 known $1.0001 of your $1, $1.0001 in this repository of its $1 (1 priced, 0 unknown)",
+		},
+		{
+			"held", &core.ReportMTD{
+				Month: "2026-11", KnownUSD: &none, HeldUSD: &ceiling, RepositoryUSD: &none, MonthlyPersonalCap: &ceiling, RemainingUSD: &none, UnknownCount: 1,
+			},
+			"mtd: 2026-11 known $0 of your $10, $0 in this repository, $10 held for reviews at work or killed, remaining $0 (0 priced, 1 unknown)",
+		},
 	}
 	for _, tc := range cases {
 		if got := mtdHuman(tc.mtd); got != tc.want {
@@ -420,6 +432,26 @@ func TestMTDLeavesTheRemainderUnknownOverAnUnreadableReceipt(t *testing.T) {
 	if got := strings.Join(st.warnings, "\n"); !strings.Contains(got, "month-to-date spend is incomplete") ||
 		!strings.Contains(got, "state/42/budget.json") {
 		t.Fatalf("warnings = %q, want the receipt named", got)
+	}
+}
+
+func TestMTDKeepsWhatIsHeldApartFromWhatIsKnown(t *testing.T) {
+	t.Parallel()
+	root, home := t.TempDir(), t.TempDir()
+	dir := filepath.Join(root, ".verdict", "state", "42")
+	writeMTDFiles(t, dir)
+	st := makeMTDState(root, dir)
+	st.req.Env = map[string]string{"XDG_STATE_HOME": home}
+	yours := 11.0
+	st.policy.Resolved.Spend.MonthlyPersonalCap = &yours
+	if err := spend.AddToMonth(home, "2026-05", []spend.Entry{
+		{ID: "x", Repository: "github.com/acme/site", AtLeast: "1", Reserved: "5", Until: "2099-01-01T00:00:00Z"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	mtd := monthToDate(t.Context(), st)
+	if mtd == nil || *mtd.KnownUSD != 3 || mtd.HeldUSD == nil || *mtd.HeldUSD != 4 || *mtd.RepositoryUSD != 2 || *mtd.RemainingUSD != 4 {
+		t.Errorf("mtd = %s, want $3 known, $4 held and $4 left of $11", mtdHuman(mtd))
 	}
 }
 

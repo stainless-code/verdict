@@ -10,4 +10,4 @@ Your monthly limit now holds for all your repositories together.
 
 **What to check:** if you set a limit for each repository in mind, raise it: it is reached sooner now. We chose this reading because the other mistake is worse: a limit you took for a total would let you overspend without a word. The sum can be too low in the first month, and for as long as you also use an older version, for example in another project: what that one spends is found only when this version runs there.
 
-`report --cost` shows both sums beside their limits, and the JSON has `mtd.repository_usd`. `known_usd` there is now the sum of all your repositories. What colleagues spend, or you on another computer, still does not count: set a limit at your provider for that.
+`report --cost` shows both sums beside their limits, and the JSON has `mtd.repository_usd`. `known_usd` there is now the sum of all your repositories, and `held_usd` is what reviews at work, or killed ones, may still cost. What colleagues spend, or you on another computer, still does not count: set a limit at your provider for that.

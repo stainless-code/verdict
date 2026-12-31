@@ -582,13 +582,23 @@ func mtdOfBoth(mtd *core.ReportMTD) string {
 		}
 		return " of " + whose + " $" + strconv.FormatFloat(*limit, 'f', -1, mtdFloatBits)
 	}
-	line := fmt.Sprintf("mtd: %s %s", mtd.Month, mtdSpend(mtd, "")) + of(mtd.MonthlyPersonalCap, "your") +
-		", $" + visibleUSD(strconv.FormatFloat(*mtd.RepositoryUSD, 'f', -1, mtdFloatBits), "") + " in this repository" +
+	line := fmt.Sprintf("mtd: %s %s", mtd.Month, mtdSpend(mtd, usdText(mtd.MonthlyPersonalCap))) + of(mtd.MonthlyPersonalCap, "your") +
+		", $" + visibleUSD(usdText(mtd.RepositoryUSD), usdText(mtd.MonthlyRepoCap)) + " in this repository" +
 		of(mtd.MonthlyRepoCap, "its")
+	if mtd.HeldUSD != nil {
+		line += ", $" + visibleUSD(usdText(mtd.HeldUSD), "") + " held for reviews at work or killed"
+	}
 	if mtd.RemainingUSD != nil {
 		line += ", remaining $" + visibleUSD(strconv.FormatFloat(*mtd.RemainingUSD, 'f', -1, mtdFloatBits), "")
 	}
 	return line
+}
+
+func usdText(amount *float64) string {
+	if amount == nil {
+		return ""
+	}
+	return strconv.FormatFloat(*amount, 'f', -1, mtdFloatBits)
 }
 
 func mtdSpend(mtd *core.ReportMTD, ceiling string) string {

@@ -32,7 +32,31 @@ func monthToDate(ctx context.Context, st *state) *core.ReportMTD {
 	if len(bad) > 0 {
 		mtd.RemainingUSD = nil
 	}
+	setHeld(mtd, sums)
 	return mtd
+}
+
+// setHeld takes what is only held out of what is known to have been spent.
+func setHeld(mtd *core.ReportMTD, sums *monthspend.Sums) {
+	held := spend.OpenSum(sums.HeldAll)
+	if held.Sign() == 0 {
+		return
+	}
+	usd, _ := held.Float64()
+	mtd.HeldUSD = &usd
+	mtd.KnownUSD = without(sums.All, held)
+	if mtd.RepositoryUSD != nil {
+		mtd.RepositoryUSD = without(sums.Here, spend.OpenSum(sums.HeldHere))
+	}
+}
+
+func without(sum spend.MTD, held *big.Rat) *float64 {
+	known, ok := spend.ParseAmount(sum.KnownUSD)
+	if !ok {
+		return nil
+	}
+	usd, _ := new(big.Rat).Sub(known, held).Float64()
+	return &usd
 }
 
 // monthSums are the sums that run holds the limits against, read and not

@@ -58,7 +58,7 @@ type Sums struct {
 // Sum adds up entries for whoever asks.
 func (p *Place) Sum(entries []spend.Entry, who spend.Asking) *Sums {
 	total, repositories := spend.SumMonth(entries, who)
-	sums := &Sums{All: total.MTD(p.Month), Here: spend.MTD{Month: p.Month}, Most: repositories, HeldAll: total.Held}
+	sums := &Sums{All: total.MTD(p.Month), Here: spend.MTD{Month: p.Month, KnownUSD: "0"}, Most: repositories, HeldAll: total.Held}
 	if i := slices.IndexFunc(repositories, func(r spend.RepositorySum) bool { return r.Repository == p.Repository }); i >= 0 {
 		sums.Here, sums.HeldHere = repositories[i].MTD(p.Month), repositories[i].Held
 	}

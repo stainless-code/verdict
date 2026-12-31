@@ -264,6 +264,17 @@ func (e *Entry) Open() string {
 	return FormatRat(open)
 }
 
+// OpenSum is what the entries hold together.
+func OpenSum(held []Entry) *big.Rat {
+	sum := new(big.Rat)
+	for i := range held {
+		if open, ok := ParseAmount(held[i].Open()); ok {
+			sum.Add(sum, open)
+		}
+	}
+	return sum
+}
+
 const earlierMonths = 3
 
 // UsualCost is the median of what the settled runs of a repository cost in the
