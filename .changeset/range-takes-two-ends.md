@@ -1,5 +1,5 @@
 ---
-"@stainless-code/verdict": patch
+"@stainless-code/verdict": minor
 ---
 
-`fetch-local --range <commit>` no longer reviews something nobody asked for. With one commit instead of two ends, it compared that commit with the files on disk and called the result a range; on the newest commit that was an empty review. This is a change for a job that passes one commit: it exited 0 and now exits 1. `fetch-local` refuses with `bad-range` and gives the two commands you can mean: that commit alone, or everything after it. In a shallow clone it says how to fetch the commit before.
+**Breaking:** `fetch-local --range` with a single commit refuses with `bad-range` and exit 1. With one commit instead of two ends, it compared that commit with the files on disk and called the result a range; on the newest commit that was an empty review. It also exited 0, so a job that passes one commit stayed green and now fails. The message gives the two commands you can mean: one for that commit alone, one for everything after it. In a shallow clone it says how to fetch the commit before.
