@@ -47,30 +47,6 @@ const (
 )
 
 const (
-	treeHashFileBytes = mebibyte
-	treeHashBytes     = 64 * mebibyte
-	treeHashFiles     = 16_384
-)
-
-type hashBudget struct {
-	bytes int64
-	files int
-}
-
-func newHashBudget() *hashBudget {
-	return &hashBudget{bytes: treeHashBytes, files: treeHashFiles}
-}
-
-func (b *hashBudget) sum(_ string, size int64) bool {
-	if size == 0 || size > treeHashFileBytes || size > b.bytes || b.files == 0 {
-		return false
-	}
-	b.bytes -= size
-	b.files--
-	return true
-}
-
-const (
 	viewDirMode  = 0o700
 	viewFileMode = 0o600
 )
@@ -98,6 +74,7 @@ type workspace struct {
 	err      error
 	bare     func() bool
 	env      map[string]string
+	sums     contenttree.Sums // of tree
 	deadline time.Time
 	base     string
 	tree     string
@@ -174,10 +151,11 @@ func (w *workspace) take(ctx context.Context, secrets *withheld) (string, error)
 	}
 	contenttree.SweepSnapshots(ctx, w.git, base, time.Now())
 	left := newSieve(w.git.Root, secrets)
-	dir, err := w.git.CopyUnder(ctx, base, w.deadline, left.take)
+	dir, sums, err := w.git.CopyUnder(ctx, base, w.deadline, left.take)
 	if err != nil {
 		return "", jq.Sealed("snapshot the reviewed tree", err)
 	}
+	w.sums = sums
 	if err := w.seal(dir, left); err != nil {
 		return "", jq.Sealed("seal the snapshot", errors.Join(err, contenttree.RemoveTree(dir)))
 	}
@@ -190,7 +168,10 @@ func (w *workspace) seal(dir string, left *sieve) error {
 	}
 	slices.Sort(left.links)
 	w.dropped, w.secrets, w.masked = left.links, left.secrets, left.config.sorted()
-	var err error
+	err := spelled(w.sums, dir)
+	if err != nil {
+		return err
+	}
 	w.print, err = fingerprint(dir)
 	return err
 }
@@ -415,8 +396,7 @@ func (w *workspace) cleanTree(ctx context.Context, bundle string, timeout int) (
 	return tree, secrets, w.unchanged(tree)
 }
 
-func (w *workspace) open(ctx context.Context, bundle, own string, expect expectation, timeout int, omits ...string,
-) (*view, error) {
+func (w *workspace) open(ctx context.Context, bundle, own string, timeout int, omits ...string) (*view, error) {
 	tree, secrets, err := w.cleanTree(ctx, bundle, timeout)
 	if err != nil {
 		return nil, err
@@ -439,7 +419,7 @@ func (w *workspace) open(ctx context.Context, bundle, own string, expect expecta
 		return nil, jq.Sealed("place the view", errors.Join(refuseAbove(above, "TMPDIR"), contenttree.RemoveTree(wrapper)))
 	}
 	v.bundle = filepath.Join(v.cwd, filepath.FromSlash(rel))
-	if err := v.fill(tree, bundle, own, expect); err != nil {
+	if err := v.fill(tree, w.sums, bundle, own); err != nil {
 		return nil, jq.Sealed("fill the view", errors.Join(err, contenttree.RemoveTree(wrapper)))
 	}
 	if err := v.pinBundle(); err != nil {
@@ -499,26 +479,33 @@ func (v *view) shutUnless(open bool) error {
 	return nil
 }
 
+// shutFile starts from the mode that verdict gave the file, not from the one it
+// has: a process that an earlier agent left behind can have reached it since.
 func (v *view) shutFile(p, rel string, d fs.DirEntry) error {
 	info, err := d.Info()
 	if err != nil {
 		return err //nolint:wrapcheck // sealed by shutUnless
 	}
-	if err := os.Chmod(p, info.Mode().Perm()&^writeBits); err != nil {
+	stamps := v.tree
+	if inBundle, ok := strings.CutPrefix(rel, v.rel+slash); ok {
+		rel, stamps = inBundle, v.seed
+	}
+	was, ours := stamps[rel]
+	if !ours {
+		was.mode = info.Mode()
+	}
+	if err := os.Chmod(p, was.mode.Perm()&^writeBits); err != nil {
 		return err //nolint:wrapcheck // likewise
+	}
+	if !ours {
+		return nil
 	}
 	shut, err := os.Lstat(p)
 	if err != nil {
 		return err //nolint:wrapcheck // likewise
 	}
-	stamps := v.tree
-	if inBundle, ok := strings.CutPrefix(rel, v.rel+slash); ok {
-		rel, stamps = inBundle, v.seed
-	}
-	if was, ok := stamps[rel]; ok {
-		was.mode = shut.Mode()
-		stamps[rel] = was
-	}
+	was.mode = shut.Mode()
+	stamps[rel] = was
 	return nil
 }
 
@@ -555,8 +542,7 @@ func (w *workspace) unchanged(tree string) error {
 		return nil
 	}
 	if now, err := fingerprint(tree); err != nil || now != w.print {
-		return jq.NewErrf("the shared review snapshot at %s changed after it was taken — a launch wrote "+
-			"outside its own copy, so no later launch is copied from it", tree)
+		return changedSnapshot(tree)
 	}
 	return nil
 }
@@ -571,12 +557,11 @@ func bundleRel(bundle string) (string, error) {
 	return stateRel + slash + name, nil
 }
 
-func (v *view) fill(tree, bundle, own string, expect expectation) error {
+func (v *view) fill(tree string, sums contenttree.Sums, bundle, own string) error {
 	if err := storepath.Mkdir(v.tmp, viewDirMode); err != nil {
 		return jq.Sealed(opCreate+v.tmp, err)
 	}
-	budget := newHashBudget()
-	if err := v.copyTree(tree, budget); err != nil {
+	if err := v.copyTree(tree, sums); err != nil {
 		return err
 	}
 	if err := standaloneGit(v.cwd); err != nil {
@@ -585,7 +570,7 @@ func (v *view) fill(tree, bundle, own string, expect expectation) error {
 	if err := freshBundleDirs(v.cwd, v.rel); err != nil {
 		return err
 	}
-	if err := v.copyBundle(bundle, own, expect, budget); err != nil {
+	if err := v.copyBundle(bundle, own); err != nil {
 		return err
 	}
 	v.answer = filepath.Join(v.bundle, filepath.FromSlash(own))
@@ -618,7 +603,7 @@ func (v *view) leaveOut(root, rel, shown string, patterns [][]string) bool {
 	return entry != ""
 }
 
-func (v *view) copyTree(src string, budget *hashBudget) error {
+func (v *view) copyTree(src string, sums contenttree.Sums) error {
 	v.tree = map[string]stamp{}
 	if err := storepath.Mkdir(v.cwd, viewDirMode); err != nil {
 		return jq.Sealed(opCreate+v.cwd, err)
@@ -626,17 +611,24 @@ func (v *view) copyTree(src string, budget *hashBudget) error {
 	if src == "" {
 		return nil
 	}
-	to := copier{stamps: v.tree, summed: budget.sum}
-	return walkRel(src, func(p, rel string, d fs.DirEntry) error {
+	to, left := copier{stamps: v.tree}, map[string]bool{}
+	if err := walkRel(src, func(p, rel string, d fs.DirEntry) error {
 		switch {
 		case stateOrGit(rel, d.IsDir()), v.leaveOut(src, rel, rel, v.omits):
+			left[rel] = true
 			return skipEntry(d)
 		case d.Type()&fs.ModeSymlink != 0:
 			v.dropped = append(v.dropped, rel)
 			return nil
 		}
 		return to.entry(p, filepath.Join(v.cwd, filepath.FromSlash(rel)), rel, d)
-	})
+	}); err != nil {
+		return err
+	}
+	if !allCopied(sums, v.tree, left) {
+		return changedSnapshot(src)
+	}
+	return nil
 }
 
 // Agent CLIs that look for a git checkout (codex's trust check, opencode's
@@ -661,15 +653,16 @@ func standaloneGit(cwd string) error {
 	return nil
 }
 
-func (v *view) copyBundle(src, own string, expect expectation, budget *hashBudget) error {
+func (v *view) copyBundle(src, own string) error {
 	v.seed = map[string]stamp{}
 	ownTop, _, _ := strings.Cut(own, slash)
 	left := slices.Concat(configPatterns(agentcatalog.ProjectConfigPaths()), v.omits)
 	to := copier{stamps: v.seed, clean: v.secrets.cleaner}
-	to.summed = func(rel string, size int64) bool { return expect(rel) > 0 || budget.sum(rel, size) }
 	return walkRel(src, func(p, rel string, d fs.DirEntry) error {
 		top, _, _ := strings.Cut(rel, slash)
 		switch {
+		case atomic.Staged(d.Name()): // another agent's launch writes here meanwhile
+			return skipEntry(d)
 		case strings.HasPrefix(top, "x-") && top != ownTop, v.secrets.leaveOut(rel, v.rel+slash+rel, d),
 			v.leaveOut(src, rel, v.rel+slash+rel, left):
 			return skipEntry(d)
@@ -716,7 +709,6 @@ func realDir(dir string, mayExist bool) error {
 // the agent changed.
 type copier struct {
 	stamps map[string]stamp
-	summed func(rel string, size int64) bool
 	clean  func(rel string) cleaner
 }
 
@@ -748,15 +740,15 @@ func (c *copier) file(src, dst, rel string, info fs.FileInfo) error {
 		return err
 	}
 	defer func() { _ = in.Close() }()
-	from, size, summed := io.Reader(in), info.Size(), c.summed(rel, info.Size())
+	from, size := io.Reader(in), info.Size()
 	if clean := c.cleanerOf(rel); clean != nil {
 		raw, err := clean.read(in)
 		if err != nil {
 			return jq.Sealed("copy "+src, err)
 		}
-		from, size, summed = bytes.NewReader(raw), int64(len(raw)), true
+		from, size = bytes.NewReader(raw), int64(len(raw))
 	}
-	sum, err := writeCopy(dst, from, info, summed)
+	sum, err := writeCopy(dst, from, info)
 	if err != nil {
 		return err
 	}
@@ -776,26 +768,20 @@ func (c *copier) cleanerOf(rel string) cleaner {
 	return c.clean(rel)
 }
 
-func writeCopy(dst string, in io.Reader, info fs.FileInfo, summed bool) (sum [sha256.Size]byte, err error) {
+func writeCopy(dst string, in io.Reader, info fs.FileInfo) (sum [sha256.Size]byte, err error) {
 	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, info.Mode().Perm()|viewFileMode)
 	if err != nil {
 		return sum, jq.Sealed(opCreate+dst, err)
 	}
 	hash := sha256.New()
-	var w io.Writer = out
-	if summed {
-		w = io.MultiWriter(out, hash)
-	}
-	_, err = io.Copy(w, in)
+	_, err = io.Copy(io.MultiWriter(out, hash), in)
 	if cerr := out.Close(); err == nil {
 		err = cerr
 	}
 	if err != nil {
 		return sum, jq.Sealed("copy to "+dst, err)
 	}
-	if summed {
-		copy(sum[:], hash.Sum(nil))
-	}
+	hash.Sum(sum[:0])
 	if err := os.Chtimes(dst, info.ModTime(), info.ModTime()); err != nil {
 		return sum, jq.Sealed("stamp "+dst, err)
 	}
@@ -952,7 +938,7 @@ func (v *view) settleOne(from, to *os.Root, rel string, d fs.DirEntry, limit int
 	switch {
 	case err != nil:
 		out.refused = append(out.refused, shown+" ("+whyUnreadable+")")
-	case !v.changed(from, rel, info, limit):
+	case !v.changed(from, rel, info):
 	case limit == 0:
 		out.strays = append(out.strays, shown)
 	default:
@@ -963,7 +949,7 @@ func (v *view) settleOne(from, to *os.Root, rel string, d fs.DirEntry, limit int
 }
 
 func walkedEntry(root *os.Root, rel string, d fs.DirEntry) (fs.FileInfo, *hostsandbox.Held, error) {
-	if root == nil || !d.Type().IsRegular() {
+	if !d.Type().IsRegular() {
 		info, err := d.Info()
 		return info, nil, err //nolint:wrapcheck // never shown
 	}
@@ -975,43 +961,68 @@ func walkedEntry(root *os.Root, rel string, d fs.DirEntry) (fs.FileInfo, *hostsa
 	return held.Info, held, nil
 }
 
-func (v *view) changed(from *os.Root, rel string, info fs.FileInfo, limit int64) bool {
+func (v *view) changed(from *os.Root, rel string, info fs.FileInfo) bool {
 	seed, ok := v.seed[rel]
-	if !ok || !info.Mode().IsRegular() || info.Mode() != seed.mode ||
-		info.Size() != seed.size || !info.ModTime().Equal(seed.mtime) {
-		return true
-	}
-	if seed.sum == ([sha256.Size]byte{}) {
-		return false
-	}
-	readCap := limit
-	if readCap == 0 {
-		readCap = seed.size
-	}
-	raw, _, why := readPinned(from, rel, info, readCap)
-	return why != "" || sha256.Sum256(raw) != seed.sum
+	return !ok || seed.differs(from, rel, info)
 }
 
-func readPinned(root *os.Root, rel string, walked fs.FileInfo, limit int64) (raw []byte, opened fs.FileInfo, why string) {
+// differs reads the whole file again. Its times would not do: a program that
+// has it open or mapped can write it without moving one.
+func (s *stamp) differs(root *os.Root, name string, info fs.FileInfo) bool {
+	if !info.Mode().IsRegular() || info.Mode() != s.mode || info.Size() != s.size || !info.ModTime().Equal(s.mtime) {
+		return true
+	}
+	sum, why := sumPinned(root, name, info)
+	return why != "" || sum != s.sum
+}
+
+func sumPinned(root *os.Root, rel string, walked fs.FileInfo) (sum [sha256.Size]byte, why string) {
+	f, opened, why := openPinned(root, rel, walked)
+	if why != "" {
+		return sum, why
+	}
+	defer func() { _ = f.Close() }()
+	hash := sha256.New()
+	if _, err := io.Copy(hash, io.LimitReader(f, opened.Size()+1)); err != nil {
+		return sum, whyUnreadable
+	}
+	hash.Sum(sum[:0])
+	return sum, ""
+}
+
+// openPinned opens the file that the walk saw, if it has no other name.
+func openPinned(root *os.Root, rel string, walked fs.FileInfo) (f *os.File, opened fs.FileInfo, why string) {
 	f, err := readcommon.OpenNoFollowIn(root, filepath.FromSlash(rel))
 	if err != nil {
 		return nil, nil, whyUnreadable
 	}
-	defer func() { _ = f.Close() }()
 	opened, err = f.Stat()
 	switch {
 	case err != nil:
-		return nil, nil, whyUnreadable
+		why = whyUnreadable
 	case !opened.Mode().IsRegular():
-		return nil, nil, whyNotRegular
+		why = whyNotRegular
 	case readcommon.OpenedHasHardLinks(f, opened):
-		return nil, nil, "a hard link"
+		why = "a hard link"
 	case !hostsandbox.SameFile(opened, walked):
-		return nil, nil, "replaced while it was read"
-	case opened.Size() > limit:
+		why = "replaced while it was read"
+	default:
+		return f, opened, ""
+	}
+	_ = f.Close()
+	return nil, nil, why
+}
+
+func readPinned(root *os.Root, rel string, walked fs.FileInfo, limit int64) (raw []byte, opened fs.FileInfo, why string) {
+	f, opened, why := openPinned(root, rel, walked)
+	if why != "" {
+		return nil, nil, why
+	}
+	defer func() { _ = f.Close() }()
+	if opened.Size() > limit {
 		return nil, nil, oversized(limit)
 	}
-	raw, err = io.ReadAll(io.LimitReader(f, limit+1))
+	raw, err := io.ReadAll(io.LimitReader(f, limit+1))
 	switch {
 	case err != nil:
 		return nil, nil, whyUnreadable
@@ -1044,44 +1055,6 @@ func copyBack(from, to *os.Root, rel string, walked fs.FileInfo, limit int64) st
 		return "could not be written to the bundle"
 	}
 	return ""
-}
-
-func (v *view) treeStrays(root *os.Root, out *settled) {
-	seen := map[string]bool{}
-	//nolint:errcheck // best effort: a write the walk cannot read is still discarded
-	_ = walkRel(v.cwd, func(_, rel string, d fs.DirEntry) error {
-		switch {
-		case rel == v.rel, rel == gitDir:
-			return filepath.SkipDir
-		case d.IsDir():
-			return nil
-		}
-		seen[rel] = true
-		if v.treeChanged(root, rel, d) {
-			out.strays = append(out.strays, rel)
-		}
-		return nil
-	})
-	for rel := range v.tree {
-		if !seen[rel] {
-			out.strays = append(out.strays, rel)
-		}
-	}
-}
-
-func (v *view) treeChanged(root *os.Root, rel string, d fs.DirEntry) bool {
-	want, ok := v.tree[rel]
-	info, held, err := walkedEntry(root, rel, d)
-	defer held.Close()
-	if !ok || err != nil || !info.Mode().IsRegular() || info.Mode() != want.mode ||
-		info.Size() != want.size || !info.ModTime().Equal(want.mtime) {
-		return true
-	}
-	if root == nil || want.sum == ([sha256.Size]byte{}) {
-		return false
-	}
-	raw, _, why := readPinned(root, rel, info, want.size)
-	return why != "" || sha256.Sum256(raw) != want.sum
 }
 
 func (v *view) wrapperStrays(out *settled) {
@@ -1158,7 +1131,7 @@ func (st *state) spawnReview(ctx context.Context, args *launchArgs, argv []strin
 		return nil, &core.StartError{Err: errNoWorkspace}
 	}
 	expect := expectedArtifacts(own, args.target.artifact, readcommon.ManifestChunks(bundle))
-	v, err := st.ws.open(ctx, bundle, own, expect, args.timeout, args.def.ReviewOmits.Paths...)
+	v, err := st.ws.open(ctx, bundle, own, args.timeout, args.def.ReviewOmits.Paths...)
 	if err != nil {
 		return nil, st.viewFailure(ctx, err)
 	}

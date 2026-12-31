@@ -2,6 +2,7 @@ package contenttree
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"errors"
 	"io"
 	"io/fs"
@@ -98,8 +99,12 @@ func TestSteadyReadsAFileAgainThatGrewUnderIt(t *testing.T) {
 		}
 	})
 	c := copying{read: grow}
-	if _, err := c.steady(out, in, make([]byte, 64)); err != nil {
+	hashed := &summed{File: out, sum: sha256.New()}
+	if _, err := c.steady(hashed, in, make([]byte, 64)); err != nil {
 		t.Fatal(err)
+	}
+	if hashed.total() != sha256.Sum256([]byte(second)) {
+		t.Error("the sum is not that of what the file holds in the end")
 	}
 	if got, err := os.ReadFile(out.Name()); err != nil || string(got) != second {
 		t.Errorf("the copy holds %q, %v", got, err)

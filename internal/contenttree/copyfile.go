@@ -2,7 +2,9 @@ package contenttree
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"errors"
+	"hash"
 	"io"
 	"io/fs"
 	"os"
@@ -57,7 +59,9 @@ func (c *copying) copyFile(dir *os.Root, f *found, buf []byte) (convert bool, er
 	if err != nil {
 		return false, err //nolint:wrapcheck // the path error names it
 	}
-	crlf, err := c.steady(out, in, buf)
+	hashed := &summed{File: out, sum: sha256.New()}
+	crlf, err := c.steady(hashed, in, buf)
+	f.sum, f.written = hashed.total(), true
 	attrs := c.attrs[f.path]
 	return attrs.expands || crlf && !attrs.raw, errors.Join(err, out.Close()) //nolint:wrapcheck // the path errors name it
 }
@@ -112,20 +116,45 @@ func itself(dir *os.Root, name string, f *os.File) bool {
 	return err == nil && hostsandbox.SameFile(entry, opened)
 }
 
-func (c *copying) steady(out, in *os.File, buf []byte) (crlf bool, err error) {
+// summed is a file with the sum of what was written to it, which another
+// program that writes to it cannot change.
+type summed struct {
+	*os.File
+
+	sum hash.Hash
+}
+
+func (s *summed) Write(chunk []byte) (int, error) {
+	_, _ = s.sum.Write(chunk)
+	return s.File.Write(chunk) //nolint:wrapcheck // the path error names it
+}
+
+func (s *summed) total() (sum [sha256.Size]byte) {
+	s.sum.Sum(sum[:0])
+	return sum
+}
+
+func (s *summed) restart() error {
+	s.sum.Reset()
+	_, err := s.Seek(0, io.SeekStart)
+	return errors.Join(err, s.Truncate(0)) //nolint:wrapcheck // the path errors name the file
+}
+
+func (c *copying) steady(out *summed, in *os.File, buf []byte) (crlf bool, err error) {
 	for read := 1; ; read++ {
 		crlf, same, err := c.readOnce(out, in, buf)
 		if err != nil || same || read == reads {
 			return crlf, err
 		}
 		time.Sleep(settling)
-		if err := again(out, in); err != nil {
-			return false, err
+		_, err = in.Seek(0, io.SeekStart)
+		if err := errors.Join(err, out.restart()); err != nil {
+			return false, err //nolint:wrapcheck // the path errors name the file
 		}
 	}
 }
 
-func (c *copying) readOnce(out, in *os.File, buf []byte) (crlf, same bool, err error) {
+func (c *copying) readOnce(out io.Writer, in *os.File, buf []byte) (crlf, same bool, err error) {
 	before, err := in.Stat()
 	if err != nil {
 		return false, false, err //nolint:wrapcheck // the path error names it
@@ -142,12 +171,6 @@ func (c *copying) readOnce(out, in *os.File, buf []byte) (crlf, same bool, err e
 		return false, false, err //nolint:wrapcheck // likewise
 	}
 	return crlf, size == after.Size() && size == before.Size() && after.ModTime().Equal(before.ModTime()), nil
-}
-
-func again(out, in *os.File) error {
-	_, inErr := in.Seek(0, io.SeekStart)
-	_, outErr := out.Seek(0, io.SeekStart)
-	return errors.Join(inErr, outErr, out.Truncate(0)) //nolint:wrapcheck // the path errors name the file
 }
 
 // copyBytes also reports whether a CRLF went by: git may store such a file with

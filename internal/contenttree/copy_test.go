@@ -105,7 +105,7 @@ func TestCopyRefusesAFolderSwappedForALink(t *testing.T) {
 			root, g := deepRepo(t)
 			swapForLink(t, root, dir, name)
 			dest := copyDest(t)
-			err := g.Copy(t.Context(), dest, all)
+			_, err := g.Copy(t.Context(), dest, all)
 			if err == nil || !strings.Contains(err.Error(), "conf/deep/key.txt") {
 				t.Errorf("err = %v, want a refusal that names the file", err)
 			}
@@ -121,7 +121,7 @@ func TestCopyTakesFilesALinkNoLongerLeadsToAsDeleted(t *testing.T) {
 	root, g := deepRepo(t)
 	swapForLink(t, root, "conf", "other.txt")
 	dest := copyDest(t)
-	if err := g.Copy(t.Context(), dest, all); err != nil {
+	if _, err := g.Copy(t.Context(), dest, all); err != nil {
 		t.Fatal(err)
 	}
 	if got := filesIn(t, dest); len(got) != 3 || got["a/first.txt"] == "" {
@@ -150,7 +150,7 @@ func TestCopyRefusesALinkThatAppearsWhileItRuns(t *testing.T) {
 			t.Parallel()
 			root, g := deepRepo(t)
 			dest := copyDest(t)
-			if err := g.Copy(t.Context(), dest, onceLooked(func() { swap(t, root) })); err == nil {
+			if _, err := g.Copy(t.Context(), dest, onceLooked(func() { swap(t, root) })); err == nil {
 				t.Error("the copy went on")
 			}
 			requireOnlyTracked(t, dest)
@@ -172,7 +172,7 @@ func TestCopyTakesAFileAsItIsWhenItIsReached(t *testing.T) {
 	t.Parallel()
 	root, g := deepRepo(t)
 	dest, second := copyDest(t), strings.Repeat("second\n", 1000)
-	if err := g.Copy(t.Context(), dest, onceLooked(func() {
+	if _, err := g.Copy(t.Context(), dest, onceLooked(func() {
 		write(t, root, "a/first.txt", second)
 		if err := os.Remove(filepath.Join(root, "conf", "plain.txt")); err != nil {
 			t.Error(err)
@@ -198,7 +198,7 @@ func TestCopyNeverReadsWhatItLeavesOut(t *testing.T) {
 		t.Fatal(err)
 	}
 	dest := copyDest(t)
-	if err := g.Copy(t.Context(), dest, func(f contenttree.File) bool { return f.Path != "conf/deep/key.txt" }); err != nil {
+	if _, err := g.Copy(t.Context(), dest, func(f contenttree.File) bool { return f.Path != "conf/deep/key.txt" }); err != nil {
 		t.Fatalf("the copy opened a file that it leaves out: %v", err)
 	}
 	if got := filesIn(t, dest); got["conf/deep/key.txt"] != "" || got["conf/plain.txt"] != "plain\n" {
@@ -210,7 +210,7 @@ func TestCopyIsReadOnly(t *testing.T) {
 	t.Parallel()
 	_, g := deepRepo(t)
 	dest := copyDest(t)
-	if err := g.Copy(t.Context(), dest, all); err != nil {
+	if _, err := g.Copy(t.Context(), dest, all); err != nil {
 		t.Fatal(err)
 	}
 	if err := filepath.WalkDir(dest, func(p string, d fs.DirEntry, err error) error {
@@ -244,7 +244,7 @@ func TestCopyHoldsNoBigFileInMemory(t *testing.T) {
 	dest := copyDest(t)
 	var before, after runtime.MemStats
 	runtime.ReadMemStats(&before)
-	if err := g.Copy(t.Context(), dest, all); err != nil {
+	if _, err := g.Copy(t.Context(), dest, all); err != nil {
 		t.Fatal(err)
 	}
 	runtime.ReadMemStats(&after)
@@ -261,7 +261,7 @@ func TestCopyLeavesTheRepositoryAlone(t *testing.T) {
 	root, g := deepRepo(t)
 	write(t, root, "a/first.txt", "edited\n")
 	index, objects := readIndex(t, root), git(t, root, "count-objects")
-	if err := g.Copy(t.Context(), copyDest(t), all); err != nil {
+	if _, err := g.Copy(t.Context(), copyDest(t), all); err != nil {
 		t.Fatal(err)
 	}
 	if !bytes.Equal(index, readIndex(t, root)) {
@@ -296,7 +296,7 @@ func copySpelled(t *testing.T, names ...string) {
 	git(t, root, "config", "core.precomposeunicode", "false")
 	spelled(t, root, names...)
 	dest := copyDest(t)
-	if err := g.Copy(t.Context(), dest, all); err != nil {
+	if _, err := g.Copy(t.Context(), dest, all); err != nil {
 		t.Fatal(err)
 	}
 	for _, name := range names {
@@ -318,10 +318,44 @@ func TestCopyRefusesAFileThatTheIndexSpellsInTwoWays(t *testing.T) {
 			spelled(t, root, "same.txt", "Same.txt")
 			write(t, root, "same.txt", "one\r\n")
 			_, lerr := os.Lstat(filepath.Join(root, "SAME.TXT"))
-			err := g.Copy(t.Context(), copyDest(t), all)
+			_, err := g.Copy(t.Context(), copyDest(t), all)
 			if folds := lerr == nil; folds != (err != nil) {
 				t.Errorf("one file for both = %t, err = %v", folds, err)
 			}
 		})
+	}
+}
+
+func TestRemoveTreeRemovesWhatACommandShut(t *testing.T) {
+	t.Parallel()
+	dir := filepath.Join(t.TempDir(), "shut")
+	write(t, dir, "a/b/file", "x\n")
+	write(t, dir, "a/unreadable/file", "x\n")
+	kept := filepath.Join(t.TempDir(), "kept")
+	write(t, filepath.Dir(kept), "kept", "x\n")
+	if err := os.Symlink(kept, filepath.Join(dir, "a", "link")); err != nil {
+		t.Logf("no symlink here: %v", err)
+	}
+	shut(t, dir, "a/b/file", 0o400)
+	shut(t, dir, "a/unreadable/file", 0)
+	shut(t, dir, "a/unreadable", 0)
+	shut(t, dir, "a/b", 0o500)
+	shut(t, dir, "a", 0o500)
+	shut(t, dir, ".", 0o500)
+	if err := contenttree.RemoveTree(dir); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(dir); !os.IsNotExist(err) {
+		t.Errorf("the tree is still there: %v", err)
+	}
+	if info, err := os.Stat(kept); err != nil || info.Mode().Perm()&0o200 == 0 {
+		t.Errorf("what a link led to was changed: %v, %v", info, err)
+	}
+}
+
+func shut(t *testing.T, dir, name string, mode os.FileMode) {
+	t.Helper()
+	if err := os.Chmod(filepath.Join(dir, filepath.FromSlash(name)), mode); err != nil {
+		t.Fatal(err)
 	}
 }

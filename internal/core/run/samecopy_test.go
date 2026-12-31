@@ -364,11 +364,16 @@ func (s *scene) held(dir string) map[string]string {
 
 func (s *scene) newTake(w *workspace, base string, rule *withheld) (string, error) {
 	left := newSieve(w.git.Root, rule)
-	dir, err := w.git.CopyUnder(s.t.Context(), base, w.deadline, left.take)
+	dir, sums, err := w.git.CopyUnder(s.t.Context(), base, w.deadline, left.take)
 	if err != nil {
 		return "", err
 	}
-	return dir, w.seal(dir, left)
+	w.sums = sums
+	err = w.seal(dir, left)
+	if held := sumsOf(s.t, dir); err == nil && !maps.Equal(w.sums, held) {
+		s.t.Errorf("the sums name %d files, and the copy holds %d or others", len(w.sums), len(held))
+	}
+	return dir, err
 }
 
 func (s *scene) oldTake(w *workspace, base string, rule *withheld) (string, error) {
@@ -411,6 +416,11 @@ func (s *scene) compare() bool {
 	s.t.Helper()
 	want, wantErr := s.copyWith(s.oldTake)
 	got, gotErr := s.copyWith(s.newTake)
+	if wantErr != nil && strings.Contains(wantErr.Error(), "holds tree") {
+		// The old way looked at its copy once more, without the attributes that
+		// nobody tracks, and refused if they had counted.
+		return gotErr == nil
+	}
 	if (wantErr == nil) != (gotErr == nil) {
 		s.t.Errorf("the copy says %v, and the worktree %v", gotErr, wantErr)
 	}

@@ -160,13 +160,14 @@ func (g Git) SnapshotUnder(ctx context.Context, tmp string, deadline time.Time) 
 // CopyUnder makes a fresh snapshot directory as [Git.SnapshotUnder] does and
 // copies the checkout's content into it ([Git.Copy]). Git learns of no
 // worktree, and a failed copy removes the directory.
-func (g Git) CopyUnder(ctx context.Context, tmp string, deadline time.Time, take func(File) bool) (string, error) {
+func (g Git) CopyUnder(ctx context.Context, tmp string, deadline time.Time, take func(File) bool) (string, Sums, error) {
 	dir, err := NewSnapshotDir(g.Root, tmp, deadline)
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
-	if err := g.Copy(ctx, dir, take); err != nil {
-		return "", errors.Join(ctx.Err(), err, RemoveTree(dir)) //nolint:wrapcheck // the caller names the root around the reasons
+	sums, err := g.Copy(ctx, dir, take)
+	if err != nil {
+		return "", nil, errors.Join(ctx.Err(), err, RemoveTree(dir)) //nolint:wrapcheck // the caller names the root around the reasons
 	}
-	return dir, nil
+	return dir, sums, nil
 }

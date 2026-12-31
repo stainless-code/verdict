@@ -2,7 +2,6 @@ package run
 
 import (
 	"context"
-	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -290,6 +289,7 @@ func fakeCanonical(t *testing.T, files map[string]string) (*workspace, string) {
 	if err := ws.oldSeal(canon, &withheld{rules: exclude.Secrets()}); err != nil {
 		t.Fatal(err)
 	}
+	ws.sums = sumsOf(t, canon)
 	t.Cleanup(func() {
 		if err := contenttree.RemoveTree(canon); err != nil {
 			t.Error(err)
@@ -301,8 +301,7 @@ func fakeCanonical(t *testing.T, files map[string]string) (*workspace, string) {
 func TestPoisonedSnapshotRefusesTheNextCopy(t *testing.T) {
 	t.Parallel()
 	ws, root := fakeCanonical(t, map[string]string{"src/main.go": originalMain})
-	expect := expectedArtifacts(here, reviewFile, nil)
-	first, err := ws.open(t.Context(), bundleDir(root), here, expect, 30)
+	first, err := ws.open(t.Context(), bundleDir(root), here, 30)
 	if err != nil {
 		t.Fatalf("a sealed snapshot refused its first copy: %v", err)
 	}
@@ -314,7 +313,7 @@ func TestPoisonedSnapshotRefusesTheNextCopy(t *testing.T) {
 	if err := os.WriteFile(poisoned, []byte("package main // poisoned\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	_, err = ws.open(t.Context(), bundleDir(root), here, expect, 30)
+	_, err = ws.open(t.Context(), bundleDir(root), here, 30)
 	if err == nil || !strings.Contains(err.Error(), "changed after it was taken") {
 		t.Errorf("a poisoned snapshot gave a copy (err = %v)", err)
 	}
@@ -328,7 +327,7 @@ func TestViewLeavesOutStateAndGitWhateverTheirCase(t *testing.T) {
 		"src/main.go":                       originalMain,
 	})
 	expect := expectedArtifacts(here, reviewFile, nil)
-	v, err := ws.open(t.Context(), bundleDir(root), here, expect, 30)
+	v, err := ws.open(t.Context(), bundleDir(root), here, 30)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -361,7 +360,7 @@ func settledView(t *testing.T, act func(v *view)) (string, settled) {
 	t.Helper()
 	ws, root := fakeCanonical(t, nil)
 	expect := expectedArtifacts(here, reviewFile, nil)
-	v, err := ws.open(t.Context(), bundleDir(root), here, expect, 30)
+	v, err := ws.open(t.Context(), bundleDir(root), here, 30)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -392,7 +391,7 @@ func TestCopyBackSeesASameSizeSameTimeRewrite(t *testing.T) {
 	ws, root := fakeCanonical(t, nil)
 	writeUnder(t, bundleDir(root), reviewFile, `{"round":1}`)
 	expect := expectedArtifacts(here, reviewFile, nil)
-	v, err := ws.open(t.Context(), bundleDir(root), here, expect, 30)
+	v, err := ws.open(t.Context(), bundleDir(root), here, 30)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -824,7 +823,7 @@ func TestDiscardedWritesNameSameSizeRewriteAndChmod(t *testing.T) {
 		"chmod.go": "original", "rewrite.go": "original", "untouched.go": "original",
 	})
 	expect := expectedArtifacts(here, reviewFile, nil)
-	v, err := ws.open(t.Context(), bundleDir(root), here, expect, 30)
+	v, err := ws.open(t.Context(), bundleDir(root), here, 30)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -847,7 +846,7 @@ func TestDiscardedBundleWritesNameSameSizeRewriteAndChmod(t *testing.T) {
 	t.Parallel()
 	ws, root := fakeCanonical(t, map[string]string{"src/main.go": originalMain})
 	expect := expectedArtifacts(here, reviewFile, nil)
-	v, err := ws.open(t.Context(), bundleDir(root), here, expect, 30)
+	v, err := ws.open(t.Context(), bundleDir(root), here, 30)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -905,89 +904,6 @@ func rewritePreservingMtime(t *testing.T, name string) {
 	}
 }
 
-func TestTreeHashCapsBoundTheContentCheck(t *testing.T) {
-	t.Parallel()
-	meg := 1 << 20
-	t.Run("file size", func(t *testing.T) {
-		t.Parallel()
-		strays := settleRewritten(t, map[string]string{
-			"over.go":  strings.Repeat("a", meg+1),
-			"under.go": strings.Repeat("a", meg-1),
-		}, "over.go", "under.go")
-		if want := []string{"under.go"}; !slices.Equal(strays, want) {
-			t.Errorf("discarded writes = %q, want %q", strays, want)
-		}
-	})
-	t.Run("byte budget", func(t *testing.T) {
-		t.Parallel()
-		fill := strings.Repeat("a", meg)
-		files := map[string]string{"a-under.go": fill[:len(fill)-1], "c-past.go": fill}
-		for i := range 63 {
-			files[fmt.Sprintf("b-fill-%02d.go", i)] = fill
-		}
-		strays := settleRewritten(t, files, "a-under.go", "b-fill-62.go", "c-past.go")
-		if want := []string{"a-under.go", "b-fill-62.go"}; !slices.Equal(strays, want) {
-			t.Errorf("discarded writes = %q, want %q", strays, want)
-		}
-	})
-}
-
-func TestHashBudgetPinsTheFileSizeCap(t *testing.T) {
-	t.Parallel()
-	b := newHashBudget()
-	if b.sum("", (1<<20)+1) {
-		t.Error("a file over 1 MiB was summed; the manual promises content checks up to 1 MiB")
-	}
-	if !b.sum("", 1<<20) {
-		t.Error("a file of exactly 1 MiB was refused; the manual promises content checks up to 1 MiB")
-	}
-}
-
-func TestHashBudgetPinsTheByteCap(t *testing.T) {
-	t.Parallel()
-	b := newHashBudget()
-	for range 64 {
-		if !b.sum("", 1<<20) {
-			t.Fatal("a 1 MiB file was refused inside the 64 MiB budget")
-		}
-	}
-	if b.sum("", 1) {
-		t.Error("a byte past the 64 MiB budget was summed")
-	}
-}
-
-func TestHashBudgetPinsTheFileCountCap(t *testing.T) {
-	t.Parallel()
-	b := newHashBudget()
-	for i := range 16_384 {
-		if !b.sum("", 1) {
-			t.Fatalf("file %d was refused; the manual promises content checks up to 16,384 files", i+1)
-		}
-	}
-	if b.sum("", 1) {
-		t.Error("a file past the 16,384-file budget was summed")
-	}
-}
-
-func settleRewritten(t *testing.T, files map[string]string, rewritten ...string) []string {
-	t.Helper()
-	ws, root := fakeCanonical(t, files)
-	expect := expectedArtifacts(here, reviewFile, nil)
-	v, err := ws.open(t.Context(), bundleDir(root), here, expect, 30)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if err := v.discard(); err != nil {
-			t.Error(err)
-		}
-	})
-	for _, rel := range rewritten {
-		rewriteSameSize(t, filepath.Join(v.cwd, filepath.FromSlash(rel)))
-	}
-	return v.settle(bundleDir(root), expect).strays
-}
-
 func TestDeletedSeedsAreNamed(t *testing.T) {
 	t.Parallel()
 	root := fixtureRoot(t)
@@ -1023,7 +939,7 @@ func TestSnapshotBaseAcceptsACacheHoldingTheTempDirectory(t *testing.T) {
 func TestDiscardClosesThePinnedBundleBeforeRemoving(t *testing.T) {
 	t.Parallel()
 	ws, root := fakeCanonical(t, map[string]string{"src/main.go": originalMain})
-	v, err := ws.open(t.Context(), bundleDir(root), here, expectedArtifacts(here, reviewFile, nil), 30)
+	v, err := ws.open(t.Context(), bundleDir(root), here, 30)
 	if err != nil {
 		t.Fatal(err)
 	}

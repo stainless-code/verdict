@@ -2,6 +2,7 @@ package contenttree
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"io/fs"
 	"maps"
@@ -55,18 +56,18 @@ const (
 //
 // Every directory on the way to a file is one of the checkout: a link in its
 // place refuses the copy if a file is found behind it, whenever it appears.
-func (g Git) Copy(ctx context.Context, dest string, take func(File) bool) error {
+func (g Git) Copy(ctx context.Context, dest string, take func(File) bool) (Sums, error) {
 	g, err := g.absolute()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	entries, kept, err := g.list(ctx)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	c := copying{git: g, dest: dest, index: entries}
 	if c.files, err = c.look(ctx, entries); err != nil {
-		return err
+		return nil, err
 	}
 	for _, e := range kept {
 		c.files = append(c.files, found{entry: e, exec: e.mode == execMode, stored: true})
@@ -74,16 +75,35 @@ func (g Git) Copy(ctx context.Context, dest string, take func(File) bool) error 
 	c.files = slices.DeleteFunc(c.files, func(f found) bool {
 		return !take(File{Path: f.path, Kind: f.kind}) || f.kind == Link
 	})
-	return c.run(ctx)
+	if err := c.run(ctx); err != nil {
+		return nil, err
+	}
+	return c.sums(), nil
+}
+
+// Sums has the SHA-256 of each file of a copy, by its path in the index. A disk
+// that ignores case or normal form can spell that path differently.
+type Sums map[string][sha256.Size]byte
+
+func (c *copying) sums() Sums {
+	all := make(Sums, len(c.files))
+	for i := range c.files {
+		if f := &c.files[i]; f.written {
+			all[f.path] = f.sum
+		}
+	}
+	return all
 }
 
 // found is a path of the content as the first look at the disk saw it.
 type found struct {
 	entry
 
-	kind   Kind
-	exec   bool
-	stored bool // its content is the index's, whatever the disk has
+	kind    Kind
+	sum     [sha256.Size]byte
+	exec    bool
+	stored  bool // its content is the index's, whatever the disk has
+	written bool
 }
 
 func (f *found) perm() os.FileMode {

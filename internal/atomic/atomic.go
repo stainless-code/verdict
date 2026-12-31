@@ -15,6 +15,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/stainless-code/verdict/internal/jq"
@@ -173,7 +174,7 @@ func writeFile(path string, data []byte, mode os.FileMode, stamp func(string) er
 }
 
 func stage(path, dir string, data []byte, mode os.FileMode, stamp func(string) error) (string, error) {
-	tmp, err := os.CreateTemp(dir, ".tmp-*")
+	tmp, err := os.CreateTemp(dir, stagedPrefix+"*")
 	if err != nil {
 		return "", jq.Sealed(opWrite+path, err)
 	}
@@ -265,12 +266,18 @@ func sealRootStaged(root *os.Root, path string, tmp *os.File, name string, data 
 	return nil
 }
 
+const stagedPrefix = ".tmp-"
+
+// Staged reports whether name is that of a file on its way to take another's
+// place. It is gone a moment later, and holds nothing that its target will not.
+func Staged(name string) bool { return strings.HasPrefix(name, stagedPrefix) }
+
 func tempName(path string) (string, error) {
 	var suffix [8]byte
 	if _, err := rand.Read(suffix[:]); err != nil {
 		return "", jq.Sealed(opWrite+path, err)
 	}
-	return ".tmp-" + hex.EncodeToString(suffix[:]), nil
+	return stagedPrefix + hex.EncodeToString(suffix[:]), nil
 }
 
 func fsyncDir(dir string) {

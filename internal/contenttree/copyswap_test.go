@@ -72,7 +72,7 @@ func TestCopyRefusesAFileForGitThatBecomesALink(t *testing.T) {
 		t.Helper()
 		root, g := convertedRepo(t, kind)
 		dest := copyDest(t)
-		if err := g.Copy(t.Context(), dest, onceLooked(swaps(t, root, kind)[what])); err == nil {
+		if _, err := g.Copy(t.Context(), dest, onceLooked(swaps(t, root, kind)[what])); err == nil {
 			t.Errorf("the copy went on: %q", filesIn(t, dest))
 		}
 		requireOnlyTracked(t, dest)
@@ -116,7 +116,7 @@ func TestGitNeverReadsTheCheckoutForACopy(t *testing.T) {
 		dest, started := copyDest(t), false
 		swap := sync.OnceFunc(swaps(t, root, kind)[what])
 		g.Cmdr = beforeGit{do: func() { started = true; swap() }}
-		if err := g.Copy(t.Context(), dest, all); err != nil {
+		if _, err := g.Copy(t.Context(), dest, all); err != nil {
 			t.Fatal(err)
 		}
 		if got, want := filesIn(t, dest)["d/e/a.x"], converted[kind].want; !started || !strings.HasPrefix(got, want) {
@@ -138,7 +138,7 @@ func TestCopyLendsGitTheAttributesOfTheCheckout(t *testing.T) {
 	write(t, root, "text/.gitattributes", "*.x text\n")
 	write(t, root, "text/deep/.gitattributes", "*.x -text\n")
 	dest := copyDest(t)
-	if err := g.Copy(t.Context(), dest, all); err != nil {
+	if _, err := g.Copy(t.Context(), dest, all); err != nil {
 		t.Fatal(err)
 	}
 	got := filesIn(t, dest)

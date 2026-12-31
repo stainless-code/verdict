@@ -26,7 +26,7 @@ var unshippedTrees = []string{
 }
 
 var readOnly = map[string]bool{
-	"internal/atomic.ReadFileRetry": true, "internal/atomic.Transient": true,
+	"internal/atomic.ReadFileRetry": true, "internal/atomic.Transient": true, "internal/atomic.Staged": true,
 	"internal/storelock.LockPath": true, "internal/storepath.Check": true,
 	"internal/storepath.CheckDir": true, "internal/storepath.CheckFile": true,
 	"internal/storepath.CheckTail": true, "internal/storepath.IsLink": true,

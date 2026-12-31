@@ -178,14 +178,13 @@ func unsealedEntry(p string, info os.FileInfo) []string {
 func TestRestoredRewriteOfTheSnapshotRefusesTheNextCopy(t *testing.T) {
 	t.Parallel()
 	ws, root := fakeCanonical(t, map[string]string{"src/main.go": originalMain})
-	expect := expectedArtifacts(here, reviewFile, nil)
-	first, err := ws.open(t.Context(), bundleDir(root), here, expect, 30)
+	first, err := ws.open(t.Context(), bundleDir(root), here, 30)
 	if err != nil {
 		t.Fatalf("a sealed snapshot refused its first copy: %v", err)
 	}
 	t.Cleanup(first.closeRoot)
 	rewriteRestored(t, filepath.Join(ws.tree, "src", "main.go"), strings.Replace(originalMain, "original", "poisoned", 1))
-	_, err = ws.open(t.Context(), bundleDir(root), here, expect, 30)
+	_, err = ws.open(t.Context(), bundleDir(root), here, 30)
 	if err == nil || !strings.Contains(err.Error(), "changed after it was taken") {
 		t.Errorf("a restored rewrite of the snapshot gave a copy (err = %v)", err)
 	}

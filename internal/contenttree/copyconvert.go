@@ -2,6 +2,7 @@ package contenttree
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"io"
 	"io/fs"
@@ -28,10 +29,36 @@ func (c *copying) fromGit(ctx context.Context) error {
 		return err
 	}
 	for _, f := range late {
-		if err := os.Chmod(c.to(f.path), f.perm()); err != nil {
-			return jq.Sealed("make the copy read-only", err)
+		if err := f.finish(c.to(f.path)); err != nil {
+			return err
 		}
 	}
+	return nil
+}
+
+func (f *found) finish(name string) error {
+	if err := os.Chmod(name, f.perm()); err != nil {
+		return jq.Sealed("make the copy read-only", err)
+	}
+	if err := f.sumOf(name); err != nil {
+		return jq.Sealed("read the copy of "+f.path, err)
+	}
+	return nil
+}
+
+// sumOf notes the sum of a file that git had a part in writing.
+func (f *found) sumOf(name string) error {
+	in, err := os.Open(name)
+	if err != nil {
+		return err //nolint:wrapcheck // the path error names it
+	}
+	defer func() { _ = in.Close() }()
+	sum := sha256.New()
+	if _, err := io.Copy(sum, in); err != nil {
+		return err //nolint:wrapcheck // likewise
+	}
+	sum.Sum(f.sum[:0])
+	f.written = true
 	return nil
 }
 

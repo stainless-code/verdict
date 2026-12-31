@@ -105,20 +105,33 @@ func moveEntries(staging, dest string) error {
 	return nil
 }
 
-// RemoveTree removes dir after giving the owner back write access to every
-// directory and file in it, so a command that chmodded its tree read-only
-// cannot strand it (Windows also refuses to delete a read-only file).
-// Symlinks are never followed.
+// RemoveTree removes dir even if a command made its tree read-only. Only the
+// mode of a directory keeps what is in it from being deleted, except where a
+// file's own does too (Windows refuses a read-only file in some places): then
+// every file gets it back as well. Symlinks are never followed.
 func RemoveTree(dir string) error {
-	var errs []error
-	walkErr := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
-		errs = append(errs, ownerWritable(path, d, err))
+	dirErrs := giveBack(dir, fs.DirEntry.IsDir)
+	first := storepath.RemoveAll(dir)
+	if first == nil {
 		return nil
-	})
+	}
+	errs := giveBack(dir, func(fs.DirEntry) bool { return true })
 	if err := storepath.RemoveAll(dir); err != nil {
-		return jq.Sealed("remove "+dir, errors.Join(append([]error{err, walkErr}, errs...)...))
+		return jq.Sealed("remove "+dir, errors.Join(err, dirErrs, errs))
 	}
 	return nil
+}
+
+// giveBack makes what which picks writable for its owner again.
+func giveBack(dir string, which func(fs.DirEntry) bool) error {
+	var errs []error
+	walkErr := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || which(d) {
+			errs = append(errs, ownerWritable(path, d, err))
+		}
+		return nil
+	})
+	return errors.Join(append(errs, walkErr)...) //nolint:wrapcheck // joined and sealed by RemoveTree
 }
 
 func ownerWritable(path string, d fs.DirEntry, walkErr error) error {
