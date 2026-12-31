@@ -144,7 +144,7 @@ func PriceSpawn(
 	}); ref != nil {
 		return nil, ref
 	}
-	st.takeOverMonth(ctx)
+	st.takeOverMonth(ctx, spawnIDPrefix+launchID)
 	return st.warnings, nil
 }
 

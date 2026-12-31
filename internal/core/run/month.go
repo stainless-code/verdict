@@ -29,6 +29,7 @@ type monthlyLimit struct {
 	usd   string
 	scope string
 	raise string
+	held  []spend.Entry
 	spent spend.MTD
 }
 
@@ -40,13 +41,33 @@ func (m *month) limits(policy spend.Policy) []*monthlyLimit {
 	if m.alone {
 		yours, repository = "this checkout", "this checkout"
 	}
-	own := &monthlyLimit{usd: policy.MonthlyCap, scope: yours, raise: raiseOwn, spent: m.All}
+	own := &monthlyLimit{usd: policy.MonthlyCap, scope: yours, raise: raiseOwn, spent: m.All, held: m.HeldAll}
 	if policy.Monthly == nil || *policy.Monthly == (spend.MonthlyLimits{}) {
 		return []*monthlyLimit{own}
 	}
 	own.usd = policy.Monthly.Yours
-	both := []*monthlyLimit{own, {usd: policy.Monthly.Repository, scope: repository, raise: raiseRepository, spent: m.Here}}
+	both := []*monthlyLimit{own, {usd: policy.Monthly.Repository, scope: repository, raise: raiseRepository, spent: m.Here, held: m.HeldHere}}
 	return slices.DeleteFunc(both, func(l *monthlyLimit) bool { return l.usd == "" })
+}
+
+const shownHolds = 2
+
+// holds says which part of the sum nobody has spent yet, "" without any: a run
+// that was killed frees it only when its time is up.
+func (l *monthlyLimit) holds() string {
+	if len(l.held) == 0 {
+		return ""
+	}
+	said := make([]string, 0, shownHolds+1)
+	for i := range l.held[:min(len(l.held), shownHolds)] {
+		held := &l.held[i]
+		said = append(said, "$"+spend.DisplayUSD(held.Reserved.String())+" for the review in "+held.Repository+" that started at "+
+			held.At+", until "+held.Until+" at the latest")
+	}
+	if more := len(l.held) - len(said); more > 0 {
+		said = append(said, strconv.Itoa(more)+" more")
+	}
+	return "; part of that is only held, for reviews at work or killed: " + strings.Join(said, ", and ")
 }
 
 func (m *month) mostOfIt() string {
@@ -138,11 +159,10 @@ func (st *state) reserveMonth(ctx context.Context, hold *monthHold) *core.Refusa
 	if place == nil {
 		return nil
 	}
-	entries, err := spend.ReadMonth(place.Base, place.Month)
-	if err != nil {
-		return unreadableSpend(err)
+	likely := cmp.Or(projectedString(hold.projection), st.req.MaxCostUSD)
+	if likely == "" {
+		likely = spend.UsualCost(place.Base, place.Month, place.Repository, place.StateDirs)
 	}
-	likely := cmp.Or(projectedString(hold.projection), st.req.MaxCostUSD, spend.UsualCost(entries, place.Repository))
 	if likely == "" {
 		return nil
 	}
@@ -150,7 +170,9 @@ func (st *state) reserveMonth(ctx context.Context, hold *monthHold) *core.Refusa
 		ID: hold.id, At: core.NowUTC(now), Repository: place.Repository, Reserved: json.Number(likely),
 		Until: now.Add(st.longest(hold.rounds)).UTC().Format(time.RFC3339),
 	}
-	return unreadableSpend(spend.AddToMonth(place.Base, place.Month, []spend.Entry{held}))
+	ref := unreadableSpend(spend.AddToMonth(place.Base, place.Month, []spend.Entry{held}))
+	st.held = ref == nil
+	return ref
 }
 
 const (
@@ -172,14 +194,15 @@ func (st *state) longest(rounds int) time.Duration {
 // keepMonth writes down what this run cost where the user's other repositories
 // find it, with and without a limit: one that is set later counts it too.
 func (st *state) keepMonth(ctx context.Context) {
-	if st.req.SpendReceipt && st.meter.launched() {
-		st.takeOverMonth(ctx)
+	if st.req.SpendReceipt && (st.held || st.meter.launched()) {
+		st.takeOverMonth(ctx, receiptIDPrefix+st.receiptID)
 	}
 }
 
-// takeOverMonth never fails a run: what it cannot write now, the next run in
-// this repository takes over.
-func (st *state) takeOverMonth(ctx context.Context) {
+// takeOverMonth writes what this repository cost into the month and lets go of
+// what the run that ended held. It never fails one: what it cannot write now, the
+// next run in this repository takes over.
+func (st *state) takeOverMonth(ctx context.Context, ended string) {
 	place := st.monthPlace(ctx)
 	if place == nil {
 		return
@@ -189,7 +212,7 @@ func (st *state) takeOverMonth(ctx context.Context) {
 		defer unlock()
 		var bad []error
 		_, bad, err = spend.TakeOver(place.Base, place.Month, place.Repository, place.StateDirs)
-		err = errors.Join(append(bad, err)...)
+		err = errors.Join(append(bad, cmp.Or(err, spend.EndHold(place.Base, place.Month, ended)))...)
 	}
 	if err != nil {
 		st.warn("this changes nothing in your review, but the sum of the month lacks what it cost until verdict runs in " +

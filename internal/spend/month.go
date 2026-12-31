@@ -20,6 +20,8 @@ import (
 const (
 	monthDirMode  = 0o700
 	monthFileMode = 0o600
+
+	monthLayout = "2006-01"
 )
 
 // Entry is one receipt in the file that a user has for each month on a
@@ -46,8 +48,11 @@ type Entry struct {
 type RepositorySum struct {
 	Repository string
 	USD        string
-	Known      int
-	Unknown    int
+	// Held are the entries of which the sum has what they reserved, not what
+	// they cost.
+	Held    []Entry
+	Known   int
+	Unknown int
 }
 
 // MTD is the sum as the checks of a limit read it.
@@ -201,6 +206,7 @@ func SumMonth(entries []Entry, who Asking) (total RepositorySum, repositories []
 		sum.USD = FormatRat(amounts[name])
 		total.Known += sum.Known
 		total.Unknown += sum.Unknown
+		total.Held = append(total.Held, sum.Held...)
 		repositories = append(repositories, *sum)
 	}
 	slices.SortFunc(repositories, func(a, b RepositorySum) int {
@@ -209,6 +215,7 @@ func SumMonth(entries []Entry, who Asking) (total RepositorySum, repositories []
 		}
 		return strings.Compare(a.Repository, b.Repository)
 	})
+	slices.SortFunc(total.Held, func(a, b Entry) int { return strings.Compare(a.Until+a.ID, b.Until+b.ID) })
 	total.USD = FormatRat(all)
 	return total, repositories
 }
@@ -225,18 +232,43 @@ func (e *Entry) count(sum *RepositorySum, who Asking) *big.Rat {
 	}
 	until, err := time.Parse(time.RFC3339, e.Until)
 	if held, ok := ParseAmount(e.Reserved.String()); ok && err == nil && e.ID != who.Own && who.At.Before(until) && held.Cmp(part) > 0 {
+		sum.Held = append(sum.Held, *e)
 		return held
 	}
 	return part
 }
 
-// UsualCost is the median of what the settled runs of a repository cost, ""
-// without any.
-func UsualCost(entries []Entry, repository string) string {
+const earlierMonths = 3
+
+// UsualCost is the median of what the settled runs of a repository cost in the
+// latest of the last months that has any, "" without one. What cannot be read
+// there is passed over: nothing is held against an earlier month.
+func UsualCost(base, month, repository string, stateDirs []string) string {
+	first, err := time.Parse(monthLayout, month)
+	if err != nil {
+		return ""
+	}
+	for back := range earlierMonths + 1 {
+		at := first.AddDate(0, -back, 0).Format(monthLayout)
+		kept, err := ReadMonth(base, at)
+		if err != nil {
+			kept = nil
+		}
+		// The file of an earlier month lacks what ran before verdict kept one.
+		found, _ := receiptsBelow(stateDirs, at, repository)
+		if usual := median(mergeMonth(kept, found), repository); usual != "" {
+			return usual
+		}
+	}
+	return ""
+}
+
+// median leaves out the runs that cost nothing: none of their agents started.
+func median(entries []Entry, repository string) string {
 	var amounts []*big.Rat
 	for i := range entries {
 		usd, ok := ParseAmount(entries[i].USD.String())
-		if ok && entries[i].Repository == repository && !strings.HasPrefix(entries[i].ID, known) {
+		if ok && usd.Sign() > 0 && entries[i].Repository == repository {
 			amounts = append(amounts, usd)
 		}
 	}

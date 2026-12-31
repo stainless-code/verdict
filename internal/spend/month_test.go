@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -96,7 +97,7 @@ func TestAMonthIsSummedPerRepository(t *testing.T) {
 		{ID: "d", Repository: "big", AtLeast: "0.5"},
 		{ID: "e", Repository: "open"},
 	}, Asking{})
-	if want := (RepositorySum{USD: "3.8", Known: 3, Unknown: 2}); total != want {
+	if want := (RepositorySum{USD: "3.8", Known: 3, Unknown: 2}); !reflect.DeepEqual(total, want) {
 		t.Errorf("total = %+v, want %+v", total, want)
 	}
 	want := []RepositorySum{
@@ -143,17 +144,68 @@ func TestARunningReviewReservesItsCost(t *testing.T) {
 
 func TestTheUsualCostIsTheMedianOfTheRepository(t *testing.T) {
 	t.Parallel()
-	entries := []Entry{
+	base := t.TempDir()
+	addTo(t, base, []Entry{
+		{ID: known + "r", Repository: "r", USD: "0"},
 		{ID: "a", Repository: "r", USD: "1"},
 		{ID: "b", Repository: "r", USD: "9"},
 		{ID: "c", Repository: "r", USD: "2"},
+		{ID: "never started", Repository: "r", USD: "0"},
 		{ID: "d", Repository: "other", USD: "50"},
 		{ID: "e", Repository: "r"},
+	}...)
+	for name, tc := range map[string]struct{ month, repository, want string }{
+		"this month":          {"2026-12", "r", "2"},
+		"in the next one":     {"2027-01", "r", "2"},
+		"long ago":            {"2027-05", "r", ""},
+		"of a new repository": {"2026-12", "new", ""},
+	} {
+		if got := UsualCost(base, tc.month, tc.repository, nil); got != tc.want {
+			t.Errorf("%s: %q, want %q", name, got, tc.want)
+		}
 	}
-	if got := UsualCost(entries, "r"); got != "2" {
-		t.Errorf("usual cost = %q, want 2", got)
+	if err := os.WriteFile(MonthFile(base, "2027-01"), []byte("damaged"), monthFileMode); err != nil {
+		t.Fatal(err)
 	}
-	if got := UsualCost(entries, "new"); got != "" {
-		t.Errorf("usual cost of a new repository = %q, want none", got)
+	if got := UsualCost(base, "2027-02", "r", nil); got != "2" {
+		t.Errorf("beside a damaged month: %q, want 2", got)
+	}
+}
+
+// Last month's reviews ran before verdict kept a file for the month.
+func TestTheUsualCostIsFoundInTheBundlesOfLastMonth(t *testing.T) {
+	t.Parallel()
+	if got := UsualCost(t.TempDir(), "2027-01", "r", []string{stateWith(t, secondRun)}); got != "0.25" {
+		t.Errorf("usual cost = %q, want 0.25", got)
+	}
+}
+
+func TestWhatIsHeldIsNamedAndOverWithTheRun(t *testing.T) {
+	t.Parallel()
+	base, now := t.TempDir(), time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)
+	held := Entry{ID: "i", At: "2026-12-03T10:00:00Z", Repository: "r", AtLeast: "1", Reserved: "2", Until: "2026-12-03T10:30:00Z"}
+	addTo(t, base, held)
+	total, repositories := SumMonth(readBack(t, base), Asking{At: now})
+	if len(total.Held) != 1 || total.Held[0] != held || len(repositories[0].Held) != 1 || total.USD != "2" {
+		t.Errorf("total = %+v, want it to name what is held", total)
+	}
+	if err := EndHold(base, "2026-12", "i"); err != nil {
+		t.Fatal(err)
+	}
+	if total, _ = SumMonth(readBack(t, base), Asking{At: now}); len(total.Held) != 0 || total.USD != "1" {
+		t.Errorf("after the run: %+v, want the $1 it is known to have cost", total)
+	}
+}
+
+// The names of private repositories and what they cost are nobody else's.
+func TestTheMonthIsReadableForItsUserOnly(t *testing.T) {
+	t.Parallel()
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows has no such modes")
+	}
+	base := t.TempDir()
+	addTo(t, base, Entry{ID: "a", Repository: "r", USD: "1"})
+	if info, err := os.Stat(MonthFile(base, "2026-12")); err != nil || info.Mode().Perm() != monthFileMode {
+		t.Errorf("mode = %v, %v", info.Mode(), err)
 	}
 }

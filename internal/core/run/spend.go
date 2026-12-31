@@ -244,12 +244,12 @@ func monthlyExceedsMessage(limit *monthlyLimit, projected, combined string) stri
 	if projected == "" {
 		return "monthly spend ceiling $" + limit.usd + " exceeded in " + limit.scope + " — month-to-date " +
 			"$" + spend.DisplayBreach(displayOrZeroExact(limit.spent.KnownUSD), limit.usd) +
-			" exceeds it alone, with the pending projection unknown — " +
+			" exceeds it alone, with the pending projection unknown" + limit.holds() + " — " +
 			"pass run --consent-over-budget for this invocation or " + limit.raise
 	}
 	return "monthly spend ceiling $" + limit.usd + " exceeded in " + limit.scope + " — month-to-date " +
 		"$" + displayOrZero(limit.spent.KnownUSD) + " plus projected $" + displayOrZero(projected) +
-		" = $" + spend.DisplayBreach(combined, limit.usd) + " — pass run --consent-over-budget for this invocation " +
+		" = $" + spend.DisplayBreach(combined, limit.usd) + limit.holds() + " — pass run --consent-over-budget for this invocation " +
 		"or " + limit.raise
 }
 

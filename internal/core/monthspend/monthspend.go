@@ -48,16 +48,19 @@ func At(ctx context.Context, rt *core.Runtime, environ []string, root string, no
 // Sums are the costs of a month: of all repositories, of the one at hand, and
 // of each, the most expensive first.
 type Sums struct {
-	Most      []spend.RepositorySum
+	Most []spend.RepositorySum
+	// HeldAll and HeldHere are what the sums hold for runs that are not settled.
+	HeldAll, HeldHere []spend.Entry
+
 	All, Here spend.MTD
 }
 
 // Sum adds up entries for whoever asks.
 func (p *Place) Sum(entries []spend.Entry, who spend.Asking) *Sums {
 	total, repositories := spend.SumMonth(entries, who)
-	sums := &Sums{All: total.MTD(p.Month), Here: spend.MTD{Month: p.Month}, Most: repositories}
+	sums := &Sums{All: total.MTD(p.Month), Here: spend.MTD{Month: p.Month}, Most: repositories, HeldAll: total.Held}
 	if i := slices.IndexFunc(repositories, func(r spend.RepositorySum) bool { return r.Repository == p.Repository }); i >= 0 {
-		sums.Here = repositories[i].MTD(p.Month)
+		sums.Here, sums.HeldHere = repositories[i].MTD(p.Month), repositories[i].Held
 	}
 	return sums
 }

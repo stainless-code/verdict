@@ -114,7 +114,8 @@ func TestARunThatIsAtWorkCountsForTheNext(t *testing.T) {
 	}
 	second := monthlyRun(t, &policy)
 	second.req.Env["XDG_STATE_HOME"] = first.req.Env["XDG_STATE_HOME"]
-	if ref := second.authorizeMonthlyCap(t.Context(), costing(2), policy); ref == nil || !strings.Contains(ref.Message, "$18.5") {
+	if ref := second.authorizeMonthlyCap(t.Context(), costing(2), policy); ref == nil || !strings.Contains(ref.Message, "$18.5") ||
+		!strings.Contains(ref.Message, "$8 for the review in "+first.req.RepoRootPath()+" that started at 2026-05-15T12:00:00Z, until 2026-05-15T1") {
 		t.Errorf("refusal = %v, want one that counts the $8 of the run at work", ref)
 	}
 	if ref := first.authorizeMonthlyCap(t.Context(), costing(2), policy); ref != nil {

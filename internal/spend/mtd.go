@@ -40,7 +40,7 @@ const (
 
 // MonthFor returns the UTC calendar month YYYY-MM for t.
 func MonthFor(t time.Time) string {
-	return t.UTC().Format("2006-01")
+	return t.UTC().Format(monthLayout)
 }
 
 // AggregateMTD scans every bundle under stateDir (the per-repo state

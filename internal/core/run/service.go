@@ -654,6 +654,8 @@ type state struct { //nolint:govet // request first: the service reads one invoc
 	ws          *workspace
 	box         *reviewBox
 	twoFinders  bool
+	// held is true once something is held in the month for this run.
+	held bool
 	// unlimited is true of a run with one finder that no spend limit holds.
 	unlimited bool
 }
