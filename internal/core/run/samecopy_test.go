@@ -416,6 +416,11 @@ func (s *scene) compare() bool {
 	s.t.Helper()
 	want, wantErr := s.copyWith(s.oldTake)
 	got, gotErr := s.copyWith(s.newTake)
+	if wantErr != nil && strings.Contains(wantErr.Error(), "holds tree") {
+		// The old way looked at its copy once more, without the attributes that
+		// nobody tracks, and refused if they had counted.
+		return gotErr == nil
+	}
 	if (wantErr == nil) != (gotErr == nil) {
 		s.t.Errorf("the copy says %v, and the worktree %v", gotErr, wantErr)
 	}
