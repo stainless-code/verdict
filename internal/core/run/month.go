@@ -217,8 +217,10 @@ func (st *state) takeOverMonth(ctx context.Context, ended string) {
 		err = errors.Join(append(bad, cmp.Or(err, spend.EndHold(place.Base, place.Month, ended)))...)
 	}
 	if err != nil {
+		// The remedies end in "then re-run", and this review is done and paid for.
+		why := strings.NewReplacer("\n", "; ", ", then re-run", "").Replace(err.Error())
 		st.warn("this changes nothing in your review, but the sum of the month lacks what it cost until verdict runs in " +
-			"this repository again: " + strings.ReplaceAll(err.Error(), "\n", "; "))
+			"this repository again: " + why)
 	}
 }
 

@@ -218,7 +218,7 @@ func reviewOverDamage(t *testing.T, damage func(t *testing.T, base, file string)
 		t.Fatal(ref)
 	}
 	told := slices.DeleteFunc(slices.Clone(resp.Warnings), func(w string) bool { return !strings.Contains(w, "sum of the month") })
-	if len(told) != 1 || !strings.Contains(told[0], filepath.ToSlash(base)) {
-		t.Errorf("warnings = %q, want one that names the file", resp.Warnings)
+	if len(told) != 1 || !strings.Contains(told[0], filepath.ToSlash(base)) || strings.Contains(told[0], "re-run") {
+		t.Errorf("warnings = %q, want one that names the file and asks for no second review", resp.Warnings)
 	}
 }
