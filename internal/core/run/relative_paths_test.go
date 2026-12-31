@@ -24,15 +24,20 @@ func TestEveryReviewerIsToldToPassRelativePaths(t *testing.T) {
 		t.Fatalf("launches = %v, want a repair round of a finder and of a cross-checker", cmdr.calls)
 	}
 	for phase, prompts := range cmdr.prompts {
-		for i, prompt := range prompts {
-			if !strings.Contains(prompt, relativeLine) || strings.Contains(prompt, req.RepoRootPath()) {
-				t.Errorf("%s, launch %d: the prompt lacks the line or holds the checkout's own path:\n%s", phase, i+1, prompt)
-			}
-		}
+		assertRelative(t, phase, prompts, req.RepoRootPath())
 	}
 	const file = "Write your results to that file with your file tool: an answer in the chat is not read."
 	if got := cmdr.prompts["x-cross-1"][0]; !strings.Contains(got, file) || strings.Contains(got, "Return {") {
 		t.Errorf("the cross-check prompt does not ask for the file alone:\n%s", got)
+	}
+}
+
+func assertRelative(t *testing.T, phase string, prompts []string, checkout string) {
+	t.Helper()
+	for i, prompt := range prompts {
+		if !strings.Contains(prompt, relativeLine) || strings.Contains(prompt, checkout) {
+			t.Errorf("%s, launch %d: the prompt lacks the line or holds the checkout's own path:\n%s", phase, i+1, prompt)
+		}
 	}
 }
 
