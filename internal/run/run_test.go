@@ -1,6 +1,7 @@
 package run
 
 import (
+	"cmp"
 	"os"
 	"path/filepath"
 	"slices"
@@ -657,9 +658,10 @@ func TestReentryOfPrintAsksForOneFinder(t *testing.T) {
 		flags flags
 	}{
 		{"verdict run acme/app 42 --finders 1 --agent claude --print", flags{print: true}},
+		{"verdict run acme/app 42 --finders 1 --agent claude --print", flags{print: true, rounds: "3"}},
 		{"verdict run acme/app 42 --agent claude", flags{}},
 	} {
-		tc.flags.agent, tc.flags.timeout, tc.flags.rounds = "claude", DefaultTimeoutS, DefaultRounds
+		tc.flags.agent, tc.flags.timeout, tc.flags.rounds = "claude", DefaultTimeoutS, cmp.Or(tc.flags.rounds, DefaultRounds)
 		if got := refusalReentry(testReq(), &tc.flags, false, nil, nil, ref); got != tc.want {
 			t.Errorf("re-entry = %s, want %s", got, tc.want)
 		}

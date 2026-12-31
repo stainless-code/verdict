@@ -7276,6 +7276,9 @@ finders, cross-checkers, repair rounds and a second launch together. It is where
   nobody knows whether it was done. With two finders a finished reviewer is kept,
   no cross-check is started, and `--resume` launches only what is missing. Each
   run has the whole limit to itself, a resumed one too.
+- **A run that ends well** says at its end what it cost beside the limit. It
+  warns when that was more than the limit, or when the agent reported no cost for
+  a launch, so that the limit could not be checked.
 - An agent whose cost verdict cannot read refuses `budget-unpriceable` before
   anything starts, as `loop --max-cost-usd` does. A launch that does not say what
   it cost ends the run before the next one. A higher limit does not help then.

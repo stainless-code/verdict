@@ -52,6 +52,8 @@ func oneReviewer(t *testing.T, review string, res core.Result, err error) (*core
 	return req, cmdr, inner.dir
 }
 
+const brokeOff = `{"type":"result","subtype":"error_during_execution","is_error":true,"total_cost_usd":0.4}`
+
 func TestAnUnfinishedReviewerLeavesNoReview(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
@@ -62,12 +64,14 @@ func TestAnUnfinishedReviewerLeavesNoReview(t *testing.T) {
 	}{
 		"it failed":            {res: core.Result{ExitCode: 1}, code: codeAgentFailed, says: "claude exited 1"},
 		"it ran out of time":   {res: core.Result{ExitCode: -1, TimedOut: true}, code: codeAgentTimeout, says: "watchdog"},
+		"it broke off, exit 0": {res: core.Result{Stdout: brokeOff}, code: codeAgentFailed, says: "exited 0, but reports that it broke off (error_during_execution)"},
 		"it left processes":    {res: core.Result{Unended: true}, code: codeAgentFailed, says: "left processes running"},
 		"its end is not known": {err: errors.New("wait: lost"), code: codeAgentSpawnFailed, says: "wait: lost"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			req, _, dir := oneReviewer(t, earlyReview, tc.res, tc.err)
+			req.SpendReceipt = true // as the command line always asks for
 			if _, ref := Run(t.Context(), req); ref == nil || ref.Code != tc.code {
 				t.Fatalf("run = %v, want %s", ref, tc.code)
 			}
@@ -389,12 +393,14 @@ func TestTheMarkIsNamedBeforeTheMissingFile(t *testing.T) {
 // claude writes its file and crosses the limit with its closing sentence.
 func TestAReviewerStoppedAtTheCostLimitLeavesNoReview(t *testing.T) {
 	t.Parallel()
-	req, cmdr, dir := oneReviewer(t, earlyReview, core.Result{ExitCode: 1, Stdout: claudeStopped}, nil)
-	req.MaxCostUSD = "1.5"
-	if _, ref := Run(t.Context(), req); ref == nil || ref.Code != codeRunCostLimit || cmdr.calls != 1 {
-		t.Fatalf("run = %v after %d launches, want %s", ref, cmdr.calls, codeRunCostLimit)
+	for _, exit := range []int{0, 1} {
+		req, cmdr, dir := oneReviewer(t, earlyReview, core.Result{ExitCode: exit, Stdout: claudeStopped}, nil)
+		req.MaxCostUSD = "1.5"
+		if _, ref := Run(t.Context(), req); ref == nil || ref.Code != codeRunCostLimit || cmdr.calls != 1 {
+			t.Fatalf("exit %d: run = %v after %d launches, want %s", exit, ref, cmdr.calls, codeRunCostLimit)
+		}
+		assertNoReview(t, req, dir, "claude stopped at its limit before it finished")
 	}
-	assertNoReview(t, req, dir, "claude stopped at its limit before it finished")
 }
 
 // A review with something to repair is none either when the limit leaves too

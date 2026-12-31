@@ -76,6 +76,26 @@ func StoppedAtCost(t *Tap) bool {
 	return subtype == "error_max_budget_usd"
 }
 
+// EndedInError is how an agent says that it broke off, whatever its exit status
+// is: the kind of error, or "" for one that ended well or says nothing.
+func EndedInError(t *Tap) string {
+	if t == nil || t.format != agentcatalog.UsageClaudeJSON {
+		return ""
+	}
+	_, last, _, ok := t.settled()
+	if !ok {
+		return ""
+	}
+	obj, ok := claudeResult(last)
+	if !ok || string(obj["is_error"]) != "true" {
+		return ""
+	}
+	if subtype, ok := str(obj, "subtype"); ok && subtype != "" && subtype != "success" {
+		return subtype
+	}
+	return "an error"
+}
+
 func claudeText(last []byte) (string, bool) {
 	obj, ok := claudeResult(last)
 	if !ok {

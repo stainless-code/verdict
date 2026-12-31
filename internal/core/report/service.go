@@ -275,6 +275,15 @@ func (st *state) nameUnfinished(ref *core.RefusalError) *core.RefusalError {
 	if st.unfinished != "" && ref.Code == readcommon.CodeMissingFindings {
 		ref.Message = core.Msgf("no review of this bundle is recorded, and the latest one cannot be: the reviewer did not finish: %s",
 			st.unfinished)
+		return ref
+	}
+	if ref.Code != readcommon.CodeMissingFindings {
+		return ref
+	}
+	if left := panelcore.NoReviewLeft(st.dir); left != nil {
+		left.Code = ref.Code
+		left.Message = core.Msgf("no review of this bundle is recorded: %s", core.Trusted(left.Message))
+		return left
 	}
 	return ref
 }

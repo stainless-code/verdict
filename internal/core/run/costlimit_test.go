@@ -341,3 +341,22 @@ func warnedBefore(t *testing.T, limit, monthly, agent string, env map[string]str
 	}
 	return before
 }
+
+func TestAReviewWithALimitSaysWhatItCost(t *testing.T) {
+	t.Parallel()
+	for answer, want := range map[string]string{
+		pricedAnswer("done", "0.25"): "» cost: $0.25 of --max-cost-usd 1",
+		pricedAnswer("done", "5"):    "this review cost $5, more than --max-cost-usd 1",
+		"done":                       "the agent reported no cost for a launch, so --max-cost-usd 1 could not be checked",
+	} {
+		req, _, _ := oneReviewer(t, earlyReview, core.Result{Stdout: answer}, nil)
+		said := &collector{}
+		req.Progress, req.MaxCostUSD = said, "1"
+		if _, ref := Run(t.Context(), req); ref != nil {
+			t.Fatal(ref)
+		}
+		if last := strings.Join(append(said.human, said.warns...), "\n"); strings.Count(last, want) != 1 {
+			t.Errorf("said %q, want one line %q", last, want)
+		}
+	}
+}

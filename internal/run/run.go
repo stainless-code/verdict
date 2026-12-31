@@ -136,7 +136,7 @@ func refusalReentry(req *readcommon.Request, f *flags, jsonMode bool, environ []
 	}
 	if ref.Code == "bad-flags" && (f.print || f.stage != "") {
 		one := *f
-		one.finders, f = "1", &one
+		one.finders, one.rounds, f = "1", DefaultRounds, &one
 	}
 	resume := f.resume
 	switch {

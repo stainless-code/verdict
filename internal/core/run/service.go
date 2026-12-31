@@ -122,6 +122,7 @@ func checkAgents(agents []config.PersonalAgent) *core.RefusalError {
 func execute(ctx context.Context, st *state) (resp *core.RunResponse, ref *core.RefusalError) {
 	defer func() {
 		ref = st.limitFirst(ref)
+		st.sayCost(ref)
 		st.carry(resp, ref)
 	}()
 	st.meter = &meter{}
@@ -1140,12 +1141,23 @@ func (st *state) verdict(ctx context.Context, args *launchArgs, spawn spawned, s
 		return st.refuse(codeAgentTimeout, fmt.Sprintf(
 			"%s ran past the %ds watchdog and was killed (raise --timeout)",
 			args.def.Name, args.timeout))
-	case res.ExitCode != 0:
+	case spawn.brokeOff():
 		return st.agentFailed(args, spawn)
 	case streamFailed:
 		return st.streamFailed(args, res, reason, detail)
 	}
 	return st.artifactRefusal(args, art, spawn)
+}
+
+func (s spawned) brokeOff() bool {
+	return s.res.ExitCode != 0 || agentusage.EndedInError(s.tap) != ""
+}
+
+func (s spawned) end() string {
+	if s.res.ExitCode == 0 {
+		return core.Msgf("exited 0, but reports that it broke off (%s)", agentusage.EndedInError(s.tap))
+	}
+	return core.Msgf("exited %d", s.res.ExitCode)
 }
 
 func (st *state) agentFailed(args *launchArgs, out spawned) *core.RefusalError {
@@ -1162,8 +1174,8 @@ func (st *state) agentFailed(args *launchArgs, out spawned) *core.RefusalError {
 	if hint != "" {
 		hint = newline + hint
 	}
-	return &core.RefusalError{Code: codeAgentFailed, AgentUsageLimited: limited, Message: core.Msgf("%s exited %d%s%s",
-		args.def.Name, res.ExitCode, core.Trusted(st.agentOutput(args, out)), hint)}
+	return &core.RefusalError{Code: codeAgentFailed, AgentUsageLimited: limited, Message: core.Msgf("%s %s%s%s",
+		args.def.Name, core.Trusted(out.end()), core.Trusted(st.agentOutput(args, out)), hint)}
 }
 
 // Windows installs the same CLI behind an extension.

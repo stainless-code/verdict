@@ -254,6 +254,24 @@ func (st *state) costSoFar() string {
 	return cost + wholeLimitAgain
 }
 
+// sayCost ends a review that had a limit with what it cost. A refusal by the
+// limit says it itself.
+func (st *state) sayCost(ref *core.RefusalError) {
+	if ref != nil || st.req.MaxCostUSD == "" || !st.meter.launched() {
+		return
+	}
+	spent, known := st.meter.total()
+	switch {
+	case !known || spent.partial:
+		st.warn(core.Msgf("the agent reported no cost for a launch, so %s %s could not be checked", flagMaxCost, st.req.MaxCostUSD))
+	case spend.Exceeds(spent.usd, st.req.MaxCostUSD):
+		st.warn(core.Msgf("this review cost $%s, more than %s %s: the limit is checked between two launches, and inside one "+
+			"only claude can stop", spend.DisplayUSD(spent.usd), flagMaxCost, st.req.MaxCostUSD))
+	default:
+		st.human(core.Msgf("» cost: $%s of %s %s", spend.DisplayUSD(spent.usd), flagMaxCost, st.req.MaxCostUSD))
+	}
+}
+
 // limitFirst is the refusal of a run that a limit stopped: what stopped the
 // review is the limit, and ref is what is missing for it.
 func (st *state) limitFirst(ref *core.RefusalError) *core.RefusalError {
