@@ -64,21 +64,24 @@ type ServerAttach struct {
 
 // Launch describes one non-interactive invocation.
 type Launch struct {
-	Shell              Shell
-	BoxedArgs          []string
-	OwnBox             OwnBox
-	Usage              *Usage
-	Project            ProjectConfig
-	Tooling            Tooling
-	Web                Web
-	MCPOff             MCPOff
-	ProxySetting       *SeedKey
-	KeyEnvCitation     string
-	Citation           string
-	Name               string
-	Binary             string
-	Install            string
-	ModelFlag          string
+	Shell          Shell
+	BoxedArgs      []string
+	OwnBox         OwnBox
+	Usage          *Usage
+	Project        ProjectConfig
+	Tooling        Tooling
+	Web            Web
+	MCPOff         MCPOff
+	ProxySetting   *SeedKey
+	KeyEnvCitation string
+	Citation       string
+	Name           string
+	Binary         string
+	Install        string
+	ModelFlag      string
+	// CostLimitFlag is the CLI's own option for the most one launch may cost in
+	// USD, "" for a CLI that has none.
+	CostLimitFlag      string
 	ModelAliasCitation string
 	PromptFlag         string
 	Source             string
@@ -522,6 +525,10 @@ var catalog = []Agent{
 			EgressHosts:    []string{hostAnthropic, hostClaudeSignIn},
 			EgressEnv:      []string{"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1"},
 			EgressCitation: egressVerifiedLive,
+			// It ends the run after the answer that crosses the amount, exits 1
+			// and still reports the whole cost (tried with 2.1.358). Of two
+			// such options the last one counts.
+			CostLimitFlag:  "--max-budget-usd",
 			Args:           []string{"-p"},
 			ResumeArgs:     []string{"-c"},
 			ResumeCitation: docClaudeCLI,

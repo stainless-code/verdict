@@ -57,16 +57,19 @@ const (
 	agentShellFlag  = "--allow-agent-shell"
 	unsandboxedFlag = "--allow-unsandboxed-review"
 	coverageFlag    = "--require-coverage"
+	maxCostFlag     = "--max-cost-usd"
 )
 
 const verbsWanted = "--agent <name>, --recipe <slug>, --stage <n>, --timeout <secs>, --rounds <n>, " +
 	"--finders <1|2>, --budget <" + budget.RequestAuto + "|" + budget.TierLight + "|" + budget.TierStandard + "|" +
-	budget.TierDeep + ">, --consent-over-budget, --resume, --allow-shell, --allow-agent-tooling, --allow-agent-shell, " +
+	budget.TierDeep + ">, --max-cost-usd <usd>, " +
+	"--consent-over-budget, --resume, --allow-shell, --allow-agent-tooling, --allow-agent-shell, " +
 	"--allow-unsandboxed-review, " +
 	"--require-coverage, --print, -- <agent args>, --json"
 
 // Run executes `run <owner/repo> <pr|local-name> --agent <name> [--recipe
-// <slug>] [--stage <n>] [--timeout <secs>] [--rounds <n>] [--allow-shell]
+// <slug>] [--stage <n>] [--timeout <secs>] [--rounds <n>] [--max-cost-usd
+// <usd>] [--allow-shell]
 // [--allow-agent-tooling] [--allow-agent-shell] [--allow-unsandboxed-review]
 // [--require-coverage] [--print] [-- <agent args>...] [--json]`, returning
 // the process exit code. A non-zero agent exit is preserved as this process's
@@ -167,6 +170,7 @@ func runRequest(r *cli.Runner, req *readcommon.Request, flags *flags) *core.RunR
 		RoundsRaw:              requestedRounds(flags),
 		FindersRaw:             flags.finders,
 		BudgetRaw:              flags.budget,
+		MaxCostUSD:             flags.maxCost,
 		Print:                  flags.print,
 		Resume:                 flags.resume,
 		ReviewEmpty:            true,
@@ -193,6 +197,7 @@ func requestedRounds(f *flags) string {
 type flags struct {
 	finders         string
 	budget          string
+	maxCost         string
 	agent           string
 	recipe          string
 	stage           string
@@ -250,7 +255,7 @@ func (f *flags) switchFor(flag string) *bool {
 func parseToken(r *cli.Runner, f *flags, args []string, i int) (int, int, bool) {
 	a := args[i]
 	switch a {
-	case "--agent", recipeFlag:
+	case "--agent", recipeFlag, maxCostFlag:
 		return parseNameFlag(r, f, args, i)
 	case findersFlag:
 		return parseFindersFlag(r, f, args, i)
@@ -273,12 +278,18 @@ func parseToken(r *cli.Runner, f *flags, args []string, i int) (int, int, bool) 
 func parseNameFlag(r *cli.Runner, f *flags, args []string, i int) (int, int, bool) {
 	a := args[i]
 	operand, dst := "<name>", &f.agent
-	if a == recipeFlag {
+	switch a {
+	case recipeFlag:
 		operand, dst = "<slug>", &f.recipe
+	case maxCostFlag:
+		operand, dst = "<usd>", &f.maxCost
 	}
 	v, next, u := cli.FlagValue(args, i, a, operand)
 	if u != nil {
 		return i, r.ReportUsage(u), true
+	}
+	if a == maxCostFlag && v == "" {
+		return i, r.ReportUsage(cli.MissingValue(a, operand)), true
 	}
 	*dst = v
 	return next, 0, false
@@ -398,6 +409,7 @@ func flagArgv(f *flags, resume bool) []string {
 	}
 	add(f.finders != "", findersFlag, f.finders)
 	add(f.budget != "", budgetFlag, f.budget)
+	add(f.maxCost != "", maxCostFlag, f.maxCost)
 	add(resume, "--resume")
 	add(f.allowShell, allowShellFlag)
 	add(f.agentTooling, toolingFlag)

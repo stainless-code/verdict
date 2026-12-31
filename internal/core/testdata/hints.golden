@@ -256,6 +256,7 @@ review-sandbox-unavailable	try: fix what the message names, then re-run; verdict
 review-unfinished	try: start the review again with 'verdict run' and let it end; to write the review yourself instead, delete review.json and review.unfinished.json from the bundle first
 rigor-below-floor	try: deepen the evidence for the named findings, or re-run with --force to publish them and record the bypass
 rounds-path-unsafe	try: remove the named path from the bundle (verdict owns it as a plain directory), then re-run
+run-cost-limit	try: run again with a higher --max-cost-usd, or, where the message offers it, with --resume, which keeps the reviewers that finished
 run-mismatch	try: pick another --run, or delete the existing run directory
 sandbox-unavailable	try: on Linux install bubblewrap and allow unprivileged user namespaces; on macOS sandbox-exec ships with the OS — or re-run without --sandbox on a command you trust
 sarif-too-large	try: split or trim the SARIF report under 8 MiB before ingesting

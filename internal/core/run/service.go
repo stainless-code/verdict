@@ -50,6 +50,7 @@ const (
 	codeNoArtifact       = "no-review-artifact"
 	codeStaleArtifact    = "stale-review-artifact"
 	codeSpendCapped      = "spend-capped"
+	codeBudgetUnknown    = "budget-unknown"
 	codeUnknownAgent     = "unknown-agent"
 	codeRecordFailed     = "agent-record-failed"
 	codeSeedPathUnsafe   = "seed-path-unsafe"
@@ -148,6 +149,9 @@ func (st *state) launchAgent(ctx context.Context, dir string) (*core.RunResponse
 	if ref := st.settleRow(&def); ref != nil {
 		return nil, ref
 	}
+	if ref := st.settleCostLimit(&def); ref != nil {
+		return nil, ref
+	}
 	timeout, ref := st.timeout()
 	if ref != nil {
 		return nil, ref
@@ -228,6 +232,7 @@ func (st *state) argsForTarget(def *agentcatalog.Launch, timeout int, target lau
 		args.prompt = strings.ReplaceAll(args.prompt, st.promptBundle(dir)+"/procedure.md", procedure)
 	}
 	args.argv = argvFor(&args.def, args.model(), args.fixed(), st.req.PassThrough, args.prompt)
+	st.shareCost([]*launchArgs{args})
 	return args, nil
 }
 
@@ -669,7 +674,9 @@ type launchTarget struct {
 }
 
 type launchArgs struct {
-	guard    func() *core.RefusalError
+	guard func() *core.RefusalError
+	// purse holds the reviewer to --max-cost-usd.
+	purse    *purse
 	target   launchTarget
 	def      agentcatalog.Launch
 	bin      string
@@ -1141,6 +1148,9 @@ func (st *state) verdict(ctx context.Context, args *launchArgs, spawn spawned, s
 }
 
 func (st *state) agentFailed(args *launchArgs, out spawned) *core.RefusalError {
+	if args.purse != nil && agentusage.StoppedAtCost(out.tap) {
+		return st.stoppedAtCost(args)
+	}
 	res := out.res
 	binary := limitName(args)
 	limited := agentUsageLimited(binary, len(args.usage) != 0 || (binary == nameCodex && codexJSON(args.argv)), res)

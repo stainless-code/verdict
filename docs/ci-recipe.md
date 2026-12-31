@@ -180,6 +180,35 @@ kernel holes are often reached through them. No generated file does it.
 helps. An agent without a verified way to its model from inside the sandbox
 (`cursor`, for one) refuses on Linux in any case: use a macOS runner for it.
 
+## Limit what reviews cost
+
+Three limits, and what each can hold in CI:
+
+- **A monthly limit at your provider holds.** Give CI a key of its own and set the
+  limit there, whatever tool uses the key:
+  [Anthropic](https://platform.claude.com/docs/en/api/rate-limits) has spend
+  limits per workspace,
+  [OpenAI](https://developers.openai.com/api/docs/guides/spend-limits) per
+  organization, project or key, and
+  [OpenRouter](https://openrouter.ai/docs/api-reference/limits) per key. OpenAI
+  stops at the amount only with the hard limit turned on; otherwise it only
+  reports it.
+- **A limit per review narrows the damage of one run.** `verdict run
+--max-cost-usd <usd>`, or `max-cost-usd` in the Action, counts all launches of
+  one run and starts no further one once they cost that much. `claude` also
+  stops inside a launch, after the answer that crosses the amount. `codex`,
+  `opencode` and `pi` have no such option, so one launch of theirs can go past
+  it. A review that reaches the limit has cost money and is not posted, so set it
+  well above what one usually costs: `verdict report <owner/repo> <pr> --cost`
+  shows that.
+- **`monthly_budget_usd` cannot hold here.** It adds up what the checkout has
+  recorded in `.verdict/state`, and a job on a fresh runner starts without the
+  costs of the others. `run` warns when it finds such a limit and `CI` is set.
+  Carrying the total in the runner's cache does not help: on GitHub the cache of
+  one pull request is
+  [not restored in another](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching),
+  and elsewhere it is not guaranteed.
+
 ## Merge gating
 
 Branch protection should require the recipe's job name (`review + merge gate` in the

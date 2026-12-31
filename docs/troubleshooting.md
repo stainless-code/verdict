@@ -1596,6 +1596,12 @@ Cause: the bundle's `.run.rounds` entry is a symlink or another non-directory, s
 
 Fix: remove the named path from the bundle, then re-run.
 
+## `run-cost-limit`
+
+Cause: `run --max-cost-usd` ended the run. Its launches cost as much as the limit allows, `claude` stopped at its share of it, or a launch did not say what it cost, so the limit could not be held. The message says what the run cost and what is missing.
+
+Fix: with two finders, where the message offers it, re-run with `--resume`: finished reviewers are kept, and the new run has the whole limit to itself. Otherwise run again with a higher `--max-cost-usd`, or with a smaller change (`fetch` with a paths filter). See [A limit for one run](manual.md#a-limit-for-one-run-run---max-cost-usd).
+
 ## `run-mismatch`
 
 Cause: `.verdict/backtest/<run>/run.json` exists with a different mode or window than this invocation, so replay would grade one resolution against another.

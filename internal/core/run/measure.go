@@ -67,6 +67,13 @@ func (m *meter) add(measured agentusage.Measurement) {
 	m.priced = append(m.priced, measured)
 }
 
+// launched is true once an agent was started, whatever it said of its cost.
+func (m *meter) launched() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return len(m.priced)+m.unpriced > 0
+}
+
 func (m *meter) miss() {
 	if m == nil {
 		return
@@ -152,7 +159,7 @@ func usageFlag(args []string) string {
 }
 
 func (a *launchArgs) fixed() []string {
-	return slices.Concat(a.usage, a.restriction, a.def.Shell.AgentArgs(), a.review, a.grant)
+	return slices.Concat(a.usage, a.costArgs(), a.restriction, a.def.Shell.AgentArgs(), a.review, a.grant)
 }
 
 func (st *state) spawnAgent(ctx context.Context, args *launchArgs, prompt string) (spawned, error) {

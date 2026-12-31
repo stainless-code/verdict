@@ -665,3 +665,19 @@ func TestReentryOfPrintAsksForOneFinder(t *testing.T) {
 		}
 	}
 }
+
+func TestTheCostLimitIsPassedOnAndRepeated(t *testing.T) {
+	r, _, _ := testRunner()
+	parsed, _, done := parseFlags(r, []string{"--agent", "claude", "--max-cost-usd", "2.50"})
+	if done || runRequest(r, testReq(), &parsed).MaxCostUSD != "2.50" {
+		t.Fatalf("parsed = %+v, want the limit in the request", parsed)
+	}
+	if got := reentry(testReq(), &parsed, false, true, nil); got != "verdict run acme/app 42 --max-cost-usd 2.50 --resume --agent claude" {
+		t.Errorf("re-entry = %s, want the limit in it", got)
+	}
+	for _, args := range [][]string{{"--max-cost-usd"}, {"--max-cost-usd", ""}} {
+		if _, code, done := parseFlags(r, args); !done || code != 2 {
+			t.Errorf("%q: done %t, exit %d; want a usage error", args, done, code)
+		}
+	}
+}

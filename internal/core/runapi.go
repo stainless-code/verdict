@@ -27,9 +27,12 @@ type RunRequest struct { //nolint:govet // field grouping documents the request 
 	TimeoutRaw        string
 	FindersRaw        string
 	RoundsRaw         string
-	ProbeTimeout      time.Duration
-	Print             bool
-	Resume            bool
+	// MaxCostUSD stops the run before a launch once its launches cost that
+	// much, "" for no limit. An agent CLI with a limit of its own gets it too.
+	MaxCostUSD   string
+	ProbeTimeout time.Duration
+	Print        bool
+	Resume       bool
 	// ReviewEmpty has the review of a change that leaves nothing to look at
 	// written without an agent.
 	ReviewEmpty            bool

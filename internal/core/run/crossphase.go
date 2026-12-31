@@ -520,7 +520,18 @@ func (c *coordinator) runCross(ctx context.Context) *core.RefusalError {
 		return ref
 	}
 	c.recordCrossPlans(plans)
+	c.shareCrossCost(plans)
 	return c.mergeCross(ctx, c.crossOutcomes(ctx, plans))
+}
+
+func (c *coordinator) shareCrossCost(plans []crossPlan) {
+	args := []*launchArgs{}
+	for i := range plans {
+		if !plans[i].skip && !plans[i].reuse {
+			args = append(args, plans[i].args)
+		}
+	}
+	c.st.shareCost(args)
 }
 
 func (c *coordinator) crossOutcomes(ctx context.Context, plans []crossPlan) []crossOutcome {

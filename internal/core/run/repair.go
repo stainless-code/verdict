@@ -11,6 +11,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -114,7 +115,7 @@ func (st *state) repairRound(ctx context.Context, args *launchArgs, rec *launche
 	prompt := st.roundPrompt(args, rep, in, k, n)
 	st.human(core.Msgf("» round %d/%d: %s (timeout %ds)", k, n, strings.Join(rec.Argv, " "), args.timeout))
 	if ref := st.admitNext(ctx, args); ref != nil {
-		return roundOutcome{stop: true, ref: ref}
+		return roundOutcome{stop: true, ref: unrepaired(ref, args, rep)}
 	}
 	roundStarted := st.now()
 	spawn, ref, spawnErr := st.spawnForFile(ctx, args, rec, prompt, launched)
@@ -184,6 +185,23 @@ func (st *state) checkedRound(args *launchArgs, rec *launcher, rep *core.RunRepa
 	last.stop = true
 	last.resp, last.ref, last.review = st.roundSucceeded(args, rec, rep, started, spawn, art, out.review, argSecrets)
 	return last
+}
+
+// unrepaired adds to a refusal of the next round what that round was for.
+func unrepaired(ref *core.RefusalError, args *launchArgs, rep *core.RunRepair) *core.RefusalError {
+	if len(rep.Attempts) == 0 {
+		return ref
+	}
+	problems := rep.Attempts[len(rep.Attempts)-1].Problems
+	rows := handOffRows(problems, len(slices.DeleteFunc(slices.Clone(problems), func(p core.Problem) bool {
+		return p.Level != core.ProblemLevelError
+	})))
+	if rows == "" {
+		return ref
+	}
+	more := *ref
+	more.Message = core.Msgf("%s\nstill to repair in %s: %s", core.Trusted(ref.Message), args.artifact, core.Trusted(rows))
+	return &more
 }
 
 func (st *state) publishRound(rep *core.RunRepair, k int) {

@@ -61,6 +61,21 @@ func Denials(t *Tap) []string {
 	return calls
 }
 
+// StoppedAtCost is true of an agent that ended itself at the cost limit it was
+// started with. Only claude has one and says so.
+func StoppedAtCost(t *Tap) bool {
+	if t == nil || t.format != agentcatalog.UsageClaudeJSON {
+		return false
+	}
+	_, last, _, ok := t.settled()
+	if !ok {
+		return false
+	}
+	obj, _ := claudeResult(last)
+	subtype, _ := str(obj, "subtype")
+	return subtype == "error_max_budget_usd"
+}
+
 func claudeText(last []byte) (string, bool) {
 	obj, ok := claudeResult(last)
 	if !ok {
