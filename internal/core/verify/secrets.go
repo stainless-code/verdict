@@ -50,12 +50,8 @@ func (c *checkoutSecrets) withhold(view *hostsandbox.View, readable, hidden []st
 		return nil, unavailable(err)
 	}
 	out := view.Withhold(ranks[:]...)
-	c.left = out.Left
-	if yours := slices.DeleteFunc(slices.Clone(out.Left), func(p string) bool {
-		return !slices.Contains(ranks[secretfiles.Untracked], p)
-	}); len(yours) > 0 {
-		return nil, sandboxUnavailable(core.Msgf("the sandbox has no room to hide %d secret file(s) that git ignores in the checkout, "+
-			"and the command could read them by their absolute path: %s", len(yours), someOf(yours)))
+	if ref := c.judgeLeft(out.Left, ranks[secretfiles.Untracked]); ref != nil {
+		return nil, ref
 	}
 	for _, dir := range secretfiles.ExistingDirs(c.States, hidden) {
 		out.Argv = append(out.Argv, hostsandbox.Tmpfs, dir)
@@ -63,6 +59,17 @@ func (c *checkoutSecrets) withhold(view *hostsandbox.View, readable, hidden []st
 		out.Hidden = append(out.Hidden, dir)
 	}
 	return out, unavailable(c.tries.Hides(out.Hidden))
+}
+
+// judgeLeft refuses files that git ignores, and keeps the others to name them.
+func (c *checkoutSecrets) judgeLeft(left, ignored []string) *core.RefusalError {
+	c.left = left
+	yours := slices.DeleteFunc(slices.Clone(left), func(p string) bool { return !slices.Contains(ignored, p) })
+	if len(yours) == 0 {
+		return nil
+	}
+	return sandboxUnavailable(core.Msgf("the sandbox has no room to hide %d secret file(s) that git ignores in the checkout, "+
+		"and the command could read them by their absolute path: %s", len(yours), core.Trusted(someOf(yours))))
 }
 
 // seatbelt is the macOS half. It denies by name, so a file made while the

@@ -8662,11 +8662,23 @@ or a refresh's temporary file is the same secret. The rule is on the name, so it
 also hides `~/.aws-sam` or `~/.config/ghostty`, and, `~/.env` being an
 [agent login file](#agent-login-files), `~/.envrc`.
 
-The rest of your checkout stays readable, by its absolute path, and with it the
-`.env` that git ignores and the raw diffs in `.verdict/state`. That is different
-from the [review sandbox](#review-sandbox), and on purpose: the tests of a project
-may need its `.env`. The command has no network to send it out, but what it
-prints is stored in the review folder.
+Your checkout stays readable by its absolute path, except for its secret files:
+`.env`, `*.pem` and the rest of the built-in secret rule, in the checkout and in
+every worktree of its repository, and `.verdict/state`, which holds raw diffs.
+The [review sandbox](#review-sandbox) hides the same. The command's own copy never
+had the files that git ignores; it has those that git tracks, and what
+`verify.share` lends it stays whole. A test that needs a value from your `.env`
+gets it through `--env-allowlist`.
+
+The secret files of **other projects on this machine stay readable** by their full
+path: to hide them, verdict would have to look through the whole disk. The command
+has no network to send them out, but what it prints is stored in the review
+folder. `verify` says so with every `--sandbox` run.
+
+On Linux the sandbox has room for a few thousand hidden files. If a file that git
+ignores finds none, or the checkout is too large to look through in 20 seconds,
+`verify` refuses `sandbox-unavailable` and runs nothing. A tracked file or one in
+`node_modules` that finds none is named in a warning.
 
 A missing entry gets no mount of its own. A reviewed root inside one of these paths,
 or inside a directory hidden as a copy of one, refuses `sandbox-unavailable`,

@@ -1,7 +1,7 @@
-// Package secretfiles finds the secret files of a checkout and the folders that
-// hold raw diffs, so that a sandbox can hide them where they lie. A command in a
-// sandbox gets a copy without them, but one that takes an absolute path reads
-// the checkout too, where the files that git ignores are as well.
+// Package secretfiles finds the secret files of a checkout and the folders
+// that hold raw diffs, so that a sandbox can hide them where they lie. A
+// command in a sandbox gets a copy without them, but one that takes an absolute
+// path reads the checkout too, where the files that git ignores are as well.
 package secretfiles
 
 import (
@@ -64,7 +64,7 @@ type Checkout struct {
 	States []string
 }
 
-// UnhiddenError is a refusal to start beside secret files that cannot be hidden.
+// UnhiddenError refuses to start beside secret files that cannot be hidden.
 type UnhiddenError struct{ Text string }
 
 // Error implements error.
@@ -213,6 +213,8 @@ const (
 	Ranks
 )
 
+// Files are the secret files below the roots by rank, without those that keep
+// names.
 func (c *Checkout) Files(keep func(string) bool) (ranks [Ranks][]string, err error) {
 	walk := secretWalk{rules: exclude.Secrets(), keep: keep, states: c.States, until: time.Now().Add(walkLimit)}
 	for _, root := range c.Roots {
@@ -286,10 +288,13 @@ func (w *secretWalk) visit(p string, d fs.DirEntry, err error) error {
 	return nil
 }
 
+// AtOrIn reports whether p is one of dirs or lies in one.
 func AtOrIn(p string, dirs []string) bool {
 	return slices.ContainsFunc(dirs, func(dir string) bool { return hostsandbox.Within(p, dir) })
 }
 
+// ExistingDirs are the folders among paths, each once and by its real name,
+// without those that are hidden already.
 func ExistingDirs(paths, hidden []string) []string {
 	var out []string
 	for _, path := range paths {
@@ -301,6 +306,7 @@ func ExistingDirs(paths, hidden []string) []string {
 	return out
 }
 
+// SeatbeltStates denies reading the review folders.
 func (c *Checkout) SeatbeltStates(b *strings.Builder) error {
 	for _, state := range hostsandbox.ExpandRealpaths(c.States) {
 		// A state folder that is a link leads to one of any name.
@@ -316,6 +322,7 @@ func (c *Checkout) SeatbeltStates(b *strings.Builder) error {
 	return nil
 }
 
+// SeatbeltFiles denies reading the secret files, except where [Except] says.
 func (c *Checkout) SeatbeltFiles(b *strings.Builder, except string) error {
 	secret, cleared := Regexes(exclude.Secrets())
 	for _, root := range hostsandbox.ExpandRealpaths(c.Roots) {

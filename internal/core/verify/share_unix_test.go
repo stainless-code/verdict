@@ -302,7 +302,7 @@ func TestBwrapBindsSharesReadOnlyOverTheRoot(t *testing.T) {
 	defer func() { _ = held.Close() }()
 	argv, ref := bwrapArgv(root, sandboxInputs{
 		childEnv: []string{"HOME=" + home},
-		shared:   &[]sharedDir{{dir: held, rel: "web/node_modules", real: target}},
+		checkout: &checkoutInputs{shared: &[]sharedDir{{dir: held, rel: "web/node_modules", real: target}}},
 	})
 	if ref != nil {
 		t.Fatalf("bwrapArgv: %v", ref)
@@ -333,7 +333,11 @@ func TestShareBindHoldsTheCheckedDirectoryAcrossASwap(t *testing.T) {
 		t.Fatalf("takeSnapshot: %s: %s", ref.Code, ref.Message)
 	}
 	defer st.finishSnapshot(t.Context(), snap, nil)
-	sb, ref := linuxSandboxMechanism(snap.dir, st.sandboxInputs(), false)
+	in, ref := st.sandboxInputs(t.Context(), coreexec.Watchdog{})
+	if ref != nil {
+		t.Fatal(ref)
+	}
+	sb, ref := linuxSandboxMechanism(snap.dir, in, false)
 	if ref != nil {
 		t.Fatalf("linuxSandboxMechanism: %s: %s", ref.Code, ref.Message)
 	}
@@ -390,7 +394,7 @@ func TestSandboxRefusesAShareHoldingACredential(t *testing.T) {
 	root := gitRoot(t)
 	for _, rel := range []string{".config", ".ssh", ".ssh/keys"} {
 		in := homeInputs(home)
-		in.shared = &[]sharedDir{openShare(t, home, rel)}
+		in.checkout = &checkoutInputs{shared: &[]sharedDir{openShare(t, home, rel)}}
 		argv, ref := bwrapArgv(root, in)
 		if ref == nil || ref.Code != codeSandboxUnavailable ||
 			!strings.Contains(ref.Message, `verify.share entry "`+rel+`"`) {

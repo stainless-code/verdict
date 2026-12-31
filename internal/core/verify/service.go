@@ -217,10 +217,22 @@ func (st *state) sandboxed(ctx context.Context, commander core.Commander, workDi
 	if workDir == literal {
 		workDir = root
 	}
-	in := st.sandboxInputs()
-	if in.secrets, ref = st.checkoutSecrets(ctx, commander); ref != nil {
+	in, ref := st.sandboxInputs(ctx, commander)
+	if ref != nil {
 		return nil, ref
 	}
+	sb, ref := st.buildSandbox(ctx, commander, workDir, root, in)
+	if ref != nil {
+		return nil, ref
+	}
+	st.warnSandboxLimits(sb)
+	st.sayWhatStaysReadable(sb, in.secrets())
+	return sb, nil
+}
+
+func (st *state) buildSandbox(
+	ctx context.Context, commander core.Commander, workDir, root string, in sandboxInputs,
+) (*sandbox, *core.RefusalError) {
 	sb, ref := prepareSandbox(ctx, commander, workDir, root, in, st.req.SandboxNetworkOnly)
 	if ref == nil {
 		ref = st.socketsWidened(sb)
@@ -229,8 +241,6 @@ func (st *state) sandboxed(ctx context.Context, commander core.Commander, workDi
 		st.releaseSandbox(sb)
 		return nil, ref
 	}
-	st.warnSandboxLimits(sb)
-	st.sayWhatStaysReadable(sb, in.secrets)
 	return sb, nil
 }
 
@@ -247,12 +257,16 @@ func (st *state) warnSandboxLimits(sb *sandbox) {
 	}
 }
 
-func (st *state) sandboxInputs() sandboxInputs {
+func (st *state) sandboxInputs(ctx context.Context, commander core.Commander) (sandboxInputs, *core.RefusalError) {
 	account := st.req.accountHome
 	if account == "" {
 		account = hostsandbox.AccountHome()
 	}
-	return sandboxInputs{childEnv: st.childEnv(), hostEnv: st.req.Environ, accountHome: account, shared: &st.shared}
+	secrets, ref := st.checkoutSecrets(ctx, commander)
+	return sandboxInputs{
+		childEnv: st.childEnv(), hostEnv: st.req.Environ, accountHome: account,
+		checkout: &checkoutInputs{shared: &st.shared, secrets: secrets},
+	}, ref
 }
 
 func (st *state) releaseSandbox(sb *sandbox) {

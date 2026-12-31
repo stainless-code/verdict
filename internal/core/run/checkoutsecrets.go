@@ -105,7 +105,7 @@ func (b *reviewBox) withholdSecrets(view *hostsandbox.View, bin string, hidden [
 	keep := b.secrets.kept(b, bin)
 	ranks, err := b.secrets.Files(func(p string) bool { return secretfiles.AtOrIn(p, hidden) || keep.has(p) })
 	if err != nil {
-		return nil, err
+		return nil, err //nolint:wrapcheck // the refusal reads its type
 	}
 	out := view.Withhold(ranks[:]...)
 	if err := b.judgeLeft(out.Left, ranks[secretfiles.OfChange]); err != nil {
@@ -181,13 +181,13 @@ func (c *checkoutSecrets) seatbelt(b *strings.Builder, box *reviewBox, bin strin
 		return nil
 	}
 	if err := c.SeatbeltStates(b); err != nil {
-		return err
+		return err //nolint:wrapcheck // the shared builder's message is the refusal's reason
 	}
 	except, err := c.kept(box, bin).seatbelt()
 	if err != nil {
 		return err
 	}
-	return c.SeatbeltFiles(b, except)
+	return c.SeatbeltFiles(b, except) //nolint:wrapcheck // as above
 }
 
 func (k *kept) seatbelt() (string, error) {
@@ -195,12 +195,13 @@ func (k *kept) seatbelt() (string, error) {
 	if err != nil {
 		return "", err //nolint:wrapcheck // the shared builder's message is the refusal's reason
 	}
+	rules := []string{except}
 	for _, s := range k.prefixes {
 		filter, err := hostsandbox.SeatbeltRegexFilter(s.path, "")
 		if err != nil {
 			return "", err //nolint:wrapcheck // as above
 		}
-		except += "(require-not " + filter + ")"
+		rules = append(rules, "(require-not "+filter+")")
 	}
-	return except, nil
+	return strings.Join(rules, ""), nil
 }

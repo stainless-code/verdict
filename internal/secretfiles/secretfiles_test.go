@@ -44,15 +44,14 @@ func TestAWalkStopsAtItsTime(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, ".env"), []byte("KEY=1\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	for late, found := range map[bool]int{true: 0, false: 1} {
-		until := time.Now().Add(time.Minute)
-		if late {
-			until = time.Now().Add(-time.Second)
-		}
-		walk := secretWalk{rules: exclude.Secrets(), root: root, until: until, keep: func(string) bool { return false }}
-		if err := filepath.WalkDir(root, walk.visit); err != nil || walk.late != late || len(walk.found) != found {
-			t.Errorf("late = %t, want %t; found %q, %v", walk.late, late, walk.found, err)
-		}
+	soon := secretWalk{rules: exclude.Secrets(), root: root, until: time.Now().Add(time.Minute), keep: func(string) bool { return false }}
+	late := soon
+	late.until = time.Now().Add(-time.Second)
+	if err := errors.Join(filepath.WalkDir(root, soon.visit), filepath.WalkDir(root, late.visit)); err != nil {
+		t.Fatal(err)
+	}
+	if soon.late || len(soon.found) != 1 || !late.late || len(late.found) != 0 {
+		t.Errorf("in time: late = %t, found %q; too late: late = %t, found %q", soon.late, soon.found, late.late, late.found)
 	}
 }
 

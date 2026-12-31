@@ -46,7 +46,7 @@ func TestSeatbeltHidesTheCheckoutsSecretFiles(t *testing.T) {
 	root := filepath.Join(mustResolve(t, t.TempDir()), "re.po")
 	state := filepath.Join(root, "home", ".pi")
 	box := &reviewBox{
-		secrets: &checkoutSecrets{Checkout: secretfiles.Checkout{Roots: []string{root}, States: []string{filepath.Join(root, ".verdict", "state")}}, given: []string{filepath.Join(root, "ca.pem")}},
+		secrets: &checkoutSecrets{Roots: []string{root}, States: []string{filepath.Join(root, ".verdict", "state")}, given: []string{filepath.Join(root, "ca.pem")}},
 		state:   []statePath{{path: state}, {path: filepath.Join(root, "auth.json"), prefix: true}},
 	}
 	profile, err := seatbeltReviewProfile([]string{"/w/verdict-snapshot-1-2"}, filepath.Join(root, "tools", "bin", "pi"), box)
@@ -161,7 +161,7 @@ func TestSeatbeltRefusesACheckoutItCannotName(t *testing.T) {
 func TestTheRefusalTellsYoursFromWhatTheChangeNames(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
-	c := &checkoutSecrets{Checkout: secretfiles.Checkout{Roots: []string{root}, Change: secretfiles.ChangedBlobs("diff --git a/.env b/.env\n--- a/.env\n+++ b/.env\n@@ -1 +1 @@\n-a\n+b\n")}}
+	c := &checkoutSecrets{Roots: []string{root}, Change: secretfiles.ChangedBlobs("diff --git a/.env b/.env\n--- a/.env\n+++ b/.env\n@@ -1 +1 @@\n-a\n+b\n")}
 	yours, named := filepath.Join(root, "sub", ".env"), filepath.Join(root, ".env")
 	for _, tc := range []struct {
 		want string
