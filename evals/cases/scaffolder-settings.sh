@@ -36,14 +36,15 @@ for _f in config.json kb.jsonl .gitignore; do
     bad "init missing .verdict/$_f"
   fi
 done
-INIT_ALL="$(cat "$EVAL_SANDBOX/init-out.txt" "$EVAL_SANDBOX/init-err.txt")"
-if grep -q "^not committed yet; a review reads these from a commit" <<<"$INIT_ALL" \
-  && grep -q "?? .verdict/config.json" <<<"$INIT_ALL" \
-  && ! grep -q "dirty worktree\|uncommitted changes" <<<"$INIT_ALL"; then
-  good "init asks for its three shared files to be committed and calls nothing dirty"
+INIT_ALL="$EVAL_SANDBOX/init-all.txt"
+cat "$EVAL_SANDBOX/init-out.txt" "$EVAL_SANDBOX/init-err.txt" >"$INIT_ALL"
+if grep -q "^not committed yet; a review reads these from a commit" "$INIT_ALL" \
+  && grep -q "?? .verdict/config.json" "$INIT_ALL"; then
+  good "init asks for its three shared files to be committed"
 else
-  bad "init check-tree line: $INIT_ALL"
+  bad "init check-tree line: $(cat "$INIT_ALL")"
 fi
+assert_file_nogrep "init calls nothing dirty" "$INIT_ALL" 'dirty worktree\|uncommitted changes'
 CFG="$EVAL_SANDBOX/initrepo/.verdict/config.json"
 if [ "$(jq -r '.defaults | has("budget_usd")' "$CFG")" = "false" ] \
   && [ "$(jq -r '.defaults.panel | join(",")' "$CFG")" = "lead,lens-1" ] \
