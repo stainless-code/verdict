@@ -139,10 +139,11 @@ assert_json_field() {
 # assert_known_estimate LABEL VERB: the refusal names the setting that asks for
 # a known estimate and its file, and advises nothing the command does not have.
 assert_known_estimate() {
-  local label="$1" said
+  local label="$1" said config
+  config="$(printf '%s' "$XDG_CONFIG_HOME" | tr -s /)"
   said="$(jq -r '.error.message // (.data.refusal | .message + " " + .hint)' <"$EVAL_OUT" 2>/dev/null || true)"
   case "$said" in
-    *"spend.require_known_estimate in $XDG_CONFIG_HOME/verdict/settings.json"*) good "$label: it names the setting and its file" ;;
+    *"spend.require_known_estimate in $config/verdict/settings.json"*) good "$label: it names the setting and its file" ;;
     *) bad "$label: it does not name the setting and its file: $said" ;;
   esac
   assert_own_advice "$label" "$2"

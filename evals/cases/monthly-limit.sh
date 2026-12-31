@@ -35,7 +35,9 @@ repository() {
   git -C "$dir" init -q
   git -C "$dir" remote add origin "git@github.com:acme/$1.git"
   printf 'top\nold line\nbottom\n' >"$dir/notes.txt"
-  printf '%s\n' "${2:-{\"schema_version\":\"1\"\}}" >"$dir/.verdict/config.json"
+  local config="${2:-}"
+  [ -n "$config" ] || config='{"schema_version":"1"}'
+  printf '%s\n' "$config" >"$dir/.verdict/config.json"
   commit "$dir" base
   printf 'top\nnew line\nbottom\n' >"$dir/notes.txt"
   commit "$dir" change
