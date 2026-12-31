@@ -1565,9 +1565,9 @@ Fix: on Linux install `bubblewrap`, allow unprivileged user and network namespac
 Cause: the agent that `verdict run` started failed, ran past `--timeout` or was
 stopped before it ended by itself, or is still at work. The message says which.
 Agents write `review.json` early and improve it, so a file that looks complete
-can still be one without the findings. `record`, `gate`, `post` and `ready` do
-not count it, and `--force` changes nothing about that. The file stays in the
-bundle for you to read.
+can still be one without the findings. `record` and `post` refuse it, also with
+`--force`. `gate` says no, exit 1, on its `evidence` line, and `ready` blocks.
+The file stays in the bundle for you to read.
 
 Fix: run the same `verdict run` command again and let it end. To write the
 review yourself instead, delete `review.json` and `review.unfinished.json` from

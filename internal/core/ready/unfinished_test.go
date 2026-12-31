@@ -20,6 +20,7 @@ func TestReadyBlocksOnAnUnfinishedReview(t *testing.T) {
 	bundle := writeReadyBundle(t, rs)
 	write(t, filepath.Join(bundle, "PR.json"), `{"state":"OPEN","headRefOid":"`+head+`"}`)
 	write(t, filepath.Join(bundle, "record.json"), `{"schema_version":"1","head":"`+head+`"}`)
+	write(t, filepath.Join(bundle, "findings.json"), "[]")
 	if err := readcommon.WriteUnfinished(bundle, &readcommon.Unfinished{Agent: "claude", Code: "agent-failed", Reason: "claude exited 1"}); err != nil {
 		t.Fatal(err)
 	}

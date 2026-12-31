@@ -93,6 +93,8 @@ type state struct {
 	panelSrc           string
 	specUnread         string
 	compPosted         string
+	// unfinished says why the latest reviewer did not finish, "" when it did.
+	unfinished string
 	// nothing says that there was nothing to review, "" when there was.
 	nothing  string
 	live     liveState
@@ -253,18 +255,18 @@ func (st *state) withWarnings(ref *core.RefusalError) *core.RefusalError {
 	return ref
 }
 
-// finished keeps a gate from judging a bundle whose reviewer did not finish. A
-// report still shows what was recorded before.
-func (st *state) finished() *core.RefusalError {
+// noteUnfinished keeps in mind that the latest reviewer did not finish. A gate
+// says no for it in a line of its own, and a report shows what was recorded
+// before.
+func (st *state) noteUnfinished() {
 	unfinished := readcommon.ReviewUnfinished(st.dir)
 	if unfinished == nil {
-		return nil
+		return
 	}
-	if st.gate {
-		return unfinished.Refusal(st.req.RepoRootPath(), st.dir)
+	st.unfinished = unfinished.Why()
+	if !st.gate {
+		st.warn("the latest review did not finish and is not in this report: " + st.unfinished)
 	}
-	st.warn(core.Msgf("the latest review did not finish and is not in this report: %s", unfinished.Why()))
-	return nil
 }
 
 func loadState(ctx context.Context, st *state) *core.RefusalError {
@@ -273,9 +275,7 @@ func loadState(ctx context.Context, st *state) *core.RefusalError {
 		return st.withWarnings(ref)
 	}
 	st.dir = dir
-	if ref := st.finished(); ref != nil {
-		return st.withWarnings(ref)
-	}
+	st.noteUnfinished()
 	entries, err := readcommon.LoadFindings(st.dir)
 	if err != nil {
 		return st.withWarnings(loadRefusal(err))

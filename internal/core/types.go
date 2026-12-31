@@ -266,6 +266,8 @@ type ReportGate struct { //nolint:govet // published wire order: passed before d
 	Try     map[string]string `json:"-"`
 	Restart string            `json:"-"`
 	Blocked string            `json:"-"`
+	// Unfinished says why the latest reviewer did not finish.
+	Unfinished string `json:"-"`
 	// Unreviewed says which untracked files the review did not see. The
 	// coverage dimension carries it too.
 	Unreviewed string `json:"-"`

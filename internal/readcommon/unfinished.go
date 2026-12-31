@@ -3,6 +3,7 @@ package readcommon
 import (
 	"encoding/json"
 	"errors"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -43,11 +44,30 @@ func ReviewUnfinished(dir string) *Unfinished {
 		return nil
 	}
 	found := &Unfinished{}
-	raw, err := ReadConfined(path, maxUnfinishedBytes)
+	raw, err := readMark(dir)
 	if err != nil || json.Unmarshal(raw, found) != nil {
 		return &Unfinished{Code: CodeReviewUnfinished, Reason: UnfinishedFile + " cannot be read"}
 	}
 	return found
+}
+
+// readMark follows a link on the way to the bundle and none inside it.
+func readMark(dir string) ([]byte, error) {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return nil, jq.Sealed("open the bundle", err)
+	}
+	defer func() { _ = root.Close() }()
+	file, err := OpenRegularNoSymlinkIn(root, UnfinishedFile)
+	if err != nil {
+		return nil, jq.Sealed("open "+UnfinishedFile, err)
+	}
+	defer func() { _ = file.Close() }()
+	raw, err := io.ReadAll(io.LimitReader(file, maxUnfinishedBytes))
+	if err != nil {
+		return nil, jq.Sealed("read "+UnfinishedFile, err)
+	}
+	return raw, nil
 }
 
 // Running is true while nobody has seen the reviewer end: it is at work, or

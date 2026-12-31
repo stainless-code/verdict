@@ -721,13 +721,13 @@ problems, such as hunk-index drift, come on top), and `gaps_omitted` counts the
 problems it leaves out. `insufficient`, the approval, and every count read all
 of them.
 
-| Verb     | What it does with the evidence verdict                                                                                                                                                                                                   |
-| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `record` | writes `record.json` with the receipt and, when anything is insufficient, a withheld approval whose reason is the first gap. Exit 0.                                                                                                     |
-| `run`    | feeds the gaps into its repair rounds and refuses `review-insufficient` when they survive them. A point called `violated` is no gap: `run` ends with 0, and with two reviewers it names the point.                                       |
-| `report` | withholds `data.approval` and warns once; the advisory read never fails.                                                                                                                                                                 |
-| `gate`   | fails the always-on `spec` dimension on a `violated` or `unmet` spec check, sufficient receipt or not; fails the always-on `evidence` dimension, naming `review-insufficient`, only when the receipt is missing, stale, or insufficient. |
-| `post`   | publishes the findings with the insufficient lead and never approves; a binding approval refuses `review-insufficient`, and `--force` does not waive it.                                                                                 |
+| Verb     | What it does with the evidence verdict                                                                                                                                                                                                                                                                   |
+| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `record` | writes `record.json` with the receipt and, when anything is insufficient, a withheld approval whose reason is the first gap. Exit 0.                                                                                                                                                                     |
+| `run`    | feeds the gaps into its repair rounds and refuses `review-insufficient` when they survive them. A point called `violated` is no gap: `run` ends with 0, and with two reviewers it names the point.                                                                                                       |
+| `report` | withholds `data.approval` and warns once; the advisory read never fails.                                                                                                                                                                                                                                 |
+| `gate`   | fails the always-on `spec` dimension on a `violated` or `unmet` spec check, sufficient receipt or not; fails the always-on `evidence` dimension, naming `review-insufficient`, only when the receipt is missing, stale, or insufficient, or `review-unfinished` when the latest reviewer did not finish. |
+| `post`   | publishes the findings with the insufficient lead and never approves; a binding approval refuses `review-insufficient`, and `--force` does not waive it.                                                                                                                                                 |
 
 ### Sig contract (sig_version 1)
 
@@ -4919,9 +4919,9 @@ or a canceled context is never salvaged: it refuses with its own code, and what
 the agent wrote until then does not count as a review. Before a single reviewer
 starts, `run` writes `review.unfinished.json` beside `review.json`, and removes
 it only after a clean end, so it is there as well when verdict itself was
-killed. While it is there, `record`, `gate` and `post` refuse
-`review-unfinished`, also with `--force`, `ready` blocks, and
-`report --compare` takes no coverage from the file. `record --dry-run` still
+killed. While it is there, `record` and `post` refuse `review-unfinished`, also with
+`--force`, `gate` fails its `evidence` line with the reason and still judges
+the others, `ready` blocks, and `report --compare` takes no coverage from the file. `record --dry-run` still
 checks the file of an agent that is at work, with a warning. A review that no
 `run` started has no such file. Every artifact, salvaged or agent-written, that the
 checker refuses becomes a `bad-review-input` refusal carrying the problem list,

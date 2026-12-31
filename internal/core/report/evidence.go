@@ -145,6 +145,10 @@ func gateEvidenceCheck(st *state) core.GateDimension {
 }
 
 func evidenceDimension(st *state) core.GateDimension {
+	if st.unfinished != "" {
+		detail := "the reviewer did not finish: " + st.unfinished + " [" + readcommon.CodeReviewUnfinished + "]"
+		return core.GateDimension{ID: dimEvidence, Status: dimFail, Count: new(1), Detail: detail}
+	}
 	if dim, pending := pendingCrossDimension(st); pending {
 		return dim
 	}
@@ -227,7 +231,7 @@ func gatePresentEvidence(ev *core.EvidenceReceipt) core.GateDimension {
 // a reviewer calls not met, which the spec line already names.
 func evidenceIsSpec(st *state) bool {
 	receipt := st.currentEvidenceReceipt()
-	return receipt != nil && receipt.Insufficient && st.execution.SpecOnly() &&
+	return st.unfinished == "" && receipt != nil && receipt.Insufficient && st.execution.SpecOnly() &&
 		receipt.GapCount() == 1 && (st.flags.Check == "" || gatePendingCross(st) == 0)
 }
 

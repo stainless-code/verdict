@@ -24,12 +24,17 @@ func recorded(t *testing.T, req *core.RunRequest) *core.RefusalError {
 	return ref
 }
 
-func gated(t *testing.T, req *core.RunRequest) *core.RefusalError {
+// gated is what gate says of the evidence, once some review was recorded.
+func gated(t *testing.T, req *core.RunRequest, dir string) (evidence string, passed bool) {
 	t.Helper()
-	_, ref := reportcore.Run(t.Context(), &reportcore.Request{
+	writeUnder(t, dir, "findings.json", "[]")
+	resp, ref := reportcore.Run(t.Context(), &reportcore.Request{
 		ReadRequest: req.ReadRequest, Flags: reportcore.Flags{Check: "important", Live: "skip"},
 	})
-	return ref
+	if ref != nil {
+		t.Fatalf("gate refuses, want it to judge: %v", ref)
+	}
+	return gateDetail(resp.Gate, "evidence"), resp.Gate.Passed
 }
 
 // oneReviewer runs a single reviewer that leaves review and then ends as res
@@ -72,10 +77,11 @@ func TestAnUnfinishedReviewerLeavesNoReview(t *testing.T) {
 
 func assertNoReview(t *testing.T, req *core.RunRequest, dir, says string) {
 	t.Helper()
-	for verb, ref := range map[string]*core.RefusalError{"record": recorded(t, req), "gate": gated(t, req)} {
-		if ref == nil || ref.Code != readcommon.CodeReviewUnfinished || !strings.Contains(ref.Message, says) {
-			t.Errorf("%s = %v, want review-unfinished that says %q", verb, ref, says)
-		}
+	if ref := recorded(t, req); ref == nil || ref.Code != readcommon.CodeReviewUnfinished || !strings.Contains(ref.Message, says) {
+		t.Errorf("record = %v, want review-unfinished that says %q", ref, says)
+	}
+	if evidence, passed := gated(t, req, dir); passed || !strings.Contains(evidence, says) || !strings.Contains(evidence, "[review-unfinished]") {
+		t.Errorf("gate passed: %v, evidence %q, want a no that says %q", passed, evidence, says)
 	}
 	if raw, err := os.ReadFile(filepath.Join(dir, reviewFile)); err != nil || len(raw) == 0 {
 		t.Errorf("the unfinished file is gone: %v", err)
@@ -86,6 +92,22 @@ func assertNoReview(t *testing.T, req *core.RunRequest, dir, says string) {
 // bundle says while the agent is at work.
 func TestAReviewIsUnfinishedWhileTheAgentWorks(t *testing.T) {
 	t.Parallel()
+	checkWhileTheAgentWorks(t)
+}
+
+func TestTheSameBehindALinkedFolder(t *testing.T) {
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(t.TempDir(), link); err != nil {
+		t.Skipf("no links here: %v", err)
+	}
+	t.Setenv("TMPDIR", link)
+	t.Setenv("GOTMPDIR", link)
+	// A test keeps the temporary folder it asked for first, a subtest gets its own.
+	t.Run("at work", checkWhileTheAgentWorks)
+}
+
+func checkWhileTheAgentWorks(t *testing.T) {
+	t.Helper()
 	req, cmdr, dir := oneReviewer(t, earlyReview, core.Result{}, nil)
 	write := cmdr.write
 	cmdr.write = func() {
@@ -102,8 +124,8 @@ func TestAReviewIsUnfinishedWhileTheAgentWorks(t *testing.T) {
 	if ref := recorded(t, req); ref != nil {
 		t.Errorf("record after a clean end = %v", ref)
 	}
-	if ref := gated(t, req); ref != nil {
-		t.Errorf("gate after a clean end = %v", ref)
+	if evidence, passed := gated(t, req, dir); !passed {
+		t.Errorf("gate after a clean end says no, evidence %q", evidence)
 	}
 }
 
