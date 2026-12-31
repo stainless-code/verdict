@@ -1,0 +1,169 @@
+package spend
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"io/fs"
+	"math/big"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/stainless-code/verdict/internal/atomic"
+	"github.com/stainless-code/verdict/internal/jq"
+	"github.com/stainless-code/verdict/internal/storepath"
+)
+
+const monthDirMode = 0o700
+
+// Entry is one receipt in the file that a user has for each month on a
+// computer. It stays there when the bundle it comes from is deleted.
+type Entry struct {
+	// ID is the receipt's own, so that taking it over again counts it once.
+	ID         string `json:"id"`
+	At         string `json:"at"`
+	Repository string `json:"repository"`
+	// USD is what the run cost, "" while nobody can say.
+	USD json.Number `json:"usd,omitempty"`
+	// AtLeast is the known part of a cost that is not known as a whole.
+	AtLeast json.Number `json:"at_least_usd,omitempty"`
+}
+
+// RepositorySum is what one repository, or all of them, cost in a month.
+type RepositorySum struct {
+	Repository string
+	USD        string
+	Known      int
+	Unknown    int
+}
+
+// MonthFile is where the receipts of a month lie, below the user's state
+// folder base: one line for each.
+func MonthFile(base, month string) string {
+	return filepath.Join(base, "verdict", "spend", month+".jsonl")
+}
+
+// ReadMonth returns the receipts of a month, nil where none was kept yet. A
+// file that cannot be read is an error that names it, never a month without
+// spend.
+func ReadMonth(base, month string) ([]Entry, error) {
+	path := MonthFile(base, month)
+	raw, err := jq.CappedFile(path, jq.MaxCostBytes)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, accessError(path, err)
+	}
+	var entries []Entry
+	for line := range bytes.Lines(raw) {
+		var entry Entry
+		if err := json.Unmarshal(line, &entry); err != nil || !entry.valid() {
+			return nil, unreadable(path, "is not a record of what your reviews cost", fixContent)
+		}
+		entries = append(entries, entry)
+	}
+	return entries, nil
+}
+
+func (e *Entry) valid() bool {
+	for _, amount := range []json.Number{e.USD, e.AtLeast} {
+		if _, ok := ParseAmount(amount.String()); amount != "" && !ok {
+			return false
+		}
+	}
+	return e.ID != ""
+}
+
+// AddToMonth takes receipts over into the month's file, each one once. One that
+// was open there is settled by a later copy, and never the other way round. The
+// caller holds the lock of the file.
+func AddToMonth(base, month string, entries []Entry) error {
+	kept, err := ReadMonth(base, month)
+	if err != nil {
+		return err
+	}
+	at := make(map[string]int, len(kept))
+	for i := range kept {
+		at[kept[i].ID] = i
+	}
+	changed := false
+	for _, entry := range entries {
+		i, known := at[entry.ID]
+		switch {
+		case !known:
+			at[entry.ID] = len(kept)
+			kept = append(kept, entry)
+		case kept[i] == entry, kept[i].USD != "" && entry.USD == "":
+			continue
+		default:
+			kept[i] = entry
+		}
+		changed = true
+	}
+	if !changed {
+		return nil
+	}
+	return writeMonth(MonthFile(base, month), kept)
+}
+
+func writeMonth(path string, entries []Entry) error {
+	var out bytes.Buffer
+	for i := range entries {
+		line, err := jq.Marshal(entries[i])
+		if err != nil {
+			return jq.Sealed("write "+path, err)
+		}
+		out.Write(append(bytes.TrimSpace(line), '\n'))
+	}
+	if err := storepath.MkdirAll(filepath.Dir(path), monthDirMode); err != nil {
+		return accessError(path, err)
+	}
+	if err := atomic.WriteFile(path, out.Bytes()); err != nil {
+		return accessError(path, err)
+	}
+	return nil
+}
+
+// SumMonth adds the receipts up, for all repositories together and for each,
+// the most expensive first.
+func SumMonth(entries []Entry) (total RepositorySum, repositories []RepositorySum) {
+	amounts, all := map[string]*big.Rat{}, new(big.Rat)
+	sums := map[string]*RepositorySum{}
+	for i := range entries {
+		name := entries[i].Repository
+		if sums[name] == nil {
+			sums[name], amounts[name] = &RepositorySum{Repository: name}, new(big.Rat)
+		}
+		usd := entries[i].count(sums[name])
+		amounts[name].Add(amounts[name], usd)
+		all.Add(all, usd)
+	}
+	for name, sum := range sums {
+		sum.USD = FormatRat(amounts[name])
+		total.Known += sum.Known
+		total.Unknown += sum.Unknown
+		repositories = append(repositories, *sum)
+	}
+	slices.SortFunc(repositories, func(a, b RepositorySum) int {
+		if order := amounts[b.Repository].Cmp(amounts[a.Repository]); order != 0 {
+			return order
+		}
+		return strings.Compare(a.Repository, b.Repository)
+	})
+	total.USD = FormatRat(all)
+	return total, repositories
+}
+
+func (e *Entry) count(sum *RepositorySum) *big.Rat {
+	if usd, ok := ParseAmount(e.USD.String()); ok {
+		sum.Known++
+		return usd
+	}
+	sum.Unknown++
+	if part, ok := ParseAmount(e.AtLeast.String()); ok {
+		return part
+	}
+	return new(big.Rat)
+}
