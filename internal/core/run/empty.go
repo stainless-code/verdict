@@ -81,6 +81,9 @@ func (st *state) writeReviewOfNothing(dir, summary string) *core.RefusalError {
 	if err == nil || errors.Is(err, fs.ErrNotExist) {
 		err = atomic.WriteFile(dir+"/"+reviewFile, append(raw, '\n'))
 	}
+	if err == nil {
+		err = readcommon.ClearUnfinished(dir)
+	}
 	if err != nil {
 		return st.refuse(codeRecordFailed, fmt.Sprintf("cannot write the review of an empty change: %v", err))
 	}

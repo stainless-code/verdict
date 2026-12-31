@@ -22,6 +22,9 @@ const againNote = "\n\nAn earlier launch for this same task ended without writin
 func (st *state) spawnForFile(ctx context.Context, args *launchArgs, rec *launcher, prompt string, launched time.Time,
 ) (spawned, *core.RefusalError, error) {
 	args.again = false // what an error says of a second launch is about this round
+	if ref := st.beginReview(args); ref != nil {
+		return spawned{}, ref, nil
+	}
 	out, err := st.spawnCounted(ctx, args, rec, prompt)
 	if ref := args.checkpoint(); ref != nil {
 		return out, ref, err
@@ -43,6 +46,7 @@ func (st *state) spawnForFile(ctx context.Context, args *launchArgs, rec *launch
 
 func (st *state) spawnCounted(ctx context.Context, args *launchArgs, rec *launcher, prompt string) (spawned, error) {
 	out, err := st.spawnAgent(ctx, args, prompt)
+	args.ran = args.ran || !neverStarted(out.res, err)
 	st.recordSpend(args, args.launches, out, err)
 	st.maybeSalvage(ctx, args, rec, out, err)
 	return out, err

@@ -177,7 +177,7 @@ func (snapshot executionSnapshot) bind(dir string, names ...string) *core.Refusa
 func outputNamespace(name string) bool {
 	first, _, _ := strings.Cut(filepath.ToSlash(name), "/")
 	return strings.HasPrefix(first, "x-") || first == verificationDir || first == launcherFile ||
-		first == reviewFile || first == budgetPath || strings.HasPrefix(first, ".run")
+		first == reviewFile || first == readcommon.UnfinishedFile || first == budgetPath || strings.HasPrefix(first, ".run")
 }
 
 func portableKey(name string) string { return filepath.ToSlash(name) }

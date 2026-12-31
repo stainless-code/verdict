@@ -13,6 +13,7 @@ import (
 	panelcore "github.com/stainless-code/verdict/internal/core/panel"
 	"github.com/stainless-code/verdict/internal/core/repair"
 	"github.com/stainless-code/verdict/internal/jq"
+	"github.com/stainless-code/verdict/internal/readcommon"
 	"github.com/stainless-code/verdict/internal/storepath"
 )
 
@@ -101,7 +102,7 @@ func (st *state) captureOneFinder(dir string) *core.RefusalError {
 
 var executionArtifacts = []string{
 	"x-finder-1", "x-finder-2", "x-cross-1", "x-cross-2", verificationDir,
-	"review.json", "cost.json", "launcher.json",
+	"review.json", readcommon.UnfinishedFile, "cost.json", "launcher.json",
 }
 
 var phaseArtifacts = []string{"x-finder-1", "x-finder-2", "x-cross-1", "x-cross-2", verificationDir}

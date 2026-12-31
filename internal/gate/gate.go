@@ -24,32 +24,33 @@ import (
 type Request = readcommon.Request
 
 const (
-	liveStrict      = "strict"
-	statusPass      = "pass"
-	statusFail      = "fail"
-	statusSkip      = "skip"
-	statusUnknown   = "unknown"
-	idFindings      = "findings"
-	idHead          = "head"
-	idLive          = "live_threads"
-	idCompliance    = "compliance"
-	idSpec          = "spec"
-	idEvidence      = "evidence"
-	idRisk          = "risk"
-	flagMaxSeverity = "--max-severity"
-	flagRequireHE   = "--require-head"
-	flagLive        = "--live"
-	flagCoverage    = "--coverage"
-	flagMaxRisk     = "--max-risk"
-	flagCategory    = "--category"
-	coverageWarn    = "warn"
-	idCoverage      = "coverage"
-	idWidth         = 12
-	actionFindings  = "address or triage the open findings"
-	actionResume    = "finish the incomplete execution with the same verdict run command plus --resume, then re-run record"
-	actionCross     = "review again with verdict run and record, so that a second reviewer can confirm the findings"
-	actionMissing   = "review + post the fetched HEAD"
-	actionCoverage  = "attest the unattested ranges in review.json (coverage[], or every " +
+	liveStrict       = "strict"
+	statusPass       = "pass"
+	statusFail       = "fail"
+	statusSkip       = "skip"
+	statusUnknown    = "unknown"
+	idFindings       = "findings"
+	idHead           = "head"
+	idLive           = "live_threads"
+	idCompliance     = "compliance"
+	idSpec           = "spec"
+	idEvidence       = "evidence"
+	idRisk           = "risk"
+	flagMaxSeverity  = "--max-severity"
+	flagRequireHE    = "--require-head"
+	flagLive         = "--live"
+	flagCoverage     = "--coverage"
+	flagMaxRisk      = "--max-risk"
+	flagCategory     = "--category"
+	coverageWarn     = "warn"
+	idCoverage       = "coverage"
+	idWidth          = 12
+	actionFindings   = "address or triage the open findings"
+	actionUnfinished = "run the review again with verdict run and let it end, then record it with verdict record"
+	actionResume     = "finish the incomplete execution with the same verdict run command plus --resume, then re-run record"
+	actionCross      = "review again with verdict run and record, so that a second reviewer can confirm the findings"
+	actionMissing    = "review + post the fetched HEAD"
+	actionCoverage   = "attest the unattested ranges in review.json (coverage[], or every " +
 		"chunk in chunks[] when the bundle is chunked), then re-record or re-post"
 	actionRisk        = "resolve the open findings that raise the reported risk, or re-record a lower risk claim"
 	actionRiskUnknown = "record a risk claim in review.json (risk: low|medium|high|critical), then re-record"
@@ -231,6 +232,10 @@ func actionFor(gate *core.ReportGate, dim core.GateDimension) string {
 
 func stoppedAction(gate *core.ReportGate) string {
 	switch {
+	case gate.Running:
+		return "wait until the review that is running has ended, or, if it was killed, " + actionUnfinished
+	case gate.Unfinished != "":
+		return actionUnfinished
 	case gate.Resume:
 		return actionResume
 	case gate.Blocked != "":

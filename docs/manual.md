@@ -721,13 +721,13 @@ problems, such as hunk-index drift, come on top), and `gaps_omitted` counts the
 problems it leaves out. `insufficient`, the approval, and every count read all
 of them.
 
-| Verb     | What it does with the evidence verdict                                                                                                                                                                                                   |
-| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `record` | writes `record.json` with the receipt and, when anything is insufficient, a withheld approval whose reason is the first gap. Exit 0.                                                                                                     |
-| `run`    | feeds the gaps into its repair rounds and refuses `review-insufficient` when they survive them. A point called `violated` is no gap: `run` ends with 0, and with two reviewers it names the point.                                       |
-| `report` | withholds `data.approval` and warns once; the advisory read never fails.                                                                                                                                                                 |
-| `gate`   | fails the always-on `spec` dimension on a `violated` or `unmet` spec check, sufficient receipt or not; fails the always-on `evidence` dimension, naming `review-insufficient`, only when the receipt is missing, stale, or insufficient. |
-| `post`   | publishes the findings with the insufficient lead and never approves; a binding approval refuses `review-insufficient`, and `--force` does not waive it.                                                                                 |
+| Verb     | What it does with the evidence verdict                                                                                                                                                                                                                                                                   |
+| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `record` | writes `record.json` with the receipt and, when anything is insufficient, a withheld approval whose reason is the first gap. Exit 0.                                                                                                                                                                     |
+| `run`    | feeds the gaps into its repair rounds and refuses `review-insufficient` when they survive them. A point called `violated` is no gap: `run` ends with 0, and with two reviewers it names the point.                                                                                                       |
+| `report` | withholds `data.approval` and warns once; the advisory read never fails.                                                                                                                                                                                                                                 |
+| `gate`   | fails the always-on `spec` dimension on a `violated` or `unmet` spec check, sufficient receipt or not; fails the always-on `evidence` dimension, naming `review-insufficient`, only when the receipt is missing, stale, or insufficient, or `review-unfinished` when the latest reviewer did not finish. |
+| `post`   | publishes the findings with the insufficient lead and never approves; a binding approval refuses `review-insufficient`, and `--force` does not waive it.                                                                                                                                                 |
 
 ### Sig contract (sig_version 1)
 
@@ -882,7 +882,8 @@ A bundle dir holds these core/script artifacts (`PR.json`/`source.json`,
 `refs/` (byte-identical pull copies of the review checklist, system boundaries,
 diagrams, incremental rules, reviewer lens, command guide, panel guide, and
 built-in lens pack),
-`full.diff`, `toc.txt`, `roles.txt`, `review.json`, `findings.json`, `findings.dryrun.json`, `record.json`,
+`full.diff`, `toc.txt`, `roles.txt`, `review.json`,
+`review.unfinished.json`, `findings.json`, `findings.dryrun.json`, `record.json`,
 `post.json`, `store.json`, `hunks.tsv`, `reviews.json`, `inline.json`, `threads.json`,
 `threads-resolve.json`, `drain.json`, `drain.dryrun.json`, `drain.replies.json`, `selected.json`,
 `panel`, `patch.json`, `verification.json`, `incremental.diff`, `kb.txt`,
@@ -4914,8 +4915,19 @@ update that same file. After a successful process exit, `run` requires exactly
 one fresh `review.json` — present, a regular file, and not older than the
 launch record it wrote first — and validates it with the same bundle-level
 `CheckReview` that `record` uses. A crash, a watchdog timeout, a non-zero exit,
-or a canceled context is never salvaged: it refuses with its own code and
-leaves no written review. Every artifact, salvaged or agent-written, that the
+or a canceled context is never salvaged: it refuses with its own code, and what
+the agent wrote until then does not count as a review. Before a single reviewer
+starts, `run` writes `review.unfinished.json` beside `review.json`, and removes
+it only after a clean end, so it is there as well when verdict itself was
+killed. While it is there, `record` and `post` refuse `review-unfinished`, also with
+`--force`, `gate` fails its `evidence` line with the reason and still judges
+the others, `ready` blocks where a review of the same head is recorded, and `report --compare` takes no coverage from the file. `record --dry-run` still
+checks the file of an agent that is at work, with a warning. An earlier review in the
+same file does not count either, even if the agent failed before it changed it:
+nothing shows whether that one was finished. Before any review of the bundle is
+recorded, `gate` refuses `missing-findings`, exit 3, as always, and names the
+unfinished review there. A review that no
+`run` started has no such file. Every artifact, salvaged or agent-written, that the
 checker refuses becomes a `bad-review-input` refusal carrying the problem list,
 so a review `run` accepts is one `record` and `post` accept.
 

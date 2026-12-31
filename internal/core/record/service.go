@@ -111,7 +111,24 @@ func (st *svc) warnDeepValidation(dir string, rs *config.RunState) {
 	}
 }
 
+// finished refuses the review of a reviewer that did not finish. An agent may
+// check its own file with --dry-run while it is still at work on it.
+func (st *svc) finished(dir string) *core.RefusalError {
+	unfinished := readcommon.ReviewUnfinished(dir)
+	if unfinished == nil {
+		return nil
+	}
+	if st.req.DryRun && unfinished.Running() {
+		st.addWarning(core.Msgf("the review is not finished, and record refuses it until it is: %s", unfinished.Why()))
+		return nil
+	}
+	return unfinished.Refusal(st.req.RepoRootPath(), dir)
+}
+
 func (st *svc) checkInputs(dir string) (CheckResult, *core.RefusalError) {
+	if ref := st.finished(dir); ref != nil {
+		return CheckResult{}, ref
+	}
 	raw, err := readAgentFile(dir + reviewSuffix)
 	if err != nil {
 		if ref, ok := errors.AsType[*core.RefusalError](err); ok {
