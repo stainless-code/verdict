@@ -844,10 +844,13 @@ Fix: add it under `extensions` with its kind, absolute path and `sha256` ([the e
 ## `fetch-failed`
 
 Cause: the provider CLI call failed, or verdict could not write a bundle
-context artifact. From `demo`, also a repository that holds no commit yet.
+context artifact. Also a host that lists changed files and sends an empty diff
+for them. From `demo`, also a repository that holds no commit yet.
 
 Fix: in a repository without a commit, make a first one and change something.
 Otherwise run `gh auth status` and confirm the repo/PR spelling for provider failures.
+For an empty diff, fetch again; if it stays empty, fetch the branch with
+`verdict fetch-local` instead.
 For a context write failure, make the bundle directory writable and re-run.
 
 ## `filtered-out`

@@ -165,7 +165,49 @@ func phaseTwoFiltered(
 	if err := phaseTwo(ctx, fc, req, flags, dir, budget); err != nil {
 		return err
 	}
-	return filterExcluded(fc)
+	return filterHostDiff(fc)
+}
+
+// filterHostDiff filters the diff a host sent. A diff that is empty although
+// the host lists changed files is a failed fetch: a review of it would call a
+// change good that nobody has seen. Files that are excluded anyway go into the
+// receipt, so that it accounts for them.
+func filterHostDiff(fc *fetchRunCtx) error {
+	raw, ref := fc.rawDiff()
+	if ref != nil {
+		return ref
+	}
+	if err := filterExcluded(fc); err != nil || strings.TrimSpace(string(raw)) != "" {
+		return err
+	}
+	return accountForListed(fc, prFilePaths(fc.dir+suffixPRJSON))
+}
+
+func accountForListed(fc *fetchRunCtx, listed []string) error {
+	policy, err := loadExclusionPolicy(fc)
+	if err != nil {
+		return err
+	}
+	secrets, excluded, missing := exclude.Secrets(), []ExcludedPath{}, []string{}
+	for _, path := range listed {
+		rule, drop := exclusionRule(secrets, policy.defaults, policy.explicit, policy.attrs, path, "")
+		if !drop {
+			missing = append(missing, path)
+			continue
+		}
+		excluded = append(excluded, ExcludedPath{Path: path, RuleID: rule.ID, Pattern: rule.Pattern, Reason: rule.Reason})
+	}
+	if len(missing) > 0 {
+		return &core.RefusalError{Code: CodeFetchFailed, Message: core.Msgf(
+			"the host sent an empty diff although it lists changed files (%d), for example %s — fetch again",
+			len(listed), missing[0])}
+	}
+	receipt := loadExcludedReceipt(fc.dir)
+	if receipt == nil || len(excluded) == 0 {
+		return nil
+	}
+	receipt.Excluded = excluded
+	return writeExcludedReceipt(fc.dir, receipt)
 }
 
 func exclusionControl(r *session, name string) ([]byte, error) {

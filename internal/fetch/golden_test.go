@@ -461,11 +461,18 @@ func TestFetchGoldenGitHub(t *testing.T) {
 	golden.Pin(t, harness, "controls-contents-error", baseAbsent,
 		map[string]string{"GH_FAIL_MATCH": "contents", "GH_FAIL_TEXT": "gh: Server Error (HTTP 500)"},
 		"fetch", "acme/app", "4701", "--json")
-	golden.Pin(t, harness, "empty-diff", func(t *testing.T, dir, _ string) {
+	emptyDiff := func(t *testing.T, dir, _ string) {
 		t.Helper()
 		promptFiles(t, dir)
 		stubPR(t, dir)
 		writeCanned(t, dir, "full.diff", "")
+	}
+	golden.Pin(t, harness, "empty-diff-of-listed-files", emptyDiff, nil, "fetch", "acme/app", "4701", "--json")
+	golden.Pin(t, harness, "empty-diff", func(t *testing.T, dir, home string) {
+		t.Helper()
+		emptyDiff(t, dir, home)
+		writeCanned(t, dir, "pr.json", strings.ReplaceAll(readCanned(t, dir, "pr.json"),
+			`{"path":"notes.txt","additions":3,"deletions":1}`, ""))
 	}, nil, "fetch", "acme/app", "4701", "--json")
 }
 
