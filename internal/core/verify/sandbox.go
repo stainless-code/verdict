@@ -11,7 +11,6 @@ import (
 	"runtime"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/stainless-code/verdict/internal/config"
 	"github.com/stainless-code/verdict/internal/core"
@@ -28,7 +27,6 @@ const (
 	sandboxExecTool        = hostsandbox.SandboxExecTool
 	sandboxExecPath        = hostsandbox.SandboxExecPath
 	sandboxTmpfs           = hostsandbox.Tmpfs
-	sandboxProbeTimeout    = 15 * time.Second
 	sandboxProbeCap        = 4 << 10
 	sandboxShellArgs       = 3
 	goosLinux              = "linux"
@@ -1257,10 +1255,12 @@ func sandboxNodePaths(paths []string) []string {
 }
 
 func (sb *sandbox) probe(ctx context.Context, commander core.Commander, workDir string, env []string) *core.RefusalError {
-	pctx, cancel := context.WithTimeout(ctx, sandboxProbeTimeout)
+	argv := sb.probeArgv()
+	limit := hostsandbox.ProbeTimeOf(argv)
+	pctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	res, ref, err := sb.spawn(pctx, commander, &core.Command{
-		Argv: sb.probeArgv(), Env: sb.childEnv(env), Dir: workDir, ExtraFiles: sb.files, OutputCap: sandboxProbeCap,
+		Argv: argv, Env: sb.childEnv(env), Dir: workDir, ExtraFiles: sb.files, OutputCap: sandboxProbeCap,
 	})
 	if ctx.Err() != nil {
 		return canceledRefusal()
@@ -1272,7 +1272,7 @@ func (sb *sandbox) probe(ctx context.Context, commander core.Commander, workDir 
 		return sandboxUnavailable(fmt.Sprintf("%s could not start (%v) — %s", sb.tool, err, sb.startRemedy()))
 	}
 	if res.TimedOut {
-		return sandboxUnavailable(fmt.Sprintf("%s did not finish its sandbox probe within %s", sb.tool, sandboxProbeTimeout))
+		return sandboxUnavailable(fmt.Sprintf("%s did not finish its sandbox probe within %s", sb.tool, limit))
 	}
 	if res.ExitCode != 0 {
 		return sandboxUnavailable(fmt.Sprintf(

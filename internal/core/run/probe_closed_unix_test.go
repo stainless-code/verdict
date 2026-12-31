@@ -71,7 +71,7 @@ func probeAfter(t *testing.T, wait time.Duration) (why string) {
 func TestSandboxCheckAnsweringLateDoesNotPass(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		if why := probeAfter(t, reviewProbeTimeout+time.Second); why == "" {
+		if why := probeAfter(t, hostsandbox.ProbeTime+time.Second); why == "" {
 			t.Error("a late success passed the check")
 		}
 		if why := probeAfter(t, time.Second); why != "" {
@@ -86,7 +86,7 @@ func secondProbe(t *testing.T, deadlines *[]time.Duration) core.Commander {
 	return brokenSandbox{cmdr, func(ctx context.Context) (core.Result, error) {
 		deadline, _ := ctx.Deadline()
 		*deadlines = append(*deadlines, time.Until(deadline))
-		time.Sleep(reviewProbeTimeout - time.Second)
+		time.Sleep(hostsandbox.ProbeTime - time.Second)
 		return core.Result{ExitCode: 1}, nil
 	}}
 }
@@ -102,7 +102,7 @@ func TestSecondSandboxCheckHasItsOwnDeadline(t *testing.T) {
 		if _, err := st.probeBox(t.Context(), box); err != nil {
 			t.Fatal(err)
 		}
-		if want := []time.Duration{reviewProbeTimeout, reviewProbeTimeout}; !slices.Equal(deadlines, want) {
+		if want := []time.Duration{hostsandbox.ProbeTime, hostsandbox.ProbeTime}; !slices.Equal(deadlines, want) {
 			t.Errorf("deadlines = %v, want %v", deadlines, want)
 		}
 	})

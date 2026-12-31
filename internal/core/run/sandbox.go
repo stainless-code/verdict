@@ -13,7 +13,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -47,10 +46,7 @@ const (
 	placeholderAnswer   = "{answer}"
 )
 
-const (
-	reviewProbeTimeout = 15 * time.Second
-	reviewProbeCap     = 4 << 10
-)
+const reviewProbeCap = 4 << 10
 
 // A profile that compiles can still deny bash its private TMPDIR.
 const reviewProbeScript = `p=$(mktemp "$TMPDIR/verdict-probe.XXXXXX") && printf ok > "$p" && test -s "$p" && rm -f "$p"`
@@ -653,7 +649,7 @@ func (st *state) probeBox(ctx context.Context, box *reviewBox) (string, error) {
 		return "", &policyError{err: err}
 	}
 	argv = probeArgv(argv, box.mechanism)
-	pctx, cancel := context.WithTimeout(ctx, reviewProbeTimeout)
+	pctx, cancel := context.WithTimeout(ctx, hostsandbox.ProbeTimeOf(argv))
 	defer cancel()
 	var res core.Result
 	if gerr := box.gated(hidden, argv, func(held []string, files []*os.File) (string, error) {
@@ -665,7 +661,7 @@ func (st *state) probeBox(ctx context.Context, box *reviewBox) (string, error) {
 	}); gerr != nil {
 		return "", gerr
 	}
-	return st.probeAnswer(ctx, box, &core.Command{Env: env, Dir: private}, &res, err, pctx.Err())
+	return st.probeAnswer(ctx, box, &core.Command{Argv: argv, Env: env, Dir: private}, &res, err, pctx.Err())
 }
 
 func (st *state) probeAnswer(ctx context.Context, box *reviewBox, probe *core.Command, res *core.Result,
@@ -677,7 +673,8 @@ func (st *state) probeAnswer(ctx context.Context, box *reviewBox, probe *core.Co
 	case ran != nil:
 		return fmt.Sprintf("%s could not start (%v)", box.mechanism, ran), nil
 	case res.TimedOut || box.mechanism == hostsandbox.BwrapTool && late != nil:
-		return fmt.Sprintf("%s did not finish its probe within %s", box.mechanism, reviewProbeTimeout), nil //nolint:nilerr // likewise
+		limit := hostsandbox.ProbeTimeOf(probe.Argv)
+		return fmt.Sprintf("%s did not finish its probe within %s", box.mechanism, limit), nil //nolint:nilerr // likewise
 	case res.ExitCode != 0:
 		return st.probeExit(ctx, box, probe, res)
 	}
@@ -750,7 +747,7 @@ func (st *state) missingPart(ctx context.Context, box *reviewBox, dir string, en
 		return "", ""
 	}
 	argv := slices.Concat([]string{box.runner}, hostsandbox.ReviewHead(), mounts, hostsandbox.ReviewSpaces(), []string{"true"})
-	ctx, cancel := context.WithTimeout(ctx, reviewProbeTimeout)
+	ctx, cancel := context.WithTimeout(ctx, hostsandbox.ProbeTimeOf(argv))
 	defer cancel()
 	runs := func(argv []string, files []*os.File) bool {
 		res, err := st.commander().Run(ctx, &core.Command{

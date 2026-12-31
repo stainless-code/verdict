@@ -799,7 +799,9 @@ func TestReviewSandboxHidesALateOpencodeDatabase(t *testing.T) {
 
 func openFIFOWriter(t *testing.T, fifo string, done <-chan string) *os.File {
 	t.Helper()
-	deadline := time.Now().Add(time.Minute)
+	// done ends the wait where the launch ends. A slow machine takes more than a
+	// minute to start one with thousands of mounts.
+	deadline := time.Now().Add(5 * time.Minute)
 	for time.Now().Before(deadline) {
 		f, err := os.OpenFile(fifo, os.O_WRONLY|syscall.O_NONBLOCK, 0)
 		if err == nil {
