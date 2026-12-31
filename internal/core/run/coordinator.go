@@ -45,6 +45,9 @@ type coordinator struct {
 }
 
 func (c *coordinator) check() *core.RefusalError {
+	if c.st != nil {
+		defer c.st.meter.holdBooks()()
+	}
 	c.snapMu.RLock()
 	defer c.snapMu.RUnlock()
 	return c.snapshot.check(c.dir)

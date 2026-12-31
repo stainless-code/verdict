@@ -1,6 +1,7 @@
 package run
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"slices"
@@ -9,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stainless-code/verdict/internal/agentusage"
 	"github.com/stainless-code/verdict/internal/core"
 	"github.com/stainless-code/verdict/internal/spend"
 )
@@ -142,14 +144,33 @@ func checkSecondLaunch(t *testing.T, limit string, consent bool, launches int, s
 	req, cmdr, dir := oneFinder(t, &spend.Policy{MonthlyCap: limit}, "", pricedAnswer("nothing here", "0.06"))
 	said := &collector{}
 	req.Progress, req.ConsentOverBudget = said, consent
-	if _, ref := Run(t.Context(), req); ref == nil || ref.Code != codeNoArtifact || cmdr.calls != launches {
-		t.Errorf("limit %s: refusal %v after %d launches, want %s after %d", limit, ref, cmdr.calls, codeNoArtifact, launches)
+	want := codeNoArtifact
+	if launches == 1 {
+		want = codeSpendCapped // what stopped the review, and what a consent lifts
+	}
+	_, ref := Run(t.Context(), req)
+	if ref == nil || ref.Code != want || cmdr.calls != launches || !strings.Contains(ref.Message, "nothing here") {
+		t.Errorf("limit %s: refusal %v after %d launches, want %s after %d with the agent's words", limit, ref, cmdr.calls, want, launches)
 	}
 	if !strings.Contains(strings.Join(said.warns, "\n"), says) {
 		t.Errorf("limit %s: warnings = %q, want %q", limit, said.warns, says)
 	}
 	if total := spend.BundleTotal(dir); total.UnknownCount != 0 {
 		t.Errorf("limit %s: bundle spend = %+v, want it settled", limit, total)
+	}
+}
+
+// TestALimitThatEndsTwoFindersIsTheirRefusal holds with one reviewer left
+// without its file, and says what else is missing.
+func TestALimitThatEndsTwoFindersIsTheirRefusal(t *testing.T) {
+	t.Parallel()
+	for _, phase := range []string{"x-finder-2", "x-cross-1"} {
+		req, cmdr, _ := forgetting(t, phase, core.Result{Stdout: pricedAnswer("I forgot.", "0.06")})
+		req.SpendReceipt, req.SpendPolicy = true, &spend.Policy{MonthlyCap: "0.05"}
+		_, ref := TwoFinders(t.Context(), req)
+		if ref == nil || ref.Code != codeSpendCapped || len(cmdr.prompts) != 1 || !strings.Contains(ref.Message, phase) {
+			t.Errorf("%s: refusal %v after %d launches, want %s after 1", phase, ref, len(cmdr.prompts), codeSpendCapped)
+		}
 	}
 }
 
@@ -226,5 +247,42 @@ func TestAnOldFileHidesNothingOfTheSecondLaunch(t *testing.T) {
 	}
 	if size := len(ref.Message) + len(strings.Join(said.warns, "")); size > 6000 {
 		t.Errorf("three long paths print %d bytes", size)
+	}
+}
+
+// TestBooksOfOneReviewerAreNoEvidence writes the receipt before a further
+// launch while another reviewer's phase is checked: the file it goes through
+// is no change to the evidence.
+func TestBooksOfOneReviewerAreNoEvidence(t *testing.T) {
+	t.Parallel()
+	req, _ := coordinatorFixture(t)
+	dir := bundleDir(req.RepoRootPath())
+	st := &state{req: req, meter: &meter{}, receiptID: "exec-1@a"}
+	st.meter.add(agentusage.Measurement{USD: "0.06"})
+	c := &coordinator{st: st, dir: dir, snapshot: executionSnapshot{}}
+	if ref := c.snapshot.bindInputs(dir); ref != nil {
+		t.Fatal(ref)
+	}
+	written := make(chan *core.RefusalError, 1)
+	go func() {
+		var ref *core.RefusalError
+		for range 200 {
+			ref = cmp.Or(ref, st.noteSpentSoFar(t.Context(), dir))
+		}
+		written <- ref
+	}()
+	if ref := checkUntil(c, written); ref != nil {
+		t.Errorf("a receipt being written ends the execution: %v", ref)
+	}
+}
+
+func checkUntil(c *coordinator, written <-chan *core.RefusalError) (changed *core.RefusalError) {
+	for {
+		select {
+		case ref := <-written:
+			return cmp.Or(changed, ref)
+		default:
+			changed = cmp.Or(changed, c.check())
+		}
 	}
 }

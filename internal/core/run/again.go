@@ -64,9 +64,23 @@ func (st *state) admitNext(ctx context.Context, args *launchArgs) *core.RefusalE
 
 func (st *state) admitAgain(ctx context.Context, args *launchArgs) *core.RefusalError {
 	if ref := st.monthLeft(ctx, args.target.evidence); ref != nil {
+		st.meter.stop(ref)
 		return ref
 	}
 	return st.admitNext(ctx, args)
+}
+
+// limitFirst is the refusal of a run that a limit kept from launching a
+// reviewer again: what stopped the review is the limit, which a consent lifts,
+// and ref is what is missing for it.
+func (st *state) limitFirst(ref *core.RefusalError) *core.RefusalError {
+	stopped := st.meter.stoppedBy()
+	if ref == nil || stopped == nil || ref.Code == codeCanceled {
+		return ref
+	}
+	first := *stopped
+	first.Message = core.Msgf("%s\n%s", core.Trusted(stopped.Message), core.Trusted(ref.Message))
+	return &first
 }
 
 // monthLeft refuses a further launch of a run that was admitted already, once
@@ -92,7 +106,7 @@ func (st *state) monthLeft(ctx context.Context, dir string) *core.RefusalError {
 	case len(mtd.Unreadable) > 0:
 		return readcommon.SpendUnreadable(mtd.Unreadable...)
 	case spend.Exceeds(mtd.KnownUSD, policy.MonthlyCap):
-		return st.refuse("spend-capped", monthlyExceedsMessage(policy, mtd, "", mtd.KnownUSD))
+		return st.refuse(codeSpendCapped, monthlyExceedsMessage(policy, mtd, "", mtd.KnownUSD))
 	}
 	return nil
 }
@@ -103,6 +117,7 @@ func (st *state) noteSpentSoFar(ctx context.Context, dir string) *core.RefusalEr
 		return nil
 	}
 	cost.partial = true
+	defer st.meter.holdBooks()()
 	return st.updateLedger(ctx, dir, func(ledger []any) []any {
 		for _, row := range ledger {
 			settleRow(row, st.receiptID, cost)

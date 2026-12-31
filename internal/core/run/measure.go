@@ -25,6 +25,37 @@ type meter struct { //nolint:govet // measured spend reads before the counters t
 	mu         sync.Mutex
 	unpriced   int
 	notStarted int
+	stopped    *core.RefusalError
+	books      sync.Mutex
+}
+
+// holdBooks keeps two things apart: writing the receipt of a run while its
+// agents work, and checking the evidence in the same folder. The file the
+// receipt goes through is no change to the evidence.
+func (m *meter) holdBooks() (release func()) {
+	if m == nil {
+		return func() {}
+	}
+	m.books.Lock()
+	return m.books.Unlock
+}
+
+// stop keeps the first refusal of a further launch.
+func (m *meter) stop(ref *core.RefusalError) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.stopped == nil {
+		m.stopped = ref
+	}
+}
+
+func (m *meter) stoppedBy() *core.RefusalError {
+	if m == nil {
+		return nil
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.stopped
 }
 
 func (m *meter) add(measured agentusage.Measurement) {

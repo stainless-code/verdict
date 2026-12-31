@@ -2,7 +2,7 @@
 "@stainless-code/verdict": patch
 ---
 
-A review gets a second chance when an agent ended without writing its answer. Verdict launches that reviewer once more, a finder or a cross-checker alike, and says so in a warning. The review fails only when the second launch leaves no answer either. Until now the first such slip ended in `no-review-artifact` or an incomplete execution, and you had to start it again. Both launches count toward your spend, and under a monthly limit the second one starts only while the month has room. An agent that failed, or wrote a file with mistakes, is not launched again for this: the repair rounds take care of the second.
+A review gets a second chance when an agent ended without writing its answer. Verdict launches that reviewer once more, a finder or a cross-checker alike, and says so in a warning. The review fails only when the second launch leaves no answer either. Until now the first such slip ended in `no-review-artifact` or an incomplete execution, and you had to start it again. Both launches count toward your spend, and under a monthly limit the second one starts only while the month has room; otherwise the review ends with `spend-capped`, which says how to go on. An agent that failed, or wrote a file with mistakes, is not launched again for this: the repair rounds take care of the second.
 
 When both launches end without the file, also when an older one is still there, the error says what the agent was refused, for example a write to a path it mistyped, next to its last words (`claude` reports this).
 

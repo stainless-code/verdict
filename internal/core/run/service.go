@@ -49,6 +49,7 @@ const (
 	codeAgentFailed      = "agent-failed"
 	codeNoArtifact       = "no-review-artifact"
 	codeStaleArtifact    = "stale-review-artifact"
+	codeSpendCapped      = "spend-capped"
 	codeUnknownAgent     = "unknown-agent"
 	codeRecordFailed     = "agent-record-failed"
 	codeSeedPathUnsafe   = "seed-path-unsafe"
@@ -118,7 +119,10 @@ func checkAgents(agents []config.PersonalAgent) *core.RefusalError {
 }
 
 func execute(ctx context.Context, st *state) (resp *core.RunResponse, ref *core.RefusalError) {
-	defer func() { st.carry(resp, ref) }()
+	defer func() {
+		ref = st.limitFirst(ref)
+		st.carry(resp, ref)
+	}()
 	st.meter = &meter{}
 	st.usage = &usageGate{}
 	st.prices = admittedPrices(st.req)
