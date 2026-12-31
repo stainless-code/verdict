@@ -63,7 +63,13 @@ func fakeAgent(mode string) int {
 		return leaveBehind(os.Getenv("FAKE_LEFTOVER"))
 	case "diagnostic":
 		fmt.Fprint(os.Stdout, os.Getenv("FAKE_STDOUT"))
+		time.Sleep(streamGap)
 		fmt.Fprint(os.Stderr, os.Getenv("FAKE_STDERR"))
+		return 7
+	case "diagnostic, stderr first":
+		fmt.Fprint(os.Stderr, os.Getenv("FAKE_STDERR"))
+		time.Sleep(streamGap)
+		fmt.Fprint(os.Stdout, os.Getenv("FAKE_STDOUT"))
 		return 7
 	case "exit":
 		fmt.Fprintln(os.Stderr, "fake agent: the model refused the request")
@@ -80,6 +86,10 @@ func fakeAgent(mode string) int {
 		return 0
 	}
 }
+
+// streamGap keeps what the fake writes to its two streams in order: verdict
+// reads each through a pipe of its own.
+const streamGap = 50 * time.Millisecond
 
 func argvBytes(argv []string) []byte {
 	return []byte(strings.Join(argv, "\x00") + "\x00")
