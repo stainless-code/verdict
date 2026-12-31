@@ -54,7 +54,11 @@ func (c *editAfterNaming) LookPath(tool string) error {
 func TestRunLocalRefusesACheckoutThatChangesWhileRead(t *testing.T) {
 	git, app := scratchRepo(t)
 	mustWrite(t, app, "base\n")
-	gitSteps(t, git, []string{"add", "app.txt"}, []string{"commit", "-q", "-m", "base"})
+	for _, args := range [][]string{{"add", "app.txt"}, {"commit", "-q", "-m", "base"}} {
+		if out, err := git(args...); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
 	mustWrite(t, app, "reviewed edit\n")
 	cmdr := &editAfterNaming{path: app, body: "unreviewed edit\n"}
 	var human, diag bytes.Buffer

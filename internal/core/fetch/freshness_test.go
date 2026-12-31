@@ -10,30 +10,19 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 	coreexec "github.com/stainless-code/verdict/internal/core/exec"
 	"github.com/stainless-code/verdict/internal/readcommon"
+	"github.com/stainless-code/verdict/internal/testkit"
 )
 
-func freshness(t *testing.T, bundle string) *core.RefusalError {
+func (in checkout) freshness(t *testing.T, bundle string) *core.RefusalError {
 	t.Helper()
-	root, err := os.Getwd()
-	if err != nil {
-		t.Fatal(err)
-	}
-	return readcommon.CheckLocalFresh(t.Context(), coreexec.Runner{}, root, bundle)
-}
-
-func gitSteps(t *testing.T, git func(...string) (string, error), steps ...[]string) {
-	t.Helper()
-	for _, args := range steps {
-		if out, err := git(args...); err != nil {
-			t.Fatalf("git %v: %v\n%s", args, err, out)
-		}
-	}
+	return readcommon.CheckLocalFresh(t.Context(), coreexec.Runner{}, in.dir, bundle)
 }
 
 // Every shape of text a scan writes must read back as the file it came from,
 // or a review of an untouched file could never be recorded.
 func TestScanIsFreshUntilAFileItReadChanges(t *testing.T) {
-	git, app := scratchRepo(t)
+	in, app := newCheckout(t)
+	t.Chdir(in.dir) // --scan is read where it is typed
 	files := map[string]string{
 		"plain.txt":        "one\ntwo\n",
 		"no newline.txt":   "one\ntwo",
@@ -42,39 +31,39 @@ func TestScanIsFreshUntilAFileItReadChanges(t *testing.T) {
 		"empty.txt":        "",
 		"looks like.patch": "diff --git a/x b/x\n@@ -1 +1 @@\n\\ No newline at end of file\n+++ b/x\n",
 	}
-	mustWrite(t, app, "committed\n")
-	gitSteps(t, git, []string{"add", "."}, []string{"commit", "-qm", "one"})
+	in.write(t, app, "committed\n")
+	in.steps(t, []string{"add", "."}, []string{"commit", "-qm", "one"})
 	for name, body := range files {
-		mustWrite(t, name, body)
+		in.write(t, name, body)
 	}
-	mustWrite(t, "binary.bin", "a\x00b")
-	bundle, err := fetchLocal(t, &LocalFlags{Scan: []string{"."}})
+	in.write(t, "binary.bin", "a\x00b")
+	bundle, err := in.fetchLocal(t, &LocalFlags{Scan: []string{"."}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	mustWrite(t, "unscanned.txt", "added after the scan\n")
-	if ref := freshness(t, bundle); ref != nil {
+	in.write(t, "unscanned.txt", "added after the scan\n")
+	if ref := in.freshness(t, bundle); ref != nil {
 		t.Fatalf("untouched files read as %s: %s", ref.Code, ref.Message)
 	}
 	for name, body := range files {
-		requireStaleScan(t, bundle, name, body)
+		in.requireStaleScan(t, bundle, name, body)
 	}
-	if err := os.Remove("plain.txt"); err != nil {
+	if err := os.Remove(in.at("plain.txt")); err != nil {
 		t.Fatal(err)
 	}
-	if ref := freshness(t, bundle); ref == nil {
+	if ref := in.freshness(t, bundle); ref == nil {
 		t.Error("a deleted file still reads as fresh")
 	}
 }
 
-func requireStaleScan(t *testing.T, bundle, name, body string) {
+func (in checkout) requireStaleScan(t *testing.T, bundle, name, body string) {
 	t.Helper()
-	mustWrite(t, name, body+"x")
+	in.write(t, name, body+"x")
 	want := name + " no longer matches the fetched scan; review it again: verdict fetch-local o/r mine --scan ."
-	if ref := freshness(t, bundle); ref == nil || ref.Code != "coverage-stale" || ref.Message != want {
+	if ref := in.freshness(t, bundle); ref == nil || ref.Code != "coverage-stale" || ref.Message != want {
 		t.Errorf("after an edit: %v, want coverage-stale %q", ref, want)
 	}
-	mustWrite(t, name, body)
+	in.write(t, name, body)
 }
 
 const (
@@ -85,20 +74,20 @@ const (
 
 // Main refused any tracked diff over 4 MiB as changed, although nothing was.
 func TestLargeUntouchedDiffIsFresh(t *testing.T) {
-	git, app := scratchRepo(t)
-	mustWrite(t, app, contentBase)
-	mustWrite(t, "package-lock.json", "{}\n")
-	gitSteps(t, git, []string{"add", "."}, []string{"commit", "-qm", "one"})
-	mustWrite(t, app, contentReviewed)
-	mustWrite(t, "package-lock.json", strings.Repeat("a line of a lock file that is longer than most\n", 5<<20/47))
+	in, app := newCheckout(t)
+	in.write(t, app, contentBase)
+	in.write(t, "package-lock.json", "{}\n")
+	in.steps(t, []string{"add", "."}, []string{"commit", "-qm", "one"})
+	in.write(t, app, contentReviewed)
+	in.write(t, "package-lock.json", strings.Repeat("a line of a lock file that is longer than most\n", 5<<20/47))
 	var human, diag bytes.Buffer
 	var streamed []string
 	req := worktreeReq(nil, &human, &diag, &streamed)
-	req.Commander = coreexec.Runner{OutputCap: coreexec.FetchOutputCap}
+	req.Commander, req.RepoRoot = testkit.CommanderIn(in.dir, coreexec.Runner{OutputCap: coreexec.FetchOutputCap}), in.dir
 	if _, err := RunLocal(t.Context(), req); err != nil {
 		t.Fatal(err)
 	}
-	if ref := freshness(t, filepath.Join(".verdict", "state", "local-mine")); ref != nil {
+	if ref := in.freshness(t, in.bundle()); ref != nil {
 		t.Errorf("nothing changed, and it reads as %s: %s", ref.Code, ref.Message)
 	}
 }
@@ -106,26 +95,27 @@ func TestLargeUntouchedDiffIsFresh(t *testing.T) {
 // Two fetches of the same edit over two bases show the same diff, and are two
 // states: a receipt of one must not answer for the other.
 func TestSameEditOverAnotherBaseIsAnotherState(t *testing.T) {
-	git, app := scratchRepo(t)
-	mustWrite(t, app, contentBase)
-	mustWrite(t, "other.txt", "one\n")
-	gitSteps(t, git, []string{"add", "."}, []string{"commit", "-qm", "one"}, []string{"branch", "elsewhere"})
-	mustWrite(t, "other.txt", "two\n")
-	gitSteps(t, git, []string{"commit", "-qam", "two"})
-	mustWrite(t, app, contentReviewed)
+	in, app := newCheckout(t)
+	t.Chdir(in.dir) // --scan is read where it is typed
+	in.write(t, app, contentBase)
+	in.write(t, "other.txt", "one\n")
+	in.steps(t, []string{"add", "."}, []string{"commit", "-qm", "one"}, []string{"branch", "elsewhere"})
+	in.write(t, "other.txt", "two\n")
+	in.steps(t, []string{"commit", "-qam", "two"})
+	in.write(t, app, contentReviewed)
 	for _, scan := range [][]string{nil, {"app.txt"}} {
-		gitSteps(t, git, []string{"switch", "-q", "main"})
-		state, diff := fetchedState(t, scan)
-		gitSteps(t, git, []string{"switch", "-q", "elsewhere"})
-		if other, same := fetchedState(t, scan); other == state || same != diff {
+		in.steps(t, []string{"switch", "-q", "main"})
+		state, diff := in.fetchedState(t, scan)
+		in.steps(t, []string{"switch", "-q", "elsewhere"})
+		if other, same := in.fetchedState(t, scan); other == state || same != diff {
 			t.Errorf("scan %v: states %s and %s over diffs %s and %s, want two states over one diff", scan, state, other, diff, same)
 		}
 	}
 }
 
-func fetchedState(t *testing.T, scan []string) (state, diff string) {
+func (in checkout) fetchedState(t *testing.T, scan []string) (state, diff string) {
 	t.Helper()
-	bundle, err := fetchLocal(t, &LocalFlags{Scan: scan})
+	bundle, err := in.fetchLocal(t, &LocalFlags{Scan: scan})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -137,11 +127,11 @@ func fetchedState(t *testing.T, scan []string) (state, diff string) {
 }
 
 func TestReplacedDiffNamesNoState(t *testing.T) {
-	git, app := scratchRepo(t)
-	mustWrite(t, app, contentBase)
-	gitSteps(t, git, []string{"add", "."}, []string{"commit", "-qm", "one"})
-	mustWrite(t, app, contentReviewed)
-	bundle, err := fetchLocal(t, &LocalFlags{})
+	in, app := newCheckout(t)
+	in.write(t, app, contentBase)
+	in.steps(t, []string{"add", "."}, []string{"commit", "-qm", "one"})
+	in.write(t, app, contentReviewed)
+	bundle, err := in.fetchLocal(t, &LocalFlags{})
 	if err != nil {
 		t.Fatal(err)
 	}
