@@ -6266,7 +6266,8 @@ command, and a launch that verdict let go is never tried again. A later try is
 also held to the earlier plans, so a credential that was moved or relinked
 between two tries is refused, not shown. The same goes for the secret files of
 your checkout: a later try starts only when it hides everything that the earlier
-ones hid. A file that was deleted and written back is hidden again. For one that
+ones hid. A file that was deleted and written back is hidden again; where the
+sandbox hides more than 1,024 paths, the run may refuse then too. For a file that
 stays away, or that has a new name, the run refuses. Every other refusal below
 stands at once.
 
