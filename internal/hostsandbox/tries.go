@@ -14,22 +14,27 @@ import (
 	"time"
 )
 
+// A busy machine stretches a try, and the more often one meets a change. So a
+// launch is given time and not a number of tries: programs that start or build
+// something are done with their folders in the cache after a few seconds.
 const (
-	shippedTries = 3
-	triesPause   = 50 * time.Millisecond
+	triesFor     = 10 * time.Second
+	leastTries   = 3
+	firstPause   = 50 * time.Millisecond
+	longestPause = time.Second
 )
 
-var mostTries = shippedTries
+var testTries int
 
-// TriesForTest sets how often a launch is planned for the rest of this process
-// and returns the function that restores the shipped number. A test that keeps
-// its home in the user's cache directory shares that directory with every other
-// program: more tries keep what those do there from deciding it. No product
-// caller touches it.
+// TriesForTest sets how often a launch is planned for the rest of this process,
+// however long that takes, and returns the function that restores the shipped
+// limit. A test that keeps its home in the user's cache directory shares that
+// directory with every other program: more tries keep what those do there from
+// deciding it. No product caller touches it.
 func TriesForTest(tries int) (restore func()) {
-	prev := mostTries
-	mostTries = tries
-	return func() { mostTries = prev }
+	prev := testTries
+	testTries = tries
+	return func() { testTries = prev }
 }
 
 // ChurnError is a launch that ran nothing because path, an entry of a directory
@@ -65,16 +70,21 @@ func (e *ChurnError) Error() string {
 // each launch by the plans of all tries so far, and a later try is never let
 // through where an earlier one would have been stopped.
 type Tries struct {
+	since   time.Time
+	latest  map[string]*hiddenOnce
 	hidden  []*Hidden
 	unmoved []func() error
-	latest  map[string]*hiddenOnce
 	files   []*hiddenOnce
+	pause   time.Duration
 	made    int
 }
 
 // Judge counts a try and returns what its gate must hold the launch to: hidden
 // and unmoved as this try planned them, and as every try before it did.
 func (t *Tries) Judge(hidden *Hidden, unmoved func() error) (*Hidden, func() error) {
+	if t.made == 0 {
+		t.since, t.pause = time.Now(), firstPause
+	}
 	t.made++
 	all := new(Hidden)
 	if hidden != nil {
@@ -100,7 +110,7 @@ func (t *Tries) stillUnmoved() error {
 }
 
 // Again reports, after a short pause, whether err leaves another try to plan:
-// it says that an entry came or went, tries are left, and ctx is not over. A
+// it says that an entry came or went, time is left, and ctx is not over. A
 // [ChurnError] it gives up on says how often the launch was tried.
 func (t *Tries) Again(ctx context.Context, err error) bool {
 	churned, ok := errors.AsType[*ChurnError](err)
@@ -108,15 +118,24 @@ func (t *Tries) Again(ctx context.Context, err error) bool {
 		return false
 	}
 	churned.tries = t.made
-	if t.made >= mostTries {
+	if t.over() {
 		return false
 	}
+	pause := t.pause
+	t.pause = min(2*pause, longestPause)
 	select {
 	case <-ctx.Done():
 		return false
-	case <-time.After(triesPause):
+	case <-time.After(pause):
 		return true
 	}
+}
+
+func (t *Tries) over() bool {
+	if testTries > 0 {
+		return t.made >= testTries
+	}
+	return t.made >= leastTries && time.Since(t.since) >= triesFor
 }
 
 // changedPath matches bubblewrap's reports that it could not mount over or from

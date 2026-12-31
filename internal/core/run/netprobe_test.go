@@ -14,8 +14,13 @@ import (
 	"time"
 
 	"github.com/stainless-code/verdict/internal/egress"
+	"github.com/stainless-code/verdict/internal/hostsandbox"
 	"github.com/stainless-code/verdict/internal/testenv"
 )
+
+// testTries is how often a launch is planned here, so that the tests which use
+// them up need no ten seconds each.
+const testTries = 5
 
 func TestMain(m *testing.M) {
 	if len(os.Args) > 1 && os.Args[1] == egress.RelayFlag {
@@ -25,6 +30,7 @@ func TestMain(m *testing.M) {
 		os.Exit(netProbeAgent())
 	}
 	OthersWrite = testenv.PastSystemTemp(OthersWrite)
+	hostsandbox.TriesForTest(testTries)
 	os.Exit(testenv.Main(m))
 }
 

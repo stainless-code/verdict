@@ -99,11 +99,11 @@ func TestReviewGivesUpAndNamesTheFolder(t *testing.T) {
 	bwrap, launches := racedBwrap(t, "", 2, 3, 4, 5, 6)
 	got := runRaced(t, visibleTempDir(t), countedAgent, bwrap, launches)
 	if got.ref == nil || got.ref.Code != codeReviewSandboxUnavailable ||
-		!strings.Contains(got.ref.Message, "created, deleted or replaced \"/h/.cache/x\" while the sandbox was being built, in each of 3 tries") {
+		!strings.Contains(got.ref.Message, "created, deleted or replaced \"/h/.cache/x\" while the sandbox was being built, in each of 5 tries") {
 		t.Errorf("refusal = %v, want %s naming the folder and the tries", got.ref, codeReviewSandboxUnavailable)
 	}
-	if got.launches != 4 || strings.Contains(got.log, "agent=started") {
-		t.Errorf("%d launches, want the probe and 3 tries, and no agent:\n%s", got.launches, got.log)
+	if got.launches != 1+testTries || strings.Contains(got.log, "agent=started") {
+		t.Errorf("%d launches, want the probe and 5 tries, and no agent:\n%s", got.launches, got.log)
 	}
 }
 
@@ -215,7 +215,7 @@ func assertStaysHidden(t *testing.T, got *racedRun, file string) {
 		t.Errorf("%d launches, want the probe and the first try, and no agent:\n%s", got.launches, got.log)
 	}
 	if ref == nil || ref.Code != codeReviewSandboxUnavailable || !ref.SecretsUnhidden || ref.SandboxMissing ||
-		!strings.Contains(ref.Message, strconv.Quote(file)) || !strings.Contains(ref.Message, "after 3 tries") {
+		!strings.Contains(ref.Message, strconv.Quote(file)) || !strings.Contains(ref.Message, "after 5 tries") {
 		t.Errorf("refusal = %+v, want %s that names %s and the safe way", ref, codeReviewSandboxUnavailable, file)
 	}
 }

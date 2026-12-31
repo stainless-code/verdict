@@ -5,6 +5,7 @@ package hostsandbox
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"io"
 	"maps"
 	"os"
@@ -13,6 +14,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 )
 
 func planned(t *testing.T, args ...string) []mount {
@@ -378,18 +381,46 @@ func lstat(t *testing.T, path string) os.FileInfo {
 	return info
 }
 
-func TestTriesEndAtTheShippedNumber(t *testing.T) {
+func TestALaunchIsTriedAgainForSomeSeconds(t *testing.T) {
 	t.Parallel()
-	tries, made := new(Tries), 0
+	for _, tc := range []struct {
+		each, most time.Duration
+		made       int
+	}{
+		{each: 40 * time.Millisecond, made: 14, most: 11 * time.Second},
+		{each: 2 * time.Second, made: 5, most: 12 * time.Second},
+		{each: 30 * time.Second, made: 3, most: 91 * time.Second}, // a slow machine gets a few at least
+	} {
+		synctest.Test(t, func(t *testing.T) {
+			start := time.Now()
+			made := triesThatTake(t, tc.each)
+			if took := time.Since(start); made != tc.made || took > tc.most || took < triesFor {
+				t.Errorf("%d tries of %v in %v, want %d in %v at most", made, tc.each, took, tc.made, tc.most)
+			}
+		})
+	}
+}
+
+// triesThatTake counts the tries that a launch gets when each takes so long and
+// fails.
+func triesThatTake(t *testing.T, each time.Duration) (made int) {
+	t.Helper()
+	tries := new(Tries)
 	var err error
 	for again := true; again; again = tries.Again(t.Context(), err) {
 		tries.Judge(nil, nil)
+		time.Sleep(each)
 		made++
 		err = &policy{&ChurnError{path: "/h/x"}}
 	}
-	if made != shippedTries || !strings.Contains(err.Error(), "in each of 3 tries") {
-		t.Errorf("%d tries, %v; want %d and a message that says so", made, err, shippedTries)
+	if want := fmt.Sprintf("in each of %d tries", made); !strings.Contains(err.Error(), want) {
+		t.Errorf("%v does not say %q", err, want)
 	}
+	return made
+}
+
+func TestARefusalThatStandsIsNotTriedAgain(t *testing.T) {
+	t.Parallel()
 	if new(Tries).Again(t.Context(), errors.New("another refusal")) {
 		t.Error("a refusal that stands was tried again")
 	}
