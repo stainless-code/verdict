@@ -32,10 +32,12 @@ var prNumber = regexp.MustCompile(`^[1-9][0-9]{0,8}$`)
 // would accept from a URL.
 func ValidPrNumber(s string) bool { return prNumber.MatchString(s) }
 
+const azureHost = "dev.azure.com"
+
 var publicHosts = map[string]string{
 	"github.com": providerGitHub, "gitlab.com": providerGitLab, "gitcafe.com": providerGitCafe,
 	"codeberg.org": providerForgejo, "bitbucket.org": providerBitbucket,
-	"dev.azure.com": providerAzure, "ssh.dev.azure.com": providerAzure,
+	azureHost: providerAzure, "ssh." + azureHost: providerAzure,
 }
 
 var configuredHosts = []struct{ key, provider string }{
@@ -358,7 +360,7 @@ func azureRemoteRepo(segs []string) (string, bool) {
 func RemoteHost(raw string) string {
 	host := remoteHost(raw)
 	if host == "ssh.dev.azure.com" {
-		return "dev.azure.com"
+		return azureHost
 	}
 	if u, err := url.Parse(raw); host != "" && err == nil && (u.Scheme == schemeHTTPS || u.Scheme == schemeHTTP) {
 		return URLAuthority(u)
