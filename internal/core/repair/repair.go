@@ -191,9 +191,9 @@ func escapeExtra(s string, quoted bool) int {
 }
 
 func roundAwareBase(base string, round, total int) string {
-	old := "verdict launched this one process and validates that file; it does not read your prose, retry you, or post."
-	next := fmt.Sprintf("verdict launched this process for round %d/%d and validates that file; "+
-		"it does not read your prose or post.", round, total)
+	old := "verdict launched this one process and validates that file, so write it before you finish."
+	next := fmt.Sprintf("verdict launched this process for round %d/%d and validates that file, "+
+		"so write it before you finish.", round, total)
 	return strings.Replace(base, old, next, 1)
 }
 
