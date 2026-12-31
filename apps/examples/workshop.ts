@@ -9,6 +9,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
@@ -81,6 +82,21 @@ export type Review = (typeof REVIEWS)[number];
 const PLACE =
   process.platform === "linux" ? join(homedir(), ".cache") : tmpdir();
 if (process.platform === "linux") mkdirSync(PLACE, { recursive: true });
+
+/**
+ * Closed shops. Each is empty, and its folder stays until the end: on Linux, the sandbox of
+ * another shop lists the folder around both, and doesn't start when an entry disappears.
+ */
+const closed: string[] = [];
+process.once("exit", () => {
+  for (const root of closed) rmSync(root, { recursive: true, force: true });
+});
+
+function close(root: string): void {
+  for (const name of readdirSync(root))
+    rmSync(join(root, name), { recursive: true, force: true });
+  closed.push(root);
+}
 
 const HAS_PULL_REQUEST: readonly string[] = SITUATIONS.slice(2);
 
@@ -290,6 +306,6 @@ export async function openWorkshop(name: string): Promise<Workshop> {
   return {
     run,
     write,
-    close: () => rmSync(root, { recursive: true, force: true }),
+    close: () => close(root),
   };
 }
