@@ -133,3 +133,15 @@ func TestReviewHoldsALaterTryToTheFirstPlan(t *testing.T) {
 		t.Errorf("%d launches, want no fourth, and no agent:\n%s", got.launches, got.log)
 	}
 }
+
+// A test run in the checkout may delete a secret file that the plan covers.
+func TestReviewIsPlannedAgainWhenASecretFileGoes(t *testing.T) {
+	t.Parallel()
+	requireReviewSandbox(t)
+	home := visibleTempDir(t)
+	bwrap, launches := racedBwrap(t, "exec bwrap --ro-bind / / --ro-bind /dev/null '"+filepath.Join(home, "gone.pem")+"' true", 2)
+	got := runRaced(t, home, countedAgent, bwrap, launches)
+	if got.ref != nil || strings.Count(got.log, "agent=started") != 1 || got.launches != 3 {
+		t.Errorf("refusal %v after %d launches, want a review by one agent after 3:\n%s", got.ref, got.launches, got.log)
+	}
+}

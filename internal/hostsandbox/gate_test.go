@@ -162,6 +162,8 @@ func TestOnlyBubblewrapsReportOfAGonePathIsAnotherTry(t *testing.T) {
 		"bwrap: Can't mkdir /newroot/h: " + gone:                                                                           "",
 		"bwrap: Can't get type of source /h/x: " + gone:                                                                    "",
 		"bwrap: No permissions to creating new namespace, likely because the kernel\n":                                     "",
+		"bwrap: Can't create file /h/a b.pem: Read-only file system\n":                                                     "/h/a b.pem",
+		"bwrap: Can't create file /h/x.pem: Permission denied\n":                                                           "",
 		"bwrap: Can't bind mount /oldroot/h/x on /newroot/h/x: Permission denied\n":                                        "",
 		"cat: /h/notes: " + gone: "",
 		"":                       "",

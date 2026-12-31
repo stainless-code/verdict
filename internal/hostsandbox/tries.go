@@ -116,6 +116,12 @@ func (t *Tries) Again(ctx context.Context, err error) bool {
 var goneMount = regexp.MustCompile(`(?m)^(?:<\d+>)?bwrap: Can't bind mount (?:/oldroot)?(/.*?) on /.*: ` +
 	`(?:.*: No such file or directory|Unable to find ".* \(deleted\)" in mount table)$`)
 
+// goneCover matches bubblewrap's report that a file it was to cover is gone: it
+// makes the missing mount point, which the read-only host refuses. A secret
+// file of the checkout is covered that way ([View.Withhold]), and a test run can
+// delete one at any time.
+var goneCover = regexp.MustCompile(`(?m)^(?:<\d+>)?bwrap: Can't create file (?:/newroot)?(/.*): Read-only file system$`)
+
 // Refused ends the gate of a launch that has returned, with err and having
 // printed output, and reports why the command never ran, nil where it did or
 // where the launch failed for a reason of its own. It is a [ChurnError] when
@@ -136,8 +142,10 @@ func (g *Gate) ended(output string) error {
 	if g.Started() {
 		return nil
 	}
-	if gone := goneMount.FindStringSubmatch(output); gone != nil {
-		return &ChurnError{path: strings.Clone(gone[1])}
+	for _, report := range []*regexp.Regexp{goneMount, goneCover} {
+		if gone := report.FindStringSubmatch(output); gone != nil {
+			return &ChurnError{path: strings.Clone(gone[1])}
+		}
 	}
 	return nil
 }
