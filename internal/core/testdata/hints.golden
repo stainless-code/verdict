@@ -185,9 +185,9 @@ missing-diff	try: run the fetch/record step named above first, then re-run
 missing-findings	try: run the fetch/record step named above first, then re-run
 missing-fix-patch	try: run verdict fix on this bundle; each pass writes fix.patch
 missing-index	try: run 'verdict index build' first
-missing-patch	try: run the fetch/record step named above first, then re-run
+missing-patch	try: write {"verifyCmd": "<the command that proves the fix>"} to the file named above, then re-run
 missing-post	try: run the fetch/record step named above first, then re-run
-missing-review-file	try: run the fetch/record step named above first, then re-run
+missing-review-file	try: let 'verdict run' write the review, or write the file named above yourself, then re-run
 missing-sarif	try: pass an existing SARIF 2.1.0 file with --from sarif <file|->
 missing-selection	try: run the fetch/record step named above first, then re-run
 missing-sig	try: pass the sig of one finding as --sig <sig>; verdict report lists every finding of this review with its sig
@@ -198,7 +198,7 @@ no-open-findings	try: lower --min-severity, widen --paths, or read the bundle wi
 no-patch-match	try: pass --from <local-slug>, or re-fetch the target bundle so identity.json exists
 no-pr-target	try: run the fetch/record step named above first, then re-run
 no-reproduction	try: re-run record with a reproduction block, then re-run fix --test
-no-review-artifact	try: run the printed command yourself (--print --finders 1) to see why no review.json appeared: fix the invocation and re-run, or if the agent declined the content, re-run with another agent (--agent <name>)
+no-review-artifact	try: add --finders 1 --print to that run and start the command it prints yourself, to see why no review.json appeared: fix the invocation and re-run, or if the agent declined the content, re-run with another agent (--agent <name>)
 no-review-artifact (demo)	try: read the recorded tail in launcher.json (demo keeps the bundle only with --keep) to see why no review.json appeared: fix what the agent CLI reports and re-run, or if the agent declined the content, re-run with another agent (--agent <name>)
 no-review-artifact (drain)	try: read the recorded tail in launcher.json to see why no usable drain.replies.json appeared: fix the invocation (the agent's own flags go after '--') and re-run, or if the agent declined the content, re-run with another agent (--agent <name>)
 no-run-bundle	try: address the cause above, then re-run the same command

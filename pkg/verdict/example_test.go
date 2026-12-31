@@ -407,7 +407,7 @@ var (
 )
 
 func sdkGitAnswer(cmd *verdict.Command) (verdict.CommandResult, bool) {
-	_, a, ok := gitcmd.Split(cmd.Argv)
+	dir, a, ok := gitcmd.Split(cmd.Argv)
 	if !ok || len(a) == 0 {
 		return verdict.CommandResult{}, false
 	}
@@ -423,7 +423,7 @@ func sdkGitAnswer(cmd *verdict.Command) (verdict.CommandResult, bool) {
 		return verdict.CommandResult{Stdout: scriptHead + "\n"}, true
 	case "worktree":
 		fakeWorktreeAdd(a)
-		return verdict.CommandResult{}, true
+		return verdict.CommandResult{Stdout: "worktree " + dir + "\x00\x00"}, true
 	case "read-tree", "ls-files", "update-index", "hash-object":
 		return verdict.CommandResult{}, true
 	case "add", "diff":

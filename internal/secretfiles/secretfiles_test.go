@@ -1,6 +1,7 @@
 package secretfiles
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -76,5 +77,20 @@ func TestTheSeatbeltRuleNamesWhatIsHidden(t *testing.T) {
 		if !strings.Contains(b.String(), want) {
 			t.Errorf("the rule does not say %q:\n%s", want, b.String())
 		}
+	}
+}
+
+func TestARepositoryWhoseWorktreesGitCannotListIsRefused(t *testing.T) {
+	t.Parallel()
+	silent := func(context.Context, string, ...string) string { return "" }
+	repo, plain := t.TempDir(), t.TempDir()
+	if err := os.Mkdir(filepath.Join(repo, ".git"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Of(t.Context(), silent, repo, "", "the agent"); err == nil {
+		t.Error("the other worktrees stay readable, and nobody is told")
+	}
+	if _, err := Of(t.Context(), silent, plain, "", "the agent"); err != nil {
+		t.Errorf("a folder outside every checkout is refused: %v", err)
 	}
 }

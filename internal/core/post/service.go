@@ -465,7 +465,7 @@ func (st *state) gateControls() *core.RefusalError {
 }
 
 func (st *state) missingReview() *core.RefusalError {
-	if ref := st.unfinishedReview(nil); ref != nil {
+	if ref := st.unfinishedReview(readcommon.ReviewUnfinished(st.dir), nil); ref != nil {
 		return ref
 	}
 	if exists(st.flags.ReviewFile) {
@@ -481,8 +481,7 @@ func (st *state) missingReview() *core.RefusalError {
 
 // unfinishedReview refuses a file of a bundle whose reviewer did not finish.
 // It also refuses a copy of its review, which raw is once it was read.
-func (st *state) unfinishedReview(raw []byte) *core.RefusalError {
-	unfinished := readcommon.ReviewUnfinished(st.dir)
+func (st *state) unfinishedReview(unfinished *readcommon.Unfinished, raw []byte) *core.RefusalError {
 	if unfinished == nil || !recordcore.InBundle(st.dir, st.flags.ReviewFile) && !recordcore.SameReview(st.dir, raw) {
 		return nil
 	}
@@ -490,10 +489,11 @@ func (st *state) unfinishedReview(raw []byte) *core.RefusalError {
 }
 
 func (st *state) loadReview() *core.RefusalError {
-	review, raw, err := recordcore.LoadReview(st.dir, st.flags.ReviewFile)
-	// After the read: a run marks the review before its agent writes, so a draft
-	// that was read always has its mark by now.
-	if ref := st.unfinishedReview(raw); ref != nil {
+	var review *jq.Obj
+	var raw []byte
+	var err error
+	mark := readcommon.UnfinishedAround(st.dir, func() { review, raw, err = recordcore.LoadReview(st.dir, st.flags.ReviewFile) })
+	if ref := st.unfinishedReview(mark, raw); ref != nil {
 		return ref
 	}
 	if err != nil {

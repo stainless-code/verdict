@@ -5,6 +5,7 @@ package verifycore
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -135,4 +136,39 @@ func TestOnlyIgnoredFilesWithoutRoomRefuse(t *testing.T) {
 	if ref == nil || ref.Code != codeSandboxUnavailable || !slices.Contains(strings.Fields(ref.Message), `"/repo/.env"`) {
 		t.Errorf("ignored: %v, want a refusal that names the file", ref)
 	}
+}
+
+// An MCP server verifies many times in one process.
+func TestVerifyLetsGoOfTheFilesItHides(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("reads /proc")
+	}
+	checkout, _ := secretCheckout(t)
+	st := &state{req: &Request{RepoRoot: checkout, Sandbox: true}}
+	st.req.Environ = os.Environ()
+	secrets, ref := st.checkoutSecrets(t.Context(), coreexec.Runner{})
+	if ref != nil {
+		t.Fatal(ref)
+	}
+	mustSandboxFS(t, secrets.tries.Hides([]string{filepath.Join(checkout, ".env")}))
+	if held := openBelow(t, checkout); held == 0 {
+		t.Fatal("no file is held, so this test shows nothing")
+	}
+	st.releaseSandbox(nil)
+	if held := openBelow(t, checkout); held != 0 {
+		t.Errorf("%d file(s) of the checkout stay open", held)
+	}
+}
+
+func openBelow(t *testing.T, dir string) int {
+	t.Helper()
+	open, err := os.ReadDir("/proc/self/fd")
+	mustSandboxFS(t, err)
+	n := 0
+	for _, fd := range open {
+		if target, err := os.Readlink("/proc/self/fd/" + fd.Name()); err == nil && strings.HasPrefix(target, dir) {
+			n++
+		}
+	}
+	return n
 }

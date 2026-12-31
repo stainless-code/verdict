@@ -29,7 +29,8 @@ func (st *state) checkoutSecrets(ctx context.Context, commander core.Commander) 
 	if err != nil {
 		return nil, unavailable(err)
 	}
-	return &checkoutSecrets{Checkout: found, tries: new(hostsandbox.Tries)}, nil
+	st.tries = new(hostsandbox.Tries)
+	return &checkoutSecrets{Checkout: found, tries: st.tries}, nil
 }
 
 // readable is what the command works with: its own copy, and what

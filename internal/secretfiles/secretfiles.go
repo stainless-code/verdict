@@ -142,14 +142,19 @@ func resolvedPaths(paths []string) []string {
 	return out
 }
 
-// worktrees are the main checkout and every linked one. A repository that git
-// cannot list has only the one under review.
+// worktrees are the main checkout and every linked one, none outside a
+// checkout.
 func worktrees(ctx context.Context, git Git, dir string) ([]string, error) {
 	list := []string{"worktree", "list", "--porcelain"}
 	if listed := git(ctx, dir, append(list, "-z")...); listed != "" {
 		return worktreePaths(strings.Split(listed, "\x00")), nil
 	}
-	return worktreeLines(git(ctx, dir, list...))
+	listed := git(ctx, dir, list...)
+	if listed == "" && contenttree.InCheckout(dir) {
+		return nil, &UnhiddenError{Text: "git could not list the worktrees of this repository, so the secret files in the " +
+			"others cannot be hidden; nothing ran: look at what 'git worktree list' says"}
+	}
+	return worktreeLines(listed)
 }
 
 // worktreeLines reads the list of a git before 2.36, which knows no -z and

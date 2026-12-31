@@ -103,7 +103,7 @@ func TestClientPostRefusal(t *testing.T) {
 		Approve:    "false",
 		DryRun:     true,
 	})
-	requireRefusal(t, err, "missing-review-file", "try: run the fetch/record step named above first, then re-run")
+	requireRefusal(t, err, "missing-review-file", "try: let 'verdict run' write the review, or write the file named above yourself, then re-run")
 	if len(cmdr.calls) != 0 {
 		t.Errorf("spawns = %v, want none before the review gate", cmdr.calls)
 	}

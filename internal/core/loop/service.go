@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/stainless-code/verdict/internal/atomic"
+	"github.com/stainless-code/verdict/internal/config"
 	"github.com/stainless-code/verdict/internal/core"
 	"github.com/stainless-code/verdict/internal/core/reviewflow"
 	runcore "github.com/stainless-code/verdict/internal/core/run"
@@ -247,7 +248,7 @@ func newLoop(req *Request) *loop {
 	}
 	output := req.Output
 	if output == "" {
-		output = filepath.Join(req.RepoRoot, ".verdict", "loop", started.UTC().Format(stampLayout))
+		output = filepath.Join(req.RepoRoot, config.VerdictDir, config.LoopDirName, started.UTC().Format(stampLayout))
 	}
 	data := &Data{
 		Agent:       req.Agent,
@@ -282,6 +283,11 @@ func (lp *loop) now() time.Time {
 }
 
 func (lp *loop) createOutput() *core.RefusalError {
+	if lp.req.Output == "" {
+		if err := config.NewLayout(lp.req.RepoRoot).EnsureLoopDir(); err != nil {
+			return &core.RefusalError{Code: codeBadFlags, Message: core.Msgf("cannot create the folder of the receipts: %v", err)}
+		}
+	}
 	if err := storepath.MkdirAll(filepath.Dir(lp.output), dirMode); err != nil {
 		return &core.RefusalError{Code: codeBadFlags, Message: core.Msgf(
 			"cannot create the receipts directory's parent: %v", err)}

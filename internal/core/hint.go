@@ -191,6 +191,10 @@ var hintRules = []HintRule{
 	},
 	{codes: []string{"missing-sig"}, hint: "try: pass the sig of one finding as --sig <sig>; " +
 		"verdict report lists every finding of this review with its sig"},
+	{codes: []string{"missing-patch"}, hint: "try: write {\"verifyCmd\": \"<the command that proves the fix>\"} " +
+		"to the file named above, then re-run"},
+	{codes: []string{"missing-review-file"}, hint: "try: let 'verdict run' write the review, or write the file named " +
+		"above yourself, then re-run"},
 	{prefix: "missing-", hint: "try: run the fetch/record step named above first, then re-run"},
 	{
 		codes: []string{"no-selected-findings"},
@@ -517,8 +521,8 @@ var hintRules = []HintRule{
 	{codes: []string{"seed-path-unsafe"}, hint: "try: apply the fix the message gives for " +
 		"the path it names, then re-run"},
 	{
-		codes: []string{"no-review-artifact"}, hint: "try: run the printed command yourself " +
-			"(--print --finders 1) to see why no review.json appeared: fix the invocation and re-run, " +
+		codes: []string{"no-review-artifact"}, hint: "try: add --finders 1 --print to that run " +
+			"and start the command it prints yourself, to see why no review.json appeared: fix the invocation and re-run, " +
 			"or if the agent declined the content, re-run with another agent (--agent <name>)",
 		verbs: &verbLines{
 			demo: "try: read the recorded tail in launcher.json " +

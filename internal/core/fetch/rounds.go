@@ -5,6 +5,7 @@ import (
 	"errors"
 	"path/filepath"
 
+	"github.com/stainless-code/verdict/internal/config"
 	"github.com/stainless-code/verdict/internal/core"
 	"github.com/stainless-code/verdict/internal/readcommon"
 	"github.com/stainless-code/verdict/internal/storelock"
@@ -29,6 +30,12 @@ func (c *fetchRunCtx) openRound(ctx context.Context) *core.RefusalError {
 		return &core.RefusalError{Code: CodeFetchFailed, Message: core.Msgf("could not lock %s for this fetch: %v", c.dir, err)}
 	}
 	c.round = &round{release: release, state: readcommon.BundleState(c.dir)}
+	// The fetch that held the lock may have removed a bundle it had created.
+	created, serr := config.NewLayout(c.bundleRoot).CreateBundleDir(filepath.Base(c.dir))
+	if serr != nil {
+		return stateRefusal(serr, c.dir)
+	}
+	c.createdDir = c.createdDir || created
 	if c.round.place, err = readcommon.SetReviewAside(c.dir, c.round.state); err == nil {
 		err = readcommon.BeginFetch(c.dir)
 	}
@@ -47,14 +54,17 @@ func (c *fetchRunCtx) closeRound() {
 		return
 	}
 	defer r.release()
+	// Written while the fetch ran, so nobody can say about which state. Until it
+	// is out of the way, the bundle stays one that record and post refuse.
+	written, err := readcommon.SetReviewAside(c.dir, "")
+	if err != nil {
+		c.runner.Warn(core.Msgf("could not set aside a review that was written during this fetch, so record and post "+
+			"refuse this bundle until you fetch it again: %v", err))
+		return
+	}
 	if err := readcommon.EndFetch(c.dir); err != nil {
 		c.runner.Warn(core.Msgf("%v", err))
 		return
-	}
-	// Written while the fetch ran, so nobody can say about which state.
-	written, err := readcommon.SetReviewAside(c.dir, "")
-	if err != nil {
-		c.runner.Warn(core.Msgf("could not set aside a review that was written during this fetch: %v", err))
 	}
 	back, err := readcommon.BringReviewBack(c.dir, readcommon.BundleState(c.dir))
 	if err != nil {
@@ -70,8 +80,13 @@ func (c *fetchRunCtx) closeRound() {
 
 // abandonRound ends a fetch that refused. What it wrote may be a part of
 // another state, which the next fetch replaces. One that refused before it
-// wrote any leaves the bundle as it was.
+// wrote any leaves the bundle as it was. A bundle that this fetch created goes
+// again, while no other fetch can be at work in it.
 func (c *fetchRunCtx) abandonRound() {
+	if c.round != nil && c.round.place == "" && c.createdDir && !c.preview {
+		c.discardRound()
+		return
+	}
 	if c.round != nil && readcommon.FetchChangedNothing(c.dir, c.round.state) {
 		c.closeRound()
 		return
@@ -83,6 +98,13 @@ func (c *fetchRunCtx) abandonRound() {
 	defer r.release()
 	if r.place != "" {
 		c.keptIn(r.place, "is set aside, because this fetch did not finish; it comes back with the next fetch of the same change")
+	}
+}
+
+func (c *fetchRunCtx) discardRound() {
+	defer c.takeRound().release()
+	if msg := c.discardCreatedBundle(); msg != "" {
+		c.runner.Warn(msg)
 	}
 }
 

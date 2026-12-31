@@ -144,3 +144,22 @@ func TestLayoutPaths(t *testing.T) {
 		}
 	}
 }
+
+// Each checkout that has an ignore file already keeps it as it is.
+func TestTheLoopFolderIgnoresItself(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	if err := os.Mkdir(filepath.Join(root, ".verdict"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := NewLayout(root).EnsureLoopDir(); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(filepath.Join(root, ".verdict", "loop", ".gitignore"))
+	if err != nil || !strings.HasSuffix(string(raw), "\n*\n") {
+		t.Errorf("ignore file = %q, %v; want one that keeps everything local", raw, err)
+	}
+	if _, err := os.Stat(filepath.Join(root, ".verdict", ".gitignore")); err == nil {
+		t.Error("the shared ignore file was written")
+	}
+}

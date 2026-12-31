@@ -1,6 +1,7 @@
 package readcommon
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"io"
@@ -49,6 +50,16 @@ func ReviewUnfinished(dir string) *Unfinished {
 		return &Unfinished{Code: CodeReviewUnfinished, Reason: UnfinishedFile + " cannot be read"}
 	}
 	return found
+}
+
+// UnfinishedAround reads the review of the bundle in dir with read, and returns
+// the mark that lay beside it before or after. A run marks the review before
+// its agent writes and can end during the read, so one look alone could take
+// its draft for a review.
+func UnfinishedAround(dir string, read func()) *Unfinished {
+	before := ReviewUnfinished(dir)
+	read()
+	return cmp.Or(ReviewUnfinished(dir), before)
 }
 
 // readMark follows a link on the way to the bundle and none inside it.

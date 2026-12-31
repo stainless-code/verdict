@@ -1,8 +1,12 @@
 package readcommon
 
 import (
+	"context"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 )
 
@@ -119,4 +123,116 @@ func TestAReviewThatARunRetiredIsNotOfAnEarlierState(t *testing.T) {
 	if earlier := EarlierReview(dir); earlier != "" {
 		t.Errorf("%s is called the review of an earlier state, and nothing says of which", earlier)
 	}
+}
+
+// Verdict can be killed after any step of a move. A review never lies anywhere
+// without its mark then, and the next fetch finds it.
+func TestAnInterruptedMoveLosesNeitherReviewNorMark(t *testing.T) {
+	t.Parallel()
+	for _, back := range []bool{false, true} {
+		for done := range 3 {
+			t.Run(fmt.Sprintf("back %v, killed after step %d", back, done), func(t *testing.T) {
+				t.Parallel()
+				dir := t.TempDir()
+				interrupt(t, dir, back, done)
+				requireMarked(t, dir)
+				setAside(t, dir, "a")
+				bringBack(t, dir, "a")
+				requireRound(t, dir, "draft", "missing", true)
+			})
+		}
+	}
+}
+
+func interrupt(t *testing.T, dir string, back bool, done int) {
+	t.Helper()
+	const place = EarlierRounds + "/a1"
+	mark := &Unfinished{Agent: "claude", Code: "agent-failed"}
+	move := &reviewMove{mark: mark, dir: dir, to: place}
+	if back {
+		move.from, move.to = place, ""
+	}
+	if err := os.MkdirAll(filepath.Join(dir, place), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	writeRound(t, filepath.Join(dir, move.from), "draft")
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = root.Close() })
+	move.root = root
+	err = errors.Join(WriteUnfinished(filepath.Join(dir, move.from), mark),
+		os.WriteFile(filepath.Join(dir, place, earlierState), []byte("a"), 0o600))
+	for _, step := range move.steps()[:done] {
+		err = errors.Join(err, step())
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func requireMarked(t *testing.T, dir string) {
+	t.Helper()
+	for _, place := range []string{dir, filepath.Join(dir, EarlierRounds, "a1")} {
+		if !absent(filepath.Join(place, reviewDocument)) && ReviewUnfinished(place) == nil {
+			t.Errorf("the draft in %s has no mark", place)
+		}
+	}
+}
+
+func TestADraftStaysOneWhenItsReviewerEndsDuringTheRead(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	mark := &Unfinished{Agent: "claude"}
+	must := func(err error) {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	begin := func() { must(WriteUnfinished(dir, mark)) }
+	end := func() { must(ClearUnfinished(dir)) }
+	begin()
+	if UnfinishedAround(dir, end) == nil {
+		t.Error("the reviewer ended during the read, and its draft counts")
+	}
+	if UnfinishedAround(dir, begin) == nil {
+		t.Error("the reviewer began during the read, and its draft counts")
+	}
+	end()
+	if UnfinishedAround(dir, func() {}) != nil {
+		t.Error("a finished review does not count")
+	}
+}
+
+// lateCancel is canceled right after its first look, as when Ctrl+C comes while
+// the lock is being taken.
+type lateCancel struct {
+	context.Context //nolint:containedctx // a context of its own kind
+
+	looks atomic.Int32
+}
+
+func (c *lateCancel) Err() error {
+	if c.looks.Add(1) == 1 {
+		return nil
+	}
+	return context.Canceled
+}
+
+func TestALockThatWasTakenIsReleasedAfterACancel(t *testing.T) {
+	t.Parallel()
+	dir := filepath.Join(t.TempDir(), "7")
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	release, ref := HoldBundle(&lateCancel{Context: t.Context()}, "", dir)
+	if ref == nil {
+		release()
+	}
+	again, err := LockBundle(t.Context(), dir, 0)
+	if err != nil {
+		t.Fatalf("the lock is lost until the program ends: %v", err)
+	}
+	again()
 }

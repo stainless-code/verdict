@@ -9,7 +9,8 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 BIN="$EVAL_SANDBOX/bin"
 HOST="$EVAL_SANDBOX/host"
 REPO="$EVAL_SANDBOX/repo"
-export HOST REPO
+FIELDS=number,title,body,baseRefName,headRefName,headRefOid,baseRefOid,author,labels,url,commits,files,additions,deletions,isDraft,reviewDecision,state
+export HOST REPO FIELDS
 mkdir -p "$BIN" "$HOST" "$REPO"
 ln -s "$EVAL_CLI" "$BIN/verdict"
 cat >"$BIN/gh" <<'STUB'
@@ -18,19 +19,25 @@ if [ "${1:-}" = api ] && [ "${2:-}" = --hostname ] && [ "${3:-}" = github.com ];
 base="$(cat "$HOST/base")"
 head="$(cat "$HOST/head")"
 case "$*" in
-  "pr view 42 --repo acme/app --json "*)
+  "pr view 42 --repo acme/app --json $FIELDS" | "pr view 42 --repo acme/app --json files --jq "'.files[] | "\(.path) (+\(.additions)/-\(.deletions))"')
     jq -n --arg base "$base" --arg head "$head" '{number: 42, title: "Change a line", state: "OPEN", isDraft: false,
       author: {login: "someone"}, body: "", baseRefName: "main", headRefName: "topic", baseRefOid: $base,
       headRefOid: $head, additions: 2, deletions: 2, changedFiles: 1,
       files: [{path: "notes.txt", additions: 2, deletions: 2}], labels: [], url: "https://github.com/acme/app/pull/42"}' ;;
-  "pr diff 42 --repo acme/app"*)
+  "pr diff 42 --repo acme/app")
     [ ! -e "$HOST/no-diff" ] || exit 1
     if [ -e "$HOST/hang" ]; then
       touch "$HOST/hangs"
       sleep 60
     fi
     git -C "$REPO" diff "$base" "$head" ;;
-  *) exit 64 ;;
+  # What this host has no answer for, which a fetch gets along without.
+  "api repos/acme/app/pulls/42/comments --paginate" | "api repos/acme/app/pulls/42/reviews --paginate" \
+    | "api repos/acme/app/pulls/42 -H Accept: application/vnd.github.diff" \
+    | "api graphql -F owner=acme -F name=app -F pr=42 -f query="*) exit 1 ;;
+  *)
+    printf '%s\n' "$*" >>"$HOST/unregistered"
+    exit 64 ;;
 esac
 STUB
 chmod +x "$BIN/gh"
@@ -193,5 +200,6 @@ during() {
   done
 }
 interrupt KILL during
+assert_eq "verdict asked the host nothing that this eval does not know" "" "$(cat "$HOST/unregistered" 2>/dev/null)"
 
 eval_end

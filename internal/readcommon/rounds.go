@@ -1,6 +1,7 @@
 package readcommon
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -64,7 +65,7 @@ func HoldBundle(ctx context.Context, root, dir string) (release func(), ref *cor
 	switch {
 	case errors.Is(err, storelock.ErrBusy):
 		return nil, BundleBusy(root, dir)
-	case ctx.Err() != nil:
+	case err != nil && ctx.Err() != nil:
 		return nil, &core.RefusalError{Code: "canceled", Message: "canceled while waiting for a fetch of this bundle"}
 	case err != nil:
 		return nil, &core.RefusalError{Code: "record-failed", Message: core.Msgf("could not lock %s: %v", DisplayPath(root, dir), err)}
@@ -153,8 +154,7 @@ func SetReviewAside(dir, state string) (string, error) {
 	if err := atomic.WriteFile(filepath.Join(dir, place, earlierState), []byte(state)); err != nil {
 		return "", jq.Sealed("keep the state of the review", err)
 	}
-	// The review first: without its mark it would count.
-	return place, moveReview(root, "", place, reviewDocument, UnfinishedFile)
+	return place, (&reviewMove{root: root, mark: mark, dir: dir, to: place}).run()
 }
 
 // BringReviewBack returns the latest review that was written for state to a
@@ -163,10 +163,7 @@ func BringReviewBack(dir, state string) (string, error) {
 	if state == "" || !absent(filepath.Join(dir, reviewDocument)) || !absent(filepath.Join(dir, UnfinishedFile)) {
 		return "", nil
 	}
-	place := latestRound(dir, func(place string) bool {
-		kept, err := jq.CappedFile(filepath.Join(dir, place, earlierState), stateBytes)
-		return err == nil && string(kept) == state
-	})
+	place := roundOf(dir, state)
 	if place == "" {
 		return "", nil
 	}
@@ -175,20 +172,59 @@ func BringReviewBack(dir, state string) (string, error) {
 		return "", jq.Sealed("open the bundle", err)
 	}
 	defer func() { _ = root.Close() }()
-	if err := moveReview(root, place, "", UnfinishedFile, reviewDocument); err != nil {
+	if err := (&reviewMove{root: root, mark: ReviewUnfinished(filepath.Join(dir, place)), dir: dir, from: place}).run(); err != nil {
 		return "", err
 	}
 	_ = root.RemoveAll(place) //nolint:errcheck // a folder that stays holds no review
 	return place, nil
 }
 
-func moveReview(root *os.Root, from, to string, names ...string) error {
-	for _, name := range names {
-		if err := root.Rename(filepath.Join(from, name), filepath.Join(to, name)); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return jq.Sealed("move "+name, err)
+// roundOf is the latest folder that holds a review of state. One with a mark
+// alone comes after those: a move that was interrupted leaves such a folder.
+func roundOf(dir, state string) string {
+	of := func(name string) string {
+		return latestRound(dir, func(place string) bool {
+			kept, err := jq.CappedFile(filepath.Join(dir, place, earlierState), stateBytes)
+			return err == nil && string(kept) == state && !absent(filepath.Join(dir, place, name))
+		})
+	}
+	return cmp.Or(of(reviewDocument), of(UnfinishedFile))
+}
+
+// reviewMove moves a review between two folders of the bundle in dir. Verdict
+// can be killed after any step, and a review without its mark would count, so
+// the mark is in both places while the review moves.
+type reviewMove struct {
+	root          *os.Root
+	mark          *Unfinished
+	dir, from, to string
+}
+
+func (m *reviewMove) run() error {
+	for _, step := range m.steps() {
+		if err := step(); err != nil {
+			return err
 		}
 	}
 	return nil
+}
+
+func (m *reviewMove) steps() []func() error {
+	review := func() error {
+		err := m.root.Rename(filepath.Join(m.from, reviewDocument), filepath.Join(m.to, reviewDocument))
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return jq.Sealed("move "+reviewDocument, err)
+		}
+		return nil
+	}
+	if m.mark == nil {
+		return []func() error{review}
+	}
+	return []func() error{
+		func() error { return WriteUnfinished(filepath.Join(m.dir, m.to), m.mark) },
+		review,
+		func() error { return ClearUnfinished(filepath.Join(m.dir, m.from)) },
+	}
 }
 
 // latestRound is the newest folder of a set-aside review that fits.

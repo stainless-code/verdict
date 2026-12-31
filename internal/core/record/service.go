@@ -136,8 +136,7 @@ func (st *svc) warnDeepValidation(dir string, rs *config.RunState) {
 
 // finished refuses the review of a reviewer that did not finish. An agent may
 // check its own file with --dry-run while it is still at work on it.
-func (st *svc) finished(dir string) *core.RefusalError {
-	unfinished := readcommon.ReviewUnfinished(dir)
+func (st *svc) finished(dir string, unfinished *readcommon.Unfinished) *core.RefusalError {
 	if unfinished == nil {
 		return nil
 	}
@@ -149,10 +148,10 @@ func (st *svc) finished(dir string) *core.RefusalError {
 }
 
 func (st *svc) checkInputs(dir string) (CheckResult, *core.RefusalError) {
-	raw, err := readAgentFile(dir + reviewSuffix)
-	// After the read: a run marks the review before its agent writes, so a draft
-	// that was read always has its mark by now.
-	if ref := st.finished(dir); ref != nil {
+	var raw []byte
+	var err error
+	mark := readcommon.UnfinishedAround(dir, func() { raw, err = readAgentFile(dir + reviewSuffix) })
+	if ref := st.finished(dir, mark); ref != nil {
 		return CheckResult{}, ref
 	}
 	if err != nil {
@@ -650,7 +649,7 @@ func (st *svc) missingFile(dir, prov string) *core.RefusalError {
 	if ref == nil || ref.Code != codeMissingReviewFile {
 		return ref
 	}
-	if unfinished := st.finished(dir); unfinished != nil {
+	if unfinished := st.finished(dir, readcommon.ReviewUnfinished(dir)); unfinished != nil {
 		return unfinished
 	}
 	if left := panelcore.NoReviewLeft(dir); left != nil {

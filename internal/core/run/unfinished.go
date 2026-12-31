@@ -36,7 +36,7 @@ func (st *state) holdReview(ctx context.Context, args *launchArgs) (release func
 	switch {
 	case errors.Is(err, storelock.ErrBusy):
 		return nil, st.refuse("store-busy", core.Msgf("another verdict run is reviewing %s: wait until it has ended", args.bundle))
-	case ctx.Err() != nil:
+	case err != nil && ctx.Err() != nil:
 		return nil, st.refuse(codeCanceled, msgCanceled)
 	case err != nil:
 		return nil, st.refuse(codeRecordFailed, core.Msgf("cannot lock %s for this review: %v", args.bundle, err))
