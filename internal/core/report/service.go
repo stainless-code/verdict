@@ -95,6 +95,7 @@ type state struct {
 	compPosted         string
 	// unfinished says why the latest reviewer did not finish, "" when it did.
 	unfinished string
+	running    bool
 	// nothing says that there was nothing to review, "" when there was.
 	nothing  string
 	live     liveState
@@ -263,7 +264,7 @@ func (st *state) noteUnfinished() {
 	if unfinished == nil {
 		return
 	}
-	st.unfinished = unfinished.Why()
+	st.unfinished, st.running = unfinished.Why(), unfinished.Running()
 	if !st.gate {
 		st.warn("the latest review did not finish and is not in this report: " + st.unfinished)
 	}

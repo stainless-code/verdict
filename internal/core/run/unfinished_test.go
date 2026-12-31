@@ -244,3 +244,56 @@ func TestAReviewOfNothingIsFinished(t *testing.T) {
 		t.Errorf("the review verdict wrote itself is unfinished: %+v", left)
 	}
 }
+
+// A reviewer that ends before it wrote anything takes a finished review of an
+// earlier run away only where something may still write to it.
+func TestAnUntouchedEarlierReviewStillCounts(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		err    error
+		res    core.Result
+		counts bool
+	}{
+		"it failed":            {res: core.Result{ExitCode: 1}, counts: true},
+		"it ran out of time":   {res: core.Result{ExitCode: -1, TimedOut: true}, counts: true},
+		"it left processes":    {res: core.Result{Unended: true}},
+		"its end is not known": {err: errors.New("wait: lost")},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			req, _, dir := oneReviewer(t, "", tc.res, tc.err)
+			writeUnder(t, dir, reviewFile, earlyReview)
+			said := &collector{}
+			req.Progress = said
+			if _, ref := Run(t.Context(), req); ref == nil {
+				t.Fatal("the run passed")
+			}
+			told := strings.Contains(strings.Join(said.warns, "\n"), "the earlier review in .verdict/state/local-unfinished/review.json is unchanged and still counts")
+			if ref := recorded(t, req); (ref == nil) != tc.counts || told != tc.counts {
+				t.Errorf("record = %v, said so: %v; want the earlier review to count: %v", ref, told, tc.counts)
+			}
+		})
+	}
+}
+
+func TestAnUntouchedUnfinishedReviewStaysUnfinished(t *testing.T) {
+	t.Parallel()
+	req, cmdr, dir := oneReviewer(t, earlyReview, core.Result{ExitCode: 1}, nil)
+	for range 2 {
+		if _, ref := Run(t.Context(), req); ref == nil {
+			t.Fatal("the run passed")
+		}
+		assertNoReview(t, req, dir, "claude exited 1")
+		cmdr.write = nil
+	}
+}
+
+func TestTheHintForAReviewThatRunsSaysToWait(t *testing.T) {
+	t.Parallel()
+	for code, waits := range map[string]bool{"": true, codeAgentFailed: false} {
+		ref := (&readcommon.Unfinished{Agent: "claude", Code: code, Reason: "claude exited 1"}).Refusal("", "")
+		if hint := core.RefusalHint(ref); strings.HasPrefix(hint, "try: wait until") != waits || !strings.Contains(hint, "'verdict run'") {
+			t.Errorf("code %q: hint %q, want one that says to wait: %v", code, hint, waits)
+		}
+	}
+}

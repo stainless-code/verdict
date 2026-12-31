@@ -268,6 +268,8 @@ type ReportGate struct { //nolint:govet // published wire order: passed before d
 	Blocked string            `json:"-"`
 	// Unfinished says why the latest reviewer did not finish.
 	Unfinished string `json:"-"`
+	// Running is true while that reviewer may still be at work.
+	Running bool `json:"-"`
 	// Unreviewed says which untracked files the review did not see. The
 	// coverage dimension carries it too.
 	Unreviewed string `json:"-"`

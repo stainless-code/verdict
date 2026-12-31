@@ -232,6 +232,8 @@ func actionFor(gate *core.ReportGate, dim core.GateDimension) string {
 
 func stoppedAction(gate *core.ReportGate) string {
 	switch {
+	case gate.Running:
+		return "wait until the review that is running has ended, or, if it was killed, " + actionUnfinished
 	case gate.Unfinished != "":
 		return actionUnfinished
 	case gate.Resume:

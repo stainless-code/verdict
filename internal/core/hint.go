@@ -606,6 +606,9 @@ const hintJobObject = "try: Windows would not set up the job object that ends th
 
 const hintPatchApplied = "try: nothing to apply: every file in fix.patch already holds the patched content"
 
+const hintReviewRunning = "try: wait until the review that is running has ended. If it was killed, start it again " +
+	"with 'verdict run'; to write the review yourself instead, delete review.json and review.unfinished.json from the bundle first"
+
 const hintReservedNamespace = "try: rename the pack in pack.json into your own namespace " +
 	"(for example acme/go), because verdict/ is reserved for built-in packs; if it is already vendored, " +
 	"first delete its verdict.lock entry and its .verdict/packs/<slug> tree, then add or sync it again"
@@ -658,6 +661,8 @@ func contentHint(ref *RefusalError) string {
 	switch {
 	case ref.NoCommit:
 		return hintNoCommit
+	case ref.ReviewRunning:
+		return hintReviewRunning
 	case ref.ChunksMissing:
 		return hintChunksMissing
 	case ref.SecretsUnhidden:

@@ -47,6 +47,7 @@ func (st *state) spawnForFile(ctx context.Context, args *launchArgs, rec *launch
 func (st *state) spawnCounted(ctx context.Context, args *launchArgs, rec *launcher, prompt string) (spawned, error) {
 	out, err := st.spawnAgent(ctx, args, prompt)
 	args.ran = args.ran || !neverStarted(out.res, err)
+	args.over = err == nil && out.res != nil && !out.res.Unended
 	st.recordSpend(args, args.launches, out, err)
 	st.maybeSalvage(ctx, args, rec, out, err)
 	return out, err

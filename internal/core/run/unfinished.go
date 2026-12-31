@@ -13,7 +13,9 @@ import (
 
 type begun struct {
 	before *readcommon.Unfinished
-	at     string
+	// finished is the digest of a finished review that was there, else "".
+	finished string
+	at       string
 }
 
 // judged are the refusals about what a review says. Its reviewer has ended by
@@ -32,12 +34,31 @@ func (st *state) beginReview(args *launchArgs) *core.RefusalError {
 	if err := readcommon.WriteUnfinished(args.dir, &readcommon.Unfinished{Agent: args.def.Name, StartedAt: begun.at}); err != nil {
 		return st.refuse(codeRecordFailed, err.Error())
 	}
+	if begun.before == nil {
+		begun.finished = reviewDigest(args)
+	}
 	args.begun = begun
 	return nil
 }
 
+// reviewDigest is "" when there is no review that can be read.
+func reviewDigest(args *launchArgs) string {
+	raw, ok := crashReviewBytes(args.bundleRoot(), args.abs)
+	if !ok {
+		return ""
+	}
+	return shaHex(raw)
+}
+
+// untouched reports a finished review that the unfinished reviewer left as it
+// was. Nobody may be left who could still write to it.
+func (a *launchArgs) untouched() bool {
+	return a.over && a.begun.finished != "" && a.begun.finished == reviewDigest(a)
+}
+
 // endReview removes the mark after a clean end only, and otherwise writes down
-// what ended the reviewer. A run whose agent never started changed nothing.
+// what ended the reviewer. A run whose agent never started changed nothing, and
+// one whose agent wrote nothing takes no finished review away.
 func (st *state) endReview(args *launchArgs, resp *core.RunResponse, ref *core.RefusalError,
 ) (*core.RunResponse, *core.RefusalError) {
 	if args.begun == nil {
@@ -52,6 +73,12 @@ func (st *state) endReview(args *launchArgs, resp *core.RunResponse, ref *core.R
 		return resp, ref
 	case !args.ran:
 		st.noteUnfinished(args, before)
+	case args.untouched():
+		if err := readcommon.ClearUnfinished(args.dir); err != nil {
+			st.warn(core.Msgf("%v", err))
+			return resp, ref
+		}
+		st.warn(core.Msgf("this reviewer did not finish and wrote nothing: the earlier review in %s is unchanged and still counts", args.artifact))
 	default:
 		reason, _, _ := strings.Cut(ref.Message, newline)
 		st.noteUnfinished(args, &readcommon.Unfinished{

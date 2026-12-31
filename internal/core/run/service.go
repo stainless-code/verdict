@@ -699,6 +699,9 @@ type launchArgs struct {
 	again      bool
 	// ran is false while no process of the agent has started.
 	ran bool
+	// over is true once the latest launch is known to have ended with all its
+	// processes.
+	over bool
 }
 
 func (st *state) carry(resp *core.RunResponse, ref *core.RefusalError) {

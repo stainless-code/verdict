@@ -4921,8 +4921,10 @@ starts, `run` writes `review.unfinished.json` beside `review.json`, and removes
 it only after a clean end, so it is there as well when verdict itself was
 killed. While it is there, `record` and `post` refuse `review-unfinished`, also with
 `--force`, `gate` fails its `evidence` line with the reason and still judges
-the others, `ready` blocks, and `report --compare` takes no coverage from the file. `record --dry-run` still
-checks the file of an agent that is at work, with a warning. A review that no
+the others, `ready` blocks where a review of the same head is recorded, and `report --compare` takes no coverage from the file. `record --dry-run` still
+checks the file of an agent that is at work, with a warning. When the agent failed
+before it changed a finished review from an earlier run, `run` removes the mark
+again and says that this review still counts. A review that no
 `run` started has no such file. Every artifact, salvaged or agent-written, that the
 checker refuses becomes a `bad-review-input` refusal carrying the problem list,
 so a review `run` accepts is one `record` and `post` accept.

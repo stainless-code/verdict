@@ -84,7 +84,7 @@ func (u *Unfinished) Why() string {
 
 // Refusal is what every verb answers that would take the review for one.
 func (u *Unfinished) Refusal(root, dir string) *core.RefusalError {
-	return &core.RefusalError{Code: CodeReviewUnfinished, Message: core.Msgf(
+	return &core.RefusalError{Code: CodeReviewUnfinished, ReviewRunning: u.Running(), Message: core.Msgf(
 		"the reviewer did not finish: %s. Whatever it left in %s is kept for reading and does not count as a review",
 		u.Why(), DisplayPath(root, filepath.Join(dir, "review.json")))}
 }
