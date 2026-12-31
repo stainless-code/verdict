@@ -1773,7 +1773,7 @@ Fix: apply the remedy for what the message says, then re-run.
 
 ## `stale-review-artifact`
 
-Cause: `review.json` predates the launch (an earlier run's), and the agent wrote no new one. Or the bundle was fetched again while the agent was at work, so what it wrote is about an earlier state; run the review again then. A review launches the agent once more before it gives up; the message says so, and names the tool calls the agent CLI refused where it reports them.
+Cause: `review.json` predates the launch (an earlier run's), and the agent wrote no new one. Or the bundle was fetched again while the agent was at work, so what it wrote is about an earlier state; run the review again then. `record` refuses the same way when a fetch ends while it reads the bundle. A review launches the agent once more before it gives up; the message says so, and names the tool calls the agent CLI refused where it reports them.
 
 Fix: delete the stale `review.json` (or let the agent overwrite it), then re-run.
 
