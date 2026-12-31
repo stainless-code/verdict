@@ -2,7 +2,9 @@ package run
 
 import (
 	"math/big"
+	"slices"
 	"strings"
+	"sync"
 
 	"github.com/stainless-code/verdict/internal/agentcatalog"
 	"github.com/stainless-code/verdict/internal/agentusage"
@@ -16,39 +18,114 @@ const (
 	wholeLimitAgain  = " Every run has the whole limit to itself, a resumed one too: raise it where one reviewer needs more."
 )
 
-// purse is what --max-cost-usd leaves one reviewer over all its launches. It is
-// nil in a run without the limit.
+// pot is what --max-cost-usd leaves the reviewers that work at the same time.
+// Each holds a part of it while a launch of its runs, and gives back what the
+// launch did not cost. So the first launches get equal parts, and a later one
+// all that is really left.
+type pot struct {
+	mu    sync.Mutex
+	freed sync.Cond
+	limit *big.Rat
+	// working are the reviewers that have not ended.
+	working map[*purse]bool
+}
+
+// purse is one reviewer's hold on the pot. It is nil in a run without the limit.
 type purse struct {
+	pot *pot
+	// held is what the running launch may cost, nil between two launches.
+	held *big.Rat
+	// share is what the latest launch was allowed, and paid what it cost.
 	share *big.Rat
 	paid  *big.Rat
-	// blind is true once a launch did not say what it cost.
-	blind bool
 	// moot is true once another reviewer ended at its limit: what this one
 	// would check is not whole then.
 	moot bool
 }
 
-func (p *purse) left() *big.Rat { return new(big.Rat).Sub(p.share, p.paid) }
+// settle takes note of a launch that has ended. The pot is locked over both
+// steps: the cost must not count beside the part that was held for it.
+func (p *purse) settle(measure func() (agentusage.Measurement, bool)) {
+	if p == nil {
+		measure()
+		return
+	}
+	p.pot.mu.Lock()
+	defer p.pot.mu.Unlock()
+	measured, _ := measure()
+	p.paid = new(big.Rat)
+	if usd, valid := spend.ParseAmount(measured.USD); valid {
+		p.paid = usd
+	}
+	p.held = nil
+	p.pot.freed.Broadcast()
+}
 
-func (p *purse) pay(measured agentusage.Measurement, ok bool) {
+// leave gives back what a reviewer holds that starts no further launch.
+func (p *purse) leave() {
 	if p == nil {
 		return
 	}
-	usd, valid := spend.ParseAmount(measured.USD)
-	if !ok || !valid {
-		p.blind = true
-		return
+	p.pot.mu.Lock()
+	defer p.pot.mu.Unlock()
+	p.held = nil
+	delete(p.pot.working, p)
+	p.pot.freed.Broadcast()
+}
+
+// draw takes the reviewer's part for its next launch. While others hold a part,
+// it waits for one that is too small now and may grow.
+func (p *purse) draw(st *state) *core.RefusalError {
+	switch {
+	case p == nil:
+		return nil
+	case p.moot:
+		return &core.RefusalError{Message: "another reviewer ended at its limit, and a check without it would not be whole"}
 	}
-	p.paid.Add(p.paid, usd)
+	p.pot.mu.Lock()
+	defer p.pot.mu.Unlock()
+	if p.held != nil {
+		return st.roomFor(p.held)
+	}
+	for {
+		part, others := p.part(st.meter)
+		ref := st.roomFor(part)
+		if ref == nil {
+			p.held, p.share = part, part
+			return nil
+		}
+		if !others || ref.CostUnknown {
+			return ref
+		}
+		p.pot.freed.Wait()
+	}
+}
+
+// part is an equal part of what nobody holds, for this reviewer and those that
+// are between two launches as well. others is true while somebody holds one.
+func (p *purse) part(m *meter) (part *big.Rat, others bool) {
+	part, between := new(big.Rat).Set(p.pot.limit), int64(1)
+	part.Sub(part, m.known())
+	for other := range p.pot.working {
+		switch {
+		case other == p:
+		case other.held == nil:
+			between++
+		default:
+			part.Sub(part, other.held)
+			others = true
+		}
+	}
+	return part.Quo(part, big.NewRat(between, 1)), others
 }
 
 // costArgs hands the limit to an agent CLI that has one of its own, so that it
 // stops inside a launch and not only before the next.
 func (a *launchArgs) costArgs() []string {
-	if a.purse == nil || a.def.CostLimitFlag == "" || a.purse.left().Sign() <= 0 {
+	if a.purse == nil || a.def.CostLimitFlag == "" || a.purse.share.Sign() <= 0 {
 		return nil
 	}
-	return []string{a.def.CostLimitFlag, spend.FormatRat(a.purse.left())}
+	return []string{a.def.CostLimitFlag, spend.FormatRat(a.purse.share)}
 }
 
 // settleCostLimit refuses a limit that verdict could not hold, before anything
@@ -86,64 +163,63 @@ func (st *state) settleUnlimited(def *agentcatalog.Launch) *core.RefusalError {
 	return nil
 }
 
-// shareCost splits what the limit still leaves between reviewers that are about
-// to work at the same time, so that together they stay below it.
+// shareCost gives reviewers that are about to work at the same time equal parts
+// of what the limit still leaves.
 func (st *state) shareCost(reviewers []*launchArgs) {
-	working := []*launchArgs{}
-	for _, args := range reviewers {
-		if args != nil {
-			working = append(working, args)
-		}
-	}
-	if st.req.MaxCostUSD == "" || len(working) == 0 {
+	limit, limited := spend.ParseAmount(st.req.MaxCostUSD)
+	working := slices.DeleteFunc(slices.Clone(reviewers), func(args *launchArgs) bool { return args == nil })
+	if !limited || len(working) == 0 {
 		return
 	}
-	left, blind := st.costLeft()
-	share := new(big.Rat).Quo(left, big.NewRat(int64(len(working)), 1))
+	shared := &pot{limit: limit, working: map[*purse]bool{}}
+	shared.freed.L = &shared.mu
+	share := new(big.Rat).Sub(limit, st.meter.known())
+	share.Quo(share, big.NewRat(int64(len(working)), 1))
 	stopped := st.meter.stoppedBy()
 	for _, args := range working {
-		args.purse = &purse{share: share, paid: new(big.Rat), blind: blind, moot: stopped != nil && stopped.Code == codeRunCostLimit}
+		args.purse = &purse{pot: shared, held: share, share: share, moot: stopped != nil && stopped.Code == codeRunCostLimit}
+		shared.working[args.purse] = true
 		args.argv = argvFor(&args.def, args.model(), args.fixed(), st.req.PassThrough, args.prompt)
 	}
 }
 
-// costLeft is what the run may still cost, and whether a launch did not say.
-func (st *state) costLeft() (left *big.Rat, blind bool) {
-	left, ok := spend.ParseAmount(st.req.MaxCostUSD)
-	if !ok {
-		return new(big.Rat), false
-	}
-	spent, known := st.meter.total()
-	if usd, ok := spend.ParseAmount(spent.usd); known && ok {
-		left = new(big.Rat).Sub(left, usd)
-	}
-	return left, spent.partial || !known && st.meter.launched()
-}
-
 // admitCost refuses a launch the limit has no room for.
 func (st *state) admitCost(args *launchArgs) *core.RefusalError {
-	if args.purse == nil {
+	ref := args.purse.draw(st)
+	if ref == nil {
 		return nil
 	}
-	name, limit := args.def.Name, flagMaxCost+" "+st.req.MaxCostUSD
-	var ref *core.RefusalError
-	switch {
-	case args.purse.moot:
-		ref = st.refuse(codeRunCostLimit, "another reviewer ended at its limit, so "+name+
-			" is not started for a check that would not be whole")
-	case args.purse.blind:
-		ref = st.refuse(codeRunCostLimit, "a launch of "+name+" did not say what it cost, so "+limit+
-			" cannot be held: "+name+" is not started again")
-	case args.purse.left().Sign() > 0:
-		return nil
-	case args.purse.paid.Sign() == 0:
-		ref = st.refuse(codeRunCostLimit, limit+" is used up, so "+name+" is not started for what is left to do")
-	default:
-		ref = st.refuse(codeRunCostLimit, name+" has cost "+usd(args.purse.paid)+" of the "+usd(args.purse.share)+
-			" that "+limit+" leaves it, so it is not started again")
+	again := ""
+	if args.launches > 0 {
+		again = " again"
 	}
+	ref.Code = codeRunCostLimit
+	ref.Message = core.Msgf("%s: %s is not started%s", ref.Message, args.def.Name, again)
 	st.meter.stop(ref)
 	return ref
+}
+
+// leastPart is the part of what this run's launches cost on average that must
+// be left for one more. A repair or a cross-check reads the same change again,
+// so it costs less than a first review but never next to nothing: with less
+// than a quarter it would be stopped for certain, and paid for all the same.
+const leastPart = 4
+
+// roomFor refuses a part of the limit that no launch could do with.
+func (st *state) roomFor(part *big.Rat) *core.RefusalError {
+	limit := flagMaxCost + " " + st.req.MaxCostUSD
+	if spent, known := st.meter.total(); spent.partial || !known && st.meter.launched() {
+		return &core.RefusalError{CostUnknown: true, Message: "a launch did not say what it cost, so " + limit + " cannot be held"}
+	}
+	if part.Sign() <= 0 {
+		return &core.RefusalError{Message: limit + " is used up"}
+	}
+	average := st.meter.average()
+	if new(big.Rat).Mul(part, big.NewRat(leastPart, 1)).Cmp(average) >= 0 {
+		return nil
+	}
+	return &core.RefusalError{Message: limit + " leaves " + usd(part) + " for the next launch, too little beside the " +
+		usd(average) + " that one has cost on average"}
 }
 
 // stoppedAtCost is the refusal of a reviewer whose CLI ended itself at the
@@ -167,7 +243,11 @@ func (st *state) costSoFar() string {
 	if spent.partial {
 		least = "at least "
 	}
-	return ". This run has cost " + least + "$" + spend.DisplayUSD(spent.usd) + " in all." + wholeLimitAgain
+	cost := ". This run has cost " + least + "$" + spend.DisplayUSD(spent.usd) + " in all."
+	if spent.partial {
+		return cost
+	}
+	return cost + wholeLimitAgain
 }
 
 // limitFirst is the refusal of a run that a limit stopped: what stopped the

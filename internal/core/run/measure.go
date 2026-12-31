@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math/big"
 	"slices"
 	"strings"
 	"sync"
@@ -127,6 +128,24 @@ func (m *meter) total() (metered, bool) {
 	}
 	usd, pricedBy, ok := agentusage.Sum(m.priced)
 	return metered{usd: usd, pricedBy: pricedBy, partial: m.unpriced > 0}, ok
+}
+
+// known is what the launches that said so cost together.
+func (m *meter) known() *big.Rat {
+	spent, _ := m.total()
+	usd, ok := spend.ParseAmount(spent.usd)
+	if !ok {
+		return new(big.Rat)
+	}
+	return usd
+}
+
+// average is what one of them cost, 0 before the first.
+func (m *meter) average() *big.Rat {
+	m.mu.Lock()
+	launches := int64(max(len(m.priced), 1))
+	m.mu.Unlock()
+	return new(big.Rat).Quo(m.known(), big.NewRat(launches, 1))
 }
 
 type usageGate struct {

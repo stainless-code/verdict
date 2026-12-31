@@ -400,6 +400,7 @@ func (st *state) promptPath(abs, display string) string {
 }
 
 func (st *state) invoke(ctx context.Context, args *launchArgs, rounds int) (*core.RunResponse, *core.RefusalError) {
+	defer args.purse.leave()
 	if st.req.Print {
 		if ref := st.printRoundsRefusal(rounds); ref != nil {
 			return nil, ref

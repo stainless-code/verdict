@@ -35,6 +35,9 @@ type RefusalError struct {
 	ChunksMissing bool
 	// ReviewRunning marks an unfinished review whose reviewer may still be at work.
 	ReviewRunning bool
+	// CostUnknown marks a cost limit that cannot be held because a launch did not
+	// say what it cost. A higher one helps as little.
+	CostUnknown bool
 	// ReviewersUnfinished marks a two-finder run in which an agent failed.
 	ReviewersUnfinished bool
 	// ResumeOffered marks a review that `run --resume` can finish.

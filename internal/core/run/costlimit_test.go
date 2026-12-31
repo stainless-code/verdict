@@ -8,7 +8,9 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 
+	"github.com/stainless-code/verdict/internal/agentusage"
 	"github.com/stainless-code/verdict/internal/core"
 	"github.com/stainless-code/verdict/internal/spend"
 )
@@ -93,7 +95,7 @@ func TestAReviewerAtItsLimitLeavesTheOtherToResume(t *testing.T) {
 	resp, ref := TwoFinders(t.Context(), req)
 	requireSays(t, ref, codeRunCostLimit, "claude stopped at its limit before it finished: --max-cost-usd 3 left it $1.5, and it has cost $1.6",
 		"This run has cost $2.6 in all.", "a resumed one too", "continue it with --resume",
-		"x-cross-1 run-cost-limit: another reviewer ended at its limit")
+		"x-cross-1 run-cost-limit: another reviewer ended at its limit, and a check without it would not be whole: claude is not started")
 	if strings.Contains(ref.Message, "used up") {
 		t.Errorf("$2.6 of $3 is not used up:\n%s", ref.Message)
 	}
@@ -114,7 +116,8 @@ func TestNoCrossCheckWithoutMoneyLeft(t *testing.T) {
 	t.Parallel()
 	req, cmdr := pricedPair(t, "3", "1.5", "")
 	_, ref := TwoFinders(t.Context(), req)
-	requireSays(t, ref, codeRunCostLimit, "--max-cost-usd 3 is used up, so claude is not started for what is left to do",
+	requireSays(t, ref, codeRunCostLimit, "--max-cost-usd 3 is used up: claude is not started",
+
 		"This run has cost $3 in all.", "continue it with --resume")
 	cmdr.requireLimits(t, map[string][]string{"x-finder-1": {"1.5"}, "x-finder-2": {"1.5"}})
 }
@@ -131,6 +134,61 @@ func requireSays(t *testing.T, ref *core.RefusalError, code string, says ...stri
 	}
 }
 
+// halves are two reviewers at work, each with half of a dollar.
+func halves(t *testing.T) (*state, *purse, *purse) {
+	t.Helper()
+	st := &state{req: &core.RunRequest{MaxCostUSD: "1"}, meter: &meter{}}
+	one, two := &launchArgs{}, &launchArgs{}
+	st.shareCost([]*launchArgs{one, nil, two})
+	return st, one.purse, two.purse
+}
+
+func (p *purse) cost(st *state, usd string) {
+	p.settle(func() (agentusage.Measurement, bool) {
+		measured := agentusage.Measurement{USD: usd}
+		st.meter.add(measured)
+		return measured, true
+	})
+}
+
+func requireShare(t *testing.T, ref *core.RefusalError, p *purse, want string) {
+	t.Helper()
+	if got := spend.FormatRat(p.share); ref != nil || got != want {
+		t.Errorf("draw = %v with $%s, want $%s", ref, got, want)
+	}
+}
+
+func TestALaterLaunchGetsAllThatIsLeft(t *testing.T) {
+	t.Parallel()
+	st, one, two := halves(t)
+	requireShare(t, one.draw(st), one, "0.5")
+	two.cost(st, "0.1")
+	one.cost(st, "0.3")
+	requireShare(t, one.draw(st), one, "0.3") // the other may go on, so it keeps as much
+	one.cost(st, "0.2")
+	two.leave()
+	requireShare(t, one.draw(st), one, "0.4")
+}
+
+func TestALaunchWaitsForWhatTheOtherReviewerHolds(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		st, one, two := halves(t)
+		one.cost(st, "0.5")
+		var ref *core.RefusalError
+		drawn := false
+		go func() { ref, drawn = one.draw(st), true }()
+		synctest.Wait()
+		if drawn {
+			t.Fatalf("draw = %v while the other reviewer holds all that is left", ref)
+		}
+		two.cost(st, "0.1")
+		two.leave()
+		synctest.Wait()
+		requireShare(t, ref, one, "0.4")
+	})
+}
+
 // oneFinder's agent leaves no file and says each time that it cost 0.06.
 func TestTheCostLimitIsCheckedBeforeEachLaunch(t *testing.T) {
 	t.Parallel()
@@ -142,14 +200,18 @@ func TestTheCostLimitIsCheckedBeforeEachLaunch(t *testing.T) {
 		"used up": {
 			limit: "0.05", out: pricedAnswer("nothing here", "0.06"), code: codeRunCostLimit, calls: 1,
 			says: []string{
-				"claude has cost $0.06 of the $0.05 that --max-cost-usd 0.05 leaves it, so it is not started again. " +
+				"--max-cost-usd 0.05 is used up: claude is not started again. " +
 					"This run has cost $0.06 in all.", "claude exited 0 but wrote no", "nothing here",
 			},
 		},
-		"room for one more": {limit: "0.07", out: pricedAnswer("nothing here", "0.06"), code: codeNoArtifact, calls: 2},
+		"too little for one more": {
+			limit: "0.07", out: pricedAnswer("nothing here", "0.06"), code: codeRunCostLimit, calls: 1,
+			says: []string{"--max-cost-usd 0.07 leaves $0.01 for the next launch, too little beside the $0.06 that one has cost on average: claude is not started again"},
+		},
+		"room for one more": {limit: "0.08", out: pricedAnswer("nothing here", "0.06"), code: codeNoArtifact, calls: 2},
 		"cost not told": {
 			limit: "5", out: "no price in here", code: codeRunCostLimit, calls: 1,
-			says: []string{"did not say what it cost, so --max-cost-usd 5 cannot be held"},
+			says: []string{"a launch did not say what it cost, so --max-cost-usd 5 cannot be held: claude is not started again"},
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -158,6 +220,10 @@ func TestTheCostLimitIsCheckedBeforeEachLaunch(t *testing.T) {
 			req.MaxCostUSD = tc.limit
 			_, ref := Run(t.Context(), req)
 			requireSays(t, ref, tc.code, tc.says...)
+			if advice := ref.Message + core.RefusalHint(ref); ref.CostUnknown && strings.Contains(advice, "raise it") ||
+				ref.CostUnknown != strings.Contains(advice, "a higher limit does not help") {
+				t.Errorf("the advice does not fit the cause:\n%s", advice)
+			}
 			if cmdr.calls != tc.calls {
 				t.Errorf("%d launches, want %d", cmdr.calls, tc.calls)
 			}
@@ -168,9 +234,9 @@ func TestTheCostLimitIsCheckedBeforeEachLaunch(t *testing.T) {
 func TestTheSecondLaunchGetsWhatIsLeft(t *testing.T) {
 	t.Parallel()
 	req, cmdr, _ := oneFinder(t, nil, "", pricedAnswer("nothing here", "0.06"))
-	req.MaxCostUSD = "0.07"
-	if _, ref := Run(t.Context(), req); ref == nil || limitOf(cmdr.cmd.Argv) != "0.01" {
-		t.Errorf("second launch: %q, want it limited to 0.01", cmdr.cmd.Argv[:len(cmdr.cmd.Argv)-1])
+	req.MaxCostUSD = "0.1"
+	if _, ref := Run(t.Context(), req); ref == nil || limitOf(cmdr.cmd.Argv) != "0.04" {
+		t.Errorf("second launch: %q, want it limited to 0.04", cmdr.cmd.Argv[:len(cmdr.cmd.Argv)-1])
 	}
 }
 
@@ -195,7 +261,7 @@ func TestTheCostLimitHoldsRepairRoundsToo(t *testing.T) {
 	cmdr.write = func() { writeDoc(t, req.RepoRootPath(), invalidDoc) }
 	req.RoundsRaw, req.MaxCostUSD = "3", "0.05"
 	_, ref := Run(t.Context(), req)
-	requireSays(t, ref, codeRunCostLimit, "claude has cost $0.06 of the $0.05", "This run has cost $0.06 in all.",
+	requireSays(t, ref, codeRunCostLimit, "--max-cost-usd 0.05 is used up: claude is not started again", "This run has cost $0.06 in all.",
 		"still to repair in .verdict/state/42/review.json: ", "quote does not match full.diff at elsewhere.txt:1")
 	if cmdr.calls != 1 {
 		t.Errorf("%d launches, want 1", cmdr.calls)
