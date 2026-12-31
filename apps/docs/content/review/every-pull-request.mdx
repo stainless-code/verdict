@@ -20,7 +20,7 @@ wrote: .verdict/kb.jsonl
 wrote: .verdict/.gitignore
 wrote: .github/workflows/verdict-review.yml
 …
-next: add the step that installs claude to .github/workflows/verdict-review.yml, unless your runner has it (a comment there marks the place), commit .github/workflows/verdict-review.yml with .verdict/, set the repository secret ANTHROPIC_API_KEY, set the repository variable VERDICT_VERSION to a release with run --agent, then open a pull request
+next: add the step that installs claude to .github/workflows/verdict-review.yml, unless your runner has it (a comment there marks the place), commit .github/workflows/verdict-review.yml with .verdict/, set the repository secret ANTHROPIC_API_KEY (a key with a spend limit at your provider), set the repository variable VERDICT_VERSION to a release with run --agent, then open a pull request
 ```
 
 The folder `.verdict` holds [the rules for your repository](/rules/settings). Commit it together with the file.

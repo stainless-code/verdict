@@ -92,6 +92,12 @@ verdict fetch-local acme/shop coupon --staged
 verdict run acme/shop local-coupon --agent claude --max-cost-usd 3
 ```
 
+```text
+…
+» cost: $0.64 of --max-cost-usd 3
+…
+```
+
 Once the run has cost that much, no further start of your agent follows. All of them count together: reviewers, checks, repairs and second tries. **It isn’t the most that a run can cost:**
 
 - **The first start always happens,** because nothing says yet what it costs.
