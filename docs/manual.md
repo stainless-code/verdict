@@ -6995,8 +6995,10 @@ a re-run line; verdict never adds it to the argv itself. The `re-enter:` line
 repeats the invocation as argv quoted the way `--print` quotes it, so no
 operand runs as a second shell command. It keeps the shape of the arguments
 after `--`, since `--resume` refuses a different argument list: a bare flag
-name (`--name`, `-x`) stays, `--name=value` keeps its name, and every value —
-model and budget values included — is `***REDACTED***`. The line is scrubbed of
+name (`--name`, `-x`) stays, `--name=value` keeps its name, and every value is
+`***REDACTED***`, except what `--model`, `-m`, `--max-turns`,
+`--max-budget-usd`, and `--max-cost` take when it has the shape of a model name
+or a number. The line is scrubbed of
 the environment's credentials and token shapes, and whenever it redacts
 anything a trailing shell comment asks for the values back. A refusal over an
 execution `--resume` continues re-enters with `--resume` already among

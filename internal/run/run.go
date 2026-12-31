@@ -18,6 +18,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"regexp"
 	"runtime"
 	"slices"
 	"strings"
@@ -126,6 +127,10 @@ var codesRefusingResume = []string{"resume-drift", "cannot-resume"}
 func refusalReentry(req *readcommon.Request, f *flags, jsonMode bool, environ []string,
 	resp *core.RunResponse, ref *core.RefusalError,
 ) string {
+	if ref.Code == "unknown-agent" {
+		named := *f
+		named.agent, f = "<name>", &named
+	}
 	resume := f.resume
 	switch {
 	case resp != nil && resp.Resumable, ref.RestoreInput != "":
@@ -340,12 +345,26 @@ func scrubArgs(args, secrets []string) []string {
 	return out
 }
 
+// modelName is the shape of a model's name, and of a spend or turn limit: words
+// and numbers of a few characters each. A key has a long run of mixed letters
+// and digits, or a separator no model name uses.
+var modelName = regexp.MustCompile(`^` + modelWord + `(?:[-.:/]` + modelWord + `)*$`)
+
+const modelWord = `(?:[A-Za-z]{1,12}|[0-9]{1,8}|[A-Za-z0-9]{1,6})`
+
+var shownOptions = []string{"--model", "-m", "--max-turns", "--max-budget-usd", "--max-cost"}
+
+// passShape hides every value after the separator, because a credential can be
+// passed under any option's name. It shows one only where the option takes a
+// model or a limit and the value has the shape of one.
 func passShape(pass []string) []string {
 	shape := make([]string, len(pass))
 	for i, arg := range pass {
 		name, _, inline := strings.Cut(arg, "=")
 		long := strings.HasPrefix(arg, "--") && len(name) > 2
 		switch {
+		case shownValue(pass, i):
+			shape[i] = arg
 		case long && inline:
 			shape[i] = name + "=" + argvshape.RedactedValue
 		case long, len(arg) == 2 && arg[0] == '-' && arg[1] != '-':
@@ -355,6 +374,14 @@ func passShape(pass []string) []string {
 		}
 	}
 	return shape
+}
+
+func shownValue(pass []string, i int) bool {
+	name, value, inline := strings.Cut(pass[i], "=")
+	if !inline && i > 0 {
+		name, value = pass[i-1], pass[i]
+	}
+	return slices.Contains(shownOptions, name) && modelName.MatchString(value)
 }
 
 func flagArgv(f *flags, resume bool) []string {
