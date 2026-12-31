@@ -578,9 +578,9 @@ func loadAttestation(st *state, readDir string) attestation {
 }
 
 func readCompareReview(st *state, readDir string) (*jq.Obj, bool) {
-	raw, read := readCompareFile(readDir, compareReviewFile)
-	// After the read, so that a draft that was read has its mark by now.
-	if readcommon.ReviewUnfinished(readDir) != nil {
+	var raw []byte
+	var read fileState
+	if readcommon.UnfinishedAround(readDir, func() { raw, read = readCompareFile(readDir, compareReviewFile) }) != nil {
 		st.warn("compare: the reviewer did not finish, so review.json attests no coverage; missing findings read not-reviewed")
 		return nil, true
 	}

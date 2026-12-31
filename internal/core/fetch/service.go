@@ -116,7 +116,6 @@ func (st *state) build(ctx context.Context, ctx2 *fetchRunCtx, s *session, req *
 	if ctx2.previewData != nil {
 		return st.previewed(ctx, ctx2, s, &req.ReadRequest)
 	}
-	ctx2.closeRound()
 	return st.response(ctx2, req, data, next)
 }
 
@@ -289,6 +288,7 @@ func (st *state) response(ctx2 *fetchRunCtx, req *Request, data *core.FetchData,
 		return nil, err
 	}
 	writeProvenanceReceipt(ctx2, data)
+	ctx2.closeRound()
 	return &Response{
 		Repo:     req.Repo,
 		Pr:       req.Pr,

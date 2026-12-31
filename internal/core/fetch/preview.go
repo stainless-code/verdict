@@ -38,9 +38,6 @@ func (c *fetchRunCtx) claimBundleDir(root, dir string) *core.RefusalError {
 }
 
 func (c *fetchRunCtx) discardCreatedBundle() string {
-	if !c.createdDir || c.preview || c.dir == "" {
-		return ""
-	}
 	if serr := config.NewLayout(c.bundleRoot).RemoveBundleDir(filepath.Base(c.dir)); serr != nil {
 		return core.Msgf("could not remove the refused run's bundle %s: %s", c.dir, serr.Error())
 	}
@@ -49,9 +46,6 @@ func (c *fetchRunCtx) discardCreatedBundle() string {
 
 func (st *state) discardRefused(ctx2 *fetchRunCtx, err error) error {
 	ctx2.abandonRound()
-	if msg := ctx2.discardCreatedBundle(); msg != "" {
-		ctx2.runner.Warn(msg)
-	}
 	if ref, ok := errors.AsType[*core.RefusalError](err); ok {
 		ref.Warnings = st.warnings
 	}
