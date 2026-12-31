@@ -308,6 +308,22 @@ func TestRunShow(t *testing.T) {
 	}
 }
 
+// TestShowAsksForTheSigFirst answers what the command lacks before it looks for
+// a store: naming the store first sent people to record, and then to --sig.
+func TestShowAsksForTheSigFirst(t *testing.T) {
+	req := fixture(t, "[]")
+	dir := filepath.Join(req.RepoRootPath(), ".verdict", "state", req.Pr)
+	if err := os.Remove(filepath.Join(dir, "findings.json")); err != nil {
+		t.Fatal(err)
+	}
+	for sig, want := range map[string]string{"": "missing-sig", "deadbeef": "missing-findings"} {
+		_, ref := reportcore.RunShow(t.Context(), &core.ShowRequest{ReadRequest: req, Sig: sig})
+		if ref == nil || ref.Code != want {
+			t.Errorf("sig %q: refusal = %v, want %s", sig, ref, want)
+		}
+	}
+}
+
 func TestRunShowRefusals(t *testing.T) {
 	req := fixture(t, "[]")
 	for name, want := range map[string]string{

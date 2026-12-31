@@ -57,7 +57,8 @@ bad-params	try: send one of the commands initialize advertised in executeCommand
 bad-path	try: pass the path as Git spells it — repository-relative, forward slashes, no '..' segment
 bad-preset	try: re-run with one of the valid values named above
 bad-provider	try: re-run with one of the valid values named above
-bad-range	try: re-run with one of the valid values named above
+bad-range	try: pass commits, branches or tags that this checkout has, as in --range <base>..<head> (git log --oneline and git branch -a list them); fetch one that is missing first
+bad-range (demo)	try: change a file, or name a public pull request to review
 bad-reason	try: re-run with one of the valid values named above
 bad-recipe	try: fix the key named above in .verdict/recipes.json, commit it at the base, then re-fetch
 bad-requirement	try: re-run with one of the valid values named above
@@ -189,7 +190,7 @@ missing-post	try: run the fetch/record step named above first, then re-run
 missing-review-file	try: run the fetch/record step named above first, then re-run
 missing-sarif	try: pass an existing SARIF 2.1.0 file with --from sarif <file|->
 missing-selection	try: run the fetch/record step named above first, then re-run
-missing-sig	try: run the fetch/record step named above first, then re-run
+missing-sig	try: pass the sig of one finding as --sig <sig>; verdict report lists every finding of this review with its sig
 missing-source	try: run the fetch/record step named above first, then re-run
 missing-tool	try: run the fetch/record step named above first, then re-run
 needs-confirm	try: re-run with --yes to add what is missing, or with --print to see a newer CI file; neither overwrites anything

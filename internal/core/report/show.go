@@ -15,12 +15,12 @@ func RunShow(_ context.Context, req *core.ShowRequest) (*core.ShowResponse, *cor
 	if ref != nil {
 		return nil, ref
 	}
+	if req.Sig == "" {
+		return nil, &core.RefusalError{Code: "missing-sig", Message: "show needs --sig <sig> (short prefix ok)"}
+	}
 	entries, err := readcommon.LoadFindings(dir)
 	if err != nil {
 		return nil, loadRefusal(err)
-	}
-	if req.Sig == "" {
-		return nil, &core.RefusalError{Code: "missing-sig", Message: "show needs --sig <sig> (short prefix ok)"}
 	}
 	receipt := readcommon.BundleTruncation(dir)
 	full := readcommon.ResolveSig(entries, req.Sig)

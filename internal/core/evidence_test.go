@@ -110,6 +110,26 @@ func TestReviewInsufficientHintNamesListedGapsOnly(t *testing.T) {
 	}
 }
 
+// TestHintsNameWhatToDo holds hints to something the reader can act on: a
+// message that names no valid value, finding or gap must not be pointed at.
+func TestHintsNameWhatToDo(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		verb, code, want string
+		unfinished       bool
+	}{
+		{verb: "fetch-local", code: "bad-range", want: "--range <base>..<head>"},
+		{verb: "demo", code: "bad-range", want: "change a file"},
+		{verb: "show", code: "missing-sig", want: "verdict report lists every finding"},
+		{verb: "run", code: CodeReviewInsufficient, unfinished: true, want: "starts only what is still to do"},
+	} {
+		got := VerbRefusalHint(tc.verb, &RefusalError{Code: tc.code, ReviewersUnfinished: tc.unfinished})
+		if !strings.Contains(got, tc.want) || strings.Contains(got, "above") {
+			t.Errorf("%s from %s: hint = %q, want %q and nothing \"above\"", tc.code, tc.verb, got, tc.want)
+		}
+	}
+}
+
 func TestReviewInsufficientHintAndRefusal(t *testing.T) {
 	t.Parallel()
 	const wantHint = "try: fix the evidence gaps named above " +

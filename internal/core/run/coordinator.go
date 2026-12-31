@@ -461,6 +461,7 @@ func (c *coordinator) executionGap(execution *panelcore.Execution) *core.Refusal
 	}
 	c.settleResumable(execution)
 	ref := c.st.refuse("review-insufficient", execution.Problem()+c.causeLines())
+	ref.ReviewersUnfinished = len(c.failures) > 0
 	carryBlocked(ref, c.resumeBlocked)
 	return ref
 }

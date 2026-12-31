@@ -3,6 +3,7 @@ package report
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/stainless-code/verdict/internal/cli"
 	"github.com/stainless-code/verdict/internal/core"
@@ -10,15 +11,17 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
+const verbShow = "show"
+
 // RunShow executes `show <owner/repo> <pr> --sig <sig> [--json]`: one full
 // finding record.
 func RunShow(ctx context.Context, r *cli.Runner, args []string, req Request) int {
-	setRentry(r, "show", req, args)
+	setRentry(r, verbShow, req, args)
 	sig, code, done := parseShowFlags(r, args)
 	if done {
 		return code
 	}
-	if code, done := r.Canceled(ctx, "show"); done {
+	if code, done := r.Canceled(ctx, verbShow); done {
 		return code
 	}
 	inheritedWarnings := len(r.Warnings)
@@ -28,7 +31,7 @@ func RunShow(ctx context.Context, r *cli.Runner, args []string, req Request) int
 		Warnings:    append([]string{}, r.Warnings...),
 	})
 	if ref != nil {
-		return r.Refuse(ref)
+		return refuseShow(r, args, req, ref)
 	}
 	var rec any
 	if resp.Item != nil {
@@ -49,6 +52,13 @@ func RunShow(ctx context.Context, r *cli.Runner, args []string, req Request) int
 	return cli.ExitOK
 }
 
+func refuseShow(r *cli.Runner, args []string, req Request, ref *core.RefusalError) int {
+	if ref.Code == "missing-sig" {
+		setRentry(r, verbShow, req, append(slices.Clone(args), "--sig", "<sig>"))
+	}
+	return r.Refuse(ref)
+}
+
 func renderShowJSON(r *cli.Runner, req Request, resp *core.ShowResponse, rec any) {
 	data := jq.NewObj("item", rec, "fix", nil)
 	if resp.Fix != nil {
@@ -58,7 +68,7 @@ func renderShowJSON(r *cli.Runner, req Request, resp *core.ShowResponse, rec any
 	if resp.Item == nil {
 		next = "partial results — a miss is not proof of absence"
 	}
-	r.Emit("show", req.Repo, req.Pr, resp.At,
+	r.Emit(verbShow, req.Repo, req.Pr, resp.At,
 		next, resp.Warnings,
 		resp.Receipt.Apply(data))
 }

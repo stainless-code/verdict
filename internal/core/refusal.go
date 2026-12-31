@@ -33,6 +33,8 @@ type RefusalError struct {
 	SecretsUnhidden bool
 	// ChunksMissing marks missing coverage of a bundle split into chunks.
 	ChunksMissing bool
+	// ReviewersUnfinished marks a two-finder run in which an agent failed.
+	ReviewersUnfinished bool
 }
 
 // Error implements error.

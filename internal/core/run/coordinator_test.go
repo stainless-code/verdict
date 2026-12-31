@@ -542,8 +542,8 @@ func TestCoordinatorIncompleteExecutionNamesTheResume(t *testing.T) {
 	}
 	want := "execution: execution manifest is incomplete; failed: x-cross-1 cross-incomplete; x-cross-2 cross-incomplete; " +
 		"continue it with --resume: the phases that passed are reused and only the failed ones launch again"
-	if ref.Message != want {
-		t.Fatalf("message = %q, want %q", ref.Message, want)
+	if ref.Message != want || !ref.ReviewersUnfinished {
+		t.Fatalf("message = %q (reviewers unfinished: %v), want %q", ref.Message, ref.ReviewersUnfinished, want)
 	}
 	if resp == nil || !resp.Resumable {
 		t.Fatalf("response = %+v, want resumable", resp)
