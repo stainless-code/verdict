@@ -14,12 +14,14 @@ export XDG_CONFIG_HOME="$SANDBOX/xdg" CLAUDE_CONFIG_DIR="$SANDBOX/claude-state"
 MONTH="$(date -u +%Y-%m)"
 KEPT="$XDG_STATE_HOME/verdict/spend/$MONTH.jsonl"
 
-# Each launch costs four dollars and finds nothing.
+# Each launch costs four dollars and finds nothing. Beside a file "wait" the
+# second reviewer does not come to an end.
 cat >"$AGENTBIN/claude" <<'STUB'
 #!/usr/bin/env bash
 directive="${!#}"
 artifact="${directive#*Write }"
 artifact="${artifact%% FIRST with \{*}"
+case "$artifact" in *finder-2*) [ ! -e "${0%/*}/wait" ] || sleep 30 ;; esac
 echo '{"schema_version":"1","summary":"Reads fine.","findings":[],"receipts":[{"hunk":"notes.txt\tNEW\t1\t3","quote":"new line"}]}' >"$artifact"
 echo '{"type":"result","subtype":"success","is_error":false,"result":"done","total_cost_usd":4}'
 STUB
@@ -107,5 +109,27 @@ if [ "$(id -u)" != 0 ]; then
   no_limit "a folder that cannot be written"
   chmod 700 "$(dirname "$KEPT")"
 fi
+
+# The first reviewer has said what it cost, then the run is killed.
+touch "$AGENTBIN/wait"
+rm -f "$KEPT"
+repository killed
+EVAL_SANDBOX="$SANDBOX/killed" run_review fetch-local acme/app work --base HEAD~1 --json -- notes.txt
+(cd "$SANDBOX/killed" && PATH="$EVAL_STUBBIN:$PATH" exec "$EVAL_CLI" run acme/app local-work --agent claude --json >/dev/null 2>&1) &
+run=$!
+for _ in $(seq 100); do
+  ! grep -qs '"at_least_usd":4' "$KEPT" || break
+  sleep 0.1
+done
+kill -9 "$run" 2>/dev/null || true
+wait "$run" 2>/dev/null || true
+rm "$AGENTBIN/wait"
+# Nobody was left to clear its snapshot away, which is write-protected.
+chmod -R u+w "$XDG_CACHE_HOME/verdict/snapshots"
+assert_file_grep "a killed run leaves what its agents have cost" "$KEPT" '"repository":"github.com/acme/killed","at_least_usd":4' -F
+limits 3
+EVAL_SANDBOX="$SANDBOX/free" run_review fetch-local acme/app work --base HEAD~1 --json -- notes.txt
+EVAL_SANDBOX="$SANDBOX/free" run_review run acme/app local-work --agent claude --json
+assert_refusal "a killed run counts in another repository" "spend-capped"
 
 eval_end
