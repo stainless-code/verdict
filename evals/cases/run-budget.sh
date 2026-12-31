@@ -149,13 +149,13 @@ sandbox_git commit -qam monthly-head
 run_review fetch-local acme/app monthly --base "$BASE_MONTHLY" --json -- notes.txt
 assert_exit "the bundle with a monthly limit is produced" 0
 for ci in true 1 false ""; do
-  want=true
-  if [ -z "$ci" ] || [ "$ci" = false ]; then want=false; fi
+  want=1
+  if [ -z "$ci" ] || [ "$ci" = false ]; then want=0; fi
   export CI="$ci"
   run_review run acme/app local-monthly --finders 1 --agent claude --json
   assert_exit "a run with a monthly limit and CI='$ci'" 0
-  assert_json_field "with CI='$ci' the warning about the monthly limit is there: $want" "$want" \
-    '[.warnings[] | select(startswith("your monthly limit of $100 counts only what this checkout has recorded"))] | length == 1'
+  assert_json_field "with CI='$ci' the warning about the monthly limit is there $want times" "$want" \
+    '[.warnings[] | select(startswith("your monthly limit of $100 counts only what this checkout has recorded"))] | length'
 done
 unset CI
 

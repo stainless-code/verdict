@@ -147,8 +147,10 @@ jobs:
           # verdict adds only a write scoped to the review bundle (--allowedTools=Edit(./.verdict/state/<pr>/**/*.json));
           # this agent's broader documented flag, --permission-mode acceptEdits, stays yours to append inside agent_args.
           # A monthly limit cannot hold here: a job starts without the costs of the
-          # others. Set one on the key, at your provider. To stop a run at an amount, add
-          # --max-cost-usd <usd> after the agent's name below.
+          # others. Set one on the key, at your provider. For one run, add
+          # --max-cost-usd <usd> after the agent's name below: once it has cost that much
+          # it starts no further launch. Only claude also stops inside one. A review that
+          # finishes over the limit is posted, one that the limit stops is not.
           # https://github.com/stainless-code/verdict/blob/main/docs/ci-recipe.md#limit-what-reviews-cost
           agent_args=()
           if [ -n "${VERDICT_MODEL:-}" ]; then agent_args=(-- --model "$VERDICT_MODEL"); fi

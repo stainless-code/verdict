@@ -197,11 +197,13 @@ Three limits, and what each can hold in CI:
 --max-cost-usd <usd>`, or `max-cost-usd` in the Action, counts all launches of
   one run and starts no further one once they cost that much. It is no limit per
   pull request: every push starts a new run with the whole amount. A run can also
-  go over it. `claude` stops after the answer that crosses it, and two reviewers
-  can both do so. `codex`, `opencode` and `pi` cannot stop inside a launch at
-  all. A review that reaches the limit has cost money and is not posted, so set it
-  well above what one usually costs, and remember that two reviewers get half of
-  it each: `verdict report <owner/repo> <pr> --cost` shows what one costs.
+  go over it. Inside a launch only `claude` stops, after the answer that crosses
+  its part, and two reviewers can both do so. `codex`, `opencode` and `pi` finish
+  the launch, however much it costs. A review that finishes over the limit counts
+  and is posted, and `run` warns. One that the limit stops has cost money and is
+  not posted, so set the limit well above what a review usually costs, and
+  remember that two reviewers get half of it each: `verdict report <owner/repo>
+<pr> --cost` shows what one costs.
 - **`monthly_budget_usd` cannot hold here.** It adds up what the checkout has
   recorded in `.verdict/state`, and a job on a fresh runner starts without the
   costs of the others. `run` warns when it finds such a limit and `CI` is set.

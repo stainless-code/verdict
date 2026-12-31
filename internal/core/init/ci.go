@@ -654,7 +654,10 @@ func costComment(opts *renderOptions, indent string) string {
 	limit := indent + "# A monthly limit cannot hold here: a job starts without the costs of the" + newlineStr +
 		indent + "# others. Set one on the key, at your provider."
 	if opts.pricesItself {
-		limit += " To stop a run at an amount, add" + newlineStr + indent + "# --max-cost-usd <usd> after the agent's name below."
+		limit += " For one run, add" + newlineStr +
+			indent + "# --max-cost-usd <usd> after the agent's name below: once it has cost that much" + newlineStr +
+			indent + "# it starts no further launch. Only claude also stops inside one. A review that" + newlineStr +
+			indent + "# finishes over the limit is posted, one that the limit stops is not."
 	}
 	return limit + newlineStr + indent + "# " + core.CICostURL + newlineStr
 }
