@@ -21,6 +21,24 @@ if command -v make >/dev/null 2>&1 && grep -q '^cross:' Makefile; then
   make cross || fail "make cross failed"
 fi
 
+if command -v make >/dev/null 2>&1 && grep -q '^size:' Makefile; then
+  make size || fail "make size failed"
+fi
+
+# The packages of both come from bun's cache once they were fetched.
+if ! command -v node >/dev/null 2>&1; then
+  echo "pre-push: node not found: the TypeScript client and the docs links are not checked (CI does)"
+else
+  make ts-types-check || fail "make ts-types-check failed"
+  if ! command -v bun >/dev/null 2>&1; then
+    echo "pre-push: bun not found: the TypeScript client and the docs links are not checked (CI does)"
+  else
+    { bun install --cwd clients/ts --frozen-lockfile && make clients-ts; } || fail "make clients-ts failed"
+    { bun install --cwd apps/docs --frozen-lockfile && sh scripts/docs-links.sh; } ||
+      fail "the docs have a broken link (bun run validate --strict in apps/docs)"
+  fi
+fi
+
 pinned="$(awk '/golangci-lint-action/ { found = 1 } found && /^[[:space:]]*version:/ {
   sub(/#.*/, ""); sub(/^[[:space:]]*version:[[:space:]]*/, ""); sub(/[[:space:]]*$/, ""); print; exit
 }' .github/workflows/ci.yml)"

@@ -21,10 +21,11 @@ make hooks          # wires hooks/pre-commit and hooks/pre-push into git
 ```
 
 `hooks/pre-commit` gates staged formatting, shell, Go, workflow, and module
-files — check-only, never rewrites. `hooks/pre-push` runs the Go bar CI runs
-(`build`, `vet`, `test`, `make cross`, pinned `golangci-lint`) over the pushed
-range and skips it for a docs-only range; `SKIP_PRE_PUSH=1 git push` is the
-escape hatch.
+files — check-only, never rewrites. `hooks/pre-push` runs the bar CI runs
+(`build`, `vet`, `test`, `make cross`, `make size`, pinned `golangci-lint`, and
+with node and bun `make ts-types-check`, `make clients-ts` and the links of the
+docs) over the pushed range and skips it for a docs-only range;
+`SKIP_PRE_PUSH=1 git push` is the escape hatch.
 
 The hook also skips that suite for a commit you already verified in full.
 `make verify-stamp` runs the same bar (`scripts/prepush-checks.sh`) and, on
