@@ -77,7 +77,9 @@ verify <owner/repo> <pr> [--timeout <secs, default 300>] [--group <stableID> --c
   ~/.aws and ~/.ssh; a writable snapshot root; a private /tmp), and
   sandbox-exec on macOS (no network, loopback included; no Mach services; writes
   only to the snapshot and a private TMPDIR; credential paths and host /tmp
-  denied; no mount or PID namespace). Your checkout is read-only.
+  denied; no mount or PID namespace). Your checkout is read-only, and its secret files
+  (.env, *.pem and the like), those of its worktrees and .verdict/state are hidden;
+  those of other projects on this machine stay readable by their full path.
   --sandbox-network-only is the Linux unshare --net opt-in for hosts without bwrap:
   network isolation alone — no mount, filesystem, or PID isolation, so credential
   paths, /tmp, the host /proc, and unix sockets (docker.sock, ssh-agent) stay
