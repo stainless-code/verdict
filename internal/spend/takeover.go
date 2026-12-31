@@ -16,14 +16,7 @@ func TakeOver(base, month, repository string, stateDirs []string) (earlier strin
 	if err != nil {
 		return "", nil, err
 	}
-	var found []Entry
-	for _, dir := range stateDirs {
-		bad = append(bad, eachBundle(dir, func(bundle string) []error {
-			entries, unread := BundleReceipts(bundle, month, repository)
-			found = append(found, entries...)
-			return unread
-		})...)
-	}
+	found, bad := receiptsBelow(stateDirs, month, repository)
 	if len(bad) > 0 {
 		// The look is not over: what is read later is told of then.
 		return "", bad, AddToMonth(base, month, found)
@@ -36,4 +29,15 @@ func TakeOver(base, month, repository string, stateDirs []string) (earlier strin
 		found = append(found, seen)
 	}
 	return earlier, nil, AddToMonth(base, month, found)
+}
+
+func receiptsBelow(stateDirs []string, month, repository string) (found []Entry, bad []error) {
+	for _, dir := range stateDirs {
+		bad = append(bad, eachBundle(dir, func(bundle string) []error {
+			entries, unread := BundleReceipts(bundle, month, repository)
+			found = append(found, entries...)
+			return unread
+		})...)
+	}
+	return found, bad
 }
