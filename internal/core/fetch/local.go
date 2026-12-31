@@ -742,7 +742,7 @@ func resolveTwoDot(ctx context.Context, s *session, spec string) (localMode, err
 		return localMode{}, &core.RefusalError{Code: codeBadRange, Message: core.Msgf("cannot resolve range base '%s'", ra)}
 	}
 	if !twoEnds {
-		return localMode{}, oneCommitRefusal(ctx, s, spec)
+		return localMode{}, oneCommitRefusal(ctx, s, spec, base)
 	}
 	_, rb, _ := strings.CutLast(spec, "..")
 	head, err := s.gitLine(ctx, gitCmdRevParse, flagVerify, rb+commitSuffix)
@@ -755,15 +755,21 @@ func resolveTwoDot(ctx context.Context, s *session, spec string) (localMode, err
 // oneCommitRefusal answers a --range that names one commit. Git would compare
 // that commit with the files in the worktree, which is neither the commit
 // itself nor a range, so the reader is given the two things it can mean.
-func oneCommitRefusal(ctx context.Context, s *session, spec string) error {
-	alone := "it is the first commit, so no range reviews it alone"
-	if s.gitLineOrEmpty(ctx, gitCmdRevParse, flagQuiet, flagVerify, spec+"~1"+commitSuffix) != "" {
-		alone = "--range " + shellquote.Arg(spec+"~1.."+spec) + " reviews that commit alone"
+func oneCommitRefusal(ctx context.Context, s *session, spec, commit string) error {
+	alone := "--range " + shellquote.Arg(spec+"~1.."+spec) + " reviews that commit alone"
+	says := alone
+	if s.gitLineOrEmpty(ctx, gitCmdRevParse, flagQuiet, flagVerify, spec+"~1"+commitSuffix) == "" {
+		says = "it is the first commit, so no range reviews it alone"
+		if s.gitLineOrEmpty(ctx, gitCmdRevParse, "--is-shallow-repository") == "true" {
+			says = "this clone is shallow and does not hold the commit before it, so run git fetch --deepen=1 " +
+				"(or git fetch --unshallow); then " + alone
+		}
 	}
-	return &core.RefusalError{Code: codeBadRange, Message: core.Msgf(
-		"--range takes two ends, and '%s' names one commit: %s; --base %s reviews every commit after it",
-		spec, alone, shellquote.Arg(spec),
-	)}
+	// Nothing comes after the newest commit.
+	if s.gitLineOrEmpty(ctx, gitCmdRevParse, gitHeadRef) != commit {
+		says += "; --base " + shellquote.Arg(spec) + " reviews every commit after it"
+	}
+	return &core.RefusalError{Code: codeBadRange, Message: core.Msgf("--range takes two ends, and '%s' names one commit: %s", spec, says)}
 }
 
 func (s *session) gitLine(ctx context.Context, args ...string) (string, error) {

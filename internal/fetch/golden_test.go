@@ -951,7 +951,16 @@ func TestFetchGoldenLocalRangeEnds(t *testing.T) {
 	golden.Pin(t, harness, "local-range-first-commit", first, nil,
 		"fetch-local", "acme/app", "demo", "--range", "HEAD")
 	golden.Pin(t, harness, "local-range-one-commit", seedNewerRules, nil,
+		"fetch-local", "acme/app", "demo", "--range", "main~1")
+	golden.Pin(t, harness, "local-range-newest-commit", seedNewerRules, nil,
 		"fetch-local", "acme/app", "demo", "--range", "main")
+	golden.Pin(t, harness, "local-range-shallow", func(t *testing.T, dir, _ string) {
+		t.Helper()
+		from := t.TempDir()
+		seedNewerRules(t, from, "")
+		runGit(t, dir, "clone", "-q", "--depth", "1", "--no-local", "file://"+from, ".")
+		writePrompts(t, dir)
+	}, nil, "fetch-local", "acme/app", "demo", "--range", "HEAD")
 	golden.Pin(t, harness, "local-range-newer-rules", seedNewerRules, nil,
 		"fetch-local", "acme/app", "demo", "--range", "HEAD~2..HEAD")
 	golden.Pin(t, harness, "local-range-head-rules", seedNewerRules, nil,
