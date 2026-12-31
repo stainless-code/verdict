@@ -4922,9 +4922,11 @@ it only after a clean end, so it is there as well when verdict itself was
 killed. While it is there, `record` and `post` refuse `review-unfinished`, also with
 `--force`, `gate` fails its `evidence` line with the reason and still judges
 the others, `ready` blocks where a review of the same head is recorded, and `report --compare` takes no coverage from the file. `record --dry-run` still
-checks the file of an agent that is at work, with a warning. When the agent failed
-before it changed a finished review from an earlier run, `run` removes the mark
-again and says that this review still counts. A review that no
+checks the file of an agent that is at work, with a warning. An earlier review in the
+same file does not count either, even if the agent failed before it changed it:
+nothing shows whether that one was finished. Before any review of the bundle is
+recorded, `gate` refuses `missing-findings`, exit 3, as always, and names the
+unfinished review there. A review that no
 `run` started has no such file. Every artifact, salvaged or agent-written, that the
 checker refuses becomes a `bad-review-input` refusal carrying the problem list,
 so a review `run` accepts is one `record` and `post` accept.

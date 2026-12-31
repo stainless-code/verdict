@@ -47,18 +47,23 @@ func (st *state) askTheGate(ctx context.Context, dir string) {
 	if resp.Gate.EvidenceIsSpec {
 		st.blockers = slices.DeleteFunc(st.blockers, reviewOwed)
 	}
-	st.blockOnUnfinished(resp.Gate.Unfinished)
+	st.blockOnUnfinished(resp.Gate)
 	for i := range resp.Gate.Dimensions {
 		st.blockOn(resp.Gate, &resp.Gate.Dimensions[i])
 	}
 }
 
-func (st *state) blockOnUnfinished(why string) {
-	if why != "" {
-		st.blockers = append(st.blockers, Blocker{
-			Kind: kindReviewInsufficient, Detail: "the reviewer did not finish: " + why, Action: reviewAgain,
-		})
+func (st *state) blockOnUnfinished(gate *core.ReportGate) {
+	action := reviewAgain
+	switch {
+	case gate.Unfinished == "":
+		return
+	case gate.Running:
+		action = "wait until the review that is running has ended, or, if it was killed, " + reviewAgain
 	}
+	st.blockers = append(st.blockers, Blocker{
+		Kind: kindReviewInsufficient, Detail: "the reviewer did not finish: " + gate.Unfinished, Action: action,
+	})
 }
 
 func (st *state) blockOn(gate *core.ReportGate, dim *core.GateDimension) {

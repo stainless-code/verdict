@@ -36,3 +36,20 @@ func TestAnUnfinishedReviewAttestsNothing(t *testing.T) {
 		t.Errorf("warnings = %q, want why the latest review is missing", resp.Warnings)
 	}
 }
+
+func TestGateNamesTheUnfinishedReviewWithNothingRecorded(t *testing.T) {
+	t.Chdir(t.TempDir())
+	writeCompareFile(t, ".verdict/state/local-head/source.json", `{"repo":"acme/app","head_sha":"`+compareHeadSHA+`"}`)
+	if err := readcommon.WriteUnfinished(".verdict/state/local-head", &readcommon.Unfinished{
+		Agent: "claude", Code: "agent-failed", Reason: "claude exited 1",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	_, ref := Run(context.Background(), &Request{
+		Runtime: &core.Runtime{Now: func() time.Time { return compareNow }}, Repo: "acme/app", Pr: "local-head",
+		Flags: Flags{Check: "important", Live: "skip"}, Effective: core.Defaults(),
+	})
+	if ref == nil || ref.Code != readcommon.CodeMissingFindings || !strings.Contains(ref.Message, "the reviewer did not finish: claude exited 1") {
+		t.Errorf("gate = %v, want missing-findings that names the unfinished review", ref)
+	}
+}

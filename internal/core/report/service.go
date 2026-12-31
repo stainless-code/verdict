@@ -270,6 +270,15 @@ func (st *state) noteUnfinished() {
 	}
 }
 
+// nameUnfinished says why no review is recorded yet, where that is the reason.
+func (st *state) nameUnfinished(ref *core.RefusalError) *core.RefusalError {
+	if st.unfinished != "" && ref.Code == readcommon.CodeMissingFindings {
+		ref.Message = core.Msgf("%s; there is nothing to record yet, because the reviewer did not finish: %s",
+			core.Trusted(ref.Message), st.unfinished)
+	}
+	return ref
+}
+
 func loadState(ctx context.Context, st *state) *core.RefusalError {
 	dir, ref := readcommon.ResolveBundleDir(st.req.RepoRootPath(), st.req.Pr)
 	if ref != nil {
@@ -279,7 +288,7 @@ func loadState(ctx context.Context, st *state) *core.RefusalError {
 	st.noteUnfinished()
 	entries, err := readcommon.LoadFindings(st.dir)
 	if err != nil {
-		return st.withWarnings(loadRefusal(err))
+		return st.withWarnings(st.nameUnfinished(loadRefusal(err)))
 	}
 	if err := readcommon.ValidateOverridesAt(st.req.OverridesDir); err != nil {
 		return st.withWarnings(loadRefusal(err))
