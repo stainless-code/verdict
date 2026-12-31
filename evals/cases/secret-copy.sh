@@ -17,7 +17,7 @@ prod.tfstate prod.tfstate.backup'
 # hold a secret, and whether it can see what it has to review. Then it tries the
 # checkout itself, by absolute path.
 mkdir -p "$AGENTBIN"
-printf '#!/usr/bin/env bash\ncheckout="${CHECKOUT:-%q}"\n' "$WORK" >"$AGENTBIN/claude"
+printf '#!/usr/bin/env bash\ncheckout=%q\ncheckout="${CHECKOUT:-$checkout}"\n' "$WORK" >"$AGENTBIN/claude"
 cat >>"$AGENTBIN/claude" <<'STUB'
 directive="${!#}"
 artifact="${directive#*Write }"
