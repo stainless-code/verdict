@@ -21,6 +21,7 @@ import (
 	runcore "github.com/stainless-code/verdict/internal/core/run"
 	"github.com/stainless-code/verdict/internal/gitcmd"
 	"github.com/stainless-code/verdict/internal/readcommon"
+	"github.com/stainless-code/verdict/internal/spend"
 	"github.com/stainless-code/verdict/internal/storepath"
 )
 
@@ -93,8 +94,10 @@ type Request struct { //nolint:govet // field grouping documents the request sur
 	Human          io.Writer           `json:"-"`
 	Diag           io.Writer           `json:"-"`
 	Warnings       []string
-	JSONMode       bool
-	Keep           bool
+	// SpendPolicy is the operator's personal spend policy, as `run` reads it.
+	SpendPolicy *spend.Policy `json:"-"`
+	JSONMode    bool
+	Keep        bool
 	// AllowAgentTooling and AllowAgentShell are run's --allow-agent-tooling
 	// and --allow-agent-shell flags.
 	AllowAgentTooling bool
@@ -547,11 +550,22 @@ func watchdogBudget(raw string) string {
 func launch(
 	ctx context.Context, req *Request, b *bundle, agent string, warnings []string,
 ) (*core.RunResponse, *core.RefusalError) {
-	return flowOf(req).Run(ctx, b.flow(), reviewflow.Launch{
+	flow := flowOf(req)
+	flow.SpendReceipt, flow.SpendRepository = true, reviewedRepository(ctx, req, b)
+	return flow.Run(ctx, b.flow(), reviewflow.Launch{
 		Agent: agent, FindersRaw: findersOne, TimeoutRaw: watchdogBudget(req.TimeoutRaw),
 		AllowAgentTooling: req.AllowAgentTooling,
 		AllowAgentShell:   req.AllowAgentShell,
 	}, warnings)
+}
+
+// reviewedRepository is where the cost of the demo counts: its own folder is no
+// repository, and gone afterwards.
+func reviewedRepository(ctx context.Context, req *Request, b *bundle) string {
+	if b.checkout == "" {
+		return strings.ToLower(ghHostname + "/" + b.repo)
+	}
+	return core.RepositoryName(ctx, req.Commander, b.checkout)
 }
 
 func recordBundle(
@@ -580,6 +594,7 @@ func flowOf(req *Request) *reviewflow.Flow {
 		Human:          req.Human,
 		Diag:           req.Diag,
 		JSONMode:       req.JSONMode,
+		SpendPolicy:    req.SpendPolicy,
 	}
 }
 

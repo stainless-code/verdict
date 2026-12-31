@@ -132,4 +132,17 @@ EVAL_SANDBOX="$SANDBOX/free" run_review fetch-local acme/app work --base HEAD~1 
 EVAL_SANDBOX="$SANDBOX/free" run_review run acme/app local-work --agent claude --json
 assert_refusal "a killed run counts in another repository" "spend-capped"
 
+# demo reviews in a folder that it throws away, and pays all the same.
+export TMPDIR="$SANDBOX/demo-tmp"
+mkdir "$TMPDIR"
+repository shown
+limits 100
+EVAL_SANDBOX="$SANDBOX/shown" run_review demo --agent claude --json
+assert_exit "a demo below the limit" 0
+assert_file_grep "a demo is kept for the month, under the repository it reviewed" "$KEPT" \
+  '"repository":"github.com/acme/shown","usd":4' -F
+limits 1
+EVAL_SANDBOX="$SANDBOX/shown" run_review demo --agent claude --json
+assert_refusal "a demo over the limit" "spend-capped"
+
 eval_end

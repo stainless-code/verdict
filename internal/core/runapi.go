@@ -57,6 +57,10 @@ type RunRequest struct { //nolint:govet // field grouping documents the request 
 	// does. The run verb sets it. A caller that admits every launch itself
 	// (Admit) leaves it out.
 	SpendReceipt bool `json:"-"`
+	// SpendRepository is the repository whose month this run counts in, by its
+	// [RepositoryName], for a bundle that lies outside of it. Empty means the one
+	// the bundle lies in.
+	SpendRepository string `json:"-"`
 	// OnSpend, when set, receives each spawn's measured spend.
 	OnSpend func(attempt int, usd, pricedBy string) `json:"-"`
 	// OnUsageRejected, when set, is told that the agent CLI rejected the
