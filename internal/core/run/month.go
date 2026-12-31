@@ -111,9 +111,9 @@ func sumMonth(entries []spend.Entry, who spend.Asking, name string) *month {
 // reserveMonth tells the user's other runs what this one will likely cost while
 // it is at work: its projection, its own limit, or what runs in this repository
 // usually cost. The caller holds the lock.
-func (st *state) reserveMonth(ctx context.Context, projection spend.Projection, rounds int) *core.RefusalError {
+func (st *state) reserveMonth(ctx context.Context, id string, projection spend.Projection, rounds int) *core.RefusalError {
 	base, now := st.monthBase(), st.now()
-	if base == "" || st.receiptID == "" {
+	if base == "" {
 		return nil
 	}
 	of, name := spend.MonthFor(now), core.RepositoryName(ctx, st.req.Commander, st.req.RepoRootPath())
@@ -126,7 +126,7 @@ func (st *state) reserveMonth(ctx context.Context, projection spend.Projection, 
 		return nil
 	}
 	held := spend.Entry{
-		ID: receiptIDPrefix + st.receiptID, At: core.NowUTC(now), Repository: name, Reserved: json.Number(likely),
+		ID: id, At: core.NowUTC(now), Repository: name, Reserved: json.Number(likely),
 		Until: now.Add(st.longest(rounds)).UTC().Format(time.RFC3339),
 	}
 	if err := spend.AddToMonth(base, of, []spend.Entry{held}); err != nil {
@@ -135,7 +135,10 @@ func (st *state) reserveMonth(ctx context.Context, projection spend.Projection, 
 	return nil
 }
 
-const receiptIDPrefix = "invocation:"
+const (
+	receiptIDPrefix = "invocation:"
+	spawnIDPrefix   = "execution:"
+)
 
 // longest is how long this run can be at work: each round and its second
 // launch up to the watchdog, and with two reviewers their checks after that.
@@ -151,8 +154,14 @@ func (st *state) longest(rounds int) time.Duration {
 // keepMonth writes down what this run cost where the user's other repositories
 // find it, with and without a limit: one that is set later counts it too.
 func (st *state) keepMonth(ctx context.Context) {
+	if st.req.SpendReceipt && st.meter.launched() {
+		st.takeOverMonth(ctx)
+	}
+}
+
+func (st *state) takeOverMonth(ctx context.Context) {
 	base := st.monthBase()
-	if base == "" || !st.req.SpendReceipt || !st.meter.launched() {
+	if base == "" {
 		return
 	}
 	unlock, ref := st.acquireMonthlyLock(ctx)

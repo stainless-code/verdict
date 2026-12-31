@@ -124,7 +124,10 @@ func (st *state) authorizeSpawn(ctx context.Context, dir, launchID, model string
 		"agent", st.req.Agent, "model", model, "projected_usd", nil, "budget_usd", budgetNumber(policy.Budget),
 		"personal_limit_usd", budgetNumber(policy.Personal), "require_known_estimate", policy.RequireKnown,
 		"budget_src", st.budgetSource())
-	return st.warnings, st.updateLedger(ctx, dir, func(ledger []any) []any { return append(ledger, record) })
+	if ref := st.updateLedger(ctx, dir, func(ledger []any) []any { return append(ledger, record) }); ref != nil {
+		return st.warnings, ref
+	}
+	return st.warnings, st.reserveMonth(ctx, spawnIDPrefix+launchID, spend.Projection{}, 1)
 }
 
 // PriceSpawn records one admitted spawn's amount on the ledger row
@@ -134,12 +137,16 @@ func PriceSpawn(ctx context.Context, req *core.RunRequest, dir, launchID, usd, s
 	if !spend.ValidLimit(usd) || usd == "" {
 		return st.refuse(codeBadFlags, "reported spend must be a finite nonnegative USD amount")
 	}
-	return st.updateLedger(ctx, dir, func(ledger []any) []any {
+	if ref := st.updateLedger(ctx, dir, func(ledger []any) []any {
 		for _, row := range ledger {
 			priceRow(row, launchID, usd, source)
 		}
 		return ledger
-	})
+	}); ref != nil {
+		return ref
+	}
+	st.takeOverMonth(ctx)
+	return nil
 }
 
 func priceRow(row any, launchID, usd, source string) {

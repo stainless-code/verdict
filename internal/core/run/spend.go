@@ -134,7 +134,7 @@ func (st *state) authorizeProjection(ctx context.Context, dir string, captured *
 	if ref := st.checkAndRecord(ctx, dir, captured.Execution.ID, rounds, phases, projection, policy); ref != nil {
 		return ref
 	}
-	return st.reserveMonth(ctx, projection, rounds)
+	return st.reserveMonth(ctx, receiptIDPrefix+st.receiptID, projection, rounds)
 }
 
 func (st *state) checkAndRecord(ctx context.Context, dir, execution string, rounds int,

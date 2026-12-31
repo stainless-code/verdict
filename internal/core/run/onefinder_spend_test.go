@@ -243,7 +243,7 @@ func TestARefusalForAnUnknownCostNamesTheLimitToo(t *testing.T) {
 		req, _, _ := oneFinder(t, &spend.Policy{MonthlyCap: "1", RequireKnown: true}, spent, "")
 		_, ref := Run(t.Context(), req)
 		if ref == nil || ref.Code != "budget-unknown" ||
-			strings.Contains(ref.Message, "monthly spend ceiling $1 exceeded — month-to-date $1.5") != over {
+			strings.Contains(ref.Message, "monthly spend ceiling $1 exceeded in this checkout — month-to-date $1.5") != over {
 			t.Errorf("spent %s: refusal = %v, want budget-unknown, naming the ceiling: %v", spent, ref, over)
 		}
 	}

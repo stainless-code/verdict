@@ -107,7 +107,7 @@ func TestARunThatIsAtWorkCountsForTheNext(t *testing.T) {
 	policy := spend.Policy{MonthlyCap: "20", Monthly: &spend.MonthlyLimits{Yours: "20"}}
 	first := monthlyRun(t, &policy)
 	first.req.MaxCostUSD, first.receiptID = "8", "e1@now"
-	if ref := first.reserveMonth(t.Context(), spend.Projection{}, 1); ref != nil {
+	if ref := first.reserveMonth(t.Context(), receiptIDPrefix+first.receiptID, spend.Projection{}, 1); ref != nil {
 		t.Fatal(ref)
 	}
 	second := monthlyRun(t, &policy)
@@ -117,5 +117,33 @@ func TestARunThatIsAtWorkCountsForTheNext(t *testing.T) {
 	}
 	if ref := first.authorizeMonthlyCap(t.Context(), costing(2), policy); ref != nil {
 		t.Errorf("a run counts its own reservation: %v", ref)
+	}
+}
+
+// The loop admits and prices each agent it starts by itself.
+func TestALoopsAgentIsKeptForTheMonth(t *testing.T) {
+	t.Parallel()
+	st := monthlyRun(t, &spend.Policy{})
+	st.req.MaxCostUSD = "3"
+	dir, base := bundleDir(st.req.RepoRoot), st.req.Env["XDG_STATE_HOME"]
+	sum := func() spend.RepositorySum {
+		entries, err := spend.ReadMonth(base, "2026-05")
+		if err != nil {
+			t.Fatal(err)
+		}
+		total, _ := spend.SumMonth(entries, spend.Asking{At: st.now()})
+		return total
+	}
+	if _, ref := AuthorizeSpawn(t.Context(), st.req, dir, "launch-1", ""); ref != nil {
+		t.Fatal(ref)
+	}
+	if got := sum(); got.USD != "12" || got.Unknown != 1 {
+		t.Errorf("while it works: %+v, want $9 and the $3 it may cost", got)
+	}
+	if ref := PriceSpawn(t.Context(), st.req, dir, "launch-1", "0.5", spend.PricedMeasured); ref != nil {
+		t.Fatal(ref)
+	}
+	if got := sum(); got.USD != "11" || got.Unknown != 0 {
+		t.Errorf("after it: %+v, want $9, $1.50 from before and $0.50", got)
 	}
 }
