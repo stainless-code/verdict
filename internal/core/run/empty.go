@@ -56,13 +56,20 @@ func (st *state) reviewOfNothing(dir string) (*core.RunResponse, *core.RefusalEr
 	}, nil
 }
 
+// reviewWithoutAgent claims nothing: its lists are there and empty.
+type reviewWithoutAgent struct { //nolint:govet // published key order
+	SchemaVersion string `json:"schema_version"`
+	Summary       string `json:"summary"`
+	Findings      [0]any `json:"findings"`
+	Receipts      [0]any `json:"receipts"`
+	Coverage      [0]any `json:"coverage"`
+}
+
 func (st *state) writeReviewOfNothing(dir, summary string) *core.RefusalError {
 	if ref := st.refuseLinkedPaths(&launchTarget{evidence: dir, output: dir, artifact: reviewFile}); ref != nil {
 		return ref
 	}
-	raw, err := jq.MarshalIndent(map[string]any{
-		"schema_version": "1", "summary": summary, "findings": []any{}, "receipts": []any{}, "coverage": []any{},
-	}, "", "  ")
+	raw, err := jq.MarshalIndent(reviewWithoutAgent{SchemaVersion: "1", Summary: summary}, "", "  ")
 	if err == nil {
 		// An earlier launch record would name an agent as the author.
 		err = storepath.Remove(dir + "/" + launcherFile)

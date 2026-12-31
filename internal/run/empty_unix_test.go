@@ -48,25 +48,34 @@ func TestRunWritesTheReviewOfNothingItself(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			f := newFixture(t)
-			argv := f.plant(t, "review")
-			f.empty(t, tc.slug, tc.files)
-			writeFile(t, filepath.Join(f.dir, "launcher.json"), `{"agent":"claude"}`)
-			code, out, diag := runVerb(t, f, "--agent", "claude")
-			if code != 0 {
-				t.Fatalf("exit = %d, want 0:\n%s%s", code, out, diag)
-			}
+			dir, diag := reviewedAsNothing(t, tc.slug, tc.files)
 			assertDiag(t, diag, append(tc.warns, "nothing was reviewed: ")...)
-			if got := summaryOf(t, f.dir); got != tc.summary {
+			if got := summaryOf(t, dir); got != tc.summary {
 				t.Errorf("summary = %q, want %q", got, tc.summary)
-			}
-			for _, path := range []string{argv, filepath.Join(f.dir, "launcher.json")} {
-				if _, err := os.Stat(path); err == nil {
-					t.Errorf("%s is there: an agent was started, or is named as the author", path)
-				}
 			}
 		})
 	}
+}
+
+// reviewedAsNothing runs the review of an empty change that an agent had a
+// launch record in, and holds that none was started or is named any longer.
+func reviewedAsNothing(t *testing.T, slug string, files map[string]string) (dir, diag string) {
+	t.Helper()
+	f := newFixture(t)
+	argv := f.plant(t, "review")
+	f.empty(t, slug, files)
+	launcher := filepath.Join(f.dir, "launcher.json")
+	writeFile(t, launcher, `{"agent":"claude"}`)
+	code, out, diag := runVerb(t, f, "--agent", "claude")
+	if code != 0 {
+		t.Fatalf("exit = %d, want 0:\n%s%s", code, out, diag)
+	}
+	for _, path := range []string{argv, launcher} {
+		if _, err := os.Stat(path); err == nil {
+			t.Errorf("%s is there: an agent was started, or is named as the author", path)
+		}
+	}
+	return f.dir, diag
 }
 
 // TestRunStartsTheAgentWhereSomethingIsLeft leaves the diff empty, and one

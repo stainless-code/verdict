@@ -133,6 +133,10 @@ func execute(ctx context.Context, st *state) (resp *core.RunResponse, ref *core.
 	if resp, ref := st.reviewOfNothing(dir); resp != nil || ref != nil {
 		return resp, ref
 	}
+	return st.launchAgent(ctx, dir)
+}
+
+func (st *state) launchAgent(ctx context.Context, dir string) (*core.RunResponse, *core.RefusalError) {
 	def, ref := st.agent()
 	if ref != nil {
 		return nil, ref
