@@ -425,6 +425,28 @@ func assertFixedRound(t *testing.T, rd *Round) {
 	}
 }
 
+// The fix says nothing of its cost. What the month held for it, by the cost of
+// the review before, must not outlive it.
+func TestLoopHoldsNothingAfterItsLastAgent(t *testing.T) {
+	t.Parallel()
+	repo, home := flowRepo(t), t.TempDir()
+	req := sideBySide(t, repo, &agentCommander{t: t})
+	req.MaxCostUSD = "5"
+	req.Flow.Env["XDG_STATE_HOME"] = home
+	req.Flow.SettingsPath = filepath.Join(home, "settings.json")
+	if err := os.WriteFile(req.Flow.SettingsPath, []byte(`{"spend":{"monthly_budget_usd":100}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, ref := Run(t.Context(), req); ref != nil {
+		t.Fatal(ref)
+	}
+	entries, err := spend.ReadMonth(home, spend.MonthFor(flowNow()))
+	total, _ := spend.SumMonth(entries, spend.Asking{At: flowNow()})
+	if err != nil || total.USD != "0.1" || total.Unknown != 1 || len(total.Held) != 0 {
+		t.Errorf("month = %+v, %v, want the $0.10 of the review, an unknown fix and nothing held", total, err)
+	}
+}
+
 func TestLoopUnreportedFixSpendStopsACostCeiling(t *testing.T) {
 	t.Parallel()
 	repo := flowRepo(t)
