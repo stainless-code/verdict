@@ -40,6 +40,9 @@ func repositoryName(remote string) string {
 	if host == "" {
 		return ""
 	}
+	if strings.Contains(host, ":") {
+		host = "[" + host + "]"
+	}
 	if !strings.Contains(remote, "://") {
 		remote = scpRemote(remote)
 	}
@@ -54,5 +57,16 @@ func repositoryName(remote string) string {
 	if repo == "" {
 		return ""
 	}
-	return strings.ToLower(host + slash + repo)
+	return strings.ToLower(host + webPort(u) + slash + repo)
+}
+
+// webPort is the port that tells two servers on one host apart, "" for the
+// usual one. That of ssh does not count: one server has it beside its port for
+// https, and a repository must not have a limit for each way to reach it.
+func webPort(u *url.URL) string {
+	usual := map[string]string{"http": "80", "https": "443"}[u.Scheme]
+	if port := u.Port(); usual != "" && port != "" && port != usual {
+		return ":" + port
+	}
+	return ""
 }
