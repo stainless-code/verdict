@@ -134,6 +134,7 @@ func writeMonth(path string, entries []Entry) error {
 func SumMonth(entries []Entry) (total RepositorySum, repositories []RepositorySum) {
 	amounts, all := map[string]*big.Rat{}, new(big.Rat)
 	sums := map[string]*RepositorySum{}
+	entries = slices.DeleteFunc(slices.Clone(entries), func(e Entry) bool { return strings.HasPrefix(e.ID, known) })
 	for i := range entries {
 		name := entries[i].Repository
 		if sums[name] == nil {

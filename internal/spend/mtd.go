@@ -53,24 +53,31 @@ func MonthFor(t time.Time) string {
 func AggregateMTD(stateDir string, now time.Time) MTD {
 	month := MonthFor(now)
 	m := MTD{Month: month}
+	t := newTally()
+	m.Unreadable = eachBundle(stateDir, func(dir string) []error { return aggregateBundle(dir, month, t) })
+	m.settle(t)
+	return m
+}
+
+// eachBundle visits the bundles below a state folder, and returns what it could
+// not read there.
+func eachBundle(stateDir string, visit func(dir string) []error) []error {
 	entries, err := stateEntries(stateDir)
 	if err != nil {
-		m.Unreadable = []error{err}
-		return m
+		return []error{err}
 	}
-	t := newTally()
+	var bad []error
 	for _, e := range entries {
 		dir := filepath.Join(stateDir, e.Name())
 		switch {
 		case e.IsDir() && IsCheckout(dir):
 		case e.IsDir():
-			m.Unreadable = append(m.Unreadable, aggregateBundle(dir, month, t)...)
+			bad = append(bad, visit(dir)...)
 		case e.Type() != 0:
-			m.Unreadable = append(m.Unreadable, linkedBundle(dir)...)
+			bad = append(bad, linkedBundle(dir)...)
 		}
 	}
-	m.settle(t)
-	return m
+	return bad
 }
 
 func stateEntries(stateDir string) ([]os.DirEntry, error) {
