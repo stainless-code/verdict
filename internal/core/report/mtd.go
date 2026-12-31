@@ -44,11 +44,9 @@ func monthSums(ctx context.Context, st *state) (*monthspend.Sums, []error) {
 		return &monthspend.Sums{All: agg, Here: agg}, agg.Unreadable
 	}
 	place := monthspend.At(ctx, st.req.Runtime, nil, root, now)
-	entries, bad, err := spend.MonthNow(place.Base, place.Month, place.Repository, place.StateDirs)
-	for _, more := range []error{err, place.Unlisted} {
-		if more != nil {
-			bad = append(bad, more)
-		}
+	entries, bad := spend.MonthNow(place.Base, place.Month, place.Repository, place.StateDirs)
+	if place.Unlisted != nil {
+		bad = append(bad, place.Unlisted)
 	}
 	return place.Sum(entries, spend.Asking{At: now}), bad
 }

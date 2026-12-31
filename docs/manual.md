@@ -7243,15 +7243,27 @@ that, set a limit at your provider.
   line names its repository: the host and path of its `origin`, or its git folder
   where there is none. A cost stays there when you delete the bundle or the clone.
 - Before a run starts, the receipts of all worktrees of its repository are taken
-  over into that file, each one once. The first time in a month `run` says so:
+  over into that file, each one once. The first time in a month `run` says so,
+  if you have a limit:
   `$1.50 from earlier runs in github.com/acme/app now counts toward your monthly
-limit too`. What you spent in another repository before verdict kept this file is
-  missing until you run verdict there, so the first month's sum can be too low.
-- A run that is at work counts with what it will likely cost, for your other runs:
-  its `--max-cost-usd`, or else the median of what runs in its repository cost this
-  month. That ends when its cost is known, or when it cannot be running any more. A
-  run without any limit counts only once it has ended.
-- A refusal names the sum, and for your own limit the repositories that cost most.
+limit too`. What an older version, which has no such file, spends in another
+  repository is missing until you run this one there. So the sum can be too low in the first month,
+  and for as long as you use both.
+- Each agent's cost is written as soon as the agent has reported it, so a run that
+  is killed still counts with what it is known to have cost.
+- While a run is at work, what it will likely cost is held for it, and counts for
+  your other runs: its `--max-cost-usd`, or else the median of what runs in its
+  repository cost this month or, without any, in one of the three before. If there
+  is neither, nothing is held, and two such runs at the same time can go over the
+  limit together. Nor is anything held for a run without a limit.
+- A run that is killed cannot let go of what is held for it. That ends by itself
+  when the run could not be at work any more: with two reviewers, after four times
+  its `--timeout` for each round.
+- A refusal names the sum, for your own limit the repositories that cost most, and
+  what is only held: for which repository, and until when.
+- Without a limit, that file never stops a run: one that cannot write its cost
+  there warns and goes on. With a limit it refuses typed `spend-unreadable`, and
+  says what to do about the file.
 - Without a home folder there is no such file: `run` warns, and only what this
   checkout has recorded counts.
 

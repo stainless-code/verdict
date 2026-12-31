@@ -1784,7 +1784,9 @@ Fix: apply the remedy for what the message says, then re-run.
 - `is not a regular file` or `is not a directory`: move it aside.
 - `is not a JSON spend record` or `is larger than any spend record`: repair the JSON. Or move the file aside after noting what it records, because verdict then stops counting it.
 - `changed while it was read`: wait for whatever is writing it.
-- `is not a record of what your reviews cost`: the file of the month in your state folder, `verdict/spend/<YYYY-MM>.jsonl`, holds a line that is no receipt. Repair that line, or move the file aside: the runs of your other repositories count again once verdict runs there, except those whose clone or bundle is gone.
+- `is not a record of what your reviews cost in line <n>`: that line of the file of the month in your state folder, `verdict/spend/<YYYY-MM>.jsonl`, is damaged. Delete the line. The review it recorded counts again once verdict runs in its repository, unless its clone or bundle is gone.
+- `cannot be written (…)`: verdict cannot keep your monthly limit without that file. Make its folder writable, and see that the disk has room.
+- `is in use`: another run is writing the file of the month. Wait for it, then re-run.
 
 ## `stale-review-artifact`
 

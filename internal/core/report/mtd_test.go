@@ -2,6 +2,7 @@ package reportcore
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -419,6 +420,27 @@ func TestMTDLeavesTheRemainderUnknownOverAnUnreadableReceipt(t *testing.T) {
 	if got := strings.Join(st.warnings, "\n"); !strings.Contains(got, "month-to-date spend is incomplete") ||
 		!strings.Contains(got, "state/42/budget.json") {
 		t.Fatalf("warnings = %q, want the receipt named", got)
+	}
+}
+
+// What this repository cost is known all the same, and what is left is not.
+func TestMTDSaysThatTheMonthCannotBeRead(t *testing.T) {
+	t.Parallel()
+	root, home := t.TempDir(), t.TempDir()
+	dir := filepath.Join(root, ".verdict", "state", "42")
+	writeMTDFiles(t, dir)
+	st := makeMTDState(root, dir)
+	st.req.Env = map[string]string{"XDG_STATE_HOME": home}
+	file := spend.MonthFile(home, "2026-05")
+	if err := errors.Join(os.MkdirAll(filepath.Dir(file), 0o700), os.WriteFile(file, []byte("damaged\n"), 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	mtd := monthToDate(t.Context(), st)
+	if mtd == nil || mtd.RemainingUSD != nil || *mtd.KnownUSD != 2 {
+		t.Errorf("mtd = %+v, want the $2 of this repository and no remainder", mtd)
+	}
+	if got := strings.Join(st.warnings, "\n"); !strings.Contains(got, "spend is incomplete") || !strings.Contains(got, "delete that line") {
+		t.Errorf("warnings = %q, want the file and its remedy", got)
 	}
 }
 
