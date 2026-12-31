@@ -166,6 +166,7 @@ func runRequest(r *cli.Runner, req *readcommon.Request, flags *flags) *core.RunR
 		AllowUnsandboxedReview: flags.unsandboxed,
 		UnsandboxedOptOut:      true,
 		RequireCoverage:        flags.requireCoverage,
+		SpendReceipt:           !flags.print,
 		ConsentOverBudget:      flags.consent,
 		JSONMode:               r.JSONMode,
 		Warnings:               append([]string{}, r.Warnings...),

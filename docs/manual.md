@@ -5096,9 +5096,10 @@ branches on none of it. With no prompt flag the argv is
 `<binary> <agent flags> [<your arguments>...] <directive>`; with one it is
 `<binary> <agent flags> [<your arguments>...] <prompt flag> <directive>`, so a
 pass-through flag can never be swallowed as the prompt flag's value.
-`--print` renders the same bytes a launch spawns. A spawn whose spend verdict
-measures also carries the row's structured-output request (see **Measured agent
-spend** under Cost control); a plain launch does not.
+`--print` renders the bytes a launch spawns, less one option: where the row has
+one, a launch also asks the agent for the output format that carries its cost
+(see **Measured agent spend** under Cost control). The printed command leaves
+that out, so it answers in text when you run it by hand.
 
 | Name          | Binary and agent flags           | Prompt placement       | Official install                                                                                                                       | Flag that lets it write the artifact                                                             | Source                                                                                                                             |
 | ------------- | -------------------------------- | ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
@@ -7160,6 +7161,13 @@ spend reads unpriced — a warning line naming the settings row — instead of a
 number nothing could justify; nothing books it as $0. One invocation, and every
 round of a `loop`, is measured with the prices read when it was admitted.
 
+`run` holds one finder and two to these limits alike, before the first agent
+starts. `loop` checks the monthly ceiling before each launch. `demo`, `drain`
+and `backtest replay` check none of them and leave no receipt here; `backtest
+replay` has `--budget-usd`. Under a monthly ceiling, `run` says before it
+launches an agent whose cost it cannot read that the run will not count toward
+the ceiling.
+
 The monthly ceiling (`monthly_budget_usd`) is month-to-date spend — exact
 decimal sum of cost receipts in `.verdict/state/*/budget.json` and `cost.json`
 whose `at` timestamp is in the current UTC `YYYY-MM` — plus the pending run's
@@ -7305,17 +7313,19 @@ the bundle is written: an explicit handoff never silently degrades.
 #### Measured agent spend (spawn receipts)
 
 Every agent spawn that writes a ledger receipt — the self-review loop's review
-attempts and fix, and each launch of a two-finder `run` execution — is priced
+attempts and fix, and each launch of a `run`, with one finder or two — is priced
 from the agent CLI's own output first. The agent catalog declares, for each CLI
 whose docs state one, the structured output that carries a run's cost or usage;
-verdict requests it on those spawns only (a plain `run` and `demo` keep their
-argv) and reads it from the agent's stdout as it streams — stdout alone, never
+verdict requests it on those spawns only (`demo`, `drain` and `backtest replay`
+keep their argv) and reads it from the agent's stdout as it streams — stdout alone, never
 the merged stderr, and never the launcher's tail-capped capture — keeping only
 the lines the format needs, bounded per line and in total. It trusts nothing
 that does not match the documented shape: a half-written object anywhere in the
 stream, an over-long line, an overflowing stream, a quoted, negative, or
 out-of-bounds amount (more than 64 characters or an exponent past 12), or an
-unrecognized stream measures nothing, never a partial total. Claude's result is
+unrecognized stream measures nothing, never a partial total. What a refusal and
+`launcher.json`'s `output_tail` quote is the agent's own text out of that
+output; `.run.out` holds the bytes as they came. Claude's result is
 read only as the stream's final line. An operator's own spelling of the same
 output flag after `--` wins, and that spawn is not measured; an older CLI that
 rejects the flag (a non-zero exit naming it beside an unknown-option error) has
@@ -7367,7 +7377,10 @@ from those receipts alone: the agent's bundle-level `cost.json` beside them is
 never counted a second time, so a measured spawn outranks the self-report
 outright. A two-finder execution's spend receipt is settled to the measured
 total once every one of its spawns was measured (to zero when none of them
-started); otherwise it keeps its projection. A settled `measured` or `tokens`
+started); otherwise it keeps its projection, and `measured_at_least_usd` says
+what the launches that did report add up to. That part counts as spent, and the
+run as one of unknown cost; `report --cost` then says `at least`. So a run that
+was interrupted and resumed keeps the cost of what came before. A settled `measured` or `tokens`
 receipt is never displaced by a self-report: a `cost.json` written after it,
 with no newer invocation of that execution in between, is not counted. Receipts
 count per invocation, settled or not, so a resumed execution's spend is counted

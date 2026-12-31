@@ -394,6 +394,7 @@ func (st *state) invoke(ctx context.Context, args *launchArgs, rounds int) (*cor
 		return nil, ref
 	}
 
+	defer st.settleOneFinder(ctx, args.target.evidence)
 	st.warnLaunch(&args.def)
 	if st.roundLoop(rounds) {
 		return st.repairLoop(ctx, args, rounds)
@@ -1016,7 +1017,7 @@ func (st *state) finish(ctx context.Context, args *launchArgs, rec *launcher, la
 	res := spawn.res
 	ref := st.verdict(ctx, args, spawn, spawnErr, art)
 	ended := st.now()
-	if writeRef := st.recordOutcome(rec, args.dir, ended, started, res, art, rep, argSecrets); writeRef != nil {
+	if writeRef := st.recordOutcome(args, rec, args.dir, ended, started, res, art, rep, argSecrets); writeRef != nil {
 		if ref == nil {
 			ref = writeRef
 		} else {
@@ -1166,12 +1167,26 @@ func (st *state) signInHint(args *launchArgs) core.Trusted {
 		agentsWith(func(def *agentcatalog.Launch) bool { return def.SandboxSignIn == agentcatalog.SignInVerified })))
 }
 
+// readable is what the agent printed, for a person: its own text where verdict
+// asked it for the machine format that carries its cost.
+func readable(args *launchArgs, res *core.Result) string {
+	if len(args.usage) == 0 {
+		return res.Stdout + res.Stderr
+	}
+	tap := agentusage.NewTap(args.def.Usage.Format)
+	tap.Feed([]byte(res.Stdout))
+	if text, ok := agentusage.Text(tap); ok && text != "" {
+		return strings.TrimSuffix(text, newline) + newline + res.Stderr
+	}
+	return res.Stdout + res.Stderr
+}
+
 const messageTailCap = 600
 
 const agentOutputTag = "  agent: "
 
 func (st *state) agentOutput(args *launchArgs, res *core.Result) string {
-	clean := st.redact(args, res.Stdout+res.Stderr)
+	clean := st.redact(args, readable(args, res))
 	tail := strings.TrimSpace(strings.ToValidUTF8(tailOf(clean, messageTailCap), ""))
 	if tail == "" {
 		return ""
@@ -1194,7 +1209,7 @@ func (st *state) artifactRefusal(args *launchArgs, art artifactState, res *core.
 	return nil
 }
 
-func (st *state) recordOutcome(rec *launcher, dir string, ended, started time.Time,
+func (st *state) recordOutcome(args *launchArgs, rec *launcher, dir string, ended, started time.Time,
 	res *core.Result, art artifactState, rep *core.RunRepair, argSecrets []string,
 ) *core.RefusalError {
 	if res != nil {
@@ -1202,7 +1217,7 @@ func (st *state) recordOutcome(rec *launcher, dir string, ended, started time.Ti
 		if err := writeRunOutput(filepath.Join(dir, runOutputFile), output); err != nil {
 			st.warn(err.Error())
 		}
-		rec.OutputTail = st.tail(output, argSecrets)
+		rec.OutputTail = st.tail(readable(args, res), argSecrets)
 		rec.Exit = &res.ExitCode
 		rec.TimedOut = &res.TimedOut
 	}

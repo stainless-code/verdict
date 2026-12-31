@@ -46,6 +46,11 @@ type RunRequest struct { //nolint:govet // field grouping documents the request 
 	// MeasureSpend asks every launch to request the agent CLI's structured
 	// cost output and measure each spawn's spend from it.
 	MeasureSpend bool `json:"-"`
+	// SpendReceipt has a run with one finder check the spend limits before its
+	// agent starts and record what it cost, as a run with two finders always
+	// does. The run verb sets it. A caller that admits every launch itself
+	// (Admit) leaves it out.
+	SpendReceipt bool `json:"-"`
 	// OnSpend, when set, receives each spawn's measured spend.
 	OnSpend func(attempt int, usd, pricedBy string) `json:"-"`
 	// OnUsageRejected, when set, is told that the agent CLI rejected the

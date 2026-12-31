@@ -253,7 +253,7 @@ func (st *state) roundSucceeded(args *launchArgs, rec *launcher, rep *core.RunRe
 	started time.Time, res *core.Result, art artifactState, review []byte, argSecrets []string,
 ) (*core.RunResponse, *core.RefusalError, []byte) {
 	ended := st.now()
-	if writeRef := st.recordOutcome(rec, args.dir, ended, started, res, art, rep, argSecrets); writeRef != nil {
+	if writeRef := st.recordOutcome(args, rec, args.dir, ended, started, res, art, rep, argSecrets); writeRef != nil {
 		return st.refused(writeRef, res, ended), writeRef, nil
 	}
 	return st.response(args, rec, res, art, started, ended, rep), nil, review
@@ -263,7 +263,7 @@ func (st *state) roundFailed(args *launchArgs, rec *launcher, rep *core.RunRepai
 	started time.Time, res *core.Result, art artifactState, ref *core.RefusalError, argSecrets []string,
 ) (*core.RunResponse, *core.RefusalError, *core.Result, artifactState) {
 	ended := st.now()
-	if writeRef := st.recordOutcome(rec, args.dir, ended, started, res, art, rep, argSecrets); writeRef != nil {
+	if writeRef := st.recordOutcome(args, rec, args.dir, ended, started, res, art, rep, argSecrets); writeRef != nil {
 		st.warn(writeRef.Message)
 	}
 	return st.refused(ref, res, ended), ref, res, art
@@ -292,7 +292,7 @@ func (st *state) repairRefusal(args *launchArgs, rec *launcher, rep *core.RunRep
 	}
 	if ref != nil {
 		ended := st.now()
-		if writeRef := st.recordOutcome(rec, args.dir, ended, started, last.res, last.art, rep, argSecrets); writeRef != nil {
+		if writeRef := st.recordOutcome(args, rec, args.dir, ended, started, last.res, last.art, rep, argSecrets); writeRef != nil {
 			st.warn(writeRef.Message)
 		}
 		return st.refused(ref, last.res, ended), ref

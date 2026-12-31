@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -289,7 +290,7 @@ func TestRunLaunchesAndHandsOff(t *testing.T) {
 		t.Fatalf("exit = %d\nstdout: %s\nstderr: %s", code, out, errOut)
 	}
 	for _, want := range []string{
-		"» round 1/2: claude -p --disallowedTools=Bash,PowerShell,LSP,WebFetch,WebSearch --setting-sources=user --strict-mcp-config --permission-mode default --allowedTools=Edit(./.verdict/state/local-work/**/*.json) <prompt>", "» wrote .verdict/state/local-work/review.json",
+		"» round 1/2: claude -p --output-format json --disallowedTools=Bash,PowerShell,LSP,WebFetch,WebSearch --setting-sources=user --strict-mcp-config --permission-mode default --allowedTools=Edit(./.verdict/state/local-work/**/*.json) <prompt>", "» wrote .verdict/state/local-work/review.json",
 		"» recorded .verdict/state/local-work/launcher.json",
 	} {
 		if !strings.Contains(out, want) {
@@ -370,7 +371,7 @@ func TestRunPrintMatchesTheRealInvocation(t *testing.T) {
 	argv[0] = "claude"
 	assertPrintedMatchesSpawned(t, printed, argv)
 	assertArgvPrefix(t, argv, []string{
-		"claude", "-p", "--disallowedTools=Bash,PowerShell,LSP,WebFetch,WebSearch", "--setting-sources=user", "--strict-mcp-config", "--permission-mode", "default", "--allowedTools=Edit(./.verdict/state/local-work/**/*.json)",
+		"claude", "-p", "--output-format", "json", "--disallowedTools=Bash,PowerShell,LSP,WebFetch,WebSearch", "--setting-sources=user", "--strict-mcp-config", "--permission-mode", "default", "--allowedTools=Edit(./.verdict/state/local-work/**/*.json)",
 		"--model", "opus",
 	})
 }
@@ -672,8 +673,14 @@ func assertPrintTouchesNothing(t *testing.T, f *fixture, args []string) string {
 	return printed
 }
 
+// assertPrintedMatchesSpawned compares what --print shows with what a launch
+// ran. A launch also asks the agent for its cost, in a format no one reads.
 func assertPrintedMatchesSpawned(t *testing.T, printed string, argv []string) {
 	t.Helper()
+	if !slices.Equal(argv[2:4], []string{"--output-format", "json"}) {
+		t.Fatalf("spawned %q, want the cost asked for", argv)
+	}
+	argv = slices.Delete(slices.Clone(argv), 2, 4)
 	if got := RenderCommand(argv) + "\n"; got != printed {
 		t.Fatalf("--print differs from the real invocation:\nprinted: %q\nspawned: %q", printed, got)
 	}

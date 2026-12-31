@@ -26,14 +26,14 @@ func agentUsageLimited(agent string, structured bool, res *core.Result) bool {
 	if limitDiagnostic(agent, finalDiagnostic(agent, verifycore.SanitizeTail(stderr, nil))) {
 		return true
 	}
-	if structured {
-		output := res.Stdout
-		if res.StdoutTruncated {
-			output = coreexec.TrimTailNotice(output, coreexec.VerifyOutputCap)
-		}
-		return structuredLimit(agent, output)
+	return structured && structuredLimit(agent, untrimmed(res)) || agent == nameClaude && claudePrintLimit(res)
+}
+
+func untrimmed(res *core.Result) string {
+	if res.StdoutTruncated {
+		return coreexec.TrimTailNotice(res.Stdout, coreexec.VerifyOutputCap)
 	}
-	return agent == nameClaude && claudePrintLimit(res)
+	return res.Stdout
 }
 
 func finalDiagnostic(agent, stderr string) string {

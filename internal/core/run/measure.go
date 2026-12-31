@@ -96,7 +96,7 @@ type usageGate struct {
 }
 
 func (st *state) measuring() bool {
-	return st.req.MeasureSpend || st.twoFinders
+	return st.req.MeasureSpend || st.req.SpendReceipt || st.twoFinders
 }
 
 func (st *state) usageArgs(def *agentcatalog.Launch) []string {
@@ -346,6 +346,14 @@ func modelValue(args []string, i int, arg string) (string, bool) {
 		return args[i+1], true
 	}
 	return "", false
+}
+
+// settleOneFinder leaves the receipt two finders share to the coordinator: each
+// of them ends here too, and the first does not know what the second costs.
+func (st *state) settleOneFinder(ctx context.Context, dir string) {
+	if !st.twoFinders {
+		st.settleExecution(context.WithoutCancel(ctx), dir)
+	}
 }
 
 func (st *state) settleExecution(ctx context.Context, dir string) {
