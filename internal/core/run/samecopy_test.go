@@ -30,13 +30,14 @@ type scene struct {
 	rng  *rand.Rand
 	root string
 	ran  string // what a filter program of the repository leaves
+	env  []string
 	said []string
 }
 
 func (s *scene) git(stdin string, args ...string) error {
 	s.t.Helper()
 	cmd := exec.CommandContext(s.t.Context(), "git", append([]string{"-C", s.root, "-c", "core.longpaths=true"}, args...)...)
-	cmd.Env = append(testenv.Base(nil), "GIT_AUTHOR_NAME=a", "GIT_AUTHOR_EMAIL=a@example.com",
+	cmd.Env = append(slices.Clone(s.env), "GIT_AUTHOR_NAME=a", "GIT_AUTHOR_EMAIL=a@example.com",
 		"GIT_COMMITTER_NAME=a", "GIT_COMMITTER_EMAIL=a@example.com")
 	cmd.Stdin = strings.NewReader(stdin)
 	cmd.WaitDelay = 10 * time.Second
@@ -133,15 +134,13 @@ func newScene(t *testing.T, seed uint64) *scene {
 
 func (s *scene) configure() {
 	s.t.Helper()
+	eol := s.one("true", "input", "false")
+	s.env = testenv.GitSetting(testenv.Base(nil), "core.autocrlf", eol)
+	s.sayf("autocrlf=%s", eol)
 	s.must("init", "-q")
-	s.must("config", "core.longpaths", "true")
-	if eol := s.one("", "true", "input", "false"); eol != "" {
-		s.must("config", "core.autocrlf", eol)
-		s.sayf("autocrlf=%s", eol)
-	}
 	s.ran = filepath.Join(s.t.TempDir(), "ran")
 	for _, driver := range []string{"lfs", "evil"} {
-		s.must("config", "filter."+driver+".clean", "touch '"+filepath.ToSlash(s.ran)+"'; cat")
+		s.must("config", "filter."+driver+".clean", "touch '"+filepath.ToSlash(s.ran)+"'; cat .gitattributes; echo %f; cat")
 		s.must("config", "filter."+driver+".required", "true")
 	}
 }
@@ -172,7 +171,7 @@ func (s *scene) stage(args ...string) bool {
 func (s *scene) tracked() []string {
 	s.t.Helper()
 	cmd := exec.CommandContext(s.t.Context(), "git", "-C", s.root, "ls-files", "-z")
-	cmd.Env = testenv.Base(nil)
+	cmd.Env = s.env
 	cmd.WaitDelay = 10 * time.Second
 	out, err := cmd.Output()
 	if err != nil {
@@ -212,8 +211,21 @@ func (s *scene) happen() {
 		}
 	}
 	s.twoSpellings()
+	s.otherAttributes()
 	s.write("ignored/secret.txt", "never copied\n")
 	s.write("untracked.txt", "never copied\n")
+}
+
+// otherAttributes puts some deeper down, where most scenes have none in the
+// index.
+func (s *scene) otherAttributes() {
+	s.t.Helper()
+	if s.rng.IntN(3) > 0 {
+		return
+	}
+	name, attrs := s.one("sub", "docs", "Dir", "Pair", "sub/deeper")+"/.gitattributes", s.attributes()
+	s.write(name, attrs)
+	s.sayf("attributes in %s:\n%s", name, attrs)
 }
 
 func (s *scene) change(what, name string) {
@@ -264,7 +276,7 @@ func (s *scene) twoSpellings() {
 func (s *scene) blob(name string) string {
 	s.t.Helper()
 	cmd := exec.CommandContext(s.t.Context(), "git", "-C", s.root, "hash-object", "-w", "--no-filters", "--", s.path(name))
-	cmd.Env = testenv.Base(nil)
+	cmd.Env = s.env
 	cmd.WaitDelay = 10 * time.Second
 	out, err := cmd.Output()
 	if err != nil {
@@ -298,7 +310,7 @@ type taken struct {
 func (s *scene) copyWith(take func(*workspace, string, *withheld) (string, error)) (*taken, error) {
 	s.t.Helper()
 	w := &workspace{
-		git:      contenttree.Git{Cmdr: coreexec.Runner{}, Root: s.root, Env: testenv.Base(nil)},
+		git:      contenttree.Git{Cmdr: coreexec.Runner{}, Root: s.root, Env: s.env},
 		deadline: time.Now().Add(time.Hour), name: "tree",
 	}
 	rule, err := newWithheld(s.t.TempDir())

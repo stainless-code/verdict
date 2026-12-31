@@ -2,13 +2,11 @@ package contenttree
 
 import (
 	"bytes"
-	"context"
 	"errors"
 	"io"
 	"io/fs"
 	"os"
 	"path"
-	"slices"
 	"time"
 
 	"github.com/stainless-code/verdict/internal/hostsandbox"
@@ -43,14 +41,10 @@ func (c *copying) copyFiles(dir *os.Root, files []*found) error {
 	return nil
 }
 
-// copyFile writes one file, or reports that git may store it in another form,
-// and then leaves one for git's to replace. So each name is taken once, also on
-// a disk where two of the index are one file.
+// copyFile writes the bytes of one file, and reports whether git may store it
+// in another form. Each name is taken once, also on a disk where two of the
+// index are one file.
 func (c *copying) copyFile(dir *os.Root, f *found, buf []byte) (convert bool, err error) {
-	attrs, name := c.attrs[f.path], c.to(f.path)
-	if attrs.expands {
-		return true, claim(name)
-	}
 	in, err := openIn(dir, path.Base(f.path))
 	if errors.Is(err, fs.ErrNotExist) {
 		return false, nil // deleted since the look
@@ -59,23 +53,13 @@ func (c *copying) copyFile(dir *os.Root, f *found, buf []byte) (convert bool, er
 		return false, err
 	}
 	defer func() { _ = in.Close() }()
-	out, err := os.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, f.perm())
+	out, err := os.OpenFile(c.to(f.path), os.O_WRONLY|os.O_CREATE|os.O_EXCL, f.perm())
 	if err != nil {
 		return false, err //nolint:wrapcheck // the path error names it
 	}
-	convert, err = c.steady(out, in, buf, attrs.raw)
-	if err := errors.Join(err, out.Close()); err != nil || !convert {
-		return false, err //nolint:wrapcheck // the path errors name it
-	}
-	return true, os.Chmod(name, ownerFilePerm) //nolint:wrapcheck // the path error names it
-}
-
-func claim(name string) error {
-	f, err := os.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, ownerFilePerm)
-	if err != nil {
-		return err //nolint:wrapcheck // the path error names it
-	}
-	return f.Close() //nolint:wrapcheck // likewise
+	crlf, err := c.steady(out, in, buf)
+	attrs := c.attrs[f.path]
+	return attrs.expands || crlf && !attrs.raw, errors.Join(err, out.Close()) //nolint:wrapcheck // the path errors name it
 }
 
 var errNotItself = jq.NewErr("was replaced while it was copied")
@@ -128,10 +112,10 @@ func itself(dir *os.Root, name string, f *os.File) bool {
 	return err == nil && hostsandbox.SameFile(entry, opened)
 }
 
-func (c *copying) steady(out, in *os.File, buf []byte, raw bool) (convert bool, err error) {
+func (c *copying) steady(out, in *os.File, buf []byte) (crlf bool, err error) {
 	for read := 1; ; read++ {
-		crlf, same, err := c.readOnce(out, in, buf, raw)
-		if err != nil || crlf || same || read == reads {
+		crlf, same, err := c.readOnce(out, in, buf)
+		if err != nil || same || read == reads {
 			return crlf, err
 		}
 		time.Sleep(settling)
@@ -141,14 +125,14 @@ func (c *copying) steady(out, in *os.File, buf []byte, raw bool) (convert bool, 
 	}
 }
 
-func (c *copying) readOnce(out, in *os.File, buf []byte, raw bool) (crlf, same bool, err error) {
+func (c *copying) readOnce(out, in *os.File, buf []byte) (crlf, same bool, err error) {
 	before, err := in.Stat()
 	if err != nil {
 		return false, false, err //nolint:wrapcheck // the path error names it
 	}
-	size, crlf, err := copyBytes(out, in, buf, raw)
-	if err != nil || crlf {
-		return crlf, false, err
+	size, crlf, err := copyBytes(out, in, buf)
+	if err != nil {
+		return false, false, err
 	}
 	if c.read != nil {
 		c.read()
@@ -157,7 +141,7 @@ func (c *copying) readOnce(out, in *os.File, buf []byte, raw bool) (crlf, same b
 	if err != nil {
 		return false, false, err //nolint:wrapcheck // likewise
 	}
-	return false, size == after.Size() && size == before.Size() && after.ModTime().Equal(before.ModTime()), nil
+	return crlf, size == after.Size() && size == before.Size() && after.ModTime().Equal(before.ModTime()), nil
 }
 
 func again(out, in *os.File) error {
@@ -166,21 +150,19 @@ func again(out, in *os.File) error {
 	return errors.Join(inErr, outErr, out.Truncate(0)) //nolint:wrapcheck // the path errors name the file
 }
 
-// copyBytes stops at the first CRLF unless raw: git may store such a file with
+// copyBytes also reports whether a CRLF went by: git may store such a file with
 // LF, which it alone decides.
-func copyBytes(out io.Writer, in io.Reader, buf []byte, raw bool) (size int64, crlf bool, err error) {
-	seen := lineEnds{off: raw}
+func copyBytes(out io.Writer, in io.Reader, buf []byte) (size int64, crlf bool, err error) {
+	var ends lineEnds
 	for {
 		n, rerr := in.Read(buf)
-		if seen.crlf(buf[:n]) {
-			return size, true, nil
-		}
+		ends.look(buf[:n])
 		if _, err := out.Write(buf[:n]); err != nil {
 			return size, false, err //nolint:wrapcheck // the path error names it
 		}
 		size += int64(n)
 		if rerr != nil {
-			return size, false, unlessEOF(rerr)
+			return size, ends.crlf, unlessEOF(rerr)
 		}
 	}
 }
@@ -194,70 +176,14 @@ func unlessEOF(err error) error {
 
 // lineEnds looks for a CRLF in a file that it gets in chunks.
 type lineEnds struct {
-	off bool
-	cr  bool // the last chunk ended with one
+	crlf bool
+	cr   bool // the last chunk ended with one
 }
 
-func (l *lineEnds) crlf(chunk []byte) bool {
-	if l.off || len(chunk) == 0 {
-		return false
+func (l *lineEnds) look(chunk []byte) {
+	if l.crlf || len(chunk) == 0 {
+		return
 	}
-	found := l.cr && chunk[0] == '\n' || bytes.Contains(chunk, []byte("\r\n"))
+	l.crlf = l.cr && chunk[0] == '\n' || bytes.Contains(chunk, []byte("\r\n"))
 	l.cr = bytes.HasSuffix(chunk, []byte("\r"))
-	return found
-}
-
-// fromGit writes the files whose content is not their bytes on disk: git cleans
-// them with every filter driver off, as [Git.Snapshot] has it do.
-func (c *copying) fromGit(ctx context.Context) error {
-	late, blobs := slices.Clone(c.convert), map[string]string{}
-	for i := range c.files {
-		if f := &c.files[i]; f.stored {
-			late, blobs[c.to(f.path)] = append(late, f), f.id
-		}
-	}
-	if err := c.converted(ctx, blobs); err != nil {
-		return err
-	}
-	for _, f := range late {
-		if err := os.Chmod(c.to(f.path), f.perm()); err != nil {
-			return jq.Sealed("make the copy read-only", err)
-		}
-	}
-	return nil
-}
-
-func (c *copying) converted(ctx context.Context, blobs map[string]string) error {
-	if len(c.convert) == 0 {
-		return c.git.writeCleaned(ctx, blobs)
-	}
-	b := c.batch()
-	clean, _, err := c.git.cleaned(ctx, c.index, b.entries)
-	if err != nil {
-		return err
-	}
-	var expanded []string
-	for i, e := range b.entries {
-		if c.attrs[e.path].expands {
-			expanded = append(expanded, e.path)
-		} else {
-			blobs[b.files[i]] = clean[e.path]
-		}
-	}
-	if err := c.git.writeCleaned(ctx, blobs); err != nil {
-		return err
-	}
-	return c.git.expand(ctx, b, clean, expanded, c.dest)
-}
-
-func (c *copying) batch() *hashBatch {
-	b := &hashBatch{modes: map[string][2]string{}}
-	for _, f := range c.convert {
-		mode := fileMode
-		if f.exec {
-			mode = execMode
-		}
-		b.add(c.to(f.path), mode, f.entry)
-	}
-	return b
 }

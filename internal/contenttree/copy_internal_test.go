@@ -79,20 +79,12 @@ func TestCopyBytesFindsACRLFWhereverItLies(t *testing.T) {
 func requireCRLF(t *testing.T, body string, want bool, in io.Reader, buffer int) {
 	t.Helper()
 	var out bytes.Buffer
-	n, crlf, err := copyBytes(&out, in, make([]byte, buffer), false)
+	n, crlf, err := copyBytes(&out, in, make([]byte, buffer))
 	if err != nil || crlf != want {
 		t.Errorf("%q, %T, buffer of %d: crlf = %t, %v", body, in, buffer, crlf, err)
 	}
-	if !want && (out.String() != body || n != int64(len(body))) {
+	if out.String() != body || n != int64(len(body)) {
 		t.Errorf("%q, %T, buffer of %d: copied %d bytes, %q", body, in, buffer, n, out.String())
-	}
-}
-
-func TestCopyBytesKeepsACRLFThatGitKeeps(t *testing.T) {
-	t.Parallel()
-	var out bytes.Buffer
-	if _, crlf, err := copyBytes(&out, strings.NewReader("a\r\nb"), make([]byte, 2), true); crlf || err != nil || out.String() != "a\r\nb" {
-		t.Errorf("crlf = %t, %q, %v", crlf, out.String(), err)
 	}
 }
 
@@ -106,7 +98,7 @@ func TestSteadyReadsAFileAgainThatGrewUnderIt(t *testing.T) {
 		}
 	})
 	c := copying{read: grow}
-	if _, err := c.steady(out, in, make([]byte, 64), false); err != nil {
+	if _, err := c.steady(out, in, make([]byte, 64)); err != nil {
 		t.Fatal(err)
 	}
 	if got, err := os.ReadFile(out.Name()); err != nil || string(got) != second {
