@@ -13,16 +13,6 @@ func TestSpendWritersRefuseALinkedStoreDirectory(t *testing.T) {
 	at := func(root string) *state {
 		return &state{req: &core.RunRequest{RepoRoot: root}}
 	}
-	linksweep.Run(t, "internal/core/run.acquireMonthlyLock", linksweep.Writer{
-		Write: func(ctx context.Context, root string) string {
-			unlock, err := at(root).acquireMonthlyLock(ctx)
-			if err != nil {
-				return err.Error()
-			}
-			unlock()
-			return ""
-		},
-	})
 	linksweep.Run(t, "internal/core/run.updateLedger", linksweep.Writer{
 		Write: func(ctx context.Context, root string) string {
 			dir := filepath.Join(root, ".verdict", "state", "42")

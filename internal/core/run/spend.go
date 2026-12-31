@@ -21,13 +21,11 @@ import (
 	"github.com/stainless-code/verdict/internal/readcommon"
 	"github.com/stainless-code/verdict/internal/spend"
 	"github.com/stainless-code/verdict/internal/storelock"
-	"github.com/stainless-code/verdict/internal/storepath"
 )
 
 const (
 	maxSpendReceiptBytes = 1 << 20
 	spendReceiptMode     = 0o600
-	stateDirMode         = 0o755
 )
 
 func (st *state) authorizeSpend(ctx context.Context, dir string, rounds int) *core.RefusalError {
@@ -159,14 +157,7 @@ func (st *state) acquireMonthlyLock(ctx context.Context) (func(), error) {
 	if base := monthspend.Base(st.req.Runtime); base != "" {
 		store = filepath.Join(filepath.Dir(spend.MonthFile(base, "")), "month")
 	}
-	if err := storepath.MkdirAll(filepath.Dir(store), stateDirMode); err != nil {
-		return nil, spend.MonthLockError(filepath.Dir(store), err)
-	}
-	unlock, err := storelock.AcquireContext(ctx, store, storelock.DefaultWait)
-	if err != nil {
-		return nil, spend.MonthLockError(filepath.Dir(store), err)
-	}
-	return unlock, nil
+	return spend.LockMonth(ctx, store) //nolint:wrapcheck // the error names the folder and its remedy
 }
 
 // authorizeMonthlyCap holds a run against both monthly limits; the first one it

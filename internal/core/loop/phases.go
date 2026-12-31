@@ -43,9 +43,9 @@ type flowPhases struct {
 	// spentOut, when set, refuses a further launch once what the bundle's
 	// launches cost so far leaves nothing of the loop's own ceiling.
 	spentOut func(spent spend.MTD) *core.RefusalError
-	noUsage  bool
 	// priceWarnings were given already: every agent of the loop meets the same.
 	priceWarnings []string
+	noUsage       bool
 }
 
 func (p *flowPhases) fetch(ctx context.Context, name string) ([]string, *core.RefusalError) {

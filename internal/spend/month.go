@@ -20,6 +20,8 @@ import (
 const (
 	monthDirMode  = 0o700
 	monthFileMode = 0o600
+	// The lock of a user without a home lies in the checkout, among its bundles.
+	monthLockDirMode = 0o755
 
 	monthLayout = "2006-01"
 )

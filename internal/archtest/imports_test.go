@@ -155,7 +155,7 @@ var leafHelpers = []string{
 
 var coreSubpackages = []string{
 	"adopt", "approval", "backtest", "budget", "calibrate", "checktree", "corpus", "corpus/corpustest", "coverage", "demo", "doctor", "drain", "exec",
-	"extension", "fetch", "fix", "handoff", "index", "ingest", "init", "journal", "learn", "loop", "pack", "panel", "post", "quality", "query", "ready", "recipe",
+	"extension", "fetch", "fix", "handoff", "index", "ingest", "init", "journal", "learn", "loop", "monthspend", "pack", "panel", "post", "quality", "query", "ready", "recipe",
 	"record", "repair", "report", "reviewdoc", "reviewflow", "risk", "run", "skill", "threads", "trend", "triage", "upgrade", "verify",
 }
 

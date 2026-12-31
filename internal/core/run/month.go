@@ -46,8 +46,8 @@ func (m *month) limits(policy spend.Policy) []*monthlyLimit {
 		return []*monthlyLimit{own}
 	}
 	own.usd = policy.Monthly.Yours
-	both := []*monthlyLimit{own, {usd: policy.Monthly.Repository, scope: repository, raise: raiseRepository, spent: m.Here, held: m.HeldHere}}
-	return slices.DeleteFunc(both, func(l *monthlyLimit) bool { return l.usd == "" })
+	its := &monthlyLimit{usd: policy.Monthly.Repository, scope: repository, raise: raiseRepository, spent: m.Here, held: m.HeldHere}
+	return slices.DeleteFunc([]*monthlyLimit{own, its}, func(l *monthlyLimit) bool { return l.usd == "" })
 }
 
 const shownHolds = 2
@@ -132,7 +132,9 @@ type monthHold struct {
 // withinMonth lets a run start that a monthly limit holds. While no other run
 // can look at the sums, it is checked against them, what it will likely cost is
 // held, and record writes its receipt.
-func (st *state) withinMonth(ctx context.Context, policy spend.Policy, hold *monthHold, record func() *core.RefusalError) *core.RefusalError {
+func (st *state) withinMonth(
+	ctx context.Context, policy spend.Policy, hold *monthHold, record func() *core.RefusalError,
+) *core.RefusalError {
 	unlock, err := st.acquireMonthlyLock(ctx)
 	if err != nil {
 		return unreadableSpend(err)
@@ -200,8 +202,8 @@ func (st *state) keepMonth(ctx context.Context) {
 }
 
 // takeOverMonth writes what this repository cost into the month and lets go of
-// what the run that ended held. It never fails one: what it cannot write now, the
-// next run in this repository takes over.
+// what the run that ended held. It never fails one: what it cannot write now,
+// the next run in this repository takes over.
 func (st *state) takeOverMonth(ctx context.Context, ended string) {
 	place := st.monthPlace(ctx)
 	if place == nil {
