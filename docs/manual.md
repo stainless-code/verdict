@@ -7271,7 +7271,8 @@ limit too`. What an older version, which has no such file, spends in another
 The sum is the exact decimal sum of the receipts whose `at` is in the month, plus
 the pending run's projected cost. When it exceeds the limit, `run` refuses typed
 `spend-capped` before launching any agent process. The per-invocation
-`--consent-over-budget` flag is the sole consent and is never persisted. `run` reads
+`--consent-over-budget` flag is the sole consent and is never persisted. `loop`,
+`drain`, `demo` and `backtest replay` do not have it: raise the limit there. `run` reads
 the ceiling its bundle captured at the `fetch`, so after raising your own, fetch
 again. The repository's, in `.verdict/config.json`, is read from the commit the
 review starts at: the change has to be on the base branch before you fetch. With

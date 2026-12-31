@@ -144,5 +144,7 @@ assert_file_grep "a demo is kept for the month, under the repository it reviewed
 limits 1
 EVAL_SANDBOX="$SANDBOX/shown" run_review demo --agent claude --json
 assert_refusal "a demo over the limit" "spend-capped"
+assert_json_field "it offers what demo has: raising the limit, no consent" true \
+  '.error.message | (contains("raise your own limit, spend.monthly_budget_usd") and (contains("consent") | not))'
 
 eval_end

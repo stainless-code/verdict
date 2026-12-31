@@ -10,6 +10,16 @@ import (
 	"github.com/stainless-code/verdict/internal/spend"
 )
 
+// SpendMeans says which ways out of a spend limit the command has that starts
+// the agent. The zero value is run's.
+type SpendMeans struct {
+	// NoConsent is true of a command without --consent-over-budget.
+	NoConsent bool
+	// FetchesItself is true of one that fetches anew each time, so that a changed
+	// limit holds from its next start.
+	FetchesItself bool
+}
+
 // RunRequest is the run service invocation.
 type RunRequest struct { //nolint:govet // field grouping documents the request surface
 	ReadRequest
@@ -57,6 +67,8 @@ type RunRequest struct { //nolint:govet // field grouping documents the request 
 	// does. The run verb sets it. A caller that admits every launch itself
 	// (Admit) leaves it out.
 	SpendReceipt bool `json:"-"`
+	// SpendMeans is what a refusal over a spend limit may offer.
+	SpendMeans SpendMeans `json:"-"`
 	// SpendRepository is the repository whose month this run counts in, by its
 	// [RepositoryName], for a bundle that lies outside of it. Empty means the one
 	// the bundle lies in.

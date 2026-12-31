@@ -43,6 +43,9 @@ const (
 		"if this one repeats the problem named above; --keep keeps the bundle to inspect"
 	shippedAgentHint = "try: put the real agent CLI first on PATH (this verb launches only the " +
 		"built-in agent table), or pass --agent for the one you meant"
+	raiseAndStartHint = "try: raise the limit where the message says, then start again"
+	knownAndStartHint = "try: turn off require_known_estimate where the message names it, then start again; " +
+		"with --max-cost-usd use an agent that reports its cost"
 	noOptOutSandboxHint = "try: on Linux install bubblewrap and allow unprivileged user namespaces, " +
 		"or pass --agent for one verified there"
 )
@@ -321,14 +324,26 @@ var hintRules = []HintRule{
 		"is approved, or raise REVIEW_BUDGET_USD/the typed budget_usd default"},
 	{codes: []string{"spend-unreadable"}, hint: "try: apply the fix the message gives for " +
 		"each file it names, then re-run — no consent flag lifts this"},
-	{codes: []string{"spend-capped"}, hint: "try: re-run with --consent-over-budget once the spend is approved, " +
-		"or raise the ceiling the message names: the personal spend ceiling (spend.budget_usd in the operator settings) " +
-		"or the monthly ceiling (monthly_budget_usd). Then fetch again; a ceiling in the repository's .verdict/config.json " +
-		"counts only once it is on the base branch"},
+	{
+		codes: []string{"spend-capped"}, hint: "try: re-run with --consent-over-budget once the spend is approved, " +
+			"or raise the ceiling the message names: the personal spend ceiling (spend.budget_usd in the operator settings) " +
+			"or the monthly ceiling (monthly_budget_usd). Then fetch again; a ceiling in the repository's .verdict/config.json " +
+			"counts only once it is on the base branch",
+		verbs: &verbLines{
+			backtest: raiseAndStartHint, demo: raiseAndStartHint, loop: raiseAndStartHint,
+			drain: "try: raise the limit where the message says, then fetch again and re-run drain",
+		},
+	},
 	{codes: []string{"run-cost-limit"}, hint: "try: run again with a higher --max-cost-usd, or, where the message offers " +
 		"it, with --resume, which keeps the reviewers that finished"},
-	{codes: []string{"budget-unknown"}, hint: "try: re-run with --consent-over-budget, or turn off " +
-		"require_known_estimate and fetch again"},
+	{
+		codes: []string{"budget-unknown"}, hint: "try: re-run with --consent-over-budget, or turn off " +
+			"require_known_estimate and fetch again",
+		verbs: &verbLines{
+			backtest: knownAndStartHint, demo: knownAndStartHint, loop: knownAndStartHint,
+			drain: "try: turn off require_known_estimate, then fetch again and re-run drain",
+		},
+	},
 	{codes: []string{"bad-usage"}, hint: "try: fix the usage record named above to match " +
 		"schemas/usage.schema.json, then re-run"},
 	{codes: []string{"duplicate-payload"}, hint: "try: re-run with --force to repost the identical payload — " +

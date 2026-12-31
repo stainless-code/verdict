@@ -167,6 +167,7 @@ func (f *Flow) RunRequest(b *Bundle, l Launch, warnings []string) *core.RunReque
 		Warnings:          warnings,
 		SpendPolicy:       f.SpendPolicy,
 		SpendReceipt:      f.SpendReceipt,
+		SpendMeans:        core.SpendMeans{NoConsent: true, FetchesItself: true},
 		SpendRepository:   f.SpendRepository,
 		Prices:            f.Prices,
 	}

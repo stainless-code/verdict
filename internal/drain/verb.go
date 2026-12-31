@@ -443,6 +443,7 @@ func draft(ctx context.Context, r *cli.Runner, req Request, fl *flags, dir strin
 		AllowAgentShell:   fl.agentShell,
 		SpendPolicy:       policy,
 		SpendReceipt:      true,
+		SpendMeans:        core.SpendMeans{NoConsent: true},
 	}
 	if launch.TimeoutRaw == "" {
 		launch.TimeoutRaw = runverb.DefaultTimeoutS

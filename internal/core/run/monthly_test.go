@@ -522,11 +522,11 @@ func TestMonthlyCapRefusalRoundsAndNamesKeys(t *testing.T) {
 
 func TestMonthlyCapRefusalNeverPrintsUnderTheCeiling(t *testing.T) {
 	t.Parallel()
-	alone := monthlyExceedsMessage(&monthlyLimit{usd: "1", spent: spend.MTD{KnownUSD: "1.00004"}}, "", "1.00004")
+	alone := (&state{req: &core.RunRequest{}}).monthlyExceedsMessage(&monthlyLimit{usd: "1", spent: spend.MTD{KnownUSD: "1.00004"}}, "", "1.00004")
 	if !strings.Contains(alone, "month-to-date $1.0001 exceeds it alone, and what this review will cost is not known yet") {
 		t.Errorf("unknown-projection message = %q, want month-to-date $1.0001", alone)
 	}
-	summed := monthlyExceedsMessage(&monthlyLimit{usd: "1", spent: spend.MTD{KnownUSD: "0.5"}}, "0.50004", "1.00004")
+	summed := (&state{req: &core.RunRequest{}}).monthlyExceedsMessage(&monthlyLimit{usd: "1", spent: spend.MTD{KnownUSD: "0.5"}}, "0.50004", "1.00004")
 	if !strings.Contains(summed, "= $1.0001 —") {
 		t.Errorf("summed message = %q, want the total rounded up to $1.0001", summed)
 	}

@@ -105,7 +105,7 @@ func (st *state) monthLeft(ctx context.Context, dir string) *core.RefusalError {
 func (st *state) monthUsedUp(limits []*monthlyLimit) *core.RefusalError {
 	for _, limit := range limits {
 		if spend.Exceeds(limit.spent.KnownUSD, limit.usd) {
-			return st.refuse(codeSpendCapped, monthlyExceedsMessage(limit, "", limit.spent.KnownUSD))
+			return st.refuse(codeSpendCapped, st.monthlyExceedsMessage(limit, "", limit.spent.KnownUSD))
 		}
 	}
 	return nil

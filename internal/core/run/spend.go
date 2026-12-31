@@ -10,6 +10,7 @@ import (
 	"math/big"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/stainless-code/verdict/internal/atomic"
@@ -143,8 +144,8 @@ func (st *state) checkAndRecord(ctx context.Context, dir, execution string, roun
 		return st.refuse(authorization.Code, "hard billing caps are unsupported — remove spend.enforce_cap")
 	}
 	if authorization.Code != "" {
-		return st.refuse(authorization.Code, "S5 spend authorization required — pass run --consent-over-budget for this invocation, "+
-			"or change the setting that asks for it and fetch again")
+		return st.refuse(authorization.Code, "S5 spend authorization required — "+
+			st.consentOr("change the setting that asks for it"+st.andAgain()))
 	}
 	return st.spendReceipt(ctx, dir, execution, rounds, phases, projection, policy)
 }
@@ -188,7 +189,7 @@ func (st *state) checkMonthly(projection spend.Projection, policy spend.Policy, 
 	if refusal := st.checkMonthlyUnknown(policy, limit.spent.UnknownCount > 0, projUnknown); refusal != nil {
 		// One consent lifts both limits, so it hears of both.
 		if spend.Exceeds(combined, limit.usd) {
-			refusal.Message = core.Msgf("%s; and the %s", refusal.Message, monthlyExceedsMessage(limit, projected, combined))
+			refusal.Message = core.Msgf("%s; and the %s", refusal.Message, st.monthlyExceedsMessage(limit, projected, combined))
 		}
 		return refusal
 	}
@@ -218,14 +219,14 @@ func (st *state) checkMonthlyUnknown(policy spend.Policy, mtdUnknown, projUnknow
 		culprit = "month-to-date has unknown-cost receipts"
 	}
 	msg := "monthly spend unknown — " + culprit +
-		" — the operator settings require a known estimate — pass run --consent-over-budget for this invocation, or turn off " +
-		"spend.require_known_estimate there and fetch again"
+		" — the operator settings require a known estimate — " +
+		st.consentOr("turn off spend.require_known_estimate there"+st.andAgain())
 	return st.refuse(codeBudgetUnknown, msg)
 }
 
 func (st *state) checkMonthlyExceeds(limit *monthlyLimit, projected, combined string, projUnknown bool) *core.RefusalError {
 	if combined != "" && spend.Exceeds(combined, limit.usd) && !st.req.ConsentOverBudget {
-		return st.refuse(codeSpendCapped, monthlyExceedsMessage(limit, projected, combined))
+		return st.refuse(codeSpendCapped, st.monthlyExceedsMessage(limit, projected, combined))
 	}
 	if limit.spent.UnknownCount > 0 || projUnknown {
 		st.warnMonthlyUnknown(limit.spent, projUnknown)
@@ -233,27 +234,49 @@ func (st *state) checkMonthlyExceeds(limit *monthlyLimit, projected, combined st
 	return nil
 }
 
-func monthlyExceedsMessage(limit *monthlyLimit, projected, combined string) string {
+func (st *state) monthlyExceedsMessage(limit *monthlyLimit, projected, combined string) string {
 	if projected == "" {
 		return "monthly spend ceiling $" + limit.usd + " exceeded in " + limit.scope + " — month-to-date " +
 			"$" + spend.DisplayBreach(displayOrZeroExact(limit.spent.KnownUSD), limit.usd) +
 			" exceeds it alone, and " + notKnownYet + limit.holds() + " — " +
-			"pass run --consent-over-budget for this invocation or " + limit.raise
+			st.consentOr(st.howToRaise(limit))
 	}
 	return "monthly spend ceiling $" + limit.usd + " exceeded in " + limit.scope + " — month-to-date " +
 		"$" + displayOrZero(limit.spent.KnownUSD) + " plus projected $" + displayOrZero(projected) +
-		" = $" + spend.DisplayBreach(combined, limit.usd) + limit.holds() + " — pass run --consent-over-budget for this invocation " +
-		"or " + limit.raise
+		" = $" + spend.DisplayBreach(combined, limit.usd) + limit.holds() + " — " + st.consentOr(st.howToRaise(limit))
+}
+
+func (st *state) consentOr(remedy string) string {
+	if st.req.SpendMeans.NoConsent {
+		return remedy
+	}
+	return "pass run --consent-over-budget for this invocation or " + remedy
+}
+
+func (st *state) andAgain() string {
+	if st.req.SpendMeans.FetchesItself {
+		return " and start again"
+	}
+	return " and fetch again"
 }
 
 // What raising a limit needs: run reads what the fetch captured, and the fetch
 // reads the repository's settings from the commit the review starts at.
 const (
-	raiseOwn = "raise your own limit, spend.monthly_budget_usd in the operator settings, and fetch again: a review keeps the " +
-		"limits of its fetch"
+	raiseOwn        = "raise your own limit, spend.monthly_budget_usd in the operator settings,"
 	raiseRepository = "raise the repository's limit, defaults.monthly_budget_usd in .verdict/config.json: get the change onto the " +
-		"base branch, then fetch again"
+		"base branch,"
 )
+
+func (st *state) howToRaise(limit *monthlyLimit) string {
+	switch {
+	case limit.raise == raiseRepository:
+		return raiseRepository + strings.Replace(st.andAgain(), "and", "then", 1)
+	case st.req.SpendMeans.FetchesItself:
+		return raiseOwn + st.andAgain()
+	}
+	return raiseOwn + st.andAgain() + ": a review keeps the limits of its fetch"
+}
 
 func projectedString(p spend.Projection) string {
 	if p.Total != nil {
