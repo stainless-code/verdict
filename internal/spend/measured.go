@@ -132,8 +132,11 @@ type InvocationRun struct {
 // token-priced invocation. An execution with any invocation still unsettled
 // is not Complete: its USD is a known lower bound, not its price.
 func InvocationRuns(bundleDir string) []InvocationRun {
-	acc := runAccumulator{seen: map[string]bool{}, index: map[string]int{}, pending: map[string]int{}}
-	for _, row := range readLedger(bundleDir) {
+	ledger := readLedger(bundleDir)
+	acc := runAccumulator{
+		seen: map[string]bool{}, index: map[string]int{}, pending: map[string]int{}, said: bundleSelfReports(bundleDir, ledger),
+	}
+	for _, row := range ledger {
 		if obj, ok := row.(*jq.Obj); ok {
 			acc.add(obj)
 		}
@@ -152,6 +155,7 @@ type runAccumulator struct {
 	seen    map[string]bool
 	index   map[string]int
 	pending map[string]int
+	said    *selfReports
 	runs    []InvocationRun
 	priced  []bool
 }
@@ -161,6 +165,12 @@ func (a *runAccumulator) add(obj *jq.Obj) {
 		return
 	}
 	i := a.slot(stringFieldOf(obj, fieldExecutionID))
+	if said := a.said.byReceipt[obj]; said != nil && measuredSome(obj) {
+		usd, whole := said.cost(obj)
+		a.runs[i] = InvocationRun{USD: usd, Execution: a.runs[i].Execution, Complete: whole}
+		a.priced[i] = true
+		return
+	}
 	usd, settled := settledAmount(obj)
 	if !settled {
 		a.pend(obj, i)
@@ -224,11 +234,14 @@ func settledAmount(obj *jq.Obj) (*big.Rat, bool) {
 // measured sum), so the record is owned when it names such an execution, or,
 // naming none, when the latest invocation row at or before it (any, when the
 // record carries no readable time) belongs to one. A self-report is never an
-// extra run beside measured spend of the same execution.
+// extra run beside measured spend of the same execution. A run with one finder
+// owns the record that was written in it.
 func InvocationOwner(bundleDir string) func(exec string, at any) bool {
 	ledger := readLedger(bundleDir)
 	measured, untimed := measuredExecutions(ledger)
-	o := ownership{owners: invocationOwners(ledger), measured: measured, untimed: untimed}
+	o := ownership{
+		owners: invocationOwners(ledger), measured: measured, untimed: untimed, said: bundleSelfReports(bundleDir, ledger),
+	}
 	return o.owns
 }
 
@@ -236,7 +249,7 @@ func measuredExecutions(ledger []any) (measured map[string]bool, untimed bool) {
 	measured = map[string]bool{}
 	for _, row := range ledger {
 		obj, ok := row.(*jq.Obj)
-		if !ok || stringFieldOf(obj, fieldScope) != ScopeInvocation || !measuredSome(obj) {
+		if !ok || stringFieldOf(obj, fieldScope) != ScopeInvocation || oneFinder(obj) || !measuredSome(obj) {
 			continue
 		}
 		measured[stringFieldOf(obj, fieldExecutionID)] = true
@@ -249,12 +262,16 @@ func measuredExecutions(ledger []any) (measured map[string]bool, untimed bool) {
 }
 
 type ownership struct {
+	said     *selfReports
 	measured map[string]bool
 	owners   []ledgerOwner
 	untimed  bool
 }
 
 func (o ownership) owns(exec string, at any) bool {
+	if receipt := o.said.byKey[recordKey{exec: exec, at: atString(at)}]; receipt != nil {
+		return measuredSome(receipt)
+	}
 	if exec != unidentifiedExecID {
 		return o.measured[exec]
 	}
@@ -273,7 +290,7 @@ func invocationOwners(ledger []any) []ledgerOwner {
 	var owners []ledgerOwner
 	for _, row := range ledger {
 		obj, ok := row.(*jq.Obj)
-		if !ok || stringFieldOf(obj, fieldScope) != ScopeInvocation {
+		if !ok || stringFieldOf(obj, fieldScope) != ScopeInvocation || oneFinder(obj) {
 			continue
 		}
 		if owner, ok := ledgerOwnerOf(obj); ok {
