@@ -8,6 +8,7 @@ import (
 	"math/big"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -16,7 +17,10 @@ import (
 	"github.com/stainless-code/verdict/internal/storepath"
 )
 
-const monthDirMode = 0o700
+const (
+	monthDirMode  = 0o700
+	monthFileMode = 0o600
+)
 
 // Entry is one receipt in the file that a user has for each month on a
 // computer. It stays there when the bundle it comes from is deleted.
@@ -70,10 +74,12 @@ func ReadMonth(base, month string) ([]Entry, error) {
 		return nil, accessError(path, err)
 	}
 	var entries []Entry
+	number := 0
 	for line := range bytes.Lines(raw) {
+		number++
 		var entry Entry
 		if err := json.Unmarshal(line, &entry); err != nil || !entry.valid() {
-			return nil, unreadable(path, "is not a record of what your reviews cost", fixContent)
+			return nil, unreadable(path, "is not a record of what your reviews cost in line "+strconv.Itoa(number), fixLine)
 		}
 		entries = append(entries, entry)
 	}
@@ -102,6 +108,21 @@ func AddToMonth(base, month string, entries []Entry) error {
 		return nil
 	}
 	return writeMonth(MonthFile(base, month), merged)
+}
+
+// EndHold is for a run that is over: what it reserved counts no longer, and
+// what it cost is all there is. The caller holds the lock of the file.
+func EndHold(base, month, id string) error {
+	kept, err := ReadMonth(base, month)
+	if err != nil {
+		return err
+	}
+	i := slices.IndexFunc(kept, func(e Entry) bool { return e.ID == id && e.Reserved != "" })
+	if i < 0 {
+		return nil
+	}
+	kept[i].Reserved, kept[i].Until = "", ""
+	return writeMonth(MonthFile(base, month), kept)
 }
 
 func mergeMonth(kept, entries []Entry) []Entry {
@@ -146,10 +167,10 @@ func writeMonth(path string, entries []Entry) error {
 		out.Write(append(bytes.TrimSpace(line), '\n'))
 	}
 	if err := storepath.MkdirAll(filepath.Dir(path), monthDirMode); err != nil {
-		return accessError(path, err)
+		return writeError(path, err)
 	}
-	if err := atomic.WriteFile(path, out.Bytes()); err != nil {
-		return accessError(path, err)
+	if err := atomic.WriteFileMode(path, out.Bytes(), monthFileMode); err != nil {
+		return writeError(path, err)
 	}
 	return nil
 }

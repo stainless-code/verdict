@@ -85,9 +85,9 @@ func (st *state) monthLeft(ctx context.Context, dir string) *core.RefusalError {
 	if ref != nil || policy.MonthlyCap == "" {
 		return ref
 	}
-	unlock, ref := st.acquireMonthlyLock(ctx)
-	if ref != nil {
-		return ref
+	unlock, err := st.acquireMonthlyLock(ctx)
+	if err != nil {
+		return unreadableSpend(err)
 	}
 	defer unlock()
 	if ref := st.noteSpentSoFar(ctx, dir); ref != nil {

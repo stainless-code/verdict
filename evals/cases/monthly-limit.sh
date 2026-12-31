@@ -86,6 +86,26 @@ assert_json_field "what a deleted clone cost still counts" true '.error.message 
 
 echo 'not a receipt' >>"$KEPT"
 review site
-assert_refusal "a damaged file of the month" "spend-unreadable"
+assert_refusal "a damaged file of the month, with a limit" "spend-unreadable"
+assert_json_field "it names the line and what to do" true \
+  '.error.message | (contains(" in line ") and contains("delete that line"))'
+
+# no_limit WHAT: the file of the month is of no use, and nobody set a limit. The
+# default run with its two reviewers goes on, and says once what is missing.
+rm "$HOSTS/settings.json"
+repository free
+no_limit() {
+  EVAL_SANDBOX="$SANDBOX/free" run_review fetch-local acme/app work --base HEAD~1 --json -- notes.txt
+  EVAL_SANDBOX="$SANDBOX/free" run_review run acme/app local-work --agent claude --json
+  assert_exit "$1, without a limit" 0
+  assert_json_field "$1, told once" 1 '[.warnings[] | select(contains("the sum of the month lacks"))] | length'
+}
+no_limit "a damaged file of the month"
+rm "$KEPT"
+if [ "$(id -u)" != 0 ]; then
+  chmod 500 "$(dirname "$KEPT")"
+  no_limit "a folder that cannot be written"
+  chmod 700 "$(dirname "$KEPT")"
+fi
 
 eval_end

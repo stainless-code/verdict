@@ -13,6 +13,7 @@ import (
 	"github.com/stainless-code/verdict/internal/atomic"
 	"github.com/stainless-code/verdict/internal/hostsandbox"
 	"github.com/stainless-code/verdict/internal/jq"
+	"github.com/stainless-code/verdict/internal/storelock"
 	"github.com/stainless-code/verdict/internal/storepath"
 )
 
@@ -29,6 +30,8 @@ const (
 	fixKind    = "move it aside"
 	fixContent = "repair its JSON, or move it aside after noting the spend it records, which verdict then stops counting"
 	fixChange  = "wait for whatever is writing it"
+	fixWrite   = "make its folder writable and see that the disk has room"
+	fixLine    = "delete that line: a review whose bundle is still there counts again once verdict runs in its repository"
 
 	fixLinkedDir = "replace the link with a real directory"
 )
@@ -42,6 +45,8 @@ type unreadableError struct {
 	path string
 	why  string
 	fix  string
+	// write is true of a file that is fine to read.
+	write bool
 }
 
 func (e *unreadableError) Error() string {
@@ -89,6 +94,27 @@ func accessError(path string, err error) error {
 		err = pe.Err
 	}
 	return unreadable(path, "cannot be read ("+err.Error()+")", fixAccess)
+}
+
+func writeError(path string, err error) error {
+	if pe, ok := errors.AsType[*fs.PathError](err); ok {
+		err = pe.Err
+	}
+	return &unreadableError{path: filepath.ToSlash(path), why: "cannot be written (" + err.Error() + ")", fix: fixWrite, write: true}
+}
+
+// MonthLockError is why the file of the month cannot be locked, with its remedy.
+func MonthLockError(path string, err error) error {
+	if errors.Is(err, storelock.ErrBusy) {
+		return &unreadableError{path: filepath.ToSlash(path), why: "is in use", fix: "wait for the other run (" + err.Error() + ")", write: true}
+	}
+	return writeError(path, err)
+}
+
+// OnlyWriting is true of an error about a file that can be read and not written.
+func OnlyWriting(err error) bool {
+	unwritable, ok := errors.AsType[*unreadableError](err)
+	return ok && unwritable.write
 }
 
 // ReadLedger returns the rows of the bundle's budget.json, each a *[jq.Obj]:

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 
 	"github.com/stainless-code/verdict/internal/core"
@@ -43,6 +44,8 @@ type flowPhases struct {
 	// launches cost so far leaves nothing of the loop's own ceiling.
 	spentOut func(spent spend.MTD) *core.RefusalError
 	noUsage  bool
+	// priceWarnings were given already: every agent of the loop meets the same.
+	priceWarnings []string
 }
 
 func (p *flowPhases) fetch(ctx context.Context, name string) ([]string, *core.RefusalError) {
@@ -218,8 +221,15 @@ func recordAmount(record []byte) (string, bool) {
 }
 
 func (p *flowPhases) price(ctx context.Context, req *core.RunRequest, dir, id string, price spawnPrice) {
-	if ref := runcore.PriceSpawn(ctx, req, dir, id, price.usd, price.by); ref != nil {
-		p.req.Flow.Warn("could not price spawn " + id + ": " + ref.Message)
+	warnings, ref := runcore.PriceSpawn(ctx, req, dir, id, price.usd, price.by)
+	if ref != nil {
+		warnings = append(warnings, "could not price spawn "+id+": "+ref.Message)
+	}
+	for _, warning := range warnings {
+		if !slices.Contains(p.priceWarnings, warning) {
+			p.priceWarnings = append(p.priceWarnings, warning)
+			p.req.Flow.Warn(warning)
+		}
 	}
 }
 

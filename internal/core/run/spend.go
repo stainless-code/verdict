@@ -1,6 +1,7 @@
 package run
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -121,21 +122,19 @@ func (st *state) authorizeProjection(ctx context.Context, dir string, captured *
 	if ref := st.refuseUnpriceable(policy.MonthlyCap, policy.RequireKnown); ref != nil {
 		return ref
 	}
-	unlock, ref := st.holdMonthlyLock(ctx, policy)
-	if ref != nil {
-		return ref
+	record := func() *core.RefusalError {
+		return st.checkAndRecord(ctx, dir, captured.Execution.ID, rounds, phases, projection, policy)
 	}
-	defer unlock()
-	if ref := st.authorizeMonthlyCap(ctx, projection, policy); ref != nil {
-		return ref
+	if policy.MonthlyCap == "" {
+		return record()
 	}
-	st.warnUncounted(policy.MonthlyCap)
-	st.warnMonthlyInCI(policy.MonthlyCap)
-	st.warnMonthlyAlone(policy.MonthlyCap)
-	if ref := st.checkAndRecord(ctx, dir, captured.Execution.ID, rounds, phases, projection, policy); ref != nil {
-		return ref
-	}
-	return st.reserveMonth(ctx, receiptIDPrefix+st.receiptID, projection, rounds)
+	st.receiptID = st.newReceiptID(captured.Execution.ID)
+	return st.withinMonth(ctx, policy, &monthHold{receiptIDPrefix + st.receiptID, projection, rounds}, func() *core.RefusalError {
+		st.warnUncounted(policy.MonthlyCap)
+		st.warnMonthlyInCI(policy.MonthlyCap)
+		st.warnMonthlyAlone(policy.MonthlyCap)
+		return record()
+	})
 }
 
 func (st *state) checkAndRecord(ctx context.Context, dir, execution string, rounds int,
@@ -155,26 +154,19 @@ func (st *state) checkAndRecord(ctx context.Context, dir, execution string, roun
 // acquireMonthlyLock keeps every other run of this user away from the sums,
 // whatever repository it reviews. Without a home folder it is one for this
 // checkout, like the sums.
-func (st *state) acquireMonthlyLock(ctx context.Context) (func(), *core.RefusalError) {
+func (st *state) acquireMonthlyLock(ctx context.Context) (func(), error) {
 	store := filepath.Join(readcommon.StateDir(st.req.RepoRootPath()), "monthly-spend")
 	if base := monthspend.Base(st.req.Runtime); base != "" {
 		store = filepath.Join(filepath.Dir(spend.MonthFile(base, "")), "month")
 	}
 	if err := storepath.MkdirAll(filepath.Dir(store), stateDirMode); err != nil {
-		return nil, st.refuse(codeRecordFailed, fmt.Sprintf("cannot lock monthly spend: %v", err))
+		return nil, spend.MonthLockError(filepath.Dir(store), err)
 	}
 	unlock, err := storelock.AcquireContext(ctx, store, storelock.DefaultWait)
 	if err != nil {
-		return nil, st.refuse(codeRecordFailed, fmt.Sprintf("cannot lock monthly spend: %v", err))
+		return nil, spend.MonthLockError(filepath.Dir(store), err)
 	}
 	return unlock, nil
-}
-
-func (st *state) holdMonthlyLock(ctx context.Context, policy spend.Policy) (func(), *core.RefusalError) {
-	if policy.MonthlyCap == "" && monthspend.Base(st.req.Runtime) == "" {
-		return func() {}, nil
-	}
-	return st.acquireMonthlyLock(ctx)
 }
 
 // authorizeMonthlyCap holds a run against both monthly limits; the first one it
@@ -393,7 +385,7 @@ func (st *state) spendReceipt(ctx context.Context, dir, execution string, rounds
 	projection spend.Projection, policy spend.Policy,
 ) *core.RefusalError {
 	topology := jq.NewObj("execution_id", execution, "finders", st.finders(), "rounds", rounds, "recipe", st.req.Recipe, "phases", phases)
-	st.receiptID = execution + "@" + st.now().UTC().Format(time.RFC3339Nano) + "-" + receiptNonce()
+	st.receiptID = cmp.Or(st.receiptID, st.newReceiptID(execution))
 	record := jq.NewObj("at", core.NowUTC(st.now()), "execution_id", execution, "scope", spend.ScopeInvocation,
 		"invocation_id", st.receiptID,
 		"projection_sha256", shaHex([]byte(topology.MarshalCompact())), "topology", topology,
@@ -404,6 +396,10 @@ func (st *state) spendReceipt(ctx context.Context, dir, execution string, rounds
 		record.Set("consent", "--consent-over-budget")
 	}
 	return st.updateLedger(ctx, dir, func(ledger []any) []any { return append(ledger, record) })
+}
+
+func (st *state) newReceiptID(execution string) string {
+	return execution + "@" + st.now().UTC().Format(time.RFC3339Nano) + "-" + receiptNonce()
 }
 
 func (st *state) finders() int {

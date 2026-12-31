@@ -15,9 +15,9 @@ func TestSpendWritersRefuseALinkedStoreDirectory(t *testing.T) {
 	}
 	linksweep.Run(t, "internal/core/run.acquireMonthlyLock", linksweep.Writer{
 		Write: func(ctx context.Context, root string) string {
-			unlock, ref := at(root).acquireMonthlyLock(ctx)
-			if ref != nil {
-				return ref.Message
+			unlock, err := at(root).acquireMonthlyLock(ctx)
+			if err != nil {
+				return err.Error()
 			}
 			unlock()
 			return ""

@@ -25,6 +25,7 @@ import (
 	"github.com/stainless-code/verdict/internal/contenttree"
 	"github.com/stainless-code/verdict/internal/core"
 	coreexec "github.com/stainless-code/verdict/internal/core/exec"
+	"github.com/stainless-code/verdict/internal/core/monthspend"
 	"github.com/stainless-code/verdict/internal/core/recipe"
 	recordcore "github.com/stainless-code/verdict/internal/core/record"
 	"github.com/stainless-code/verdict/internal/core/repair"
@@ -648,6 +649,7 @@ type state struct { //nolint:govet // request first: the service reads one invoc
 	meter       *meter
 	usage       *usageGate
 	receiptID   string
+	place       *monthspend.Place
 	prices      agentcatalog.Prices
 	ws          *workspace
 	box         *reviewBox

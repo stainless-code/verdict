@@ -112,30 +112,29 @@ func (st *state) authorizeSpawn(ctx context.Context, dir, launchID, model string
 		return nil, st.refuse(codeBudgetUnknown, "an agent spawn has no known price — the operator settings "+
 			"require a known estimate, so the loop cannot launch it")
 	}
-	unlock, ref := st.acquireMonthlyLock(ctx)
-	if ref != nil {
-		return st.warnings, ref
-	}
-	defer unlock()
-	if ref := st.authorizeMonthlyCap(ctx, spend.Projection{}, policy); ref != nil {
-		return st.warnings, ref
-	}
-	record := jq.NewObj("at", core.NowUTC(st.now()), "execution_id", launchID, "scope", spend.ScopeSpawn,
+	row := jq.NewObj("at", core.NowUTC(st.now()), "execution_id", launchID, "scope", spend.ScopeSpawn,
 		"agent", st.req.Agent, "model", model, "projected_usd", nil, "budget_usd", budgetNumber(policy.Budget),
 		"personal_limit_usd", budgetNumber(policy.Personal), "require_known_estimate", policy.RequireKnown,
 		"budget_src", st.budgetSource())
-	if ref := st.updateLedger(ctx, dir, func(ledger []any) []any { return append(ledger, record) }); ref != nil {
-		return st.warnings, ref
+	record := func() *core.RefusalError {
+		return st.updateLedger(ctx, dir, func(ledger []any) []any { return append(ledger, row) })
 	}
-	return st.warnings, st.reserveMonth(ctx, spawnIDPrefix+launchID, spend.Projection{}, 1)
+	if policy.MonthlyCap == "" {
+		return nil, record()
+	}
+	ref = st.withinMonth(ctx, policy, &monthHold{id: spawnIDPrefix + launchID, rounds: 1}, record)
+	return st.warnings, ref
 }
 
 // PriceSpawn records one admitted spawn's amount on the ledger row
-// [AuthorizeSpawn] wrote for it. A missing row is left alone.
-func PriceSpawn(ctx context.Context, req *core.RunRequest, dir, launchID, usd, source string) *core.RefusalError {
+// [AuthorizeSpawn] wrote for it. A missing row is left alone. The warnings say
+// what the sum of the month lacks.
+func PriceSpawn(
+	ctx context.Context, req *core.RunRequest, dir, launchID, usd, source string,
+) ([]string, *core.RefusalError) {
 	st := &state{req: req}
 	if !spend.ValidLimit(usd) || usd == "" {
-		return st.refuse(codeBadFlags, "reported spend must be a finite nonnegative USD amount")
+		return nil, st.refuse(codeBadFlags, "reported spend must be a finite nonnegative USD amount")
 	}
 	if ref := st.updateLedger(ctx, dir, func(ledger []any) []any {
 		for _, row := range ledger {
@@ -143,10 +142,10 @@ func PriceSpawn(ctx context.Context, req *core.RunRequest, dir, launchID, usd, s
 		}
 		return ledger
 	}); ref != nil {
-		return ref
+		return nil, ref
 	}
 	st.takeOverMonth(ctx)
-	return nil
+	return st.warnings, nil
 }
 
 func priceRow(row any, launchID, usd, source string) {
