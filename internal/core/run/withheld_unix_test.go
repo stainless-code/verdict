@@ -3,6 +3,7 @@
 package run
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -34,5 +35,20 @@ func assertSandboxedCopyClean(t *testing.T, state string) {
 	}
 	if got := strings.Count(log, "SHOWN "); got != 2 {
 		t.Errorf("the copy shows %d of the 2 reviewed files:\n%.2000s", got, log)
+	}
+}
+
+// A caller such as the SDK or loop may name the repository by a path with a
+// link in it, and macOS has one in every temp folder.
+func TestReviewFolderBelowALinkIsReadForSecrets(t *testing.T) {
+	t.Parallel()
+	link := filepath.Join(t.TempDir(), "link")
+	mustSymlink(t, secretRoot(t, "committed"), link)
+	w, err := newWithheld(bundleDir(link))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := w.covers("away/note-00.txt"); !ok {
+		t.Error("the renamed secret of the change is not known")
 	}
 }

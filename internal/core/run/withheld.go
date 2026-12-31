@@ -2,13 +2,10 @@ package run
 
 import (
 	"bytes"
-	"errors"
 	"io"
 	"io/fs"
 	"maps"
-	"os"
 	"path"
-	"path/filepath"
 	"slices"
 	"strings"
 
@@ -16,7 +13,6 @@ import (
 	"github.com/stainless-code/verdict/internal/exclude"
 	"github.com/stainless-code/verdict/internal/hunks"
 	"github.com/stainless-code/verdict/internal/jq"
-	"github.com/stainless-code/verdict/internal/readcommon"
 	"github.com/stainless-code/verdict/internal/storepath"
 )
 
@@ -24,7 +20,6 @@ const (
 	rawDiffFile         = "full.raw.diff"
 	fullDiffFile        = "full.diff"
 	incrementalDiffFile = "incremental.diff"
-	maxBundleDiff       = 1 << 30
 	devNull             = "/dev/null"
 )
 
@@ -44,24 +39,16 @@ func newWithheld(bundle string) (*withheld, error) {
 	w := &withheld{rules: exclude.Secrets(), names: map[string]string{}}
 	shown := map[string]bool{}
 	for _, name := range []string{fullDiffFile, rawDiffFile, incrementalDiffFile} {
-		raw, err := bundleDiff(filepath.Join(bundle, name))
-		if err != nil {
-			return nil, jq.Sealed("look for secrets in "+name, err)
+		raw, ref := snapshotBytes(bundle, name)
+		if ref != nil {
+			return nil, jq.Sealed("look for secrets in "+name, ref)
 		}
-		files := hunks.Files(raw)
+		files := hunks.Files(string(raw))
 		for i := range files {
 			w.note(&files[i], shown, name == fullDiffFile)
 		}
 	}
 	return w, nil
-}
-
-func bundleDiff(name string) (string, error) {
-	if _, err := os.Lstat(name); errors.Is(err, fs.ErrNotExist) {
-		return "", nil
-	}
-	raw, err := readcommon.ReadConfined(name, maxBundleDiff)
-	return string(raw), err
 }
 
 // note keeps the names of a section that is cut. A file that the review shows
