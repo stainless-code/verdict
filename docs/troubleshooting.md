@@ -545,7 +545,7 @@ Fix: re-run with `--consent-over-budget` once the spend is approved, or raise `R
 
 Cause: no usable cost projection exists and the operator settings require a known estimate.
 
-Fix: re-run with `--consent-over-budget` to consent to the blind run (or relax `require_known_estimate`).
+Fix: re-run with `--consent-over-budget` to consent to the blind run (or turn off `require_known_estimate`). `run` never knows beforehand what it will cost, so with that setting every `run` needs the flag; a higher limit does not help.
 
 ## `budget-unpriceable`
 

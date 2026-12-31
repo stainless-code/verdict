@@ -7166,7 +7166,10 @@ starts. `loop` checks the monthly ceiling before each launch. `demo`, `drain`
 and `backtest replay` check none of them and leave no receipt here; `backtest
 replay` has `--budget-usd`. Under a monthly ceiling, `run` says before it
 launches an agent whose cost it cannot read that the run will not count toward
-the ceiling.
+the ceiling. The check reads what earlier runs recorded, so two runs started at the
+same moment can both pass it. Without any limit the receipt of a run with one
+finder asks nothing: a ledger that cannot take it, or a cost nobody reports, neither
+stops the run nor prints a warning.
 
 The monthly ceiling (`monthly_budget_usd`) is month-to-date spend — exact
 decimal sum of cost receipts in `.verdict/state/*/budget.json` and `cost.json`
@@ -7183,12 +7186,12 @@ same rule as `loop --max-cost-usd` above — refuses typed `budget-unpriceable`
 before launching anything, unless the invocation consents. `report --cost` shows the
 month-to-date block (`mtd` in JSON, `mtd:` in human) with the ceiling, remaining,
 and priced/unknown counts when a cap is configured, and omits it entirely when
-no cap is set. Shipped `verdict run` carries no built-in pricing table — the
-pending run's projection is estimated from comparable past runs' recorded costs,
-so a repo with no priced history has an unknown pending projection. The ceiling
-then enforces against month-to-date known spend alone and warns about the unknown
-pending leg, unless `require_known_estimate` refuses the run typed
-`budget-unknown` until consented.
+no cap is set. `verdict run` never estimates the pending run, neither from a pricing
+table nor from past runs (`fetch` does that, for `budget_usd`), so its projection is
+always unknown. The ceiling then enforces against month-to-date known spend alone
+and warns about the unknown pending leg. With `require_known_estimate` every `run`
+therefore refuses typed `budget-unknown` until that invocation passes
+`--consent-over-budget`; a higher limit does not help.
 
 #### Unreadable spend receipts (`spend-unreadable`)
 
@@ -7375,12 +7378,15 @@ falls through the sources like any other. Each receipt records its source in
 `priced_by`, with `agent` and `model`. A bundle receipted per spawn is counted
 from those receipts alone: the agent's bundle-level `cost.json` beside them is
 never counted a second time, so a measured spawn outranks the self-report
-outright. A two-finder execution's spend receipt is settled to the measured
+outright. The spend receipt of a `run`, with one finder or two, is settled to the measured
 total once every one of its spawns was measured (to zero when none of them
 started); otherwise it keeps its projection, and `measured_at_least_usd` says
 what the launches that did report add up to. That part counts as spent, and the
 run as one of unknown cost; `report --cost` then says `at least`. So a run that
-was interrupted and resumed keeps the cost of what came before. A settled `measured` or `tokens`
+was interrupted and resumed keeps the cost of what came before. A run with one
+finder counts once, at the larger of two amounts: its receipt, and the `cost.json` that
+was written after the run started, by the agent or by you. The file's own time decides
+that, not the `at` in it. With two finders a settled `measured` or `tokens`
 receipt is never displaced by a self-report: a `cost.json` written after it,
 with no newer invocation of that execution in between, is not counted. Receipts
 count per invocation, settled or not, so a resumed execution's spend is counted
@@ -7400,7 +7406,7 @@ wrote. The publish footer prices a
 two-finder bundle from its current execution once every invocation of it
 settled, before any agent-written phase record, and a bundle no self-report
 priced from its measured spawn receipts. The `fetch` estimate reads each
-two-finder execution as one comparable standard-tier run (a receipt names no
+execution of `run`, with one finder or two, as one comparable standard-tier run (a receipt names no
 effort), however many invocations a resume took: every invocation settled
 prices it, and any unsettled one leaves its measured part a known lower bound.
 A `cost.json` record that a measured invocation receipt owns — the latest
