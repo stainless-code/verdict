@@ -1,6 +1,7 @@
 package run
 
 import (
+	"errors"
 	"path/filepath"
 	"reflect"
 	"regexp"
@@ -8,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stainless-code/verdict/internal/core"
 	"github.com/stainless-code/verdict/internal/exclude"
 )
 
@@ -124,6 +126,74 @@ func TestSeatbeltRefusesACheckoutItCannotName(t *testing.T) {
 		profile, err := seatbeltReviewProfile([]string{"/w/verdict-snapshot-1-2"}, "", &reviewBox{secrets: secrets})
 		if err == nil || !strings.Contains(err.Error(), "folder/folder") || !strings.Contains(err.Error(), "use a shorter path") {
 			t.Errorf("%s: err = %v and a profile of %d bytes, want a refusal that names the path", name, err, len(profile))
+		}
+	}
+}
+
+func TestTheRefusalTellsYoursFromWhatTheChangeNames(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	c := &checkoutSecrets{roots: []string{root}, change: changedBlobs("diff --git a/.env b/.env\n--- a/.env\n+++ b/.env\n@@ -1 +1 @@\n-a\n+b\n")}
+	yours, named := filepath.Join(root, "sub", ".env"), filepath.Join(root, ".env")
+	for _, tc := range []struct {
+		want string
+		left []string
+	}{
+		{left: []string{yours, named}, want: "2 secret file(s) that lie in the checkout, and the agent could read them by their absolute path: " +
+			"1 that the change does not touch (" + yours + "), and 1 that the change names too (" + named + "); nothing ran"},
+		{left: []string{named}, want: "path: 1 that the change names too (" + named + "); nothing ran"},
+	} {
+		if got := c.noRoom(tc.left).Error(); !strings.HasSuffix(got, tc.want) {
+			t.Errorf("refusal = %q, want it to end %q", got, tc.want)
+		}
+	}
+}
+
+const sandboxHint = "try: fix what the message names, then re-run; verdict doctor checks the sandbox"
+
+// A change can fill the sandbox, so what answers it never opens the machine.
+func TestARefusedPolicyNeverOffersToGoWithoutTheSandbox(t *testing.T) {
+	t.Parallel()
+	st := &state{req: &core.RunRequest{UnsandboxedOptOut: true}}
+	for name, tc := range map[string]struct {
+		err  error
+		hint string
+	}{
+		"no room": {
+			err:  &policyError{err: (&checkoutSecrets{}).noRoom([]string{"/repo/.env"})},
+			hint: "try: review this change in a fresh clone without your secret files in it, or in CI",
+		},
+		"another cause": {err: &policyError{err: errors.New("x changed; nothing ran: run it again")}, hint: sandboxHint},
+		"a bare cause":  {err: errors.New("HOME is unset"), hint: sandboxHint},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			assertSafeWay(t, st.policyRefused(tc.err), tc.hint)
+		})
+	}
+}
+
+func assertSafeWay(t *testing.T, ref *core.RefusalError, hint string) {
+	t.Helper()
+	for _, verb := range []string{"run", "loop", "demo", "drain"} {
+		if got := core.VerbRefusalHint(verb, ref); got != hint {
+			t.Errorf("%s: hint = %q, want %q", verb, got, hint)
+		}
+	}
+	if strings.Count(ref.Message, "nothing ran") != 1 || strings.Contains(ref.Message, flagAllowUnsandboxed) {
+		t.Errorf("message = %q, want one \"nothing ran\" and no way without the sandbox", ref.Message)
+	}
+}
+
+func TestOnlyAMachineWithoutASandboxIsOfferedToGoWithout(t *testing.T) {
+	t.Parallel()
+	st := &state{req: &core.RunRequest{UnsandboxedOptOut: true}}
+	def, _ := lookupAgent("pi")
+	for _, missing := range []bool{true, false} {
+		ref := st.noBox(&def, false, "why", missing)
+		if strings.Contains(ref.Message, flagAllowUnsandboxed) != missing ||
+			strings.Contains(core.VerbRefusalHint("run", ref), flagAllowUnsandboxed) != missing {
+			t.Errorf("missing = %t: %q, %q", missing, ref.Message, core.VerbRefusalHint("run", ref))
 		}
 	}
 }

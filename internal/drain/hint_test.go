@@ -15,7 +15,7 @@ func TestDrainRendersEveryHintInItsOwnFlags(t *testing.T) {
 	for code, names := range map[string][]string{
 		"agent-mismatch":             {"--agent"},
 		"post-secret-shaped":         {"--post", "drain.replies.json"},
-		"review-sandbox-unavailable": {"--agent"},
+		"review-sandbox-unavailable": nil,
 		"stale-review-artifact":      {"drain.replies.json"},
 	} {
 		t.Run(code, func(t *testing.T) {

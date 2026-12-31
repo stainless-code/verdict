@@ -5843,8 +5843,13 @@ and services").
   or folder and has room for about 2,500. The files that git does not track come
   first, then the tracked ones, and last those whose content the change itself
   brings. Only files of the change can be left over with a warning; for any other
-  the run refuses `review-sandbox-unavailable`. It also refuses when it cannot
-  look through the checkout in 20 seconds.
+  the run refuses `review-sandbox-unavailable`. So a repository with more than
+  about 2,500 such files of its own gets no review in the sandbox on Linux. Which
+  content is the change's is read from the `index` lines of its diff. Where a host's
+  diff has none, all of these files count as yours, and a change that brings very
+  many of them is refused. A run also refuses when it cannot look through the
+  checkout in 20 seconds. In each of these cases, review in a fresh clone without
+  your secret files in it, or in CI.
 
   What the sandbox does not cover:
   - A second name of the file: a hard link to it under a name that is not in the
@@ -5855,7 +5860,10 @@ and services").
     A new file stays hidden where its folder had a secret file at the start, unless
     that folder has more than about 400 other entries.
   - The history in the checkout's `.git`: an agent with a shell (`--allow-shell`)
-    can read a secret that was ever committed.
+    can read a secret that was ever committed. Patches of a rebase or a `git am`
+    that stopped half way lie there as plain text (`.git/rebase-merge`,
+    `.git/rebase-apply`), and an agent without a shell can read those too: finish or
+    abort it first.
   - `codex` on macOS, which has only its own sandbox.
 
 - **Sockets and services.** On macOS every unix socket is closed by the
@@ -6511,7 +6519,10 @@ fixes the host: on Linux, installing `bubblewrap` and allowing user and network
 namespaces; on macOS, the Seatbelt probe's own failure, with what to check
 (`/usr/bin/sandbox-exec` present and runnable, and verdict not already inside
 another sandbox); on Windows, that no review sandbox exists there. A verb with
-`--allow-unsandboxed-review` names it too.
+`--allow-unsandboxed-review` names it too where the machine has no sandbox or the
+agent has none on it. Where a sandbox is there and refuses, no line names that
+flag: a change under review can be the cause, with very many secret files for
+one.
 
 `--allow-unsandboxed-review` (on `run` and
 `loop`) runs every review launch without the sandbox, warned — the operator's
@@ -8563,6 +8574,12 @@ name is kept from the command too, with what such a link leads to: a backup
 or a refresh's temporary file is the same secret. The rule is on the name, so it
 also hides `~/.aws-sam` or `~/.config/ghostty`, and, `~/.env` being an
 [agent login file](#agent-login-files), `~/.envrc`.
+
+The rest of your checkout stays readable, by its absolute path, and with it the
+`.env` that git ignores and the raw diffs in `.verdict/state`. That is different
+from the [review sandbox](#review-sandbox), and on purpose: the tests of a project
+may need its `.env`. The command has no network to send it out, but what it
+prints is stored in the review folder.
 
 A missing entry gets no mount of its own. A reviewed root inside one of these paths,
 or inside a directory hidden as a copy of one, refuses `sandbox-unavailable`,

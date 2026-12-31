@@ -44,7 +44,8 @@ func TestLinuxReviewRefusesWhenTheSandboxCheckDoesNotPass(t *testing.T) {
 			req.Commander = brokenSandbox{cmdr, func(context.Context) (core.Result, error) { return tc.res, tc.err }}
 			_, ref := Run(t.Context(), req)
 			assertUnavailable(t, ref, tc.want)
-			assertUnavailable(t, ref, "--allow-unsandboxed-review")
+			assertUnavailable(t, ref, "let bubblewrap create user and network namespaces")
+			assertSafeWay(t, ref, sandboxHint)
 			if cmdr.calls != 0 {
 				t.Errorf("the agent ran %d time(s) after the refusal", cmdr.calls)
 			}

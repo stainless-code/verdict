@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stainless-code/verdict/internal/core"
 	"github.com/stainless-code/verdict/internal/testenv"
 )
 
@@ -242,7 +243,10 @@ func TestReviewSandboxRefusesToShowAFileOfYours(t *testing.T) {
 	if ref == nil || ref.Code != codeReviewSandboxUnavailable || strings.Contains(log, "STARTED") {
 		t.Fatalf("refusal = %v, want the review not to start:\n%s", ref, log)
 	}
-	for _, want := range []string{" secret file(s) of your checkout", root + "/-a/", "move them out of the checkout"} {
+	if hint := core.VerbRefusalHint("run", ref); !strings.Contains(hint, "fresh clone") {
+		t.Errorf("hint = %q, want the safe way", hint)
+	}
+	for _, want := range []string{" secret file(s) that lie in the checkout", "that the change does not touch (" + root + "/", "; nothing ran"} {
 		if !strings.Contains(ref.Message, want) {
 			t.Errorf("message = %q, want %q in it", ref.Message, want)
 		}

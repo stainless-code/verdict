@@ -214,10 +214,9 @@ func (st *state) settleBox(ctx context.Context, def *agentcatalog.Launch) *core.
 	case ctx.Err() != nil:
 		return st.refuse(codeCanceled, msgCanceled)
 	case err != nil:
-		return st.refuse(codeReviewSandboxUnavailable, fmt.Sprintf("review sandbox policy refused: %v — "+
-			"verdict runs no review it cannot sandbox as built%s", err, st.optOutRemedy()))
+		return st.policyRefused(err)
 	case why != "":
-		return st.noBox(def, owned, why)
+		return st.noBox(def, owned, why, box == nil)
 	}
 	st.box = box
 	st.warnUnixSockets(def)
@@ -227,6 +226,20 @@ func (st *state) settleBox(ctx context.Context, def *agentcatalog.Launch) *core.
 	st.warnProcessEnvironments(def)
 	return nil
 }
+
+// policyRefused is about a sandbox that this machine has. What stops it can
+// come from the change under review, so nothing here offers to go without.
+func (st *state) policyRefused(err error) *core.RefusalError {
+	text := err.Error()
+	if !strings.Contains(text, nothingRan) {
+		text += " — " + nothingRan
+	}
+	ref := st.refuse(codeReviewSandboxUnavailable, "review sandbox policy refused: "+text)
+	_, ref.SecretsUnhidden = errors.AsType[*unhiddenError](err)
+	return ref
+}
+
+const nothingRan = "nothing ran"
 
 func (st *state) noEgress(def *agentcatalog.Launch) *core.RefusalError {
 	if st.req.Print {
@@ -238,9 +251,11 @@ func (st *state) noEgress(def *agentcatalog.Launch) *core.RefusalError {
 		remedy = "once its client honors HTTPS_PROXY, name its provider hosts under agents." + def.Name +
 			".egress_hosts in your prefs"
 	}
-	return st.refuse(codeReviewSandboxUnavailable, fmt.Sprintf("review sandbox unavailable: on Linux a review runs "+
+	ref := st.refuse(codeReviewSandboxUnavailable, fmt.Sprintf("review sandbox unavailable: on Linux a review runs "+
 		"in its own network, and %s is not verified to reach its model through verdict's proxy there; %s%s",
 		def.Name, remedy, st.optOutRemedy()))
+	ref.SandboxMissing = true
+	return ref
 }
 
 func egressVerified() string {
@@ -390,7 +405,7 @@ func (st *state) warnOwnSandbox(def *agentcatalog.Launch) {
 		"(~/.ssh, ~/.aws, gh tokens) from its reads", def.Name, args))
 }
 
-func (st *state) noBox(def *agentcatalog.Launch, owned bool, why string) *core.RefusalError {
+func (st *state) noBox(def *agentcatalog.Launch, owned bool, why string, missing bool) *core.RefusalError {
 	if st.req.Print {
 		st.box = &reviewBox{posture: postureUnavailable}
 		return nil
@@ -400,11 +415,13 @@ func (st *state) noBox(def *agentcatalog.Launch, owned bool, why string) *core.R
 		reason = ": your `--` arguments decide its permissions"
 	}
 	remedy := sandboxRemedy(runtime.GOOS)
-	if st.req.UnsandboxedOptOut {
+	if missing && st.req.UnsandboxedOptOut {
 		remedy += ", or pass " + flagAllowUnsandboxed + " " + optOutEffect(def, owned)
 	}
-	return st.refuse(codeReviewSandboxUnavailable, fmt.Sprintf("review sandbox unavailable: %s — %s does not "+
+	ref := st.refuse(codeReviewSandboxUnavailable, fmt.Sprintf("review sandbox unavailable: %s — %s does not "+
 		"review unsandboxed%s; %s", why, def.Name, reason, remedy))
+	ref.SandboxMissing = missing
+	return ref
 }
 
 func sandboxRemedy(goos string) string {

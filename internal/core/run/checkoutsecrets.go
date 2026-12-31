@@ -56,10 +56,11 @@ func (st *state) checkoutSecrets(ctx context.Context, env []string) (*checkoutSe
 }
 
 // changedBlobs has the git name of the content that the change gives each of
-// its files.
+// its files, empty where the diff does not say.
 func changedBlobs(diff string) map[string]string {
 	blobs := map[string]string{}
 	hunks.Cut(diff, func(f *hunks.File, section string) bool {
+		blobs[f.Path] = ""
 		if blob := newBlob(section); len(blob) >= shortestBlob {
 			blobs[f.Path] = blob
 		}
@@ -175,9 +176,8 @@ func (c *checkoutSecrets) files(keep func(string) bool) (ranks [secretRanks][]st
 		//nolint:errcheck // only a stop at the time limit ends the walk
 		_ = filepath.WalkDir(root, walk.visit)
 		if walk.late {
-			return ranks, jq.NewErrf("%s is too large to look through for secret files in %s, and the agent could "+
-				"read those that were not found by their absolute path; nothing ran: review from a smaller checkout, "+
-				"such as a fresh clone", root, checkoutWalkLimit)
+			return ranks, &unhiddenError{text: core.Msgf("%s is too large to look through for secret files in %s, and the "+
+				"agent could read those that were not found by their absolute path; nothing ran", root, checkoutWalkLimit)}
 		}
 		if len(walk.found) == 0 {
 			continue
@@ -302,15 +302,48 @@ func (b *reviewBox) withholdSecrets(view *hostsandbox.View, bin string, hidden [
 func (b *reviewBox) judgeLeft(left, ofChange []string) error {
 	theirs := slices.DeleteFunc(slices.Clone(left), func(p string) bool { return !slices.Contains(ofChange, p) })
 	if yours := len(left) - len(theirs); yours > 0 {
-		return jq.NewErrf("the review sandbox has no room to hide %d secret file(s) of your checkout, and the agent "+
-			"could read them by their absolute path: %s; nothing ran: move them out of the checkout, or delete those "+
-			"that you do not need, such as an old node_modules", yours, capList(left[:yours]))
+		return b.secrets.noRoom(left[:yours])
 	}
 	if len(theirs) > 0 {
 		b.notes = append(b.notes, core.Msgf("the change brings more secret files than the review sandbox has room to "+
 			"hide: the agent can read %d of them by their absolute path, as the change has them: %s", len(theirs), capList(theirs)))
 	}
 	return nil
+}
+
+type unhiddenError struct{ text string }
+
+// Error implements error.
+func (e *unhiddenError) Error() string { return e.text }
+
+// noRoom says whose files are left. The ones that the change names too may be
+// its own, where the diff does not say what is in them.
+func (c *checkoutSecrets) noRoom(left []string) error {
+	var yours, named []string
+	for _, path := range left {
+		if c.named(path) {
+			named = append(named, path)
+		} else {
+			yours = append(yours, path)
+		}
+	}
+	var parts []string
+	if len(yours) > 0 {
+		parts = append(parts, core.Msgf("%d that the change does not touch (%s)", len(yours), capList(yours)))
+	}
+	if len(named) > 0 {
+		parts = append(parts, core.Msgf("%d that the change names too (%s)", len(named), capList(named)))
+	}
+	return &unhiddenError{text: fmt.Sprintf("the review sandbox has no room to hide %d secret file(s) that lie in the "+
+		"checkout, and the agent could read them by their absolute path: %s; nothing ran", len(left), strings.Join(parts, ", and "))}
+}
+
+func (c *checkoutSecrets) named(path string) bool {
+	return slices.ContainsFunc(c.roots, func(root string) bool {
+		rel, err := filepath.Rel(root, path)
+		_, ok := c.change[filepath.ToSlash(rel)]
+		return err == nil && ok
+	})
 }
 
 func existingDirs(paths, hidden []string) []string {

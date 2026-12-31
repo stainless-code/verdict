@@ -1085,7 +1085,7 @@ func (st *state) verdict(ctx context.Context, args *launchArgs, spawn spawned, s
 		ref.SnapshotTimedOut = true
 		return ref
 	case policyFailed:
-		return st.refuse(codeReviewSandboxUnavailable, fmt.Sprintf("review sandbox policy refused: %v — nothing ran", policy))
+		return st.policyRefused(policy)
 	case unsafeSeed:
 		return st.refuse(codeSeedPathUnsafe, fmt.Sprintf("%v — nothing ran", seed))
 	case spawnErr != nil:
