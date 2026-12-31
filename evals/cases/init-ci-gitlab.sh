@@ -153,7 +153,7 @@ assert_file_grep "the route to the pipeline file exists" "$ROOT" "^  - local: $W
 assert_file_grep "the next line names both committed files" "$EVAL_OUT" \
   ', commit \.gitlab/ci/verdict-review\.yml and \.gitlab-ci\.yml with \.verdict/, '
 assert_file_grep "the next line names the agent, glab, the key and the token" "$EVAL_OUT" \
-  '^next: add the steps that install claude and glab .* ANTHROPIC_API_KEY and GITLAB_TOKEN '
+  '^next: add the steps that install claude and glab .* ANTHROPIC_API_KEY (a key with a spend limit at your provider) and GITLAB_TOKEN '
 assert_file_grep "the next line names the CI/CD variable store" "$EVAL_OUT" 'set the CI/CD variable VERDICT_VERSION'
 
 cp "$WF" "$EVAL_SANDBOX/ci-gitlab-wf-copy.yml"
