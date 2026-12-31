@@ -41,6 +41,11 @@ type RepositorySum struct {
 	Unknown    int
 }
 
+// MTD is the sum as the checks of a limit read it.
+func (s *RepositorySum) MTD(month string) MTD {
+	return MTD{Month: month, KnownUSD: s.USD, KnownCount: s.Known, UnknownCount: s.Unknown}
+}
+
 // MonthFile is where the receipts of a month lie, below the user's state
 // folder base: one line for each.
 func MonthFile(base, month string) string {

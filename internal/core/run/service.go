@@ -123,6 +123,7 @@ func execute(ctx context.Context, st *state) (resp *core.RunResponse, ref *core.
 	defer func() {
 		ref = st.limitFirst(ref)
 		st.sayCost(ref)
+		st.keepMonth(context.WithoutCancel(ctx))
 		st.carry(resp, ref)
 	}()
 	st.meter = &meter{}

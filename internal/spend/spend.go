@@ -115,12 +115,19 @@ func decimal(value float64) *big.Rat {
 
 // Policy has invocation-only consent; captured settings cannot grant it.
 type Policy struct {
+	// Monthly are both monthly limits, and MonthlyCap is the lower of them.
+	Monthly      *MonthlyLimits
 	Budget       string
 	Personal     string
 	MonthlyCap   string
 	RequireKnown bool
 	EnforceCap   bool
 }
+
+// MonthlyLimits are the two limits of a month, "" for one that is not set.
+// Yours holds for all your repositories on this computer, the repository's for
+// the one under review.
+type MonthlyLimits struct{ Yours, Repository string }
 
 // Authorization names the existing refusal vocabulary without rendering it.
 type Authorization struct {

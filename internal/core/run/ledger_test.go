@@ -17,7 +17,7 @@ func TestMonthlyCapRefusesAnUnreadableReceiptDespiteConsent(t *testing.T) {
 		`[{"at":"2026-05-01T12:00:00Z","projected_usd":9`)
 	st := monthlyState(t, root, &scripted{}, false)
 	st.req.ConsentOverBudget = true
-	ref := st.authorizeMonthlyCap(proj, spend.Policy{MonthlyCap: "10"})
+	ref := st.authorizeMonthlyCap(t.Context(), proj, spend.Policy{MonthlyCap: "10"})
 	if ref == nil || ref.Code != "spend-unreadable" {
 		t.Fatalf("monthly over an unreadable receipt = %v, want spend-unreadable", ref)
 	}

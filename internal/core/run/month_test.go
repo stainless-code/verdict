@@ -1,0 +1,102 @@
+package run
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/stainless-code/verdict/internal/core"
+	"github.com/stainless-code/verdict/internal/spend"
+)
+
+// monthlyRun is a review in a repository that cost $1.50 this month, beside
+// another one that cost $9 on the same computer.
+func monthlyRun(t *testing.T, policy *spend.Policy) *state {
+	t.Helper()
+	root := fixtureRoot(t)
+	writeMTDReceipts(t, root, `[{"at":"2026-05-01T12:00:00Z","projected_usd":1.5,"invocation_id":"i1","execution_id":"mtd-1","priced_by":"measured"}]`)
+	st := monthlyState(t, root, &scripted{}, false)
+	base := t.TempDir()
+	st.req.Env["XDG_STATE_HOME"] = base
+	if err := spend.AddToMonth(base, "2026-05", []spend.Entry{
+		{ID: "invocation:other", At: "2026-05-02T12:00:00Z", Repository: "github.com/acme/site", USD: "9"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	st.req.SpendPolicy = policy
+	return st
+}
+
+func costing(usd float64) spend.Projection { return spend.Projection{Total: &usd} }
+
+// Your own limit is one for all your repositories, and a repository's holds for
+// that one only.
+func TestWhoseMonthlyLimitCountsWhat(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		policy spend.Policy
+		says   []string
+	}{
+		"your own": {
+			spend.Policy{MonthlyCap: "11", Monthly: &spend.MonthlyLimits{Yours: "11"}},
+			[]string{"$10.5", "all your repositories on this computer", "github.com/acme/site $9"},
+		},
+		"the repository's":          {spend.Policy{MonthlyCap: "11", Monthly: &spend.MonthlyLimits{Repository: "11"}}, nil},
+		"the repository's, reached": {spend.Policy{MonthlyCap: "2", Monthly: &spend.MonthlyLimits{Repository: "2"}}, []string{"$1.5", "this repository"}},
+		"both, yours first":         {spend.Policy{MonthlyCap: "5", Monthly: &spend.MonthlyLimits{Repository: "5", Yours: "11"}}, []string{"$10.5"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			st := monthlyRun(t, &tc.policy)
+			ref := st.authorizeMonthlyCap(t.Context(), costing(1), tc.policy)
+			if tc.says != nil {
+				requireRefusal(t, ref, tc.says)
+			} else if ref != nil {
+				t.Errorf("refused: %v", ref)
+			}
+		})
+	}
+}
+
+func TestEarlierRunsAreToldOfOnce(t *testing.T) {
+	t.Parallel()
+	policy := spend.Policy{MonthlyCap: "100", Monthly: &spend.MonthlyLimits{Yours: "100"}}
+	st := monthlyRun(t, &policy)
+	for range 2 {
+		if ref := st.authorizeMonthlyCap(t.Context(), costing(1), policy); ref != nil {
+			t.Fatal(ref)
+		}
+	}
+	if said := strings.Join(st.warnings, "\n"); strings.Count(said, "$1.5 from earlier runs in ") != 1 {
+		t.Errorf("warnings = %q, want the earlier spend once", said)
+	}
+}
+
+// Another repository's limit has to see what this review cost.
+func TestAReviewWithoutALimitIsKeptForTheMonth(t *testing.T) {
+	t.Parallel()
+	req, _, _ := oneReviewer(t, earlyReview, core.Result{Stdout: pricedAnswer("done", "0.25")}, nil)
+	base := t.TempDir()
+	req.Env["XDG_STATE_HOME"], req.SpendReceipt = base, true
+	if _, ref := Run(t.Context(), req); ref != nil {
+		t.Fatal(ref)
+	}
+	entries, err := spend.ReadMonth(base, spend.MonthFor(req.Now()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if total, _ := spend.SumMonth(entries); total.USD != "0.25" || total.Known != 1 {
+		t.Errorf("month = %+v, want the one review for $0.25", total)
+	}
+}
+
+func requireRefusal(t *testing.T, ref *core.RefusalError, says []string) {
+	t.Helper()
+	if ref == nil || ref.Code != codeSpendCapped {
+		t.Fatalf("refusal = %v, want %s", ref, codeSpendCapped)
+	}
+	for _, want := range says {
+		if !strings.Contains(ref.Message, want) {
+			t.Errorf("message %q lacks %q", ref.Message, want)
+		}
+	}
+}

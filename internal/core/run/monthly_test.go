@@ -77,10 +77,10 @@ func TestMonthlyCapRefusesBeforeLaunch(t *testing.T) {
 		t.Fatalf("monthly over-cap = %v, want spend-capped", ref)
 	}
 	st.req.ConsentOverBudget = true
-	if ref := st.authorizeMonthlyCap(proj, spend.Policy{MonthlyCap: "3"}); ref != nil {
+	if ref := st.authorizeMonthlyCap(t.Context(), proj, spend.Policy{MonthlyCap: "3"}); ref != nil {
 		t.Fatalf("consented monthly = %v, want nil", ref)
 	}
-	if r := monthlyState(t, root, &scripted{}, false).authorizeMonthlyCap(proj, spend.Policy{MonthlyCap: "3"}); r == nil || r.Code != "spend-capped" {
+	if r := monthlyState(t, root, &scripted{}, false).authorizeMonthlyCap(t.Context(), proj, spend.Policy{MonthlyCap: "3"}); r == nil || r.Code != "spend-capped" {
 		t.Fatalf("unconsented monthly = %v, want spend-capped", r)
 	}
 }
@@ -89,7 +89,7 @@ func TestMonthlyCapUnderStays(t *testing.T) {
 	t.Parallel()
 	root, _, proj := setupMonthlyBundle(t, "", `[{"at":"2026-05-01T12:00:00Z","projected_usd":1,"execution_id":"mtd-1"}]`)
 	st := monthlyState(t, root, &scripted{}, false)
-	if ref := st.authorizeMonthlyCap(proj, spend.Policy{MonthlyCap: "10"}); ref != nil {
+	if ref := st.authorizeMonthlyCap(t.Context(), proj, spend.Policy{MonthlyCap: "10"}); ref != nil {
 		t.Fatalf("under cap = %v, want nil", ref)
 	}
 }
@@ -99,11 +99,11 @@ func TestMonthlyUnknownStrict(t *testing.T) {
 	root, _, _ := setupMonthlyBundle(t, "", `[{"at":"2026-05-01T12:00:00Z","projected_usd":null,"execution_id":"mtd-1"}]`)
 	st := monthlyState(t, root, &scripted{}, true)
 	p := spend.Projection{Unknown: []string{"x"}}
-	if ref := st.authorizeMonthlyCap(p, spend.Policy{MonthlyCap: "100", RequireKnown: true}); ref == nil || ref.Code != "budget-unknown" {
+	if ref := st.authorizeMonthlyCap(t.Context(), p, spend.Policy{MonthlyCap: "100", RequireKnown: true}); ref == nil || ref.Code != "budget-unknown" {
 		t.Fatalf("strict unknown = %v, want budget-unknown", ref)
 	}
 	st.req.ConsentOverBudget = true
-	if ref := st.authorizeMonthlyCap(p, spend.Policy{MonthlyCap: "100", RequireKnown: true}); ref != nil {
+	if ref := st.authorizeMonthlyCap(t.Context(), p, spend.Policy{MonthlyCap: "100", RequireKnown: true}); ref != nil {
 		t.Fatalf("consented strict = %v, want nil", ref)
 	}
 }
@@ -113,7 +113,7 @@ func TestMonthlyUnknownStrictNamesOnlyProjection(t *testing.T) {
 	root, _, _ := setupMonthlyBundle(t, "", `[{"at":"2026-05-01T12:00:00Z","projected_usd":1,"execution_id":"mtd-1"}]`)
 	st := monthlyState(t, root, &scripted{}, true)
 	p := spend.Projection{Unknown: []string{"x"}}
-	ref := st.authorizeMonthlyCap(p, spend.Policy{MonthlyCap: "100", RequireKnown: true})
+	ref := st.authorizeMonthlyCap(t.Context(), p, spend.Policy{MonthlyCap: "100", RequireKnown: true})
 	if ref == nil || ref.Code != "budget-unknown" {
 		t.Fatalf("projection-only strict = %v, want budget-unknown", ref)
 	}
@@ -127,7 +127,7 @@ func TestMonthlyUnknownLenientWarns(t *testing.T) {
 	root, _, _ := setupMonthlyBundle(t, "", `[{"at":"2026-05-01T12:00:00Z","projected_usd":null,"execution_id":"mtd-1"}]`)
 	st := monthlyState(t, root, &scripted{}, false)
 	p := spend.Projection{Unknown: []string{"x"}}
-	if ref := st.authorizeMonthlyCap(p, spend.Policy{MonthlyCap: "100"}); ref != nil {
+	if ref := st.authorizeMonthlyCap(t.Context(), p, spend.Policy{MonthlyCap: "100"}); ref != nil {
 		t.Fatalf("lenient unknown = %v, want nil (warn only)", ref)
 	}
 	if len(st.warnings) == 0 {
@@ -139,7 +139,7 @@ func TestMonthlyUnknownProjectionRefusesOnKnownMTD(t *testing.T) {
 	t.Parallel()
 	st := monthlyCapState(t, "3", "200")
 	unpriced := spend.Projection{}
-	ref := st.authorizeMonthlyCap(unpriced, spend.Policy{MonthlyCap: "3"})
+	ref := st.authorizeMonthlyCap(t.Context(), unpriced, spend.Policy{MonthlyCap: "3"})
 	if ref == nil || ref.Code != "spend-capped" {
 		t.Fatalf("unknown-projection over-cap = %v, want spend-capped", ref)
 	}
@@ -148,7 +148,7 @@ func TestMonthlyUnknownProjectionRefusesOnKnownMTD(t *testing.T) {
 		t.Fatalf("refusal = %q, want MTD $200, cap $3, and unknown projection named", ref.Message)
 	}
 	st.req.ConsentOverBudget = true
-	if ref := st.authorizeMonthlyCap(unpriced, spend.Policy{MonthlyCap: "3"}); ref != nil {
+	if ref := st.authorizeMonthlyCap(t.Context(), unpriced, spend.Policy{MonthlyCap: "3"}); ref != nil {
 		t.Fatalf("consented unknown-projection = %v, want nil", ref)
 	}
 }
@@ -157,7 +157,7 @@ func TestMonthlyUnknownProjectionWarnsUnderCap(t *testing.T) {
 	t.Parallel()
 	st := monthlyCapState(t, "3", "1")
 	unpriced := spend.Projection{}
-	if ref := st.authorizeMonthlyCap(unpriced, spend.Policy{MonthlyCap: "3"}); ref != nil {
+	if ref := st.authorizeMonthlyCap(t.Context(), unpriced, spend.Policy{MonthlyCap: "3"}); ref != nil {
 		t.Fatalf("unknown-projection under-cap = %v, want nil (warn only)", ref)
 	}
 	if len(st.warnings) == 0 {
@@ -186,7 +186,7 @@ func TestMonthlyUnpricedProjectionStrict(t *testing.T) {
 	root, _, _ := setupMonthlyBundle(t, "", "")
 	st := monthlyState(t, root, &scripted{}, true)
 	p := spend.Projection{Unknown: []string{"finder-1-discovery-1"}}
-	if ref := st.authorizeMonthlyCap(p, spend.Policy{MonthlyCap: "100", RequireKnown: true}); ref == nil || ref.Code != "budget-unknown" {
+	if ref := st.authorizeMonthlyCap(t.Context(), p, spend.Policy{MonthlyCap: "100", RequireKnown: true}); ref == nil || ref.Code != "budget-unknown" {
 		t.Fatalf("unpriced projection strict = %v, want budget-unknown", ref)
 	}
 }
@@ -210,7 +210,7 @@ func TestSpendPolicyPreservesCapturedMonthlyCap(t *testing.T) {
 		if got.MonthlyCap != "3" {
 			t.Fatalf("SpendPolicy %+v preserved MonthlyCap = %q, want 3", cli, got.MonthlyCap)
 		}
-		if ref := st.authorizeMonthlyCap(proj, got); ref == nil || ref.Code != "spend-capped" {
+		if ref := st.authorizeMonthlyCap(t.Context(), proj, got); ref == nil || ref.Code != "spend-capped" {
 			t.Fatalf("preserved-cap policy %+v = %v, want spend-capped (10 + 2 > 3)", got, ref)
 		}
 	}
@@ -249,7 +249,7 @@ func TestMonthlyCapEffectiveRefusesAtTwelve(t *testing.T) {
 	root, _, _ := setupMonthlyBundle(t, "", `[{"at":"2026-05-01T12:00:00Z","projected_usd":12,"execution_id":"mtd-1"}]`)
 	st := monthlyState(t, root, &scripted{}, false)
 	zero := 0.0
-	if ref := st.authorizeMonthlyCap(spend.Projection{Total: &zero}, spend.Policy{MonthlyCap: "10"}); ref == nil || ref.Code != "spend-capped" {
+	if ref := st.authorizeMonthlyCap(t.Context(), spend.Projection{Total: &zero}, spend.Policy{MonthlyCap: "10"}); ref == nil || ref.Code != "spend-capped" {
 		t.Fatalf("effective-10 over-cap = %v, want spend-capped", ref)
 	}
 }
@@ -283,11 +283,11 @@ func TestPerInvocationConsentNotPersisted(t *testing.T) {
 	root, _, proj := setupMonthlyBundle(t, "", `[{"at":"2026-05-01T12:00:00Z","projected_usd":10,"execution_id":"mtd-1"}]`)
 	st1 := monthlyState(t, root, &scripted{}, false)
 	st1.req.ConsentOverBudget = true
-	if ref := st1.authorizeMonthlyCap(proj, spend.Policy{MonthlyCap: "3"}); ref != nil {
+	if ref := st1.authorizeMonthlyCap(t.Context(), proj, spend.Policy{MonthlyCap: "3"}); ref != nil {
 		t.Fatalf("consented = %v, want nil", ref)
 	}
 	st2 := monthlyState(t, root, &scripted{}, false)
-	if ref := st2.authorizeMonthlyCap(proj, spend.Policy{MonthlyCap: "3"}); ref == nil || ref.Code != "spend-capped" {
+	if ref := st2.authorizeMonthlyCap(t.Context(), proj, spend.Policy{MonthlyCap: "3"}); ref == nil || ref.Code != "spend-capped" {
 		t.Fatalf("unconsented after consent = %v, want spend-capped (not persisted)", ref)
 	}
 }
@@ -508,15 +508,13 @@ func TestMonthlyCapRefusalRoundsAndNamesKeys(t *testing.T) {
 	root, _, proj := setupMonthlyBundle(t, "", `[{"at":"2026-05-01T12:00:00Z","execution_id":"mtd-1",`+
 		`"scope":"invocation","invocation_id":"mtd-1@1","projected_usd":1.30604299999999994,"priced_by":"measured"}]`)
 	st := monthlyState(t, root, &scripted{}, false)
-	ref := st.authorizeMonthlyCap(proj, spend.Policy{MonthlyCap: "1"})
+	ref := st.authorizeMonthlyCap(t.Context(), proj, spend.Policy{MonthlyCap: "1"})
 	if ref == nil || ref.Code != "spend-capped" {
 		t.Fatalf("monthly over-cap = %v, want spend-capped", ref)
 	}
-	want := "monthly spend ceiling $1 exceeded — month-to-date $1.306 plus projected $2 = $3.306 — " +
-		"pass run --consent-over-budget for this invocation or raise the monthly ceiling, whichever is lower. " +
-		"Your own is spend.monthly_budget_usd in the operator settings: raise it and fetch again, " +
-		"a review keeps the limits of its fetch. The repository's is defaults.monthly_budget_usd in " +
-		".verdict/config.json: get the change onto the base branch, then fetch again"
+	want := "monthly spend ceiling $1 exceeded in this checkout — month-to-date $1.306 plus projected $2 = $3.306 — " +
+		"pass run --consent-over-budget for this invocation or raise your own limit, " +
+		"spend.monthly_budget_usd in the operator settings, and fetch again: a review keeps the limits of its fetch"
 	if ref.Message != want {
 		t.Fatalf("message = %q\nwant      %q", ref.Message, want)
 	}
@@ -524,12 +522,11 @@ func TestMonthlyCapRefusalRoundsAndNamesKeys(t *testing.T) {
 
 func TestMonthlyCapRefusalNeverPrintsUnderTheCeiling(t *testing.T) {
 	t.Parallel()
-	policy := spend.Policy{MonthlyCap: "1"}
-	alone := monthlyExceedsMessage(policy, spend.MTD{KnownUSD: "1.00004"}, "", "1.00004")
+	alone := monthlyExceedsMessage(&monthlyLimit{usd: "1", spent: spend.MTD{KnownUSD: "1.00004"}}, "", "1.00004")
 	if !strings.Contains(alone, "month-to-date $1.0001 exceeds it alone, with the pending projection unknown") {
 		t.Errorf("unknown-projection message = %q, want month-to-date $1.0001", alone)
 	}
-	summed := monthlyExceedsMessage(policy, spend.MTD{KnownUSD: "0.5"}, "0.50004", "1.00004")
+	summed := monthlyExceedsMessage(&monthlyLimit{usd: "1", spent: spend.MTD{KnownUSD: "0.5"}}, "0.50004", "1.00004")
 	if !strings.Contains(summed, "= $1.0001 —") {
 		t.Errorf("summed message = %q, want the total rounded up to $1.0001", summed)
 	}

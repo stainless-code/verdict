@@ -7,7 +7,6 @@ import (
 
 	"github.com/stainless-code/verdict/internal/agentusage"
 	"github.com/stainless-code/verdict/internal/core"
-	"github.com/stainless-code/verdict/internal/readcommon"
 	"github.com/stainless-code/verdict/internal/spend"
 )
 
@@ -94,12 +93,18 @@ func (st *state) monthLeft(ctx context.Context, dir string) *core.RefusalError {
 	if ref := st.noteSpentSoFar(ctx, dir); ref != nil {
 		return ref
 	}
-	mtd := spend.AggregateMTD(readcommon.StateDir(st.req.RepoRootPath()), st.now())
-	switch {
-	case len(mtd.Unreadable) > 0:
-		return readcommon.SpendUnreadable(mtd.Unreadable...)
-	case spend.Exceeds(mtd.KnownUSD, policy.MonthlyCap):
-		return st.refuse(codeSpendCapped, monthlyExceedsMessage(policy, mtd, "", mtd.KnownUSD))
+	sums, ref := st.monthSoFar(ctx)
+	if ref != nil {
+		return ref
+	}
+	return st.monthUsedUp(sums.limits(policy))
+}
+
+func (st *state) monthUsedUp(limits []*monthlyLimit) *core.RefusalError {
+	for _, limit := range limits {
+		if spend.Exceeds(limit.spent.KnownUSD, limit.usd) {
+			return st.refuse(codeSpendCapped, monthlyExceedsMessage(limit, "", limit.spent.KnownUSD))
+		}
 	}
 	return nil
 }

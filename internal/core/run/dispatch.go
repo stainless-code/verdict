@@ -117,7 +117,7 @@ func (st *state) authorizeSpawn(ctx context.Context, dir, launchID, model string
 		return st.warnings, ref
 	}
 	defer unlock()
-	if ref := st.authorizeMonthlyCap(spend.Projection{}, policy); ref != nil {
+	if ref := st.authorizeMonthlyCap(ctx, spend.Projection{}, policy); ref != nil {
 		return st.warnings, ref
 	}
 	record := jq.NewObj("at", core.NowUTC(st.now()), "execution_id", launchID, "scope", spend.ScopeSpawn,
@@ -190,6 +190,7 @@ func personalPolicy(settings config.PersonalSpend) *spend.Policy {
 	}
 	if settings.MonthlyBudgetUSD != nil {
 		policy.MonthlyCap = strconv.FormatFloat(*settings.MonthlyBudgetUSD, 'f', -1, personalFloatBits)
+		policy.Monthly = &spend.MonthlyLimits{Yours: policy.MonthlyCap}
 	}
 	return policy
 }
