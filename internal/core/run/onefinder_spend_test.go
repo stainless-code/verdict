@@ -209,6 +209,8 @@ func TestACutStderrShowsNoPartOfASecret(t *testing.T) {
 		"one long line":         secret[4001:] + long + "the reason",
 		"a header of its own":   "c dXNlcjprM3ktazN5LQ==\nthe reason",
 		"no secret, one line":   long + "the reason",
+		"one line that ends":    long + "the reason\n",
+		"one line, and an exit": long + "the reason\nexit 1\n",
 		"no secret, many lines": "half a line\n" + long + "\nthe reason",
 	} {
 		t.Run(name, func(t *testing.T) {

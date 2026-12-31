@@ -42,7 +42,8 @@ const longestUnknown = 4 << 10
 
 // afterCut drops the start of a text that was cut anywhere: the rest of a
 // secret the cut went through, which redaction would not know, and the rest of
-// that line. Of a text that is one long line it keeps the end.
+// that line. Of a long line only so much goes as such a rest can take: its end
+// can be all there is.
 func afterCut(text string, secrets []string) string {
 	rest := 0
 	for _, secret := range secrets {
@@ -51,10 +52,11 @@ func afterCut(text string, secrets []string) string {
 		}
 	}
 	text = text[rest:]
-	if _, lines, ok := strings.Cut(text, newline); ok {
-		return lines
+	line := strings.Index(text, newline) + 1
+	if line == 0 {
+		line = len(text)
 	}
-	return text[min(len(text), longestUnknown):]
+	return text[min(line, longestUnknown):]
 }
 
 // overlap is the length of the longest end of secret that text begins with.
