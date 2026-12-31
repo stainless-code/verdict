@@ -32,12 +32,11 @@ const (
 // further in are not asked: they have manifests of their own, and the one that
 // brought verdict along would lose its other packages.
 func ownerOf(exe string) (npmOwner, bool) {
-	path := filepath.ToSlash(exe)
-	at := strings.Index(path, nodeModulesSeg)
-	if at < 0 {
+	outer, inside, ok := strings.Cut(filepath.ToSlash(exe), nodeModulesSeg)
+	if !ok {
 		return npmOwner{}, false
 	}
-	dir, inside := filepath.FromSlash(path[:at]), path[at+len(nodeModulesSeg):]
+	dir := filepath.FromSlash(outer)
 	if owner, ok := globalOwner(dir, inside); ok {
 		return owner, true
 	}
@@ -83,8 +82,8 @@ type manifest struct {
 	DevDependencies      map[string]any  `json:"devDependencies"`
 	OptionalDependencies map[string]any  `json:"optionalDependencies"`
 	PeerDependencies     map[string]any  `json:"peerDependencies"`
-	Workspaces           json.RawMessage `json:"workspaces"`
 	PackageManager       string          `json:"packageManager"`
+	Workspaces           json.RawMessage `json:"workspaces"`
 }
 
 func readManifest(dir string) (manifest, bool) {
@@ -120,28 +119,36 @@ func projectOwner(dir string) (npmOwner, bool) {
 // workspaceNaming is the first package of a workspace that names verdict,
 // which npm keeps in the node_modules of the whole workspace.
 func workspaceNaming(dir string, m *manifest) string {
-	var patterns []string
-	if json.Unmarshal(m.Workspaces, &patterns) != nil {
-		var held struct {
-			Packages []string `json:"packages"`
-		}
-		if json.Unmarshal(m.Workspaces, &held) != nil {
-			return ""
-		}
-		patterns = held.Packages
-	}
-	for _, pattern := range patterns {
+	for _, pattern := range m.workspacePatterns() {
 		found, err := filepath.Glob(filepath.Join(dir, filepath.FromSlash(pattern)))
 		if err != nil {
 			continue
 		}
-		for _, member := range found {
-			if inner, ok := readManifest(member); ok && inner.namesVerdict() {
-				return member
-			}
+		if i := slices.IndexFunc(found, folderNamesVerdict); i >= 0 {
+			return found[i]
 		}
 	}
 	return ""
+}
+
+func folderNamesVerdict(dir string) bool {
+	m, ok := readManifest(dir)
+	return ok && m.namesVerdict()
+}
+
+// workspacePatterns reads the two ways a manifest lists its packages.
+func (m *manifest) workspacePatterns() []string {
+	var patterns []string
+	if json.Unmarshal(m.Workspaces, &patterns) == nil {
+		return patterns
+	}
+	var held struct {
+		Packages []string `json:"packages"`
+	}
+	if json.Unmarshal(m.Workspaces, &held) != nil {
+		return nil
+	}
+	return held.Packages
 }
 
 // projectCommands is how each package manager updates and removes a package a
@@ -168,23 +175,27 @@ var lockFiles = []struct{ name, manager string }{
 // workspace has them at its root.
 func projectManager(dir string) string {
 	for range projectWalkDepth {
-		if m, ok := readManifest(dir); ok {
-			name, _, _ := strings.Cut(m.PackageManager, "@")
-			if _, known := projectCommands[name]; known {
-				return name
-			}
-		}
-		for _, lock := range lockFiles {
-			if isFile(filepath.Join(dir, lock.name)) {
-				return lock.manager
-			}
-		}
-		if filepath.Dir(dir) == dir {
-			break
+		if manager := folderManager(dir); manager != "" {
+			return manager
 		}
 		dir = filepath.Dir(dir)
 	}
 	return ChannelNPM
+}
+
+func folderManager(dir string) string {
+	if m, ok := readManifest(dir); ok {
+		name, _, _ := strings.Cut(m.PackageManager, "@")
+		if _, known := projectCommands[name]; known {
+			return name
+		}
+	}
+	for _, lock := range lockFiles {
+		if isFile(filepath.Join(dir, lock.name)) {
+			return lock.manager
+		}
+	}
+	return ""
 }
 
 func isFile(path string) bool {

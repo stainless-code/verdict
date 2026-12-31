@@ -9,6 +9,7 @@ import (
 	"crypto/sha512"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
@@ -52,14 +53,18 @@ func TestThePrintedCommandLeavesEverythingElseAlone(t *testing.T) {
 		"bun project":       project("bun", "bun install"),
 	} {
 		t.Run(name, func(t *testing.T) {
-			if _, err := exec.LookPath(l.manager); err != nil {
-				t.Skip(l.manager + " is not installed")
-			}
-			for _, removing := range []bool{false, true} {
-				checkPrintedCommand(t, l, removing, registry)
-			}
+			checkBothCommands(t, l, registry)
 		})
 	}
+}
+
+func checkBothCommands(t *testing.T, l layout, registry string) {
+	t.Helper()
+	if _, err := exec.LookPath(l.manager); err != nil {
+		t.Skip(l.manager + " is not installed")
+	}
+	checkPrintedCommand(t, l, false, registry)
+	checkPrintedCommand(t, l, true, registry)
 }
 
 type layout struct {
@@ -182,15 +187,16 @@ func installedVersions(t *testing.T, dir string) map[string]string {
 
 func walkPackages(t *testing.T, dir string, each func(name, version, at string)) {
 	t.Helper()
-	read := func(at string) {
-		var m struct{ Name, Version string }
-		if raw, err := os.ReadFile(filepath.Join(at, "package.json")); err == nil && json.Unmarshal(raw, &m) == nil {
-			each(m.Name, m.Version, at)
+	err := filepath.WalkDir(dir, func(path string, _ fs.DirEntry, err error) error {
+		if err != nil || !strings.Contains(path, "node_modules") {
+			return nil //nolint:nilerr // a link to nowhere holds no package
 		}
-	}
-	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
-		if err == nil && strings.Contains(path, "node_modules") && (d.IsDir() || d.Type()&fs.ModeSymlink != 0) {
-			read(path)
+		var m struct {
+			Name    string `json:"name"`
+			Version string `json:"version"`
+		}
+		if raw, err := os.ReadFile(filepath.Join(path, "package.json")); err == nil && json.Unmarshal(raw, &m) == nil {
+			each(m.Name, m.Version, path)
 		}
 		return nil
 	})
@@ -199,70 +205,89 @@ func walkPackages(t *testing.T, dir string, each func(name, version, at string))
 	}
 }
 
+// npmRegistry serves the packages it was given.
+type npmRegistry struct {
+	tarballs map[string][]byte
+	docs     map[string][]byte
+	url      string
+}
+
+func (n *npmRegistry) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	body, ok := n.tarballs[r.URL.Path]
+	if !ok {
+		w.Header().Set("Content-Type", "application/json")
+		body, ok = n.docs[strings.TrimPrefix(r.URL.Path, "/")]
+	}
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	w.Write(body) //nolint:errcheck // the client that went away is a package manager that fails by itself
+}
+
 // fakeRegistry serves verdict, the package that holds its binary, and one
 // package more, the first two in versions 1.0.0 and 2.0.0.
 func fakeRegistry(t *testing.T) string {
 	t.Helper()
-	tarballs, docs := map[string][]byte{}, map[string]any{}
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if body, ok := tarballs[r.URL.Path]; ok {
-			_, _ = w.Write(body)
-			return
-		}
-		doc, ok := docs[strings.TrimPrefix(r.URL.Path, "/")]
-		if !ok {
-			http.NotFound(w, r)
-			return
-		}
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(doc)
-	}))
+	n := &npmRegistry{tarballs: map[string][]byte{}, docs: map[string][]byte{}}
+	server := httptest.NewServer(n)
 	t.Cleanup(server.Close)
-	add := func(name, latest string, versions ...string) {
-		all := map[string]any{}
-		for _, version := range versions {
-			m := map[string]any{"name": name, "version": version}
-			if name == verdictPackage {
-				m["dependencies"] = map[string]string{platformPackage: version}
-			}
-			path := "/tarballs/" + strings.ReplaceAll(name, "/", "_") + "-" + version + ".tgz"
-			tarballs[path] = packed(t, m)
-			sum := sha512.Sum512(tarballs[path])
-			m["dist"] = map[string]string{
-				"tarball": server.URL + path, "integrity": "sha512-" + base64.StdEncoding.EncodeToString(sum[:]),
-			}
-			all[version] = m
-		}
-		docs[name] = map[string]any{"name": name, "dist-tags": map[string]string{"latest": latest}, "versions": all}
-	}
-	add(verdictPackage, "2.0.0", "1.0.0", "2.0.0")
-	add(platformPackage, "2.0.0", "1.0.0", "2.0.0")
-	add(bystander, "1.0.0", "1.0.0")
+	n.url = server.URL
+	n.add(t, verdictPackage, "1.0.0", "2.0.0")
+	n.add(t, platformPackage, "1.0.0", "2.0.0")
+	n.add(t, bystander, "1.0.0")
 	return server.URL + "/"
+}
+
+func (n *npmRegistry) add(t *testing.T, name string, versions ...string) {
+	t.Helper()
+	all, latest := map[string]any{}, ""
+	for _, version := range versions {
+		all[version], latest = n.release(t, name, version), version
+	}
+	n.docs[name] = marshaled(t, map[string]any{"name": name, "dist-tags": map[string]string{"latest": latest}, "versions": all})
+}
+
+func (n *npmRegistry) release(t *testing.T, name, version string) map[string]any {
+	t.Helper()
+	m := map[string]any{"name": name, "version": version}
+	if name == verdictPackage {
+		m["dependencies"] = map[string]string{platformPackage: version}
+	}
+	path := "/tarballs/" + strings.ReplaceAll(name, "/", "_") + "-" + version + ".tgz"
+	n.tarballs[path] = packed(t, m)
+	sum := sha512.Sum512(n.tarballs[path])
+	m["dist"] = map[string]string{"tarball": n.url + path, "integrity": "sha512-" + base64.StdEncoding.EncodeToString(sum[:])}
+	return m
+}
+
+func marshaled(t *testing.T, doc any) []byte {
+	t.Helper()
+	raw, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return raw
 }
 
 func packed(t *testing.T, manifest map[string]any) []byte {
 	t.Helper()
-	raw, err := json.Marshal(manifest)
-	if err != nil {
-		t.Fatal(err)
-	}
 	var out bytes.Buffer
 	zipped := gzip.NewWriter(&out)
 	archive := tar.NewWriter(zipped)
-	for name, body := range map[string]string{"package/package.json": string(raw), "package/bin/verdict": "#!/bin/sh\n"} {
-		if err := archive.WriteHeader(&tar.Header{Name: name, Mode: 0o755, Size: int64(len(body))}); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := archive.Write([]byte(body)); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := archive.Close(); err != nil {
-		t.Fatal(err)
-	}
-	if err := zipped.Close(); err != nil {
+	err := errors.Join(
+		tarred(archive, "package/package.json", marshaled(t, manifest)),
+		tarred(archive, "package/bin/verdict", []byte("#!/bin/sh\n")),
+		archive.Close(), zipped.Close(),
+	)
+	if err != nil {
 		t.Fatal(err)
 	}
 	return out.Bytes()
+}
+
+func tarred(archive *tar.Writer, name string, body []byte) error {
+	header := archive.WriteHeader(&tar.Header{Name: name, Mode: 0o755, Size: int64(len(body))})
+	_, err := archive.Write(body)
+	return errors.Join(header, err)
 }

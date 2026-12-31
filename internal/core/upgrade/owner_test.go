@@ -41,18 +41,7 @@ func TestNoCommandForAFolderNobodyNames(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			home := t.TempDir()
-			for file, body := range tc.files {
-				writeAt(t, filepath.Join(home, filepath.FromSlash(file)), body)
-			}
-			bin := filepath.Join(home, filepath.FromSlash(tc.at))
-			if err := os.MkdirAll(bin, 0o755); err != nil {
-				t.Fatal(err)
-			}
-			req := baseRequest(t)
-			req.Env["HOME"], req.Executable = home, writeBinary(t, bin, "verdict", "x")
-			_, upgraded := upgrade.Run(t.Context(), &req)
-			_, removed := upgrade.Uninstall(t.Context(), &req)
+			upgraded, removed := refusedBelow(t, tc.files, tc.at)
 			assertSays(t, removed, tc.want)
 			if tc.want == "" {
 				assertNoCommand(t, refusalText(upgraded))
@@ -60,6 +49,24 @@ func TestNoCommandForAFolderNobodyNames(t *testing.T) {
 			}
 		})
 	}
+}
+
+// refusedBelow is what upgrade and uninstall say of a binary at bin.
+func refusedBelow(t *testing.T, files map[string]string, at string) (upgraded, removed *core.RefusalError) {
+	t.Helper()
+	home := t.TempDir()
+	for file, body := range files {
+		writeAt(t, filepath.Join(home, filepath.FromSlash(file)), body)
+	}
+	bin := filepath.Join(home, filepath.FromSlash(at))
+	if err := os.MkdirAll(bin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	req := baseRequest(t)
+	req.Env["HOME"], req.Executable = home, writeBinary(t, bin, "verdict", "x")
+	_, upgraded = upgrade.Run(t.Context(), &req)
+	_, removed = upgrade.Uninstall(t.Context(), &req)
+	return upgraded, removed
 }
 
 func assertNoCommand(t *testing.T, said string) {
