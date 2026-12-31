@@ -41,6 +41,9 @@ type purse struct {
 	// moot is true once another reviewer ended at its limit: what this one
 	// would check is not whole then.
 	moot bool
+	// waiting is true of a reviewer whose part is too small until another one
+	// leaves.
+	waiting bool
 }
 
 // settle takes note of a launch that has ended. The pot is locked over both
@@ -83,22 +86,37 @@ func (p *purse) draw(st *state) *core.RefusalError {
 	}
 	p.pot.mu.Lock()
 	defer p.pot.mu.Unlock()
-	if p.held != nil {
+	if p.held != nil && p.pot.covers(st.meter) {
 		return st.roomFor(p.held)
 	}
+	p.held = nil
 	return p.take(st)
 }
 
-// take waits while a part is too small that may grow: others hold one, too.
+// covers is false once an agent that cannot stop by itself has spent more than
+// its part: what the others hold is not all there any more.
+func (p *pot) covers(m *meter) bool {
+	sum := m.known()
+	for reviewer := range p.working {
+		if reviewer.held != nil {
+			sum.Add(sum, reviewer.held)
+		}
+	}
+	return sum.Cmp(p.limit) <= 0
+}
+
+// take waits while a part is too small that may grow: another reviewer is at
+// work and leaves what it does not need.
 func (p *purse) take(st *state) *core.RefusalError {
 	for {
 		part, others := p.part(st.meter)
 		ref := st.roomFor(part)
-		if ref == nil {
+		p.waiting = ref != nil && others && !ref.CostUnknown
+		switch {
+		case ref == nil:
 			p.held, p.share = part, part
 			return nil
-		}
-		if !others || ref.CostUnknown {
+		case !p.waiting:
 			return ref
 		}
 		p.pot.freed.Wait()
@@ -106,7 +124,8 @@ func (p *purse) take(st *state) *core.RefusalError {
 }
 
 // part is an equal part of what nobody holds, for this reviewer and those that
-// are between two launches as well. others is true while somebody holds one.
+// are between two launches as well. others is true while one of them may still
+// leave some: not once all of them wait, too.
 func (p *purse) part(m *meter) (part *big.Rat, others bool) {
 	part, between := new(big.Rat).Set(p.pot.limit), int64(1)
 	part.Sub(part, m.known())
@@ -115,6 +134,7 @@ func (p *purse) part(m *meter) (part *big.Rat, others bool) {
 		case other == p:
 		case other.held == nil:
 			between++
+			others = others || !other.waiting
 		default:
 			part.Sub(part, other.held)
 			others = true
@@ -155,16 +175,19 @@ func (st *state) settleCostLimit(def *agentcatalog.Launch) *core.RefusalError {
 // settleUnlimited is about an agent that does not hold the limit by itself:
 // verdict has to know what its launches cost, and says what it cannot stop.
 func (st *state) settleUnlimited(def *agentcatalog.Launch) *core.RefusalError {
-	raw := st.req.MaxCostUSD
 	if why := unpriceable(st.req.Env, def, st.req.PassThrough, st.prices); why != "" {
-		return st.refuse(codeBudgetUnpriceable, why+" — "+flagMaxCost+" "+raw+" cannot be held, so run refuses before "+
-			"launching anything: "+UnpriceableFix(st.req, st.defs, "bound the run with --timeout and --rounds"))
+		return st.refuse(codeBudgetUnpriceable, st.unholdable(why, "run refuses before launching anything"))
 	}
 	if def.CostLimitFlag == "" {
 		st.warn(def.Name + " has no cost limit of its own, so " + flagMaxCost + " is checked only before each launch: " +
 			"one that goes past it runs to its end")
 	}
 	return nil
+}
+
+func (st *state) unholdable(why, so string) string {
+	return why + " — " + flagMaxCost + " " + st.req.MaxCostUSD + " cannot be held, so " + so + ": " +
+		UnpriceableFix(st.req, st.defs, "bound the run with --timeout and --rounds")
 }
 
 // shareCost gives reviewers that are about to work at the same time equal parts

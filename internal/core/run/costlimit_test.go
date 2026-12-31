@@ -122,6 +122,20 @@ func TestNoCrossCheckWithoutMoneyLeft(t *testing.T) {
 	cmdr.requireLimits(t, map[string][]string{"x-finder-1": {"1.5"}, "x-finder-2": {"1.5"}})
 }
 
+// The checker that is done leaves its part to the one that has to answer again:
+// half of the $0.40 would be too little for it.
+func TestACheckerThatIsDoneLeavesItsPart(t *testing.T) {
+	t.Parallel()
+	req, cmdr := pricedPair(t, "4.4", "1", "")
+	cmdr.crossRepair, req.RoundsRaw = true, "3"
+	if _, ref := TwoFinders(t.Context(), req); ref != nil {
+		t.Fatal(ref)
+	}
+	cmdr.requireLimits(t, map[string][]string{
+		"x-finder-1": {"2.2"}, "x-finder-2": {"2.2"}, "x-cross-1": {"1.2", "0.4"}, "x-cross-2": {"1.2"},
+	})
+}
+
 func requireSays(t *testing.T, ref *core.RefusalError, code string, says ...string) {
 	t.Helper()
 	if ref == nil || ref.Code != code {
@@ -187,6 +201,71 @@ func TestALaunchWaitsForWhatTheOtherReviewerHolds(t *testing.T) {
 		synctest.Wait()
 		requireShare(t, ref, one, "0.4")
 	})
+}
+
+// A reviewer between two launches may end and leave its part, so nobody is
+// refused before it has. When both wait for each other, one of them goes.
+func TestALaunchWaitsForAReviewerThatMayEnd(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		st, one, two := halves(t)
+		one.cost(st, "0.42")
+		two.cost(st, "0.42")
+		var ref *core.RefusalError
+		drawn := false
+		go func() { ref, drawn = one.draw(st), true }()
+		synctest.Wait()
+		if drawn {
+			t.Fatalf("draw = %v while the other reviewer may still end", ref)
+		}
+		if ref := two.draw(st); ref == nil {
+			t.Fatal("both reviewers go on with too little for each")
+		}
+		two.leave()
+		synctest.Wait()
+		requireShare(t, ref, one, "0.16")
+	})
+}
+
+// The second reviewer starts late, and the first has gone over its part.
+func TestAPartThatIsSpentAlreadyIsNoPart(t *testing.T) {
+	t.Parallel()
+	for cost, want := range map[string]string{"0.5": "0.5", "0.7": "0.3", "1": ""} {
+		st, one, two := halves(t)
+		one.cost(st, cost)
+		one.leave()
+		ref := two.draw(st)
+		if want != "" {
+			requireShare(t, ref, two, want)
+		} else if ref == nil || !strings.Contains(ref.Message, "used up") {
+			t.Errorf("after $%s of $1: draw = %v, want none", cost, ref)
+		}
+	}
+}
+
+// Without its cost the second start could not be held to the limit.
+func TestAnAgentThatRejectsTheCostFlagIsNotStartedAgain(t *testing.T) {
+	t.Parallel()
+	agent := &flagRejecter{out: fenced(salvagedFinding)}
+	req := request(fixtureRoot(t), agent)
+	req.MaxCostUSD = "1"
+	_, ref := Run(t.Context(), req)
+	requireSays(t, ref, codeBudgetUnpriceable, "claude rejected --output-format", "--max-cost-usd 1 cannot be held, so it is not started again", "or drop the cap")
+	if len(agent.argvs) != 1 {
+		t.Errorf("%d launches, want 1: %q", len(agent.argvs), agent.argvs)
+	}
+}
+
+// An agent names the fields of its review as it likes.
+func TestWhatIsStillToRepairIsOneLine(t *testing.T) {
+	t.Parallel()
+	rep := &core.RunRepair{Attempts: []core.RunAttempt{{Problems: []core.Problem{
+		{Level: core.ProblemLevelError, Path: "extra\nerror: made up", Message: "unknown field"},
+	}}}}
+	got := unrepaired(&core.RefusalError{Message: "used up"}, &launchArgs{artifact: "review.json"}, rep).Message
+	if lines := strings.Split(got, "\n"); len(lines) != 2 || !strings.HasPrefix(lines[1], "still to repair in review.json: extra") {
+		t.Errorf("message = %q, want the refusal and one line of problems", got)
+	}
 }
 
 // oneFinder's agent leaves no file and says each time that it cost 0.06.

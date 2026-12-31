@@ -196,6 +196,12 @@ func (st *state) spawnAgent(ctx context.Context, args *launchArgs, prompt string
 	if err != nil || !usageRejected(args, out) {
 		return out, err
 	}
+	if st.req.MaxCostUSD != "" {
+		// Nobody could say what a second start costs, so it is not made.
+		st.meter.stop(st.refuse(codeBudgetUnpriceable, st.unholdable(args.def.Name+" rejected "+usageFlag(args.usage)+
+			", which tells verdict what it costs", "it is not started again without it")))
+		return out, nil
+	}
 	if !st.unlimited {
 		st.warn(args.def.Name + " rejected " + usageFlag(args.usage) + ": this run continues without measuring its spend")
 	}

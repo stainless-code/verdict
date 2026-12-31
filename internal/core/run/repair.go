@@ -200,7 +200,7 @@ func unrepaired(ref *core.RefusalError, args *launchArgs, rep *core.RunRepair) *
 		return ref
 	}
 	more := *ref
-	more.Message = core.Msgf("%s\nstill to repair in %s: %s", core.Trusted(ref.Message), args.artifact, core.Trusted(rows))
+	more.Message = core.Msgf("%s\nstill to repair in %s: %s", core.Trusted(ref.Message), args.artifact, rows)
 	return &more
 }
 

@@ -111,6 +111,7 @@ func (c *coordinator) crossPhase(ctx context.Context, plan *crossPlan, worker *s
 		c.bindCrossOutcome(&out, plan)
 		return out
 	}
+	defer plan.args.purse.leave()
 	answer := c.crossChecker(plan.args, plan.checker, plan.batch)
 	out := c.crossAttempts(ctx, plan, worker, answer)
 	if out.fatal {
