@@ -71,7 +71,7 @@ const (
 var replayStopCodes = []string{
 	"agent-missing", "agent-spawn-failed", "unknown-agent", "bad-flags", "bad-timeout",
 	"seed-path-unsafe", "review-sandbox-unavailable", "agent-runs-code",
-	"agent-has-shell", codeCanceled,
+	"agent-has-shell", codeCanceled, "spend-capped", "budget-unknown", "spend-unreadable",
 }
 
 // ReplayRequest is one `backtest replay` invocation: the injected runtime, the
@@ -728,6 +728,7 @@ func (s *replaySession) runRequest(bundle, checkout string) *core.RunRequest {
 
 		AllowAgentTooling: s.req.AllowAgentTooling,
 		AllowAgentShell:   s.req.AllowAgentShell,
+		SpendReceipt:      true,
 	}
 }
 
