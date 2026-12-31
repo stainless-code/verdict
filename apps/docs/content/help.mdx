@@ -7,13 +7,13 @@ description: Why the review refuses to start, why the gate says no although noth
 
 The message of Verdict ends with a line that starts with `try:`. That is often all you need. [All errors](/reference/errors) has a paragraph for each one. It goes by the short code, which `--json` prints as `error.code`.
 
-`verdict doctor` checks the login for your code host.
+`verdict doctor` checks the login for your code host, your agent and the sandbox. For what is missing, it names the command that helps.
 
 ## The review doesn’t start
 
 ### “bubblewrap (bwrap) is not on PATH” or `review-sandbox-unavailable`
 
-Your agent only starts inside a sandbox, and there is none. On Linux, [install `bubblewrap`](/start/install#linux) and allow it. In a container, it also needs the right to create namespaces. Windows has no such sandbox: use WSL, or give your consent with `--allow-unsandboxed-review`.
+Your agent only starts inside a sandbox, and there is none. `verdict doctor` names the command that helps on your system. On Linux, that is mostly [installing `bubblewrap`](/start/install#linux). In a container, it also needs the right to create namespaces. Windows has no such sandbox: use WSL, or give your consent with `--allow-unsandboxed-review`.
 
 On Linux, this also comes for an agent that isn’t tested there. [Which agent reviews?](/agents) lists the ones that are.
 
@@ -37,7 +37,11 @@ Because nothing shows that your agent read the change. An empty review has to qu
 
 ### I fixed it, and the finding is still open
 
-Verdict doesn’t close a finding because nobody mentions it any more. [Prove the fix](/guides/prove-a-fix), or [mark it as fixed](/guides/sort-findings). For your own changes, you can also review the new code under another name. That starts from nothing, so what you dismissed before is open again.
+Verdict doesn’t close a finding because nobody mentions it any more. Review the fix first. Then [mark it as fixed](/guides/sort-findings), or [prove it with a test](/guides/prove-a-fix).
+
+### “in a version this review did not read” or `coverage-stale`
+
+The code has changed since the review, so the old answer doesn’t count. Run the command that the message names, then `run` and `record`.
 
 ### It says `unknown`
 
@@ -65,7 +69,7 @@ Verdict costs nothing. Your agent uses its model up to four times for one review
 
 ### Does Verdict see my code?
 
-Verdict runs on your computer and has no server. Your agent sends what it reads to the provider of its model. Files that are named like a secret, such as `.env`, are left out before that. **A key inside any other file isn’t:** [it goes along](/rules/leave-out#what-about-a-key-inside-a-file). [What the agent can reach](/concepts/sandbox) has the details.
+Verdict runs on your computer and has no server. Your agent sends what it reads to the provider of its model. **Keys in your repository can be among it:** [Can my agent still read them?](/rules/leave-out#can-my-agent-still-read-them) [What the agent can reach](/concepts/sandbox) has the details.
 
 ### Can I use a local model?
 

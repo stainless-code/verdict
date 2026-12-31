@@ -37,8 +37,8 @@
       "checks": [
         {
           "id": "findings",
-          "status": "pass",
-          "detail": "no open findings at-or-above important"
+          "status": "unknown",
+          "detail": "cart.js:4 (c4e14cf5) is still open, and the code it quotes is not in the diff — unknown, never a pass"
         },
         {
           "id": "coverage",
@@ -68,8 +68,8 @@
       "checks": [
         {
           "id": "findings",
-          "status": "pass",
-          "detail": "no open findings at-or-above informational"
+          "status": "unknown",
+          "detail": "cart.js:4 (c4e14cf5) is still open, and the code it quotes is not in the diff — unknown, never a pass"
         },
         {
           "id": "coverage",
@@ -133,7 +133,7 @@
         {
           "id": "findings",
           "status": "fail",
-          "detail": "1 open finding(s) at-or-above important"
+          "detail": "1 open finding(s) at-or-above important: cart.js:6 (6a0a0aed)"
         },
         {
           "id": "coverage",
@@ -164,7 +164,7 @@
         {
           "id": "findings",
           "status": "fail",
-          "detail": "1 open finding(s) at-or-above informational"
+          "detail": "1 open finding(s) at-or-above informational: cart.js:6 (6a0a0aed)"
         },
         {
           "id": "coverage",

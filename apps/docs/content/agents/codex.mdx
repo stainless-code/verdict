@@ -19,7 +19,7 @@ verdict gate acme/shop local-work --max-severity important
 
 ```text
 …
-gate: findings     fail  1 open finding(s) at-or-above important
+gate: findings     fail  1 open finding(s) at-or-above important: cart.js:6 (6a0a0aed)
 …
 gate: FAIL (1 fail, 3 pass, 1 skip)
 …
@@ -48,6 +48,8 @@ That text in the change could talk Codex into running a command. How far such a 
 | It can read your keys | **Yes** | No |
 | It can reach | What Codex allows | Only OpenAI |
 
+The web search of Codex is off during a review, on both systems. A command could still send something to where the last line of the table allows it.
+
 So use it for your own changes and for people you trust. For [a change from a stranger](/review/from-strangers), review on Linux, or take [an agent without a shell](/agents).
 
 ## Choose a model
@@ -64,4 +66,4 @@ Codex reports how many tokens it used, but not what they cost. Tell Verdict the 
 
 ## In CI
 
-The file for your CI needs the option as well. Write it with `verdict init --ci github --agent codex`, store the secret `OPENAI_API_KEY`, and add `--allow-agent-shell` to the line that starts `verdict run`.
+Write the file with `verdict init --ci github --agent codex`, and store the secret `OPENAI_API_KEY`. The file refuses to run as it is: a comment in it shows where to add `--allow-agent-shell`, when you accept that risk.

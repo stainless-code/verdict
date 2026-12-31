@@ -9,7 +9,7 @@ A review has five steps. Your agent does one of them.
 
 | Step | What happens |
 | --- | --- |
-| 1. `fetch` | **Verdict** puts the change into a folder, leaves out secrets, and adds your rules and the issue |
+| 1. `fetch` | **Verdict** puts the change into a folder, [leaves out some files](/rules/leave-out), and adds your rules and the issue |
 | 2. `run` | **Your agent** reads all of it with two reviewers, apart from each other. Then each one checks what the other found |
 | 3. `record` | **Verdict** looks up every quoted line, and counts what was read. A finding gets a name and a status |
 | 4. `gate` | **Verdict** compares the result with your rules, and says yes or no |

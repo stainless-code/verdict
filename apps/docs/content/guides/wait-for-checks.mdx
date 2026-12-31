@@ -18,9 +18,12 @@ verdict ready acme/shop 12 --check
 …
 ready: yes — acme/shop#12 looks reviewable (CI 1 checks, 0 failing; 0 open threads; mergeable MERGEABLE; body 79 chars)
 recommendation: review — fetch + review
+ready --check: a new review can start. Whether the change can merge is what verdict gate says.
 ```
 
-With `--check`, exit code 0 means that it is worth a review. It is 1 for a draft, a failing check, a conflict, an open comment, or a description of less than 50 characters. The answer says which, and who has to do something. Without `--check`, you get the same text and always 0.
+With `--check`, exit code 0 means that it is worth a review. It is 1 for a draft, a failing check, a conflict, an open comment, or a description of less than 50 characters. The answer says which, and who has to do something. Without `--check`, you always get 0.
+
+**This yes only means that a review can start.** Whether the change can merge is a question for [`verdict gate`](/rules). Once the newest commit is reviewed, `ready` without `--check` also says no while an important finding is open.
 
 ## Wait instead
 

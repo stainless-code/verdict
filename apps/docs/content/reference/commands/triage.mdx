@@ -16,7 +16,7 @@ verdict triage acme/shop local-work --sig 6a0a0aed --status wont-fix --rationale
 ```
 
 ```text
-triaged 6a0a0aed -> wont-fix
+triaged 6a0a0aed -> wont-fix — for the reviewed lines at cart.js:6; a later record opens it again if they have changed by then
 ```
 
 {/* written: facts */}
@@ -37,7 +37,7 @@ triaged 6a0a0aed -> wont-fix
 | `addressed` | It’s fixed |
 | `open` | Open again |
 
-The gate stops only for what is open. Your decision stays with the finding when the same review runs again. [Sort the findings](/guides/sort-findings) shows it for a whole list, and [`verify`](/reference/commands/verify) proves a fix instead of claiming it.
+The gate stops only for what is open. Your decision stays with the finding [as long as its code is the same](/guides/sort-findings#how-long-does-a-decision-count). [Sort the findings](/guides/sort-findings) shows it for a whole list, and [`verify`](/reference/commands/verify) proves a fix instead of claiming it.
 
 ## All options
 

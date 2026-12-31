@@ -1,0 +1,49 @@
+---
+title: Verdict 0.10.0
+seo:
+  title: Verdict 0.10.0, what changed
+description: "A no now says what is wrong and what to do next. Uncommitted work is reviewed with two reviewers, and a review no longer searches the web."
+type: changelog
+slug: changelog/0-10-0
+date: 2026-12-31
+changelog:
+  version: 0.10.0
+---
+
+## New
+
+- **A no says what is wrong.** Below the answer stand the findings behind it, the worst first: how bad, where, what, and the command that closes or dismisses one. [Your first review](/start/quickstart)
+- **Your uncommitted work is reviewed with two reviewers,** also without staging it. [Your own changes](/review/your-changes)
+- **The file for your CI sets up the sandbox by itself,** and so does the GitHub Action. [Every pull request](/review/every-pull-request)
+- **`verdict report` lists every point of the issue** with its answer. [Does it do what was asked?](/rules/issue-or-spec)
+- **`verdict doctor` looks for your agent and the sandbox too,** and names the command that helps.
+
+## Safer
+
+- **A reviewing agent can’t search the web any more,** and most agents don’t get the tools of your own MCP servers. A search could carry your code out. [Can it search the web?](/concepts/sandbox#can-it-search-the-web)
+- **In its copy of your repository, it can write only its answer.**
+- **It can’t close a finding.** It can propose it, and you decide. [Sort the findings](/guides/sort-findings#can-my-agent-decide)
+- **An old yes lets nothing new through.** When the code has changed since the review, `gate` gives no answer and says what to do. [What stops a merge?](/rules#the-code-has-changed-since)
+- **Text from a change can’t give commands to your CI** through what Verdict prints.
+
+## Changed
+
+- **A new file for your CI stops a merge from `important` on,** and no longer only at `critical`. The Action does the same, and has an input for it.
+- **A decision counts as long as the code is the same,** also when the code moves. [How long does a decision count?](/guides/sort-findings#how-long-does-a-decision-count)
+- **`verdict init` keeps what your team wrote.** `--yes` only adds what is missing.
+- **A point that isn’t met, a finding without a weight, and unread lines** can’t end in a yes any more, in no command.
+
+## Corrected
+
+- **Codex on a Mac:** a finished review isn’t reported as too late any more.
+- **On Linux, Claude Code works** when its settings are links into another folder, such as your dotfiles.
+
+## Look at this before you update
+
+[Update to a new version](/reference/updating) has all steps. The most important ones:
+
+- Fetch your own open reviews again.
+- After the update, some findings open once more. Decide about them again.
+- `continue` needs `--allow-agent-tooling`, and `neovate` needs version 0.19.
+
+Every detail is in [the release on GitHub](https://github.com/stainless-code/verdict/releases/tag/v0.10.0).

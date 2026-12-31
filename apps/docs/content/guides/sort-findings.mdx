@@ -18,7 +18,9 @@ verdict show acme/shop 12 --sig 6a0a0aed
 ```
 
 ```text
-next: 6a0a0aed [open] cart.js:6 — address via address-reviews mode, then post
+next: [open] important  cart.js:6  Without a coupon this throws, so every normal cart fails. (6a0a0aed)
+to fix it, give your agent what this prints: verdict fix acme/shop 12 --sig 6a0a0aed
+not a real problem? verdict triage acme/shop 12 --sig 6a0a0aed --status false-positive --rationale "<why, 30 characters or more>"
 …
   "body": "Without a coupon this throws, so every normal cart fails.",
 …
@@ -26,14 +28,14 @@ next: 6a0a0aed [open] cart.js:6 — address via address-reviews mode, then post
 …
 ```
 
-`next` shows the most important one, and `show` has everything about it. Then say what you think:
+`next` names the most important one and your two ways on. `show` has everything about it. Then say what you think:
 
 ```sh
 verdict triage acme/shop 12 --sig 6a0a0aed --status false-positive --rationale "The form always sends a coupon, and a test proves it."
 ```
 
 ```text
-triaged 6a0a0aed -> false-positive
+triaged 6a0a0aed -> false-positive — for the reviewed lines at cart.js:6; a later record opens it again if they have changed by then
 ```
 
 | Your decision | `--status` | Does it still stop the merge? |
@@ -46,9 +48,23 @@ triaged 6a0a0aed -> false-positive
 
 The reason needs 30 characters. In half a year, somebody will want to know why.
 
+## How long does a decision count?
+
+As long as the code is the same. When it moves to another line, your decision moves with it.
+
+| You said | The finding opens again when |
+| --- | --- |
+| `addressed` | Its file changes, because the fix could be gone |
+| `false-positive`, `wont-fix`, `deferred` | Its own lines change |
+| Any of them | It is reported as something worse than before |
+
+A decision is about the code of the last review that you recorded. So fix first, then `fetch`, `run` and `record`, and then close the finding. On a pull request, close findings after your last push.
+
+The same words about two places are two findings. Decide about each one.
+
 ## Does the next review ask me again?
 
-Not for the same finding, as long as the review keeps its name. For a pull request, that is always so. For your own changes, fetch again under the same name:
+Not as long as the review keeps its name. For a pull request, that is always so. For your own changes, fetch again under the same name:
 
 {/* shop: real */}
 
@@ -62,19 +78,19 @@ verdict record acme/shop local-work
 
 ```text
 …
-  6a0a0aed  false-positive  true  cart.js
+  [false-positive] important  cart.js:6  Without a coupon this throws, so every normal cart fails. (6a0a0aed)
 …
 ```
 
-The reviewers found it again, and it stays dismissed. **Under another name, it is open again,** because that is a new review.
-
-A finding has a name that doesn’t depend on the line number, so it is recognised when the code moves. When somebody changes the file, a finding that was fixed is opened again, because the fix could be gone.
+The reviewers found it again, and it stays dismissed. Verdict warns you that they did, in case you change your mind. **Under another name, it is open,** because that is a new review.
 
 What you decide also teaches your rules: [a rule that is wrong too often](/rules/teach) is retired.
 
 ## Can my agent decide?
 
-It can propose something, with a reason. It can’t mark anything as fixed, and `triage` isn’t one of its tasks while it reviews. A thread on the pull request can’t do it either.
+While it reviews, no. It can propose something, with a reason. `verdict report` shows the proposal with the command that settles it, and until you run that, the finding stays open.
+
+An agent that uses Verdict [through MCP](/agents/run-verdict#with-mcp) can decide, unless you start it with `--read-only`. The gate then names what was closed that way. A thread on the pull request can’t decide anything.
 
 ## In the browser
 

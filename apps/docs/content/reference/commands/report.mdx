@@ -17,9 +17,10 @@ verdict report acme/shop local-work
 
 ```text
 report: .verdict/state/local-work (1 shown) open=1 head=15b5ff9
-1. [open] cart.js:6 (6a0a0aed)
+1. [open] important  cart.js:6  Without a coupon this throws, so every normal cart fails. (6a0a0aed)
 by category: untagged 1
-next: address open threads
+not a real problem? verdict triage acme/shop local-work --sig 6a0a0aed --status false-positive --rationale "<why, 30 characters or more>"
+next: fix the open findings or dismiss them, then fetch, review and record again
 ```
 
 {/* written: facts */}
@@ -41,6 +42,8 @@ next: address open threads
 | What differs from an older review | `--compare local-before` |
 | A file for GitHub’s security tab | `--sarif findings.sarif` |
 | Web pages to pass on | `--html out/` |
+
+With an issue, it also lists each point and its answer. For a closed finding, it says who closed it, when and why.
 
 Its exit code is 0 even when findings are open. For a yes or a no, there is [`gate`](/reference/commands/gate). To look at reviews in the browser, use [`serve`](/reference/commands/serve).
 

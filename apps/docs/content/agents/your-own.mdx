@@ -45,6 +45,8 @@ verdict run acme/shop local-work --agent ours --allow-agent-tooling
 | `state_locations` | Where it keeps its own data, seen from your home folder. The sandbox lets it write there |
 | `egress_hosts` | The addresses of its model. On Linux, it can reach nothing else |
 
+Verdict doesn’t know the tools of your agent, so it can’t turn off its web search. Do that in `args`.
+
 Only list data in `state_locations`, and never a folder with settings or plugins. A review that was talked over could change them for the next time.
 
 ## Who can add an agent?

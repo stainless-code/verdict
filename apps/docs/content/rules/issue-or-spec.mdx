@@ -41,8 +41,24 @@ gate: spec         fail  unmet spec check: The total is never below zero
 gate: evidence     pass  evidence checks satisfied (0 quotes verified, 1/1 hunks receipted, 2/2 spec items checked)
 gate: FAIL (1 fail, 3 pass, 1 skip)
 …
-try: satisfy or correct the violated spec check in review.json, then re-record, then re-run gate
+try: change the code so it meets the point, or correct the point in the issue, then fetch, review and record again, then re-run gate
 ```
+
+`verdict report` lists every point with its answer:
+
+```sh
+verdict report acme/shop local-work
+```
+
+```text
+…
+points of the issue: 1 met, 1 not met
+  met             A cart without a coupon keeps its total
+  not met         The total is never below zero
+…
+```
+
+When the two reviewers don’t agree about a point, the gate says `unknown`, and that is no yes either.
 
 ## Where does the issue come from?
 
@@ -62,4 +78,4 @@ Each line of a list, and each checkbox. Text around it comes along, but nobody h
 
 ## It says a point is missing, but it’s there
 
-Your agent answers, not Verdict. Its reason is in the file `review.json` in the folder of the review, under `spec_checks`. Then run the review again, or write the point more clearly.
+Your agent answers, not Verdict. Its reason is in the file `review.json` in the folder of the review, under `spec_checks`. You can’t dismiss a point like a finding. Write it more clearly in the issue, then fetch and review again.

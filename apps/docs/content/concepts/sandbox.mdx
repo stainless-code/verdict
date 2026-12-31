@@ -13,17 +13,31 @@ Your agent reads text that somebody else wrote. If that text talks it into somet
 | --- | --- | --- | --- |
 | Read your repository | Yes, a copy | Yes, a copy | Yes |
 | Change your files | No | No | **Yes** |
+| Change its copy | Only its answer | Only its answer | **Yes** |
 | Read your keys and logins | No, only its own login | No, only its own login | **Yes** |
 | Read your other files | **Yes** | **Yes**, except `/tmp` and the like | **Yes** |
-| Reach the internet | **Yes** | Only its model | **Yes** |
+| Search or fetch the web | [No](#can-it-search-the-web) | [No](#can-it-search-the-web) | [No](#can-it-search-the-web) |
+| Send something in another way | **Yes** | Only to its model | **Yes** |
 | Reach programs on your computer | No | No | **Yes** |
 | See variables of other programs | **Yes** | No | **Yes** |
 
 Windows has no such sandbox. A review only starts there after your consent, and the table shows why. WSL is Linux. Codex is different: it brings a sandbox of its own, on Windows and on a Mac.
 
-“Keys and logins” are the usual places: `~/.ssh`, `~/.aws`, `~/.config/gh`, Docker, Kubernetes, the cloud tools, `.netrc`, `.npmrc`, the keychain, and the logins of all agents that Verdict knows. A key in `~/notes.txt` isn’t on this list, and neither is one [inside your code](/rules/leave-out#what-about-a-key-inside-a-file).
+“Keys and logins” are the usual places: `~/.ssh`, `~/.aws`, `~/.config/gh`, Docker, Kubernetes, the cloud tools, `.netrc`, `.npmrc`, the keychain, and the logins of all agents that Verdict knows. A key in `~/notes.txt` isn’t on this list, and neither is one [in your repository](/rules/leave-out#can-my-agent-still-read-them).
 
 **The agent’s own network is how it reaches its model.** What it reads, it can send there. That is the same as without Verdict.
+
+## Can it search the web?
+
+No. A search term or an address can carry your code out, and a change can ask for one. So Verdict takes the tools for it away from the agent, on every system. For the agents that need no consent, that includes the tools of your own MCP servers.
+
+Three things are different:
+
+- **An agent with a shell of its own,** such as Codex with `--allow-agent-shell`. The web search of Codex is off, but its commands reach whatever the sandbox allows. On Linux, that is only its model.
+- **`continue`** starts your MCP servers, and there is no switch for it. So it needs `--allow-agent-tooling`.
+- **`--allow-shell`** gives an agent all its tools back, also the ones for the web.
+
+What the provider of your model does with a text on its own servers, no sandbox can see.
 
 ## On Linux
 
@@ -39,7 +53,7 @@ For a model on your own computer, that is a port instead: [Verdict with pi](/age
 
 ## On a Mac
 
-Two things stay open there, and no setting closes them. The agent can reach any address, and it can see the variables of your other programs. For a change from a stranger, keep keys out of variables, or review on Linux.
+Two things stay open there, and no setting closes them. The network is open, although your agent has no tool to search or fetch with. And it can see the variables of your other programs. For a change from a stranger, keep keys out of variables, or review on Linux.
 
 Codex uses its own sandbox on a Mac. It can’t write outside its copy, but [it can read your keys](/agents/codex#what-do-i-agree-to).
 
@@ -48,8 +62,8 @@ Codex uses its own sandbox on a Mac. It can’t write outside its copy, but [it 
 | Option | It gives your agent |
 | --- | --- |
 | `--allow-agent-shell` | Commands, inside the sandbox |
-| `--allow-agent-tooling` | Its own helpers, which can run code from the change, inside the sandbox |
-| `--allow-shell` | Both, and all its tools |
+| `--allow-agent-tooling` | Its own helpers, which can run code from the change, inside the sandbox. With `continue`, also your MCP servers |
+| `--allow-shell` | Both, all its tools, also for the web, and it can write in its copy |
 | `--allow-unsandboxed-review` | Everything that you can do |
 
 They count for one command. No file and no variable can set them, so a repository can’t turn anything off for you.

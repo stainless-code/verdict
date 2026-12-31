@@ -60,7 +60,7 @@ Verdict couldn’t write down how it started your agent.
 
 ### `agent-runs-code`
 
-This agent starts programs of its own, such as a language server. They could run code from the change. Nothing was started.
+This agent starts programs of its own, such as a language server, and they could run code from the change. Or it gives its model the tools of your MCP servers, as `continue` does. Nothing was started.
 
 **Do this:** Take [an agent that needs no consent](/agents). Or accept it for changes that you trust, with `--allow-agent-tooling`.
 
@@ -120,9 +120,9 @@ More than one finding begins with these characters.
 
 ### `approve-blocked`
 
-You want to approve, but findings are still open.
+You want to approve, but a finding is still open, or a point of the issue isn’t met.
 
-**Do this:** [Decide about them](/guides/sort-findings) first. To approve anyway, add `--force`.
+**Do this:** [Decide about the findings](/guides/sort-findings) first, or change the code and review again. To approve anyway, add `--force`. The posted text then says what was open.
 
 ### `artifact-path-unsafe`
 
@@ -616,9 +616,9 @@ A file with rules is too large. The message names it.
 
 ### `controls-unavailable`
 
-The commit that this change starts from isn’t on this computer, so Verdict can’t read the rules there. This happens in CI.
+The commit that this change starts from isn’t on this computer, so Verdict can’t read the rules there. This happens in CI, and in a repository without any commit.
 
-**Do this:** Get the whole history. On GitHub: `actions/checkout` with `fetch-depth: 0`.
+**Do this:** In a new repository, make a first commit. In CI, get the whole history. On GitHub: `actions/checkout` with `fetch-depth: 0`.
 
 ### `corpus-invalid`
 
@@ -670,15 +670,15 @@ The file with the costs can’t be read.
 
 ### `coverage-incomplete`
 
-The review doesn’t say that every changed file was read.
+The review doesn’t say that every changed line was read. An approval asks for that as well.
 
 **Do this:** See what is missing with `verdict next <repository> <review> --coverage`. Then run the review again, perhaps with a larger model.
 
 ### `coverage-stale`
 
-You have changed files since you fetched your change, so the review is about older code.
+Your repository has something that this review didn’t read: a file has changed since, or something else is staged or committed. The message names the first file. A review that Verdict 0.9 fetched counts as stale too.
 
-**Do this:** Run `fetch-local` again, and review again.
+**Do this:** Run the command that the message names, then review and record again. Staging and committing what was reviewed isn’t the cause.
 
 ## D
 
@@ -808,9 +808,9 @@ Your settings don’t list this extension, and Verdict only starts what is liste
 
 ### `fetch-failed`
 
-Your code host didn’t give out the pull request.
+Your code host didn’t give out the pull request. With `demo`, it can also be a repository without any commit.
 
-**Do this:** Check the name of the repository and the number, and that you are logged in: `verdict doctor`. If the message is about a file, check that you may write into `.verdict/`.
+**Do this:** In a new repository, make a first commit. Otherwise check the name of the repository and the number, and that you are logged in: `verdict doctor`. If the message is about a file, check that you may write into `.verdict/`.
 
 ### `filtered-out`
 
@@ -1118,9 +1118,9 @@ Verdict needs a program that isn’t installed. The message names it.
 
 ### `needs-confirm`
 
-There are settings already, and `init` doesn’t overwrite them without asking.
+There are files already, and `init` doesn’t touch them without asking.
 
-**Do this:** If you only want the file for your CI, [print it](/review/every-pull-request#your-repository-has-rules-already). `--yes` replaces everything that the preview shows, also the rules of your team.
+**Do this:** Add `--yes`. It only adds what is missing. A file for your CI that differs from today’s version stays as it is: `--print` shows the new one, and `--force` replaces yours.
 
 ### `no-open-findings`
 
@@ -1700,7 +1700,7 @@ There is no Verdict for this system.
 
 This isn’t the number of a version.
 
-**Do this:** Write it like `--version 0.9.1`.
+**Do this:** Write it like `--version 0.10.0`.
 
 ### `upgrade-failed`
 
@@ -1815,13 +1815,14 @@ For [`review-sandbox-unavailable`](#review-sandbox-unavailable) and [`sandbox-un
 | The message says | Do this |
 | --- | --- |
 | `bubblewrap`, or `bwrap` isn’t there | Install it: `sudo apt-get install bubblewrap` |
-| `Operation not permitted`, or user namespaces | Your system forbids sandboxes for normal users. On Ubuntu: `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0` |
+| `Operation not permitted`, or user namespaces | Your system forbids sandboxes for normal users. On Ubuntu 24.04, [allow it for `bubblewrap` alone](/start/install#linux). `verdict doctor` names the command for other systems |
 | Windows, or no sandbox on this system | Work in WSL, or accept a review without one |
 | the agent isn’t verified | On Linux, use `claude`, `codex`, `opencode` or `pi`. For [an agent of your own](/agents/your-own), list its servers under `egress_hosts` |
 | `HOME` | Set it to the full path of your home folder |
 | `cannot list it`, `cannot read` | You may not read a folder in your home folder. Change that, or move it |
 | `over its limit of 1500` | A folder has too many files. Move some into a folder below |
 | `hard link`, `under another name` | A login has a second name somewhere. Delete that one, or make it a copy |
+| `is a link by way of` | A settings file of your agent leads into a folder that the review may write to. Let the link end somewhere else, or put a copy there |
 | `changed while the sandbox was being built` | Something is writing there. Run it again when it is done |
 | the `.git` folder, or a `git pointer` | Your copy of the repository is unusual, for example a damaged worktree. Try `git worktree repair`, or a fresh clone |
 | a submodule | Get it first: `git submodule update --init` |

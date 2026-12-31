@@ -44,7 +44,7 @@ verdict --version
 ```
 
 ```text
-0.9.1
+0.10.0
 ```
 
 ## What does a review need?
@@ -67,19 +67,31 @@ With that consent, your agent can read and write everything that you can. On Win
 sudo apt install bubblewrap
 ```
 
-On Ubuntu 24.04 and later, the system also has to allow it:
+Then ask Verdict whether everything is there. For what is missing, it names the command that helps on your system:
 
 {/* not run: system */}
 
 ```sh
-sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+verdict doctor
 ```
 
-This lifts a protection of the whole system until the next start. On your own computer, a rule for `bwrap` alone is better: Ubuntu calls that an AppArmor profile.
+**On Ubuntu 24.04,** the system also has to allow it. Ubuntu has a rule for `bubblewrap` alone, and this puts it in place for good:
+
+{/* not run: system */}
+
+```sh
+d=$(mktemp -d) &&
+  (cd "$d" && apt-get download apparmor-profiles &&
+    dpkg-deb -x apparmor-profiles_*.deb . &&
+    sudo install -m 644 usr/share/apparmor/extra-profiles/bwrap-userns-restrict /etc/apparmor.d/ &&
+    sudo apparmor_parser -r /etc/apparmor.d/bwrap-userns-restrict); rm -rf "$d"
+```
+
+Many guides turn the protection off for the whole system instead. Then every program may do what this rule allows only one to do.
 
 ### Your code host
 
-For pull requests, Verdict uses the tool or the token of your code host. `verdict doctor` tells you whether that works. [Where does your code live?](/hosts) has the login for each one.
+For pull requests, Verdict uses the tool or the token of your code host. `verdict doctor` tells you whether that works too. [Where does your code live?](/hosts) has the login for each one.
 
 ## Can I check the download?
 

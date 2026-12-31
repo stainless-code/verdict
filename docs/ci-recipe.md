@@ -115,8 +115,8 @@ copy that step into your file:
 verdict init --ci <host> --agent <name> --print
 ```
 
-Do not run `init --ci … --yes` over a file you use: it writes the whole file and
-`.verdict/config.json` new, and your settings in both are gone.
+`init --ci … --yes` leaves a file you use as it is. Only `--force` writes the
+whole file new, and it prints every line that gets lost.
 
 The step first starts the sandbox a review gets, with the same arguments. Where
 that works, it changes nothing. macOS brings its own sandbox. Otherwise it does

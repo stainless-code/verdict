@@ -81,7 +81,8 @@ run <owner/repo> <pr|local-name>
   pi: --exclude-tools bash,powershell), which leaves file reads and the review.json write. An agent
   verdict cannot deny a shell, codex among them, or one you define without shell "none", refuses
   agent-has-shell; --allow-agent-shell accepts it and keeps every denial. --allow-shell restores
-  the row's own tools; no flag after '--' drops a denial, and the flag it uses is verdict's on
+  the row's own tools and leaves its review copy writable, which else holds nothing it can write
+  but its answer; no flag after '--' drops a denial, and the flag it uses is verdict's on
   review launches: passing it is bad-flags. The write boundary is the OS sandbox every review launch
   runs in (sandbox-exec on macOS, bwrap on Linux): writes reach only its disposable snapshot,
   a private TMPDIR, and the agent's own state paths, and credential files stay unreadable.
@@ -95,8 +96,9 @@ run <owner/repo> <pr|local-name>
   Without --allow-shell a review also starts no tooling of the agent's own that runs code from
   the reviewed tree (language servers, formatters, installs): claude, kilo, opencode and qwen
   get a switch, and an agent with none, or one nobody can check, or one you define, refuses
-  agent-runs-code; --allow-agent-tooling accepts it and keeps the shell denial. The manual's
-  Review configuration lists each agent.
+  agent-runs-code; --allow-agent-tooling accepts it and keeps the shell denial. For continue it
+  also gives the model the tools of your MCP servers. The manual's Review configuration lists
+  each agent.
   verify --sandbox is untouched. On Linux the sandbox reaches no unix socket of the host and no
   kernel keyring (sandbox.review_unix_sockets in your settings opens the sockets), and has a
   network of its own, left through verdict's HTTPS proxy to the agent's provider hosts, your

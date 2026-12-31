@@ -1,7 +1,7 @@
 /**
  * What the list of commands says about each one, and what each page says at a glance: what
  * the command writes, whether it goes online, and whether it can start your agent.
- * Read from the source of Verdict 0.9.1. `write-commands.ts` puts it on the pages.
+ * Read from the source of Verdict. `write-commands.ts` puts it on the pages.
  */
 interface About {
   /** One sentence for the list. */

@@ -17,7 +17,7 @@ verdict gate acme/shop local-coupon --max-severity important
 
 ```text
 …
-gate: findings     fail  1 open finding(s) at-or-above important
+gate: findings     fail  1 open finding(s) at-or-above important: cart.js:6 (6a0a0aed)
 …
 gate: FAIL (1 fail, 3 pass, 1 skip)
 …
@@ -34,14 +34,14 @@ Say it when you fetch. Everything after that stays the same.
 | You want to review | Add |
 | --- | --- |
 | What is staged | `--staged` |
-| Everything that isn’t committed | Nothing |
+| Everything that isn’t committed | Nothing. Files that Git doesn’t know are named and left out |
 | Your branch, compared with `main` | `--base main` |
 | A few commits | `--range v1.2.0..HEAD` |
 | A stash | `--stash`, or `--stash 2` for an older one |
 | Whole files, without any change | `--scan src/cart` |
 | Only some of it | `-- src/cart` at the end |
 
-A file that Git doesn’t know yet is left out. `git add` it first, and use `--staged`.
+`git add` a file that Git doesn’t know yet, and use `--staged`. Otherwise it isn’t reviewed, and even a yes says so: “1 untracked file was not reviewed: new.txt”.
 
 ## What will my agent see?
 
@@ -62,7 +62,7 @@ preview: 1 included, 1 excluded (318 bytes reviewed, 115 excluded)
 no bundle written: preview stops before the bundle directory
 ```
 
-Files that are named like a secret never get into a review, also when you stage them. A key inside `cart.js` does. [Leave files out](/rules/leave-out) says more, and shows how to add your own files.
+Files that are named like a secret are never part of the change that is reviewed, also when you stage them. [Leave files out](/rules/leave-out) shows how to add your own, and [what your agent can still read](/rules/leave-out#can-my-agent-still-read-them).
 
 ## I have an issue for this
 
@@ -98,4 +98,6 @@ From there, [post it like any other review](/review/pull-request#post-it).
 
 A review takes minutes, so it doesn’t belong into a commit hook. The answer does: `gate` reads what is there and starts no agent. A hook that runs `verdict gate` stops a push when the review that you name said no.
 
-**A yes is about the code that was reviewed, not about what you push.** Did you change something afterwards? Then the hook asks an old review about new code. So review again first, and give the hook the name of the newest review.
+**A yes is about the code that was reviewed.** You can stage and commit that code, and it stays a yes. When anything else has changed, `gate` refuses with exit code 3 and names the file. So an old yes lets nothing new through.
+
+There is one exception. For a stash, or for a range that doesn’t end at your newest commit, the yes is about those commits alone, and says so.

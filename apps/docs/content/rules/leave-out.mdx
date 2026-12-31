@@ -8,7 +8,7 @@ search:
   keywords: ["key inside a file", "secret", "ignore files"]
 ---
 
-Your agent only gets what is worth a review. Look at the list first:
+The review is only about what is worth it. Look at the list first:
 
 {/* shop: change */}
 
@@ -28,7 +28,7 @@ preview: 1 included, 2 excluded (318 bytes reviewed, 266 excluded)
 …
 ```
 
-Two kinds of files are always missing:
+Two kinds of files are always left out:
 
 - **Written by a program:** lockfiles, minified files, snapshots, `dist`, `vendor`, and what `.gitattributes` marks as `linguist-generated`.
 - **Files for secrets:** `.env` and its relatives, private keys, `.npmrc`, `credentials.json`, the state of Terraform and others. Templates such as `.env.example` stay in.
@@ -52,6 +52,12 @@ For a single review, use `--ignore "translations/**"`.
 ## Can I bring a secret file back?
 
 No. No option and no pattern does that. Renaming doesn’t help either: a file that was called `.env` before the change stays out.
+
+## Can my agent still read them?
+
+**Yes, many of them.** Leaving a file out takes it out of the change that your agent is asked to review. But your agent works in a copy of your repository, and there it can read other files too. So a file that is left out isn’t a secret from your agent, or from the provider of its model.
+
+Don’t keep keys in a repository at all. For keys outside of it, there is [the sandbox](/concepts/sandbox).
 
 ## What about a key inside a file?
 

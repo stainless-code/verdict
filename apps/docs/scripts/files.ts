@@ -1,3 +1,5 @@
+import { version } from "./version";
+
 /**
  * What each published schema describes: the file, who writes it, and what is in it.
  * `write-reference.ts` compares the names with the folder `schemas/`.
@@ -192,7 +194,7 @@ export const groups: readonly {
 export const actions = {
   action: {
     inputs: {
-      version: "The version of Verdict, such as `0.9.1`",
+      version: `The version of Verdict, such as \`${version}\``,
       repository: "Owner and name of the repository",
       "pull-request": "The number of the pull request",
       "github-token":
@@ -203,6 +205,8 @@ export const actions = {
         "`true`: accept an agent that can run commands. `codex` and `cursor` need it. A pull request could then talk it into a command on your runner",
       "allow-agent-tooling":
         "`true`: accept an agent that starts programs of its own. `cursor` needs it. They could run code from the pull request on your runner",
+      "max-severity":
+        "From which weight on an open finding [stops the merge](/rules#a-finding-is-open): `critical`, `important` or `informational`",
       "anthropic-api-key": "Your key. Only the step with the agent gets it",
       "openai-api-key": "The same for OpenAI",
     },
@@ -210,7 +214,7 @@ export const actions = {
   },
   setup: {
     inputs: {
-      version: "The version of Verdict, such as `0.9.1`",
+      version: `The version of Verdict, such as \`${version}\``,
       "require-signature":
         "`false`: go on with only a checksum when the program `cosign` isn’t there",
     },

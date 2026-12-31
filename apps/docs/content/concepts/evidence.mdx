@@ -15,12 +15,13 @@ Every finding has to quote the line that it is about. Verdict looks for this lin
 
 ```text
 …
+gate: findings     unknown  cart.js:4 (c4e14cf5) is still open, and the code it quotes is not in the diff — unknown, never a pass
+…
 gate: evidence     fail  evidence checks insufficient (1 quote gap(s), 1 hunk without receipt) [review-insufficient]
 …
-try: fix the evidence gaps in review.json and re-run record, then re-run gate
 ```
 
-“1 quote gap” is a quote that isn’t in the file. Such a finding stays visible, but it stops no merge, and the review doesn’t count as done.
+“1 quote gap” is a quote that isn’t in the file. Such a finding stays visible. Nobody can say whether it is right, so it is no yes, and the review doesn’t count as done.
 
 ## “Looks good” needs a line too
 

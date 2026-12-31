@@ -5,14 +5,13 @@ seo:
 description: Nine coding agents review without extra consent, and 46 are known by name. Which ones work on your system, and what the others ask of you.
 ---
 
-Verdict starts the agent that you already have, with your login and your model. You name it with `--agent`. These nine review without further consent, because Verdict can take away everything that runs commands:
+Verdict starts the agent that you already have, with your login and your model. You name it with `--agent`. These eight review without further consent, because Verdict can take away everything that runs commands or reaches the web:
 
 {/* written: agents */}
 
 | Agent | `--agent` | On Linux | Install it |
 | --- | --- | --- | --- |
 | Claude Code | `claude` | Yes | `curl -fsSL https://claude.ai/install.sh \| bash` |
-| Continue | `continue` | Not tested | `npm i -g @continuedev/cli` |
 | Kilo Code | `kilo` | Not tested | `npm install -g @kilocode/cli` |
 | Kode | `kode` | Not tested | `npm install -g @shareai-lab/kode` |
 | Neovate Code | `neovate` | Not tested | `npm install -g @neovate/code` |
@@ -21,11 +20,11 @@ Verdict starts the agent that you already have, with your login and your model. 
 | Qwen Code | `qwen` | Not tested | `npm install -g @qwen-code/qwen-code@latest` |
 | Mistral Vibe | `vibe` | Not tested | `curl -LsSf https://mistral.ai/vibe/install.sh \| bash` |
 
-The other 37 need your consent, each time:
+The other 38 need your consent, each time:
 
 | What they need | Agents |
 | --- | --- |
-| `--allow-agent-tooling` | `bob`, `codebuddy`, `copilot`, `droid`, `grok` |
+| `--allow-agent-tooling` | `bob`, `codebuddy`, `continue`, `copilot`, `droid`, `grok` |
 | `--allow-agent-shell` | `cline`, `codex`, `dcode`, `dexto`, `forge`, `gemini`, `goose`, `jazz`, `kimi`, `kiro`, `mcode`, `zcode` |
 | Both | `adal`, `agy`, `amp`, `auggie`, `autohand`, `codearts`, `commandcode`, `cortex`, `crush`, `cursor`, `devin`, `fx`, `hermes`, `junie`, `kimchi`, `openclaw`, `pa`, `qoder`, `qodercn`, `rovodev` |
 
@@ -36,7 +35,7 @@ The other 37 need your consent, each time:
 ## What does the consent mean?
 
 - **`--allow-agent-shell`:** the agent can run commands, and Verdict has no tested way to forbid it. A pull request can talk an agent into a command.
-- **`--allow-agent-tooling`:** the agent starts programs by itself, for example a language server. Such a program can run code from the change that you review.
+- **`--allow-agent-tooling`:** the agent starts programs by itself, for example a language server. Such a program can run code from the change that you review. `continue` also gives its model the tools of your MCP servers.
 
 For your own changes, that is often fine. For [a change from a stranger](/review/from-strangers), take an agent that needs neither. The sandbox stays on in both cases.
 

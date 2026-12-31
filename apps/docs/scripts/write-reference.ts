@@ -12,6 +12,7 @@ import { product } from "../product";
 import { actions, groups as files } from "./files";
 import { personal, repository, variables } from "./settings";
 import type { Setting } from "./settings";
+import { places, version } from "./version";
 
 const repo = join(import.meta.dirname, "../../..");
 const read = (path: string): string => readFileSync(join(repo, path), "utf8");
@@ -41,6 +42,25 @@ function compare(what: string, here: string[], there: string[]): void {
     problems.push(`${what}: ${name} has no words`);
   for (const name of here.filter((name) => !there.includes(name)))
     problems.push(`${what}: ${name} isn't in the source`);
+}
+
+/* The version, on every page that names it. */
+
+for (const [page, marks] of Object.entries(places)) {
+  const path = join(import.meta.dirname, "../content", `${page}.mdx`);
+  const before = readFileSync(path, "utf8");
+  let after = before;
+  for (const mark of marks) {
+    if (!mark.test(after))
+      problems.push(`${page}: no version at ${mark.source}`);
+    after = after.replace(
+      mark,
+      (_, start: string, end: string) => start + version + end,
+    );
+  }
+  if (after === before) continue;
+  if (check) problems.push(`${page} names another version than ${version}`);
+  else writeFileSync(path, after);
 }
 
 /* Errors. The page is written by hand: the list in the repository is for people who work

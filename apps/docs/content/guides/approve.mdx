@@ -30,7 +30,7 @@ verdict post acme/shop 12 --approve=true --bind
 ```text
 …
 error: refusing APPROVE with 1 open + 0 deferred findings (triage or pass --force)
-try: triage the findings or re-run with --force
+try: clear what the message names, or re-run with --force
 …
 ```
 
@@ -50,7 +50,7 @@ verdict post acme/shop 12 --request-changes --bind
 
 - No finding is open, and none is put off to later.
 - No comment on the pull request is open.
-- Your agent has read the whole change and shown it.
+- Your agent has read every changed line and shown it.
 - Each point of [the issue](/rules/issue-or-spec) is done.
 - Nobody has pushed since you fetched.
 - It isn’t your own pull request.
@@ -59,7 +59,7 @@ When nobody can say whether a comment is open, or when somebody has pushed, your
 
 ## What can `--force` do?
 
-It approves although a finding is open. It can’t replace a review that wasn’t done, and it can’t approve a commit that you haven’t seen, or your own work.
+It approves although a finding or a point of the issue is open, or a part is unread. The posted text then says what was open. It can’t replace a review that wasn’t done, and it can’t approve a commit that you haven’t seen, or your own work.
 
 ## Which hosts can do it?
 

@@ -43,8 +43,8 @@ verdict report acme/shop local-work
 ```text
 ingested 1 result(s) from Semgrep into .verdict/state/local-work (1 added, 0 updated, 0 unchanged; 1 anchored, 0 withheld, 0 skipped; 2 open)
 …
-1. [open] cart.js:6 (6a0a0aed)
-2. [open] cart.js:6 (d48790ac)
+1. [open] important  cart.js:6  Without a coupon this throws, so every normal cart fails. (6a0a0aed)
+2. [open] important  cart.js:6  coupon may be undefined here. (d48790ac)
 …
 by source: model 1, tool 1
 …

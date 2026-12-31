@@ -35,7 +35,7 @@ init: preset standard (chill: unpinned/10/0.7, standard: lead+1 lens/5/0.5, stri
 
 {/* end */}
 
-In a terminal and without options, it asks three questions. When a file is there already, it asks, or stops without a terminal. **`--yes` and `--force` replace what is there**, also the rules of your team.
+In a terminal and without options, it asks three questions. What your team has written stays: when a file is there already, `--yes` only adds what is missing. **`--force` replaces it**, and prints each line that gets lost.
 
 | `--preset` | It suits |
 | --- | --- |
@@ -63,8 +63,10 @@ init [--preset chill|standard|strict] [--ci github|forgejo|gitlab] [--agent <nam
   Presets map to panel strictness + KB retirement thresholds:
   chill (no pinned panel, MIN_JUDGED=10 MAX_FP_RATE=0.7),
   standard (lead + 1 lens, 5 / 0.5), strict (lead + 2 lenses, 3 / 0.3).
-  Never touches network. Existing files print a preview and need
-  --yes/--force (or an interactive confirm) before overwrite.
+  Never touches network. Your settings and rules stay: a file that
+  exists only gains what it lacks, after --yes or an interactive confirm.
+  --force replaces instead, and prints every line that gets lost first:
+  the CI file on a --ci run, the .verdict files otherwise.
   --ci github also writes .github/workflows/verdict-review.yml and
   --ci forgejo writes .forgejo/workflows/verdict-review.yml: one workflow
   whose steps fetch, review with your agent, post, report, and gate on
@@ -76,6 +78,8 @@ init [--preset chill|standard|strict] [--ci github|forgejo|gitlab] [--agent <nam
   pipeline and, only when the project has no root pipeline, a minimal
   .gitlab-ci.yml that includes it. An existing root is never touched,
   with or without --force; the include to add is printed instead.
+  A CI file that is already there stays too. --force writes what the flags
+  say, and init prints the command that keeps the old agent, key and trigger.
   --comment-trigger adds GitHub's opt-in `/verdict` pull-request comment
   re-run: issue_comment on a pull request, gated on a maintainer's
   comment body and keyed so any other comment cancels nothing. It needs

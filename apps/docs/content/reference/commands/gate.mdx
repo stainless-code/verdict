@@ -17,14 +17,15 @@ verdict gate acme/shop local-work --max-severity important
 
 ```text
 info: live recheck skipped: local bundle threads unreadable here (gating on local dimensions only)
-gate: findings     fail  1 open finding(s) at-or-above important
+gate: findings     fail  1 open finding(s) at-or-above important: cart.js:6 (6a0a0aed)
 gate: coverage     pass  100% of full hunk spans, both sides and context attested (7/7 lines)
 gate: live_threads skip  live recheck skipped: local bundle threads unreadable here
 gate: spec         pass  no violated spec check
 gate: evidence     pass  evidence checks satisfied (1 quotes verified, 0/1 hunks receipted, 0/0 spec items checked)
 gate: FAIL (1 fail, 3 pass, 1 skip)
 gate: skipped live_threads
-try: address or triage the open findings, then re-run gate
+  important  cart.js:6  Without a coupon this throws, so every normal cart fails. (6a0a0aed)
+try: address or triage the open findings: fix, review the fix (fetch, run, record), then close it with verdict triage acme/shop local-work --sig 6a0a0aed --status addressed --rationale "<why>" (or --status false-positive when it is no real problem) — a fix alone closes nothing, then re-run gate
 ```
 
 {/* written: facts */}
@@ -51,9 +52,9 @@ Whether the reviewers read everything, and whether their quotes are real, is alw
 | Exit code | It means |
 | --- | --- |
 | 0 | Yes |
-| 1 | No, or nobody can say |
+| 1 | No, or something couldn’t be checked |
 | 2 | The command is wrong |
-| 3 | Something broke |
+| 3 | Nobody can say: there is no review, or the code has changed since |
 
 [What stops a merge?](/rules) goes through every line of the answer. It changes nothing and merges nothing: that is up to you, or to a required check [in your CI](/review/every-pull-request).
 

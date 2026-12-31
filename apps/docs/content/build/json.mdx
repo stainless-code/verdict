@@ -18,8 +18,6 @@ verdict gate acme/shop local-work --max-severity important --json 2>/dev/null
 …
   "verb": "gate",
 …
-  "next": "address or triage the open findings",
-…
     "passed": false,
 …
   "error": null
@@ -72,7 +70,7 @@ sh why-not.sh acme/shop local-work
 ```
 
 ```text
-findings: 1 open finding(s) at-or-above important
+findings: 1 open finding(s) at-or-above important: cart.js:6 (6a0a0aed)
 ```
 
 And with a review that doesn’t exist:

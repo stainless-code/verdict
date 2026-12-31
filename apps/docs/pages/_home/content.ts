@@ -26,7 +26,7 @@ export const choices = [
   },
   {
     title: "Your agent",
-    text: "Claude Code, OpenCode, pi and six more can start right away. Codex and others need your consent first.",
+    text: "Claude Code, OpenCode, pi and five more can start right away. Codex and others need your consent first.",
     href: "/agents",
     link: "Find yours",
   },
@@ -107,7 +107,7 @@ export const facts = [
   },
   {
     title: "What your agent can’t do",
-    text: "Write into your files or read your keys while it reviews. It works on a copy, in the sandbox of your system. One that runs commands needs your consent.",
+    text: "Write into your files, search the web, or read the keys of your computer while it reviews. It works on a copy, in the sandbox of your system. One that runs commands needs your consent.",
     href: "/concepts/sandbox",
     link: "What it can reach",
   },

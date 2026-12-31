@@ -22,12 +22,12 @@ gate: coverage     pass  100% of full hunk spans, both sides and context atteste
 gate: live_threads skip  live recheck skipped: local bundle threads unreadable here
 gate: spec         pass  no violated spec check
 gate: evidence     pass  evidence checks satisfied (0 quotes verified, 1/1 hunks receipted, 0/0 spec items checked)
-gate: PASS
+gate: PASS — reviewed, but not in HEAD: cart.js
 gate: skipped live_threads
 exit 0
 ```
 
-One line for each check, then the answer. “Attested” means that your agent says it has read the line, and “receipted” that it has quoted one there. When it is no, the last line starts with `try:` and says what to do.
+One line for each check, then the answer. “Attested” means that your agent says it has read the line, and “receipted” that it has quoted one there. “Not in HEAD” is no problem: `cart.js` isn’t committed yet. When the answer is no, the findings behind it follow, and the last line starts with `try:` and says what to do.
 
 ## Which checks are there?
 
@@ -61,12 +61,13 @@ You decide how serious a finding has to be: `critical`, `important`, or even `in
 
 ```text
 …
-gate: findings     fail  1 open finding(s) at-or-above important
+gate: findings     fail  1 open finding(s) at-or-above important: cart.js:6 (6a0a0aed)
 …
-try: address or triage the open findings, then re-run gate
+  important  cart.js:6  Without a coupon this throws, so every normal cart fails. (6a0a0aed)
+…
 ```
 
-Fix it and review again. Or, when the finding is wrong, [say so and give a reason](/guides/sort-findings). With `--max-severity critical`, the same review passes:
+Fix it, review again, and close it. Or, when the finding is wrong, [say so and give a reason](/guides/sort-findings). A finding without a weight counts as `important`. With `--max-severity critical`, the same review passes:
 
 ```sh
 verdict gate acme/shop local-work --max-severity critical
@@ -77,7 +78,7 @@ echo "exit $?"
 …
 gate: findings     pass  no open findings at-or-above critical
 …
-gate: PASS
+gate: PASS — reviewed, but not in HEAD: cart.js
 gate: skipped live_threads
 exit 0
 ```
@@ -158,7 +159,9 @@ gate: risk         unknown  reported risk unknown > max-risk medium (risk-unknow
 
 ## The review isn’t posted
 
-`--require-head` wants a review that was posted, and that is about the newest commit. So nobody can add a commit after the review and merge it unseen. A review of your own changes is never posted, so here it is a no:
+On a pull request, `--require-head` wants a review that was posted, and that is about the newest commit. So nobody can add a commit after the review and merge it unseen.
+
+A review of your own changes is never posted. There, it asks whether your newest commit has everything that was reviewed:
 
 ```sh
 verdict gate acme/shop local-work --require-head
@@ -166,9 +169,28 @@ verdict gate acme/shop local-work --require-head
 
 ```text
 …
-gate: head         unknown  no completed post record for HEAD 1eda912 (missing-post: run verdict fetch-local acme/shop work, then review + post)
+gate: head         fail  reviewed, but not in HEAD: cart.js
 …
+try: commit what was reviewed, then re-run gate
 ```
+
+## The code has changed since
+
+Then the review is about other code, and there is no answer, with exit code 3. This happens also without `--require-head`:
+
+```sh
+echo "// One more line" >> cart.js
+git commit -qam "One more line"
+verdict gate acme/shop local-work --max-severity important || echo "exit $?"
+```
+
+```text
+error: HEAD holds cart.js in a version this review did not read; review it again: verdict fetch-local acme/shop work --staged
+try: re-run fetch-local, review the new bundle, then record again
+exit 3
+```
+
+Staging and committing what was reviewed changes nothing. [Your own changes](/review/your-changes) has more about that.
 
 ## Your repository has its own rules
 
@@ -181,9 +203,11 @@ A repository can say which findings block, and who has to look at which folder. 
 | 0 | Yes |
 | 1 | No, or something couldn’t be checked |
 | 2 | The command is wrong, for example without any check |
-| 3 | Verdict couldn’t answer, for example without a review |
+| 3 | Verdict couldn’t answer: there is no review, or the code has changed since |
 
 With `--json`, `data.passed` is the answer and `data.dimensions` has every check:
+
+{/* shop: fixed */}
 
 ```sh
 verdict gate acme/shop local-work --max-severity important --json 2>/dev/null | grep '"passed"'

@@ -19,8 +19,7 @@ verdict record acme/shop 12
 
 ```text
 …
-» findings: 1 sigs -> .verdict/state/12/findings.json
-  6a0a0aed  open  true  cart.js
+  [open] important  cart.js:6  Without a coupon this throws, so every normal cart fails. (6a0a0aed)
 …
 ```
 
@@ -35,7 +34,7 @@ verdict show acme/shop 12 --sig 6a0a0aed
 
 ```text
 …
-1. [open] cart.js:6 (6a0a0aed)
+1. [open] important  cart.js:6  Without a coupon this throws, so every normal cart fails. (6a0a0aed)
 …
   "body": "Without a coupon this throws, so every normal cart fails.",
 …
@@ -45,7 +44,7 @@ verdict show acme/shop 12 --sig 6a0a0aed
 …
 ```
 
-`report` lists the findings, and `show` has everything about one of them. Its short name comes from the list. Is one wrong? [Say so, with a reason](/guides/sort-findings), and it isn’t posted as open.
+`report` lists the findings, and `show` has everything about one of them. Its short name stands at the end of its line. Is one wrong? [Say so, with a reason](/guides/sort-findings), and it isn’t posted as open.
 
 ## Post it
 
@@ -91,14 +90,15 @@ verdict gate acme/shop 12 --max-severity important --require-head
 ```
 
 ```text
-gate: findings     fail  1 open finding(s) at-or-above important
+gate: findings     fail  1 open finding(s) at-or-above important: cart.js:6 (6a0a0aed)
 gate: head         pass  HEAD 03e9ef7 reviewed (post matches fetch)
 gate: coverage     pass  100% of full hunk spans, both sides and context attested (7/7 lines)
 gate: live_threads pass  1 live open thread(s) vs 1 local open finding(s)
 gate: spec         pass  no violated spec check
 gate: evidence     pass  evidence checks satisfied (1 quotes verified, 0/1 hunks receipted, 0/0 spec items checked)
 gate: FAIL (1 fail, 5 pass)
-try: address or triage the open findings, then re-run gate
+  important  cart.js:6  Without a coupon this throws, so every normal cart fails. (6a0a0aed)
+try: address or triage the open findings: fix, review the fix (fetch, run, record), then close it with verdict triage acme/shop 12 --sig 6a0a0aed --status addressed --rationale "<why>" (or --status false-positive when it is no real problem) — a fix alone closes nothing, then re-run gate
 ```
 
 `--require-head` wants a posted review of the newest commit. [What stops a merge?](/rules) explains each line.

@@ -44,16 +44,16 @@ verdict report acme/shop 12
 
 ```text
 …
-1. [open] cart.js:6 (6a0a0aed)
+1. [open] important  cart.js:6  Without a coupon this throws, so every normal cart fails. (6a0a0aed)
 …
 ```
 
-The author has fixed the bug, and the finding is still open. That is on purpose: “I don’t see it any more” isn’t proof. When a commit changes the file of a finding, Verdict even opens it again if it was closed.
+The author has fixed the bug, and the finding is still open. That is on purpose: “I don’t see it any more” isn’t proof. When a commit changes the file of a fixed finding, Verdict even opens it again.
 
 You have two ways to close it:
 
 - **Prove it.** Run the test that shows the fix, and [its result closes the finding](/guides/prove-a-fix).
-- **Say it.** You looked, and it’s fine: [mark it as fixed](/guides/sort-findings), after `record` and before `gate`.
+- **Say it.** You looked, and it’s fine: [mark it as fixed](/guides/sort-findings), after `record`.
 
 Then `verdict threads resolve acme/shop 12` closes the comments of those findings on the pull request.
 

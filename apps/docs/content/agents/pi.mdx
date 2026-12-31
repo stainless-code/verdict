@@ -19,7 +19,7 @@ verdict gate acme/shop local-work --max-severity important
 
 ```text
 …
-gate: findings     fail  1 open finding(s) at-or-above important
+gate: findings     fail  1 open finding(s) at-or-above important: cart.js:6 (6a0a0aed)
 …
 gate: FAIL (1 fail, 3 pass, 1 skip)
 …
@@ -29,7 +29,7 @@ It works the same way for [a pull request](/review/pull-request).
 
 ## A model on your own computer
 
-Then nothing leaves it. Two things are needed.
+Then no provider gets your code. Two things are needed.
 
 First, pi has to know the model. That is a file of pi, and its documentation has the details:
 
@@ -66,7 +66,7 @@ A model at home is slower, so give it more time than the usual five minutes. A s
 
 ## What can it do while it reviews?
 
-It reads the repository and writes its answer. It has no shell, and it ignores the settings, extensions and MCP servers of the repository.
+It reads the repository and writes its answer. It has no shell, and pi has no tool for the web. It ignores the settings, extensions and MCP servers of the repository. Extensions that you have installed yourself stay on.
 
 ## What does it cost?
 

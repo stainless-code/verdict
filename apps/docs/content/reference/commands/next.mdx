@@ -7,7 +7,7 @@ sidebar:
   label: next
 ---
 
-Where do I start? This names the most important open finding:
+Where do I start? This names the most important open finding, and your two ways on:
 
 {/* shop: real */}
 
@@ -16,7 +16,9 @@ verdict next acme/shop local-work
 ```
 
 ```text
-next: 6a0a0aed [open] cart.js:6 — address via address-reviews mode, then post
+next: [open] important  cart.js:6  Without a coupon this throws, so every normal cart fails. (6a0a0aed)
+to fix it, give your agent what this prints: verdict fix acme/shop local-work --sig 6a0a0aed
+not a real problem? verdict triage acme/shop local-work --sig 6a0a0aed --status false-positive --rationale "<why, 30 characters or more>"
 ```
 
 {/* written: facts */}
@@ -31,7 +33,7 @@ next: 6a0a0aed [open] cart.js:6 — address via address-reviews mode, then post
 
 Fix or [decide about](/reference/commands/triage) that one, then run it again. With `--coverage`, it shows a part of the change that no reviewer has reported as read.
 
-To read what it says, give its name to [`show`](/reference/commands/show). To hand it to your agent, use [`fix`](/reference/commands/fix).
+For everything about it, give its name to [`show`](/reference/commands/show). To hand it to your agent, use [`fix`](/reference/commands/fix).
 
 ## All options
 
