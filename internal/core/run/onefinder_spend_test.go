@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stainless-code/verdict/internal/atomic"
 	"github.com/stainless-code/verdict/internal/core"
 	"github.com/stainless-code/verdict/internal/readcommon"
 	"github.com/stainless-code/verdict/internal/spend"
@@ -164,11 +165,20 @@ type halfPriced struct {
 	stdout string
 }
 
+// priced looks while run replaces the file, which Windows refuses for a moment.
+func (h *halfPriced) priced() bool {
+	raw, err := atomic.ReadFileRetry(h.dir + "/budget.json")
+	if err != nil {
+		h.t.Error(err)
+	}
+	return strings.Contains(string(raw), "priced_by")
+}
+
 func (h *halfPriced) Run(ctx context.Context, cmd *core.Command) (core.Result, error) {
 	phase, _ := phaseOf(cmd)
 	if phase == "x-finder-2" {
 		deadline := time.Now().Add(300 * time.Millisecond)
-		for time.Now().Before(deadline) && !strings.Contains(string(readFile(h.t, h.dir+"/budget.json")), "priced_by") {
+		for time.Now().Before(deadline) && !h.priced() {
 			time.Sleep(5 * time.Millisecond)
 		}
 		return core.Result{ExitCode: 7}, nil
