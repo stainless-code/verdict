@@ -118,7 +118,7 @@ EVAL_SANDBOX="$SANDBOX/killed" run_review fetch-local acme/app work --base HEAD~
 (cd "$SANDBOX/killed" && PATH="$EVAL_STUBBIN:$PATH" exec "$EVAL_CLI" run acme/app local-work --agent claude --json >/dev/null 2>&1) &
 run=$!
 for _ in $(seq 100); do
-  ! grep -qs '"at_least_usd":4' "$KEPT" || break
+  if grep -qs '"at_least_usd":4' "$KEPT"; then break; fi
   sleep 0.1
 done
 kill -9 "$run" 2>/dev/null || true
