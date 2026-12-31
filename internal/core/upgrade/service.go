@@ -433,7 +433,13 @@ func skillRoot(exe string) string {
 	return dir
 }
 
+// projectRoot is the folder whose manifest names verdict: the one that holds
+// the outermost node_modules. Below it every package folder has a package.json
+// of its own.
 func projectRoot(dir string) string {
+	if at := strings.Index(filepath.ToSlash(dir)+"/", nodeModulesSeg); at >= 0 {
+		return filepath.Clean(dir[:at+1])
+	}
 	for range projectWalkDepth {
 		if hasManifest(dir) {
 			return dir

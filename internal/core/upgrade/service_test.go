@@ -22,6 +22,7 @@ import (
 
 	"github.com/stainless-code/verdict/internal/core"
 	"github.com/stainless-code/verdict/internal/core/upgrade"
+	"github.com/stainless-code/verdict/internal/shellquote"
 )
 
 func nonRoot() *int {
@@ -335,6 +336,48 @@ func TestDetectChannels(t *testing.T) {
 				t.Errorf("command = %v; want %q", resp.Command, tc.wantCmd)
 			}
 		})
+	}
+}
+
+// TestProjectInstallNamesTheProject lays the installs out as npm and pnpm do.
+// Each package folder holds a package.json of its own, and so does the project.
+func TestProjectInstallNamesTheProject(t *testing.T) {
+	const platform = "verdict-darwin-arm64"
+	for name, at := range map[string]string{
+		"npm":           filepath.Join("node_modules", "@stainless-code", platform),
+		"nested in npm": filepath.Join("node_modules", "@stainless-code", "verdict", "node_modules", "@stainless-code", platform),
+		"pnpm": filepath.Join("node_modules", ".pnpm", "@stainless-code+"+platform+"@1.2.3", "node_modules",
+			"@stainless-code", platform),
+	} {
+		t.Run(name, func(t *testing.T) { checkNamesProject(t, at) })
+	}
+}
+
+func checkNamesProject(t *testing.T, at string) {
+	t.Helper()
+	project := filepath.Join(t.TempDir(), "my app")
+	dir := filepath.Join(project, at)
+	if err := os.MkdirAll(filepath.Join(dir, "bin"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, holder := range []string{project, dir} {
+		if err := os.WriteFile(filepath.Join(holder, "package.json"), []byte("{}"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	req := baseRequest(t)
+	req.Executable = writeBinary(t, filepath.Join(dir, "bin"), "verdict", "x")
+	want := "cd " + shellquote.Arg(project) + " && npm "
+	_, upgraded := upgrade.Run(t.Context(), &req)
+	assertSays(t, upgraded, want+"install")
+	_, removed := upgrade.Uninstall(t.Context(), &req)
+	assertSays(t, removed, want+"uninstall")
+}
+
+func assertSays(t *testing.T, ref *core.RefusalError, want string) {
+	t.Helper()
+	if ref == nil || !strings.Contains(ref.Message, want) {
+		t.Errorf("refusal = %v, want %q", ref, want)
 	}
 }
 
