@@ -683,6 +683,8 @@ func gateTail(st *state) (bool, *core.ReportGate) {
 	}
 	switch {
 	case failed:
+	case st.nothing != "":
+		gate.Note = st.nothing
 	case st.local != nil:
 		gate.Note = st.local.Note()
 	case st.req.Commander == nil && readcommon.IsLocalBundleDir(st.dir):
@@ -897,13 +899,30 @@ func localHeadCheck(st *state) core.GateDimension {
 	case st.local.Elsewhere != "":
 		return core.GateDimension{ID: dimHead, Status: dimFail, Detail: "this review is of " + st.local.Elsewhere + ", not of HEAD"}
 	case len(st.local.Missing) > 0:
-		return core.GateDimension{ID: dimHead, Status: dimFail, Count: new(len(st.local.Missing)), Detail: st.local.MissingNote()}
+		return core.GateDimension{ID: dimHead, Status: dimFail, Count: new(len(st.local.Missing)), Detail: missingDetail(st)}
 	}
-	return core.GateDimension{ID: dimHead, Status: dimPass, Detail: "HEAD holds what was reviewed"}
+	return core.GateDimension{ID: dimHead, Status: dimPass, Detail: reviewedDetail(st,
+		"HEAD holds what was reviewed", "HEAD holds the change")}
+}
+
+// reviewedDetail is claim, unless nothing was reviewed: then it is plain and
+// the note that says so.
+func reviewedDetail(st *state, claim, plain string) string {
+	if st.nothing == "" {
+		return claim
+	}
+	return plain + "; " + st.nothing
+}
+
+func missingDetail(st *state) string {
+	return reviewedDetail(st, st.local.MissingNote(), "not in HEAD: "+readcommon.ListPaths(st.local.Missing))
 }
 
 func localHeadAction(st *state) string {
 	if st.local != nil && st.local.Elsewhere == "" {
+		if st.nothing != "" {
+			return "commit the change"
+		}
 		return "commit what was reviewed"
 	}
 	return "review what is checked out: verdict fetch-local " + st.req.Repo + " <name> --base <branch>"
@@ -915,11 +934,13 @@ func gateCompletenessCheck(st *state) core.GateDimension {
 	}
 	short := readcommon.ShortSHA(st.headSHA)
 	if st.compOK {
-		return core.GateDimension{ID: dimHead, Status: dimPass, Detail: "HEAD " + short + " reviewed (post matches fetch)"}
+		return core.GateDimension{ID: dimHead, Status: dimPass, Detail: reviewedDetail(st,
+			"HEAD "+short+" reviewed (post matches fetch)", "HEAD "+short+" posted")}
 	}
 	if st.compSamePatch != nil && *st.compSamePatch {
 		posted := readcommon.ShortSHA(st.compPosted)
-		return core.GateDimension{ID: dimHead, Status: dimPass, Detail: "same patch reviewed at " + short + " (posted " + posted + ")"}
+		return core.GateDimension{ID: dimHead, Status: dimPass, Detail: reviewedDetail(st,
+			"same patch reviewed at "+short+" (posted "+posted+")", "same patch as posted at "+posted)}
 	}
 	return core.GateDimension{ID: dimHead, Status: completenessStatus(st), Detail: completenessDetail(st, short)}
 }
@@ -1009,12 +1030,19 @@ func gateEligible(e any) bool {
 	return ok && slices.Contains(core.RungValues, rigor)
 }
 
+func noFindings(st *state) string {
+	switch {
+	case st.nothing != "":
+		return st.nothing
+	case st.counts.CheckedFiles == 0:
+		return "nothing was reviewed: the diff holds no file"
+	}
+	return fmt.Sprintf("no findings — checked %d files", st.counts.CheckedFiles)
+}
+
 func cleanHeadline(st *state) []string {
 	if len(st.entries) == 0 {
-		if st.counts.CheckedFiles == 0 {
-			return []string{"nothing was reviewed: the diff holds no file"}
-		}
-		return []string{fmt.Sprintf("no findings — checked %d files", st.counts.CheckedFiles)}
+		return []string{noFindings(st)}
 	}
 	if readcommon.CountOpen(st.entries) > 0 {
 		return nil
@@ -1040,7 +1068,7 @@ func reportReceipt(st *state) *core.Truncation {
 		return st.truncation.ForResult(len(viewRanked(st)))
 	}
 	if st.flags.Output != "" && st.nAllOpen == 0 {
-		total := countNonEmpty(strings.Split(checkedFiles(st.dir), newline))
+		total := countNonEmpty(strings.Split(st.checkedFiles(), newline))
 		if total > checkedShown {
 			return core.ResultCut("response_cap", checkedShown, new(total), nil)
 		}

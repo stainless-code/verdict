@@ -189,6 +189,9 @@ func jqTostring(f float64) string {
 
 // FileCount renders "N file(s)" or "files unrecorded".
 func FileCount(dir string) string {
+	if readcommon.NothingReviewedNote(dir) != "" {
+		return fileWords(0)
+	}
 	if n, ok := prFileCount(dir); ok {
 		return fileWords(n)
 	}

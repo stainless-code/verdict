@@ -123,6 +123,8 @@ type state struct {
 	prState      string
 	repo         string
 	provider     string
+	// nothing says that there was nothing to review, "" when there was.
+	nothing      string
 	blockers     []Blocker
 	entries      []any
 	gateFindings []string
@@ -337,6 +339,8 @@ func applyLive(st *state, dir string) {
 	if fetched != "" && liveHead != "" && fetched != liveHead {
 		st.warn("bundle stale (fetched " + readcommon.ShortSHA(fetched) + ", live " +
 			readcommon.ShortSHA(liveHead) + ") — re-fetch before review, advice reads live")
+	} else if st.nothing = readcommon.NothingReviewedNote(dir); st.nothing != "" {
+		st.warnings = append(st.warnings, st.nothing)
 	}
 	st.draft = liveString(st.live, keyIsDraft) == "true"
 	st.mergeable = liveOr(st.live, keyMergeable, mergeUnknown)
@@ -862,9 +866,13 @@ func (st *state) recommendReview() {
 
 func (st *state) emitHuman() {
 	if st.ready {
-		st.human(core.Msgf("ready: yes — %s"+hashSep+"%s looks reviewable "+
+		line := core.Msgf("ready: yes — %s"+hashSep+"%s looks reviewable "+
 			"(CI %d checks, 0 failing; %d open threads; mergeable %s; body %d chars)",
-			st.repo, st.pr, st.ciTotal, st.threadsOpen, st.mergeable, st.bodyLen))
+			st.repo, st.pr, st.ciTotal, st.threadsOpen, st.mergeable, st.bodyLen)
+		if st.nothing != "" {
+			line += "; " + st.nothing
+		}
+		st.human(line)
 		st.recommendReview()
 		return
 	}

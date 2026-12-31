@@ -96,7 +96,9 @@ func Render(in *RenderInput) string {
 
 	var blocks []string
 	blocks = appendBanners(blocks, in.Banners)
-	blocks = append(blocks, renderLeadBlock(in, len(kept)+len(moved)))
+	if lead := renderLeadBlock(in, len(kept)+len(moved)); lead != "" {
+		blocks = append(blocks, lead)
+	}
 	if summary := renderSummaryBlock(in.Review); summary != "" {
 		blocks = append(blocks, summary)
 	}
@@ -151,7 +153,7 @@ func isCleanRender(a *core.ApprovalReceipt, visibleCount int) bool {
 }
 
 func renderLeadBlock(in *RenderInput, visibleCount int) string {
-	lines := []string{selectLeadLine(in.Approval, visibleCount)}
+	lines := leadLines(in, visibleCount)
 	if dec := decisionLine(in.Approval); dec != "" {
 		lines = append(lines, dec)
 	}
@@ -171,6 +173,15 @@ func renderLeadBlock(in *RenderInput, visibleCount int) string {
 		lines = append(lines, basis)
 	}
 	return strings.Join(lines, lineBreak)
+}
+
+// leadLines is the lead, and none where it would call a change good that
+// nobody looked at. The summary says that nothing was reviewed.
+func leadLines(in *RenderInput, visibleCount int) []string {
+	if in.BundleMeta.Nothing && isCleanRender(in.Approval, visibleCount) {
+		return nil
+	}
+	return []string{selectLeadLine(in.Approval, visibleCount)}
 }
 
 func selectLeadLine(a *core.ApprovalReceipt, visibleCount int) string {
@@ -252,6 +263,9 @@ func riskLine(r *core.RiskClaim) string {
 }
 
 func basisLine(in *RenderInput) string {
+	if in.BundleMeta.Nothing && len(in.Entries) == 0 {
+		return ""
+	}
 	basis := in.Basis
 	if basis == "" && in.Review != nil {
 		basis = provenance.FormatBasisLine(in.Review, in.Entries, in.Now)

@@ -93,12 +93,14 @@ type state struct {
 	panelSrc           string
 	specUnread         string
 	compPosted         string
-	live               liveState
-	nOpen              int
-	nAllOpen           int
-	gate               bool
-	liveGate           bool
-	compOK             bool
+	// nothing says that there was nothing to review, "" when there was.
+	nothing  string
+	live     liveState
+	nOpen    int
+	nAllOpen int
+	gate     bool
+	liveGate bool
+	compOK   bool
 }
 
 type liveState struct {
@@ -278,7 +280,8 @@ func loadState(ctx context.Context, st *state) *core.RefusalError {
 	st.counts = storeCounts(readcommon.VisibleFindings(entries))
 	withholdCounts(st)
 	st.counts.Clean = len(readcommon.VisibleFindings(entries)) == 0
-	st.counts.CheckedFiles = countNonEmpty(strings.Split(checkedFiles(st.dir), newline))
+	st.nothing = readcommon.NothingReviewedNote(st.dir)
+	st.counts.CheckedFiles = countNonEmpty(strings.Split(st.checkedFiles(), newline))
 	loadStateCost(st)
 	loadStateCompleteness(ctx, st)
 	loadStateOrgPack(st)
