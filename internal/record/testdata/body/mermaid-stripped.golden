@@ -41,6 +41,8 @@ warn: no fetch-time hunk snapshot (.verdict/state/local-dg/hunks.tsv missing) �
 » findings: 0 sigs -> .verdict/state/local-dg/findings.json
 recorded: .verdict/state/local-dg/findings.json (0 open) + .verdict/state/local-dg/record.json — report/triage read it; post stays refused (no PR target)
 --- files ---
+--- file C/.verdict/state/fetch-local-dg.lock ---
+
 --- file C/.verdict/state/local-dg/findings.json ---
 []
 --- file C/.verdict/state/local-dg/hunks.tsv ---

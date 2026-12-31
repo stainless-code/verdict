@@ -6,3 +6,5 @@ error: missing .verdict/state/local-mf/review.json (agent must write {schema_ver
 try: run the fetch/record step named above first, then re-run
 re-enter: verdict record acme/app local-mf
 --- files ---
+--- file C/.verdict/state/fetch-local-mf.lock ---
+

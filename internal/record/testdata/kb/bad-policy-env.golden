@@ -56,6 +56,8 @@ warn: no fetch-time hunk snapshot (.verdict/state/local-kb/hunks.tsv missing) â€
 recorded: .verdict/state/local-kb/findings.json (1 open) + .verdict/state/local-kb/record.json â€” report/triage read it; post stays refused (no PR target)
 not a real problem? verdict triage acme/app local-kb --sig bfd750df --status false-positive --rationale "<why, 30 characters or more>"
 --- files ---
+--- file C/.verdict/state/fetch-local-kb.lock ---
+
 --- file C/.verdict/state/local-kb/findings.json ---
 [
   {

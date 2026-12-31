@@ -34,6 +34,8 @@ warn: evidence: hunk notes.txt	NEW	31	37 has no matched receipt
 warn: evidence: +1 more gap(s) — see record.json evidence.gaps
 re-enter: verdict record acme/app local-dg --json
 --- files ---
+--- file C/.verdict/state/fetch-local-dg.lock ---
+
 --- file C/.verdict/state/local-dg/store.json ---
 {
   "schema_version": "1"

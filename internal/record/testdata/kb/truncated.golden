@@ -20,6 +20,8 @@ warn: ignoring unknown kb rule 'd'
 warn: ignoring unknown kb rule 'e'
 warn: ignoring unknown kb rule 'f'
 --- files ---
+--- file C/.verdict/state/fetch-local-kb.lock ---
+
 --- file C/.verdict/state/local-kb/findings.json ---
 [
   {

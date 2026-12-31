@@ -10,6 +10,8 @@ error: override .verdict/overrides/preamble.md violates locked invariant 'marker
 try: re-run with one of the valid values named above
 re-enter: verdict record acme/app local-ov
 --- files ---
+--- file C/.verdict/state/fetch-local-ov.lock ---
+
 --- file C/.verdict/state/local-ov/hunks.tsv ---
 notes.txt	OLD	1	7
 notes.txt	NEW	1	7
