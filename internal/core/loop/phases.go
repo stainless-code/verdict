@@ -39,7 +39,10 @@ type phases interface {
 type flowPhases struct {
 	req       *Request
 	runVerify func(context.Context, *verifycore.Request) (*verifycore.Response, *core.RefusalError)
-	noUsage   bool
+	// spentOut, when set, refuses a further launch once what the bundle's
+	// launches cost so far leaves nothing of the loop's own ceiling.
+	spentOut func(spent spend.MTD) *core.RefusalError
+	noUsage  bool
 }
 
 func (p *flowPhases) fetch(ctx context.Context, name string) ([]string, *core.RefusalError) {
@@ -73,32 +76,64 @@ func (p *flowPhases) review(
 	req.AllowAgentTooling = p.req.AllowAgentTooling
 	req.AllowAgentShell = p.req.AllowAgentShell
 	p.measuring(req)
-	model := runcore.SpawnModel(req, p.req.Flow.Agents)
-	var attempts []*attemptCost
-	var warnings []string
-	req.OnSpend = func(attempt int, usd, pricedBy string) {
-		if attempt >= 1 && attempt <= len(attempts) {
-			attempts[attempt-1].measured = &spawnPrice{usd: usd, by: pricedBy}
-		}
+	launches := &reviewLaunches{
+		p: p, req: req, dir: dir, prefix: launchPrefix, model: runcore.SpawnModel(req, p.req.Flow.Agents),
 	}
-	req.Admit = func(ctx context.Context, attempt int) *core.RefusalError {
-		captureLast(dir, attempts)
-		id := launchPrefix + "-" + strconv.Itoa(attempt)
-		prior := snapshotCost(dir)
-		w, ref := runcore.AuthorizeSpawn(ctx, req, dir, id, model)
-		warnings = append(warnings, w...)
-		if ref == nil {
-			attempts = append(attempts, &attemptCost{id: id, prior: prior})
-		}
-		return ref
-	}
+	req.OnSpend, req.Admit = launches.measured, launches.admit
 	ran, ref := runcore.WithAgents(ctx, req, p.req.Flow.Agents)
-	captureLast(dir, attempts)
-	p.priceReview(ctx, req, dir, attempts, model)
+	launches.settleLast(ctx)
 	if ref != nil {
-		return warnings, ref
+		return launches.warnings, ref
 	}
-	return append(warnings, ran.Warnings...), nil
+	return append(launches.warnings, ran.Warnings...), nil
+}
+
+// reviewLaunches is the launches of one review, each admitted and priced on a
+// receipt of its own.
+type reviewLaunches struct {
+	p        *flowPhases
+	req      *core.RunRequest
+	dir      string
+	prefix   string
+	model    string
+	attempts []*attemptCost
+	warnings []string
+}
+
+func (l *reviewLaunches) measured(attempt int, usd, pricedBy string) {
+	if attempt >= 1 && attempt <= len(l.attempts) {
+		l.attempts[attempt-1].measured = &spawnPrice{usd: usd, by: pricedBy}
+	}
+}
+
+func (l *reviewLaunches) admit(ctx context.Context, attempt int) *core.RefusalError {
+	l.settleLast(ctx)
+	if attempt > 1 && l.p.spentOut != nil {
+		if ref := l.p.spentOut(l.p.cost(l.dir)); ref != nil {
+			return ref
+		}
+	}
+	id := l.prefix + "-" + strconv.Itoa(attempt)
+	prior := snapshotCost(l.dir)
+	warnings, ref := runcore.AuthorizeSpawn(ctx, l.req, l.dir, id, l.model)
+	l.warnings = append(l.warnings, warnings...)
+	if ref == nil {
+		l.attempts = append(l.attempts, &attemptCost{id: id, prior: prior})
+	}
+	return ref
+}
+
+// settleLast prices the launch that just ended on its receipt, so that the
+// limits see it before they admit the next one.
+func (l *reviewLaunches) settleLast(ctx context.Context) {
+	captureLast(l.dir, l.attempts)
+	if len(l.attempts) == 0 {
+		return
+	}
+	last := l.attempts[len(l.attempts)-1]
+	if price, ok := l.p.attemptPrice(last, l.model); ok {
+		l.p.price(context.WithoutCancel(ctx), l.req, l.dir, last.id, price)
+	}
 }
 
 type attemptCost struct {
@@ -141,16 +176,6 @@ func captureLast(dir string, attempts []*attemptCost) {
 		return
 	}
 	last.record = now.body
-}
-
-func (p *flowPhases) priceReview(
-	ctx context.Context, req *core.RunRequest, dir string, attempts []*attemptCost, model string,
-) {
-	for _, a := range attempts {
-		if price, ok := p.attemptPrice(a, model); ok {
-			p.price(ctx, req, dir, a.id, price)
-		}
-	}
 }
 
 func (p *flowPhases) attemptPrice(a *attemptCost, model string) (spawnPrice, bool) {
