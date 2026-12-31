@@ -508,6 +508,7 @@ export interface CostTier {
 
 export interface ReportMTD {
   known_usd?: number | null;
+  repository_usd?: number | null;
   monthly_cap_usd?: number | null;
   remaining_usd?: number | null;
   monthly_repo_cap?: number | null;
