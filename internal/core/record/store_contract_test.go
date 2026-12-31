@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -61,7 +62,12 @@ func writeVerifyReceipt(t *testing.T, dir, tree string) {
 
 func storeEntries(t *testing.T, slug string) []map[string]any {
 	t.Helper()
-	raw, err := os.ReadFile(".verdict/state/" + slug + "/findings.json")
+	return storeEntriesIn(t, ".", slug)
+}
+
+func storeEntriesIn(t *testing.T, root, slug string) []map[string]any {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join(root, ".verdict", "state", slug, "findings.json"))
 	if err != nil {
 		t.Fatalf("read findings.json: %v", err)
 	}

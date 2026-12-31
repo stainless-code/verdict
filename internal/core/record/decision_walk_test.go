@@ -27,10 +27,11 @@ const (
 //   - Nobody has to give one twice while its code is the same: the finding's
 //     line, or for `addressed`, and for a line that was gone already, the file.
 func TestADecisionHoldsForItsCodeAndNoOther(t *testing.T) {
+	t.Parallel()
 	for _, base := range []string{"", "main"} {
 		t.Run("base "+base, func(t *testing.T) {
-			t.Chdir(t.TempDir())
-			p := &party{t: t, base: base}
+			t.Parallel()
+			p := &party{t: t, repo: ruleRepo(testkit.Folder(t)), base: base}
 			p.start()
 			for range walkRounds {
 				p.round()
@@ -43,6 +44,7 @@ func TestADecisionHoldsForItsCodeAndNoOther(t *testing.T) {
 // and otherwise uncommitted work.
 type party struct {
 	t     *testing.T
+	repo  ruleRepo
 	base  string
 	walks []*walk
 }
@@ -56,19 +58,19 @@ func (p *party) each(visit func(w *walk)) {
 }
 
 func (p *party) start() {
-	ruleGit(p.t, "init", "-q", "-b", "main")
+	p.repo.git(p.t, "init", "-q", "-b", "main")
 	for seed := range uint64(walks) {
-		w := &walk{t: p.t, name: fmt.Sprintf("walk%d.txt", seed), rng: rand.New(rand.NewPCG(seed, 1))}
+		w := &walk{t: p.t, repo: p.repo, name: fmt.Sprintf("walk%d.txt", seed), rng: rand.New(rand.NewPCG(seed, 1))}
 		for _, text := range []string{"a", "b", "", "c", "danger()", "d", "", "a", "e", "f"} {
 			w.now = append(w.now, w.line(text))
 		}
 		w.flagged, w.text, w.known, w.reports = w.now[4].id, w.now[4].text, true, true
 		p.walks = append(p.walks, w)
-		testkit.WriteFile(p.t, w.name, "one\n")
+		p.repo.write(p.t, w.name, "one\n")
 	}
-	ruleGit(p.t, "add", "-A")
-	ruleGit(p.t, "commit", "-qm", "base")
-	ruleGit(p.t, "switch", "-qc", "work")
+	p.repo.git(p.t, "add", "-A")
+	p.repo.git(p.t, "commit", "-qm", "base")
+	p.repo.git(p.t, "switch", "-qc", "work")
 	p.fetch()
 	p.record()
 }
@@ -88,15 +90,15 @@ func (p *party) round() {
 
 func (p *party) fetch() {
 	p.each(func(w *walk) {
-		testkit.WriteFile(p.t, w.name, w.now.String())
+		p.repo.write(p.t, w.name, w.now.String())
 		w.fetched = w.now
 		w.notef("fetched")
 	})
 	if p.base != "" {
-		ruleGit(p.t, "add", "-A", "--", "*.txt")
-		ruleGit(p.t, "commit", "-q", "--allow-empty", "-m", "work")
+		p.repo.git(p.t, "add", "-A", "--", "*.txt")
+		p.repo.git(p.t, "commit", "-q", "--allow-empty", "-m", "work")
 	}
-	fetchRule(p.t, p.base)
+	p.repo.fetch(p.t, p.base)
 }
 
 func (p *party) record() {
@@ -106,9 +108,9 @@ func (p *party) record() {
 			findings = append(findings, ruleFinding(w.name, at+1, "important"))
 		}
 	})
-	recordRule(p.t, findings, nil)
+	p.repo.record(p.t, findings, nil)
 	stored := map[string][]map[string]any{}
-	for _, entry := range storeEntries(p.t, ruleSlug) {
+	for _, entry := range p.repo.stored(p.t, ruleSlug) {
 		stored[fmt.Sprint(entry["path"])] = append(stored[fmt.Sprint(entry["path"])], entry)
 	}
 	p.each(func(w *walk) { w.reviewed(stored[w.name]) })
@@ -126,6 +128,7 @@ type walk struct { //nolint:govet // read top down: who, what, and where
 	t       *testing.T
 	rng     *rand.Rand
 	decided *walkDecision
+	repo    ruleRepo
 	name    string
 	log     []string
 	entries []map[string]any
@@ -244,7 +247,7 @@ func (w *walk) maybeDecide() {
 		return
 	}
 	status := []string{"addressed", "false-positive", "wont-fix", "deferred"}[w.rng.IntN(4)]
-	decideRule(w.t, ruleRead(&testkit.Collector{}), fmt.Sprint(w.entries[0]["sig"]), status)
+	decideRule(w.t, w.repo.read(), fmt.Sprint(w.entries[0]["sig"]), status)
 	w.entries[0]["status"] = status
 	w.decided = &walkDecision{file: w.recorded.String(), lines: status != "addressed" && w.recorded.at(w.flagged) >= 0}
 	w.notef("decided %s", status)

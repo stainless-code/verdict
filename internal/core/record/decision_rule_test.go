@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -109,43 +110,44 @@ func (r ruleRow) want() []string {
 }
 
 func TestWhoClosesAFindingAndForWhichCode(t *testing.T) {
-	t.Chdir(t.TempDir())
+	t.Parallel()
+	repo := ruleRepo(testkit.Folder(t))
 	rows := ruleRows()
 	each := func(visit func(r ruleRow)) {
 		for _, r := range rows {
 			visit(r)
 		}
 	}
-	ruleGit(t, "init", "-q", "-b", "main")
-	each(func(r ruleRow) { testkit.WriteFile(t, r.path(), "one\n") })
-	ruleGit(t, "add", "-A")
-	ruleGit(t, "commit", "-qm", "base")
+	repo.git(t, "init", "-q", "-b", "main")
+	each(func(r ruleRow) { repo.write(t, r.path(), "one\n") })
+	repo.git(t, "add", "-A")
+	repo.git(t, "commit", "-qm", "base")
 
-	each(func(r ruleRow) { testkit.WriteFile(t, r.path(), ruleBody) })
+	each(func(r ruleRow) { repo.write(t, r.path(), ruleBody) })
 	var first []string
 	each(func(r ruleRow) { first = append(first, r.finding(4, "important")) })
-	reviewRule(t, first, nil)
+	repo.review(t, first, nil)
 	sigs := map[string]string{}
-	for _, entry := range storeEntries(t, ruleSlug) {
+	for _, entry := range repo.stored(t, ruleSlug) {
 		sigs[fmt.Sprint(entry["path"])] = entrySig(t, entry)
 	}
-	each(func(r ruleRow) { r.decide(t, sigs[r.path()]) })
+	each(func(r ruleRow) { r.decide(t, repo, sigs[r.path()]) })
 
 	var second, claims []string
 	each(func(r ruleRow) {
-		second = append(second, r.change2(t)...)
+		second = append(second, r.change2(t, repo)...)
 		if r.who == "agent" {
 			claims = append(claims, fmt.Sprintf(`{"sig":%q,"status":"wont-fix","rationale":"The caller never passes this value, so it is fine."}`, sigs[r.path()]))
 		}
 	})
-	reviewRule(t, second, claims)
-	checkRule(t, rows)
+	repo.review(t, second, claims)
+	checkRule(t, repo, rows)
 }
 
-func (r ruleRow) decide(t *testing.T, sig string) {
+func (r ruleRow) decide(t *testing.T, repo ruleRepo, sig string) {
 	t.Helper()
 	if r.who != "agent" && r.who != "nobody" {
-		decideRule(t, ruleRead(&testkit.Collector{}), sig, r.who)
+		decideRule(t, repo.read(), sig, r.who)
 	}
 }
 
@@ -160,13 +162,13 @@ func decideRule(t *testing.T, read core.ReadRequest, sig, status string) {
 }
 
 // change2 changes the row's file and gives what the second review says of it.
-func (r ruleRow) change2(t *testing.T) []string {
+func (r ruleRow) change2(t *testing.T, repo ruleRepo) []string {
 	t.Helper()
 	for _, change := range changes {
 		if change.name != r.change {
 			continue
 		}
-		testkit.WriteFile(t, r.path(), change.body)
+		repo.write(t, r.path(), change.body)
 		line := max(change.line, 4)
 		switch r.next {
 		case "again":
@@ -182,9 +184,9 @@ func (r ruleRow) change2(t *testing.T) []string {
 	return nil
 }
 
-func checkRule(t *testing.T, rows []ruleRow) {
+func checkRule(t *testing.T, repo ruleRepo, rows []ruleRow) {
 	t.Helper()
-	got, severities := storedRule(t)
+	got, severities := storedRule(t, repo)
 	for _, r := range rows {
 		if want := r.want(); !slices.Equal(got[r.path()], want) {
 			t.Errorf("%s decided, code %s, next review %s: findings %v, want %v", r.who, r.change, r.next, got[r.path()], want)
@@ -200,11 +202,11 @@ func checkRule(t *testing.T, rows []ruleRow) {
 }
 
 // storedRule is each file's statuses, and the severity of its first finding.
-func storedRule(t *testing.T) (statuses map[string][]string, severities map[string]string) {
+func storedRule(t *testing.T, repo ruleRepo) (statuses map[string][]string, severities map[string]string) {
 	t.Helper()
 	statuses, severities = map[string][]string{}, map[string]string{}
 	names := map[string]bool{}
-	for _, entry := range storeEntries(t, ruleSlug) {
+	for _, entry := range repo.stored(t, ruleSlug) {
 		path, sig := fmt.Sprint(entry["path"]), entrySig(t, entry)
 		if len(statuses[path]) == 0 {
 			severities[path] = fmt.Sprint(entry["severity"])
@@ -218,31 +220,55 @@ func storedRule(t *testing.T) (statuses map[string][]string, severities map[stri
 	return statuses, severities
 }
 
-func ruleGit(t *testing.T, args ...string) {
+// ruleRepo is the folder of a repository. The tests of the rule take the most
+// time here, so they run beside each other, and none may move into its own.
+type ruleRepo string
+
+func (repo ruleRepo) at(name string) string {
+	return filepath.Join(string(repo), filepath.FromSlash(name))
+}
+
+func (repo ruleRepo) git(t *testing.T, args ...string) {
 	t.Helper()
-	cmd := exec.CommandContext(t.Context(), "git", append([]string{"-c", "user.name=t", "-c", "user.email=t@example.com"}, args...)...)
-	if out, err := cmd.CombinedOutput(); err != nil {
+	if out, err := repo.command(t, args...).CombinedOutput(); err != nil {
 		t.Fatalf("git %v: %v\n%s", args, err, out)
 	}
 }
 
-func ruleRead(c *testkit.Collector) core.ReadRequest {
-	runtime := testRuntime(c)
-	runtime.Commander = coreexec.Runner{}
-	return core.ReadRequest{Runtime: runtime, Repo: "acme/app", Pr: ruleSlug}
+func (repo ruleRepo) command(t *testing.T, args ...string) *exec.Cmd {
+	t.Helper()
+	cmd := exec.CommandContext(t.Context(), "git", append([]string{"-c", "user.name=t", "-c", "user.email=t@example.com"}, args...)...)
+	cmd.Dir = string(repo)
+	return cmd
 }
 
-// reviewRule fetches the working tree and records a review that says findings.
-func reviewRule(t *testing.T, findings, claims []string) {
+func (repo ruleRepo) write(t *testing.T, name, body string) {
 	t.Helper()
-	fetchRule(t, "")
-	recordRule(t, findings, claims)
+	testkit.WriteFile(t, repo.at(name), body)
 }
 
-// fetchRule makes a bundle of the uncommitted work, or of the commits on base.
-func fetchRule(t *testing.T, base string) {
+func (repo ruleRepo) stored(t *testing.T, slug string) []map[string]any {
 	t.Helper()
-	read := ruleRead(&testkit.Collector{})
+	return storeEntriesIn(t, string(repo), slug)
+}
+
+func (repo ruleRepo) read() core.ReadRequest {
+	runtime := testRuntime(&testkit.Collector{})
+	runtime.Commander = testkit.CommanderIn(string(repo), coreexec.Runner{})
+	return core.ReadRequest{Runtime: runtime, Repo: "acme/app", Pr: ruleSlug, RepoRoot: string(repo)}
+}
+
+// review fetches the working tree and records a review that says findings.
+func (repo ruleRepo) review(t *testing.T, findings, claims []string) {
+	t.Helper()
+	repo.fetch(t, "")
+	repo.record(t, findings, claims)
+}
+
+// fetch makes a bundle of the uncommitted work, or of the commits on base.
+func (repo ruleRepo) fetch(t *testing.T, base string) {
+	t.Helper()
+	read := repo.read()
 	read.Pr = strings.TrimPrefix(ruleSlug, "local-")
 	var human, diag bytes.Buffer
 	if _, err := fetchcore.RunLocal(t.Context(), &fetchcore.LocalRequest{
@@ -252,12 +278,12 @@ func fetchRule(t *testing.T, base string) {
 	}
 }
 
-func recordRule(t *testing.T, findings, claims []string) {
+func (repo ruleRepo) record(t *testing.T, findings, claims []string) {
 	t.Helper()
-	recordRead(t, ruleRead(&testkit.Collector{}), findings, claims)
+	repo.recordRead(t, repo.read(), findings, claims)
 }
 
-func recordRead(t *testing.T, read core.ReadRequest, findings, claims []string) {
+func (repo ruleRepo) recordRead(t *testing.T, read core.ReadRequest, findings, claims []string) {
 	t.Helper()
 	review := map[string]json.RawMessage{
 		"schema_version": json.RawMessage(`"1"`),
@@ -269,7 +295,7 @@ func recordRead(t *testing.T, read core.ReadRequest, findings, claims []string) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(".verdict/state/"+read.Pr+"/review.json", raw, 0o600); err != nil {
+	if err := os.WriteFile(repo.at(".verdict/state/"+read.Pr+"/review.json"), raw, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if _, ref := recordcore.Run(t.Context(), &recordcore.Request{ReadRequest: read, Effective: core.Defaults()}); ref != nil {
