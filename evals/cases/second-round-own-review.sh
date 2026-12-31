@@ -181,11 +181,15 @@ fetched
 assert_eq "a force-push back brings the review of that head back" "$good" "$(cat "$BUNDLE/review.json" 2>/dev/null)"
 
 during() {
-  for verb in "record acme/app 42" "post acme/app 42 --approve true --dry-run"; do
+  for verb in "record acme/app 42" "post acme/app 42 --approve true"; do
     # shellcheck disable=SC2086 # the words of the command
     v $verb --json
     assert_exit "$verb during a fetch" 1
     assert_refusal "$verb during a fetch" "store-busy"
+    # shellcheck disable=SC2086 # the words of the command
+    v $verb --dry-run --json
+    assert_exit "$verb --dry-run during a fetch" 1
+    assert_refusal "$verb --dry-run during a fetch, without the lock," "missing-bundle"
   done
 }
 interrupt KILL during

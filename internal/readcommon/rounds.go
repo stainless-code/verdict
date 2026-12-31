@@ -104,8 +104,8 @@ func FetchUnfinished(root, dir string) *core.RefusalError {
 	if absent(filepath.Join(dir, fetchUnfinished)) {
 		return nil
 	}
-	return &core.RefusalError{Code: "missing-bundle", Message: core.Msgf("the latest fetch into %s did not finish, so the bundle "+
-		"may hold parts of two states: fetch it again", DisplayPath(root, dir))}
+	return &core.RefusalError{Code: "missing-bundle", Message: core.Msgf("a fetch into %s is still running or broke off, so the bundle "+
+		"may hold parts of two states: wait until it has ended, or fetch it again", DisplayPath(root, dir))}
 }
 
 // BundleState names what a review of the bundle in dir is about: the commit or

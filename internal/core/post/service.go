@@ -347,7 +347,10 @@ func (st *state) openBundle(ctx context.Context) (release func(), ref *core.Refu
 	if ref != nil {
 		return nil, ref
 	}
-	release, ref = readcommon.HoldBundle(ctx, st.req.RepoRootPath(), st.dir)
+	release, ref = func() {}, readcommon.FetchUnfinished(st.req.RepoRootPath(), st.dir)
+	if !st.flags.DryRun {
+		release, ref = readcommon.HoldBundle(ctx, st.req.RepoRootPath(), st.dir)
+	}
 	if ref != nil {
 		return nil, ref
 	}

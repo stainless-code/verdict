@@ -48,6 +48,9 @@ func (st *svc) hold(ctx context.Context) (release func(), ref *core.RefusalError
 	if ref != nil {
 		return nil, ref
 	}
+	if st.req.DryRun {
+		return func() {}, readcommon.FetchUnfinished(st.req.RepoRootPath(), dir)
+	}
 	return readcommon.HoldBundle(ctx, st.req.RepoRootPath(), dir)
 }
 

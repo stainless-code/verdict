@@ -918,7 +918,7 @@ head. A review of another state does not count for this one.
 While a fetch is at work, `.fetch.unfinished` lies in the bundle. If it is still
 there afterwards, the bundle may hold parts of two states, and `run`, `record` and
 `post` refuse `missing-bundle` until the next fetch. `fetch`, `record` and `post`
-keep out of each other's way: each waits up to five seconds for the other, then
+keep out of each other's way, but for a `--dry-run`: each waits up to five seconds for the other, then
 refuses `store-busy`. A review that is at work stays where it is, and `run`
 refuses `stale-review-artifact` at its end when the state has moved. Recorded
 findings are not touched.
@@ -5890,7 +5890,7 @@ and services").
 
   What the sandbox does not cover:
   - A second name of the file: a hard link to it under a name that is not in the
-    rules, and on macOS a symbolic link to a file whose own name is not.
+    rules, and on macOS the file that a linked `.env` leads to, by its own name.
   - A file that has another name now, such as `.env` renamed to `notes.txt`.
   - A folder that you can enter but not list (mode 111, for example). A secret file
     in it is not found, and on Linux it is not hidden.
@@ -5900,7 +5900,7 @@ and services").
     neither are further ones once the rebuilt folders have about 400 other entries
     together.
   - The history in the checkout's `.git`: an agent with a shell (`--allow-shell`)
-    can read a secret that was ever committed. Patches of a rebase or a `git am`
+    can read a secret that was ever committed or stashed. Patches of a rebase or a `git am`
     that stopped half way lie there as plain text (`.git/rebase-merge`,
     `.git/rebase-apply`), and an agent without a shell can read those too: finish or
     abort it first.
@@ -8678,7 +8678,15 @@ had the files that git ignores; it has those that git tracks, and what
 gets it through `--env-allowlist`.
 
 The secret files of **other projects on this machine stay readable** by their full
-path: to hide them, verdict would have to look through the whole disk. The command
+path: to hide them, verdict would have to look through the whole disk. Three more
+ways to a secret of your checkout stay open:
+
+- a hard link that you made to it earlier, under another name;
+- on macOS, the file that a linked `.env` leads to, by that file's own name;
+- what Git holds: a stashed `.env`, or a secret that was committed and later
+  removed.
+
+The command
 has no network to send them out, but what it prints is stored in the review
 folder. `verify` says so with every `--sandbox` run.
 
