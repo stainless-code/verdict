@@ -7237,7 +7237,8 @@ Both count what **you** reviewed on **this computer** in the current UTC month:
 What a colleague spends, or you on another computer, counts toward neither. For
 that, set a limit at your provider.
 
-- `run` and `loop` keep the cost of each run in
+- `run`, `loop`, `drain`, `demo` and `backtest replay` keep what their agents
+  cost, and stop at these limits. It is kept in
   `<state home>/verdict/spend/<YYYY-MM>.jsonl` (`$XDG_STATE_HOME`, else
   `~/.local/state`, on Windows `%LOCALAPPDATA%`), with and without a limit. Each
   line names its repository: the host and path of its `origin`, or its git folder
