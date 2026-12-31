@@ -198,7 +198,10 @@ func TestAReviewerGetsOneSecondLaunchOverAllItsRounds(t *testing.T) {
 	}}
 	_, ref := Run(t.Context(), repairRequest(root, cmdr, "3", &collector{}))
 	if ref == nil || ref.Code != codeStaleArtifact || cmdr.calls != 3 {
-		t.Errorf("refusal %v after %d launches, want %s after 3", ref, cmdr.calls, codeStaleArtifact)
+		t.Fatalf("refusal %v after %d launches, want %s after 3", ref, cmdr.calls, codeStaleArtifact)
+	}
+	if strings.Contains(ref.Message, "second launch") {
+		t.Errorf("message = %q, but round 2 had one launch", ref.Message)
 	}
 }
 

@@ -21,6 +21,7 @@ const againNote = "\n\nAn earlier launch for this same task ended without writin
 // none: the repair rounds are for that.
 func (st *state) spawnForFile(ctx context.Context, args *launchArgs, rec *launcher, prompt string, launched time.Time,
 ) (spawned, *core.RefusalError, error) {
+	args.again = false // what an error says of a second launch is about this round
 	out, err := st.spawnCounted(ctx, args, rec, prompt)
 	if ref := args.checkpoint(); ref != nil {
 		return out, ref, err
