@@ -89,6 +89,13 @@ func Of(ctx context.Context, git Git, dir, diff, reader string) (*Checkout, erro
 	return out, nil
 }
 
+// Worktrees are the main checkout, every linked one and dir itself, each once
+// and by its real name. dir is there also with an error.
+func Worktrees(ctx context.Context, git Git, dir string) ([]string, error) {
+	linked, err := worktrees(ctx, git, dir)
+	return hostsandbox.CleanUnique(resolvedPaths(append([]string{dir}, linked...))), err
+}
+
 func below(path string, roots []string) bool {
 	return slices.ContainsFunc(roots, func(root string) bool { return hostsandbox.Within(path, root) && path != root })
 }

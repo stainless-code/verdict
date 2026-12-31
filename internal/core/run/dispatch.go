@@ -4,10 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"strconv"
+	"time"
 
 	"github.com/stainless-code/verdict/internal/config"
 	"github.com/stainless-code/verdict/internal/core"
 	"github.com/stainless-code/verdict/internal/jq"
+	"github.com/stainless-code/verdict/internal/readcommon"
 	"github.com/stainless-code/verdict/internal/spend"
 )
 
@@ -109,37 +111,75 @@ func (st *state) authorizeSpawn(ctx context.Context, dir, launchID, model string
 		return nil, st.refuse(codeBadFlags, "monthly spend ceiling must be a finite nonnegative USD amount")
 	}
 	if policy.RequireKnown && policy.MonthlyCap == "" {
-		return nil, st.refuse(codeBudgetUnknown, "an agent spawn has no known price — the operator settings "+
-			"require a known estimate, so the loop cannot launch it")
+		return nil, st.refuse(codeBudgetUnknown, "nothing says beforehand what an agent of the loop costs, and your "+
+			"settings require that: "+
+			st.turnOffKnown())
 	}
-	unlock, ref := st.acquireMonthlyLock(ctx)
-	if ref != nil {
-		return st.warnings, ref
-	}
-	defer unlock()
-	if ref := st.authorizeMonthlyCap(spend.Projection{}, policy); ref != nil {
-		return st.warnings, ref
-	}
-	record := jq.NewObj("at", core.NowUTC(st.now()), "execution_id", launchID, "scope", spend.ScopeSpawn,
+	row := jq.NewObj("at", core.NowUTC(st.now()), "execution_id", launchID, "scope", spend.ScopeSpawn,
 		"agent", st.req.Agent, "model", model, "projected_usd", nil, "budget_usd", budgetNumber(policy.Budget),
 		"personal_limit_usd", budgetNumber(policy.Personal), "require_known_estimate", policy.RequireKnown,
 		"budget_src", st.budgetSource())
-	return st.warnings, st.updateLedger(ctx, dir, func(ledger []any) []any { return append(ledger, record) })
+	record := func() *core.RefusalError {
+		return st.updateLedger(ctx, dir, func(ledger []any) []any { return append(ledger, row) })
+	}
+	if policy.MonthlyCap == "" {
+		return nil, record()
+	}
+	ref = st.withinMonth(ctx, policy, &monthHold{id: spawnIDPrefix + launchID, rounds: 1}, record)
+	return st.warnings, ref
 }
 
 // PriceSpawn records one admitted spawn's amount on the ledger row
-// [AuthorizeSpawn] wrote for it. A missing row is left alone.
-func PriceSpawn(ctx context.Context, req *core.RunRequest, dir, launchID, usd, source string) *core.RefusalError {
+// [AuthorizeSpawn] wrote for it. A missing row is left alone. The warnings say
+// what the sum of the month lacks.
+func PriceSpawn(
+	ctx context.Context, req *core.RunRequest, dir, launchID, usd, source string,
+) ([]string, *core.RefusalError) {
 	st := &state{req: req}
 	if !spend.ValidLimit(usd) || usd == "" {
-		return st.refuse(codeBadFlags, "reported spend must be a finite nonnegative USD amount")
+		return nil, st.refuse(codeBadFlags, "reported spend must be a finite nonnegative USD amount")
 	}
-	return st.updateLedger(ctx, dir, func(ledger []any) []any {
+	if ref := st.updateLedger(ctx, dir, func(ledger []any) []any {
 		for _, row := range ledger {
 			priceRow(row, launchID, usd, source)
 		}
 		return ledger
-	})
+	}); ref != nil {
+		return nil, ref
+	}
+	return EndSpawn(ctx, req, dir, launchID), nil
+}
+
+// EndSpawn lets go of what the month held for one admitted spawn, and writes
+// its receipt there as it stands. [PriceSpawn] does it, too: this is for a
+// spawn that ended and nobody can price. The warnings say what the sum of the
+// month lacks.
+func EndSpawn(ctx context.Context, req *core.RunRequest, dir, launchID string) []string {
+	st := &state{req: req}
+	if ledger, err := spend.ReadLedger(dir); err == nil {
+		st.started = startOf(ledger, launchID)
+	}
+	st.takeOverMonth(ctx, spawnIDPrefix+launchID)
+	return st.warnings
+}
+
+func startOf(ledger []any, launchID string) time.Time {
+	for _, row := range ledger {
+		if textOf(row, "execution_id") == launchID {
+			if at, err := time.Parse(time.RFC3339, textOf(row, "at")); err == nil {
+				return at
+			}
+		}
+	}
+	return time.Time{}
+}
+
+func textOf(row any, key string) string {
+	value, ok := readcommon.FieldOf(row, key).(string)
+	if !ok {
+		return ""
+	}
+	return value
 }
 
 func priceRow(row any, launchID, usd, source string) {
@@ -190,6 +230,7 @@ func personalPolicy(settings config.PersonalSpend) *spend.Policy {
 	}
 	if settings.MonthlyBudgetUSD != nil {
 		policy.MonthlyCap = strconv.FormatFloat(*settings.MonthlyBudgetUSD, 'f', -1, personalFloatBits)
+		policy.Monthly = &spend.MonthlyLimits{Yours: policy.MonthlyCap}
 	}
 	return policy
 }

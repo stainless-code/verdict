@@ -543,9 +543,9 @@ Fix: re-run with `--consent-over-budget` once the spend is approved, or raise `R
 
 ## `budget-unknown`
 
-Cause: no usable cost projection exists and the operator settings require a known estimate.
+Cause: nothing says beforehand what this run will cost, and your settings require that: `spend.require_known_estimate` in the settings file that the message names.
 
-Fix: re-run with `--consent-over-budget` to consent to the blind run (or turn off `require_known_estimate` and fetch again). `run` never knows beforehand what it will cost, so with that setting every `run` needs the flag; a higher limit does not help.
+Fix: turn that setting off and fetch again. `fetch`, `fetch-local` and `run` can also go on once with `--consent-over-budget`. `run` never knows beforehand what it will cost, so with that setting every `run` needs the flag; a higher limit does not help. `loop`, `drain`, `demo` and `backtest replay` do not have it, so they work only with the setting off.
 
 ## `budget-unpriceable`
 
@@ -1765,9 +1765,9 @@ Fix: narrow the `--spec` file under 150 checklist items or split the PR, then re
 
 ## `spend-capped`
 
-Cause: the projected run cost exceeds the personal spend ceiling (`spend.budget_usd`, checked by `fetch`), or month-to-date spend plus the pending projection exceeds the monthly ceiling (`monthly_budget_usd`, checked by `run`). The message names which.
+Cause: the projected run cost exceeds the personal spend ceiling (`spend.budget_usd`, checked by `fetch`), or month-to-date spend plus the pending projection exceeds a monthly limit (`monthly_budget_usd`, checked by `run` and `loop`). The message names which, and what counts toward it: all your repositories on this computer for your own limit, this repository for its own.
 
-Fix: re-run with `--consent-over-budget` once the spend is approved, or raise the ceiling the message names. The monthly ceiling is the lower of two, so raise the lower one:
+Fix: re-run with `--consent-over-budget` once the spend is approved, or raise the limit the message names:
 
 - `spend.monthly_budget_usd` in the operator settings, your own: raise it, fetch again, then run. A review keeps the limits of its fetch, so `run` alone refuses again.
 - `defaults.monthly_budget_usd` in `.verdict/config.json`, the repository's: it is read from the commit the review starts at. Get the change onto the base branch first, then fetch again and run. Raising it in the checkout, or on the branch under review, changes nothing.
@@ -1784,6 +1784,9 @@ Fix: apply the remedy for what the message says, then re-run.
 - `is not a regular file` or `is not a directory`: move it aside.
 - `is not a JSON spend record` or `is larger than any spend record`: repair the JSON. Or move the file aside after noting what it records, because verdict then stops counting it.
 - `changed while it was read`: wait for whatever is writing it.
+- `is not a record of what your reviews cost in line <n>`: that line of the file of the month in your state folder, `verdict/spend/<YYYY-MM>.jsonl`, is damaged. Delete the line. The review it recorded counts again once verdict runs in its repository, unless its clone or bundle is gone.
+- `cannot be written (…)`: verdict cannot keep your monthly limit without that file. Make its folder writable, and see that the disk has room.
+- `is in use`: another run is writing the file of the month. Wait for it, then re-run.
 
 ## `stale-review-artifact`
 

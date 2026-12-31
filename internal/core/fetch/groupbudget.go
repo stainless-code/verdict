@@ -42,7 +42,7 @@ func gateGroupedSpend(r *session, st *budgetState, res *config.Resolved, consent
 		return ref
 	}
 	if len(st.groupSpend.unknown) > 0 {
-		return gateGroupedUnknown(st, res, consent)
+		return gateGroupedUnknown(r, st, res, consent)
 	}
 	return nil
 }
@@ -170,7 +170,7 @@ func groupOverGuardError(sum *config.GroupSpendReport) error {
 		}
 	}
 	return &core.RefusalError{Code: codeBudgetExceeded, Message: core.Msgf(
-		"projected %s effort for group %s ~$%s exceeds its budget $%s%s — consent required before this run starts",
+		"projected %s effort for group %s ~$%s exceeds its budget $%s%s",
 		worst.Effort, worst.GroupID, worst.Projection, worst.GuardUSD, groupBasisNote(sum))}
 }
 
@@ -186,17 +186,17 @@ func firstGroupID(sum *config.GroupSpendReport) string {
 func groupPersonalError(sum *config.GroupSpendReport) error {
 	if sum.TotalKnown {
 		return &core.RefusalError{Code: codeSpendCapped, Message: core.Msgf(
-			"projected groups ~$%s total exceeds the personal spend ceiling %s — consent before this run "+
-				"starts, or raise the ceiling in settings and narrow the run",
+			"projected groups ~$%s total exceeds the personal spend ceiling %s — raise the ceiling in "+
+				"settings, or narrow the run",
 			sum.Total, groupLimitNote(sum))}
 	}
 	return &core.RefusalError{Code: codeSpendCapped, Message: core.Msgf(
 		"known group projections already exceed the personal spend ceiling %s while %s unknown — the "+
-			"subtotal is a lower bound, so consent covers an unbounded remainder",
+			"subtotal is a lower bound, and the remainder has none",
 		groupLimitNote(sum), strings.Join(unknownGroupIDs(sum), ", "))}
 }
 
-func gateGroupedUnknown(st *budgetState, res *config.Resolved, consent bool) error {
+func gateGroupedUnknown(r *session, st *budgetState, res *config.Resolved, consent bool) error {
 	if consent {
 		st.receiptNeeded = true
 		return nil
@@ -205,9 +205,8 @@ func gateGroupedUnknown(st *budgetState, res *config.Resolved, consent bool) err
 		return nil
 	}
 	return &core.RefusalError{Code: "budget-unknown", Message: core.Msgf(
-		"no cost history attributable to this capture prices %s — require_known_estimate refuses the run "+
-			"until the operator consents to an unknown group projection",
-		strings.Join(unknownGroupIDs(&st.groupSpend.report), ", "))}
+		"no cost history attributable to this capture prices %s, and your settings require that: %s",
+		strings.Join(unknownGroupIDs(&st.groupSpend.report), ", "), config.KnownEstimateSetting(r.env))}
 }
 
 func unknownGroupIDs(sum *config.GroupSpendReport) []string {

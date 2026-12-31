@@ -10,6 +10,7 @@ import (
 
 	"github.com/stainless-code/verdict/internal/agentcatalog"
 	"github.com/stainless-code/verdict/internal/core"
+	"github.com/stainless-code/verdict/internal/spend"
 )
 
 func drainState(root, pr, digest string) *state {
@@ -110,6 +111,27 @@ func TestDrainLaunchAssertsRepliesArtifact(t *testing.T) {
 		t.Errorf("artifact = %q, next = %q", res.Data.Artifact, res.Next)
 	}
 	assertMissingArtifact(t, req, script, dir)
+}
+
+// Drafting replies is paid for like a review, and the same limits hold.
+func TestDrainWritesAReceiptAndKeepsToTheMonthlyLimit(t *testing.T) {
+	t.Parallel()
+	root, dir := drainBundle(t)
+	script := &scripted{res: core.Result{Stdout: pricedAnswer("done", "0.6")}}
+	script.write = func() { writeDrainFile(t, filepath.Join(dir, drainFile)) }
+	req := drainRequest(root, script)
+	req.Env["XDG_STATE_HOME"] = t.TempDir()
+	req.SpendReceipt, req.SpendPolicy = true, &spend.Policy{MonthlyCap: "0.5"}
+	if _, ref := Drain(t.Context(), req, "digest"); ref != nil {
+		t.Fatal(ref)
+	}
+	if got := monthAt(t, req.Env["XDG_STATE_HOME"], time.Now()); got.USD != "0.6" || got.Known != 1 {
+		t.Errorf("month = %+v, want the $0.60 of the drafts", got)
+	}
+	_, ref := Drain(t.Context(), req, "digest")
+	if ref == nil || ref.Code != codeSpendCapped || script.calls != 1 {
+		t.Errorf("refusal = %v after %d launches, want %s after one", ref, script.calls, codeSpendCapped)
+	}
 }
 
 func promptedArtifact(t *testing.T, prompt string) string {

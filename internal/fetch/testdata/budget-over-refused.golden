@@ -11,7 +11,7 @@ exit: 1
   "data": null,
   "error": {
     "code": "budget-exceeded",
-    "message": "projected standard run ~$3 exceeds budget $0.50 (REVIEW_BUDGET_USD) from 2 comparable run(s) — consent required before this run starts\ntry: re-run with --consent-over-budget once the spend is approved, or raise REVIEW_BUDGET_USD/the typed budget_usd default"
+    "message": "projected standard run ~$3 exceeds budget $0.50 (REVIEW_BUDGET_USD) from 2 comparable run(s)\ntry: re-run with --consent-over-budget once the spend is approved, or raise REVIEW_BUDGET_USD/the typed budget_usd default"
   }
 }
 --- stderr ---

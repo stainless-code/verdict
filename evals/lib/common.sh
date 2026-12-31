@@ -136,6 +136,40 @@ assert_json_field() {
   assert_eq "$label" "$want" "$got"
 }
 
+# assert_known_estimate LABEL VERB: the refusal names the setting that asks for
+# a known estimate and its file, and advises nothing the command does not have.
+assert_known_estimate() {
+  local label="$1" said config
+  config="$(printf '%s' "$XDG_CONFIG_HOME" | tr -s /)"
+  said="$(jq -r '.error.message // (.data.refusal | .message + " " + .hint)' <"$EVAL_OUT" 2>/dev/null || true)"
+  case "$said" in
+    *"spend.require_known_estimate in $config/verdict/settings.json"*) good "$label: it names the setting and its file" ;;
+    *) bad "$label: it does not name the setting and its file: $said" ;;
+  esac
+  assert_own_advice "$label" "$2"
+}
+
+# assert_own_advice LABEL VERB: every option in the refusal is one of VERB.
+assert_own_advice() {
+  local label="$1" verb="$2" help said option
+  help="$("$EVAL_CLI" "$verb" --help)"
+  said="$(jq -r '.error.message // (.data.refusal | .message + " " + .hint)' <"$EVAL_OUT" 2>/dev/null || true)"
+  if [ -z "$said" ] || [ "$said" = null ]; then
+    bad "$label: there is no refusal"
+    return 0
+  fi
+  while IFS= read -r option; do
+    case "$help" in
+      *"$option"*) ;;
+      *)
+        bad "$label: $verb has no $option, but the refusal offers it: $said"
+        return 0
+        ;;
+    esac
+  done < <(grep -oE -- '--[a-z][a-z-]*' <<<"$said" || true)
+  good "$label: it offers only options of $verb"
+}
+
 assert_file_grep() {
   local label="$1" file="$2" pat="$3" flags="${4:-}"
   # shellcheck disable=SC2086 # flags is a deliberate list of grep options

@@ -20,6 +20,7 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 	democore "github.com/stainless-code/verdict/internal/core/demo"
 	coreexec "github.com/stainless-code/verdict/internal/core/exec"
+	runcore "github.com/stainless-code/verdict/internal/core/run"
 	"github.com/stainless-code/verdict/internal/readcommon"
 )
 
@@ -64,7 +65,13 @@ func Run(ctx context.Context, r *cli.Runner, args []string, req readcommon.Reque
 	if code, done := r.Canceled(ctx, verb); done {
 		return code
 	}
-	resp, ref := democore.Run(ctx, demoRequest(ctx, r, &req, f))
+	_, policy, ref := runcore.Personal(req.Env)
+	if ref != nil {
+		return refuse(r, ref)
+	}
+	request := demoRequest(ctx, r, &req, f)
+	request.SpendPolicy = policy
+	resp, ref := democore.Run(ctx, request)
 	if ref != nil {
 		return refuse(r, ref)
 	}

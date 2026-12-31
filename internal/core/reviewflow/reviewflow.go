@@ -39,6 +39,10 @@ type Flow struct { //nolint:govet // field grouping documents the request surfac
 	Agents []config.PersonalAgent
 	// SpendPolicy is the operator's personal spend policy, as `run` reads it.
 	SpendPolicy *spend.Policy
+	// SpendRepository is [core.RunRequest.SpendRepository].
+	SpendRepository string
+	// SpendReceipt is [core.RunRequest.SpendReceipt].
+	SpendReceipt bool
 	// Prices pins the price table every launch of this flow is measured with
 	// (core.RunRequest.Prices); nil lets each launch read the settings file.
 	Prices *agentcatalog.Prices
@@ -162,6 +166,9 @@ func (f *Flow) RunRequest(b *Bundle, l Launch, warnings []string) *core.RunReque
 		JSONMode:          f.JSONMode,
 		Warnings:          warnings,
 		SpendPolicy:       f.SpendPolicy,
+		SpendReceipt:      f.SpendReceipt,
+		SpendMeans:        core.SpendMeans{NoConsent: true, FetchesItself: true},
+		SpendRepository:   f.SpendRepository,
 		Prices:            f.Prices,
 	}
 }

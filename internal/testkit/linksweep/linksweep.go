@@ -50,7 +50,6 @@ var Writers = map[string]string{
 	"internal/core/drain.AppendLedger":           bundle,
 	"internal/core/fetch.writeBudgetReceipt":     bundle,
 	"internal/core/journal.appendLineWithLimits": "verdict/journal/repo-key",
-	"internal/core/run.acquireMonthlyLock":       ".verdict/state",
 	"internal/core/run.updateLedger":             bundle,
 	"internal/core/triage.lockBundle":            bundle,
 	"internal/core/verify.appendHistory":         bundle,
@@ -61,6 +60,7 @@ var Writers = map[string]string{
 	"internal/lsp.lockBundle":                    bundle,
 	"internal/serve.acquireBundleLock":           bundle,
 	"internal/serve.takeBundleLock":              bundle,
+	"internal/spend.LockMonth":                   ".verdict/state",
 
 	"internal/core/fetch.writeContextFiles": bundle,
 	"internal/readcommon.lockBeside":        state,

@@ -2,6 +2,7 @@ package reportcore
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -13,6 +14,7 @@ import (
 	"github.com/stainless-code/verdict/internal/controls"
 	"github.com/stainless-code/verdict/internal/core"
 	"github.com/stainless-code/verdict/internal/jq"
+	"github.com/stainless-code/verdict/internal/spend"
 )
 
 func newRequest(root string, now time.Time) *Request {
@@ -131,7 +133,7 @@ func TestMTDShownWhenCapConfigured(t *testing.T) {
 	st.cost = jq.NewObj("runs", 1, "est_usd", 1.5)
 	st.cost.Set("by_tier", jq.NewObj("cheap", jq.NewObj("runs", 0), "standard", jq.NewObj("runs", 1), "deep", jq.NewObj("runs", 0)))
 	loadStateCost(st)
-	attachMTD(st)
+	attachMTD(t.Context(), st)
 	assertMTD(t, st)
 	assertMTDEnvelope(t, st)
 }
@@ -146,7 +148,7 @@ func TestMTDShownWhenRunsZero(t *testing.T) {
 	writeCostless(t, dir, "findings.json", `[]`)
 	st := makeMTDState(root, dir)
 	loadStateCost(st)
-	attachMTD(st)
+	attachMTD(t.Context(), st)
 	assertMTD(t, st)
 	assertMTDEnvelope(t, st)
 }
@@ -169,7 +171,7 @@ func TestMTDOmittedWhenNoCap(t *testing.T) {
 	}
 	st.cost = jq.NewObj("runs", 0)
 	loadStateCost(st)
-	attachMTD(st)
+	attachMTD(t.Context(), st)
 	if st.mtd != nil {
 		t.Fatalf("mtd = %+v, want nil when no cap", st.mtd)
 	}
@@ -325,7 +327,7 @@ func TestMTDUnknownCount(t *testing.T) {
 	}
 	st.cost = jq.NewObj("runs", 1)
 	loadStateCost(st)
-	attachMTD(st)
+	attachMTD(t.Context(), st)
 	if st.mtd == nil || st.mtd.UnknownCount != 1 || st.mtd.KnownUSD == nil || *st.mtd.KnownUSD != 1 {
 		t.Fatalf("mtd unknown = %+v", st.mtd)
 	}
@@ -395,6 +397,18 @@ func TestMTDHumanRoundsWithoutHiding(t *testing.T) {
 			"tiny remainder", &core.ReportMTD{Month: "2026-11", KnownUSD: &tiny, MonthlyCapUSD: &one, RemainingUSD: &rest, KnownCount: 1},
 			"mtd: 2026-11 known $1 of $1 ceiling, remaining $0.0001 (1 priced, 0 unknown)",
 		},
+		{
+			"both breached", &core.ReportMTD{
+				Month: "2026-11", KnownUSD: &breach, RepositoryUSD: &breach, MonthlyPersonalCap: &one, MonthlyRepoCap: &one, KnownCount: 1,
+			},
+			"mtd: 2026-11 known $1.0001 of your $1, $1.0001 in this repository of its $1 (1 priced, 0 unknown)",
+		},
+		{
+			"held", &core.ReportMTD{
+				Month: "2026-11", KnownUSD: &none, HeldUSD: &ceiling, RepositoryUSD: &none, MonthlyPersonalCap: &ceiling, RemainingUSD: &none, UnknownCount: 1,
+			},
+			"mtd: 2026-11 known $0 of your $10, $0 in this repository, $10 held for reviews at work or killed, remaining $0 (0 priced, 1 unknown)",
+		},
 	}
 	for _, tc := range cases {
 		if got := mtdHuman(tc.mtd); got != tc.want {
@@ -411,12 +425,80 @@ func TestMTDLeavesTheRemainderUnknownOverAnUnreadableReceipt(t *testing.T) {
 	}
 	writeCostless(t, dir, "budget.json", `[{"at":"2026-05-10T12:00:00Z","projected_usd":9`)
 	st := makeMTDState(root, dir)
-	attachMTD(st)
+	attachMTD(t.Context(), st)
 	if st.mtd == nil || st.mtd.RemainingUSD != nil {
 		t.Fatalf("mtd = %+v, want the remainder unknown, not the whole ceiling", st.mtd)
 	}
 	if got := strings.Join(st.warnings, "\n"); !strings.Contains(got, "month-to-date spend is incomplete") ||
 		!strings.Contains(got, "state/42/budget.json") {
 		t.Fatalf("warnings = %q, want the receipt named", got)
+	}
+}
+
+func TestMTDKeepsWhatIsHeldApartFromWhatIsKnown(t *testing.T) {
+	t.Parallel()
+	root, home := t.TempDir(), t.TempDir()
+	dir := filepath.Join(root, ".verdict", "state", "42")
+	writeMTDFiles(t, dir)
+	st := makeMTDState(root, dir)
+	st.req.Env = map[string]string{"XDG_STATE_HOME": home}
+	yours := 11.0
+	st.policy.Resolved.Spend.MonthlyPersonalCap = &yours
+	if err := spend.AddToMonth(home, "2026-05", []spend.Entry{
+		{ID: "x", Repository: "github.com/acme/site", AtLeast: "1", Reserved: "5", Until: "2099-01-01T00:00:00Z"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	mtd := monthToDate(t.Context(), st)
+	if mtd == nil || *mtd.KnownUSD != 3 || mtd.HeldUSD == nil || *mtd.HeldUSD != 4 || *mtd.RepositoryUSD != 2 || *mtd.RemainingUSD != 4 {
+		t.Errorf("mtd = %s, want $3 known, $4 held and $4 left of $11", mtdHuman(mtd))
+	}
+}
+
+// What this repository cost is known all the same, and what is left is not.
+func TestMTDSaysThatTheMonthCannotBeRead(t *testing.T) {
+	t.Parallel()
+	root, home := t.TempDir(), t.TempDir()
+	dir := filepath.Join(root, ".verdict", "state", "42")
+	writeMTDFiles(t, dir)
+	st := makeMTDState(root, dir)
+	st.req.Env = map[string]string{"XDG_STATE_HOME": home}
+	file := spend.MonthFile(home, "2026-05")
+	if err := errors.Join(os.MkdirAll(filepath.Dir(file), 0o700), os.WriteFile(file, []byte("damaged\n"), 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	mtd := monthToDate(t.Context(), st)
+	if mtd == nil || mtd.RemainingUSD != nil || *mtd.KnownUSD != 2 {
+		t.Errorf("mtd = %+v, want the $2 of this repository and no remainder", mtd)
+	}
+	if got := strings.Join(st.warnings, "\n"); !strings.Contains(got, "spend is incomplete") || !strings.Contains(got, "delete that line") {
+		t.Errorf("warnings = %q, want the file and its remedy", got)
+	}
+}
+
+// Your limit counts all your repositories, the repository's only its own, and
+// what remains is what the nearer of the two leaves.
+func TestMTDTellsTheRepositoryFromTheRest(t *testing.T) {
+	t.Parallel()
+	root, home := t.TempDir(), t.TempDir()
+	dir := filepath.Join(root, ".verdict", "state", "42")
+	writeMTDFiles(t, dir)
+	st := makeMTDState(root, dir)
+	st.req.Env = map[string]string{"XDG_STATE_HOME": home}
+	yours := 11.0
+	st.policy.Resolved.Spend.MonthlyPersonalCap = &yours
+	if err := spend.AddToMonth(home, "2026-05", []spend.Entry{{ID: "x", Repository: "github.com/acme/site", USD: "8"}}); err != nil {
+		t.Fatal(err)
+	}
+	mtd := monthToDate(t.Context(), st)
+	if mtd == nil || *mtd.KnownUSD != 10 || *mtd.RepositoryUSD != 2 || *mtd.RemainingUSD != 1 {
+		t.Fatalf("mtd = %+v, want $10 in all, $2 of it here and $1 left", mtd)
+	}
+	if line := mtdHuman(mtd); !strings.Contains(line, "known $10 of your $11, $2 in this repository of its $10, remaining $1") {
+		t.Errorf("line = %q", line)
+	}
+	entries, err := spend.ReadMonth(home, "2026-05")
+	if err != nil || len(entries) != 1 {
+		t.Errorf("the report wrote into the month: %v, %v", entries, err)
 	}
 }

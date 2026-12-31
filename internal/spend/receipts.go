@@ -2,6 +2,7 @@ package spend
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"io/fs"
 	"os"
@@ -13,6 +14,7 @@ import (
 	"github.com/stainless-code/verdict/internal/atomic"
 	"github.com/stainless-code/verdict/internal/hostsandbox"
 	"github.com/stainless-code/verdict/internal/jq"
+	"github.com/stainless-code/verdict/internal/storelock"
 	"github.com/stainless-code/verdict/internal/storepath"
 )
 
@@ -29,6 +31,8 @@ const (
 	fixKind    = "move it aside"
 	fixContent = "repair its JSON, or move it aside after noting the spend it records, which verdict then stops counting"
 	fixChange  = "wait for whatever is writing it"
+	fixWrite   = "make its folder writable and see that the disk has room"
+	fixLine    = "delete that line: a review whose bundle is still there counts again once verdict runs in its repository"
 
 	fixLinkedDir = "replace the link with a real directory"
 )
@@ -42,6 +46,8 @@ type unreadableError struct {
 	path string
 	why  string
 	fix  string
+	// write is true of a file that is fine to read.
+	write bool
 }
 
 func (e *unreadableError) Error() string {
@@ -89,6 +95,42 @@ func accessError(path string, err error) error {
 		err = pe.Err
 	}
 	return unreadable(path, "cannot be read ("+err.Error()+")", fixAccess)
+}
+
+func writeError(path string, err error) error {
+	if pe, ok := errors.AsType[*fs.PathError](err); ok {
+		err = pe.Err
+	}
+	return unwritable(path, "cannot be written ("+err.Error()+")", fixWrite)
+}
+
+func unwritable(path, why, fix string) error {
+	return &unreadableError{path: filepath.ToSlash(path), why: why, fix: fix, write: true}
+}
+
+// LockMonth keeps every other run away from the files of the month that lie
+// beside store. The error names their folder and its remedy.
+func LockMonth(ctx context.Context, store string) (unlock func(), err error) {
+	dir := filepath.Dir(store)
+	if err := storepath.MkdirAll(dir, monthLockDirMode); err != nil {
+		return nil, writeError(dir, err)
+	}
+	unlock, err = storelock.AcquireContext(ctx, store, storelock.DefaultWait)
+	switch {
+	case err == nil:
+		return unlock, nil
+	case errors.Is(err, storelock.ErrBusy):
+		return nil, unwritable(dir, "is in use by another run",
+			"wait for it, or remove "+filepath.ToSlash(storelock.LockPath(store))+" while no run is writing")
+	}
+	return nil, writeError(dir, err)
+}
+
+// OnlyWriting is true of an error about a file that is there to read and
+// cannot be written.
+func OnlyWriting(err error) bool {
+	failed, ok := errors.AsType[*unreadableError](err)
+	return ok && failed.write
 }
 
 // ReadLedger returns the rows of the bundle's budget.json, each a *[jq.Obj]:

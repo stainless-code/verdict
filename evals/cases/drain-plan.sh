@@ -148,6 +148,12 @@ if [ "$EVAL_STATUS" -eq 0 ] && jq -e '.data.drafts.count == 1 and .data.drafts.d
 else
   bad "P7 draft: exit $EVAL_STATUS $(head -c 500 "$EVAL_ERR") $(head -c 500 "$EVAL_OUT")"
 fi
+for spend in '{"require_known_estimate":true}' '{"require_known_estimate":true,"monthly_budget_usd":100}'; do
+  mkdir -p "$EVAL_SANDBOX/known/verdict"
+  printf '{"spend":%s}\n' "$spend" >"$EVAL_SANDBOX/known/verdict/settings.json"
+  XDG_CONFIG_HOME="$EVAL_SANDBOX/known" run_review drain acme/app 7 --agent claude --json
+  XDG_CONFIG_HOME="$EVAL_SANDBOX/known" assert_known_estimate "drain with $spend" drain
+done
 rm -f "$DIR/drain.replies.json"
 DRAIN_AGENT_MODE=missing run_review drain acme/app 7 --agent claude --json
 if [ "$EVAL_STATUS" -eq 1 ] && jq -e '.error.code == "no-review-artifact"' <"$EVAL_OUT" >/dev/null; then

@@ -7151,9 +7151,10 @@ only when a spend guard is set: `REVIEW_BUDGET_USD` env (wins) or the typed
 `budget_usd` default in `.verdict/config.json`, resolved per file group. The
 monthly spend ceiling (`monthly_budget_usd` in `defaults` and `spend.monthly_budget_usd`
 in personal settings) caps month-to-date recorded spend plus the pending run's
-projected cost. Precedence is stricter wins: the effective ceiling is the smaller
-of the repo and personal caps, the personal layer can never raise the repo ceiling,
-and both are exposed in the config spend view (`monthly_budget_usd`,
+projected cost. Each counts something else: your own holds for all repositories
+you review on this computer together, the repository's for that one alone, and the
+first one reached stops the run ([what they count](#what-the-monthly-limits-count)).
+Neither can raise the other, and both are exposed in the config spend view (`monthly_budget_usd`,
 `monthly_repo_cap`, `monthly_personal_cap`). A ceiling set in either layer is
 validated strictly: a positive finite number, refusing `bad-config` for negative,
 `NaN`, `Inf`, or non-numeric values. Unset leaves a group with no ordinary monetary
@@ -7224,12 +7225,55 @@ same moment can both pass it. Without any limit the receipt of a run with one
 finder asks nothing: a ledger that cannot take it, or a cost nobody reports, neither
 stops the run nor prints a warning.
 
-The monthly ceiling (`monthly_budget_usd`) is month-to-date spend — exact
-decimal sum of cost receipts in `.verdict/state/*/budget.json` and `cost.json`
-whose `at` timestamp is in the current UTC `YYYY-MM` — plus the pending run's
-projected cost. When the sum exceeds `monthly_budget_usd`, `run` refuses typed
+#### What the monthly limits count
+
+Both count what **you** reviewed on **this computer** in the current UTC month:
+
+| Limit            | Where it is set                                         | What counts toward it                            |
+| ---------------- | ------------------------------------------------------- | ------------------------------------------------ |
+| yours            | `spend.monthly_budget_usd` in the operator settings     | all repositories together                        |
+| the repository's | `defaults.monthly_budget_usd` in `.verdict/config.json` | this repository, in all its clones and worktrees |
+
+What a colleague spends, or you on another computer, counts toward neither. For
+that, set a limit at your provider.
+
+- `run`, `loop`, `drain`, `demo` and `backtest replay` keep what their agents
+  cost, and stop at these limits. It is kept in
+  `<state home>/verdict/spend/<YYYY-MM>.jsonl` (`$XDG_STATE_HOME`, else
+  `~/.local/state`, on Windows `%LOCALAPPDATA%`), with and without a limit. Each
+  line names its repository: the host and path of its `origin`, with the port
+  where a web address has an unusual one, or its git folder
+  where there is none. A cost stays there when you delete the bundle or the clone.
+- Before a run starts, the receipts of all worktrees of its repository are taken
+  over into that file, each one once. The first time in a month `run` says so,
+  if you have a limit:
+  `$1.50 from earlier runs in github.com/acme/app now counts toward your monthly
+limit too`. What an older version, which has no such file, spends in another
+  repository is missing until you run this one there. So the sum can be too low in the first month,
+  and for as long as you use both.
+- Each agent's cost is written as soon as the agent has reported it, so a run that
+  is killed still counts with what it is known to have cost.
+- While a run is at work, what it will likely cost is held for it, and counts for
+  your other runs: its `--max-cost-usd`, or else the median of what runs in its
+  repository cost this month or, without any, in one of the three before. If there
+  is neither, nothing is held, and two such runs at the same time can go over the
+  limit together. Nor is anything held for a run without a limit.
+- A run that is killed cannot let go of what is held for it. That ends by itself
+  when the run could not be at work any more: with two reviewers, after four times
+  its `--timeout` for each round.
+- A refusal names the sum, for your own limit the repositories that cost most, and
+  what is only held: for which repository, and until when.
+- Without a limit, that file never stops a run: one that cannot write its cost
+  there warns and goes on. With a limit it refuses typed `spend-unreadable`, and
+  says what to do about the file.
+- Without a home folder there is no such file: `run` warns, and only what this
+  checkout has recorded counts.
+
+The sum is the exact decimal sum of the receipts whose `at` is in the month, plus
+the pending run's projected cost. When it exceeds the limit, `run` refuses typed
 `spend-capped` before launching any agent process. The per-invocation
-`--consent-over-budget` flag is the sole consent and is never persisted. `run` reads
+`--consent-over-budget` flag is the sole consent and is never persisted. `loop`,
+`drain`, `demo` and `backtest replay` do not have it: raise the limit there. `run` reads
 the ceiling its bundle captured at the `fetch`, so after raising your own, fetch
 again. The repository's, in `.verdict/config.json`, is read from the commit the
 review starts at: the change has to be on the base branch before you fetch. With
@@ -7242,7 +7286,8 @@ same rule as `loop --max-cost-usd` above — refuses typed `budget-unpriceable`
 before launching anything, unless the invocation consents. `report --cost` shows the
 month-to-date block (`mtd` in JSON, `mtd:` in human) with the ceiling, remaining,
 and priced/unknown counts when a cap is configured, and omits it entirely when
-no cap is set. `verdict run` never estimates the pending run, neither from a pricing
+no cap is set. What is only held for reviews at work is not in the known sum: it
+stands beside it (`held_usd`), and the remainder leaves both out. `verdict run` never estimates the pending run, neither from a pricing
 table nor from past runs (`fetch` does that, for `budget_usd`), so its projection is
 always unknown. The ceiling then enforces against month-to-date known spend alone
 and warns about the unknown pending leg. With `require_known_estimate` every `run`

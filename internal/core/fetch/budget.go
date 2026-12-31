@@ -108,7 +108,7 @@ func gateHistoricalLowerBound(st *budgetState, res *config.Resolved, consent boo
 		return nil
 	}
 	return &core.RefusalError{Code: code, Message: core.Msgf(
-		"known subtotal of comparable %s runs averages at least $%s and exceeds a spend guard — consent required",
+		"known subtotal of comparable %s runs averages at least $%s and exceeds a spend guard",
 		st.estTier, spend.DisplayBreachRat(st.estLowerBound, limit))}
 }
 
@@ -173,7 +173,7 @@ func refuseUnsupportedCap(res *config.Resolved) *core.RefusalError {
 
 func budgetExceeded(st *budgetState) error {
 	return &core.RefusalError{Code: codeBudgetExceeded, Message: core.Msgf(
-		"projected %s run ~$%s%s exceeds budget $%s (%s) from %d comparable run(s) — consent required before this run starts",
+		"projected %s run ~$%s%s exceeds budget $%s (%s) from %d comparable run(s)",
 		st.estTier, spend.DisplayBreachRat(st.estExact, st.budgetUSD), st.basisNote(), st.budgetUSD, st.budgetSrc, st.estRuns)}
 }
 
@@ -191,14 +191,13 @@ func gatePersonalCeiling(st *budgetState, res *config.Resolved) error {
 func personalCeilingError(st *budgetState, limit string) error {
 	return &core.RefusalError{Code: codeSpendCapped, Message: core.Msgf(
 		"projected %s run ~$%s%s exceeds the personal spend ceiling $%s (spend.budget_usd in the operator settings) from %d "+
-			"comparable run(s) — consent before this run starts, or raise the ceiling in settings and "+
-			"narrow the run",
+			"comparable run(s) — raise the ceiling there, or narrow the run",
 		st.estTier, spend.DisplayBreachRat(st.estExact, limit), st.basisNote(), limit, st.estRuns)}
 }
 
 func gateUnknownEstimate(r *session, st *budgetState, res *config.Resolved, consent bool) error {
 	if res != nil && spend.Authorize(spend.Projection{}, spend.Policy{RequireKnown: res.Spend.RequireKnownEstimate}, consent).Code != "" {
-		return &core.RefusalError{Code: "budget-unknown", Message: core.Msgf("%s", unknownEstimateMessage(st))}
+		return &core.RefusalError{Code: "budget-unknown", Message: core.Msgf("%s", unknownEstimateMessage(r, st))}
 	}
 	if consent {
 		st.receiptNeeded = true
@@ -207,9 +206,8 @@ func gateUnknownEstimate(r *session, st *budgetState, res *config.Resolved, cons
 	return nil
 }
 
-func unknownEstimateMessage(st *budgetState) string {
-	msg := "no usable cost projection, and the operator settings require a known estimate — " +
-		"consent before this blind run starts"
+func unknownEstimateMessage(r *session, st *budgetState) string {
+	msg := "no earlier run says what this one will cost, and your settings require that: " + config.KnownEstimateSetting(r.env)
 	if st.hasBudget {
 		return msg + fmt.Sprintf(" (budget $%s from %s)", st.budgetUSD, st.budgetSrc)
 	}

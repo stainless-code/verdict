@@ -31,6 +31,7 @@ type selfReports struct {
 }
 
 type recordFile struct {
+	name    string
 	written time.Time
 	rows    []any
 }
@@ -175,7 +176,7 @@ func bundleSelfReports(bundleDir string, ledger []any) *selfReports {
 	if err != nil {
 		rows = nil
 	}
-	return joinRecords(ledger, []recordFile{{rows: rows, written: writtenAt(bundleDir, costFile)}})
+	return joinRecords(ledger, []recordFile{{name: costFile, rows: rows, written: writtenAt(bundleDir, costFile)}})
 }
 
 func writtenAt(bundleDir, name string) time.Time {

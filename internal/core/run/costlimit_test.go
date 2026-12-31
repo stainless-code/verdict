@@ -392,7 +392,7 @@ func TestAnAgentWithoutALimitOfItsOwnIsNamed(t *testing.T) {
 
 func TestAMonthlyLimitInCISaysWhatItIsWorth(t *testing.T) {
 	t.Parallel()
-	const line = "your monthly limit of $5 counts only what this checkout has recorded"
+	const line = "your monthly limit of $5 counts only what this runner has recorded"
 	for _, tc := range []struct {
 		monthly, ci string
 		want        int

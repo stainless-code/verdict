@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 
 	"github.com/stainless-code/verdict/internal/core"
@@ -42,7 +43,9 @@ type flowPhases struct {
 	// spentOut, when set, refuses a further launch once what the bundle's
 	// launches cost so far leaves nothing of the loop's own ceiling.
 	spentOut func(spent spend.MTD) *core.RefusalError
-	noUsage  bool
+	// priceWarnings were given already: every agent of the loop meets the same.
+	priceWarnings []string
+	noUsage       bool
 }
 
 func (p *flowPhases) fetch(ctx context.Context, name string) ([]string, *core.RefusalError) {
@@ -143,9 +146,8 @@ func (l *reviewLaunches) settleLast(ctx context.Context) {
 		return
 	}
 	last := l.attempts[len(l.attempts)-1]
-	if price, ok := l.p.attemptPrice(last, l.model); ok {
-		l.p.price(context.WithoutCancel(ctx), l.req, l.dir, last.id, price)
-	}
+	price, ok := l.p.attemptPrice(last, l.model)
+	l.p.settle(context.WithoutCancel(ctx), l.req, l.dir, last.id, price, ok)
 }
 
 type attemptCost struct {
@@ -217,9 +219,24 @@ func recordAmount(record []byte) (string, bool) {
 	return knownAmount(obj)
 }
 
-func (p *flowPhases) price(ctx context.Context, req *core.RunRequest, dir, id string, price spawnPrice) {
-	if ref := runcore.PriceSpawn(ctx, req, dir, id, price.usd, price.by); ref != nil {
-		p.req.Flow.Warn("could not price spawn " + id + ": " + ref.Message)
+// settle ends an agent of the loop, which has cost price if known is true. What
+// the month held for it is let go either way.
+func (p *flowPhases) settle(ctx context.Context, req *core.RunRequest, dir, id string, price spawnPrice, known bool) {
+	var warnings []string
+	if known {
+		priced, ref := runcore.PriceSpawn(ctx, req, dir, id, price.usd, price.by)
+		if ref != nil {
+			priced = append(priced, "could not price spawn "+id+": "+ref.Message)
+		}
+		warnings = priced
+	} else {
+		warnings = runcore.EndSpawn(ctx, req, dir, id)
+	}
+	for _, warning := range warnings {
+		if !slices.Contains(p.priceWarnings, warning) {
+			p.priceWarnings = append(p.priceWarnings, warning)
+			p.req.Flow.Warn(warning)
+		}
 	}
 }
 
@@ -255,9 +272,8 @@ func (p *flowPhases) fix(
 	req.PassThrough = p.req.fixArgs()
 	p.measuring(req)
 	out, ref := runcore.Dispatch(ctx, req, p.req.Flow.Agents, directive)
-	if price, ok := p.fixPrice(out, dir, runcore.SpawnModel(req, p.req.Flow.Agents)); ok {
-		p.price(ctx, req, dir, launchID, price)
-	}
+	price, ok := p.fixPrice(out, dir, runcore.SpawnModel(req, p.req.Flow.Agents))
+	p.settle(ctx, req, dir, launchID, price, ok)
 	return ref
 }
 

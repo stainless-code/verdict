@@ -1,6 +1,7 @@
 package run
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -9,27 +10,27 @@ import (
 	"math/big"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/stainless-code/verdict/internal/atomic"
 	"github.com/stainless-code/verdict/internal/config"
 	"github.com/stainless-code/verdict/internal/core"
+	"github.com/stainless-code/verdict/internal/core/monthspend"
 	panelcore "github.com/stainless-code/verdict/internal/core/panel"
 	"github.com/stainless-code/verdict/internal/jq"
 	"github.com/stainless-code/verdict/internal/readcommon"
 	"github.com/stainless-code/verdict/internal/spend"
 	"github.com/stainless-code/verdict/internal/storelock"
-	"github.com/stainless-code/verdict/internal/storepath"
 )
 
 const (
 	maxSpendReceiptBytes = 1 << 20
 	spendReceiptMode     = 0o600
-	stateDirMode         = 0o755
 )
 
 func (st *state) authorizeSpend(ctx context.Context, dir string, rounds int) *core.RefusalError {
-	if st.drainDigest != "" {
+	if st.drainDigest != "" && !st.req.SpendReceipt {
 		return nil
 	}
 	captured, ref := st.spendCapture(dir)
@@ -40,7 +41,7 @@ func (st *state) authorizeSpend(ctx context.Context, dir string, rounds int) *co
 	case captured != nil && captured.Execution != nil && (st.twoFinders || !st.req.SpendReceipt):
 		return st.authorizeSpendPlan(ctx, dir, captured, rounds)
 	case st.req.SpendPlan != nil:
-		return st.refuse(codeBadFlags, "spend plan requires a captured S5 execution")
+		return st.refuse(codeBadFlags, "a spend plan needs an execution that the fetch captured")
 	case !st.req.SpendReceipt:
 		return nil
 	}
@@ -120,17 +121,19 @@ func (st *state) authorizeProjection(ctx context.Context, dir string, captured *
 	if ref := st.refuseUnpriceable(policy.MonthlyCap, policy.RequireKnown); ref != nil {
 		return ref
 	}
-	unlock, ref := st.holdMonthlyLock(ctx, policy)
-	if ref != nil {
-		return ref
+	record := func() *core.RefusalError {
+		return st.checkAndRecord(ctx, dir, captured.Execution.ID, rounds, phases, projection, policy)
 	}
-	defer unlock()
-	if ref := st.authorizeMonthlyCap(projection, policy); ref != nil {
-		return ref
+	if policy.MonthlyCap == "" {
+		return record()
 	}
-	st.warnUncounted(policy.MonthlyCap)
-	st.warnMonthlyInCI(policy.MonthlyCap)
-	return st.checkAndRecord(ctx, dir, captured.Execution.ID, rounds, phases, projection, policy)
+	st.receiptID = st.newReceiptID(captured.Execution.ID)
+	return st.withinMonth(ctx, policy, &monthHold{receiptIDPrefix + st.receiptID, projection, rounds}, func() *core.RefusalError {
+		st.warnUncounted(policy.MonthlyCap)
+		st.warnMonthlyInCI(policy.MonthlyCap)
+		st.warnMonthlyAlone(policy.MonthlyCap)
+		return record()
+	})
 }
 
 func (st *state) checkAndRecord(ctx context.Context, dir, execution string, rounds int,
@@ -141,56 +144,58 @@ func (st *state) checkAndRecord(ctx context.Context, dir, execution string, roun
 		return st.refuse(authorization.Code, "hard billing caps are unsupported — remove spend.enforce_cap")
 	}
 	if authorization.Code != "" {
-		return st.refuse(authorization.Code, "S5 spend authorization required — pass run --consent-over-budget for this invocation, "+
-			"or change the setting that asks for it and fetch again")
+		return st.refuse(authorization.Code, st.whyNotAuthorized(authorization.Code, projection, policy))
 	}
 	return st.spendReceipt(ctx, dir, execution, rounds, phases, projection, policy)
 }
 
-func (st *state) acquireMonthlyLock(ctx context.Context) (func(), *core.RefusalError) {
-	stateDir := readcommon.StateDir(st.req.RepoRootPath())
-	if err := storepath.MkdirAll(stateDir, stateDirMode); err != nil {
-		return nil, st.refuse(codeRecordFailed, fmt.Sprintf("cannot lock monthly spend: %v", err))
+// acquireMonthlyLock keeps every other run of this user away from the sums,
+// whatever repository it reviews. Without a home folder it is one for this
+// checkout, like the sums.
+func (st *state) acquireMonthlyLock(ctx context.Context) (func(), error) {
+	store := filepath.Join(readcommon.StateDir(st.req.RepoRootPath()), "monthly-spend")
+	if base := monthspend.Base(st.req.Runtime); base != "" {
+		store = filepath.Join(filepath.Dir(spend.MonthFile(base, "")), "month")
 	}
-	unlock, err := storelock.AcquireContext(ctx, filepath.Join(stateDir, "monthly-spend"), storelock.DefaultWait)
-	if err != nil {
-		return nil, st.refuse(codeRecordFailed, fmt.Sprintf("cannot lock monthly spend: %v", err))
-	}
-	return unlock, nil
+	return spend.LockMonth(ctx, store) //nolint:wrapcheck // the error names the folder and its remedy
 }
 
-func (st *state) holdMonthlyLock(ctx context.Context, policy spend.Policy) (func(), *core.RefusalError) {
-	if policy.MonthlyCap == "" {
-		return func() {}, nil
-	}
-	return st.acquireMonthlyLock(ctx)
-}
-
-func (st *state) authorizeMonthlyCap(projection spend.Projection, policy spend.Policy) *core.RefusalError {
+// authorizeMonthlyCap holds a run against both monthly limits; the first one it
+// would cross refuses.
+func (st *state) authorizeMonthlyCap(ctx context.Context, projection spend.Projection, policy spend.Policy) *core.RefusalError {
 	if policy.MonthlyCap == "" {
 		return nil
 	}
 	if !spend.ValidLimit(policy.MonthlyCap) {
 		return st.refuse(codeBadFlags, "monthly spend ceiling must be a finite nonnegative USD amount")
 	}
-	now := st.now()
-	repoRoot := st.req.RepoRootPath()
-	mtd := spend.AggregateMTD(readcommon.StateDir(repoRoot), now)
-	if len(mtd.Unreadable) > 0 {
-		return readcommon.SpendUnreadable(mtd.Unreadable...)
+	sums, ref := st.monthSoFar(ctx)
+	if ref != nil {
+		return ref
 	}
+	for _, limit := range sums.limits(policy) {
+		if ref := st.checkMonthly(projection, policy, limit); ref != nil {
+			return ref
+		}
+	}
+	return nil
+}
+
+func (st *state) checkMonthly(projection spend.Projection, policy spend.Policy, limit *monthlyLimit) *core.RefusalError {
 	projected := projectedString(projection)
 	projUnknown := projectionUnknown(projection, projected)
-	combined := sumExact(mtd.KnownUSD, projected)
-	if refusal := st.checkMonthlyUnknown(policy, mtd.UnknownCount > 0, projUnknown); refusal != nil {
+	combined := sumExact(limit.spent.KnownUSD, projected)
+	if refusal := st.checkMonthlyUnknown(policy, limit.spent.UnknownCount > 0, projUnknown); refusal != nil {
 		// One consent lifts both limits, so it hears of both.
-		if spend.Exceeds(combined, policy.MonthlyCap) {
-			refusal.Message = core.Msgf("%s; and the %s", refusal.Message, monthlyExceedsMessage(policy, mtd, projected, combined))
+		if spend.Exceeds(combined, limit.usd) {
+			refusal.Message = core.Msgf("%s; and the %s", refusal.Message, st.monthlyExceedsMessage(limit, projected, combined))
 		}
 		return refusal
 	}
-	return st.checkMonthlyExceeds(policy, mtd, projected, combined, projUnknown)
+	return st.checkMonthlyExceeds(limit, projected, combined, projUnknown)
 }
+
+const notKnownYet = "what this review will cost is not known yet"
 
 func projectionUnknown(projection spend.Projection, projected string) bool {
 	return len(projection.Unknown) > 0 || projected == ""
@@ -206,47 +211,90 @@ func (st *state) checkMonthlyUnknown(policy spend.Policy, mtdUnknown, projUnknow
 	if st.req.ConsentOverBudget {
 		return nil
 	}
-	culprit := "the pending projection has unknown phases"
+	culprit := notKnownYet
 	if mtdUnknown && projUnknown {
-		culprit = "month-to-date has unknown-cost receipts and the pending projection has unknown phases"
+		culprit = "month-to-date has unknown-cost receipts, and " + notKnownYet
 	} else if mtdUnknown {
 		culprit = "month-to-date has unknown-cost receipts"
 	}
 	msg := "monthly spend unknown — " + culprit +
-		" — the operator settings require a known estimate — pass run --consent-over-budget for this invocation, or turn off " +
-		"spend.require_known_estimate there and fetch again"
+		", and your settings require it to be known: " + st.turnOffKnown()
 	return st.refuse(codeBudgetUnknown, msg)
 }
 
-func (st *state) checkMonthlyExceeds(policy spend.Policy, mtd spend.MTD, projected, combined string, projUnknown bool) *core.RefusalError {
-	if combined != "" && spend.Exceeds(combined, policy.MonthlyCap) && !st.req.ConsentOverBudget {
-		return st.refuse(codeSpendCapped, monthlyExceedsMessage(policy, mtd, projected, combined))
+func (st *state) checkMonthlyExceeds(limit *monthlyLimit, projected, combined string, projUnknown bool) *core.RefusalError {
+	if combined != "" && spend.Exceeds(combined, limit.usd) && !st.req.ConsentOverBudget {
+		return st.refuse(codeSpendCapped, st.monthlyExceedsMessage(limit, projected, combined))
 	}
-	if mtd.UnknownCount > 0 || projUnknown {
-		st.warnMonthlyUnknown(mtd, projUnknown)
+	if limit.spent.UnknownCount > 0 || projUnknown {
+		st.warnMonthlyUnknown(limit.spent, projUnknown)
 	}
 	return nil
 }
 
-func monthlyExceedsMessage(policy spend.Policy, mtd spend.MTD, projected, combined string) string {
+func (st *state) monthlyExceedsMessage(limit *monthlyLimit, projected, combined string) string {
 	if projected == "" {
-		return "monthly spend ceiling $" + policy.MonthlyCap + " exceeded — month-to-date " +
-			"$" + spend.DisplayBreach(displayOrZeroExact(mtd.KnownUSD), policy.MonthlyCap) +
-			" exceeds it alone, with the pending projection unknown — " +
-			"pass run --consent-over-budget for this invocation or " + raiseMonthlyCeiling
+		return "monthly spend ceiling $" + limit.usd + " exceeded in " + limit.scope + " — month-to-date " +
+			"$" + spend.DisplayBreach(displayOrZeroExact(limit.spent.KnownUSD), limit.usd) +
+			" exceeds it alone, and " + notKnownYet + limit.holds() + " — " +
+			st.consentOr(st.howToRaise(limit))
 	}
-	return "monthly spend ceiling $" + policy.MonthlyCap + " exceeded — month-to-date " +
-		"$" + displayOrZero(mtd.KnownUSD) + " plus projected $" + displayOrZero(projected) +
-		" = $" + spend.DisplayBreach(combined, policy.MonthlyCap) + " — pass run --consent-over-budget for this invocation " +
-		"or " + raiseMonthlyCeiling
+	return "monthly spend ceiling $" + limit.usd + " exceeded in " + limit.scope + " — month-to-date " +
+		"$" + displayOrZero(limit.spent.KnownUSD) + " plus projected $" + displayOrZero(projected) +
+		" = $" + spend.DisplayBreach(combined, limit.usd) + limit.holds() + " — " + st.consentOr(st.howToRaise(limit))
 }
 
-// raiseMonthlyCeiling names both places and what else each needs: run reads
-// what the fetch captured, and the fetch reads the repository's settings from
-// the commit the review starts at.
-const raiseMonthlyCeiling = "raise the monthly ceiling, whichever is lower. Your own is spend.monthly_budget_usd in the operator " +
-	"settings: raise it and fetch again, a review keeps the limits of its fetch. The repository's is " +
-	"defaults.monthly_budget_usd in .verdict/config.json: get the change onto the base branch, then fetch again"
+func (st *state) consentOr(remedy string) string {
+	if st.req.SpendMeans.NoConsent {
+		return remedy
+	}
+	return "pass run --consent-over-budget for this invocation or " + remedy
+}
+
+// turnOffKnown names the setting that asks for a known estimate, and its file.
+func (st *state) turnOffKnown() string {
+	return config.KnownEstimateSetting(st.req.Env) + " — " + st.consentOr("turn it off there"+st.andAgain())
+}
+
+// whyNotAuthorized is about the limits of one review, by the setting that
+// holds.
+func (st *state) whyNotAuthorized(code string, projection spend.Projection, policy spend.Policy) string {
+	projected := "this review will likely cost $" + displayOrZero(projectedString(projection)) + ", more than "
+	switch code {
+	case codeSpendCapped:
+		return projected + "your limit of $" + policy.Personal + " for one review, spend.budget_usd in the operator settings — " +
+			st.consentOr("raise it there"+st.andAgain())
+	case codeBudgetUnknown:
+		return notKnownYet + ", and your settings require that: " + st.turnOffKnown()
+	}
+	return projected + "the budget of $" + policy.Budget + ", from REVIEW_BUDGET_USD or the budget_usd default — " +
+		st.consentOr("raise it there"+st.andAgain())
+}
+
+func (st *state) andAgain() string {
+	if st.req.SpendMeans.FetchesItself {
+		return " and start again"
+	}
+	return " and fetch again"
+}
+
+// What raising a limit needs: run reads what the fetch captured, and the fetch
+// reads the repository's settings from the commit the review starts at.
+const (
+	raiseOwn        = "raise your own limit, spend.monthly_budget_usd in the operator settings,"
+	raiseRepository = "raise the repository's limit, defaults.monthly_budget_usd in .verdict/config.json: get the change onto the " +
+		"base branch,"
+)
+
+func (st *state) howToRaise(limit *monthlyLimit) string {
+	switch {
+	case limit.raise == raiseRepository:
+		return raiseRepository + strings.Replace(st.andAgain(), "and", "then", 1)
+	case st.req.SpendMeans.FetchesItself:
+		return raiseOwn + st.andAgain()
+	}
+	return raiseOwn + st.andAgain() + ": a review keeps the limits of its fetch"
+}
 
 func projectedString(p spend.Projection) string {
 	if p.Total != nil {
@@ -293,12 +341,12 @@ func (st *state) warnMonthlyUnknown(mtd spend.MTD, projectionUnknown bool) {
 	if mtd.UnknownCount > 0 {
 		msg := "monthly spend has " + strconv.Itoa(mtd.UnknownCount) + " unknown-cost receipt(s) in " + mtd.Month
 		if projectionUnknown {
-			msg += " and the pending projection is unknown"
+			msg += ", and " + notKnownYet
 		}
 		st.warn(msg + tail)
 		return
 	}
-	st.warn("monthly spend's pending projection is unknown" + tail)
+	st.warn("monthly spend: " + notKnownYet + tail)
 }
 
 func (st *state) spendPolicy(captured *config.RunState) spend.Policy {
@@ -308,6 +356,7 @@ func (st *state) spendPolicy(captured *config.RunState) spend.Policy {
 		current.Budget = policy.Budget
 		if captured.Resolved != nil {
 			current.MonthlyCap = policy.MonthlyCap
+			current.Monthly = policy.Monthly
 		}
 		policy = current
 	}
@@ -330,7 +379,18 @@ func capturedSpendPolicy(captured *config.RunState) spend.Policy {
 	}
 	policy.Budget = resolvedBudget(settings)
 	policy.MonthlyCap = monthlyCapString(settings)
+	limits := spend.MonthlyLimits{Yours: usdOf(settings.Spend.MonthlyPersonalCap), Repository: usdOf(settings.Spend.MonthlyRepoCap)}
+	if limits != (spend.MonthlyLimits{}) {
+		policy.Monthly = &limits
+	}
 	return policy
+}
+
+func usdOf(limit *float64) string {
+	if limit == nil {
+		return ""
+	}
+	return formatUSD(*limit)
 }
 
 func monthlyCapString(settings *config.Resolved) string {
@@ -359,8 +419,9 @@ func (st *state) spendReceipt(ctx context.Context, dir, execution string, rounds
 	projection spend.Projection, policy spend.Policy,
 ) *core.RefusalError {
 	topology := jq.NewObj("execution_id", execution, "finders", st.finders(), "rounds", rounds, "recipe", st.req.Recipe, "phases", phases)
-	st.receiptID = execution + "@" + st.now().UTC().Format(time.RFC3339Nano) + "-" + receiptNonce()
-	record := jq.NewObj("at", core.NowUTC(st.now()), "execution_id", execution, "scope", spend.ScopeInvocation,
+	st.receiptID = cmp.Or(st.receiptID, st.newReceiptID(execution))
+	st.started = st.now()
+	record := jq.NewObj("at", core.NowUTC(st.started), "execution_id", execution, "scope", spend.ScopeInvocation,
 		"invocation_id", st.receiptID,
 		"projection_sha256", shaHex([]byte(topology.MarshalCompact())), "topology", topology,
 		"projected_usd", projection.Total, "projection", projection, "budget_usd", budgetNumber(policy.Budget),
@@ -370,6 +431,10 @@ func (st *state) spendReceipt(ctx context.Context, dir, execution string, rounds
 		record.Set("consent", "--consent-over-budget")
 	}
 	return st.updateLedger(ctx, dir, func(ledger []any) []any { return append(ledger, record) })
+}
+
+func (st *state) newReceiptID(execution string) string {
+	return execution + "@" + st.now().UTC().Format(time.RFC3339Nano) + "-" + receiptNonce()
 }
 
 func (st *state) finders() int {
@@ -391,13 +456,20 @@ func (st *state) warnUncounted(monthlyCap string) {
 	}
 }
 
+func (st *state) warnMonthlyAlone(monthlyCap string) {
+	if monthlyCap != "" && monthspend.Base(st.req.Runtime) == "" {
+		st.warn("this user has no home folder to keep a month's costs in, so your monthly limit of $" + monthlyCap +
+			" counts only what this checkout has recorded")
+	}
+}
+
 // warnMonthlyInCI says what a monthly limit is worth on a runner that starts
 // without the costs of the jobs before it.
 func (st *state) warnMonthlyInCI(monthlyCap string) {
 	if ci := st.req.Env["CI"]; monthlyCap == "" || ci == "" || ci == "false" {
 		return
 	}
-	st.warn("your monthly limit of $" + monthlyCap + " counts only what this checkout has recorded, and a CI job usually starts " +
+	st.warn("your monthly limit of $" + monthlyCap + " counts only what this runner has recorded, and a CI job usually starts " +
 		"with nothing: it cannot hold over several jobs. Limit one run with " + flagMaxCost + ", and set a monthly limit on " +
 		"the key at your provider: " + core.CICostURL)
 }

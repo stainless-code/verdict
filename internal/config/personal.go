@@ -31,6 +31,16 @@ func SettingsPath(home, xdg string) string {
 	return filepath.Join(base, "verdict", "settings.json")
 }
 
+// KnownEstimateSetting says where the operator asked for a known estimate, for
+// a refusal that follows from it.
+func KnownEstimateSetting(env map[string]string) string {
+	file := SettingsPath(env["HOME"], env["XDG_CONFIG_HOME"])
+	if file == "" {
+		file = "your settings file"
+	}
+	return "spend.require_known_estimate in " + file
+}
+
 // PersonalSpend holds the operator authorization limit and the strictness
 // guards, plus the price table a token-only agent CLI is measured against.
 // The repository can never raise the personal limit: spend is a constraint,

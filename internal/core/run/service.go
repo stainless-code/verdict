@@ -25,6 +25,7 @@ import (
 	"github.com/stainless-code/verdict/internal/contenttree"
 	"github.com/stainless-code/verdict/internal/core"
 	coreexec "github.com/stainless-code/verdict/internal/core/exec"
+	"github.com/stainless-code/verdict/internal/core/monthspend"
 	"github.com/stainless-code/verdict/internal/core/recipe"
 	recordcore "github.com/stainless-code/verdict/internal/core/record"
 	"github.com/stainless-code/verdict/internal/core/repair"
@@ -123,6 +124,7 @@ func execute(ctx context.Context, st *state) (resp *core.RunResponse, ref *core.
 	defer func() {
 		ref = st.limitFirst(ref)
 		st.sayCost(ref)
+		st.keepMonth(context.WithoutCancel(ctx))
 		st.carry(resp, ref)
 	}()
 	st.meter = &meter{}
@@ -647,10 +649,15 @@ type state struct { //nolint:govet // request first: the service reads one invoc
 	meter       *meter
 	usage       *usageGate
 	receiptID   string
-	prices      agentcatalog.Prices
-	ws          *workspace
-	box         *reviewBox
-	twoFinders  bool
+	place       *monthspend.Place
+	// started is when the receipt was written, which says whose month it is.
+	started    time.Time
+	prices     agentcatalog.Prices
+	ws         *workspace
+	box        *reviewBox
+	twoFinders bool
+	// held is true once something is held in the month for this run.
+	held bool
 	// unlimited is true of a run with one finder that no spend limit holds.
 	unlimited bool
 }

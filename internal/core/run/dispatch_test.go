@@ -148,7 +148,7 @@ func TestAuthorizeSpawnCountsTheSpawnAsUnknownUntilPriced(t *testing.T) {
 	if mtd := spend.AggregateMTD(state, mayNow()); mtd.UnknownCount != 1 || mtd.KnownUSD != "" {
 		t.Fatalf("after admission MTD = %+v, want one unknown spawn", mtd)
 	}
-	if ref := PriceSpawn(t.Context(), req, dir, "loop-x-1-fix", "0.4", "agent"); ref != nil {
+	if _, ref := PriceSpawn(t.Context(), req, dir, "loop-x-1-fix", "0.4", "agent"); ref != nil {
 		t.Fatalf("price = %v", ref)
 	}
 	if mtd := spend.AggregateMTD(state, mayNow()); mtd.UnknownCount != 0 || mtd.KnownUSD != "0.4" {
@@ -167,7 +167,7 @@ func TestSpawnReceiptsAloneCountTheirBundle(t *testing.T) {
 	req := request(root, &scripted{})
 	req.Now = func() time.Time { return mayNow().Add(500 * time.Millisecond) }
 	admitAll(t, req, dir, "opus", "loop-x-1-review-1", "loop-x-1-fix")
-	if ref := PriceSpawn(t.Context(), req, dir, "loop-x-1-review-1", "0.2", spend.PricedMeasured); ref != nil {
+	if _, ref := PriceSpawn(t.Context(), req, dir, "loop-x-1-review-1", "0.2", spend.PricedMeasured); ref != nil {
 		t.Fatal(ref)
 	}
 	state := filepath.Join(root, ".verdict", "state")
@@ -229,7 +229,7 @@ func TestMonthlyCeilingSeesLoopSpawns(t *testing.T) {
 		if _, ref := AuthorizeSpawn(t.Context(), req, dir, id, ""); ref != nil {
 			t.Fatalf("admit %s = %v", id, ref)
 		}
-		if ref := PriceSpawn(t.Context(), req, dir, id, "0.6", "agent"); ref != nil {
+		if _, ref := PriceSpawn(t.Context(), req, dir, id, "0.6", "agent"); ref != nil {
 			t.Fatalf("price %s = %v", id, ref)
 		}
 	}
