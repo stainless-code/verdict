@@ -220,14 +220,19 @@ func TestTheCostLimitIsCheckedBeforeEachLaunch(t *testing.T) {
 			req.MaxCostUSD = tc.limit
 			_, ref := Run(t.Context(), req)
 			requireSays(t, ref, tc.code, tc.says...)
-			if advice := ref.Message + core.RefusalHint(ref); ref.CostUnknown && strings.Contains(advice, "raise it") ||
-				ref.CostUnknown != strings.Contains(advice, "a higher limit does not help") {
-				t.Errorf("the advice does not fit the cause:\n%s", advice)
-			}
+			requireFittingAdvice(t, ref)
 			if cmdr.calls != tc.calls {
 				t.Errorf("%d launches, want %d", cmdr.calls, tc.calls)
 			}
 		})
+	}
+}
+
+func requireFittingAdvice(t *testing.T, ref *core.RefusalError) {
+	t.Helper()
+	advice := ref.Message + core.RefusalHint(ref)
+	if ref.CostUnknown && strings.Contains(advice, "raise it") || ref.CostUnknown != strings.Contains(advice, "a higher limit does not help") {
+		t.Errorf("the advice does not fit the cause:\n%s", advice)
 	}
 }
 

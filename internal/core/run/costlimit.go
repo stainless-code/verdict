@@ -23,14 +23,14 @@ const (
 // launch did not cost. So the first launches get equal parts, and a later one
 // all that is really left.
 type pot struct {
-	mu    sync.Mutex
-	freed sync.Cond
 	limit *big.Rat
 	// working are the reviewers that have not ended.
 	working map[*purse]bool
+	freed   sync.Cond
+	mu      sync.Mutex
 }
 
-// purse is one reviewer's hold on the pot. It is nil in a run without the limit.
+// purse is one reviewer's hold on the pot, nil in a run without the limit.
 type purse struct {
 	pot *pot
 	// held is what the running launch may cost, nil between two launches.
@@ -73,8 +73,7 @@ func (p *purse) leave() {
 	p.pot.freed.Broadcast()
 }
 
-// draw takes the reviewer's part for its next launch. While others hold a part,
-// it waits for one that is too small now and may grow.
+// draw takes the reviewer's part for its next launch.
 func (p *purse) draw(st *state) *core.RefusalError {
 	switch {
 	case p == nil:
@@ -87,6 +86,11 @@ func (p *purse) draw(st *state) *core.RefusalError {
 	if p.held != nil {
 		return st.roomFor(p.held)
 	}
+	return p.take(st)
+}
+
+// take waits while a part is too small that may grow: others hold one, too.
+func (p *purse) take(st *state) *core.RefusalError {
 	for {
 		part, others := p.part(st.meter)
 		ref := st.roomFor(part)
@@ -209,17 +213,17 @@ const leastPart = 4
 func (st *state) roomFor(part *big.Rat) *core.RefusalError {
 	limit := flagMaxCost + " " + st.req.MaxCostUSD
 	if spent, known := st.meter.total(); spent.partial || !known && st.meter.launched() {
-		return &core.RefusalError{CostUnknown: true, Message: "a launch did not say what it cost, so " + limit + " cannot be held"}
+		return &core.RefusalError{CostUnknown: true, Message: core.Msgf("a launch did not say what it cost, so %s cannot be held", limit)}
 	}
 	if part.Sign() <= 0 {
-		return &core.RefusalError{Message: limit + " is used up"}
+		return &core.RefusalError{Message: core.Msgf("%s is used up", limit)}
 	}
 	average := st.meter.average()
 	if new(big.Rat).Mul(part, big.NewRat(leastPart, 1)).Cmp(average) >= 0 {
 		return nil
 	}
-	return &core.RefusalError{Message: limit + " leaves " + usd(part) + " for the next launch, too little beside the " +
-		usd(average) + " that one has cost on average"}
+	return &core.RefusalError{Message: core.Msgf("%s leaves %s for the next launch, too little beside the %s that "+
+		"one has cost on average", limit, usd(part), usd(average))}
 }
 
 // stoppedAtCost is the refusal of a reviewer whose CLI ended itself at the
