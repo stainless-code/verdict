@@ -20,7 +20,7 @@ func ProbeTimeOf(argv []string) time.Duration {
 	// An option's operands are passed over: a link's text is any text, "--" too.
 	for i := 1; i < len(argv) && argv[i] != "--"; i += 1 + bwrapOperands[argv[i]] {
 		switch argv[i] {
-		case ROBind, Bind, roBindTryOption, Tmpfs:
+		case ROBind, Bind, roBindTryOption, roBindFDOption, Tmpfs:
 			mounts++
 		}
 	}

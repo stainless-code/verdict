@@ -150,6 +150,7 @@ jq --arg head "$HEAD_SHA" --arg base "$BASE" \
   '.sha=$head | .diff_refs.head_sha=$head | .diff_refs.base_sha=$base | .diff_refs.start_sha=$base' \
   "$FIX/MR.json" >"$WORK.mr.json"
 hoststub_init glab
+hoststub_prove_dead glab
 hoststub_route glab "mr view 7 -R acme/app -F json" "$WORK.mr.json"
 hoststub_route glab "api projects/acme%2Fapp --jq .id" "$FIX/project-id.txt"
 hoststub_route glab "api projects/4242/merge_requests/7/diffs --paginate" "$WORK.diffs.json"
@@ -161,6 +162,7 @@ run_review fetch acme/app 7 --provider gitlab --base-sha "$BASE" --json
 assert_exit "fetch the merge request" 0
 assert_file_grep "the host's delta holds the secrets" .verdict/state/7/incremental.diff CANARY
 assert_file_grep "the host's comments quote the secrets" .verdict/state/7/inline.json CANARY
+hoststub_assert_all_routed
 check "merge request" 7
 
 # A scan has no older side, so a file that was renamed before is just a file.

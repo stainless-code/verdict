@@ -20,6 +20,10 @@ func TestTheProbesTimeGrowsWithTheMounts(t *testing.T) {
 			t.Errorf("%d mounts get %s, want %s", mounts, got, want)
 		}
 	}
+	shared := append([]string{"bwrap"}, slices.Repeat([]string{roBindFDOption, "7", "/repo/deps"}, 1500)...)
+	if got, want := ProbeTimeOf(shared), ProbeTime+39*time.Second; got != want {
+		t.Errorf("1500 shared folders get %s, want %s", got, want)
+	}
 	if got := ProbeTimeOf([]string{"sandbox-exec", "-p", "(version 1)", "true"}); got != ProbeTime {
 		t.Errorf("a launch without mounts gets %s, want %s", got, ProbeTime)
 	}
