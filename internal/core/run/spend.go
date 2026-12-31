@@ -183,7 +183,7 @@ func (st *state) authorizeMonthlyCap(projection spend.Projection, policy spend.P
 	if refusal := st.checkMonthlyUnknown(policy, mtd.UnknownCount > 0, projUnknown); refusal != nil {
 		// One consent lifts both limits, so it hears of both.
 		if spend.Exceeds(combined, policy.MonthlyCap) {
-			refusal.Message += "; and the " + monthlyExceedsMessage(policy, mtd, projected, combined)
+			refusal.Message = core.Msgf("%s; and the %s", refusal.Message, monthlyExceedsMessage(policy, mtd, projected, combined))
 		}
 		return refusal
 	}

@@ -34,6 +34,7 @@ var jsonEscapeInternalUses = map[string]int{
 	"internal/core/index/store.go":            4,
 	"internal/core/index/cochange.go":         1,
 	"internal/core/repair/repair.go":          2,
+	"internal/core/run/escapes.go":            1, // compared with an agent's output, never written
 	"internal/config/runstate.go":             1,
 	"internal/readcommon/phasecost.go":        1,
 	"internal/spend/spend.go":                 1,

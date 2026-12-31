@@ -1,7 +1,6 @@
 package run
 
 import (
-	"bytes"
 	"encoding/json"
 	"regexp"
 	"strings"
@@ -71,14 +70,10 @@ func overlap(secret, text string) int {
 // jsonForms is how a JSON string can hold secret, with "<" and its like
 // escaped or not.
 func jsonForms(secret string) []string {
-	var forms []string
-	for _, html := range []bool{true, false} {
-		var out bytes.Buffer
-		enc := json.NewEncoder(&out)
-		enc.SetEscapeHTML(html)
-		if enc.Encode(secret) == nil {
-			forms = append(forms, strings.TrimSuffix(strings.TrimPrefix(strings.TrimSpace(out.String()), `"`), `"`))
-		}
+	raw, err := json.Marshal(secret)
+	if err != nil {
+		return nil
 	}
-	return forms
+	html := string(raw[1 : len(raw)-1])
+	return []string{html, strings.NewReplacer(`\u003c`, "<", `\u003e`, ">", `\u0026`, "&").Replace(html)}
 }

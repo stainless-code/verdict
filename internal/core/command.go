@@ -43,19 +43,19 @@ type Result struct {
 	Stdout     string
 	Stderr     string
 	StderrTail string
-	// StderrTailCut is true when StderrTail begins in the middle of what the
-	// process wrote, which can be in the middle of a line, and of a secret.
-	StderrTailCut bool
-	ExitCode      int
+	ExitCode   int
 	// TimedOut is true past the budget, and with Decoy.
 	TimedOut bool
 	// Decoy marks a command that exited by itself, with ExitCode its own, and
 	// left processes running behind it. They were ended.
 	Decoy bool
 	// Unended marks a Decoy whose processes may still run.
-	Unended          bool
-	StdoutTruncated  bool
-	StderrTruncated  bool
+	Unended         bool
+	StdoutTruncated bool
+	StderrTruncated bool
+	// StderrTailCut is true when StderrTail begins in the middle of what the
+	// process wrote, which can be in the middle of a line, and of a secret.
+	StderrTailCut    bool
 	StdoutTapped     bool
 	StdoutStreamed   bool
 	Stopped          bool
