@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/stainless-code/verdict/internal/agentusage"
 	"github.com/stainless-code/verdict/internal/atomic"
 	"github.com/stainless-code/verdict/internal/jq"
 	"github.com/stainless-code/verdict/internal/noblock"
@@ -19,7 +20,7 @@ const salvageWarning = "review.json was missing or still the empty placeholder; 
 func salvageAllowed(ctx context.Context, out spawned, spawnErr error) bool {
 	_, _, failed := out.streamFailure()
 	return ctx.Err() == nil && spawnErr == nil && out.res != nil && !out.res.TimedOut &&
-		out.res.ExitCode == 0 && !failed
+		out.res.ExitCode == 0 && !failed && agentusage.EndedInError(out.tap) == ""
 }
 
 func (st *state) salvageReview(args *launchArgs, stdout string) bool {

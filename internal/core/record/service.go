@@ -655,6 +655,8 @@ func (st *svc) missingFile(dir, prov string) *core.RefusalError {
 	if left := panelcore.NoReviewLeft(dir); left != nil {
 		return left
 	}
+	// A review by hand does not count where two reviewers were asked for.
+	ref.RunAgain = panelcore.CheckExecution(dir, nil).Active
 	return readcommon.NameEarlierReview(ref, st.req.RepoRootPath(), dir)
 }
 

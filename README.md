@@ -241,6 +241,12 @@ which can then run code from the pull request on the runner. `cursor` needs both
 and on a Linux runner it still refuses `review-sandbox-unavailable`: it is not
 verified to reach its model from inside the review sandbox, and the Action has no
 input that runs a review unsandboxed. Use a macOS runner for it.
+With `max-cost-usd`, a review that has cost that much starts no further launch.
+Inside a launch only `claude` stops, after the answer that crosses the amount;
+the other agents finish it, however much it costs. A review that finishes over
+the limit is posted, one that the limit stops is not. Every push starts a new one
+with the whole amount; for a month, set a limit on the key at your provider
+([why](docs/ci-recipe.md#limit-what-reviews-cost)).
 Inputs are strings — Actions composite
 metadata does not support input `type` declarations. Empty key inputs overwrite
 ambient provider key variables; the agent step clears `GH_TOKEN` and `GITHUB_TOKEN`.

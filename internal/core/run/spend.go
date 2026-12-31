@@ -129,6 +129,7 @@ func (st *state) authorizeProjection(ctx context.Context, dir string, captured *
 		return ref
 	}
 	st.warnUncounted(policy.MonthlyCap)
+	st.warnMonthlyInCI(policy.MonthlyCap)
 	return st.checkAndRecord(ctx, dir, captured.Execution.ID, rounds, phases, projection, policy)
 }
 
@@ -214,7 +215,7 @@ func (st *state) checkMonthlyUnknown(policy spend.Policy, mtdUnknown, projUnknow
 	msg := "monthly spend unknown — " + culprit +
 		" — the operator settings require a known estimate — pass run --consent-over-budget for this invocation, or turn off " +
 		"spend.require_known_estimate there and fetch again"
-	return st.refuse("budget-unknown", msg)
+	return st.refuse(codeBudgetUnknown, msg)
 }
 
 func (st *state) checkMonthlyExceeds(policy spend.Policy, mtd spend.MTD, projected, combined string, projUnknown bool) *core.RefusalError {
@@ -388,6 +389,17 @@ func (st *state) warnUncounted(monthlyCap string) {
 	if why := unpriceable(st.req.Env, &def, st.req.PassThrough, st.prices); why != "" {
 		st.warn("this run will not count toward your monthly limit of $" + monthlyCap + ": " + why)
 	}
+}
+
+// warnMonthlyInCI says what a monthly limit is worth on a runner that starts
+// without the costs of the jobs before it.
+func (st *state) warnMonthlyInCI(monthlyCap string) {
+	if ci := st.req.Env["CI"]; monthlyCap == "" || ci == "" || ci == "false" {
+		return
+	}
+	st.warn("your monthly limit of $" + monthlyCap + " counts only what this checkout has recorded, and a CI job usually starts " +
+		"with nothing: it cannot hold over several jobs. Limit one run with " + flagMaxCost + ", and set a monthly limit on " +
+		"the key at your provider: " + core.CICostURL)
 }
 
 // receiptNonce draws from crypto/rand, whose Read never fails.

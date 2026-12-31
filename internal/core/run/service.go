@@ -50,6 +50,7 @@ const (
 	codeNoArtifact       = "no-review-artifact"
 	codeStaleArtifact    = "stale-review-artifact"
 	codeSpendCapped      = "spend-capped"
+	codeBudgetUnknown    = "budget-unknown"
 	codeUnknownAgent     = "unknown-agent"
 	codeRecordFailed     = "agent-record-failed"
 	codeSeedPathUnsafe   = "seed-path-unsafe"
@@ -121,6 +122,7 @@ func checkAgents(agents []config.PersonalAgent) *core.RefusalError {
 func execute(ctx context.Context, st *state) (resp *core.RunResponse, ref *core.RefusalError) {
 	defer func() {
 		ref = st.limitFirst(ref)
+		st.sayCost(ref)
 		st.carry(resp, ref)
 	}()
 	st.meter = &meter{}
@@ -146,6 +148,9 @@ func (st *state) launchAgent(ctx context.Context, dir string) (*core.RunResponse
 		return nil, ref
 	}
 	if ref := st.settleRow(&def); ref != nil {
+		return nil, ref
+	}
+	if ref := st.settleCostLimit(&def); ref != nil {
 		return nil, ref
 	}
 	timeout, ref := st.timeout()
@@ -228,6 +233,7 @@ func (st *state) argsForTarget(def *agentcatalog.Launch, timeout int, target lau
 		args.prompt = strings.ReplaceAll(args.prompt, st.promptBundle(dir)+"/procedure.md", procedure)
 	}
 	args.argv = argvFor(&args.def, args.model(), args.fixed(), st.req.PassThrough, args.prompt)
+	st.shareCost([]*launchArgs{args})
 	return args, nil
 }
 
@@ -395,6 +401,7 @@ func (st *state) promptPath(abs, display string) string {
 }
 
 func (st *state) invoke(ctx context.Context, args *launchArgs, rounds int) (*core.RunResponse, *core.RefusalError) {
+	defer args.purse.leave()
 	if st.req.Print {
 		if ref := st.printRoundsRefusal(rounds); ref != nil {
 			return nil, ref
@@ -431,6 +438,14 @@ func (st *state) prepareLaunch(ctx context.Context, args *launchArgs, rounds int
 		return ref
 	}
 	return st.probe(ctx, args)
+}
+
+// warnOwnFormat comes once for a run, also with two reviewers.
+func (st *state) warnOwnFormat(def *agentcatalog.Launch) {
+	if !st.req.Print && st.ownFormat(def) && def.Usage.Format == agentcatalog.UsageClaudeJSON {
+		st.warn(core.Msgf("with your own %s verdict cannot see that %s broke off and still exited 0: such a review would count as finished",
+			usageFlag(def.Usage.Args), def.Name))
+	}
 }
 
 func (st *state) warnLaunch(def *agentcatalog.Launch) {
@@ -669,7 +684,9 @@ type launchTarget struct {
 }
 
 type launchArgs struct {
-	guard    func() *core.RefusalError
+	guard func() *core.RefusalError
+	// purse holds the reviewer to --max-cost-usd.
+	purse    *purse
 	target   launchTarget
 	def      agentcatalog.Launch
 	bin      string
@@ -1132,7 +1149,7 @@ func (st *state) verdict(ctx context.Context, args *launchArgs, spawn spawned, s
 		return st.refuse(codeAgentTimeout, fmt.Sprintf(
 			"%s ran past the %ds watchdog and was killed (raise --timeout)",
 			args.def.Name, args.timeout))
-	case res.ExitCode != 0:
+	case spawn.brokeOff():
 		return st.agentFailed(args, spawn)
 	case streamFailed:
 		return st.streamFailed(args, res, reason, detail)
@@ -1140,7 +1157,21 @@ func (st *state) verdict(ctx context.Context, args *launchArgs, spawn spawned, s
 	return st.artifactRefusal(args, art, spawn)
 }
 
+func (s spawned) brokeOff() bool {
+	return s.res.ExitCode != 0 || agentusage.EndedInError(s.tap) != ""
+}
+
+func (s spawned) end() string {
+	if s.res.ExitCode == 0 {
+		return core.Msgf("exited 0, but reports that it broke off (%s)", agentusage.EndedInError(s.tap))
+	}
+	return core.Msgf("exited %d", s.res.ExitCode)
+}
+
 func (st *state) agentFailed(args *launchArgs, out spawned) *core.RefusalError {
+	if args.purse != nil && agentusage.StoppedAtCost(out.tap) {
+		return st.stoppedAtCost(args)
+	}
 	res := out.res
 	binary := limitName(args)
 	limited := agentUsageLimited(binary, len(args.usage) != 0 || (binary == nameCodex && codexJSON(args.argv)), res)
@@ -1151,8 +1182,8 @@ func (st *state) agentFailed(args *launchArgs, out spawned) *core.RefusalError {
 	if hint != "" {
 		hint = newline + hint
 	}
-	return &core.RefusalError{Code: codeAgentFailed, AgentUsageLimited: limited, Message: core.Msgf("%s exited %d%s%s",
-		args.def.Name, res.ExitCode, core.Trusted(st.agentOutput(args, out)), hint)}
+	return &core.RefusalError{Code: codeAgentFailed, AgentUsageLimited: limited, Message: core.Msgf("%s %s%s%s",
+		args.def.Name, core.Trusted(out.end()), core.Trusted(st.agentOutput(args, out)), hint)}
 }
 
 // Windows installs the same CLI behind an extension.

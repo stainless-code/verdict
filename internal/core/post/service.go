@@ -476,6 +476,7 @@ func (st *state) missingReview() *core.RefusalError {
 	}
 	return readcommon.NameEarlierReview(&core.RefusalError{
 		Code: codeMissingReviewFile, Message: core.Msgf(msgReviewMissing, st.flags.ReviewFile),
+		RunAgain: recordcore.InBundle(st.dir, st.flags.ReviewFile) && panelcore.CheckExecution(st.dir, nil).Active,
 	}, st.req.RepoRootPath(), st.dir)
 }
 

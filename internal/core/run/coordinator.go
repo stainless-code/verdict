@@ -560,6 +560,7 @@ func (c *coordinator) runDiscovery(ctx context.Context) *core.RefusalError {
 	if ref != nil {
 		return ref
 	}
+	c.st.shareCost(args)
 	progress := &syncProgress{}
 	workers := make([]*state, finderCount)
 	skipped := make([]bool, finderCount)
@@ -662,7 +663,7 @@ func (c *coordinator) allFindersFailed(outcomes []discoveryOutcome, skipped []bo
 func agentFailure(code string) bool {
 	switch code {
 	case codeAgentFailed, codeAgentTimeout, codeAgentSpawnFailed, codeAgentMissing, codeAgentMismatch,
-		codeNoArtifact, codeSeedPathUnsafe, codeReviewSandboxUnavailable:
+		codeNoArtifact, codeSeedPathUnsafe, codeReviewSandboxUnavailable, codeRunCostLimit:
 		return true
 	}
 	return false

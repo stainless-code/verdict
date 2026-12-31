@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stainless-code/verdict/internal/core"
@@ -90,5 +91,22 @@ func TestPostNamesTheRunThatLeftNoReview(t *testing.T) {
 	}
 	if ref := postFrom(t, "nowhere.json"); ref == nil || ref.Code != codeMissingReviewFile {
 		t.Errorf("post = %v, want missing-review-file for a file of the caller's own", ref)
+	}
+}
+
+// Two reviewers were asked for, and the change has moved on since: a review by
+// hand would be refused as panel-stale.
+func TestPostOffersNoReviewByHandAfterTwoReviewers(t *testing.T) {
+	t.Chdir(t.TempDir())
+	postBundle(t, wholeReview)
+	if err := errors.Join(
+		os.Remove(unfinishedDir+"/review.json"),
+		writeTestFile(unfinishedDir+"/launcher.json", `{"execution_id":"a1","status":"complete"}`),
+	); err != nil {
+		t.Fatal(err)
+	}
+	ref := postFrom(t, unfinishedDir+"/review.json")
+	if ref == nil || ref.Code != codeMissingReviewFile || strings.Contains(core.RefusalHint(ref), "yourself") {
+		t.Errorf("post = %v, hint %q; want no offer to write the review by hand", ref, core.RefusalHint(ref))
 	}
 }

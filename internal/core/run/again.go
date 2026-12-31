@@ -46,7 +46,7 @@ func (st *state) spawnForFile(ctx context.Context, args *launchArgs, rec *launch
 
 func (st *state) spawnCounted(ctx context.Context, args *launchArgs, rec *launcher, prompt string) (spawned, error) {
 	out, err := st.spawnAgent(ctx, args, prompt)
-	st.recordSpend(args, args.launches, out, err)
+	args.purse.settle(func() (agentusage.Measurement, bool) { return st.recordSpend(args, args.launches, out, err) })
 	st.maybeSalvage(ctx, args, rec, out, err)
 	return out, err
 }
@@ -61,6 +61,9 @@ func (st *state) leftNoFile(ctx context.Context, args *launchArgs, out spawned, 
 
 // admitNext counts a launch and asks whoever admits them, if anyone does.
 func (st *state) admitNext(ctx context.Context, args *launchArgs) *core.RefusalError {
+	if ref := st.admitCost(args); ref != nil {
+		return ref
+	}
 	args.launches++
 	return st.admit(ctx, args.launches)
 }
@@ -71,19 +74,6 @@ func (st *state) admitAgain(ctx context.Context, args *launchArgs) *core.Refusal
 		return ref
 	}
 	return st.admitNext(ctx, args)
-}
-
-// limitFirst is the refusal of a run that a limit kept from launching a
-// reviewer again: what stopped the review is the limit, which a consent lifts,
-// and ref is what is missing for it.
-func (st *state) limitFirst(ref *core.RefusalError) *core.RefusalError {
-	stopped := st.meter.stoppedBy()
-	if ref == nil || stopped == nil || ref.Code == codeCanceled {
-		return ref
-	}
-	first := *stopped
-	first.Message = core.Msgf("%s\n%s", core.Trusted(stopped.Message), core.Trusted(ref.Message))
-	return &first
 }
 
 // monthLeft refuses a further launch of a run that was admitted already, once

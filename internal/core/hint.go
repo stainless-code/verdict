@@ -22,6 +22,8 @@ const (
 	ProcessEnvironmentsURL = sandboxLimitsURL + "#macos-other-processes-environments"
 	// NetworkOnlyURL says what a sandbox that only removes the network shows.
 	NetworkOnlyURL = sandboxLimitsURL + "#linux-a-sandbox-that-only-removes-the-network"
+	// CICostURL says how to limit what reviews cost on a CI runner.
+	CICostURL = "https://github.com/stainless-code/verdict/blob/main/docs/ci-recipe.md#limit-what-reviews-cost"
 	// RunnerSandboxURL says what a review on a CI runner needs.
 	RunnerSandboxURL = sandboxLimitsURL + "#linux-what-a-review-on-a-ci-runner-needs"
 )
@@ -323,6 +325,8 @@ var hintRules = []HintRule{
 		"or raise the ceiling the message names: the personal spend ceiling (spend.budget_usd in the operator settings) " +
 		"or the monthly ceiling (monthly_budget_usd). Then fetch again; a ceiling in the repository's .verdict/config.json " +
 		"counts only once it is on the base branch"},
+	{codes: []string{"run-cost-limit"}, hint: "try: run again with a higher --max-cost-usd, or, where the message offers " +
+		"it, with --resume, which keeps the reviewers that finished"},
 	{codes: []string{"budget-unknown"}, hint: "try: re-run with --consent-over-budget, or turn off " +
 		"require_known_estimate and fetch again"},
 	{codes: []string{"bad-usage"}, hint: "try: fix the usage record named above to match " +
@@ -617,6 +621,9 @@ const hintPatchApplied = "try: nothing to apply: every file in fix.patch already
 const hintReviewRunning = "try: wait until the review that is running has ended. If it was killed, start it again " +
 	"with 'verdict run'; to write the review yourself instead, delete review.json and review.unfinished.json from the bundle first"
 
+const hintCostUnknown = "try: run again; if the agent leaves out its cost once more, run without --max-cost-usd " +
+	"and bound the run with --timeout and --rounds — a higher limit does not help"
+
 const hintReservedNamespace = "try: rename the pack in pack.json into your own namespace " +
 	"(for example acme/go), because verdict/ is reserved for built-in packs; if it is already vendored, " +
 	"first delete its verdict.lock entry and its .verdict/packs/<slug> tree, then add or sync it again"
@@ -660,6 +667,8 @@ func RefusalHint(ref *RefusalError) string {
 		return hintPatchApplied
 	case ref.ReservedNamespace:
 		return hintReservedNamespace
+	case ref.CostUnknown:
+		return hintCostUnknown
 	}
 	return contentHint(ref)
 }

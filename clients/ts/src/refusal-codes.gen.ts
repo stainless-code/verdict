@@ -235,6 +235,7 @@ export type RefusalCode =
   | "review-unfinished"
   | "rigor-below-floor"
   | "rounds-path-unsafe"
+  | "run-cost-limit"
   | "run-mismatch"
   | "sandbox-unavailable"
   | "sarif-too-large"

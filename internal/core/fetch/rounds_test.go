@@ -5,7 +5,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/stainless-code/verdict/internal/core"
 	"github.com/stainless-code/verdict/internal/readcommon"
@@ -46,7 +45,8 @@ func TestABundleStaysInPartsWhileAReviewOfNoStateLiesInIt(t *testing.T) {
 }
 
 // Two fetches of a new bundle: the first creates it and refuses, the second
-// waits for the lock meanwhile.
+// waits for the lock meanwhile. It writes as soon as the lock is free, so what
+// the first does after that would hit the second's files.
 func TestARefusedFetchLeavesTheBundleOfTheNextAlone(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -57,16 +57,18 @@ func TestARefusedFetchLeavesTheBundleOfTheNextAlone(t *testing.T) {
 		c := &fetchRunCtx{runner: &session{warnings: &warnings, repoRoot: root}, dir: first.dir, bundleRoot: root}
 		if ref := c.openRound(t.Context()); ref != nil {
 			t.Error(ref)
+		} else if err := os.WriteFile(filepath.Join(c.dir, "full.diff"), nil, 0o600); err != nil {
+			t.Error(err)
 		}
 		second <- c
 	}()
-	time.Sleep(50 * time.Millisecond)
-	first.abandonRound()
-	if first.round != nil {
-		t.Error("the first still holds the bundle")
+	var next *fetchRunCtx
+	release := first.round.release
+	first.round.release = func() {
+		release()
+		next = <-second
 	}
-	next := <-second
-	writeBundleFile(t, next, "full.diff")
+	first.abandonRound()
 	next.closeRound()
 	if _, err := os.Stat(filepath.Join(next.dir, "full.diff")); err != nil {
 		t.Errorf("the second fetch lost its bundle: %v", err)

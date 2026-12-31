@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math/big"
 	"slices"
 	"strings"
 	"sync"
@@ -67,6 +68,13 @@ func (m *meter) add(measured agentusage.Measurement) {
 	m.priced = append(m.priced, measured)
 }
 
+// launched is true once an agent was started, whatever it said of its cost.
+func (m *meter) launched() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return len(m.priced)+m.unpriced > 0
+}
+
 func (m *meter) miss() {
 	if m == nil {
 		return
@@ -122,12 +130,30 @@ func (m *meter) total() (metered, bool) {
 	return metered{usd: usd, pricedBy: pricedBy, partial: m.unpriced > 0}, ok
 }
 
+// known is what the launches that said so cost together.
+func (m *meter) known() *big.Rat {
+	spent, _ := m.total()
+	usd, ok := spend.ParseAmount(spent.usd)
+	if !ok {
+		return new(big.Rat)
+	}
+	return usd
+}
+
+// average is what one of them cost, 0 before the first.
+func (m *meter) average() *big.Rat {
+	m.mu.Lock()
+	launches := int64(max(len(m.priced), 1))
+	m.mu.Unlock()
+	return new(big.Rat).Quo(m.known(), big.NewRat(launches, 1))
+}
+
 type usageGate struct {
 	off atomic.Bool
 }
 
 func (st *state) measuring() bool {
-	return st.req.MeasureSpend || st.req.SpendReceipt || st.twoFinders
+	return st.req.MeasureSpend || st.req.SpendReceipt || st.req.MaxCostUSD != "" || st.twoFinders
 }
 
 func (st *state) usageArgs(def *agentcatalog.Launch) []string {
@@ -137,13 +163,23 @@ func (st *state) usageArgs(def *agentcatalog.Launch) []string {
 	if st.usage != nil && st.usage.off.Load() {
 		return nil
 	}
-	flag := usageFlag(def.Usage.Args)
-	for _, arg := range st.req.PassThrough {
-		if name, _, _ := strings.Cut(arg, "="); name == flag {
-			return nil
-		}
+	if st.ownFormat(def) {
+		return nil
 	}
 	return slices.Clone(def.Usage.Args)
+}
+
+// ownFormat is true where the operator chose the agent's output format, which
+// leaves verdict without the result it would read.
+func (st *state) ownFormat(def *agentcatalog.Launch) bool {
+	if def.Usage == nil || len(def.Usage.Args) == 0 {
+		return false
+	}
+	flag := usageFlag(def.Usage.Args)
+	return slices.ContainsFunc(st.req.PassThrough, func(arg string) bool {
+		name, _, _ := strings.Cut(arg, "=")
+		return name == flag
+	})
 }
 
 func usageFlag(args []string) string {
@@ -152,13 +188,19 @@ func usageFlag(args []string) string {
 }
 
 func (a *launchArgs) fixed() []string {
-	return slices.Concat(a.usage, a.restriction, a.def.Shell.AgentArgs(), a.review, a.grant)
+	return slices.Concat(a.usage, a.costArgs(), a.restriction, a.def.Shell.AgentArgs(), a.review, a.grant)
 }
 
 func (st *state) spawnAgent(ctx context.Context, args *launchArgs, prompt string) (spawned, error) {
 	out, err := st.spawnTapped(ctx, args, prompt)
 	if err != nil || !usageRejected(args, out) {
 		return out, err
+	}
+	if st.req.MaxCostUSD != "" {
+		// Nobody could say what a second start costs, so it is not made.
+		st.meter.stop(st.refuse(codeBudgetUnpriceable, st.unholdable(args.def.Name+" rejected "+usageFlag(args.usage)+
+			", which tells verdict what it costs", "it is not started again without it")))
+		return out, nil
 	}
 	if !st.unlimited {
 		st.warn(args.def.Name + " rejected " + usageFlag(args.usage) + ": this run continues without measuring its spend")

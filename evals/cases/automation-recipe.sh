@@ -105,7 +105,8 @@ for opt_in in false true; do
     bash -e "$VALIDATE" || bad "Action rejects valid explicit inputs (opt-ins $opt_in)"
 done
 for invalid in VERSION=latest AGENT=unknown REPOSITORY=bad PR=zero TOKEN= ALLOW_AGENT_SHELL=yes ALLOW_AGENT_SHELL= \
-  ALLOW_AGENT_TOOLING=yes ALLOW_AGENT_TOOLING= MAX_SEVERITY=high MAX_SEVERITY= 'MAX_SEVERITY=important; true'; do
+  ALLOW_AGENT_TOOLING=yes ALLOW_AGENT_TOOLING= MAX_SEVERITY=high MAX_SEVERITY= 'MAX_SEVERITY=important; true' \
+  MAX_COST_USD=5usd MAX_COST_USD=-1 'MAX_COST_USD=5; true'; do
   if env VERSION=1.2.3 AGENT=claude REPOSITORY=acme/app PR=42 TOKEN=fake ALLOW_AGENT_SHELL=false \
     ALLOW_AGENT_TOOLING=false MAX_SEVERITY=important "$invalid" bash -e "$VALIDATE"; then
     bad "Action accepted invalid input $invalid"
@@ -120,6 +121,14 @@ for severity in critical important informational; do
     good "Action accepts max-severity $severity"
   else
     bad "Action refuses max-severity $severity"
+  fi
+done
+for cost in "" 5 2.50; do
+  if VERSION=1.2.3 AGENT=claude REPOSITORY=acme/app PR=42 TOKEN=fake ALLOW_AGENT_SHELL=false \
+    ALLOW_AGENT_TOOLING=false MAX_SEVERITY=important MAX_COST_USD="$cost" bash -e "$VALIDATE"; then
+    good "Action accepts max-cost-usd '$cost'"
+  else
+    bad "Action refuses max-cost-usd '$cost'"
   fi
 done
 refusal="$(VERSION=1.2.3 AGENT=claude REPOSITORY=acme/app PR=42 TOKEN=fake ALLOW_AGENT_SHELL=false \
@@ -168,6 +177,7 @@ agent_step_env() {
       else if (key == "VERDICT_REPOSITORY") value = "acme/app"
       else if (key == "VERDICT_ALLOW_AGENT_SHELL") value = "false"
       else if (key == "VERDICT_ALLOW_AGENT_TOOLING") value = "false"
+      else if (key == "VERDICT_MAX_COST_USD") value = ""
       else if (value ~ /^\$\{\{/) value = "eval-placeholder"
       print key "=" value
     }

@@ -105,8 +105,8 @@ func usageText() string {
 		"      [--finders <1|2, default 2>] [--budget <auto|light|standard|deep>] [--recipe <slug>]\n" +
 		"      [--stage <n>] [--timeout <secs, default 300>] [--rounds <n, default 2>]\n" +
 		"      [--print] [--resume] [--allow-shell] [--allow-agent-tooling] [--allow-agent-shell]\n" +
-		"      [--allow-unsandboxed-review] [--require-coverage]\n" +
-		"      [-- <agent args>...] [--json]\n" +
+		"      [--allow-unsandboxed-review] [--require-coverage] [--max-cost-usd <usd>]\n" +
+		"      [--consent-over-budget] [-- <agent args>...] [--json]\n" +
 		"    launch YOUR agent as two isolated whole-diff finders with opposite-finder cross-checks.\n" +
 		"    --finders 1 restores one finder; --print/--stage require it. Recipes supply declarative context.\n" +
 		"    --resume continues the two-finder execution launcher.json records instead of\n" +
@@ -165,6 +165,8 @@ func usageText() string {
 		"    A flag that takes the prompt places it immediately before the directive.\n" +
 		"    A binary whose name clashes with another tool answers a harmless help probe\n" +
 		"    before launch; a mismatch refuses agent-mismatch without starting an agent.\n" +
+		"    --max-cost-usd stops the run once its launches cost that much (run-cost-limit).\n" +
+		"    It can cost more: each agent at work may finish its answer (claude) or its launch.\n" +
 		"    --timeout gives Git snapshot setup and each agent launch separate budgets.\n" +
 		"    A non-zero agent exit is the process exit code (agent-failed); the watchdog\n" +
 		"    timeout (agent-timeout), a missing binary (agent-missing), and a spawn failure\n" +

@@ -109,7 +109,7 @@ func (st *state) authorizeSpawn(ctx context.Context, dir, launchID, model string
 		return nil, st.refuse(codeBadFlags, "monthly spend ceiling must be a finite nonnegative USD amount")
 	}
 	if policy.RequireKnown && policy.MonthlyCap == "" {
-		return nil, st.refuse("budget-unknown", "an agent spawn has no known price — the operator settings "+
+		return nil, st.refuse(codeBudgetUnknown, "an agent spawn has no known price — the operator settings "+
 			"require a known estimate, so the loop cannot launch it")
 	}
 	unlock, ref := st.acquireMonthlyLock(ctx)

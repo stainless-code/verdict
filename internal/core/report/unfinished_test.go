@@ -53,3 +53,19 @@ func TestGateNamesTheUnfinishedReviewWithNothingRecorded(t *testing.T) {
 		t.Errorf("gate = %v, want missing-findings that names the unfinished review", ref)
 	}
 }
+
+func TestGateNamesTwoReviewersThatFailedWithNothingRecorded(t *testing.T) {
+	t.Chdir(t.TempDir())
+	const dir = ".verdict/state/local-head/"
+	writeCompareFile(t, dir+"source.json", `{"repo":"acme/app","head_sha":"`+compareHeadSHA+`"}`)
+	writeCompareFile(t, dir+"run.json", `{"execution":{"id":"a1","finders":2}}`)
+	writeCompareFile(t, dir+"launcher.json", `{"execution_id":"a1","status":"in-progress","failures":[{"phase":"x-finder-1","code":"agent-failed"}]}`)
+	_, ref := Run(context.Background(), &Request{
+		Runtime: &core.Runtime{Now: func() time.Time { return compareNow }}, Repo: "acme/app", Pr: "local-head",
+		Flags: Flags{Check: "important", Live: "skip"}, Effective: core.Defaults(),
+	})
+	if ref == nil || ref.Code != readcommon.CodeMissingFindings || !strings.Contains(ref.Message, "x-finder-1 agent-failed") ||
+		!strings.Contains(core.RefusalHint(ref), "'verdict run'") {
+		t.Errorf("gate = %v, want missing-findings that names the run and the way on", ref)
+	}
+}

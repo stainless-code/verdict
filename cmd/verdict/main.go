@@ -451,7 +451,7 @@ func envMap(getenv func(string) string) map[string]string {
 		"VERDICT_MANAGED", "VERDICT_DOWNLOAD_URL", "VERDICT_COSIGN",
 		"VERDICT_REQUIRE_SIGNATURE", "VERDICT_USAGE", "SHELL", "ZDOTDIR", "PATH",
 		"APPDATA", "LOCALAPPDATA", "PNPM_HOME", "BUN_INSTALL",
-		"CLAUDE_CONFIG_DIR", "CODEX_HOME",
+		"CLAUDE_CONFIG_DIR", "CODEX_HOME", envCI,
 		"NPM_CONFIG_PREFIX", "HOMEBREW_PREFIX",
 	}
 	env := make(map[string]string, len(keys)+len(hostEnv))
@@ -519,6 +519,9 @@ func resolveSubverb(first string, rest []string, env map[string]string, getenv f
 	got.Repo, got.Pr, got.Rest = subverbResolve, got.Repo, append([]string{got.Pr}, got.Rest...)
 	return got
 }
+
+// envCI is set by every CI, GitLab's and GitHub's included.
+const envCI = "CI"
 
 var hostEnv = []string{"GITLAB_HOST", "GITLAB_API_HOST", "GITLAB_REPO", "GLAB_ENABLE_CI_AUTOLOGIN", "GITLAB_CI", "CI_SERVER_FQDN"}
 
