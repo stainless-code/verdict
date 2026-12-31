@@ -6,7 +6,6 @@ import (
 
 	"github.com/stainless-code/verdict/internal/core"
 	"github.com/stainless-code/verdict/internal/core/skill"
-	"github.com/stainless-code/verdict/internal/shellquote"
 	"github.com/stainless-code/verdict/internal/storepath"
 )
 
@@ -81,7 +80,7 @@ func uninstallRefusal(det *detection) *core.RefusalError {
 		}
 	}
 	if det.Channel == ChannelSkill {
-		if cmd, ok := skillUninstallCommand(det.exe); ok {
+		if cmd, ok := skillUninstallCommand(det.goos, det.exe); ok {
 			return &core.RefusalError{
 				Code: codeUninstallGate,
 				Message: core.Msgf(
@@ -96,8 +95,11 @@ func uninstallRefusal(det *detection) *core.RefusalError {
 				det.exe, skillRoot(det.exe)),
 		}
 	}
-	command := uninstallCommand(det)
-	if command == "" {
+	advice := "remove it with: " + uninstallCommand(det)
+	if det.Channel == ChannelProject {
+		advice = ownerRemoves(det)
+	}
+	if advice == "" {
 		return &core.RefusalError{
 			Code: codeUninstallGate,
 			Message: core.Msgf("%s is not installer-managed, and no manifest beside its node_modules folder names %s: "+
@@ -106,8 +108,21 @@ func uninstallRefusal(det *detection) *core.RefusalError {
 	}
 	return &core.RefusalError{
 		Code:    codeUninstallGate,
-		Message: core.Msgf("%s is not installer-managed; remove it with: %s", det.exe, command),
+		Message: core.Msgf("%s is not installer-managed; %s", det.exe, advice),
 	}
+}
+
+// ownerRemoves says how whoever put a copy below node_modules removes it, ""
+// when nobody is known.
+func ownerRemoves(det *detection) string {
+	owner, ok := ownerOf(det.goos, det.exe)
+	switch {
+	case !ok:
+		return ""
+	case owner.remove == "":
+		return "remove it with the npm that has its global packages in " + owner.folder
+	}
+	return owner.at("remove it with: ", owner.remove)
 }
 
 func uninstallCommand(det *detection) string {
@@ -122,21 +137,19 @@ func uninstallCommand(det *detection) string {
 		return "yarn global remove " + npmPackage
 	case ChannelBrew:
 		return "brew uninstall " + brewTarget
-	case ChannelProject:
-		owner, _ := ownerOf(det.exe)
-		return owner.remove
-	case ChannelSkill:
-		cmd, _ := skillUninstallCommand(det.exe)
-		return cmd
 	default:
 		return installerCommand()
 	}
 }
 
-func skillUninstallCommand(exe string) (string, bool) {
+func skillUninstallCommand(goos, exe string) (string, bool) {
 	root := skillRoot(exe)
 	if filepath.Base(root) != skill.Name {
 		return "", false
 	}
-	return "verdict skill uninstall --dir " + shellquote.Arg(filepath.Dir(root)) + " --force", true
+	dir, ok := shellArg(goos, filepath.Dir(root))
+	if !ok {
+		return "", false
+	}
+	return "verdict skill uninstall --dir " + dir + " --force", true
 }

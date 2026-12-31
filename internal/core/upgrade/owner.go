@@ -19,6 +19,32 @@ type npmOwner struct {
 	remove  string
 	folder  string
 	global  bool
+	// inFolder is true where the commands are to be run in folder and do not
+	// lead there themselves.
+	inFolder bool
+}
+
+// at is a command for the reader of a message, after "run" or "remove it".
+func (o *npmOwner) at(lead, command string) string {
+	if o.inFolder {
+		return "in the folder " + o.folder + ", " + lead + command
+	}
+	return lead + command
+}
+
+const windows = "windows"
+
+// shellArg is path as one word of a printed command, where one can be written.
+// On Windows cmd.exe and PowerShell both take double quotes, and each reads
+// some signs in them.
+func shellArg(goos, path string) (string, bool) {
+	if goos != windows {
+		return shellquote.Arg(path), true
+	}
+	if strings.ContainsAny(path, "\"%$`\u201c\u201d\u201e") || strings.HasSuffix(path, `\`) {
+		return "", false
+	}
+	return `"` + path + `"`, true
 }
 
 const (
@@ -31,21 +57,21 @@ const (
 // ownerOf reads the folder that holds the outermost node_modules. The packages
 // further in are not asked: they have manifests of their own, and the one that
 // brought verdict along would lose its other packages.
-func ownerOf(exe string) (npmOwner, bool) {
+func ownerOf(goos, exe string) (npmOwner, bool) {
 	outer, inside, ok := strings.Cut(filepath.ToSlash(exe), nodeModulesSeg)
 	if !ok {
 		return npmOwner{}, false
 	}
 	dir := filepath.FromSlash(outer)
-	if owner, ok := globalOwner(dir, inside); ok {
+	if owner, ok := globalOwner(goos, dir, inside); ok {
 		return owner, true
 	}
-	return projectOwner(dir)
+	return projectOwner(goos, dir)
 }
 
 // globalOwner knows the global folders by their layout. Some of them have a
 // manifest that names verdict, and are still no project.
-func globalOwner(dir, inside string) (npmOwner, bool) {
+func globalOwner(goos, dir, inside string) (npmOwner, bool) {
 	at := filepath.ToSlash(dir) + "/"
 	latest := npmPackage + "@latest"
 	owner := npmOwner{folder: dir, global: true}
@@ -62,11 +88,11 @@ func globalOwner(dir, inside string) (npmOwner, bool) {
 		return npmOwner{}, false
 	case filepath.Base(dir) == libDir && (linkedFromBin(dir) || !isFile(filepath.Join(dir, manifestFile))):
 		owner.folder = filepath.Dir(dir)
-		owner.npmGlobal()
+		owner.npmGlobal(goos)
 	case isFile(filepath.Join(dir, manifestFile)):
 		return npmOwner{}, false
 	case isFile(filepath.Join(dir, "verdict.cmd")):
-		owner.npmGlobal()
+		owner.npmGlobal(goos)
 	default:
 		return npmOwner{}, false
 	}
@@ -102,9 +128,14 @@ func globLiteral(path string) string {
 	return strings.NewReplacer(`\`, `\\`, `*`, `\*`, `?`, `\?`, `[`, `\[`).Replace(path)
 }
 
-// npmGlobal names the prefix: the npm on PATH may belong to another Node.
-func (o *npmOwner) npmGlobal() {
-	at := " -g --prefix " + shellquote.Arg(o.folder) + " " + npmPackage
+// npmGlobal names the prefix: the npm on PATH may belong to another Node. It
+// leaves no command where the prefix cannot be written into one.
+func (o *npmOwner) npmGlobal(goos string) {
+	prefix, ok := shellArg(goos, o.folder)
+	if !ok {
+		return
+	}
+	at := " -g --prefix " + prefix + " " + npmPackage
 	o.upgrade, o.remove = "npm install"+at+"@latest", "npm uninstall"+at
 }
 
@@ -131,7 +162,7 @@ func (m *manifest) namesVerdict() bool {
 		func(deps map[string]any) bool { _, ok := deps[npmPackage]; return ok })
 }
 
-func projectOwner(dir string) (npmOwner, bool) {
+func projectOwner(goos, dir string) (npmOwner, bool) {
 	m, ok := readManifest(dir)
 	if !ok {
 		return npmOwner{}, false
@@ -143,6 +174,11 @@ func projectOwner(dir string) (npmOwner, bool) {
 		}
 	}
 	commands := projectCommands[projectManager(at)]
+	if goos == windows {
+		// No one line changes the folder in cmd.exe and in every PowerShell:
+		// cmd.exe asks for /d to change the drive, PowerShell 5 knows no &&.
+		return npmOwner{folder: at, upgrade: commands[0], remove: commands[1], inFolder: true}, true
+	}
 	cd := cdCommand + shellquote.Arg(at) + " && "
 	return npmOwner{folder: at, upgrade: cd + commands[0], remove: cd + commands[1]}, true
 }

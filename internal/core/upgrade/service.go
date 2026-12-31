@@ -127,6 +127,7 @@ type detection struct {
 	InstallDir string
 	Receipt    string
 	exe        string
+	goos       string
 	Code       string
 	Reason     string
 	Command    string
@@ -219,7 +220,7 @@ func detect(req *Request) (*detection, *core.RefusalError) {
 			Message: core.Msgf("could not resolve the running verdict binary: %s; reinstall with: %s", errText(err), installerCommand()),
 		}
 	}
-	det := &detection{Channel: ChannelUnknown, exe: exe, InstallDir: req.installDir()}
+	det := &detection{Channel: ChannelUnknown, exe: exe, goos: req.platform(), InstallDir: req.installDir()}
 
 	if det.InstallDir != "" {
 		det.Receipt = filepath.Join(det.InstallDir, receiptName)
@@ -431,19 +432,25 @@ func skillRoot(exe string) string {
 // projectSafety says what updates a copy below node_modules, or that verdict
 // cannot tell.
 func projectSafety(det *detection) {
-	owner, ok := ownerOf(det.exe)
+	owner, ok := ownerOf(det.goos, det.exe)
 	switch {
 	case !ok:
 		det.Code = codeUnidentified
 		det.Reason = det.exe + " is below a node_modules folder, and no manifest there names " + npmPackage +
 			": update it with whatever put it there"
+	case owner.upgrade == "":
+		det.Code = codeUnidentified
+		det.Reason = fmt.Sprintf("global install at %s: update it with the npm that has its global packages in %s", det.exe, owner.folder)
 	case owner.global:
 		det.Code, det.Command = codeUnidentified, owner.upgrade
 		det.Reason = fmt.Sprintf("global install at %s, in a folder that verdict does not update itself; run: %s", det.exe, owner.upgrade)
 	default:
-		det.Code, det.Command = codeProjectLocal, owner.upgrade
-		det.Reason = fmt.Sprintf("project-local install at %s: the upgrade belongs in the project manifest/lockfile; run: %s",
-			det.exe, owner.upgrade)
+		det.Code = codeProjectLocal
+		det.Reason = fmt.Sprintf("project-local install at %s: the upgrade belongs in the project manifest/lockfile; %s",
+			det.exe, owner.at("run: ", owner.upgrade))
+		if !owner.inFolder {
+			det.Command = owner.upgrade
+		}
 	}
 }
 
@@ -570,7 +577,7 @@ func receiptInstalledBy(path, goos string) string {
 			return doc.InstalledBy
 		}
 	}
-	if goos == "windows" {
+	if goos == windows {
 		return windowsInstallBy
 	}
 	return defaultInstallBy

@@ -365,6 +365,7 @@ func checkNamesProject(t *testing.T, at string) {
 	writeAt(t, filepath.Join(project, "package.json"), namesVerdict)
 	req := baseRequest(t)
 	req.Executable = writeBinary(t, filepath.Join(dir, "bin"), "verdict", "x")
+	req.GOOS = "linux"
 	want := "cd " + shellquote.Arg(project) + " && npm "
 	_, upgraded := upgrade.Run(t.Context(), &req)
 	assertSays(t, upgraded, want+"install")
