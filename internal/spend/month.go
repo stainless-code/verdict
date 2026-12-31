@@ -161,7 +161,19 @@ func (e *Entry) after(before *Entry) Entry {
 	if e.USD == "" && e.Reserved == "" {
 		next.Reserved, next.Until = before.Reserved, before.Until
 	}
+	if e.USD == "" && lessThan(e.AtLeast, before.AtLeast) {
+		next.AtLeast = before.AtLeast
+	}
 	return next
+}
+
+func lessThan(a, b json.Number) bool {
+	known, ok := ParseAmount(b.String())
+	if !ok {
+		return false
+	}
+	other, ok := ParseAmount(a.String())
+	return !ok || other.Cmp(known) < 0
 }
 
 func writeMonth(path string, entries []Entry) error {

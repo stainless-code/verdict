@@ -129,10 +129,14 @@ func (m *MTD) settle(t *tally) {
 type tally struct {
 	sum *big.Rat
 	// seen is told of every receipt, nil where nobody asks.
-	seen    func(row *jq.Obj, usd *big.Rat, how counted)
+	seen func(row *jq.Obj, usd *big.Rat, how counted)
+	// place is where the receipt at hand stands: its file and its row there.
+	place   string
 	known   int
 	unknown int
 }
+
+func (t *tally) at(file string, row int) { t.place = file + "#" + strconv.Itoa(row) }
 
 // counted says how a receipt went into the sum.
 type counted int
@@ -293,14 +297,15 @@ func readRecorded(bundleDir string) (files []recordFile, bad []error) {
 		if err != nil {
 			bad = append(bad, err)
 		}
-		files = append(files, recordFile{rows: rows, written: writtenAt(bundleDir, name)})
+		files = append(files, recordFile{name: name, rows: rows, written: writtenAt(bundleDir, name)})
 	}
 	return files, bad
 }
 
 func countRecorded(files []recordFile, month string, t *tally, meta *recordedMeta) {
 	for _, file := range files {
-		for _, rec := range file.rows {
+		for i, rec := range file.rows {
+			t.at(file.name, i)
 			processCostRecord(rec, month, t, meta)
 		}
 	}
@@ -308,7 +313,8 @@ func countRecorded(files []recordFile, month string, t *tally, meta *recordedMet
 
 func passRecorded(files []recordFile, t *tally) {
 	for _, file := range files {
-		for _, rec := range file.rows {
+		for i, rec := range file.rows {
+			t.at(file.name, i)
 			if row, ok := rec.(*jq.Obj); ok {
 				t.pass(row)
 			}
@@ -453,7 +459,8 @@ func processCostRecord(rec any, month string, t *tally, meta *recordedMeta) {
 
 func aggregateLedger(ledger []any, month string, t *tally, meta *recordedMeta) {
 	seen := map[string]bool{}
-	for _, receipt := range ledger {
+	for i, receipt := range ledger {
+		t.at(LedgerFile, i)
 		countLedgerReceipt(receipt, month, seen, t, meta)
 	}
 }

@@ -17,11 +17,14 @@ import (
 func BundleReceipts(bundleDir, month, repository string) ([]Entry, []error) {
 	var entries []Entry
 	counts := map[string]bool{}
-	t := newTally()
+	t, place := newTally(), bundleDir
 	t.seen = func(row *jq.Obj, usd *big.Rat, how counted) {
-		entry := entryOf(bundleDir, repository, row, usd, how)
+		entry := entryOf(filepath.Join(place, t.place), repository, row, usd, how)
 		counts[entry.ID] = counts[entry.ID] || how != countedNot
 		entries = append(entries, entry)
+	}
+	if resolved, err := filepath.EvalSymlinks(bundleDir); err == nil {
+		place = resolved
 	}
 	bad := aggregateBundle(bundleDir, month, t)
 	kept := entries[:0]
@@ -33,9 +36,9 @@ func BundleReceipts(bundleDir, month, repository string) ([]Entry, []error) {
 	return kept, bad
 }
 
-func entryOf(bundleDir, repository string, row *jq.Obj, usd *big.Rat, how counted) Entry {
+func entryOf(place, repository string, row *jq.Obj, usd *big.Rat, how counted) Entry {
 	at := stringFieldOf(row, "at")
-	entry := Entry{ID: receiptID(bundleDir, row, at), At: at, Repository: repository, Superseded: how == countedNot}
+	entry := Entry{ID: receiptID(place, row, at), At: at, Repository: repository, Superseded: how == countedNot}
 	switch {
 	case usd == nil:
 	case how == countedWhole:
@@ -52,7 +55,7 @@ const rowIDBytes = 16
 // cost.json has none and is known by its place and time; one that is written
 // again with another time counts twice, which stops too early and never too
 // late.
-func receiptID(bundleDir string, row *jq.Obj, at string) string {
+func receiptID(place string, row *jq.Obj, at string) string {
 	exec := stringFieldOf(row, fieldExecutionID)
 	switch inv := stringFieldOf(row, "invocation_id"); {
 	case inv != "":
@@ -60,9 +63,6 @@ func receiptID(bundleDir string, row *jq.Obj, at string) string {
 	case exec != "" && stringFieldOf(row, "scope") != "":
 		return "execution:" + exec
 	}
-	if resolved, err := filepath.EvalSymlinks(bundleDir); err == nil {
-		bundleDir = resolved
-	}
-	sum := sha256.Sum256([]byte(bundleDir + "\x00" + exec + "\x00" + stringFieldOf(row, "projection_sha256") + "\x00" + at))
+	sum := sha256.Sum256([]byte(place + "\x00" + exec + "\x00" + stringFieldOf(row, "projection_sha256") + "\x00" + at))
 	return "row:" + hex.EncodeToString(sum[:rowIDBytes])
 }

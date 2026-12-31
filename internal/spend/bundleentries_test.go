@@ -51,6 +51,30 @@ func TestARunIsNotCountedTwiceWhenItIsMeasuredLater(t *testing.T) {
 	}
 }
 
+// Chunks are reviewed side by side, so two of them can end in the same second.
+func TestRecordsOfTheSameSecondAreAllCounted(t *testing.T) {
+	t.Parallel()
+	const at = `"at":"2026-12-03T10:05:00Z"`
+	for name, tc := range map[string]struct {
+		files map[string]string
+		want  string
+	}{
+		"in two files": {map[string]string{
+			"chunks/chunk-a.cost.json": `{` + at + `,"est_usd":2}`, "chunks/chunk-b.cost.json": `{` + at + `,"est_usd":3}`,
+		}, "5"},
+		"in one file": {map[string]string{costFile: `[{` + at + `,"est_usd":2},{` + at + `,"est_usd":3}]`}, "5"},
+	} {
+		base, bundle := t.TempDir(), filepath.Join(t.TempDir(), "7")
+		if err := os.MkdirAll(filepath.Join(bundle, "chunks"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		taken(t, base, bundle, tc.files)
+		if got := taken(t, base, bundle, nil); got.USD != tc.want || got.Known != 2 {
+			t.Errorf("%s, taken over twice: %+v, want $%s for two records", name, got, tc.want)
+		}
+	}
+}
+
 func TestSpendOutlivesItsBundle(t *testing.T) {
 	t.Parallel()
 	base, bundle := t.TempDir(), filepath.Join(t.TempDir(), "7")

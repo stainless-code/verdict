@@ -1,6 +1,7 @@
 package spend
 
 import (
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -55,6 +56,19 @@ func TestAnOpenReceiptDoesNotReplaceASettledOne(t *testing.T) {
 	addTo(t, base, Entry{ID: "a", At: "2026-12-01T10:00:00Z", Repository: "r"})
 	if got := readBack(t, base); len(got) != 1 || got[0] != settled {
 		t.Errorf("month = %v, want the settled receipt", got)
+	}
+}
+
+// Of two reviewers that end together, the bundle of a killed run can hold less
+// than the month does.
+func TestAnOlderReceiptDoesNotLowerWhatIsKnown(t *testing.T) {
+	t.Parallel()
+	base := t.TempDir()
+	for _, least := range []json.Number{"1", "3", "1", ""} {
+		addTo(t, base, Entry{ID: "i", Repository: "r", AtLeast: least})
+	}
+	if got := readBack(t, base); len(got) != 1 || got[0].AtLeast != "3" {
+		t.Errorf("entries = %+v, want one that has cost at least $3", got)
 	}
 }
 
