@@ -9,13 +9,13 @@ import (
 	"runtime"
 	"slices"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 
 	"github.com/stainless-code/verdict/internal/core"
 	coreexec "github.com/stainless-code/verdict/internal/core/exec"
 	"github.com/stainless-code/verdict/internal/jq"
+	"github.com/stainless-code/verdict/internal/testenv"
 )
 
 type probeIdentityCase struct {
@@ -115,23 +115,12 @@ func assertDocumentedFlagPasses(t *testing.T, tc *probeIdentityCase) {
 func plantStub(t *testing.T, name, script string) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), name)
-	if err := os.WriteFile(path, []byte(script), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	settleForks()
+	testenv.Unforked(func() {
+		if err := os.WriteFile(path, []byte(script), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	})
 	return path
-}
-
-// settleForks makes a just-written script safe to exec while other tests run
-// in parallel. A fork that began while the file was still open for writing
-// holds a copy of that descriptor until its exec, and executing the file in
-// that window fails with ETXTBSY ("text file busy") on Linux. The runtime
-// holds [syscall.ForkLock] across a spawn until the child has exec'd, so taking
-// it once after the close waits out every such child; a fork that starts later
-// never saw the descriptor.
-func settleForks() {
-	syscall.ForkLock.Lock()
-	defer syscall.ForkLock.Unlock()
 }
 
 type stubCommander struct {
