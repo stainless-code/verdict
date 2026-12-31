@@ -437,6 +437,7 @@ export interface ReportCost {
   receipts?: unknown[];
   measured_usd?: number | null;
   measured_receipts?: number;
+  measured_partial_receipts?: number;
   mtd?: ReportMTD | null;
   [key: string]: unknown;
 }
@@ -1249,6 +1250,7 @@ export interface ServeCostBucket {
   est_usd: number | null;
   measured_usd?: number | null;
   measured_receipts?: number;
+  measured_partial_receipts?: number;
   [key: string]: unknown;
 }
 
@@ -1265,6 +1267,7 @@ export interface ServeCostTotals {
   est_usd: number | null;
   measured_usd?: number | null;
   measured_receipts?: number;
+  measured_partial_receipts?: number;
   [key: string]: unknown;
 }
 

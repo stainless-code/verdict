@@ -70,21 +70,25 @@ func (m *meter) firstUnpriced(key string) bool {
 	return true
 }
 
-func (m *meter) total() (string, string, bool) {
+// metered is what one run's launches cost: usd is all of it, or the least it
+// can be when some of them did not say.
+type metered struct {
+	usd      string
+	pricedBy string
+	partial  bool
+}
+
+func (m *meter) total() (metered, bool) {
 	if m == nil {
-		return "", "", false
+		return metered{}, false
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	switch {
-	case m.unpriced > 0:
-		return "", "", false
-	case len(m.priced) == 0 && m.notStarted > 0:
-		return "0", spend.PricedNotStarted, true
-	case len(m.priced) == 0:
-		return "", "", false
+	if len(m.priced) == 0 {
+		return metered{usd: "0", pricedBy: spend.PricedNotStarted}, m.notStarted > 0 && m.unpriced == 0
 	}
-	return agentusage.Sum(m.priced)
+	usd, pricedBy, ok := agentusage.Sum(m.priced)
+	return metered{usd: usd, pricedBy: pricedBy, partial: m.unpriced > 0}, ok
 }
 
 type usageGate struct {
@@ -348,13 +352,13 @@ func (st *state) settleExecution(ctx context.Context, dir string) {
 	if st.receiptID == "" {
 		return
 	}
-	usd, pricedBy, ok := st.meter.total()
+	cost, ok := st.meter.total()
 	if !ok {
 		return
 	}
 	ref := st.updateLedger(ctx, dir, func(ledger []any) []any {
 		for _, row := range ledger {
-			settleRow(row, st.receiptID, usd, pricedBy)
+			settleRow(row, st.receiptID, cost)
 		}
 		return ledger
 	})
@@ -363,13 +367,18 @@ func (st *state) settleExecution(ctx context.Context, dir string) {
 	}
 }
 
-func settleRow(row any, receiptID, usd, pricedBy string) {
+func settleRow(row any, receiptID string, cost metered) {
 	obj, ok := row.(*jq.Obj)
 	if !ok {
 		return
 	}
-	if id, _ := obj.Get("invocation_id"); id == receiptID {
-		obj.Set("projected_usd", json.Number(usd))
-		obj.Set("priced_by", pricedBy)
+	if id, _ := obj.Get("invocation_id"); id != receiptID {
+		return
 	}
+	if cost.partial {
+		obj.Set(spend.FieldMeasuredAtLeast, json.Number(cost.usd))
+		return
+	}
+	obj.Set("projected_usd", json.Number(cost.usd))
+	obj.Set("priced_by", cost.pricedBy)
 }

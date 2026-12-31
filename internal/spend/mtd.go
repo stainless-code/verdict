@@ -174,14 +174,31 @@ func readLedger(bundleDir string) []any {
 func ledgerOwnerOf(obj *jq.Obj) (ledgerOwner, bool) {
 	at, _ := obj.Get("at")
 	when, ok := atTimeOf(at)
-	return ledgerOwner{at: when, exec: stringFieldOf(obj, fieldExecutionID), measured: settledMeasured(obj)}, ok
+	return ledgerOwner{at: when, exec: stringFieldOf(obj, fieldExecutionID), measured: measuredSome(obj)}, ok
 }
 
 const fieldExecutionID = "execution_id"
 
+// FieldMeasuredAtLeast is on the receipt of a run some of whose launches did
+// not say what they cost: the sum of those that did. The run counts as unknown,
+// and this part of it as spent.
+const FieldMeasuredAtLeast = "measured_at_least_usd"
+
+func measuredAtLeast(obj *jq.Obj) (*big.Rat, bool) {
+	least, _ := obj.Get(FieldMeasuredAtLeast)
+	return ratOfJSONNumber(least)
+}
+
 func settledMeasured(obj *jq.Obj) bool {
 	by := stringFieldOf(obj, "priced_by")
 	return by == PricedMeasured || by == PricedTokens
+}
+
+// measuredSome is true of a receipt that outranks what the agent wrote into
+// cost.json: at least a part of the run was measured.
+func measuredSome(obj *jq.Obj) bool {
+	_, partly := measuredAtLeast(obj)
+	return partly || settledMeasured(obj)
 }
 
 const unidentifiedExecID = ""
@@ -411,7 +428,7 @@ func isLedgerSuppressed(obj *jq.Obj, at any, meta *recordedMeta) bool {
 	if !ok {
 		return true
 	}
-	if settledMeasured(obj) {
+	if measuredSome(obj) {
 		return false
 	}
 	if recMaxAt, ok := meta.maxAt[stringFieldOf(obj, fieldExecutionID)]; ok {
@@ -442,7 +459,11 @@ func countLedgerValue(obj *jq.Obj, sum *big.Rat, known, unknown *int) {
 		*known++
 		return
 	}
-	if rat, ok := knownSubtotalOf(obj); ok {
+	rat, ok := measuredAtLeast(obj)
+	if !ok {
+		rat, ok = knownSubtotalOf(obj)
+	}
+	if ok {
 		sum.Add(sum, rat)
 	}
 	*unknown++

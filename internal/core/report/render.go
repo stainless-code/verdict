@@ -258,6 +258,7 @@ func costFromObj(cost *jq.Obj) *core.ReportCost {
 	if usd, ok := readcommon.NumVal(jqVal(cost, readcommon.KeyMeasuredUSD)); ok {
 		c.MeasuredUSD = &usd
 		c.MeasuredReceipts = jqInt(cost, readcommon.KeyMeasuredReceipts)
+		c.MeasuredPartialReceipts = jqInt(cost, readcommon.KeyMeasuredPartial)
 	}
 	return c
 }
@@ -502,13 +503,7 @@ func costHuman(st *state) []string {
 	}
 	runs := jqStr(cost, keyRuns)
 	if runs == strZero {
-		lines := []string{fmt.Sprintf("cost: unrecorded (no usable %s/%s — the agent writes one per prompts/review.md)",
-			st.dir, readcommon.CostFile)}
-		lines = appendMeasured(lines, cost)
-		if st.mtd != nil {
-			lines = append(lines, mtdHuman(st.mtd))
-		}
-		return lines
+		return withMTD(st, unrecordedCost(st, cost))
 	}
 	lines := []string{fmt.Sprintf("cost: %s run(s), %s with records — in=%s out=%s total=%s est_usd=%s cached=%s",
 		runs, jqStr(cost, "runs_with_cost"), orNA(jqVal(cost, "input_tokens")),
@@ -527,11 +522,22 @@ func costHuman(st *state) []string {
 			len(consented), spend.DisplayUSD(receiptField(latest, "projected_usd")),
 			receiptField(latest, "projected_tier"), receiptField(latest, "budget_usd"), receiptField(latest, "at")))
 	}
-	lines = appendMeasured(lines, cost)
-	if st.mtd != nil {
-		lines = append(lines, mtdHuman(st.mtd))
+	return withMTD(st, appendMeasured(lines, cost))
+}
+
+func unrecordedCost(st *state, cost *jq.Obj) []string {
+	if lines := appendMeasured(nil, cost); len(lines) > 0 {
+		return lines
 	}
-	return lines
+	return []string{fmt.Sprintf("cost: unrecorded (no usable %s/%s — the agent writes one per prompts/review.md)",
+		st.dir, readcommon.CostFile)}
+}
+
+func withMTD(st *state, lines []string) []string {
+	if st.mtd == nil {
+		return lines
+	}
+	return append(lines, mtdHuman(st.mtd))
 }
 
 func appendMeasured(lines []string, cost *jq.Obj) []string {
@@ -539,8 +545,13 @@ func appendMeasured(lines []string, cost *jq.Obj) []string {
 	if !ok {
 		return lines
 	}
-	return append(lines, fmt.Sprintf("measured: $%s from %s spend receipt(s) the agent CLIs priced",
-		spend.DisplayUSD(usd.String()), jqStr(cost, readcommon.KeyMeasuredReceipts)))
+	line := fmt.Sprintf("measured: $%s from %s spend receipt(s) the agent CLIs priced",
+		spend.DisplayUSD(usd.String()), jqStr(cost, readcommon.KeyMeasuredReceipts))
+	if partial := jqInt(cost, readcommon.KeyMeasuredPartial); partial > 0 {
+		line = strings.Replace(line, "measured: $", "measured: at least $", 1) +
+			fmt.Sprintf("; in %d of them an agent did not say what it cost", partial)
+	}
+	return append(lines, line)
 }
 
 func mtdHuman(mtd *core.ReportMTD) string {

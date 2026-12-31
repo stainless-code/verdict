@@ -10,8 +10,8 @@ import (
 const fieldScope = "scope"
 
 // ScopeInvocation marks the ledger row one `run` invocation writes when it
-// authorizes a two-finder execution; the run settles it in place with the
-// spend its spawns measured.
+// authorizes its launches; the run settles it in place with the spend its
+// spawns measured.
 const ScopeInvocation = "invocation"
 
 // Measured is one bundle's spend the agent CLIs' own output priced: the
@@ -19,6 +19,9 @@ const ScopeInvocation = "invocation"
 type Measured struct {
 	USD  string
 	Rows int
+	// Partial counts the rows of runs some of whose launches did not say what
+	// they cost. With any, USD is the least the bundle cost.
+	Partial int
 }
 
 // MeasuredRow is one ledger row priced from the agent CLI's own output.
@@ -26,6 +29,7 @@ type MeasuredRow struct {
 	USD       *big.Rat
 	Execution string
 	Scope     string
+	Partial   bool
 }
 
 // MeasuredSpend reads a bundle's budget.json and sums its measured rows.
@@ -48,16 +52,15 @@ func MeasuredRows(ledger []any) []MeasuredRow {
 	var rows []MeasuredRow
 	for _, row := range ledger {
 		obj, ok := row.(*jq.Obj)
-		if !ok || !settledMeasured(obj) {
+		if !ok {
 			continue
 		}
-		projected, _ := obj.Get("projected_usd")
-		usd, ok := ratOfJSONNumber(projected)
+		usd, partial, ok := measuredAmountOf(obj)
 		if !ok || isDuplicate(obj, seen) {
 			continue
 		}
 		rows = append(rows, MeasuredRow{
-			USD: usd, Execution: stringFieldOf(obj, fieldExecutionID), Scope: stringFieldOf(obj, fieldScope),
+			USD: usd, Partial: partial, Execution: stringFieldOf(obj, fieldExecutionID), Scope: stringFieldOf(obj, fieldScope),
 		})
 	}
 	return rows
@@ -68,11 +71,24 @@ func SumMeasured(rows []MeasuredRow) Measured {
 	if len(rows) == 0 {
 		return Measured{}
 	}
-	sum := new(big.Rat)
+	sum, partial := new(big.Rat), 0
 	for _, row := range rows {
 		sum.Add(sum, row.USD)
+		if row.Partial {
+			partial++
+		}
 	}
-	return Measured{USD: FormatRat(sum), Rows: len(rows)}
+	return Measured{USD: FormatRat(sum), Rows: len(rows), Partial: partial}
+}
+
+func measuredAmountOf(obj *jq.Obj) (usd *big.Rat, partial, ok bool) {
+	if settledMeasured(obj) {
+		projected, _ := obj.Get("projected_usd")
+		usd, ok = ratOfJSONNumber(projected)
+		return usd, false, ok
+	}
+	usd, ok = measuredAtLeast(obj)
+	return usd, true, ok
 }
 
 // DisplayUSD renders an exact USD literal at the precision every money line
@@ -148,6 +164,7 @@ func (a *runAccumulator) add(obj *jq.Obj) {
 	usd, settled := settledAmount(obj)
 	if !settled {
 		a.pend(obj, i)
+		a.addPart(obj, i)
 		return
 	}
 	if isDuplicate(obj, a.seen) {
@@ -155,6 +172,13 @@ func (a *runAccumulator) add(obj *jq.Obj) {
 	}
 	if stringFieldOf(obj, "priced_by") != PricedNotStarted {
 		a.runs[i].USD.Add(a.runs[i].USD, usd)
+		a.priced[i] = true
+	}
+}
+
+func (a *runAccumulator) addPart(obj *jq.Obj, i int) {
+	if part, ok := measuredAtLeast(obj); ok {
+		a.runs[i].USD.Add(a.runs[i].USD, part)
 		a.priced[i] = true
 	}
 }
@@ -212,7 +236,7 @@ func measuredExecutions(ledger []any) (measured map[string]bool, untimed bool) {
 	measured = map[string]bool{}
 	for _, row := range ledger {
 		obj, ok := row.(*jq.Obj)
-		if !ok || stringFieldOf(obj, fieldScope) != ScopeInvocation || !settledMeasured(obj) {
+		if !ok || stringFieldOf(obj, fieldScope) != ScopeInvocation || !measuredSome(obj) {
 			continue
 		}
 		measured[stringFieldOf(obj, fieldExecutionID)] = true

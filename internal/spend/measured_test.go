@@ -103,6 +103,45 @@ func TestMeasuredRowsSkipsAnUnreadableCopyWithoutSpendingItsKey(t *testing.T) {
 	}
 }
 
+// TestAResumedRunCountsWhatCameBefore is a run whose first part knew the cost
+// of some launches, and whose second part knew all of its own. The agent's own
+// estimate beside them is not spent again.
+func TestAResumedRunCountsWhatCameBefore(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	writeReceipts(t, dir, map[string]string{
+		"budget.json": `[
+  {"at":"2026-11-24T10:00:00Z","execution_id":"exec-A","scope":"invocation","invocation_id":"exec-A@1",
+   "projected_usd":null,"projection":{"known_subtotal_usd":null},"measured_at_least_usd":0.06},
+  {"at":"2026-11-24T11:00:00Z","execution_id":"exec-A","scope":"invocation","invocation_id":"exec-A@2",
+   "projected_usd":0.02,"priced_by":"measured"}
+]`,
+		"cost.json": `{"at":"2026-11-24T11:30:00Z","est_usd":3}`,
+	})
+	if total := spend.BundleTotal(dir); total.KnownUSD != "0.08" || total.KnownCount != 1 || total.UnknownCount != 1 {
+		t.Errorf("total = %+v, want 0.08 with one receipt partly unknown", total)
+	}
+	if got := spend.MeasuredSpend(dir); got != (spend.Measured{USD: "0.08", Rows: 2, Partial: 1}) {
+		t.Errorf("measured = %+v, want 0.08 from two receipts, one partial", got)
+	}
+	runs := spend.InvocationRuns(dir)
+	if len(runs) != 1 || runs[0].Complete || spend.FormatRat(runs[0].USD) != "0.08" {
+		t.Errorf("runs = %+v, want one incomplete run at 0.08", runs)
+	}
+	if !spend.InvocationOwner(dir)("", "2026-11-24T10:30:00Z") {
+		t.Error("the agent's own estimate counts beside a partly measured run")
+	}
+}
+
+func writeReceipts(t *testing.T, dir string, files map[string]string) {
+	t.Helper()
+	for name, body := range files {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 func TestInvocationRunsKeepsAReadableCopyAfterAnUnreadableOne(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
