@@ -95,12 +95,12 @@ type state struct {
 	compPosted         string
 	// unfinished says why the latest reviewer did not finish, "" when it did.
 	unfinished string
-	running    bool
 	// nothing says that there was nothing to review, "" when there was.
 	nothing  string
 	live     liveState
 	nOpen    int
 	nAllOpen int
+	running  bool
 	gate     bool
 	liveGate bool
 	compOK   bool

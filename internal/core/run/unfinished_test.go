@@ -263,16 +263,22 @@ func TestAnUntouchedEarlierReviewStillCounts(t *testing.T) {
 			t.Parallel()
 			req, _, dir := oneReviewer(t, "", tc.res, tc.err)
 			writeUnder(t, dir, reviewFile, earlyReview)
-			said := &collector{}
-			req.Progress = said
-			if _, ref := Run(t.Context(), req); ref == nil {
-				t.Fatal("the run passed")
-			}
-			told := strings.Contains(strings.Join(said.warns, "\n"), "the earlier review in .verdict/state/local-unfinished/review.json is unchanged and still counts")
-			if ref := recorded(t, req); (ref == nil) != tc.counts || told != tc.counts {
-				t.Errorf("record = %v, said so: %v; want the earlier review to count: %v", ref, told, tc.counts)
-			}
+			checkEarlierReview(t, req, tc.counts)
 		})
+	}
+}
+
+func checkEarlierReview(t *testing.T, req *core.RunRequest, counts bool) {
+	t.Helper()
+	said := &collector{}
+	req.Progress = said
+	if _, ref := Run(t.Context(), req); ref == nil {
+		t.Fatal("the run passed")
+	}
+	told := strings.Contains(strings.Join(said.warns, "\n"),
+		"the earlier review in .verdict/state/local-unfinished/review.json is unchanged and still counts")
+	if ref := recorded(t, req); (ref == nil) != counts || told != counts {
+		t.Errorf("record = %v, said so: %v; want the earlier review to count: %v", ref, told, counts)
 	}
 }
 

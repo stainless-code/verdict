@@ -61,24 +61,32 @@ func (a *launchArgs) untouched() bool {
 // one whose agent wrote nothing takes no finished review away.
 func (st *state) endReview(args *launchArgs, resp *core.RunResponse, ref *core.RefusalError,
 ) (*core.RunResponse, *core.RefusalError) {
-	if args.begun == nil {
-		return resp, ref
-	}
-	before := args.begun.before
 	switch {
-	case ref == nil || slices.Contains(judged, ref.Code) || !args.ran && before == nil:
-		if err := readcommon.ClearUnfinished(args.dir); err != nil && ref == nil {
+	case args.begun == nil:
+	case ref == nil:
+		if err := readcommon.ClearUnfinished(args.dir); err != nil {
 			return nil, st.refuse(codeRecordFailed, err.Error())
 		}
-		return resp, ref
+	case slices.Contains(judged, ref.Code):
+		st.clearMark(args)
+	default:
+		st.keepMark(args, ref)
+	}
+	return resp, ref
+}
+
+func (st *state) keepMark(args *launchArgs, ref *core.RefusalError) {
+	before := args.begun.before
+	switch {
+	case !args.ran && before == nil:
+		st.clearMark(args)
 	case !args.ran:
 		st.noteUnfinished(args, before)
 	case args.untouched():
-		if err := readcommon.ClearUnfinished(args.dir); err != nil {
-			st.warn(core.Msgf("%v", err))
-			return resp, ref
+		if st.clearMark(args) {
+			st.warn(core.Msgf("this reviewer did not finish and wrote nothing: the earlier review in %s is unchanged "+
+				"and still counts", args.artifact))
 		}
-		st.warn(core.Msgf("this reviewer did not finish and wrote nothing: the earlier review in %s is unchanged and still counts", args.artifact))
 	default:
 		reason, _, _ := strings.Cut(ref.Message, newline)
 		st.noteUnfinished(args, &readcommon.Unfinished{
@@ -86,7 +94,14 @@ func (st *state) endReview(args *launchArgs, resp *core.RunResponse, ref *core.R
 			Code: ref.Code, Reason: reason,
 		})
 	}
-	return resp, ref
+}
+
+func (st *state) clearMark(args *launchArgs) bool {
+	err := readcommon.ClearUnfinished(args.dir)
+	if err != nil {
+		st.warn(core.Msgf("%v", err))
+	}
+	return err == nil
 }
 
 func (st *state) noteUnfinished(args *launchArgs, why *readcommon.Unfinished) {
