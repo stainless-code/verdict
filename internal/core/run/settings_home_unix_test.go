@@ -10,6 +10,7 @@ import (
 
 	"github.com/stainless-code/verdict/internal/agentcatalog"
 	"github.com/stainless-code/verdict/internal/core"
+	coreexec "github.com/stainless-code/verdict/internal/core/exec"
 )
 
 func TestReviewAllowanceIgnoresARelativeConfigHome(t *testing.T) {
@@ -23,6 +24,7 @@ func TestReviewAllowanceIgnoresARelativeConfigHome(t *testing.T) {
 		t.Fatal("no claude row")
 	}
 	st := &state{req: &core.RunRequest{
+		Runtime: &core.Runtime{Commander: coreexec.Runner{}},
 		Environ: []string{"HOME=" + home, "XDG_CONFIG_HOME=cfg"}, Print: true,
 		Checkout: confinedRoot(t),
 		LookPath: func(name string) (string, error) {

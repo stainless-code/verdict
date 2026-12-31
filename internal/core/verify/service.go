@@ -102,6 +102,7 @@ func Run(ctx context.Context, req *Request) (*Response, *core.RefusalError) {
 
 type state struct {
 	req      *Request
+	tries    *hostsandbox.Tries
 	warnings []string
 	env      []string
 	share    []string
@@ -269,7 +270,13 @@ func (st *state) sandboxInputs(ctx context.Context, commander core.Commander) (s
 	}, ref
 }
 
+// releaseSandbox comes once after the last try of a command, or where none of
+// its sandboxes could be built.
 func (st *state) releaseSandbox(sb *sandbox) {
+	if st.tries != nil {
+		st.tries.Close()
+		st.tries = nil
+	}
 	if err := sb.close(); err != nil {
 		st.warn("sandbox cleanup: the private directory could not be fully removed (" + err.Error() +
 			"); remove it by hand")

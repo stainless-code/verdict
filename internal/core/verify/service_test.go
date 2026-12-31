@@ -32,12 +32,15 @@ const (
 )
 
 func gitAnswer(cmd *core.Command, tree string) (core.Result, bool) {
-	_, a, ok := gitcmd.Split(cmd.Argv)
+	dir, a, ok := gitcmd.Split(cmd.Argv)
 	if !ok || len(a) == 0 {
 		return core.Result{}, false
 	}
 	if tree == "" {
 		tree = patchTree
+	}
+	if a[0] == "worktree" && len(a) > 1 {
+		return worktreeAnswer(dir, a), true
 	}
 	switch {
 	case slices.Equal(a, []string{"rev-parse", "HEAD"}):
@@ -46,10 +49,18 @@ func gitAnswer(cmd *core.Command, tree string) (core.Result, bool) {
 		return core.Result{Stdout: tree + "\n"}, true
 	case a[0] == "commit-tree":
 		return core.Result{Stdout: snapshotCommit + "\n"}, true
-	case a[0] == "worktree" && len(a) > 1 && a[1] == "add":
-		fakeCheckout(a[len(a)-2])
 	}
 	return core.Result{}, true
+}
+
+func worktreeAnswer(dir string, a []string) core.Result {
+	switch a[1] {
+	case "list":
+		return core.Result{Stdout: "worktree " + dir + "\x00\x00"}
+	case "add":
+		fakeCheckout(a[len(a)-2])
+	}
+	return core.Result{}
 }
 
 func fakeCheckout(dest string) {

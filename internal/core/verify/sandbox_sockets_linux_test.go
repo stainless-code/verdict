@@ -282,7 +282,8 @@ func launchReplay(t *testing.T, open bool) (bool, *core.RefusalError) {
 	writeSandboxFile(t, filepath.Join(root, ".git", "HEAD"), "ref: refs/heads/main\n")
 	env := []string{"PATH=" + os.Getenv("PATH"), "HOME=" + home}
 	st := &state{req: &Request{
-		Sandbox: true, Environ: env, accountHome: home,
+		// Not the checkout of verdict itself, with every worktree it has here.
+		RepoRoot: t.TempDir(), Sandbox: true, Environ: env, accountHome: home,
 		replay: &core.VerifyRun{Group: "g2", SandboxMechanism: "bwrap"},
 	}}
 	ctx, cancel := probeContext()
