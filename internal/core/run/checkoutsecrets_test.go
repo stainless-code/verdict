@@ -2,6 +2,7 @@ package run
 
 import (
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -38,12 +39,15 @@ func TestSeatbeltHidesTheCheckoutsSecretFiles(t *testing.T) {
 	root := filepath.Join(mustResolve(t, t.TempDir()), "re.po")
 	state := filepath.Join(root, "home", ".pi")
 	box := &reviewBox{
-		secrets: &checkoutSecrets{roots: []string{root}, given: []string{filepath.Join(root, "ca.pem")}},
+		secrets: &checkoutSecrets{roots: []string{root}, states: []string{filepath.Join(root, ".verdict", "state")}, given: []string{filepath.Join(root, "ca.pem")}},
 		state:   []statePath{{path: state}, {path: filepath.Join(root, "auth.json"), prefix: true}},
 	}
 	profile, err := seatbeltReviewProfile([]string{"/w/verdict-snapshot-1-2"}, filepath.Join(root, "tools", "bin", "pi"), box)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if want := "/re\\\\.po/\\\\.[vV][eE][rR][dD][iI][cC][tT]/[sS][tT][aA][tT][eE](/|$)\"))"; !strings.Contains(profile, want) {
+		t.Errorf("no denial of the review folders:\n%s", profile)
 	}
 	_, rule, found := strings.Cut(profile, "(deny file-read* (require-all (require-any (regex ")
 	if !found || !strings.Contains(rule, "(allow file-read* file-write* (subpath \""+state) {
@@ -57,18 +61,57 @@ func TestSeatbeltHidesTheCheckoutsSecretFiles(t *testing.T) {
 	}
 }
 
-func TestSecretsOfDependenciesAreHiddenLast(t *testing.T) {
+func TestSecretFilesAreRankedByWhatTheChangeCannotChoose(t *testing.T) {
 	t.Parallel()
 	root := mustResolve(t, t.TempDir())
-	for _, name := range []string{"node_modules/a/x.pem", "z/.env", ".git/x.key"} {
-		writeUnder(t, root, filepath.FromSlash(name), "x")
+	for _, name := range []string{
+		"node_modules/a/x.pem", "z/.env", "claimed/.env", "edited/.env", "old.pem", "new.pem", ".git/x.key",
+		".verdict/state/42/x.key",
+	} {
+		writeUnder(t, root, filepath.FromSlash(name), "content of "+name+"\n")
 	}
-	c := &checkoutSecrets{roots: []string{root}}
-	got, _ := c.files(func(string) bool { return false })
-	want := []string{filepath.Join(root, "z", ".env"), filepath.Join(root, "node_modules", "a", "x.pem")}
-	if !slices.Equal(got, want) {
-		t.Errorf("files = %q, want %q", got, want)
+	names := strings.Fields("claimed/.env edited/.env old.pem new.pem")
+	tracked := map[string]bool{}
+	for _, name := range names[1:] {
+		tracked[name] = true
 	}
+	c := &checkoutSecrets{
+		roots: []string{root}, states: []string{filepath.Join(root, ".verdict", "state")},
+		tracked: func(string) map[string]bool { return tracked },
+		blobs: func(_ string, names []string) map[string]string {
+			out := map[string]string{}
+			for _, name := range names {
+				out[name] = blobOf(t, root, name)
+			}
+			return out
+		},
+		// git hash-object names the content of new.pem so. The others are only named.
+		change: changedBlobs("diff --git a/claimed/.env b/claimed/.env\nindex 1111111..2222222 100644\n" +
+			"diff --git a/edited/.env b/edited/.env\nindex 1111111..3333333 100644\n" +
+			"diff --git a/new.pem b/new.pem\nnew file mode 100644\nindex 0000000.." + blobOf(t, root, "new.pem")[:10] + "\n" +
+			"--- /dev/null\n+++ b/new.pem\n@@ -0,0 +1 @@\n+index 1..9999999\n"),
+	}
+	got, err := c.files(func(string) bool { return false })
+	want := [secretRanks][]string{
+		secretUntracked: below(root, []string{"claimed/.env", "z/.env"}), secretInstalled: below(root, []string{"node_modules/a/x.pem"}),
+		secretTracked: below(root, []string{"edited/.env", "old.pem"}), secretOfChange: below(root, []string{"new.pem"}),
+	}
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("files = %q, %v, want %q", got, err, want)
+	}
+}
+
+func blobOf(t *testing.T, root, name string) string {
+	t.Helper()
+	return strings.TrimSpace(gitOut(t, root, "hash-object", "--", name))
+}
+
+func below(root string, lists ...[]string) []string {
+	var out []string
+	for _, rel := range slices.Concat(lists...) {
+		out = append(out, filepath.Join(root, filepath.FromSlash(rel)))
+	}
+	return out
 }
 
 func TestSeatbeltRefusesACheckoutItCannotName(t *testing.T) {

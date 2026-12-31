@@ -467,10 +467,13 @@ func (st *state) buildBox(ctx context.Context, def *agentcatalog.Launch) (*revie
 	if err != nil {
 		return nil, "", err
 	}
-	box.treeOpen, box.secrets = st.req.AllowShell, st.checkoutSecrets(ctx, env)
+	box.treeOpen = st.req.AllowShell
 	root, reviewer := st.workDir(), ownLogins(def)
 	box.table = func() ([]string, error) { return in.ReviewLocations(reviewer, root, true) }
 	if _, err := box.prefix([]string{filepath.Join(os.TempDir(), contenttree.SnapshotPrefix+"plan")}, "", false); err != nil {
+		return nil, "", err
+	}
+	if box.secrets, err = st.checkoutSecrets(ctx, env); err != nil {
 		return nil, "", err
 	}
 	if st.req.Print {
@@ -1149,12 +1152,11 @@ func seatbeltPrefix(b *strings.Builder, rule string, s statePath, tail string) e
 // bwrap can bind only what exists.
 func bwrapReviewArgv(writable []string, bin string, box *reviewBox) ([]string, error) {
 	hidden := hiddenRoots(lstatMode)
-	view, mounts, err := box.viewMounts(hidden)
+	view, mounts, rebuilt, err := box.hostMounts(bin, hidden)
 	if err != nil {
 		return nil, err
 	}
-	secrets := box.withholdSecrets(view, bin, hidden)
-	argv := slices.Concat(hostsandbox.ReviewHead(), mounts, secrets.Argv, hostsandbox.ReviewSpaces(), []string{hostsandbox.ReviewNetwork},
+	argv := slices.Concat(hostsandbox.ReviewHead(), mounts, hostsandbox.ReviewSpaces(), []string{hostsandbox.ReviewNetwork},
 		pairs(hostsandbox.Tmpfs, hidden))
 	if resolver, ok := hiddenResolver(hidden); ok {
 		argv = append(argv, hostsandbox.ROBind, resolver, resolver)
@@ -1184,7 +1186,7 @@ func bwrapReviewArgv(writable []string, bin string, box *reviewBox) ([]string, e
 	if !box.abridged {
 		argv = append(argv, view.Remounts(slices.Concat(writable, state))...)
 	}
-	argv = append(argv, pairs("--remount-ro", slices.Concat(secrets.Rebuilt, hidden))...)
+	argv = append(argv, pairs("--remount-ro", slices.Concat(rebuilt, hidden))...)
 	return slices.Concat(argv, bwrapReviewTail, relay), nil
 }
 
@@ -1249,6 +1251,21 @@ func writableExposure(view *hostsandbox.View, writable []string) error {
 		}
 	}
 	return nil
+}
+
+// hostMounts are the mounts over the host's root: the view of the credential
+// stores, and then what hides the checkout's secrets, with the folders to turn
+// read-only at the end.
+func (b *reviewBox) hostMounts(bin string, hidden []string) (*hostsandbox.View, []string, []string, error) {
+	view, mounts, err := b.viewMounts(hidden)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	secrets, err := b.withholdSecrets(view, bin, hidden)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	return view, slices.Concat(mounts, secrets.Argv), secrets.Rebuilt, nil
 }
 
 func (b *reviewBox) viewMounts(hidden []string) (*hostsandbox.View, []string, error) {

@@ -544,18 +544,20 @@ func TestSandboxExecReadsTheFullReviewProfile(t *testing.T) {
 	hidden, shown := filepath.Join(root, "app", ".env"), filepath.Join(root, "app", ".env.example")
 	writeUnder(t, root, "app/.env", "x")
 	writeUnder(t, root, "app/.env.example", "x")
+	writeUnder(t, root, ".verdict/state/42/full.raw.diff", "x")
 	st := &state{req: &core.RunRequest{Environ: []string{"HOME=" + home}}}
 	for _, name := range []string{"claude", "codex", "opencode", "pi"} {
 		def, _ := lookupAgent(name)
 		box := loginTestBox(t, st, &def, hostsandbox.SandboxExecTool)
-		box.secrets = &checkoutSecrets{roots: []string{root, "/linked worktree"}, given: []string{filepath.Join(root, "ca.pem")}}
+		box.secrets = &checkoutSecrets{roots: []string{root, "/linked worktree"}, states: []string{filepath.Join(root, ".verdict", "state")}, given: []string{filepath.Join(root, "ca.pem")}}
 		profile, err := seatbeltReviewProfile([]string{filepath.Join(root, "copy")}, filepath.Join(root, "tools", "bin", name), box)
 		if err != nil {
 			t.Fatal(err)
 		}
 		for argv, want := range map[string]bool{
 			"/usr/bin/true": true, "/bin/cat " + shown: true, "/bin/cat " + hidden: false,
-			"/bin/cat " + filepath.Join(root, "app", ".ENV"): false,
+			"/bin/cat " + filepath.Join(root, "app", ".ENV"):                              false,
+			"/bin/cat " + filepath.Join(root, ".verdict", "state", "42", "full.raw.diff"): false,
 		} {
 			run := append([]string{"-p", profile}, strings.Fields(argv)...)
 			out, err := exec.CommandContext(t.Context(), hostsandbox.SandboxExecPath, run...).CombinedOutput() //nolint:gosec // G204: fixed words

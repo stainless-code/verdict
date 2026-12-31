@@ -128,6 +128,7 @@ func execute(ctx context.Context, st *state) (resp *core.RunResponse, ref *core.
 	if ref != nil {
 		return nil, ref
 	}
+	st.folder = dir
 	def, ref := st.agent()
 	if ref != nil {
 		return nil, ref
@@ -603,6 +604,7 @@ type state struct { //nolint:govet // request first: the service reads one invoc
 	req         *core.RunRequest
 	progress    *syncProgress
 	drainDigest string
+	folder      string
 	warnings    []string
 	defs        []config.PersonalAgent
 	budget      *core.ReviewBudget

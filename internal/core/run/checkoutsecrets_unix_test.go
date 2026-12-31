@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stainless-code/verdict/internal/testenv"
 )
@@ -54,14 +55,6 @@ func plantCheckout(t *testing.T, root string) {
 	for _, rel := range slices.Concat(hiddenInCheckout, shownInCheckout) {
 		writeUnder(t, root, filepath.FromSlash(rel), "READABLE\n")
 	}
-}
-
-func below(root string, lists ...[]string) []string {
-	var out []string
-	for _, rel := range slices.Concat(lists...) {
-		out = append(out, filepath.Join(root, filepath.FromSlash(rel)))
-	}
-	return out
 }
 
 // readByPath runs a review of root whose agent tries files, once the host has
@@ -186,21 +179,81 @@ func TestReviewSandboxHidesTheSecretFilesOfAHomeUnderGit(t *testing.T) {
 	assertRead(t, readByPathAt(t, root, root, tried, func() {}), shown)
 }
 
-func TestReviewSandboxNamesTheSecretFilesItCannotHide(t *testing.T) {
+func TestReviewSandboxHidesTheReviewFoldersOfTheCheckout(t *testing.T) {
+	t.Parallel()
+	requireReviewSandbox(t)
+	root := secretCheckout(t)
+	linked := filepath.Join(root, "trees", "linked")
+	gitOut(t, root, "worktree", "add", "-q", "--detach", linked)
+	folders := []string{
+		".verdict/state/42/full.raw.diff", ".verdict/state/41/inline.json", ".verdict/state/note.txt",
+		"trees/linked/.verdict/state/7/incremental.diff",
+	}
+	for _, rel := range folders {
+		writeUnder(t, root, filepath.FromSlash(rel), "READABLE\n")
+	}
+	shown := []string{".verdict/config.json", "src/main.go"}
+	writeUnder(t, root, filepath.Join(".verdict", "config.json"), "READABLE\n")
+	assertRead(t, readByPath(t, root, below(root, folders, shown), func() {}), below(root, shown))
+}
+
+// flood plants more secret files than the sandbox has room for on Linux, each
+// in a folder where hiding it takes a mount of its own, and all of names that
+// sort before .env. macOS denies by name and has no such room to run out of,
+// which the same tests show there.
+func flood(t *testing.T, root string) {
+	t.Helper()
+	for i := range 2800 {
+		dir := fmt.Sprintf("-a/%04d/", i)
+		for _, name := range []string{"0.pem", "b", "c"} {
+			writeUnder(t, root, filepath.FromSlash(dir+name), "READABLE\n")
+		}
+	}
+	for i := range 450 {
+		writeUnder(t, root, fmt.Sprintf("-%d", i), "x")
+	}
+}
+
+func TestReviewSandboxHidesYoursWhateverAChangeBrings(t *testing.T) {
+	t.Parallel()
+	requireReviewSandbox(t)
+	root := secretCheckout(t)
+	exclude := filepath.Join(root, ".git", "info", "exclude")
+	if err := os.WriteFile(exclude, []byte("/.verdict/\n.env*\n/deploy/\n/infra/\n/node_modules/\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	flood(t, root)
+	gitOut(t, root, "add", "-A")
+	writeUnder(t, bundleDir(root), rawDiffFile, gitOut(t, root, "diff", "--cached", "HEAD"))
+	gitOut(t, root, "commit", "-q", "-m", "flood")
+	got := readByPath(t, root, below(root, hiddenInCheckout, shownInCheckout), func() {})
+	assertRead(t, got, below(root, shownInCheckout))
+}
+
+func TestReviewSandboxRefusesToShowAFileOfYours(t *testing.T) {
 	t.Parallel()
 	if runtime.GOOS != "linux" {
-		t.Skip("Seatbelt denies them all by name")
+		t.Skip("Seatbelt denies by name, however many there are")
 	}
 	requireReviewSandbox(t)
 	root := secretCheckout(t)
-	for i := range 905 {
-		writeUnder(t, root, fmt.Sprintf("node_modules/keys/%03d.pem", i), "x")
+	flood(t, root)
+	_, ref, log := sandboxedRun(t, root, t.TempDir(), "#!/bin/sh\necho STARTED\n")
+	if ref == nil || ref.Code != codeReviewSandboxUnavailable || strings.Contains(log, "STARTED") {
+		t.Fatalf("refusal = %v, want the review not to start:\n%s", ref, log)
 	}
-	script := "#!/bin/sh\nprintf '%s' '" + reviewDoc + "' > .verdict/state/42/review.json\n"
-	resp, ref, log := sandboxedRun(t, root, t.TempDir(), script)
-	if ref != nil {
-		t.Fatalf("refused: %v\n%s", ref, log)
+	for _, want := range []string{" secret file(s) of your checkout", root + "/-a/", "move them out of the checkout"} {
+		if !strings.Contains(ref.Message, want) {
+			t.Errorf("message = %q, want %q in it", ref.Message, want)
+		}
 	}
-	assertWarned(t, resp.Warnings, "more secret files than the review sandbox can hide: an agent can read 5 of them by "+
-		"their absolute path: "+root+"/node_modules/")
+}
+
+func TestReviewSandboxRefusesACheckoutItCannotLookThrough(t *testing.T) {
+	t.Parallel()
+	root := secretCheckout(t)
+	walk := secretWalk{root: root, until: time.Now().Add(-time.Second), keep: func(string) bool { return false }}
+	if err := filepath.WalkDir(root, walk.visit); err != nil || !walk.late || len(walk.found) != 0 {
+		t.Errorf("a walk past its time: late = %t, found %q, %v", walk.late, walk.found, err)
+	}
 }

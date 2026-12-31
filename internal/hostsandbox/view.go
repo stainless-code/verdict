@@ -47,7 +47,9 @@ type View struct {
 	replaced []string
 	mounted  []string
 	bytes    int
-	looked   bool
+	// arguments is how many the mounts so far take.
+	arguments int
+	looked    bool
 }
 
 // NewView plans the view that keeps locations, as written and as resolved,
@@ -249,6 +251,7 @@ func (v *View) below(under string) []string {
 }
 
 func (v *View) weigh(argv []string) {
+	v.arguments += len(argv)
 	for _, arg := range argv {
 		v.bytes += len(arg) + 1
 	}

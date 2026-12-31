@@ -5823,25 +5823,41 @@ and services").
   snapshot directory beside the launch's own is unreadable; on Linux one in
   a hidden temp root is too. Everything else stays readable: the agent reads
   the tree and its own config.
-- **Secret files of your checkout** cannot be read either, tracked by git or
-  not. They are the files that the built-in rules withhold
+- **Secret files of your checkout.** The sandbox hides the files that the
+  built-in rules withhold
   ([Exclusions and withholding](exclusions.md#diff-exclusions)), such as `.env`,
-  `id_rsa`, and `*.pem`, in every folder of the checkout, `node_modules`
-  included, and in every worktree of the repository. A review launch looks for
-  them each time, which takes about 0.3 seconds in a checkout of 100,000 files.
-  These stay readable: files in the agent's own data and settings folders, files in
-  the top folder of the checkout that the agent is installed in, and the file
-  that one of these variables names: `NODE_EXTRA_CA_CERTS`, `SSL_CERT_FILE`,
-  `REQUESTS_CA_BUNDLE`, `CURL_CA_BUNDLE`, `AWS_CA_BUNDLE`,
-  `GOOGLE_APPLICATION_CREDENTIALS`, `CLAUDE_CODE_CLIENT_CERT`, and
-  `CLAUDE_CODE_CLIENT_KEY`. Limits: on macOS the rule goes by the name of the file
-  that a link leads to, and `codex` there has only its own sandbox, which does not
-  hide them. On Linux a secret file that you create during the review is hidden
-  where its folder had one at the start, unless that folder is large; one in
-  another folder can be read. Linux hides at most 900 files one by one, and a
-  warning names those beyond. The history in the checkout's `.git` stays readable,
-  so an agent with a shell (`--allow-shell`) can read a secret that was ever
-  committed.
+  `id_rsa`, and `*.pem`, tracked by git or not. It looks in every folder of the
+  checkout, `node_modules` included, and in every worktree of the repository, at
+  each launch: some tenths of a second for 100,000 files. It also hides
+  `.verdict/state` in each of them, where the raw diffs of your reviews are.
+
+  Some of these files stay readable on purpose: those in the agent's own data
+  and settings folders, those in the top folder of the checkout that the agent is
+  installed in, and the file that one of these variables names:
+  `NODE_EXTRA_CA_CERTS`, `SSL_CERT_FILE`, `REQUESTS_CA_BUNDLE`, `CURL_CA_BUNDLE`,
+  `AWS_CA_BUNDLE`, `GOOGLE_APPLICATION_CREDENTIALS`, `CLAUDE_CODE_CLIENT_CERT`,
+  and `CLAUDE_CODE_CLIENT_KEY`.
+
+  A review does not start when such a file of yours would stay readable. macOS
+  denies them by name, however many there are. Linux needs a mount for each file
+  or folder and has room for about 2,500. The files that git does not track come
+  first, then the tracked ones, and last those whose content the change itself
+  brings. Only files of the change can be left over with a warning; for any other
+  the run refuses `review-sandbox-unavailable`. It also refuses when it cannot
+  look through the checkout in 20 seconds.
+
+  What the sandbox does not cover:
+  - A second name of the file: a hard link to it under a name that is not in the
+    rules, and on macOS a symbolic link to a file whose own name is not.
+  - A folder that you can enter but not list (mode 111, for example). A secret file
+    in it is not found, and on Linux it is not hidden.
+  - On Linux, a secret file or a `.verdict/state` that appears during the review.
+    A new file stays hidden where its folder had a secret file at the start, unless
+    that folder has more than about 400 other entries.
+  - The history in the checkout's `.git`: an agent with a shell (`--allow-shell`)
+    can read a secret that was ever committed.
+  - `codex` on macOS, which has only its own sandbox.
+
 - **Sockets and services.** On macOS every unix socket is closed by the
   profile but the resolver's and syslog's — an ssh agent, gpg-agent, Docker
   Desktop, tmux, a language server — and so is every connection to `127.0.0.1`

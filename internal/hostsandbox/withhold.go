@@ -8,12 +8,14 @@ import (
 	"slices"
 )
 
-// Bounds of what [View.Withhold] adds to the view's own mounts, so that both
-// stay below the 9000 arguments that bubblewrap takes.
+// Bounds of what [View.Withhold] adds to the view's own mounts. bubblewrap
+// takes 9000 arguments, of which reservedArguments are for everything else.
 const (
+	bwrapArguments     = 9000
+	reservedArguments  = 900
 	maxWithheldEntries = 400
-	maxWithheldFiles   = 900
-	maxWithheldBytes   = 256 << 10
+	maxWithheldBytes   = 512 << 10
+	mountOperands      = 3
 )
 
 // Withheld is how files outside the credential stores are hidden: the mounts,
@@ -23,65 +25,93 @@ type Withheld struct {
 	Argv    []string
 	Rebuilt []string
 	Left    []string
+}
+
+type withholding struct {
+	view    *View
+	hide    map[string]bool
+	rebuilt map[string][]string
+	covers  [][]string
+	left    []string
 	entries int
-	covers  int
+	room    int
 	bytes   int
 }
 
-// Withhold hides files, the first ones first, and with them the target of each
-// that is a link. A directory that holds one is rebuilt from its other entries,
-// so that what the host puts in the file's place, as an editor does when it
-// saves, stays out too. Where that takes too many mounts, or the view rebuilds
-// something there itself, an empty file covers the one that is there now, and
-// one that replaces it shows. It never refuses a launch: a file that is gone,
-// or finds no room, is no reason to run nothing.
-func (v *View) Withhold(files []string) *Withheld {
-	out, rebuilt := &Withheld{}, map[string][]string{}
-	for _, dir := range parents(files) {
-		argv, ok := v.without(dir, files, maxWithheldEntries-out.entries)
-		if ok && out.takes(argv) {
-			rebuilt[dir] = argv
-			out.entries += len(argv) / mountOperands
-		}
+// Withhold hides the files of every group, a group only with what the ones
+// before it left, and with each file the target of one that is a link. A
+// directory that holds one is rebuilt from its other entries, so that what the
+// host puts in the file's place, as an editor does when it saves, stays out
+// too. Where that takes too many mounts, or the view rebuilds something there
+// itself, an empty file covers the one that is there now, and one that
+// replaces it shows. A file that is gone needs no hiding.
+func (v *View) Withhold(groups ...[]string) *Withheld {
+	w := &withholding{
+		view: v, hide: map[string]bool{}, rebuilt: map[string][]string{},
+		room: bwrapArguments - reservedArguments - v.arguments, bytes: maxWithheldBytes,
 	}
+	for _, file := range slices.Concat(groups...) {
+		w.hide[file] = true
+	}
+	for _, files := range groups {
+		w.group(files)
+	}
+	out := &Withheld{Left: w.left, Rebuilt: slices.Sorted(maps.Keys(w.rebuilt))}
 	// Outer directories first: a mount over one hides what was mounted below.
-	out.Rebuilt = slices.Sorted(maps.Keys(rebuilt))
 	for _, dir := range out.Rebuilt {
-		out.Argv = append(append(out.Argv, Tmpfs, dir), rebuilt[dir]...)
+		out.Argv = append(append(out.Argv, Tmpfs, dir), w.rebuilt[dir]...)
 	}
-	for _, file := range files {
-		out.cover(file)
-	}
+	out.Argv = append(out.Argv, slices.Concat(w.covers...)...)
 	return out
 }
 
-func parents(files []string) []string {
-	var dirs []string
+func (w *withholding) group(files []string) {
+	held := map[string]int{}
 	for _, file := range files {
-		if dir := filepath.Dir(file); !slices.Contains(dirs, dir) {
-			dirs = append(dirs, dir)
+		held[filepath.Dir(file)]++
+	}
+	for _, file := range files {
+		dir := filepath.Dir(file)
+		if held[dir] > 0 {
+			w.rebuild(dir, held[dir])
+			held[dir] = 0
 		}
 	}
-	return dirs
+	for _, file := range files {
+		w.cover(file)
+	}
 }
 
-const mountOperands = 3
+// rebuild takes no more mounts than it saves, or some of maxWithheldEntries.
+func (w *withholding) rebuild(dir string, files int) {
+	argv, ok := w.without(dir)
+	entries := len(argv)/mountOperands + 1
+	if _, done := w.rebuilt[dir]; done || !ok || entries > files && w.entries+entries > maxWithheldEntries ||
+		!w.takes(append(argv, Tmpfs, dir, remountOption, dir)) {
+		return
+	}
+	if entries > files {
+		w.entries += entries
+	}
+	w.rebuilt[dir] = argv
+}
 
-func (w *Withheld) takes(argv []string) bool {
+func (w *withholding) takes(argv []string) bool {
 	size := 0
 	for _, arg := range argv {
 		size += len(arg) + 1
 	}
-	if w.bytes+size > maxWithheldBytes {
+	if len(argv) > w.room || size > w.bytes {
 		return false
 	}
-	w.bytes += size
+	w.room -= len(argv)
+	w.bytes -= size
 	return true
 }
 
-func (w *Withheld) cover(file string) {
+func (w *withholding) cover(file string) {
 	target, err := filepath.EvalSymlinks(file)
-	if err != nil || target == file && slices.Contains(w.Rebuilt, filepath.Dir(file)) {
+	if _, gone := w.rebuilt[filepath.Dir(file)]; err != nil || gone && target == file {
 		return
 	}
 	info, err := os.Lstat(target)
@@ -89,20 +119,19 @@ func (w *Withheld) cover(file string) {
 		return
 	}
 	mount := []string{ROBind, os.DevNull, target}
-	if w.covers == maxWithheldFiles || !w.takes(mount) {
-		w.Left = append(w.Left, file)
+	if !w.takes(mount) {
+		w.left = append(w.left, file)
 		return
 	}
-	w.covers++
-	w.Argv = append(w.Argv, mount...)
+	w.covers = append(w.covers, mount)
 }
 
 // without is dir's other entries, bound back one by one. An entry with a
 // second name may be a credential, which the gate refuses to bind and the
 // host's own root shows anyway, so its directory stays as it is.
-func (v *View) without(dir string, files []string, room int) ([]string, bool) {
+func (w *withholding) without(dir string) ([]string, bool) {
 	listed, err := os.ReadDir(dir)
-	if err != nil || len(listed) > room || v.plansWithin(dir) {
+	if err != nil || w.view.plansWithin(dir) {
 		return nil, false
 	}
 	argv := []string{}
@@ -110,7 +139,7 @@ func (v *View) without(dir string, files []string, room int) ([]string, bool) {
 		path := filepath.Join(dir, e.Name())
 		info, err := e.Info()
 		switch {
-		case err != nil || slices.Contains(files, path):
+		case err != nil || w.hide[path]:
 		case info.Mode()&fs.ModeSymlink != 0:
 			argv = append(argv, linkEntry(path)...)
 		case !info.IsDir() && hardLinked(info):

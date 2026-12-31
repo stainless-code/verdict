@@ -80,13 +80,39 @@ func TestWithholdCoversWhereItCannotRebuild(t *testing.T) {
 	}
 }
 
-func TestWithholdNamesWhatFindsNoRoom(t *testing.T) {
+// Whatever the later group brings, the earlier one is hidden first.
+func TestWithholdServesTheFirstGroupFirst(t *testing.T) {
 	t.Parallel()
 	dir := resolvedDir(t)
 	plantFiles(t, dir, numbered("f%d", maxWithheldEntries+1)...)
-	files := plantFiles(t, dir, numbered("%d.pem", maxWithheldFiles+2)...)
-	out := new(View).Withhold(append(files, filepath.Join(dir, "gone.pem")))
-	if len(out.Argv) != mountOperands*maxWithheldFiles || !slices.Equal(out.Left, files[maxWithheldFiles:]) {
-		t.Errorf("%d arguments, left %q, want %d covers and the last two left", len(out.Argv), out.Left, maxWithheldFiles)
+	mine := plantFiles(t, dir, ".env", "z/.env")
+	var flood []string
+	for i := range 3000 {
+		flood = append(flood, plantFiles(t, dir, fmt.Sprintf("a%d/%04d.pem", i, i))...)
+		plantFiles(t, dir, fmt.Sprintf("a%d/x", i), fmt.Sprintf("a%d/y", i))
+	}
+	out := new(View).Withhold(mine, append(flood, filepath.Join(dir, "gone.pem")))
+	if !slices.Contains(out.Argv, mine[0]) || !slices.Contains(out.Rebuilt, filepath.Join(dir, "z")) {
+		t.Error("a file of the first group is not hidden")
+	}
+	if len(out.Argv)+2*len(out.Rebuilt) > bwrapArguments-reservedArguments {
+		t.Errorf("%d arguments for bubblewrap", len(out.Argv))
+	}
+	if len(out.Left) == 0 || !slices.Equal(out.Left, flood[len(flood)-len(out.Left):]) {
+		t.Errorf("%d files left, want the last ones of the flood", len(out.Left))
+	}
+	if out = new(View).Withhold(flood, mine); !slices.Equal(out.Left[max(0, len(out.Left)-2):], mine) {
+		t.Errorf("left %q, want the second group to go without", out.Left[max(0, len(out.Left)-2):])
+	}
+}
+
+// A folder of nothing but such files takes one mount, however many they are.
+func TestWithholdRebuildsWhereThatIsLess(t *testing.T) {
+	t.Parallel()
+	dir := resolvedDir(t)
+	plantFiles(t, dir, numbered("f%d", maxWithheldEntries+1)...)
+	files := plantFiles(t, dir, numbered("%d.pem", 5000)...)
+	if out := new(View).Withhold(files); out.Left != nil || !slices.Equal(out.Rebuilt, []string{dir}) {
+		t.Errorf("rebuilt %q, %d files left, want the folder rebuilt", out.Rebuilt, len(out.Left))
 	}
 }

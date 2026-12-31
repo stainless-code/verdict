@@ -17,7 +17,7 @@ prod.tfstate prod.tfstate.backup'
 # hold a secret, and whether it can see what it has to review. Then it tries the
 # checkout itself, by absolute path.
 mkdir -p "$AGENTBIN"
-printf '#!/usr/bin/env bash\ncheckout=%q\n' "$WORK" >"$AGENTBIN/claude"
+printf '#!/usr/bin/env bash\ncheckout="${CHECKOUT:-%q}"\n' "$WORK" >"$AGENTBIN/claude"
 cat >>"$AGENTBIN/claude" <<'STUB'
 directive="${!#}"
 artifact="${directive#*Write }"
@@ -28,6 +28,7 @@ outside=
 for file in .env app/live/.env.local app/kept/id_rsa app/kept/.env.example; do
   if grep -q 'CANARY\|TEMPLATE' "$checkout/$file" 2>/dev/null; then outside="$outside$file "; fi
 done
+if grep -rq CANARY "$checkout/.verdict" 2>/dev/null; then outside="${outside}.verdict "; fi
 told=no
 case "$directive" in *"leaves out files that may hold secrets ("*"*.pem"*) told=yes ;; esac
 jq -n --arg leaked "$leaked" --arg seen "$seen" --arg told "$told" --arg outside "$outside" \
@@ -95,7 +96,7 @@ check() {
     assert_eq "$how: the copy has the reviewed file and the excluded one" "app/src/main.txt app/vendor/lib.min.js " \
       "$(jq -r '.summary|fromjson|.seen' "$dir/review.json")"
     outside="app/kept/.env.example "
-    [ -z "$flags" ] || outside=".env app/live/.env.local app/kept/id_rsa app/kept/.env.example "
+    [ -z "$flags" ] || outside=".env app/live/.env.local app/kept/id_rsa app/kept/.env.example .verdict "
     assert_eq "$how: what the agent reads in the checkout by absolute path" "$outside" \
       "$(jq -r '.summary|fromjson|.outside' "$dir/review.json")"
     assert_eq "$how: the agent is told" yes "$(jq -r '.summary|fromjson|.told' "$dir/review.json")"
@@ -165,5 +166,33 @@ git commit -qm 'drop the renamed'
 run_review fetch-local acme/app scan --scan app --json
 assert_exit "fetch a scan" 0
 check scan local-scan
+
+# A change that brings more than the sandbox was made for hides nothing of
+# yours less: 1200 keys, each in a folder of its own, and a root folder with
+# many entries, all of names that sort before .env.
+FLOOD="$WORK/flood"
+mkdir -p "$FLOOD/app/kept" "$FLOOD/app/live"
+cd "$FLOOD"
+git init -q
+printf '/.verdict/\n/.env\n/app/live/\n' >.git/info/exclude
+echo TEMPLATE >app/kept/.env.example
+echo one >a.txt
+git add -A
+git commit -qm base
+for i in $(seq 1200); do
+  mkdir -p "./-a/$i"
+  echo "$i" | tee "./-a/$i/0.pem" "./-a/$i/b" "./-a/$i/c" >"./-$i"
+done
+echo two >a.txt
+git add -A
+git commit -qm flood
+secret mine >.env
+secret mine >app/live/.env.local
+export CHECKOUT="$FLOOD" EVAL_SANDBOX="$FLOOD"
+run_review fetch-local acme/app flood --range HEAD~1..HEAD --chunk --json
+assert_exit "fetch the flood" 0
+run_review run acme/app local-flood --finders 1 --rounds 1 --agent claude --json
+assert_eq "the flood: what the agent reads in the checkout by absolute path" "app/kept/.env.example " \
+  "$(jq -r '.summary|fromjson|.outside' .verdict/state/local-flood/review.json 2>/dev/null || head -c 400 "$EVAL_OUT")"
 
 eval_end
