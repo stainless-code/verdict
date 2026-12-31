@@ -153,7 +153,7 @@ type usageGate struct {
 }
 
 func (st *state) measuring() bool {
-	return st.req.MeasureSpend || st.req.SpendReceipt || st.twoFinders
+	return st.req.MeasureSpend || st.req.SpendReceipt || st.req.MaxCostUSD != "" || st.twoFinders
 }
 
 func (st *state) usageArgs(def *agentcatalog.Launch) []string {
