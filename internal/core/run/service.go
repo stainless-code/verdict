@@ -440,6 +440,14 @@ func (st *state) prepareLaunch(ctx context.Context, args *launchArgs, rounds int
 	return st.probe(ctx, args)
 }
 
+// warnOwnFormat comes once for a run, also with two reviewers.
+func (st *state) warnOwnFormat(def *agentcatalog.Launch) {
+	if !st.req.Print && st.ownFormat(def) && def.Usage.Format == agentcatalog.UsageClaudeJSON {
+		st.warn(core.Msgf("with your own %s verdict cannot see that %s broke off and still exited 0: such a review would count as finished",
+			usageFlag(def.Usage.Args), def.Name))
+	}
+}
+
 func (st *state) warnLaunch(def *agentcatalog.Launch) {
 	if def.LaunchWarning == "" || carriesHint(def, st.req.PassThrough) {
 		return

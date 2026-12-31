@@ -1567,7 +1567,9 @@ Fix: on Linux install `bubblewrap`, allow unprivileged user and network namespac
 
 Cause: the agent that `verdict run` started failed, ran past `--timeout` or was
 stopped before it ended by itself, or is still at work. The message says which.
-`claude` can also exit 0 and still report in its result that it broke off.
+`claude` can also exit 0 and still report in its result that it broke off. Verdict
+sees this only in the result it asks for itself; with your own `--output-format`
+after `--` it is not seen, and `run` warns about that.
 Agents write `review.json` early and improve it, so a file that looks complete
 can still be one without the findings. `record` and `post` refuse it, also with
 `--force`. `gate` says no, exit 1, on its `evidence` line, or refuses

@@ -360,3 +360,36 @@ func TestAReviewWithALimitSaysWhatItCost(t *testing.T) {
 		}
 	}
 }
+
+func TestAnOwnOutputFormatIsWarnedAbout(t *testing.T) {
+	t.Parallel()
+	const says = "with your own --output-format verdict cannot see that claude broke off"
+	for _, tc := range []struct {
+		pass []string
+		want int
+	}{{[]string{"--output-format", "json"}, 1}, {[]string{"--output-format=text"}, 1}, {[]string{"--model", "opus"}, 0}} {
+		req, _, _ := oneReviewer(t, earlyReview, core.Result{}, nil)
+		said := &collector{}
+		req.Progress, req.PassThrough = said, tc.pass
+		if _, ref := Run(t.Context(), req); ref != nil {
+			t.Fatal(ref)
+		}
+		if got := strings.Count(strings.Join(said.warns, "\n"), says); got != tc.want {
+			t.Errorf("%q: %d such warnings in %q, want %d", tc.pass, got, said.warns, tc.want)
+		}
+	}
+}
+
+func TestTwoReviewersWarnOnceAboutAnOwnOutputFormat(t *testing.T) {
+	t.Parallel()
+	req, _ := pricedPair(t, "", "0.1", "none")
+	req.FindersRaw = "2"
+	said := &collector{}
+	req.Progress, req.PassThrough = said, []string{"--output-format=json"}
+	if _, ref := Run(t.Context(), req); ref != nil {
+		t.Fatal(ref)
+	}
+	if got := strings.Count(strings.Join(said.warns, "\n"), "with your own --output-format"); got != 1 {
+		t.Errorf("%d such warnings in %q, want 1", got, said.warns)
+	}
+}

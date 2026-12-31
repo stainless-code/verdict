@@ -36,6 +36,7 @@ func (st *state) launchSelected(ctx context.Context, args *launchArgs, rounds in
 		return nil, ref
 	}
 	defer st.warnMovedState(ctx, args.target.evidence)
+	st.warnOwnFormat(&args.def)
 	if st.twoFinders {
 		return st.coordinate(ctx, args, rounds)
 	}

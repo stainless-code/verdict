@@ -163,13 +163,23 @@ func (st *state) usageArgs(def *agentcatalog.Launch) []string {
 	if st.usage != nil && st.usage.off.Load() {
 		return nil
 	}
-	flag := usageFlag(def.Usage.Args)
-	for _, arg := range st.req.PassThrough {
-		if name, _, _ := strings.Cut(arg, "="); name == flag {
-			return nil
-		}
+	if st.ownFormat(def) {
+		return nil
 	}
 	return slices.Clone(def.Usage.Args)
+}
+
+// ownFormat is true where the operator chose the agent's output format, which
+// leaves verdict without the result it would read.
+func (st *state) ownFormat(def *agentcatalog.Launch) bool {
+	if def.Usage == nil || len(def.Usage.Args) == 0 {
+		return false
+	}
+	flag := usageFlag(def.Usage.Args)
+	return slices.ContainsFunc(st.req.PassThrough, func(arg string) bool {
+		name, _, _ := strings.Cut(arg, "=")
+		return name == flag
+	})
 }
 
 func usageFlag(args []string) string {

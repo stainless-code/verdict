@@ -6,7 +6,7 @@
 
 A monthly limit in verdict cannot hold in CI, because each job starts without the costs of the others. `run` now warns when it meets such a limit there. The CI files from `init --ci` and its `next:` line say what does hold: a spend limit on the key, at your provider. The docs link to those pages.
 
-A review also counts as unfinished when `claude` exits 0 but reports in its result that it broke off. It counted as finished before.
+A review also counts as unfinished when `claude` exits 0 but reports in its result that it broke off. It counted as finished before. Verdict sees this only in the result it asks for itself; with your own `--output-format` after `--` it is not seen, and `run` warns about that at the launch.
 
 When both reviewers of the first run failed, `gate` names that run and the way on, instead of only the missing `findings.json`. The hint for a missing review no longer offers to write it by hand where two reviewers were asked for, and `run --print --rounds 3` shows a command that works.
 
