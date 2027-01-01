@@ -13,7 +13,9 @@ import (
 	"runtime"
 	"slices"
 	"sync"
+	"time"
 
+	"github.com/stainless-code/verdict/internal/atomic"
 	"github.com/stainless-code/verdict/internal/contenttree"
 	"github.com/stainless-code/verdict/internal/jq"
 	"github.com/stainless-code/verdict/internal/storepath"
@@ -214,26 +216,54 @@ func (w *packWriter) Write(chunk []byte) (int, error) {
 	return n, err //nolint:wrapcheck // takeFile looks at failed
 }
 
-// handOver gives the first copy away, once.
-func (w *workspace) handOver() string {
+// handOver moves the first copy to where this agent works, and is false if
+// another one has it or it cannot be moved. It is offered once: one that had to
+// stay is for close to delete, and every copy comes from the pack.
+func (w *workspace) handOver(ctx context.Context, to string) bool {
+	w.mu.Lock()
+	first := w.tree
+	offered := w.offered
+	w.offered = true
+	w.mu.Unlock()
+	if first == "" || offered || w.moved(ctx, first, to) != nil {
+		return false
+	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	tree := w.tree
 	w.tree = ""
-	return tree
+	return true
 }
+
+// moved renames a folder. Its own ".." changes by that, so it has to be
+// writable. On Windows that has to wait while another program, a virus scanner
+// for one, has a file in it open.
+func (w *workspace) moved(ctx context.Context, from, to string) error {
+	if err := os.Chmod(from, viewDirMode); err != nil {
+		return err //nolint:wrapcheck // the caller makes the copy another way
+	}
+	rename := w.rename
+	if rename == nil {
+		rename = os.Rename
+	}
+	err := rename(from, to)
+	for pause := firstMovePause; atomic.Transient(err) && pause <= longestMovePause && ctx.Err() == nil; pause *= 2 {
+		time.Sleep(pause)
+		err = rename(from, to)
+	}
+	return err
+}
+
+// The pauses are 1.5 s together. To write a copy of a big repository from the
+// pack takes longer.
+const (
+	firstMovePause   = 50 * time.Millisecond
+	longestMovePause = 800 * time.Millisecond
+)
 
 // fromPack gives this agent the first copy itself if nobody has it yet, and
 // otherwise one written from the pack.
 func (v *view) fromPack(ctx context.Context) error {
-	first := v.first()
-	if first == "" {
-		return v.unpack(ctx)
-	}
-	if moved(first, v.cwd) != nil {
-		if err := contenttree.RemoveTree(first); err != nil {
-			return jq.Sealed("remove the first copy", err)
-		}
+	if !v.first(ctx, v.cwd) {
 		return v.unpack(ctx)
 	}
 	files, left, err := v.trimClone(v.pack.tree)
@@ -244,15 +274,6 @@ func (v *view) fromPack(ctx context.Context) error {
 		return err
 	}
 	return v.asPacked(left)
-}
-
-// moved renames a folder. Its own ".." changes by that, so it has to be
-// writable.
-func moved(from, to string) error {
-	if err := os.Chmod(from, viewDirMode); err != nil {
-		return err //nolint:wrapcheck // the caller makes the copy another way
-	}
-	return os.Rename(from, to) //nolint:wrapcheck // likewise
 }
 
 // asPacked is an error if a file is not as it was packed, is gone, or was never

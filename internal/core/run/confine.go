@@ -74,7 +74,9 @@ type workspace struct {
 	err  error
 	bare func() bool
 	// clone makes a copy of a whole folder in one step, nil where nothing can.
-	clone    func(from, to string) error
+	clone func(from, to string) error
+	// rename is [os.Rename] where it is nil.
+	rename   func(from, to string) error
 	env      map[string]string
 	sums     contenttree.Sums // of tree
 	pack     *pack
@@ -89,6 +91,7 @@ type workspace struct {
 	git      contenttree.Git
 	mu       sync.Mutex
 	taken    bool
+	offered  bool // the first copy, to an agent
 	writable bool // the agent may write all of its copy
 }
 
@@ -385,7 +388,7 @@ type view struct {
 	omits   [][]string
 	root    *os.Root
 	clone   func(from, to string) error
-	first   func() string // hands over the first copy, if nobody has it yet
+	first   func(ctx context.Context, to string) bool // [workspace.handOver]
 	pack    *pack
 	pins    []pin
 	// writable leaves the files of the tree open. Otherwise each is made read-only.

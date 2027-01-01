@@ -190,6 +190,36 @@ func requireNothingLeft(t *testing.T, agents int) {
 	requireGone(t, first, filepath.Join(ws.base, "*"))
 }
 
+// On Windows a folder can be neither renamed nor deleted while a file in it is
+// open.
+func TestAFirstCopyThatCannotBeMovedIsNoReasonToRefuse(t *testing.T) {
+	t.Parallel()
+	ws, root := fakeCanonical(t, manyFiles())
+	want, _ := viewOf(t, ws, root)
+	first, tries := ws.tree, 0
+	above := filepath.Dir(first)
+	t.Cleanup(func() { openFolder(t, above) })
+	ws.rename = func(string, string) error {
+		tries++
+		return errors.Join(os.Chmod(above, 0o500), errors.New("a file in it is open"))
+	}
+	packNow(t, ws)
+	for range 2 {
+		v, strays := viewOf(t, ws, root)
+		requireSameTree(t, v, want)
+		shut(t, v)
+		wantStrays(t, strays())
+	}
+	if tries != 1 {
+		t.Errorf("%d tries to hand it over, want 1: an agent ran beside it by then", tries)
+	}
+	openFolder(t, above)
+	if err := ws.close(); err != nil {
+		t.Error(err)
+	}
+	requireGone(t, first)
+}
+
 func requireGone(t *testing.T, patterns ...string) {
 	t.Helper()
 	for _, pattern := range patterns {
