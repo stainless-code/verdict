@@ -89,7 +89,7 @@ for (const theme of ["light", "dark"] as const) {
   }
 }
 
-/** A shared link shows the question or the title, beside the object. */
+/** A shared link shows the name, the question or the title, and the object. */
 const share = async (
   name: "home" | "story",
   lines: readonly [string, string],
@@ -111,7 +111,11 @@ const share = async (
       const words = said
         ? `<p style="position:absolute;right:56px;bottom:40px;display:flex;align-items:center;gap:18px;margin:0;font-weight:600;font-size:21px"><b style="font-size:96px;font-weight:800;letter-spacing:-.06em;line-height:.9">${said[0]}</b>${said[1]}</p>`
         : "";
+      const name = document.querySelector(".lockup")!;
+      for (const part of name.querySelectorAll(":scope > :not(a, .slash)"))
+        part.remove();
       document.body.innerHTML = `<div style="position:relative;width:1200px;height:630px;overflow:hidden">
+        <div style="position:absolute;top:28px;left:44px;z-index:1;zoom:1.25">${name.outerHTML}</div>
         <img src="${source}" style="position:absolute;top:${said ? 4 : 36}px;right:${said ? 24 : -8}px;height:${said ? 508 : 560}px">
         <h1 style="position:absolute;left:56px;bottom:40px;margin:0;font-size:${said ? 84 : 74}px;font-weight:800;letter-spacing:-.045em;line-height:.9">${first}<br><span style="color:var(--sc-ghost)">${second}</span></h1>${words}</div>`;
     },

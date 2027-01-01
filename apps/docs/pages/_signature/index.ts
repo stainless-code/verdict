@@ -20,6 +20,16 @@ export const story = {
     "Why Verdict stands on a row of railway levers: a block of wood in 1855, an inspector who didn’t trust memory, and a junction where nobody paid for the lock.",
 };
 
+/** What /changelog and /roadmap say about their drawings. */
+export const changelog = {
+  lead: "Every lever is a release. Pick the one you have, and each one after it goes over. That is what’s new for you.",
+};
+export const roadmap = {
+  lead: "The levers that stand over are in Verdict today. Dashed ones are ideas, and you can say which one you need. Press one to read more.",
+  /** Only while something is being made. */
+  made: "A red one is being made right now.",
+};
+
 /** For shared links. */
 export const share: { home: Picture; story: Picture } = {
   home: {
