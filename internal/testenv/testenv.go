@@ -165,13 +165,33 @@ func gitLeak(name string) bool {
 		slices.Contains(gitClock, name)
 }
 
-// Main isolates the process and runs m, so a package's TestMain is one line.
+// Main isolates the process and runs m, so a package's TestMain is one line. It
+// fails the package if a test wrote a bundle into its source folder: one that
+// runs beside others has to say which folder it means, and there it did not.
 func Main(m *testing.M) int {
 	if err := Isolate(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 2
 	}
-	return m.Run()
+	source, err := os.Getwd()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 2
+	}
+	had := hasBundles(source)
+	code := m.Run()
+	if !had && hasBundles(source) {
+		fmt.Fprintf(os.Stderr, "FAIL: a test left %s: it used the source folder in place of its own\n", filepath.Join(source, bundles))
+		return max(code, 1)
+	}
+	return code
+}
+
+const bundles = ".verdict"
+
+func hasBundles(dir string) bool {
+	_, err := os.Lstat(filepath.Join(dir, bundles))
+	return err == nil
 }
 
 // Base returns the child environment: the parent's variables minus harness

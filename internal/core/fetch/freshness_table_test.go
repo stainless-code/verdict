@@ -129,50 +129,51 @@ func (r *row) sameTree(kind string) bool {
 }
 
 func TestReviewCountsForItsStateAlone(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{modeWorktree, modeStaged, modeScan} {
-		t.Run(kind, func(t *testing.T) { checkTable(t, kind, everyRow()) })
+		t.Run(kind, func(t *testing.T) { t.Parallel(); checkTable(t, kind, everyRow()) })
 	}
 }
 
 func checkTable(t *testing.T, kind string, rows []*row) {
 	t.Helper()
-	git, _ := scratchRepo(t)
+	in, _ := newCheckout(t)
 	fill := func(pick func(*row) version) {
 		for _, r := range rows {
-			writeContent(t, r.path(), r.content(pick(r)))
+			writeContent(t, in.at(r.path()), r.content(pick(r)))
 		}
 	}
 	fill(func(*row) version { return base })
-	gitSteps(t, git, []string{"add", "-A"}, []string{"commit", "-qm", "base"})
+	in.steps(t, []string{"add", "-A"}, []string{"commit", "-qm", "base"})
 	fill(func(r *row) version { return r.indexThen })
-	gitSteps(t, git, []string{"add", "-A"})
+	in.steps(t, []string{"add", "-A"})
 	fill(func(r *row) version { return r.treeThen })
-	bundle, err := fetchLocal(t, flagsOf(kind))
+	bundle, err := in.fetchLocal(t, in.flagsOf(kind))
 	if err != nil {
 		t.Fatal(err)
 	}
 	fill(func(r *row) version { return r.headNow })
-	gitSteps(t, git, []string{"add", "-A"}, []string{"commit", "-qm", "later"})
+	in.steps(t, []string{"add", "-A"}, []string{"commit", "-qm", "later"})
 	fill(func(r *row) version { return r.indexNow })
-	gitSteps(t, git, []string{"add", "-A"})
+	in.steps(t, []string{"add", "-A"})
 	fill(func(r *row) version { return r.treeNow })
 	for _, gate := range []bool{false, true} {
-		got := refusedPaths(t, bundle, reviewstate.Rule{Staged: kind == modeStaged, Gate: gate})
+		got := in.refusedPaths(t, bundle, reviewstate.Rule{Staged: kind == modeStaged, Gate: gate})
 		reportRows(t, kind, gate, rows, got)
 	}
 }
 
-func flagsOf(kind string) *LocalFlags {
+func (in checkout) flagsOf(kind string) *LocalFlags {
 	switch kind {
 	case modeStaged:
 		return &LocalFlags{Staged: true, Paths: []string{"selected"}}
 	case modeScan:
-		return &LocalFlags{Scan: []string{"selected"}}
+		return &LocalFlags{Scan: []string{in.at("selected")}}
 	}
 	return &LocalFlags{Paths: []string{"selected"}}
 }
 
-func refusedPaths(t *testing.T, bundle string, rule reviewstate.Rule) map[string]bool {
+func (in checkout) refusedPaths(t *testing.T, bundle string, rule reviewstate.Rule) map[string]bool {
 	t.Helper()
 	raw, err := os.ReadFile(filepath.Join(bundle, reviewstate.File))
 	if err != nil {
@@ -183,7 +184,7 @@ func refusedPaths(t *testing.T, bundle string, rule reviewstate.Rule) map[string
 		t.Fatal(err)
 	}
 	origin := readcommon.JSONStr(filepath.Join(bundle, "source.json"), "base_sha")
-	problems, err := reviewstate.Git{Cmdr: coreexec.Runner{}, Root: "."}.Check(t.Context(), origin, &want, rule)
+	problems, err := reviewstate.Git{Cmdr: coreexec.Runner{}, Root: in.dir}.Check(t.Context(), origin, &want, rule)
 	if err != nil {
 		t.Fatal(err)
 	}

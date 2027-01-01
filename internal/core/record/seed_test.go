@@ -1,6 +1,7 @@
 package recordcore_test
 
 import (
+	"path/filepath"
 	"testing"
 
 	"github.com/stainless-code/verdict/internal/config"
@@ -14,7 +15,9 @@ func seedControls(t *testing.T, bundleDir string) {
 	if base == "" {
 		return
 	}
-	snap, ref := controls.Resolve(t.Context(), nil, &controls.Request{BundleDir: bundleDir, BaseSHA: base, AllowHead: true})
+	snap, ref := controls.Resolve(t.Context(), nil, &controls.Request{
+		Root: filepath.Join(bundleDir, "..", "..", ".."), BundleDir: bundleDir, BaseSHA: base, AllowHead: true,
+	})
 	if ref != nil {
 		t.Fatalf("seed controls: %v", ref)
 	}

@@ -61,45 +61,46 @@ func movedFiles() []movedFile {
 
 // moveFiles commits each file under its old name, and leaves it staged under
 // the new one.
-func moveFiles(t *testing.T, git gitFunc, files []movedFile) {
+func moveFiles(t *testing.T, in checkout, files []movedFile) {
 	t.Helper()
-	mustWrite(t, ".gitignore", ".verdict/state/\n")
-	mustMkdir(t, ".verdict")
-	mustWrite(t, ".verdict/ignore", "**/team b/**\n")
+	in.write(t, ".gitignore", ".verdict/state/\n")
+	in.mkdir(t, ".verdict")
+	in.write(t, ".verdict/ignore", "**/team b/**\n")
 	for i := range files {
-		mustMkdir(t, filepath.Dir(files[i].old))
-		mustWrite(t, files[i].old, files[i].before(i))
+		in.mkdir(t, filepath.Dir(files[i].old))
+		in.write(t, files[i].old, files[i].before(i))
 	}
-	gitSteps(t, git, []string{"add", "-A"}, []string{"commit", "-qm", "base"}, []string{"switch", "-qc", "work"})
+	in.steps(t, []string{"add", "-A"}, []string{"commit", "-qm", "base"}, []string{"switch", "-qc", "work"})
 	for i := range files {
-		files[i].change(t, i)
+		files[i].change(t, in, i)
 	}
-	gitSteps(t, git, []string{"add", "-A"})
+	in.steps(t, []string{"add", "-A"})
 }
 
-func (f *movedFile) change(t *testing.T, i int) {
+func (f *movedFile) change(t *testing.T, in checkout, i int) {
 	t.Helper()
 	body := f.before(i)
 	if f.how != "copied" {
-		if err := os.Remove(f.old); err != nil {
+		if err := os.Remove(in.at(f.old)); err != nil {
 			t.Fatal(err)
 		}
 	}
 	if f.how != "moved" {
 		body += f.key(i) + "new\n"
 	}
-	mustMkdir(t, filepath.Dir(f.new))
-	mustWrite(t, f.new, body)
+	in.mkdir(t, filepath.Dir(f.new))
+	in.write(t, f.new, body)
 }
 
 // A file is withheld by its old name and by its new one, whatever its folders
 // are called, and no file of the bundle shows a line of it. full.raw.diff is
 // the input of the filter, and holds everything.
 func TestAChangedNameNeverShowsAWithheldFile(t *testing.T) {
-	git, _ := scratchRepo(t)
+	t.Parallel()
+	in, _ := newCheckout(t)
 	files := movedFiles()
-	moveFiles(t, git, files)
-	raw, err := git("-c", "diff.renameLimit=0", "diff", "--cached", "-M", "-C", "--find-copies-harder")
+	moveFiles(t, in, files)
+	raw, err := in.git(t, "-c", "diff.renameLimit=0", "diff", "--cached", "-M", "-C", "--find-copies-harder")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -111,10 +112,10 @@ func TestAChangedNameNeverShowsAWithheldFile(t *testing.T) {
 	for i := range files {
 		requireShownAsNamed(t, &files[i], i, "a diff that names copies", filtered)
 	}
-	requireBundleHides(t, files, &LocalFlags{ChunkFlag: true})
-	requireBundleHides(t, files, &LocalFlags{Staged: true, ChunkFlag: true})
-	gitSteps(t, git, []string{"commit", "-qm", "work"})
-	requireBundleHides(t, files, &LocalFlags{RangeSpec: "main..HEAD", ChunkFlag: true})
+	in.requireBundleHides(t, files, &LocalFlags{ChunkFlag: true})
+	in.requireBundleHides(t, files, &LocalFlags{Staged: true, ChunkFlag: true})
+	in.steps(t, []string{"commit", "-qm", "work"})
+	in.requireBundleHides(t, files, &LocalFlags{RangeSpec: "main..HEAD", ChunkFlag: true})
 }
 
 // requireShownAsNamed wants the new line of an edited file, unless a name of it
@@ -128,9 +129,9 @@ func requireShownAsNamed(t *testing.T, f *movedFile, i int, where, text string) 
 
 // requireBundleHides leaves the copies out: git does not name them in the diff
 // of a fetch, where a copy reads like any new file.
-func requireBundleHides(t *testing.T, files []movedFile, flags *LocalFlags) {
+func (in checkout) requireBundleHides(t *testing.T, files []movedFile, flags *LocalFlags) {
 	t.Helper()
-	bundle, err := fetchLocal(t, flags)
+	bundle, err := in.fetchLocal(t, flags)
 	if err != nil {
 		t.Fatalf("%+v: %v", flags, err)
 	}
