@@ -1,0 +1,483 @@
+---
+/**
+ * How the object came to be. It turns while you scroll. What is said about the past is in
+ * the two documents at the end, which are scans of the originals.
+ */
+import { contentHref } from "blume/components/content/base-href.ts";
+import { withBase } from "blume/components/islands/base-path.ts";
+
+import { ROOMS } from "./frame/tour.ts";
+
+const REPORT =
+  "https://www.railwaysarchive.co.uk/documents/BoT_WaltonJunction1867.pdf";
+const ACT = "https://www.railwaysarchive.co.uk/documents/HMG_Act_Reg1889.pdf";
+const chapters = [
+  { id: "start", name: "The levers" },
+  { id: "wood", name: "A block of wood" },
+  { id: "order", name: "First the points" },
+  { id: "model", name: "A visitor with a model" },
+  { id: "again", name: "The same place again" },
+  { id: "sum", name: "A small sum" },
+  { id: "law", name: "Then it was the law" },
+  { id: "ours", name: "What we added" },
+  { id: "others", name: "Two that we didn’t keep" },
+  { id: "end", name: "Your turn" },
+];
+const roomOf = (name: "narrow" | "wide"): string => {
+  const { width, height, x, y } = ROOMS[name];
+  const size = `min(${width * 100}cqw, ${height * ROOMS.aspect * 100}cqh)`;
+  return `--${name}: ${size}; --${name}-x: ${x * 100}%; --${name}-y: ${y * 100}%`;
+};
+---
+
+<div class="story" data-story>
+  <div class="stage">
+    <div
+      aria-hidden="true"
+      class="picture"
+      style={`${roomOf("wide")}; ${roomOf("narrow")}; --aspect: ${ROOMS.aspect}`}
+    >
+    </div>
+    <canvas aria-hidden="true"></canvas>
+    <nav aria-label="Chapters">
+      {
+        chapters.map(({ id, name }) => (
+          <a aria-label={name} data-mark href={`#${id}`}>
+            <span aria-hidden="true">{name}</span>
+          </a>
+        ))
+      }
+    </nav>
+  </div>
+
+  <section data-chapter="start" id="start">
+    <div class="open">
+      <h1>The story <span>behind the levers.</span></h1>
+      <p>
+        Codemap has a block of steel pins, and Persist has a drum. Verdict has
+        the levers of a railway signal box. It needed something that can say no.
+      </p>
+      <p class="hint">Scroll. The levers follow.</p>
+    </div>
+  </section>
+
+  <section data-chapter="wood" id="wood">
+    <div class="sc-plate">
+      <p class="when">December 1855</p>
+      <h2>A block of wood</h2>
+      <p>
+        At the junction of the Bricklayers’ Arms branch, a signalman had to hold
+        the points open for an engine. He used a block of wood. The engine passed, and he
+        forgot the wood. The next train had passengers in it.
+      </p>
+    </div>
+  </section>
+
+  <section data-chapter="order" id="order">
+    <div class="sc-plate">
+      <p class="when">January 1856</p>
+      <blockquote>
+        <h2>
+          “… the act of securing the points must be made to precede the lowering
+          of the signal …”
+        </h2>
+      </blockquote>
+      <p>
+        Colonel Yolland inspected the accident for the Board of Trade. He
+        didn’t ask for a better memory. He wanted memory to be “as little tried
+        as possible”: first the points, then the signal, and no other way.
+      </p>
+    </div>
+  </section>
+
+  <section data-chapter="model" id="model">
+    <div class="sc-plate">
+      <p class="when">September 1856</p>
+      <h2>A visitor with a model</h2>
+      <p>
+        A Mr Saxby called on Yolland at Eastbourne. He had read the report, and
+        he showed him a model of what it asked for. In the same year he took out
+        the first patent for locking signals and points.
+      </p>
+      <p>
+        In our frame you can see how it works. While a lever is back, a bar
+        holds the red one. Pull it over, and the bar lets go.
+      </p>
+    </div>
+  </section>
+
+  <section data-chapter="again" id="again">
+    <div class="sc-plate">
+      <p class="when">1862 and 1867</p>
+      <h2>The same place again</h2>
+      <p>
+        Two goods trains collided at Walton junction near Warrington. Another
+        inspector asked for the new locking there. The railway company confirmed
+        that it had his report, and didn’t follow it.
+      </p>
+      <p>
+        Five years later, the signalmen there fastened their levers with pieces
+        of stick. A passenger train ran into a coal train at the same points.
+        Eight people died.
+      </p>
+    </div>
+  </section>
+
+  <section data-chapter="sum" id="sum">
+    <div class="sc-plate">
+      <p class="when">July 1867</p>
+      <blockquote>
+        <h2>
+          “… the expenditure of a small sum would have prevented him from
+          inadvertently committing the act for which he will shortly be tried
+          for manslaughter …”
+        </h2>
+      </blockquote>
+      <p>
+        Yolland wrote this about the signalman, John Rowson. He had been with
+        the company for 30 years, and he had forgotten to shift the points. For
+        the advice that nobody followed, nobody was responsible.
+      </p>
+    </div>
+  </section>
+
+  <section data-chapter="law" id="law">
+    <div class="sc-plate">
+      <p class="when">1889</p>
+      <h2>Then it was the law</h2>
+      <p>
+        An act of Parliament let the Board of Trade order any railway company
+        “to provide for the interlocking of points and signals”. That was 33
+        years after the model.
+      </p>
+    </div>
+  </section>
+
+  <section data-chapter="ours" id="ours">
+    <div class="sc-plate">
+      <h2>What we added</h2>
+      <p>
+        The levers and the bars come from signal boxes. In Britain, a red lever
+        works a stop signal, so ours for the merge is red.
+      </p>
+      <p>
+        The two lines in front are ours. No signal box had them. They are there
+        because a review can quote a line that doesn’t exist, and you should
+        see that before anything else.
+      </p>
+    </div>
+  </section>
+
+  <section data-chapter="others" id="others">
+    <div class="sc-plate">
+      <h2>Two that we didn’t keep</h2>
+      <p>
+        We also built a balance that weighed a quote against the file, like a
+        coin. And a machine that pulled at a quote until it gave way.
+      </p>
+      <p>
+        Both were good at showing that something is wrong. But neither could
+        hold anything back. A balance tells you, and you go on. A locked lever
+        doesn’t move.
+      </p>
+    </div>
+  </section>
+
+  <section data-chapter="end" id="end">
+    <div class="open">
+      <h2 class="large">Your turn. <span>Pull the red one.</span></h2>
+      <p>Choose a review, and see what holds the lever.</p>
+      <div class="go">
+        <a class="sc-key" href={withBase("/")}>Try to merge</a>
+        <a class="sc-key" href={contentHref("/start/quickstart")}>
+          Review your own change
+        </a>
+      </div>
+      <p class="sources">
+        Sources: <a href={REPORT}
+          >Colonel Yolland’s report on Walton junction, 1867</a
+        >, which also tells of 1855, 1856 and 1862. The <a href={ACT}
+          >Regulation of Railways Act, 1889</a
+        >. And for the red lever, <a
+          href="https://en.wikipedia.org/wiki/Lever_frame"
+          >Lever frame on Wikipedia</a
+        >.
+      </p>
+    </div>
+  </section>
+</div>
+
+<style>
+  .story {
+    --edge: max(var(--gutter), (100vw - 85rem) / 2);
+    position: relative;
+    margin-top: -4rem;
+  }
+
+  .stage {
+    container-type: size;
+    position: sticky;
+    top: 0;
+    height: 100svh;
+    margin-bottom: -100svh;
+    overflow: clip;
+  }
+
+  canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    visibility: hidden;
+  }
+
+  [data-drawn] canvas {
+    visibility: visible;
+  }
+
+  [data-drawn] .picture {
+    visibility: hidden;
+  }
+
+  /* The first view of the canvas, so that one can take the place of the other. */
+  .picture {
+    position: absolute;
+    top: var(--wide-y);
+    left: var(--wide-x);
+    width: var(--wide);
+    aspect-ratio: var(--aspect);
+    background: url("./frame/story-light.webp") center / 100% 100% no-repeat;
+    transform: translate(-50%, -50%);
+  }
+
+  :global(:root[data-theme="dark"]) .picture {
+    background-image: url("./frame/story-dark.webp");
+  }
+
+  section {
+    position: relative;
+    display: flex;
+    align-items: center;
+    min-height: 130svh;
+    padding: 6rem var(--edge);
+    pointer-events: none;
+  }
+
+  section:first-of-type,
+  section:last-of-type {
+    min-height: 100svh;
+  }
+
+  section > div {
+    width: 27rem;
+    max-width: 100%;
+    pointer-events: auto;
+  }
+
+  .open {
+    width: 34rem;
+  }
+
+  .sc-plate {
+    padding: 1.875rem 2rem;
+  }
+
+  h1,
+  .large {
+    margin: 0;
+    font-size: clamp(2.875rem, 6.2vw, 5.5rem);
+    font-weight: 800;
+    letter-spacing: -0.045em;
+    line-height: 0.92;
+    text-wrap: balance;
+  }
+
+  h1 span,
+  .large span {
+    display: block;
+    color: var(--sc-ghost);
+  }
+
+  h2 {
+    margin: 0;
+    font-size: 2rem;
+    font-weight: 800;
+    letter-spacing: -0.04em;
+    line-height: 1.1;
+    text-wrap: balance;
+  }
+
+  blockquote {
+    margin: 0;
+  }
+
+  blockquote h2 {
+    font-size: 1.625rem;
+    line-height: 1.16;
+  }
+
+  p {
+    margin: 0.875rem 0 0;
+    color: var(--sc-label-strong);
+    font-size: 1.0625rem;
+    line-height: 1.5;
+    text-wrap: pretty;
+  }
+
+  .open > p {
+    max-width: 27rem;
+    margin-top: 1.25rem;
+    font-size: 1.125rem;
+  }
+
+  .when {
+    margin: 0 0 0.375rem;
+    color: var(--blume-accent);
+    font: 700 0.9375rem var(--blume-font-mono);
+  }
+
+  .open > .hint,
+  .open > .sources {
+    color: var(--sc-label);
+    font-size: 0.875rem;
+  }
+
+  p a {
+    color: var(--sc-ink);
+    text-decoration: underline;
+    text-decoration-color: var(--sc-ghost);
+    text-underline-offset: 0.25em;
+  }
+
+  .go {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin-top: 1.5rem;
+  }
+
+  .go a {
+    padding: 0.8125rem 1.125rem;
+    font-weight: 650;
+  }
+
+  /* A notch for each chapter. */
+  nav {
+    position: absolute;
+    top: 50%;
+    right: calc(var(--gutter) / 2);
+    z-index: 1;
+    display: grid;
+    padding: 0.5rem 0;
+    border-radius: 1.25rem;
+    background: var(--sc-steel);
+    box-shadow:
+      inset 0 1px 0 var(--sc-highlight),
+      0 6px 14px -6px rgb(0 0 0 / 0.5);
+    transform: translateY(-50%);
+  }
+
+  nav a {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 2rem;
+    height: 1.625rem;
+  }
+
+  nav a::before {
+    content: "";
+    width: 0.875rem;
+    height: 0.375rem;
+    border-radius: 0.125rem;
+    background: var(--sc-key);
+    box-shadow:
+      inset 0 0 0 1px rgb(0 0 0 / 0.28),
+      0 1px 0 rgb(255 255 255 / 0.35);
+  }
+
+  nav a[data-on]::before {
+    background: #cf3a2a;
+  }
+
+  nav a[aria-current]::before {
+    outline: 2px solid var(--sc-ink);
+    outline-offset: 2px;
+  }
+
+  nav span {
+    position: absolute;
+    right: calc(100% + 0.625rem);
+    padding: 0.375rem 0.75rem;
+    border-radius: 0.5rem;
+    background: var(--sc-ink);
+    color: var(--sc-paper);
+    font-size: 0.875rem;
+    font-weight: 600;
+    white-space: nowrap;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  nav a:is(:hover, :focus-visible) span {
+    opacity: 1;
+  }
+
+  @media (max-width: 60rem) {
+    .picture {
+      top: var(--narrow-y);
+      left: var(--narrow-x);
+      width: var(--narrow);
+    }
+
+    section {
+      align-items: flex-end;
+      padding-block: 58svh 3rem;
+    }
+
+    section > div,
+    .open {
+      width: 100%;
+    }
+
+    .sc-plate {
+      padding: 1.375rem 1.375rem 1.5rem;
+    }
+
+    h2:not(.large) {
+      font-size: 1.625rem;
+    }
+
+    blockquote h2:not(.large) {
+      font-size: 1.3125rem;
+    }
+
+    nav {
+      top: 4.25rem;
+      right: 50%;
+      grid-auto-flow: column;
+      padding: 0 0.5rem;
+      transform: translateX(50%);
+    }
+
+    nav a {
+      width: 1.75rem;
+      height: 1.75rem;
+    }
+
+    nav span {
+      display: none;
+    }
+  }
+</style>
+
+<script>
+  import { startStory } from "./frame/story.ts";
+
+  let stop: (() => void) | undefined;
+  document.addEventListener("astro:page-load", () => {
+    const page = document.querySelector<HTMLElement>("[data-story]");
+    stop = page ? startStory(page) : undefined;
+  });
+  document.addEventListener("astro:before-swap", () => stop?.());
+</script>

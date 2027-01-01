@@ -1,125 +1,59 @@
 ---
 /**
- * The object of the home page: a changed file, what an agent wrote about it, whether the
- * two fit, and the checks. With one scene it is a picture. `Stage.astro` gives it all of
- * them and brings it to life.
+ * A picture of the object as the first review leaves it. It stands on the page until the
+ * object in 3D has been drawn, and stays where a browser can't draw it. Its box is the one
+ * of the canvas, so the change can't be seen. `bun run pictures` makes the files.
  */
-import before from "../../../examples/shop/before/cart.js?raw";
-import change from "../../../examples/shop/change/cart.js?raw";
-import fixed from "../../../examples/shop/fixed/cart.js?raw";
-import { answerPath, bodyPath } from "../../components/brand/drawings.ts";
-import { RULE_NAMES } from "../_home/rules.ts";
-import { answersOf, CHECKS, rowsOf } from "../_home/scenes.ts";
-import type { Rule, Scene } from "../_home/scenes.ts";
+import narrowDark from "./frame/still-narrow-dark.webp";
+import narrowLight from "./frame/still-narrow-light.webp";
+import wideDark from "./frame/still-wide-dark.webp";
+import wideLight from "./frame/still-wide-light.webp";
 
 interface Props {
-  /** The first one is shown. */
-  scenes: readonly Scene[];
-  rule?: Rule;
-  /** A picture next to a text that says the same. */
-  decorative?: boolean;
+  alt: string;
 }
 
-const { scenes, rule = "important", decorative = false } = Astro.props;
-const files = { change, fixed };
-const rows = (scene: Scene) => rowsOf(before, files[scene.change]);
-/** On which row of the screen a line stands: the review is moved to the same height. */
-const heightOf = (scene: Scene) =>
-  rows(scene).findIndex(({ number }) => number === (scene.line ?? 4)) + 1;
-const { checks } = answersOf(scenes[0]!.id)[rule];
+const { alt } = Astro.props;
+/** The browser asks for its picture before it has read the styles. */
+const early = (
+  [
+    [narrowLight, "(max-width: 68rem)", "light"],
+    [narrowDark, "(max-width: 68rem)", "dark"],
+    [wideLight, "(min-width: 68.01rem)", "light"],
+    [wideDark, "(min-width: 68.01rem)", "dark"],
+  ] as const
+).map(([{ src }, width, theme]) => ({
+  src,
+  media: `${width} and (prefers-color-scheme: ${theme})`,
+}));
 ---
 
-<div
-  aria-hidden={decorative ? "true" : undefined}
-  class="block"
-  data-block
-  inert={decorative}
->
-  {
-    Array.from({ length: 10 }, (_, index) => (
-      <i class="edge" style={`--slice: ${10 - index}`} />
-    ))
-  }
-  <div class="face">
-    <i class="screw"></i><i class="screw"></i><i class="screw"></i><i
-      class="screw"></i>
-    <p aria-hidden="true" class="name">
-      <svg viewBox="4 4 40 40">
-        <path d={bodyPath("verdict")}></path>
-        <path d={answerPath("verdict")}></path>
-      </svg>
-      Verdict
-    </p>
-    <p class="file">The change in <b>cart.js</b></p>
-    {
-      scenes.map((scene, index) => (
-        <div
-          class="view"
-          data-view={scene.id}
-          hidden={index > 0}
-          style={`--row: ${heightOf(scene)}`}
-        >
-          <ol class="screen">
-            {rows(scene).map(({ mark, number, code }) => (
-              <li
-                class:list={[
-                  mark === "-" && "gone",
-                  mark === "+" && "came",
-                  number && number === scene.line && "named",
-                  number && scene.unread?.includes(number) && "unread",
-                ]}
-              >
-                <span class="number">{number ?? ""}</span>
-                <span class="mark">{mark}</span>
-                <code>{code}</code>
-              </li>
-            ))}
-          </ol>
-          <p class="sign" data-fits={scene.sign === "="}>
-            <b aria-label={scene.signLabel} class:list={[scene.sign.length > 1 && "small"]} role="img">
-              {scene.sign}
-            </b>
-          </p>
-          <div class="note" data-wrong={scene.sign === "≠"}>
-            <p class="said">{scene.said}</p>
-            <p class="claim">{scene.claim}</p>
-            {scene.points ? (
-              <ul class="points">
-                {scene.points.map(({ text, isMet }) => (
-                  <li data-status={isMet ? "pass" : "fail"}>
-                    <i class="tick" role="img" aria-label={isMet ? "There" : "Missing"} />
-                    {text}
-                  </li>
-                ))}
-              </ul>
-            ) : scene.quote ? (
-              <code class="quote">{scene.quote}</code>
-            ) : (
-              <span class="quote none">no line</span>
-            )}
-          </div>
-        </div>
-      ))
-    }
-    <ul aria-label="What Verdict checked" class="checks">
-      {
-        checks.map(({ id, status }) => (
-          <li data-check={id} data-status={status}>
-            <i class="tick" />
-            {CHECKS[id]}
-          </li>
-        ))
-      }
-      <li class="rule">
-        <button data-rule type="button">
-          <span>Stops a merge</span>
-          <b data-rule-name>{RULE_NAMES[rule]}</b>
-        </button>
-      </li>
-    </ul>
-  </div>
-</div>
+{
+  early.map(({ src, media }) => (
+    <link as="image" href={src} media={media} rel="preload" />
+  ))
+}
+<div aria-label={alt} class="still" data-still role="img"></div>
 
-<style is:global>
-  @import "./placeholder/block.css";
+<style>
+  .still {
+    position: absolute;
+    inset: 0;
+    background: url("./frame/still-wide-light.webp") center / 100% 100%
+      no-repeat;
+  }
+
+  :global(:root[data-theme="dark"]) .still {
+    background-image: url("./frame/still-wide-dark.webp");
+  }
+
+  @media (max-width: 68rem) {
+    .still {
+      background-image: url("./frame/still-narrow-light.webp");
+    }
+
+    :global(:root[data-theme="dark"]) .still {
+      background-image: url("./frame/still-narrow-dark.webp");
+    }
+  }
 </style>

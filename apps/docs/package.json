@@ -12,9 +12,10 @@
     "check:reference": "bun scripts/write-commands.ts --check && bun scripts/write-hosts.ts --check && bun scripts/write-agents.ts --check && bun scripts/write-reference.ts --check",
     "check:scenes": "bun ../examples/scenes.ts --check",
     "dev": "blume dev",
+    "pictures": "bun pages/_signature/frame/pictures.ts",
     "preview": "blume preview",
     "scenes": "bun ../examples/scenes.ts",
-    "test": "bun test scripts ../examples",
+    "test": "bun test pages scripts ../examples",
     "test:browser": "playwright test",
     "typecheck": "tsc -p tsconfig.json",
     "validate": "blume validate",
@@ -30,6 +31,7 @@
     "@types/bun": "1.4.0",
     "@types/node": "26.1.2",
     "@types/three": "0.187.0",
+    "sharp": "0.35.6",
     "typescript": "6.0.3"
   },
   "engines": {

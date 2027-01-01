@@ -32,7 +32,7 @@ export interface Product {
   generated: readonly string[];
   /** Files and folders of the repository that link to this site. */
   linkedFrom: readonly string[];
-  /** Words of ideas for the object on the home page. While none is chosen, no text has one. */
+  /** Words for the object on the home page. Only `pages/_signature/` may use them. */
   notChosen: RegExp;
 }
 

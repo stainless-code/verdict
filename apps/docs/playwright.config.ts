@@ -1,6 +1,6 @@
 import { defineConfig, devices } from "@playwright/test";
 
-const PORT = 4321;
+const PORT = Number(process.env.PORT ?? 4321);
 
 /** Tries the built site: run `bun run docs:build` first. */
 export default defineConfig({
@@ -14,7 +14,11 @@ export default defineConfig({
     ...devices["Desktop Chrome"],
     actionTimeout: 3000,
     baseURL: `http://localhost:${PORT}`,
-    launchOptions: { executablePath: process.env.BROWSER_PATH },
+    launchOptions: {
+      // A computer without a graphics card draws in 3D with its processor.
+      args: ["--enable-unsafe-swiftshader"],
+      executablePath: process.env.BROWSER_PATH,
+    },
     trace: "retain-on-failure",
   },
   webServer: {
