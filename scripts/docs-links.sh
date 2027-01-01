@@ -19,7 +19,11 @@ if [ "$found" = BLUME_SOURCE_OFFLINE ]; then
 fi
 case $found in
   *BLUME_SOURCE_UNAVAILABLE*)
-    echo "docs-links: not checked, the releases could not be read from GitHub even once (CI checks the links)"
+    # Only the page of the releases is missing then. Any other link is broken.
+    if printf '%s\n' "$said" | grep '^BLUME_BROKEN' | grep -qv ' to /changelog[:/#]'; then
+      exit 1
+    fi
+    echo "docs-links: ok, except for the links to the releases, which could not be read from GitHub even once (CI checks them)"
     exit 0 ;;
 esac
 exit 1
