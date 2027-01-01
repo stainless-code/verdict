@@ -311,9 +311,8 @@ func runCommand(ctx context.Context, commander core.Commander, vcmd string, time
 		env = sb.childEnv(env)
 		files = sb.files
 	}
-	tctx, cancel := context.WithTimeout(ctx, time.Duration(timeout)*time.Second)
-	defer cancel()
-	res, ref, err := sb.spawn(tctx, commander, &core.Command{
+	limited := limitedCommander{commander, time.Duration(timeout) * time.Second}
+	res, ref, err := sb.spawn(ctx, limited, &core.Command{
 		Argv:       argv,
 		Env:        env,
 		Dir:        dir,
@@ -327,6 +326,20 @@ func runCommand(ctx context.Context, commander core.Commander, vcmd string, time
 		return core.Result{}, failed(err)
 	}
 	return res, nil
+}
+
+// limitedCommander gives each launch the whole limit: the sandbox may have to
+// be planned and tried several times before the command starts.
+type limitedCommander struct {
+	core.Commander
+
+	limit time.Duration
+}
+
+func (l limitedCommander) Run(ctx context.Context, cmd *core.Command) (core.Result, error) {
+	ctx, cancel := context.WithTimeout(ctx, l.limit)
+	defer cancel()
+	return l.Commander.Run(ctx, cmd) //nolint:wrapcheck // the caller words the failure
 }
 
 func failed(err error) *core.RefusalError {
