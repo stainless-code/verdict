@@ -48,7 +48,8 @@ func RunShow(ctx context.Context, r *cli.Runner, args []string, req Request) int
 		fmt.Fprintln(r.Human, "show: sig not in partial results — a miss is not proof of absence")
 		return cli.ExitOK
 	}
-	fmt.Fprint(r.Human, jq.PrettyOrdered(rec))
+	fmt.Fprint(r.Human, showText(rec))
+	fmt.Fprintln(r.Human, core.Msgf("\nevery field: verdict show %s %s --sig %s --json", req.Repo, req.Pr, sig))
 	return cli.ExitOK
 }
 

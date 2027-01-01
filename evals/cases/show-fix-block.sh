@@ -62,11 +62,11 @@ else
   bad "data.item drifted from the stored record"
 fi
 run_review show acme/app 5201 --sig c1111111
-jq '.' "$EVAL_SANDBOX/.verdict/state/5201/findings.json" | jq '.[0]' >"$EVAL_SANDBOX/text-expected.json"
-if [ "$EVAL_STATUS" -eq 0 ] && diff -q "$EVAL_SANDBOX/text-expected.json" "$EVAL_OUT" >/dev/null 2>&1; then
-  good "bare show keeps printing the record via the unchanged text path"
+body="$(jq -r '.[0].body' "$EVAL_SANDBOX/.verdict/state/5201/findings.json" | head -1)"
+if [ "$EVAL_STATUS" -eq 0 ] && grep -qF -- "  | $body" "$EVAL_OUT" && ! jq -e . "$EVAL_OUT" >/dev/null 2>&1; then
+  good "bare show prints the finding as text"
 else
-  bad "text path changed: exit $EVAL_STATUS"
+  bad "text path: exit $EVAL_STATUS, $(head -3 "$EVAL_OUT")"
 fi
 if [ "$(bundle_checksum 5201)" = "$f1_before" ]; then
   good "F1 bundle is byte-identical after the read"
