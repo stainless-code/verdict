@@ -1,0 +1,33 @@
+---
+title: Verdict 0.13.1
+seo:
+  title: Verdict 0.13.1, what changed
+description: "Verdict compares every copy that your agent gets with what it wrote, is faster all the same, and two agents at once don’t get in each other’s way."
+type: changelog
+slug: changelog/0-13-1
+date: 2027-01-01
+changelog:
+  version: 0.13.1
+---
+
+## Safer
+
+**Verdict compares every copy with what it wrote into it.** That is so for each file, whatever its size, on every system. The first copy, from which the others are made, is compared each time it is used. When something differs there, the run ends before an agent starts. After each agent, `run` names what changed in its copy beside its answer.
+
+## Faster
+
+Several folders are compared at once, and a copy is deleted in fewer steps. A whole `run` with one reviewer that answers at once, in the repository of TypeScript with 70,190 files:
+
+| On a machine of GitHub Actions | 0.12.0 | 0.13.1 |
+| --- | --- | --- |
+| Linux | 18.9 seconds | 14.5 seconds |
+| macOS | 1 minute 35 | 1 minute 23 |
+| Windows | 2 minutes 55 | 2 minutes 29 |
+
+Each number is the middle one of three runs, and they vary: on macOS from 77 to 86 seconds, on Windows from 145 to 157.
+
+## Corrected
+
+**Two agents at once don’t stumble over a file that has just gone.** Now and then, a review stopped with `could not make its review snapshot` and `no such file or directory`. This has been so since 0.8.0.
+
+Every detail is in [the release on GitHub](https://github.com/stainless-code/verdict/releases/tag/v0.13.1).

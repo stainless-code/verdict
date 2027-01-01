@@ -63,7 +63,7 @@ export const repository: readonly {
       },
       "defaults.monthly_budget_usd": {
         value: DOLLARS,
-        does: "`run` refuses once the reviews of this month in this folder cost more: [Set a limit](/guides/cost#set-a-limit).",
+        does: "`run` refuses once your reviews of this repository have cost more in this month, in all its clones and worktrees on this computer: [Set a limit](/guides/cost#set-a-limit).",
       },
       "defaults.max_bytes": {
         value: NUMBER,
@@ -353,7 +353,7 @@ export const personal: readonly {
       },
       "spend.monthly_budget_usd": {
         value: DOLLARS,
-        does: "The most for a month. The smaller one of this and the limit of the repository counts.",
+        does: "The most for a month, for all your repositories on this computer together. When the repository has a limit too, the one that is reached first counts: [Set a limit](/guides/cost#set-a-limit).",
       },
       "spend.require_known_estimate": {
         value: YES_OR_NO,

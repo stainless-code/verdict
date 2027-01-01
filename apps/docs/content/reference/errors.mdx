@@ -1568,15 +1568,19 @@ The issue or text has more than 150 points.
 
 ### `spend-capped`
 
-Your limit for the month is reached, so no agent starts. It can also stop the loop, or the second try for an agent that wrote nothing.
+A limit for the month is reached, so no agent starts. The message says which one: yours, for all your repositories on this computer, or the one of this repository. It can also stop `loop`, `drain`, `demo` and `backtest replay`, or the second try for an agent that wrote nothing.
 
-**Do this:** To pay it this once, add `--consent-over-budget`. Or raise the limit and fetch again. The one of the repository has to be on the branch where the review starts first: [When it is reached](/guides/cost#when-it-is-reached).
+It also comes from `fetch`, when one review will probably cost more than your `spend.budget_usd`.
+
+**Do this:** To pay it this once, add `--consent-over-budget` to `run` or `fetch`. The other commands don’t have it. Or raise the limit and fetch again. The one of the repository has to be on the branch where the review starts first: [When it is reached](/guides/cost#when-it-is-reached).
 
 ### `spend-unreadable`
 
 Verdict can’t read what an earlier review has cost, and doesn’t want to count it as nothing. The message names the file.
 
 **Do this:** Correct that file. Or note its number, then move it away: Verdict doesn’t count it any more.
+
+When it is the file of the month in your user folder, the message also names the line: delete only that one. `cannot be written` means that Verdict can’t keep your limit there. Make the folder writable, and look whether the disk is full. Without a limit for the month, this file never stops a review.
 
 ### `stale-review-artifact`
 
@@ -1835,7 +1839,7 @@ For [`review-sandbox-unavailable`](#review-sandbox-unavailable) and [`sandbox-un
 | `over its limit of 1500` | A folder has too many files. Move some into a folder below |
 | `hard link`, `under another name` | A login has a second name somewhere. Delete that one, or make it a copy |
 | `is a link by way of` | A settings file of your agent leads into a folder that the review may write to. Let the link end somewhere else, or put a copy there |
-| `changed while the sandbox was being built`, or `in each of 3 tries` | Another program is changing that folder, often `~/.cache`. Run it again when it is done |
+| `changed while the sandbox was being built`, or `in each of` and a number of tries | Another program is changing that folder, often `~/.cache`. Verdict has tried for about ten seconds. Run it again when the other one is done |
 | `which the sandbox hides, while it was being built` | A secret file, such as `.env`, was deleted or renamed at that moment. Run it again when nothing changes it |
 | `no room to hide`, or `too large to look through` | You have very many secret files, or a very large folder. Review in a fresh clone without your secret files, or in CI |
 | the `.git` folder, or a `git pointer` | Your copy of the repository is unusual, for example a damaged worktree. Try `git worktree repair`, or a fresh clone |

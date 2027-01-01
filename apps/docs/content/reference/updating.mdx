@@ -31,6 +31,16 @@ After an update, get the change again before you go on with an open review. An o
 verdict fetch acme/shop 12
 ```
 
+## 0.13: your limit for the month
+
+This is about you if `monthly_budget_usd` stands in one of your settings. [Set a limit](/guides/cost#set-a-limit) has the whole picture.
+
+- **Your own limit counts all your repositories on this computer together now.** Before, each folder counted on its own. If you chose it for one repository, raise it, or it is reached sooner.
+- **The limit of a repository counts all its clones and worktrees together,** also on this computer only.
+- **Update Verdict everywhere.** What an older version spends, for example in another project, is missing in the sum until the new one runs there. So the sum can be too low in the first month.
+- **`demo`, `drain` and `backtest replay` can refuse with `spend-capped` now.** They have no `--consent-over-budget`: raise the limit.
+- **A script that reads `data.cost.mtd.known_usd`** gets the sum of all your repositories now. The one of this repository is in `repository_usd`.
+
 ## 0.12: Claude Code, and the cost in CI
 
 - **Do you pass an `--output-format` of your own to Claude Code,** after `--`? Then Verdict can’t see when it broke off, and could take half a review for a whole one. `run` warns about that. Leave the option out.

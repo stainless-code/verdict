@@ -76,7 +76,8 @@ You don’t have to remember that. Git ignores the right column, because Verdict
 
 - **Your settings:** `~/.config/verdict/settings.json`.
 - **A log** of which command ran when, in your user folder. `verdict journal` shows it.
+- **What your reviews cost:** `~/.local/state/verdict/spend/`, one file for each month. On Windows, it is below `%LOCALAPPDATA%`. Each line has the time, the address of the repository and the amount, and nothing about your code.
 
 ## Can I delete it?
 
-Yes, all of it, whenever you like. Then Verdict has forgotten the findings and what you decided about them. A review that you posted stays on the pull request.
+Yes, all of it, whenever you like. Then Verdict has forgotten the findings and what you decided about them. A review that you posted stays on the pull request. What it cost stays in your user folder, so [the limit for the month](/guides/cost#set-a-limit) still counts it.

@@ -48,6 +48,12 @@ test("a line that wasn't printed is found", () => {
   expect(difference("one\ntwo at 2027-01-01T00:00:00Z\nthree", output)).toBe(
     undefined,
   );
+  expect(difference("mtd: 2026-12 known $1", "mtd: 2027-01 known $1")).toBe(
+    undefined,
+  );
+  expect(difference("mtd: 2026-12 known $1", "mtd: 2027-01 known $2")).toBe(
+    "mtd: 2026-12 known $1",
+  );
   expect(difference("one\n…\nthree", output)).toBe(undefined);
   expect(difference("…\ntwo hundred\n…", output)).toBe("two hundred");
   expect(difference("one\nthree", output)).toBe("three");
