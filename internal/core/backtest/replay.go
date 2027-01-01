@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"math"
 	"os"
 	"path/filepath"
@@ -23,6 +24,7 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 	"github.com/stainless-code/verdict/internal/noblock"
 	"github.com/stainless-code/verdict/internal/readcommon"
+	"github.com/stainless-code/verdict/internal/spend"
 	"github.com/stainless-code/verdict/internal/storepath"
 )
 
@@ -123,7 +125,7 @@ type ReplayData struct {
 // ReplayBudgets is the resolved budget block: the caps the operator set, the
 // wall clock the run gave each review, and the spend the run could price.
 // SpentUSD is a lower bound when Unpriced is non-zero, and null when no
-// completed review reported a price — unknown, never zero.
+// review has a price — unknown, never zero.
 type ReplayBudgets struct { //nolint:govet // field order is the published property order
 	MaxReviews int      `json:"max_reviews"`
 	BudgetUSD  *float64 `json:"budget_usd"`
@@ -134,7 +136,7 @@ type ReplayBudgets struct { //nolint:govet // field order is the published prope
 
 // ReplayPR is one row of the replay table: the candidate's position in the
 // newest-first list, its PR number (null when the miner recovered none), the
-// bundle the replay built, the outcome, and the agent-reported spend.
+// bundle the replay built, the outcome, and what it cost.
 type ReplayPR struct { //nolint:govet // field order is the published property order
 	PR      *int     `json:"pr"`
 	CostUSD *float64 `json:"cost_usd"`
@@ -406,11 +408,14 @@ func replayBudgetUSD(raw string) (*float64, *core.RefusalError) {
 }
 
 type replaySession struct {
-	st      *state
-	req     *ReplayRequest
-	run     string
-	prs     []ReplayPR
-	priced  []float64
+	st     *state
+	req    *ReplayRequest
+	run    string
+	prs    []ReplayPR
+	priced []float64
+	// earlier is what the reviews cost that failed in an earlier try of this run
+	// and that this one has not come to yet.
+	earlier map[int]float64
 	budgets replayBudgets
 }
 
@@ -423,6 +428,7 @@ func (st *state) replayAll(
 		Budgets: ReplayBudgets{MaxReviews: budgets.maxReviews, BudgetUSD: budgets.budgetUSD, TimeoutS: budgets.timeout},
 	}
 	st.humanLine(replayHeader(data))
+	s.recallFailed(candidates)
 	reason, ref := s.walk(ctx, candidates)
 	if ref != nil {
 		return nil, ref
@@ -478,7 +484,7 @@ func (s *replaySession) replay(ctx context.Context, n int, c *Candidate) (Replay
 		return ReplayPR{}, ref
 	}
 	if status != "" {
-		return s.failed(n, c, "", status, detail)
+		return s.failed(n, c, &ReplayPR{CostUSD: s.costSoFar(n, nil, nil)}, status, detail)
 	}
 	defer s.st.worktreeRemove(ctx, wt)
 	dir, status, detail, ref := s.bundle(ctx, n, c)
@@ -486,7 +492,7 @@ func (s *replaySession) replay(ctx context.Context, n int, c *Candidate) (Replay
 		return ReplayPR{}, ref
 	}
 	if status != "" {
-		return s.failed(n, c, "", status, detail)
+		return s.failed(n, c, &ReplayPR{CostUSD: s.costSoFar(n, nil, nil)}, status, detail)
 	}
 	entry := ReplayPR{N: n, PR: c.PR, Status: statusOK, Bundle: readcommon.BundleName(dir)}
 	if ref := s.st.writeMarker(dir, s.run, n, c, s.req.Agent); ref != nil {
@@ -498,19 +504,24 @@ func (s *replaySession) replay(ctx context.Context, n int, c *Candidate) (Replay
 func (s *replaySession) reviewed(
 	ctx context.Context, n int, c *Candidate, dir, wt string, entry ReplayPR,
 ) (ReplayPR, *core.RefusalError) {
+	before, _ := bundleCost(dir)
 	status, detail, ref := s.review(ctx, wt, entry.Bundle)
 	if ref != nil {
 		return ReplayPR{}, ref
 	}
-	if status != statusOK {
-		return s.failed(n, c, entry.Bundle, status, detail)
+	after, doubts := bundleCost(dir)
+	for _, doubt := range doubts {
+		s.st.warn(fmt.Sprintf("the cost of review %d is incomplete: %s", n, doubt))
 	}
-	entry.CostUSD = bundleCost(dir)
+	entry.CostUSD = s.costSoFar(n, before, after)
+	if status != statusOK {
+		return s.failed(n, c, &entry, status, detail)
+	}
 	if ref := s.record(ctx, entry.Bundle); ref != nil {
 		if ref.Code == codeCanceled {
 			return ReplayPR{}, ref
 		}
-		return s.failed(n, c, entry.Bundle, ref.Code, ref.Message)
+		return s.failed(n, c, &entry, ref.Code, ref.Message)
 	}
 	if ref := s.st.writePR(s.run, n, s.prDoc(n, c, entry.Bundle, statusOK, "", entry.CostUSD)); ref != nil {
 		return ReplayPR{}, ref
@@ -518,11 +529,12 @@ func (s *replaySession) reviewed(
 	return s.settle(entry), nil
 }
 
-func (s *replaySession) failed(n int, c *Candidate, bundle, status, detail string) (ReplayPR, *core.RefusalError) {
-	if ref := s.st.writePR(s.run, n, s.prDoc(n, c, bundle, status, detail, nil)); ref != nil {
+// failed keeps the row of a review that failed, with what it cost all the same.
+func (s *replaySession) failed(n int, c *Candidate, entry *ReplayPR, status, detail string) (ReplayPR, *core.RefusalError) {
+	if ref := s.st.writePR(s.run, n, s.prDoc(n, c, entry.Bundle, status, detail, entry.CostUSD)); ref != nil {
 		return ReplayPR{}, ref
 	}
-	return ReplayPR{N: n, PR: c.PR, Status: status, Bundle: bundle}, nil
+	return s.settle(ReplayPR{N: n, PR: c.PR, Status: status, Bundle: entry.Bundle, CostUSD: entry.CostUSD}), nil
 }
 
 func (s *replaySession) prDoc(n int, c *Candidate, bundle, status, detail string, cost *float64) *ReplayPRDoc {
@@ -543,8 +555,44 @@ func (s *replaySession) prDoc(n int, c *Candidate, bundle, status, detail string
 	}
 }
 
+// recallFailed finds what the reviews cost that this run will make again.
+func (s *replaySession) recallFailed(candidates []Candidate) {
+	s.earlier = map[int]float64{}
+	for i := range candidates {
+		// One that cannot be read is refused when its turn comes.
+		if doc, complete, ref := s.stored(i+1, &candidates[i]); ref == nil && !complete && doc.CostUSD != nil {
+			s.earlier[i+1] = *doc.CostUSD
+		}
+	}
+}
+
+// costSoFar is what all tries of a review cost: what its bundle says after this
+// one, and what an earlier try cost that the bundle did not show before it.
+func (s *replaySession) costSoFar(n int, before, after *float64) *float64 {
+	earlier, known := s.earlier[n]
+	if after == nil && !known {
+		return nil
+	}
+	total := 0.0
+	if after != nil {
+		total = *after
+	}
+	if before != nil {
+		earlier -= *before
+	}
+	if earlier > 0 {
+		total = readcommon.Round4(total + earlier)
+	}
+	return &total
+}
+
+func (s *replaySession) prices() []float64 {
+	return slices.AppendSeq(slices.Clone(s.priced), maps.Values(s.earlier))
+}
+
 func (s *replaySession) settle(entry ReplayPR) ReplayPR {
-	if entry.Status == statusOK && entry.CostUSD != nil {
+	delete(s.earlier, entry.N)
+	if entry.CostUSD != nil {
 		s.priced = append(s.priced, *entry.CostUSD)
 	}
 	return entry
@@ -597,10 +645,11 @@ func (s *replaySession) spend() (*float64, int) {
 			unpriced++
 		}
 	}
-	if len(s.priced) == 0 {
+	prices := s.prices()
+	if len(prices) == 0 {
 		return nil, unpriced
 	}
-	total := readcommon.Round4(sumPrices(s.priced))
+	total := readcommon.Round4(sumPrices(prices))
 	return &total, unpriced
 }
 
@@ -608,11 +657,12 @@ func (s *replaySession) overBudget() bool {
 	if s.budgets.budgetUSD == nil {
 		return false
 	}
-	spent := sumPrices(s.priced)
+	prices := s.prices()
+	spent := sumPrices(prices)
 	if spent >= *s.budgets.budgetUSD {
 		return true
 	}
-	projected, ok := medianPrice(s.priced)
+	projected, ok := medianPrice(prices)
 	return ok && spent+projected > *s.budgets.budgetUSD
 }
 
@@ -637,15 +687,35 @@ func medianPrice(prices []float64) (float64, bool) {
 	return (sorted[mid-1] + sorted[mid]) / 2, true
 }
 
-func bundleCost(dir string) *float64 {
+// bundleCost is what the bundle's reviews cost, as the monthly limit and `loop`
+// count it: what verdict measured, or else what the agent wrote down itself.
+// doubts say what is not in it.
+func bundleCost(dir string) (usd *float64, doubts []string) {
+	cost := spend.BundleTotal(dir)
+	for _, err := range cost.Unreadable {
+		doubts = append(doubts, err.Error())
+	}
+	if cost.KnownUSD == "" {
+		return selfReported(dir), doubts
+	}
+	if cost.UnknownCount > 0 {
+		doubts = append(doubts, "a launch did not say what it cost")
+	}
+	known, err := strconv.ParseFloat(cost.KnownUSD, floatBits)
+	if err != nil {
+		return nil, append(doubts, err.Error())
+	}
+	return &known, doubts
+}
+
+// selfReported is the agent's own estimate, also where no receipt can be told
+// to belong to it.
+func selfReported(dir string) *float64 {
 	cost := readcommon.CostRollup(dir).Cost
 	if cost == nil {
 		return nil
 	}
-	raw, ok := cost.Get("est_usd")
-	if !ok || raw == nil {
-		return nil
-	}
+	raw, _ := cost.Get("est_usd")
 	usd, ok := readcommon.NumVal(raw)
 	if !ok {
 		return nil

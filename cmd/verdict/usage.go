@@ -598,8 +598,8 @@ func usageText() string {
 		"    --allow-agent-tooling and --allow-agent-shell are run's, for every replayed\n" +
 		"    review: without them an agent that needs either refuses agent-runs-code or\n" +
 		"    agent-has-shell.\n" +
-		"    A priced review is the agent-reported estimate; an agent that reports none is\n" +
-		"    unknown spend, never $0. Writes .verdict/backtest/<run>/prs/<NNN>/replay.json\n" +
+		"    A review costs what verdict measured, or else what the agent wrote down; where\n" +
+		"    neither says it, it is unknown spend, never $0. Writes .verdict/backtest/<run>/prs/<NNN>/replay.json\n" +
 		"    plus a backtest.json marker in every bundle it builds: trend skips a marked\n" +
 		"    bundle and names the count, so the rollup stays your own history. Rerunning\n" +
 		"    the same --run replays only what produced no review; a stored PR replayed\n" +

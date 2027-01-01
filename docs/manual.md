@@ -10578,7 +10578,8 @@ retried.
 
 Spend is counted as the monthly limits count it: what verdict measured of each
 launch (see **Measured agent spend**), or else what the agent wrote into the
-bundle's `cost.json`. A review that is made again carries what all its tries cost.
+bundle's `cost.json`. A review that is made again carries what all its tries cost, as far as verdict
+measured them; of the agent's own estimates only the latest is known.
 A row with no price carries `cost_usd: null`, and the
 footer reads `unknown` (or a `≥` lower bound) instead of `$0.00`: a run that
 could not price itself must not look free. If only some launches of a review said
