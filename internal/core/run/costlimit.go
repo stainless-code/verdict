@@ -93,7 +93,7 @@ func (p *purse) draw(st *state) *core.RefusalError {
 	if p.held != nil && p.pot.covers(st.meter) {
 		return st.roomFor(p.held)
 	}
-	p.held = nil
+	p.held, p.done = nil, false
 	return p.take(st)
 }
 

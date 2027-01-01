@@ -263,6 +263,16 @@ func TestAReviewerAtItsLimitKeepsNoPart(t *testing.T) {
 	requireShare(t, two.draw(st), two, "0.4")
 }
 
+// Should it start once more after all, its part counts again.
+func TestAReviewerThatDrawsAgainKeepsItsPart(t *testing.T) {
+	t.Parallel()
+	st, one, two := halves(t)
+	one.costAnd(st, "0.2", true)
+	two.cost(st, "0.1")
+	requireShare(t, one.draw(st), one, "0.35")
+	requireShare(t, two.draw(st), two, "0.35")
+}
+
 // The other one need not wait for it either.
 func TestNobodyWaitsForAReviewerAtItsLimit(t *testing.T) {
 	t.Parallel()
