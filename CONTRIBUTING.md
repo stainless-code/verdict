@@ -360,6 +360,9 @@ renders the formula and grades it with `brew style` and
 the `npm pack` contents, and runs the contract tests. CI runs it on every PR.
 The real chain (`scripts/release.sh`) runs only from the Release workflow
 after a Version PR merges, and audits the formula again before the tap push.
+A later push without a changeset runs it too. If the version is out already, from
+an earlier commit, with every file on GitHub and every package on npm, it says so
+and ends with 0. Otherwise it refuses, because the tag is not on that commit.
 The tap push stays off until tap auth lands (`TAP_PUSH=1` with
 `TAP_GITHUB_TOKEN`).
 
