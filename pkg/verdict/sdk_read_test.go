@@ -259,7 +259,7 @@ func TestClientDoctor(t *testing.T) {
 		t.Errorf("data.healthy = %v, want false", doc["healthy"])
 	}
 	assertDoctorRows(t, asSlice(t, doc["checks"], "checks"))
-	if !contains(strings.Join(resp.Warnings, "\n"), "api-reachable: not checked: gh has no login") {
+	if !contains(strings.Join(resp.Warnings, "\n"), "api-reachable: not checked: gh is not installed") {
 		t.Errorf("warnings = %v, want the api-reachable warning", resp.Warnings)
 	}
 }
@@ -272,7 +272,7 @@ func assertDoctorRows(t *testing.T, rows []any) {
 	}{
 		"gh-cli":           {"fail", "missing — install github.com/cli/cli", false},
 		"gh-auth":          {"fail", "run gh auth login", false},
-		"api-reachable":    {"warn", "not checked: gh has no login", false},
+		"api-reachable":    {"warn", "not checked: gh is not installed", false},
 		"storage-writable": {"fail", "cwd writable — .verdict/state/ created on first fetch", true},
 	}
 	seen := make(map[string]bool, len(want))

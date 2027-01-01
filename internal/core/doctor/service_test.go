@@ -2,7 +2,9 @@ package doctorcore
 
 import (
 	"context"
+	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -11,6 +13,7 @@ import (
 
 type commander struct {
 	replies map[string]string
+	stderr  string // of every command without a reply
 	argvs   [][]string
 }
 
@@ -19,7 +22,7 @@ func (c *commander) Run(_ context.Context, cmd *core.Command) (core.Result, erro
 	if stdout, ok := c.replies[strings.Join(cmd.Argv, " ")]; ok {
 		return core.Result{Stdout: stdout}, nil
 	}
-	return core.Result{ExitCode: 1}, nil
+	return core.Result{ExitCode: 1, Stderr: c.stderr}, nil
 }
 
 // argvLines leaves the sandbox probe out: which one runs is the host's.
@@ -269,14 +272,53 @@ func TestDoctorWithoutCommanderDefaultsToGitHub(t *testing.T) {
 	}
 }
 
-// Without a login there is no token that could be fine-grained or refused.
-func TestDoctorSaysNothingAboutATokenThatIsNotThere(t *testing.T) {
-	for provider, names := range map[string][]string{"github": {"token-scopes", "api-reachable"}, "gitlab": {"api-reachable"}} {
-		checks := runDoctor(t, provider, nil, &commander{})
-		for _, name := range names {
-			if row := findCheck(t, checks, name); row.OK || !strings.Contains(row.Detail, "has no login") {
-				t.Errorf("%s %s = %+v, want that it was not checked for want of one", provider, name, row)
-			}
+// Only what the host's CLI said itself is told as the reason. Its login check
+// fails as well where the network does.
+func TestDoctorTellsNoLoginFromAFailedCheck(t *testing.T) {
+	const (
+		gone    = "You are not logged into any GitHub hosts. To log in, run: gh auth login"
+		refused = "X Failed to log in to github.com using token (GH_TOKEN)\n- Error: connection refused"
+		noToken = "! No token found (checked config file, keyring, and environment variables).\n"
+		token   = "✓ Token found in keyring: ***\n"
+	)
+	binOnPath(t, "gh", "glab")
+	for _, tc := range []struct{ provider, check, said, want string }{
+		{"github", "api-reachable", gone, "not checked: gh has no login"},
+		{"github", "token-scopes", gone, "not checked: gh has no login"},
+		{"github", "api-reachable", refused, "cannot reach api.github.com with this token"},
+		{"github", "token-scopes", refused, "gh could not read them from api.github.com"},
+		{"gitlab", "api-reachable", "no GitLab instances have been authenticated with glab", "not checked: glab has no login"},
+		{"gitlab", "api-reachable", noToken, "not checked: glab has no login"},
+		{"gitlab", "api-reachable", token, "cannot reach the GitLab API with this token"},
+		{"gitlab", "api-reachable", noToken + token, "cannot reach the GitLab API with this token"},
+	} {
+		row := findCheck(t, runDoctor(t, tc.provider, nil, &commander{stderr: tc.said}), tc.check)
+		if row.OK || row.Detail != tc.want {
+			t.Errorf("%s after %q = %+v, want %q", tc.check, tc.said, row, tc.want)
 		}
 	}
+}
+
+func TestDoctorSaysThatTheHostsCLIIsMissing(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+	for provider, want := range map[string]string{"github": "not checked: gh is not installed", "gitlab": "not checked: glab is not installed"} {
+		if row := findCheck(t, runDoctor(t, provider, nil, &commander{}), "api-reachable"); row.Detail != want {
+			t.Errorf("%s = %+v, want %q", provider, row, want)
+		}
+	}
+}
+
+// binOnPath puts programs that are only found, never run, alone on PATH.
+func binOnPath(t *testing.T, names ...string) {
+	t.Helper()
+	dir := t.TempDir()
+	for _, name := range names {
+		if runtime.GOOS == "windows" {
+			name += ".exe"
+		}
+		if err := os.WriteFile(filepath.Join(dir, name), nil, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("PATH", dir)
 }

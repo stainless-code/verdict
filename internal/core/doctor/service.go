@@ -7,6 +7,7 @@ import (
 	"context"
 	"os"
 	"os/exec"
+	"regexp"
 	"strings"
 
 	"github.com/stainless-code/verdict/internal/core"
@@ -161,21 +162,37 @@ const (
 )
 
 type state struct {
-	req      *Request
-	host     string
+	req     *Request
+	host    string
+	noLogin string // why the host's CLI cannot have one to check, or ""
+
 	warnings []string
 	checks   []Check
-
-	signedOut bool // the host's CLI says that it has no login
 }
 
-// withoutLogin is why a check that needs cli's login failed: why, or that there
-// is none. A token can still be set where cli is not installed.
-func (st *state) withoutLogin(cli, why string) string {
-	if st.signedOut {
-		return "not checked: " + cli + " has no login"
+// withoutLogin is why a check that needs the login of the host's CLI failed:
+// that there is none, where that is known, or else why.
+func (st *state) withoutLogin(why string) string {
+	if st.noLogin != "" {
+		return "not checked: " + st.noLogin
 	}
 	return why
+}
+
+// What gh and glab say where they have no login. glab lists every host that it
+// knows, so one without a token says nothing while another has one.
+var (
+	saysNoLogin = regexp.MustCompile(`(?i)not logged into any GitHub hosts|no GitLab instances have been authenticated|` +
+		`has not been authenticated with glab|no token (?:found|provided)`)
+	saysToken = regexp.MustCompile(`Token found in|Token: `)
+)
+
+// loginFailed reads what cli said as its login check failed. The failure alone
+// does not mean that there is none: it fails without a network too.
+func (st *state) loginFailed(cli, stdout, stderr string) {
+	if said := stdout + "\n" + stderr; saysNoLogin.MatchString(said) && !saysToken.MatchString(said) {
+		st.noLogin = cli + " has no login"
+	}
 }
 
 type hostProbe func(ctx context.Context, st *state)
@@ -242,6 +259,7 @@ func (st *state) runtime() *core.Runtime {
 func checkGhCLI(ctx context.Context, st *state) {
 	if _, err := exec.LookPath("gh"); err != nil {
 		st.add("gh-cli", severityFail, false, "missing — install github.com/cli/cli")
+		st.noLogin = "gh is not installed"
 		return
 	}
 	version := ""
@@ -252,9 +270,9 @@ func checkGhCLI(ctx context.Context, st *state) {
 }
 
 func checkGhAuth(ctx context.Context, st *state) {
-	if _, _, ok := coreexec.Gh(ctx, st.commander(), "auth", "status"); !ok {
+	if stdout, stderr, ok := coreexec.Gh(ctx, st.commander(), "auth", "status"); !ok {
 		st.add("gh-auth", severityFail, false, "run gh auth login")
-		st.signedOut = true
+		st.loginFailed("gh", stdout, stderr)
 		return
 	}
 	st.add("gh-auth", severityFail, true, "authenticated")
@@ -263,6 +281,7 @@ func checkGhAuth(ctx context.Context, st *state) {
 func checkGlabCLI(ctx context.Context, st *state) {
 	if _, err := exec.LookPath(binGlab); err != nil {
 		st.add("glab-cli", severityFail, false, "missing — install gitlab.com/gitlab-org/cli (glab)")
+		st.noLogin = "glab is not installed"
 		return
 	}
 	version := ""
@@ -273,9 +292,9 @@ func checkGlabCLI(ctx context.Context, st *state) {
 }
 
 func checkGlabAuth(ctx context.Context, st *state) {
-	if _, _, ok := coreexec.Host(ctx, st.commander(), binGlab, "auth", "status"); !ok {
+	if stdout, stderr, ok := coreexec.Host(ctx, st.commander(), binGlab, "auth", "status"); !ok {
 		st.add("glab-auth", severityFail, false, "run glab auth login")
-		st.signedOut = true
+		st.loginFailed(binGlab, stdout, stderr)
 		return
 	}
 	st.add("glab-auth", severityFail, true, "authenticated")
@@ -351,7 +370,7 @@ func checkTokenScopes(ctx context.Context, st *state) {
 	}
 	switch {
 	case !ok:
-		st.add(checkScopes, severityWarn, false, st.withoutLogin("gh", "gh could not read them from api.github.com"))
+		st.add(checkScopes, severityWarn, false, st.withoutLogin("gh could not read them from api.github.com"))
 	case strings.Contains(scopes, "repo"):
 		st.add(checkScopes, severityWarn, true, scopes)
 	case scopes == "":
@@ -411,12 +430,12 @@ func checkGitHubReachable(ctx context.Context, st *state) {
 		st.add(checkAPIReachable, severityWarn, true, "core quota remaining: "+remaining)
 		return
 	}
-	st.add(checkAPIReachable, severityWarn, false, st.withoutLogin("gh", "cannot reach api.github.com with this token"))
+	st.add(checkAPIReachable, severityWarn, false, st.withoutLogin("cannot reach api.github.com with this token"))
 }
 
 func checkGitLabReachable(ctx context.Context, st *state) {
 	if _, _, ok := coreexec.Host(ctx, st.commander(), binGlab, "api", "user"); !ok {
-		st.add(checkAPIReachable, severityWarn, false, st.withoutLogin(binGlab, "cannot reach the GitLab API with this token"))
+		st.add(checkAPIReachable, severityWarn, false, st.withoutLogin("cannot reach the GitLab API with this token"))
 		return
 	}
 	st.add(checkAPIReachable, severityWarn, true, "GitLab API reachable")
