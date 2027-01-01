@@ -500,7 +500,46 @@ without_secrets() {
   without_oidc env -u VSCE_PAT -u OVSX_PAT -u GH_TOKEN -u GITHUB_TOKEN -u TAP_GITHUB_TOKEN "$@"
 }
 
+npm_packages() {
+  node - <<'EOF'
+const c = require("./release/contract.json");
+for (const entry of c.archives) console.log(entry.npmPackage);
+console.log(c.npm.wrapper);
+EOF
+}
+
+# released_earlier is true where this version is out already, whole, from a
+# commit before this one. A push to main without a changeset comes here too, and
+# has nothing to release. It only reads. Whatever it cannot see to be whole goes
+# on to stage_tag, which refuses a tag that is not on HEAD.
+RELEASED_FROM=""
+released_earlier() {
+  local name names served
+  # The commit, also where origin named only the annotated tag.
+  RELEASED_FROM="$(git rev-parse -q --verify "$(remote_tag_commit)^{commit}" || true)"
+  if [ -z "$RELEASED_FROM" ] || [ "$RELEASED_FROM" = "$(git rev-parse HEAD)" ]; then return 1; fi
+  git merge-base --is-ancestor "$RELEASED_FROM" HEAD || return 1
+  detect_release
+  if [ "$RELEASE_STATE" != complete ]; then
+    echo "release: GitHub Release $TAG is $RELEASE_STATE${RELEASE_MISSING:+, missing:$RELEASE_MISSING}" >&2
+    return 1
+  fi
+  names="$(npm_packages)"
+  [ -n "$names" ] || return 1
+  for name in $names; do
+    served="$(without_secrets npm view "$name@$VERSION" version || true)"
+    if [ "$served" != "$VERSION" ]; then
+      echo "release: $name@$VERSION is not on npm" >&2
+      return 1
+    fi
+  done
+}
+
 run_all() {
+  if released_earlier; then
+    echo "release: $TAG is out already, from $RELEASED_FROM; nothing to release"
+    return 0
+  fi
   goreleaser check
   require_client
   stage_tag
