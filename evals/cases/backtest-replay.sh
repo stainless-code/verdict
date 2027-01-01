@@ -147,11 +147,12 @@ run_review backtest replay --run rel --agent claude --print --json
 assert_exit "replay --print is a usage error" 2
 assert_file_grep "print refusal names run" "$EVAL_ERR" "--print belongs to 'verdict run'"
 
+# The review was made twice, since its findings were lost: both were paid for.
 cat >"$EVAL_SANDBOX/expected-human.txt" <<EOF
 backtest replay rel  (agent claude, max 10 reviews, no budget, timeout 300s)
-  1  #2  local-bt-1-rel  ok  \$0.60
+  1  #2  local-bt-1-rel  ok  \$1.20
 stopped: complete
-spend: \$0.60 over 1 review
+spend: \$1.20 over 1 review
 not citable — SZZ-derived: a replay grades a blame-derived guess, not a verified defect
 EOF
 EVAL_AGENT_PRICE=0.6 run_review backtest replay --run rel --agent claude

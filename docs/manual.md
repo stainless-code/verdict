@@ -10573,21 +10573,27 @@ or pruned is replayed again. A stored row is bound to the agent and
 pass-through arguments that produced it, and to the candidate's resolution —
 replaying it with another agent, other pass-through arguments, or a re-mined
 head/base refuses `run-mismatch` instead of silently rewriting a priced
-review. Delete the run directory to start over. Candidates that failed are
+review. To start over, delete the run directory and the run's bundles, `.verdict/state/local-bt-*-<run>`: they keep what was spent, and it counts toward `--budget-usd`. Candidates that failed are
 retried.
 
 Spend is counted as the monthly limits count it: what verdict measured of each
 launch (see **Measured agent spend**), or else what the agent wrote into the
-bundle's `cost.json`. A review that is made again carries what all its tries cost, as far as verdict
-measured them; of the agent's own estimates only the latest is known.
+bundle's `cost.json`. A review that is made again carries what all its tries cost.
 A row with no price carries `cost_usd: null`, and the
 footer reads `unknown` (or a `≥` lower bound) instead of `$0.00`: a run that
-could not price itself must not look free. If only some launches of a review said
-what they cost, the row has their sum, and a warning says that it is too low.
+could not price itself must not look free. If a launch of a review did not say
+what it cost, the row has the sum of the others with a `≥`, its resume record
+says `cost_incomplete: true`, and each run that uses the row warns. `score` warns
+about it too.
+
+The monthly limits hold here as well. The repository's is read from each
+candidate's base commit, so raising it now does not change a replay of older
+commits: it goes on next month (UTC).
 
 Artifacts: `.verdict/backtest/<run>/prs/<NNN>/replay.json` per candidate (the
 resume record: `run`, `n`, `pr`, `head`, `base`, `agent`, `pass_through`,
-`status`, `bundle`, `cost_usd`, `detail`, `at`), the bundle under
+`status`, `bundle`, `cost_usd`, `detail`, `at`, and `cost_incomplete` where it
+is true), the bundle under
 `.verdict/state/local-bt-<n>-<run>`, and a `backtest.json` marker inside every
 bundle replay builds. The candidate index leads the bundle name because
 fetch-local caps a bundle name at 48 bytes: `bt-<n>-` spends at most 6 of them

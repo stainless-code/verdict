@@ -69,6 +69,8 @@ func fakeAgentMain(mode string) int {
 	case "measured-exit":
 		fmt.Print(fakeResult(prior))
 		return 7
+	case "estimate-exit": // an estimate of its own, and no review
+		return max(7, fakeEstimate(artifact, prior))
 	case "sleep":
 		time.Sleep(fakeSleep)
 		return 0
@@ -260,6 +262,10 @@ func fakeWrite(artifact string, launch int) int {
 	if code := fakeReview(artifact); code != 0 {
 		return code
 	}
+	return fakeEstimate(artifact, launch)
+}
+
+func fakeEstimate(artifact string, launch int) int {
 	price := fakePrice(os.Getenv(fakeAgentCostEnv), launch)
 	if price == "" {
 		return 0
