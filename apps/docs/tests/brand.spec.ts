@@ -47,3 +47,16 @@ test("without a graphics card, the logo stays a picture", async ({ page }) => {
   await page.waitForLoadState("networkidle");
   expect(scripts).toHaveLength(0);
 });
+
+test("the menu of the logo has all files", async ({ page }) => {
+  await page.goto("/verdict/");
+  await page
+    .getByRole("link", { name: "Verdict", exact: true })
+    .first()
+    .click({ button: "right" });
+  const files = page.getByRole("menuitem", { name: "Download all files" });
+  await expect(files).toBeVisible();
+  const loading = page.waitForEvent("download");
+  await files.click();
+  expect((await loading).suggestedFilename()).toBe("verdict-brand.zip");
+});
