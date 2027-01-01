@@ -90,6 +90,7 @@ var markdownSources = map[string]markdownSource{
 
 	"internal/config/state.go":         {inert: "gitignore comment"},
 	"internal/core/demo/summary.go":    {inert: "shell comment"},
+	"internal/demo/plain.go":           {inert: "terminal text; takes HTML out of a swept body and adds none"},
 	"internal/core/fetch/scan.go":      {inert: "git porcelain header"},
 	"internal/core/init/ci.go":         {inert: "YAML comments"},
 	"internal/core/init/ciold.go":      {inert: "matches YAML comments"},

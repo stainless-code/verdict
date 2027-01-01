@@ -225,11 +225,7 @@ func renderHuman(r *cli.Runner, resp *democore.Response) {
 		fmt.Fprintln(r.Out, "  "+resp.Facts)
 	}
 	fmt.Fprintln(r.Out)
-	fmt.Fprint(r.Out, ensureNewline(resp.Body))
-	if resp.TopologyAppended {
-		fmt.Fprintln(r.Out)
-		fmt.Fprintln(r.Out, resp.Topology)
-	}
+	fmt.Fprint(r.Out, ensureNewline(plain(resp.Body)))
 	fmt.Fprintln(r.Out)
 	for i, step := range resp.Steps {
 		if i == 0 {
