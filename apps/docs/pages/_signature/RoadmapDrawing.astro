@@ -1,8 +1,8 @@
 ---
 /**
- * The drawing of /roadmap, from the parts of the plate on the home page: a window for each
- * thing that works, a light for what is being made, and an empty place for each idea. Each
- * one is a link to its text, and works without scripts.
+ * The drawing of /roadmap: a lever for each part, as in the frame on the home page. Over
+ * with a tick is what works, back is what is being made, and a dashed place is an idea.
+ * Each one is a link to its text, and works without scripts.
  */
 import { STATES } from "../_roadmap/parts.ts";
 import type { Part } from "../_roadmap/parts.ts";
@@ -20,10 +20,16 @@ const { parts } = Astro.props;
       parts.map(({ id, name, question, state }) => (
         <li>
           <a class={state} href={`#${id}`}>
-            <i aria-hidden="true" class="sign" />
-            <b>{name}</b>
-            <span class="sr-only">
-              , {STATES[state].group.toLowerCase()}: {question}
+            <span aria-hidden="true" class="lever">
+              <i class="grip" />
+              <i class="blade" />
+            </span>
+            <span class="tag">
+              <i aria-hidden="true" class="sign" />
+              <b>{name}</b>
+              <span class="sr-only">
+                , {STATES[state].group.toLowerCase()}: {question}
+              </span>
             </span>
           </a>
         </li>
@@ -34,76 +40,174 @@ const { parts } = Astro.props;
 
 <style>
   .panel {
-    padding: 1.125rem;
+    --metal: linear-gradient(
+      90deg,
+      #6c6c68,
+      #f6f6f3 32%,
+      #b5b5b0 58%,
+      #55554f
+    );
+    --ribs: repeating-linear-gradient(
+      90deg,
+      #8d8d88 0 2px,
+      #d6d6d1 2px 4px,
+      #3c3c39 4px 7px
+    );
+    padding: 1.125rem 1.125rem 1.375rem;
     border-radius: 1.5rem;
     background: var(--sc-steel);
     box-shadow: var(--sc-plate-shadow);
   }
 
+  :global(:root[data-theme="dark"]) .panel {
+    --metal: linear-gradient(
+      90deg,
+      #2f2f2d,
+      #b9b9b4 32%,
+      #6d6d69 58%,
+      #20201e
+    );
+    --ribs: repeating-linear-gradient(
+      90deg,
+      #4d4d4a 0 2px,
+      #85857f 2px 4px,
+      #141413 4px 7px
+    );
+  }
+
   ul {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 0.75rem;
+    gap: 1.25rem 0;
     margin: 0;
     padding: 0;
     list-style: none;
   }
 
   a {
+    position: relative;
     display: grid;
-    align-content: center;
-    justify-items: center;
-    gap: 0.5rem;
-    height: 6.5rem;
-    border-radius: 0.875rem;
-    font-size: 0.9375rem;
+    align-content: end;
+    height: 8.25rem;
+    padding: 0 0.3125rem 2rem;
+    border-radius: 0.75rem;
+    font-size: 0.875rem;
     font-weight: 650;
     letter-spacing: -0.02em;
     text-align: center;
   }
 
-  a:focus-visible,
-  a:hover {
-    outline: 2px solid var(--blume-accent);
-    outline-offset: 2px;
+  /* The ribs in which the levers stand. They go through the whole row. */
+  a::before {
+    content: "";
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    height: 1.25rem;
+    border-radius: 0.1875rem;
+    background:
+      linear-gradient(rgb(255 255 255 / 0.25), rgb(0 0 0 / 0.5)), var(--ribs);
   }
 
-  .today,
-  .made {
+  i {
+    font-style: normal;
+  }
+
+  .lever {
+    position: absolute;
+    inset: 0;
+    transform-origin: 50% 100%;
+    transition: rotate 220ms ease;
+  }
+
+  .blade {
+    position: absolute;
+    bottom: 0.25rem;
+    left: calc(50% - 0.3125rem);
+    width: 0.625rem;
+    height: 5.75rem;
+    border-radius: 0.1875rem 0.1875rem 0 0;
+    background: linear-gradient(90deg, #0e0e0d, #4a4a46 40%, #161615);
+  }
+
+  .grip {
+    position: absolute;
+    bottom: 5.875rem;
+    left: calc(50% - 0.25rem);
+    width: 0.5rem;
+    height: 2.125rem;
+    border-radius: 0.25rem 0.25rem 0.125rem 0.125rem;
+    background: var(--metal);
+    box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.35);
+  }
+
+  .tag {
+    position: relative;
+    display: grid;
+    align-content: center;
+    justify-items: center;
+    gap: 0.1875rem;
+    min-height: 3.25rem;
+    padding: 0.375rem 0.125rem;
+    border-radius: 0.75rem;
+  }
+
+  /* A window in the steel. */
+  .today .tag,
+  .made .tag {
     background: #0b0b0a;
     box-shadow:
-      inset 0 3px 7px #000000,
       0 1px 0 var(--sc-highlight),
-      0 0 0 1px rgb(0 0 0 / 0.35);
+      0 0 0 1px rgb(0 0 0 / 0.35),
+      0 4px 8px -3px rgb(0 0 0 / 0.5);
     color: #ededea;
   }
 
-  .made {
+  .made .tag {
     background: #ffe3de;
     color: #111111;
   }
 
-  /* An empty place in the steel. */
-  .idea {
+  .made .blade {
+    background: linear-gradient(90deg, #8c2015, #e0503f 40%, #a32318);
+  }
+
+  /* An empty place in the frame. */
+  .idea .tag {
     border: 2px dashed color-mix(in srgb, var(--sc-key-label) 65%, transparent);
     color: var(--sc-key-label);
+  }
+
+  .idea .grip,
+  .idea .blade {
+    display: none;
+  }
+
+  a:focus-visible,
+  a:hover {
+    outline: none;
+  }
+
+  a:is(:focus-visible, :hover) .tag {
+    outline: 2px solid var(--blume-accent);
+    outline-offset: 2px;
   }
 
   .sign {
     display: grid;
     place-items: center;
-    height: 1.375rem;
-    font-style: normal;
+    height: 1rem;
   }
 
   .today .sign::before {
     content: "";
-    width: 1.0625rem;
-    height: 0.5625rem;
+    width: 0.875rem;
+    height: 0.4375rem;
     border: solid currentColor;
     border-width: 0 0 0.1875rem 0.1875rem;
     rotate: -45deg;
-    translate: 0 -0.1875rem;
+    translate: 0 -0.125rem;
   }
 
   .made .sign::before {
@@ -112,23 +216,19 @@ const { parts } = Astro.props;
 
   .idea .sign::before {
     content: "?";
-    font-size: 1.375rem;
+    font-size: 1.125rem;
     font-weight: 800;
     line-height: 1;
   }
 
   @media (max-width: 26rem) {
     .panel {
-      padding: 0.75rem;
-    }
-
-    ul {
-      gap: 0.5rem;
+      padding-inline: 0.625rem;
     }
 
     a {
-      height: 5.5rem;
-      font-size: 0.8125rem;
+      padding-inline: 0.1875rem;
+      font-size: 0.75rem;
     }
   }
 </style>
