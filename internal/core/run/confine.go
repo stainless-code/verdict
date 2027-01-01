@@ -71,8 +71,10 @@ const (
 )
 
 type workspace struct {
-	err      error
-	bare     func() bool
+	err  error
+	bare func() bool
+	// clone makes a copy of a whole folder in one step, nil where nothing can.
+	clone    func(from, to string) error
 	env      map[string]string
 	sums     contenttree.Sums // of tree
 	deadline time.Time
@@ -106,6 +108,7 @@ func (st *state) newWorkspace(timeout, rounds int) *workspace {
 		deadline: time.Now().Add(time.Duration(2*rounds+2)*spawn + snapshotSlack),
 		name:     viewName(root),
 		writable: st.req.AllowShell,
+		clone:    cloner(runtime.GOOS),
 	}
 }
 
@@ -370,6 +373,7 @@ type view struct {
 	secrets *withheld
 	omits   [][]string
 	root    *os.Root
+	clone   func(from, to string) error
 	pins    []pin
 	// writable leaves the files of the tree open. Otherwise each is made read-only.
 	writable bool
@@ -417,7 +421,7 @@ func (w *workspace) open(ctx context.Context, bundle, own string, timeout int, o
 	v := &view{
 		wrapper: wrapper, cwd: filepath.Join(wrapper, w.name), tmp: filepath.Join(wrapper, privateTmp), rel: rel,
 		dropped: slices.Clone(w.dropped), masked: w.masked.sorted(), secrets: secrets,
-		omits: configPatterns(omits), writable: w.writable,
+		omits: configPatterns(omits), writable: w.writable, clone: w.clone,
 	}
 	if above := foreignConfigAbove(v.cwd); above != "" {
 		return nil, jq.Sealed("place the view", errors.Join(refuseAbove(above, "TMPDIR"), contenttree.RemoveTree(wrapper)))

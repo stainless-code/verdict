@@ -18,9 +18,15 @@ import (
 // folderBatch is how many files of one folder one goroutine takes at a time.
 const folderBatch = 256
 
-// copyTree copies the first copy for one agent, several folders at once.
+// copyTree copies the first copy for one agent: as a whole where the system can
+// clone a folder, and otherwise several folders at once.
 func (v *view) copyTree(ctx context.Context, src string, sums contenttree.Sums) error {
 	v.tree = map[string]stamp{}
+	if src != "" && v.clone != nil && !v.writable {
+		if done, err := v.cloneTree(ctx, src, sums); done || err != nil {
+			return err
+		}
+	}
 	if err := storepath.Mkdir(v.cwd, viewDirMode); err != nil {
 		return jq.Sealed(opCreate+v.cwd, err)
 	}
