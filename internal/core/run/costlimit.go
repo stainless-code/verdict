@@ -44,11 +44,15 @@ type purse struct {
 	// waiting is true of a reviewer whose part is too small until another one
 	// leaves.
 	waiting bool
+	// done is true of a reviewer that ended at its limit. It starts nothing more,
+	// though it has not left yet.
+	done bool
 }
 
 // settle takes note of a launch that has ended. The pot is locked over both
-// steps: the cost must not count beside the part that was held for it.
-func (p *purse) settle(measure func() (agentusage.Measurement, bool)) {
+// steps: the cost must not count beside the part that was held for it. atLimit
+// says that the agent ended itself there.
+func (p *purse) settle(measure func() (agentusage.Measurement, bool), atLimit bool) {
 	if p == nil {
 		measure()
 		return
@@ -60,7 +64,7 @@ func (p *purse) settle(measure func() (agentusage.Measurement, bool)) {
 	if usd, valid := spend.ParseAmount(measured.USD); valid {
 		p.paid = usd
 	}
-	p.held = nil
+	p.held, p.done = nil, atLimit
 	p.pot.freed.Broadcast()
 }
 
@@ -131,7 +135,7 @@ func (p *purse) part(m *meter) (part *big.Rat, others bool) {
 	part.Sub(part, m.known())
 	for other := range p.pot.working {
 		switch {
-		case other == p:
+		case other == p, other.done:
 		case other.held == nil:
 			between++
 			others = others || !other.waiting

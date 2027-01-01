@@ -46,7 +46,8 @@ func (st *state) spawnForFile(ctx context.Context, args *launchArgs, rec *launch
 
 func (st *state) spawnCounted(ctx context.Context, args *launchArgs, rec *launcher, prompt string) (spawned, error) {
 	out, err := st.spawnAgent(ctx, args, prompt)
-	args.purse.settle(func() (agentusage.Measurement, bool) { return st.recordSpend(args, args.launches, out, err) })
+	args.purse.settle(func() (agentusage.Measurement, bool) { return st.recordSpend(args, args.launches, out, err) },
+		agentusage.StoppedAtCost(out.tap))
 	st.bookSoFar(context.WithoutCancel(ctx), args.target.evidence)
 	st.maybeSalvage(ctx, args, rec, out, err)
 	return out, err
