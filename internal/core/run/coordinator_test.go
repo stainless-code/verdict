@@ -1266,3 +1266,19 @@ func TestTwoFindersRefuseANamelessBundleBeforeLaunch(t *testing.T) {
 		t.Errorf("the refusal left a phase directory: %v", err)
 	}
 }
+
+// Beside another reviewer only the message of a refusal is shown, so what is
+// wrong with the answer has to stand in it.
+func TestCauseLinesNameWhatIsWrongWithAnAnswer(t *testing.T) {
+	t.Parallel()
+	problem := core.Problem{Level: core.ProblemLevelError, Path: "$.findings[0].severity", Message: `unknown severity "blocker"`}
+	c := &coordinator{
+		failures: []any{jq.NewObj(keyPhase, "x-finder-1", "code", codeRepairExhausted)},
+		causes: map[string]*core.RefusalError{"x-finder-1": {
+			Code: codeRepairExhausted, Message: "1 error(s)", Problems: []core.Problem{problem, {Level: "warning", Path: "$.x", Message: "no error"}},
+		}},
+	}
+	if got, want := c.causeLines(), `1 error(s) ($.findings[0].severity: unknown severity "blocker");`; !strings.Contains(got, want) {
+		t.Errorf("causeLines = %q, want %q", got, want)
+	}
+}
