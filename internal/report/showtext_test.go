@@ -50,6 +50,24 @@ func TestShowLeavesOutWhatIsNotThere(t *testing.T) {
 	}
 }
 
+func TestShowSaysWhereAFindingIs(t *testing.T) {
+	t.Parallel()
+	for rec, want := range map[string]string{
+		`{"path":"a.go","line":4,"side":"RIGHT"}`:                  "Finding: a.go:4\n\n",
+		`{"path":"a.go","line":4,"side":"LEFT"}`:                   "Finding: a.go:4 (old file)\n\n",
+		`{"path":"a.go","side":"LEFT"}`:                            "Finding: a.go\n\n",
+		`{"heading":"Scope\nnote","files":["docs/a.md","b.md\n"]}`: "Finding: Scope note\n\nfiles      docs/a.md, b.md \n",
+	} {
+		obj, err := jq.DecodeOrdered([]byte(rec))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := showText(obj); got != want {
+			t.Errorf("show %s = %q, want %q", rec, got, want)
+		}
+	}
+}
+
 // GitHub Actions reads :: as a command also behind blanks.
 func TestShowGivesARunnerNoCommand(t *testing.T) {
 	t.Parallel()

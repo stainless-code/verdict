@@ -15,7 +15,8 @@ import (
 func showText(rec any) string {
 	var out strings.Builder
 	field := func(name string) string { return jq.StrOf(readcommon.FieldOf(rec, name)) }
-	fmt.Fprintln(&out, "Finding: "+core.FoldLine(strings.Join(nonEmpty(field("severity"), findingPlace(rec), field("status")), " · ")))
+	title := nonEmpty(field("severity"), findingPlace(rec), field("heading"), field("status"))
+	fmt.Fprintln(&out, "Finding: "+core.FoldLine(strings.Join(title, " · ")))
 	paragraph(&out, "", field("body"))
 	paragraph(&out, "suggestion:", field("suggestion"))
 	paragraph(&out, "rationale:", field("rationale"))
@@ -25,6 +26,7 @@ func showText(rec any) string {
 			_, _ = fmt.Fprintf(&out, "%-10s %s\n", name, core.FoldLine(value))
 		}
 	}
+	line("files", joined(listOf(rec, "files")))
 	line("evidence", evidenceText(rec))
 	line("rules", joined(listOf(rec, "kb")))
 	repro := readcommon.FieldOf(rec, "reproduction")
@@ -42,8 +44,13 @@ func showText(rec any) string {
 
 func findingPlace(rec any) string {
 	path, line := jq.StrOf(readcommon.FieldOf(rec, "path")), readcommon.FieldOf(rec, "line")
-	if n, ok := readcommon.NumVal(line); ok && path != "" {
-		return fmt.Sprintf("%s:%d", path, int64(n))
+	n, ok := readcommon.NumVal(line)
+	if !ok || path == "" {
+		return path
+	}
+	path = fmt.Sprintf("%s:%d", path, int64(n))
+	if jq.StrOf(readcommon.FieldOf(rec, "side")) == "LEFT" {
+		path += " (old file)"
 	}
 	return path
 }
