@@ -27,7 +27,7 @@ Each number is the middle one of three runs. In a repository of 1,000 files, not
 ## Corrected
 
 - **With two reviewers, the second one starts** also when Verdict replaces a file of the review at that moment. It looks at the file again, up to three times, with the same checks each time.
-- **A relative `core.attributesFile` in your Git settings** counts in the copies for `run` and `verify` too, also when Git doesn’t track that file. Before, line endings could be different there than in your folder.
+- **A relative `core.attributesFile` in your Git settings** counts for the copies of `run` and `verify` too, also when Git doesn’t track that file. These copies hold your files as Git would commit them. Before, line endings that this file converts could stay as they are in your folder.
 - **An extension that starts too late** refuses with [`extension-limit`](/reference/errors#extension-limit) now, and the message says that the time was over before it started. Before, it blamed the sandbox or the memory. In `verdict extension test`, that is one failed case now, and the other cases still run.
 
 Every detail is in [the release on GitHub](https://github.com/stainless-code/verdict/releases/tag/v0.13.3).

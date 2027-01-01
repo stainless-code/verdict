@@ -83,6 +83,12 @@ verdict backtest --since 90d --agent claude --max-reviews 5 --budget-usd 5
 
 This starts your agent for each change, so it costs money. Start with five. It also counts for [your limit for the month](/guides/cost#set-a-limit), and stops there.
 
+### Limit what it costs
+
+With `--budget-usd 5`, Verdict starts no further review once they have cost 5 dollars, or when the next one would probably go over that. Reviews that failed count too, and so does what the same run has cost before.
+
+**It isn’t the most that it can cost.** The first review always starts, nothing stops one in the middle, and one can cost more than the others. When your agent doesn’t say what it costs, only `--max-reviews` holds.
+
 ## What do these numbers say?
 
 - **Less than they seem.** A “fix” also deletes harmless lines, so some old changes never had a bug.
