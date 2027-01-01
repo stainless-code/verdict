@@ -93,22 +93,6 @@ export const TOUR = {
     stand: caught,
     view: { eye: [-8, 12, 46], at: [-1.6, -4, 6], fov: 33 },
   },
-  others: {
-    stand: {
-      ...caught,
-      quote: CODE,
-      fits: true,
-      sign: "=",
-      levers: ["7 of 7", "is there", "not given", "1 open"].map(
-        (says, index) => ({
-          name: names[index]!,
-          says,
-          isOver: index < 3,
-        }),
-      ),
-    },
-    view: { eye: [9, 15, 46], at: [3.6, -0.4, 0], fov: 33 },
-  },
   end: {
     stand: caught,
     view: START,

@@ -21,7 +21,6 @@ const chapters = [
   { id: "sum", name: "A small sum" },
   { id: "law", name: "Then it could be ordered" },
   { id: "ours", name: "What we added" },
-  { id: "others", name: "Two that we didn’t keep" },
   { id: "end", name: "Your turn" },
 ];
 const roomOf = (name: "narrow" | "wide"): string => {
@@ -55,8 +54,9 @@ const roomOf = (name: "narrow" | "wide"): string => {
     <div class="open">
       <h1>The story <span>behind the levers.</span></h1>
       <p>
-        Codemap has a block of steel pins, and Persist has a drum. Verdict has
-        the levers of a railway signal box. It needed something that can say no.
+        A signalman pulls levers to send each train the right way. Forget one,
+        and people can die. So the levers got a lock. A review needs the same:
+        no “go” before everything is checked.
       </p>
       <p class="hint">
         <span class="still-hint">Scroll to read on.</span>
@@ -70,9 +70,14 @@ const roomOf = (name: "narrow" | "wide"): string => {
       <p class="when">December 1855</p>
       <h2>A block of wood</h2>
       <p>
+        Points are the piece of track that sends a train one way or the other.
         At the junction of the Bricklayers’ Arms branch, a signalman had to hold
-        the points open for an engine. He used a block of wood. The engine passed, and he
-        forgot the wood. The next train had passengers in it.
+        them open for an engine. He used a block of wood. The engine passed, and
+        he forgot the wood.
+      </p>
+      <p>
+        The next train had passengers in it. The points sent it after the
+        engine, and the two collided.
       </p>
     </div>
   </section>
@@ -169,21 +174,6 @@ const roomOf = (name: "narrow" | "wide"): string => {
         The two lines in front are ours. No signal box had them. They are there
         because a review can quote a line that doesn’t exist, and you should
         see that before anything else.
-      </p>
-    </div>
-  </section>
-
-  <section data-chapter="others" id="others">
-    <div class="sc-plate">
-      <h2>Two that we didn’t keep</h2>
-      <p>
-        We also built a balance that weighed a quote against the file, like a
-        coin. And a machine that pulled at a quote until it gave way.
-      </p>
-      <p>
-        Both were good at showing that something is wrong. Neither showed what a
-        no is for. With the levers you see it: the last one waits for all the
-        others.
       </p>
     </div>
   </section>
