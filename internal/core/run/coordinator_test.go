@@ -1281,4 +1281,8 @@ func TestCauseLinesNameWhatIsWrongWithAnAnswer(t *testing.T) {
 	if got, want := c.causeLines(), `1 error(s) ($.findings[0].severity: unknown severity "blocker");`; !strings.Contains(got, want) {
 		t.Errorf("causeLines = %q, want %q", got, want)
 	}
+	c.causes["x-finder-1"].ProblemsTruncated = 10
+	if got, want := c.causeLines(), `"blocker"; 10 more problem(s) not listed);`; !strings.Contains(got, want) {
+		t.Errorf("causeLines = %q, want %q", got, want)
+	}
 }

@@ -453,13 +453,7 @@ func (c *coordinator) causeLines() string {
 // has it listed below the message. Beside another one, only the message is
 // shown.
 func namedProblems(cause *core.RefusalError) string {
-	total := 0
-	for i := range cause.Problems {
-		if cause.Problems[i].Level == core.ProblemLevelError {
-			total++
-		}
-	}
-	rows := handOffRows(cause.Problems, total)
+	rows := errorRows(cause.Problems, cause.ProblemsTruncated)
 	if rows == "" {
 		return ""
 	}
