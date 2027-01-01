@@ -662,7 +662,7 @@ func (v *view) copyBundle(src, own string) error {
 	v.seed = map[string]stamp{}
 	ownTop, _, _ := strings.Cut(own, slash)
 	left := slices.Concat(configPatterns(agentcatalog.ProjectConfigPaths()), v.omits)
-	to := copier{stamps: v.seed, clean: v.secrets.cleaner}
+	to := copier{stamps: v.seed, clean: v.secrets.cleaner, looks: looksAtBundle}
 	return walkRel(src, func(p, rel string, d fs.DirEntry) error {
 		top, _, _ := strings.Cut(rel, slash)
 		switch {
@@ -716,6 +716,7 @@ type copier struct {
 	stamps map[string]stamp
 	clean  func(rel string) cleaner
 	shut   bool // makes each file read-only
+	looks  int  // at a file that keeps being replaced, one if 0
 }
 
 func (c *copier) entry(src, dst, rel string, d fs.DirEntry) error {
@@ -729,15 +730,46 @@ func (c *copier) entry(src, dst, rel string, d fs.DirEntry) error {
 			return jq.Sealed(opCreate+dst, err)
 		}
 	case d.Type().IsRegular():
-		held, err := hostsandbox.Hold(src)
-		if err != nil {
-			return jq.Sealed(opOpen+src, err)
-		}
-		defer held.Close()
-		identityTaken(src)
-		return c.file(src, dst, rel, held.Info)
+		return c.regular(src, dst, rel)
 	}
 	return nil
+}
+
+// looksAtBundle is how often a file of the bundle is looked at. Verdict itself
+// replaces some while it copies them, for the other one of two agents at once.
+const looksAtBundle = 3
+
+func (c *copier) regular(src, dst, rel string) error {
+	err := c.held(src, dst, rel)
+	for look := 1; look < c.looks && wasReplaced(err); look++ {
+		err = c.held(src, dst, rel)
+	}
+	return err
+}
+
+// held copies the file that src names now. What it is, and all that is noted of
+// it, comes from this one look.
+func (c *copier) held(src, dst, rel string) error {
+	held, err := hostsandbox.Hold(src)
+	if err != nil {
+		return jq.Sealed(opOpen+src, err)
+	}
+	defer held.Close()
+	if !held.Info.Mode().IsRegular() {
+		return jq.NewErrf("%s is %s any more", src, whyNotRegular)
+	}
+	identityTaken(src)
+	return c.file(src, dst, rel, held.Info)
+}
+
+// replacedError names a file that was another one when it was opened.
+type replacedError string
+
+func (e replacedError) Error() string { return string(e) + " changed while it was copied" }
+
+func wasReplaced(err error) bool {
+	_, replaced := errors.AsType[replacedError](err)
+	return replaced
 }
 
 func (c *copier) file(src, dst, rel string, info fs.FileInfo) error {
@@ -807,7 +839,7 @@ func openWalked(src string, info fs.FileInfo) (*os.File, error) {
 	}
 	if opened, err := in.Stat(); err != nil || !opened.Mode().IsRegular() || !hostsandbox.SameFile(opened, info) {
 		_ = in.Close()
-		return nil, jq.NewErrf("%s changed while it was copied", src)
+		return nil, replacedError(src)
 	}
 	return in, nil
 }
