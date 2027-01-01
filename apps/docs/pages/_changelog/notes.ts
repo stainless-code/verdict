@@ -14,6 +14,10 @@ const ADVISORIES =
   "https://github.com/stainless-code/verdict/security/advisories";
 
 export const NOTES: Record<string, Note> = {
+  "0.14.0": {
+    headline: "`verdict show` prints a finding as text",
+    before: "Does a script of yours read `verdict show`? Add `--json`.",
+  },
   "0.13.4": {
     headline: "A limit in dollars holds for a backtest, too",
     before:
@@ -28,7 +32,9 @@ export const NOTES: Record<string, Note> = {
       notice: `${ADVISORIES}/GHSA-r2mh-gc35-9m54`,
     },
   },
-  "0.13.1": { headline: "Every copy for your agent is checked, in less time" },
+  "0.13.1": {
+    headline: "Every copy for your agent is checked, and a run is faster",
+  },
   "0.13.0": {
     headline: "Your limit for the month counts all your repositories",
     before:

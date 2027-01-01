@@ -22,13 +22,13 @@ next: [open] important  cart.js:6  Without a coupon this throws, so every normal
 to fix it, give your agent what this prints: verdict fix acme/shop 12 --sig 6a0a0aed
 not a real problem? verdict triage acme/shop 12 --sig 6a0a0aed --status false-positive --rationale "<why, 30 characters or more>"
 …
-  "body": "Without a coupon this throws, so every normal cart fails.",
+Finding: important · cart.js:6 · open
 …
-  "severity": "important",
+evidence   walked: it followed the code there; the quoted line is in the diff
 …
 ```
 
-`next` names the most important one and your two ways on. `show` has everything about it. Then say what you think:
+`next` names the most important one and your two ways on. `show` has the whole text, how sure the reviewer is, and what happened to it so far. Then say what you think:
 
 ```sh
 verdict triage acme/shop 12 --sig 6a0a0aed --status false-positive --rationale "The form always sends a coupon, and a test proves it."

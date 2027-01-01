@@ -48,7 +48,7 @@ verdict demo
 …
 ```
 
-`demo` prints much more around this. Lines that start with `»` say what it’s doing. Then comes the review as it would stand on a pull request, written for GitHub. So in a terminal you also see tags such as `<details>`, and the source of a diagram. The findings are what matters. `walked` says [how sure the reviewer is](/concepts/evidence#how-sure-is-a-finding): it followed the code step by step. It changes none of your files, and it can’t post. What your agent finds, and how it says it, is different each time.
+`demo` prints much more around this. Lines that start with `»` say what it’s doing. Then comes the review, with its decision and the findings, and last what you can do next. The findings are what matters. `walked` says [how sure the reviewer is](/concepts/evidence#how-sure-is-a-finding): it followed the code step by step. It changes none of your files, and it can’t post. What your agent finds, and how it says it, is different each time.
 
 ## Review it for real
 
@@ -108,7 +108,7 @@ exit 1
 
 No, because of the first line: a finding is open. The rest is fine. The whole change was read, and the quoted line is there. `live_threads` is about comments on a pull request, and there is none.
 
-Below the checks stands what is wrong, in one sentence. `verdict show acme/shop local-work --sig 6a0a0aed` prints everything about it, as JSON. The last line names your two ways on. Which one you take depends on whether the finding is right.
+Below the checks stands what is wrong, in one sentence. `verdict show acme/shop local-work --sig 6a0a0aed` says more about it. The last line names your two ways on. Which one you take depends on whether the finding is right.
 
 ## It’s right: fix it
 

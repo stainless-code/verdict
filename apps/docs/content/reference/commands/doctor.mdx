@@ -40,6 +40,8 @@ Summary: healthy — 8 ok, 0 warn, 0 fail
 
 A line with `warn` is a hint, for example a token that may do more than Verdict needs. For what is missing, the line names the command that helps on your system. Only a line with `fail` gives the exit code 1.
 
+**“Not checked”** in such a line means that there was nothing to look at yet. Without a login, for example, Verdict can’t know what a token may do. Log in first, then look again.
+
 The last two lines are about your computer: which agents are there, and whether the sandbox starts. The line `ci-workflow` appears when [your file for the CI](/review/every-pull-request) comes from an older version and doesn’t set up the sandbox.
 
 For another host, add its name, such as `--provider gitlab`. It doesn’t try your agent: [Which agent reviews?](/agents) says what each one needs. Other questions are in [Questions and problems](/help).
