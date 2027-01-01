@@ -255,9 +255,7 @@ func TestAFileInThePlaceOfAnotherIsNamed(t *testing.T) {
 	if err := os.Chtimes(other, info.ModTime(), info.ModTime()); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Rename(other, name); err != nil {
-		t.Fatal(err)
-	}
+	replaceFile(t, other, name)
 	shut(t, v)
 	wantStrays(t, strays(), "a.go")
 }

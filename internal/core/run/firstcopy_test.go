@@ -55,10 +55,17 @@ var changesOfTheFirst = map[string]func(t *testing.T, dir string){
 		if err := os.Symlink("b.go", filepath.Join(dir, "link")); err != nil {
 			t.Skipf("no symlink here: %v", err)
 		}
-		if err := os.Rename(filepath.Join(dir, "link"), filepath.Join(dir, "a.go")); err != nil {
-			t.Fatal(err)
-		}
+		replaceFile(t, filepath.Join(dir, "link"), filepath.Join(dir, "a.go"))
 	},
+}
+
+// replaceFile renames from to to, which may be read-only: Windows does not
+// rename over such a file.
+func replaceFile(t *testing.T, from, to string) {
+	t.Helper()
+	if err := errors.Join(os.Remove(to), os.Rename(from, to)); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestAChangedFirstCopyGivesNoOther(t *testing.T) {
