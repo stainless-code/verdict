@@ -215,7 +215,13 @@ for (const [width, height] of [
   });
 }
 
+/**
+ * With the object in 3D. Where the processor draws it, a single picture can take seconds, so
+ * the window is small and each step has time.
+ */
 const openDrawn = async (page: Page): Promise<void> => {
+  page.setDefaultTimeout(30_000);
+  await page.setViewportSize({ width: 320, height: 568 });
   await page.addInitScript(anyGraphics);
   await page.addInitScript(watchGraphics);
   await page.goto(`${product.base}/`);
@@ -229,13 +235,12 @@ const openDrawn = async (page: Page): Promise<void> => {
 test("a locked lever stays where it is, and a free one goes over", async ({
   page,
 }) => {
-  test.setTimeout(90_000);
-  await page.setViewportSize({ width: 390, height: 844 });
+  test.setTimeout(180_000);
   await page.emulateMedia({ reducedMotion: "reduce" });
   const problems: string[] = [];
   page.on("pageerror", ({ message }) => problems.push(message));
   await openDrawn(page);
-  await expect(page.locator("[data-still]")).toBeHidden();
+  await expect(page.locator("[data-still]")).toBeHidden({ timeout: 30_000 });
   const canvas = page.locator("[data-stage] canvas");
   const picture = async () => {
     await atRest(page);
@@ -256,8 +261,7 @@ test("a locked lever stays where it is, and a free one goes over", async ({
 test("nothing is drawn out of sight, and it catches up when it is seen", async ({
   page,
 }) => {
-  test.setTimeout(90_000);
-  await page.setViewportSize({ width: 390, height: 844 });
+  test.setTimeout(180_000);
   await openDrawn(page);
   await page.evaluate(() => scrollTo({ top: 3000, behavior: "instant" }));
   const before = await atRest(page);
@@ -276,13 +280,14 @@ test("nothing is drawn out of sight, and it catches up when it is seen", async (
 });
 
 test("everything is given back when you leave the page", async ({ page }) => {
-  test.setTimeout(120_000);
-  await page.setViewportSize({ width: 390, height: 844 });
+  test.setTimeout(180_000);
   await page.emulateMedia({ reducedMotion: "reduce" });
   await openDrawn(page);
   expect((await contextsOf(page)).alive).toBe(1);
   await page.getByRole("link", { name: "The story behind it" }).click();
-  await expect(page.locator("[data-drawn]")).toBeAttached({ timeout: 60_000 });
+  await expect(page.locator("[data-drawn]")).toBeAttached({
+    timeout: 60_000,
+  });
   // The same document went on, so the first one is still known, and must be gone.
   expect(await contextsOf(page)).toEqual({ all: 2, alive: 1 });
   await page.getByRole("link", { name: "Go to the levers" }).focus();
@@ -296,13 +301,12 @@ test("everything is given back when you leave the page", async ({ page }) => {
 });
 
 test("the review stays while somebody reads", async ({ page }) => {
-  test.setTimeout(90_000);
-  await page.setViewportSize({ width: 390, height: 844 });
+  test.setTimeout(180_000);
   await openDrawn(page);
   await page.waitForTimeout(6000);
   await expect(
     page.getByRole("button", { name: "A made-up line" }),
-  ).toHaveAttribute("aria-pressed", "true");
+  ).toHaveAttribute("aria-pressed", "true", { timeout: 30_000 });
 });
 
 test("a key that is pressed before the script arrives still counts", async ({
