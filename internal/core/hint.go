@@ -535,7 +535,7 @@ var hintRules = []HintRule{
 	{codes: []string{"record-stale"}, hint: "try: run 'verdict record <repo> <slug>' again on the " +
 		"current review, then post — record.json's decision predates the review or the bundle"},
 	{
-		codes: []string{"repair-exhausted"}, hint: "try: fix every error named in error.problems, " +
+		codes: []string{"repair-exhausted"}, hint: "try: fix every error that is listed, " +
 			"then re-run (check the round files)",
 		verbs: &verbLines{
 			demo: demoRerunHint,
