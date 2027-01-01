@@ -163,7 +163,8 @@ func missingTarget(q *Request, out *Resolved, local string) *core.RefusalError {
 
 // prOnly are the verbs that refuse a local review.
 var prOnly = map[string]bool{
-	"post": true, "ready": true, "pr-wait": true, "threads": true, "adopt": true, "calibrate": true, "drain": true, "fetch": true,
+	"post": true, "ready": true, "pr-wait": true, "threads": true, "threads resolve": true, "adopt": true, "calibrate": true,
+	"drain": true, "fetch": true,
 }
 
 // newestLocal is the target of the local review fetched last, "" without one.
@@ -177,18 +178,23 @@ func newestLocal(ctx context.Context, d Deps) string {
 	if err != nil {
 		return ""
 	}
-	state := readcommon.StateDir(root)
-	entries, _, err := readcommon.ReadDirLimit(state, bundleScanLimit)
-	if err != nil {
-		return ""
-	}
-	newest, at := "", time.Time{}
-	for _, e := range entries {
+	state, newest, at := readcommon.StateDir(root), "", time.Time{}
+	for _, e := range allEntries(state) {
 		if target, fetched := localReview(state, e); target != "" && fetched.After(at) {
 			newest, at = target, fetched
 		}
 	}
 	return newest
+}
+
+// allEntries is none where the folder has more than are read: one that was not
+// read could be newer.
+func allEntries(dir string) []os.DirEntry {
+	entries, more, err := readcommon.ReadDirLimit(dir, bundleScanLimit)
+	if err != nil || more {
+		return nil
+	}
+	return entries
 }
 
 // What is named is made to be copied into a shell, and the folder can come with

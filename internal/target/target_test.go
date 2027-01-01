@@ -6,12 +6,14 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/stainless-code/verdict/internal/core"
 	"github.com/stainless-code/verdict/internal/gitcmd"
+	"github.com/stainless-code/verdict/internal/readcommon"
 )
 
 type fakeGit struct {
@@ -348,9 +350,30 @@ func TestResolveNamesTheNewestLocalReview(t *testing.T) {
 	if got.Refusal == nil || !strings.Contains(got.Refusal.Message, "verdict journal acme/app local-new") || got.Pr != "" {
 		t.Errorf("resolved = %+v (%+v), want a refusal that names local-new", got, got.Refusal)
 	}
-	got = resolve(t, &fakeGit{}, d, &Request{Verb: "post"})
+	for _, verb := range []string{"post", "threads", "threads resolve"} {
+		got = resolve(t, &fakeGit{}, d, &Request{Verb: verb})
+		if got.Refusal == nil || strings.Contains(got.Refusal.Message, "local-") {
+			t.Errorf("%s: refusal = %+v, want no local review for a command that takes none", verb, got.Refusal)
+		}
+	}
+}
+
+// With more folders than are read, the newest one may be among the others.
+func TestResolveNamesNoReviewAsTheNewestOfAPart(t *testing.T) {
+	d := checkout(t, nil)
+	recordLocal(t, d, "local-old", 1)
+	root, err := d.RepoRoot(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range bundleScanLimit {
+		if err := os.Mkdir(filepath.Join(readcommon.StateDir(root), strconv.Itoa(i+1)), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got := resolve(t, &fakeGit{}, d, &Request{Verb: "show"})
 	if got.Refusal == nil || strings.Contains(got.Refusal.Message, "local-") {
-		t.Errorf("refusal = %+v, want no local review for a command that takes none", got.Refusal)
+		t.Errorf("refusal = %+v, want none named", got.Refusal)
 	}
 }
 
