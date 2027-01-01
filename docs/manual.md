@@ -2224,7 +2224,9 @@ line. Files verdict writes to disk are not folded, and neither is gate
 `detail` in the `--json` envelope, which carries the stored value verbatim for
 the human renderer to fold. A refusal's `error.message` carries the quoted
 values already folded, so it reads the same in both modes.
-`show`'s human form and `pr-wait`'s
+`show`'s human form is text: what the finding says, where, its evidence and its
+history, with a `|` before each line of the agent's text. `--json` has every field.
+`pr-wait`'s
 human-mode snapshots are JSON-shaped, so the fold touches only the bidi
 marks (U+061C, U+200E, U+200F) Go's encoder leaves unescaped, replacing each
 with a space; use `--json` when a machine consumes them.

@@ -15,6 +15,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -107,7 +108,11 @@ func Resolve(ctx context.Context, d Deps, q *Request) Resolved {
 	case ctx.Err() != nil:
 		out.Refusal = &core.RefusalError{Code: "canceled", Message: "canceled before target resolution completed"}
 	case out.Refusal == nil && incomplete(q, out):
-		out.Refusal = missingTarget(q, out)
+		local := ""
+		if !prOnly[q.Verb] {
+			local = newestLocal(ctx, d)
+		}
+		out.Refusal = missingTarget(q, out, local)
 	case out.Refusal == nil:
 		out.Refusal = hostConflict(out.provider, out.Host, q.Env, q)
 	}
@@ -136,7 +141,7 @@ func incomplete(q *Request, out *Resolved) bool {
 	return out.Repo == "" || (!q.RepoOnly && out.Pr == "")
 }
 
-func missingTarget(q *Request, out *Resolved) *core.RefusalError {
+func missingTarget(q *Request, out *Resolved, local string) *core.RefusalError {
 	switch {
 	case q.RepoOnly:
 		return core.TargetUnresolved("no <owner/repo> given and none could be read from a git checkout's origin remote; "+
@@ -148,8 +153,69 @@ func missingTarget(q *Request, out *Resolved) *core.RefusalError {
 		return core.TargetUnresolved("no pull request number given for %s and none could be inferred without a checkout on a branch; "+
 			"pass the target: verdict %s %s %s", out.Repo, q.Verb, out.Repo, q.prArg())
 	}
+	if local != "" {
+		return core.TargetUnresolved("no target given, and none can be inferred without an origin remote; "+
+			"the newest local review here is: verdict %s %s", q.Verb, local)
+	}
 	return core.TargetUnresolved("no target given and none could be inferred (that needs a git checkout with an origin remote); "+
 		"pass the target: verdict %s <owner/repo> %s, or a pull request URL", q.Verb, q.prArg())
+}
+
+// prOnly are the verbs that refuse a local review.
+var prOnly = map[string]bool{
+	"post": true, "ready": true, "pr-wait": true, "threads": true, "threads resolve": true, "adopt": true, "calibrate": true,
+	"drain": true, "fetch": true,
+}
+
+// newestLocal is the target of the local review fetched last, "" without one.
+// It is named and never taken: a command must not act on another review than
+// the one that is meant.
+func newestLocal(ctx context.Context, d Deps) string {
+	if d.RepoRoot == nil {
+		return ""
+	}
+	root, err := d.RepoRoot(ctx)
+	if err != nil {
+		return ""
+	}
+	state, newest, at := readcommon.StateDir(root), "", time.Time{}
+	for _, e := range allEntries(state) {
+		if target, fetched := localReview(state, e); target != "" && fetched.After(at) {
+			newest, at = target, fetched
+		}
+	}
+	return newest
+}
+
+// allEntries is none where the folder has more than are read: one that was not
+// read could be newer.
+func allEntries(dir string) []os.DirEntry {
+	entries, more, err := readcommon.ReadDirLimit(dir, bundleScanLimit)
+	if err != nil || more {
+		return nil
+	}
+	return entries
+}
+
+// What is named is made to be copied into a shell, and the folder can come with
+// somebody else's repository.
+var (
+	plainRepo = regexp.MustCompile(`^[A-Za-z0-9_.][A-Za-z0-9_.-]*(?:/[A-Za-z0-9_.][A-Za-z0-9_.-]*)+$`)
+	plainName = regexp.MustCompile(`^local-[A-Za-z0-9_.-]+$`)
+)
+
+// localReview is "" for what is none, and for one that a backtest made.
+func localReview(state string, e os.DirEntry) (target string, fetched time.Time) {
+	dir := state + "/" + e.Name()
+	if !e.IsDir() || !strings.HasPrefix(e.Name(), "local-") || readcommon.IsRegularNoFollow(dir+"/"+readcommon.BacktestMarkerFile) {
+		return "", time.Time{}
+	}
+	info, err := os.Lstat(dir + "/source.json")
+	repo := readcommon.BundleProject(dir)
+	if err != nil || !plainRepo.MatchString(repo) || !plainName.MatchString(e.Name()) {
+		return "", time.Time{}
+	}
+	return repo + " " + e.Name(), info.ModTime()
 }
 
 func fromURL(q *Request, out *Resolved) {

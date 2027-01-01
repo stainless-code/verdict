@@ -435,7 +435,7 @@ func (c *coordinator) causeLines() string {
 	for _, row := range c.failures {
 		phase := jq.StrOf(readcommon.FieldOf(row, keyPhase))
 		if cause := c.causes[phase]; cause != nil {
-			phases = append(phases, phase+" "+cause.Code+": "+cause.Message)
+			phases = append(phases, phase+" "+cause.Code+": "+cause.Message+namedProblems(cause))
 		} else {
 			phases = append(phases, phase+" "+jq.StrOf(readcommon.FieldOf(row, "code")))
 		}
@@ -447,6 +447,17 @@ func (c *coordinator) causeLines() string {
 		recovery = "; it cannot be resumed, so re-run without --resume to start a fresh execution"
 	}
 	return "; failed: " + strings.Join(phases, "; ") + recovery
+}
+
+// namedProblems is what is wrong with a reviewer's answer. One reviewer alone
+// has it listed below the message. Beside another one, only the message is
+// shown.
+func namedProblems(cause *core.RefusalError) string {
+	rows := errorRows(cause.Problems, cause.ProblemsTruncated)
+	if rows == "" {
+		return ""
+	}
+	return " (" + rows + ")"
 }
 
 func (c *coordinator) settleResumable(execution *panelcore.Execution) {

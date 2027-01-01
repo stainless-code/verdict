@@ -203,7 +203,7 @@ func checkRunRepairExhaustedHint(t *testing.T) {
 	t.Setenv("FAKE_REVIEW_SRC", src)
 	_, _, diag := runVerb(t, f, "--agent", "claude")
 	assertRunHint(t, diag, "byte-identical to round 1")
-	if !strings.Contains(diag, "try: fix every error named in error.problems") {
+	if !strings.Contains(diag, "try: fix every error that is listed") {
 		t.Errorf("not the repair-exhausted line:\n%s", diag)
 	}
 }

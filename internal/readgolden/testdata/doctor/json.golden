@@ -8,6 +8,7 @@ exit: 1
   "at": "0000-00-00T00:00:00Z",
   "next": "fix FAIL lines above (WARN lines are advisory), then re-run",
   "warnings": [
+    "token-scopes: gh could not read them from api.github.com",
     "api-reachable: cannot reach api.github.com with this token"
   ],
   "data": {
@@ -28,8 +29,8 @@ exit: 1
       {
         "name": "token-scopes",
         "severity": "warn",
-        "ok": true,
-        "detail": "no scopes header — fine-grained token, scopes proven at post time"
+        "ok": false,
+        "detail": "gh could not read them from api.github.com"
       },
       {
         "name": "git",
@@ -68,7 +69,7 @@ exit: 1
 --- stderr ---
 ok   gh-cli — 
 FAIL gh-auth — run gh auth login
-ok   token-scopes — no scopes header — fine-grained token, scopes proven at post time
+WARN token-scopes — gh could not read them from api.github.com
 ok   git — check-tree/verify available
 WARN api-reachable — cannot reach api.github.com with this token
 ok   storage-writable — cwd writable — .verdict/state/ created on first fetch

@@ -252,7 +252,7 @@ read-only-tool	try: restart the MCP server without --read-only
 read-only-tool (lsp)	try: restart verdict lsp without --read-only
 record-failed	try: address the cause above, then re-run the same command
 record-stale	try: run 'verdict record <repo> <slug>' again on the current review, then post — record.json's decision predates the review or the bundle
-repair-exhausted	try: fix every error named in error.problems, then re-run (check the round files)
+repair-exhausted	try: fix every error that is listed, then re-run (check the round files)
 repair-exhausted (demo)	try: re-run for a fresh bundle, or with another agent (--agent <name>) if this one repeats the problem named above; --keep keeps the bundle to inspect
 report-failed	try: run the fetch/record step named above first, then re-run
 requirement-blocked	try: address the cause above, then re-run the same command

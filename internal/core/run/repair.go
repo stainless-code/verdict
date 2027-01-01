@@ -11,7 +11,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -193,9 +192,7 @@ func unrepaired(ref *core.RefusalError, args *launchArgs, rep *core.RunRepair) *
 		return ref
 	}
 	problems := rep.Attempts[len(rep.Attempts)-1].Problems
-	rows := handOffRows(problems, len(slices.DeleteFunc(slices.Clone(problems), func(p core.Problem) bool {
-		return p.Level != core.ProblemLevelError
-	})))
+	rows := errorRows(problems, rep.Attempts[len(rep.Attempts)-1].Truncated)
 	if rows == "" {
 		return ref
 	}
@@ -349,6 +346,22 @@ func handOffRows(problems []core.Problem, total int) string {
 		out += fmt.Sprintf("; +%d more", more)
 	}
 	return out
+}
+
+// errorRows names the errors among problems. left is how many more the check
+// did not keep. Some of those can be warnings, so they are told apart.
+func errorRows(problems []core.Problem, left int) string {
+	total := 0
+	for i := range problems {
+		if problems[i].Level == core.ProblemLevelError {
+			total++
+		}
+	}
+	rows := handOffRows(problems, total)
+	if rows != "" && left > 0 {
+		rows += fmt.Sprintf("; %d more problem(s) not listed", left)
+	}
+	return rows
 }
 
 func neverValidRefusal(attempt *core.RunAttempt, produced, check recordcore.CheckResult,
