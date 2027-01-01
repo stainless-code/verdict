@@ -34,10 +34,14 @@ const say = async (command: string): Promise<string> =>
   (await shop.run(command)).output;
 
 await say("git add cart.js && verdict fetch-local acme/shop w --staged");
-// Without the stand-ins, every agent that may start is one that isn't installed.
+// A folder with what Verdict itself needs and no agent: neither a stand-in, nor one that is
+// installed on this computer. So every agent that may start is one that isn't installed.
+await say(
+  `only="$(dirname "$(command -v verdict)")/only" && mkdir "$only" && for tool in git sh bwrap sandbox-exec; do ln -s "$(command -v "$tool" || echo /nowhere)" "$only/$tool"; done`,
+);
 const run = (agent: string, consent = ""): Promise<string> =>
   say(
-    `PATH=$(dirname "$(command -v verdict)")/only:/usr/bin:/bin "$(command -v verdict)" run acme/shop local-w --agent ${agent} ${consent}`,
+    `PATH="$(dirname "$(command -v verdict)")/only" "$(command -v verdict)" run acme/shop local-w --agent ${agent} ${consent}`,
   );
 const known = /known: ([^;]+);/u
   .exec(await run("nobody"))![1]!
