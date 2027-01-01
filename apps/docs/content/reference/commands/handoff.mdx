@@ -1,0 +1,52 @@
+---
+title: verdict handoff
+seo:
+  title: "verdict handoff: a task for another agent"
+description: Turn the open findings of a review into one Markdown text that you can give to any agent or to a colleague to work through.
+sidebar:
+  label: handoff
+---
+
+All open findings as one text, for a colleague or for an agent that doesn’t know Verdict:
+
+{/* shop: real */}
+
+```sh
+verdict handoff acme/shop local-work > findings-local-work.md
+```
+
+{/* written: facts */}
+
+| At a glance | `handoff` |
+| --- | --- |
+| It writes | Nothing |
+| It goes online | No |
+| It starts your agent | No |
+
+{/* end */}
+
+It takes what is open and important or worse. `--min-severity informational` takes everything, and `--paths "src/**"` only some files. If there is nothing, it refuses with `no-open-findings`, so a script notices.
+
+The text begins with a warning for the reader: findings quote code from the change, and somebody could have written an instruction into that code. [`fix`](/reference/commands/fix) is for one finding and keeps count of the tries.
+
+## All options
+
+{/* written: help */}
+
+```text
+handoff <owner/repo> <pr> [--min-severity <s, default important>] [--paths <glob>]...
+      [--format md] [--json]
+  one markdown projection of the open inline findings fix would take (no host
+  read, nothing written): per finding its sig, path:line, severity, rigor, fix
+  text, cited kb rules, and the verify command the bundle records, plus the
+  brief fix prints for it, verbatim from the same builder. Selection is the
+  fix --all selector: open inline at or above --min-severity, narrowed by
+  repeatable portable --paths globs. Nothing at the floor refuses
+  no-open-findings, naming the floor and the globs; --json carries the same
+  rows and the same brief text, and both open with the untrusted-data
+  caution: finding prose quotes PR content an attacker controls. --format
+  md wins over REVIEW_OUTPUT_FORMAT=json (flags outrank env); both --json
+  and --format md on one command line is a usage error.
+```
+
+{/* end */}

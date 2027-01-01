@@ -1,6 +1,7 @@
 {
   "name": "Verdict",
   "short_name": "Verdict",
+  "description": "Code review with your own coding agent, and a plain answer",
   "icons": [
     {
       "src": "/verdict/web-app-manifest-192x192.png",
@@ -15,7 +16,7 @@
       "purpose": "maskable"
     }
   ],
-  "theme_color": "#ae2a1e",
-  "background_color": "#fafafa",
+  "theme_color": "#e0402f",
+  "background_color": "#ededea",
   "display": "standalone"
 }

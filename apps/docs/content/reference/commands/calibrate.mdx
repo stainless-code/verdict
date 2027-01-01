@@ -1,0 +1,58 @@
+---
+title: verdict calibrate
+seo:
+  title: "verdict calibrate: compare with what happened"
+description: Compare the findings of a review with what became of them on the pull request, and see how often each kind was right.
+sidebar:
+  label: calibrate
+---
+
+The review is on the pull request. What became of the findings?
+
+{/* shop: posted */}
+
+```sh
+verdict calibrate acme/shop 12
+```
+
+```text
+…
+6a0a0aed [open] cart.js:6 — thread still open kb:6a0a0aed4d22ad47ed285bc6c7a0b3741b51f5a8,open,important,cart.js:6,open,thread still open
+precision: fixed=0 resolved-unfixed=0 open=1 unknown=0 (judged 1)
+…
+```
+
+{/* written: facts */}
+
+| At a glance | `calibrate` |
+| --- | --- |
+| It writes | `calibration.json`, in the folder of the review |
+| It goes online | Reads from your code host |
+| It starts your agent | No |
+
+{/* end */}
+
+A finding counts as fixed when its comment is closed and its file has changed after the review. If the comment was closed and nothing changed, it was probably wrong. What can’t be known stays `unknown`.
+
+It changes no rule by itself. For your own reviews, `--probe` works without a pull request: it goes by what you said in [`triage`](/reference/commands/triage). See [Was the review right?](/guides/was-it-right)
+
+## All options
+
+{/* written: help */}
+
+```text
+calibrate <owner/repo> <pr> [--reactions [--reaction-reason TEXT]] [--probe [--judge SIG:VERDICT[:HELPFUL]]... [--judge-file PATH]] [--json]
+  join findings against live ground truth (thread states + files changed since the
+  review head). Read-only; reports outcomes + tier precision, never auto-tunes.
+  --probe grades closed findings offline against recorded triage dispositions
+  (addressed = real, false-positive = false, else unknown — never forced)
+  into additive .verdict/state/<bundle>/kb-grades.jsonl rows; writes nothing else,
+  needs no post record, touches no network. Baseline columns
+  (verdict/rule/helpful) regenerate from findings.json every run; agent
+  judgments arrive via --judge/--judge-file, are validated against known
+  sigs (unknown sigs refuse typed), and merge as agent_verdict/agent_helpful/
+  agreement columns that may diverge from the baseline — the agreement rate
+  over judged rows is the evidence number.
+```
+
+{/* end */}

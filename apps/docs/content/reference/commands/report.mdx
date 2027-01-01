@@ -1,0 +1,60 @@
+---
+title: verdict report
+seo:
+  title: "verdict report: see all findings"
+description: List the findings of a review by importance, with what it cost and how risky the change is, or save them as SARIF, Markdown or HTML.
+sidebar:
+  label: report
+---
+
+All findings of a review, the most important ones first:
+
+{/* shop: real */}
+
+```sh
+verdict report acme/shop local-work
+```
+
+```text
+report: .verdict/state/local-work (1 shown) open=1 head=15b5ff9
+1. [open] important  cart.js:6  Without a coupon this throws, so every normal cart fails. (6a0a0aed)
+by category: untagged 1
+not a real problem? verdict triage acme/shop local-work --sig 6a0a0aed --status false-positive --rationale "<why, 30 characters or more>"
+next: fix the open findings or dismiss them, then fetch, review and record again
+```
+
+{/* written: facts */}
+
+| At a glance | `report` |
+| --- | --- |
+| It writes | Nothing, unless you name a file |
+| It goes online | No |
+| It starts your agent | No |
+
+{/* end */}
+
+| You want | Write |
+| --- | --- |
+| Also what is fixed or dismissed | `--status all` |
+| Only one kind | `--category security` |
+| What it cost | `--cost` |
+| How risky the change is | `--risk` |
+| What differs from an older review | `--compare local-before` |
+| A file for GitHub’s security tab | `--sarif findings.sarif` |
+| Web pages to pass on | `--html out/` |
+
+With an issue, it also lists each point and its answer. For a closed finding, it says who closed it, when and why.
+
+Its exit code is 0 even when findings are open. For a yes or a no, there is [`gate`](/reference/commands/gate). To look at reviews in the browser, use [`serve`](/reference/commands/serve).
+
+## All options
+
+{/* written: help */}
+
+```text
+report --html <dir> [--root <dir>]
+  export the six dashboard views as static HTML and data.json; no listener or host calls.
+report <owner/repo> <pr> [--status all|open|addressed|wont-fix|false-positive|deferred] [--kind inline|section|all]
+```
+
+{/* end */}

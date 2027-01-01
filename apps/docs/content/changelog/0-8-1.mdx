@@ -1,0 +1,20 @@
+---
+title: Verdict 0.8.1
+seo:
+  title: Verdict 0.8.1, what changed
+description: "Better hints when a review fails: where the quoted line really is, what your agent did wrong, and which command to try next."
+type: changelog
+slug: changelog/0-8-1
+date: 2026-11-30
+changelog:
+  version: 0.8.1
+---
+
+## Fixed
+
+- **A wrong quote gets a better answer: “it’s on line 12, you said 10”.** So the agent can correct it in the second round.
+- **Many warnings can’t hide an error.** After 50 problems, each error still counts.
+- **Codex keeps its own sandbox** when you pass it a setting after `--`.
+- **A hint only names options that the command has.**
+
+Every detail is in [the release on GitHub](https://github.com/stainless-code/verdict/releases/tag/v0.8.1).

@@ -1,0 +1,246 @@
+---
+/**
+ * A release on /changelog: a lever in a frame that goes down the whole list. Over is what
+ * is new, back is what you have. The page sets `data-new` on the item, `data-first` on the
+ * newest one while nothing is chosen, and `--turn` for how long this one waits.
+ */
+interface Props {
+  version: string;
+  isSmall: boolean;
+  isWarning: boolean;
+}
+
+const { version, isSmall, isWarning } = Astro.props;
+---
+
+<div
+  aria-hidden="true"
+  class:list={["place", isSmall && "small", isWarning && "warning"]}
+>
+  <div class="stand">
+    <i class="slot"></i>
+    <div class="arm">
+      <i class="blade"></i>
+      <i class="grip"></i>
+      <b>{version}</b>
+    </div>
+  </div>
+</div>
+
+<style>
+  .place {
+    --metal: linear-gradient(
+      180deg,
+      #8b8b86,
+      #ffffff 30%,
+      #c4c4bf 58%,
+      #62625d
+    );
+    --ribs: repeating-linear-gradient(
+      180deg,
+      #8d8d88 0 2px,
+      #e4e4df 2px 4px,
+      #4b4b47 4px 7px
+    );
+    --rail: 1.75rem;
+    position: relative;
+  }
+
+  :global(:root[data-theme="dark"]) .place {
+    --metal: linear-gradient(
+      180deg,
+      #3a3a38,
+      #c9c9c4 30%,
+      #7a7a75 58%,
+      #262624
+    );
+    --ribs: repeating-linear-gradient(
+      180deg,
+      #4d4d4a 0 2px,
+      #85857f 2px 4px,
+      #141413 4px 7px
+    );
+  }
+
+  /* The ribs in which the levers stand. They join those of the next release. */
+  .place::before {
+    content: "";
+    position: absolute;
+    inset-block: calc(-1 * var(--gap));
+    inset-inline-start: 0;
+    width: var(--rail);
+    background:
+      linear-gradient(
+        90deg,
+        rgb(0 0 0 / 0.5),
+        rgb(255 255 255 / 0.28) 35%,
+        rgb(0 0 0 / 0) 60%,
+        rgb(0 0 0 / 0.55)
+      ),
+      var(--ribs);
+    box-shadow: 0 0 0 1px rgb(0 0 0 / 0.35);
+  }
+
+  .stand {
+    position: sticky;
+    top: 5.5rem;
+    height: 5rem;
+  }
+
+  i {
+    position: absolute;
+    display: block;
+  }
+
+  .slot {
+    inset-inline-start: 0.25rem;
+    top: 0.75rem;
+    bottom: 0.75rem;
+    width: calc(var(--rail) - 0.5rem);
+    border-radius: 0.1875rem;
+    background: #0b0b0a;
+    box-shadow: 0 1px 0 rgb(255 255 255 / 0.3);
+  }
+
+  /* It turns where it goes into the frame. */
+  .arm {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    inset-inline: calc(var(--rail) / 2) 0;
+    transform-origin: 0 50%;
+    rotate: -9deg;
+    transition: rotate 420ms cubic-bezier(0.3, 1.5, 0.5, 1);
+    transition-delay: var(--turn, 0ms);
+  }
+
+  .blade {
+    top: calc(50% - 0.25rem);
+    right: 1.5rem;
+    left: 0;
+    height: 0.5rem;
+    border-radius: 0.125rem;
+    background: linear-gradient(180deg, #55554f, #1b1b1a 45%, #0b0b0a);
+    box-shadow: 0 6px 6px -3px rgb(0 0 0 / 0.4);
+  }
+
+  .grip {
+    top: calc(50% - 0.375rem);
+    right: 0;
+    width: 2.25rem;
+    height: 0.75rem;
+    border-radius: 0.25rem 0.375rem 0.375rem 0.25rem;
+    background: var(--metal);
+    box-shadow:
+      0 0 0 0.5px rgb(0 0 0 / 0.4),
+      0 6px 6px -3px rgb(0 0 0 / 0.4);
+  }
+
+  b {
+    position: absolute;
+    top: calc(50% - 1.375rem);
+    left: 1.5rem;
+    display: grid;
+    place-items: center;
+    width: 5.75rem;
+    height: 2.75rem;
+    border-radius: 0.6875rem;
+    background: var(--sc-steel);
+    box-shadow:
+      inset 0 1px 0 var(--sc-highlight),
+      inset 0 0 0 1px var(--sc-rule),
+      0 8px 12px -6px rgb(0 0 0 / 0.5);
+    color: var(--sc-ink);
+    font: 750 1.25rem / 1 var(--blume-font-mono);
+    letter-spacing: -0.05em;
+    transition:
+      background-color 200ms ease,
+      color 200ms ease;
+    transition-delay: var(--turn, 0ms);
+  }
+
+  .small .stand {
+    height: 3.5rem;
+  }
+
+  .small .arm {
+    right: 1.5rem;
+  }
+
+  .small b {
+    top: calc(50% - 1.0625rem);
+    width: 4.75rem;
+    height: 2.125rem;
+    border-radius: 0.5rem;
+    font-size: 1rem;
+  }
+
+  :global(:is([data-new], [data-first])) .arm {
+    rotate: 9deg;
+  }
+
+  :global(:is([data-new], [data-first])) b {
+    background: #0b0b0a;
+    box-shadow:
+      inset 0 0 0 1px rgb(255 255 255 / 0.22),
+      0 8px 12px -6px rgb(0 0 0 / 0.5);
+    color: #ffffff;
+  }
+
+  /* After the others, because it stays red whether it is over or back. */
+  .place.warning b {
+    background: #b5301f;
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.35),
+      0 8px 12px -6px rgb(0 0 0 / 0.5);
+    color: #ffffff;
+  }
+
+  @media (max-width: 47rem) {
+    .place {
+      --rail: 1rem;
+    }
+
+    .stand,
+    .small .stand {
+      height: 3.5rem;
+    }
+
+    .slot {
+      inset-inline-start: 0.1875rem;
+      width: calc(var(--rail) - 0.375rem);
+    }
+
+    .arm,
+    .small .arm {
+      right: 0;
+    }
+
+    .blade {
+      right: 0.5rem;
+    }
+
+    .grip {
+      top: calc(50% - 0.25rem);
+      width: 1rem;
+      height: 0.5rem;
+    }
+
+    b,
+    .small b {
+      top: calc(50% - 0.875rem);
+      left: 0.75rem;
+      width: 3.875rem;
+      height: 1.75rem;
+      border-radius: 0.4375rem;
+      font-size: 0.8125rem;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .arm,
+    b {
+      transition: none;
+    }
+  }
+</style>

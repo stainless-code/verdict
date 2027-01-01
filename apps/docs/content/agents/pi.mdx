@@ -1,0 +1,73 @@
+---
+title: Verdict with pi
+seo:
+  title: Code review with pi and Verdict
+description: Let pi review your changes or pull requests, with a small or a local model if you like. Install, first review, and what it may do meanwhile.
+---
+
+Install pi and sign in with `/login` inside it. Then it can review:
+
+{/* shop: change */}
+
+```sh
+git add cart.js
+verdict fetch-local acme/shop work --staged
+verdict run acme/shop local-work --agent pi
+verdict record acme/shop local-work
+verdict gate acme/shop local-work --max-severity important
+```
+
+```text
+…
+gate: findings     fail  1 open finding(s) at-or-above important: cart.js:6 (6a0a0aed)
+…
+gate: FAIL (1 fail, 3 pass, 1 skip)
+…
+```
+
+It works the same way for [a pull request](/review/pull-request).
+
+## A model on your own computer
+
+Then no provider gets your code. Two things are needed.
+
+First, pi has to know the model. That is a file of pi, and its documentation has the details:
+
+{/* not run: system */}
+
+```json title="~/.pi/agent/models.json"
+{
+  "providers": {
+    "ollama": {
+      "baseUrl": "http://localhost:11434/v1",
+      "api": "openai-completions",
+      "apiKey": "ollama",
+      "models": [{ "id": "qwen3-coder:30b" }]
+    }
+  }
+}
+```
+
+Second, the sandbox closes everything on your own computer, also your model. Open its port:
+
+{/* not run: system */}
+
+```json title="~/.config/verdict/settings.json"
+{ "sandbox": { "loopback_ports": [11434] } }
+```
+
+Then name the model:
+
+```sh
+verdict run acme/shop local-work --agent pi --timeout 1800 -- --provider ollama --model qwen3-coder:30b
+```
+
+A model at home is slower, so give it more time than the usual five minutes. A small one also skips more. That is where Verdict helps most: it sends a wrong quote back, and counts the lines that weren’t read.
+
+## What can it do while it reviews?
+
+It reads the repository and writes its answer. It has no shell, and pi has no tool for the web. It ignores the settings, extensions and MCP servers of the repository. Extensions that you have installed yourself stay on.
+
+## What does it cost?
+
+pi reports the cost of each call. For a model without a price, such as one of your own, Verdict says that it doesn’t know, and never writes 0. [What does a review cost?](/guides/cost) has more.

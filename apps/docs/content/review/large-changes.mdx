@@ -1,0 +1,82 @@
+---
+title: A very large change
+seo:
+  title: Review a pull request that is too large
+description: A change over 512,000 bytes is refused instead of skimmed. Leave files out, narrow it down, or cut it into parts and read every part.
+---
+
+Verdict refuses a change of more than 512,000 bytes. An agent that gets too much at once skims it, and then the review looks complete and isn’t.
+
+Here, a file with 30,000 prices is staged:
+
+{/* shop: large */}
+
+```sh
+verdict fetch-local acme/shop big --staged
+```
+
+```text
+…
+candidates (suggested scopes — re-run narrowed, nothing auto-narrowed):
+- [slice] re-fetch with --chunk to review prices.js as line-range slices (~997917 bytes)
+- [paths] re-fetch narrowed to -- prices.js (~997917 bytes)
+- [paths] re-fetch with --ignore prices.js (~318 bytes across 1 file(s))
+- [range] split the range in half (~499118 bytes each): fetch-local --range/--base, fetch --base-sha/--since
+…
+```
+
+Those are your ways out, with real numbers. The first is often the right one.
+
+## Leave files out
+
+Is most of it a file that a program wrote? Then nobody has to review it:
+
+```sh
+verdict fetch-local acme/shop big --staged --ignore prices.js
+```
+
+```text
+…
+done: .verdict/state/local-big/source.json .verdict/state/local-big/full.diff .verdict/state/local-big/toc.txt .verdict/state/local-big/roles.txt (2 files)
+…
+```
+
+Lockfiles and other generated files are left out already. [Leave files out](/rules/leave-out) does it for good.
+
+## Cut it into parts
+
+With `--chunk`, Verdict cuts the change into parts that fit. A folder stays together where it can, with its tests. A file that is too large by itself is cut between two changes:
+
+```sh
+verdict fetch-local acme/shop big --staged --chunk
+```
+
+```text
+…
+» sliced prices.js into 2 line-range slices
+» chunked: 3 chunk(s) at or under 512000 bytes + .verdict/state/local-big/chunks/manifest.json
+done: .verdict/state/local-big/source.json .verdict/state/local-big/full.diff .verdict/state/local-big/toc.txt .verdict/state/local-big/roles.txt (2 files)
+…
+```
+
+Then go on as always. It is still one review with one answer, and your agent has to name each part that it read. A part that is missing stops the merge.
+
+## Take less
+
+A smaller range, or only some of the files:
+
+```sh
+verdict fetch-local acme/shop cart --staged -- cart.js
+```
+
+```text
+…
+done: .verdict/state/local-cart/source.json .verdict/state/local-cart/full.diff .verdict/state/local-cart/toc.txt .verdict/state/local-cart/roles.txt (1 files)
+…
+```
+
+This reviews what you name, and nothing says that you still have to look at the rest. For a pull request, the best answer is often to ask for two smaller ones.
+
+## Can I raise the limit?
+
+Yes, with `REVIEW_MAX_BYTES`, or with `max_bytes` in [the rules for your repository](/rules/settings). Then nothing is cut, and your agent gets all of it at once. A pull request can’t raise the limit for itself.

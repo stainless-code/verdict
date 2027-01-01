@@ -1,0 +1,148 @@
+---
+title: Every pull request
+seo:
+  title: AI code review in CI with your own agent
+description: Review every pull request on your own runner with your own key, and let the answer pass or fail the build. For GitHub, GitLab and Forgejo.
+search:
+  boost: 2
+  keywords: ["github merge", "block a merge", "stop a merge", "required check", "status check", "branch protection", "ruleset", "github actions"]
+---
+
+Verdict writes the file for your CI. It then runs on your own runner, with your own key, and its answer passes or fails the build.
+
+{/* shop: clean */}
+
+```sh
+verdict init --ci github --agent claude
+```
+
+```text
+…
+wrote: .verdict/config.json
+wrote: .verdict/kb.jsonl
+wrote: .verdict/.gitignore
+wrote: .github/workflows/verdict-review.yml
+…
+next: add the step that installs claude to .github/workflows/verdict-review.yml, unless your runner has it (a comment there marks the place), commit .github/workflows/verdict-review.yml with .verdict/, set the repository secret ANTHROPIC_API_KEY (a key with a spend limit at your provider), set the repository variable VERDICT_VERSION to a release with run --agent, then open a pull request
+```
+
+The folder `.verdict` holds [the rules for your repository](/rules/settings). Commit it together with the file.
+
+## Does it change what is there?
+
+No. When your repository has rules, they stay as they are, and only the file for the CI is new. When that file exists too, Verdict stops and changes nothing. This prints today’s version, so that you can compare:
+
+```sh
+verdict init --ci github --agent claude --print
+```
+
+`--force` would replace your file. It prints each line that gets lost.
+
+## Three things that only you can do
+
+1. **The key of your model.** Store it as a secret of the repository, under the name `ANTHROPIC_API_KEY`. With `--key-secret NAME` you choose another name.
+2. **The version of Verdict.** Create the repository variable `VERDICT_VERSION`, for example with `v0.13.4`. So an update comes when you want it.
+3. **Your agent.** The runner has to have it, because Verdict never downloads one. Add this step before “Agent review”:
+
+{/* not run: installs */}
+
+```yaml title=".github/workflows/verdict-review.yml"
+- name: Install the agent
+  run: npm install -g @anthropic-ai/claude-code
+```
+
+Then open a pull request, and look at the run.
+
+**Set a limit for the cost,** best on the key itself, at your provider. For each run, add `--max-cost-usd` to the line with `verdict run`: [Limits in CI](/guides/cost#in-ci).
+
+## Does the runner have a sandbox?
+
+The file takes care of it. Its step “Prepare the review sandbox” tries the sandbox first. When it doesn’t work, the step installs `bubblewrap`. On Ubuntu 24.04, it also loads the rule of Ubuntu that lets `bubblewrap` work, and no other program. macOS has a sandbox of its own.
+
+**When that isn’t enough, the run stops there,** before your agent costs anything, and the message says what is missing. That is mostly a job in a container, as with GitLab’s Docker runners. Take a virtual machine for the job, such as a runner of GitHub, or [prepare the runner once](https://github.com/stainless-code/verdict/blob/main/docs/ci-recipe.md#the-review-sandbox-on-a-runner).
+
+## Let it stop a merge
+
+In the rules for your branch on GitHub, require the check “review + merge gate”. The file asks for this:
+
+{/* not run: account */}
+
+```sh
+verdict gate "$VERDICT_REPOSITORY" "$VERDICT_PR" --max-severity important --require-head --live auto
+```
+
+A finding that is important or critical stops the merge. So does a point of the issue that isn’t met, a part that nobody has read, an open comment, or a review of an older commit.
+
+To make it milder, write `critical` into that line. To make it stricter, write `informational`: then every finding counts. [What stops a merge?](/rules) has the other rules.
+
+A check that is wrong too often is soon ignored. So [dismiss what is wrong](/guides/sort-findings), and Verdict remembers it.
+
+## What happens in each run?
+
+1. It fetches the pull request and its comments.
+2. It asks [whether it is worth a review](/guides/wait-for-checks). A draft or a conflict ends the run here with a no, before your agent costs anything.
+3. Your agent reviews. It doesn’t get the token of GitHub, only the key of its model.
+4. Verdict posts one review.
+5. The gate answers.
+
+**A pull request that changes only files that are left out passes unread.** That is a lockfile, `dist` or `vendor`, for example. No agent starts, the posted text says that nothing was reviewed, and the check is green. To have such a folder read, [bring it back](/rules/leave-out#leave-out-more).
+
+Pushing again cancels the run that is under way.
+
+The step “Install the review skill” gives your agent the instructions of Verdict. In `.verdict/config.json` stand two invented names, `lead` and `lens-1`: [replace or delete them](/rules/settings#start-with-a-template).
+
+## What will your security team ask?
+
+### Can a pull request change this file, and pass itself?
+
+**Yes.** GitHub runs the file as it is [in the pull request](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request). So whoever can push a branch to your repository can take the gate out of the file, or use the key of your model for something else. A pull request from a fork can’t: it is skipped, and gets no key.
+
+The rules in `.verdict` are safe from this, because Verdict reads them from the branch that the pull request goes into. For the file, GitHub has a protection: name [an owner for `.github/`](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners) in `CODEOWNERS`, and require a review from code owners.
+
+### Which versions run?
+
+| What | Which version |
+| --- | --- |
+| Verdict | The one in `VERDICT_VERSION`. Without that variable, the run stops |
+| The action that downloads it, with `# v0.7.0` beside it | Fixed to one commit. The number is the one of the action, not of Verdict |
+| Your agent | **The newest one**, with the step above. To fix it, add `@` and a version to its name there |
+
+### Does it have to be a key that is billed for each call?
+
+Not with Claude Code. `claude setup-token` makes [a token for your subscription](https://code.claude.com/docs/en/authentication#generate-a-long-lived-token). Store it as the secret `CLAUDE_CODE_OAUTH_TOKEN`, and change one line in the step “Agent review”:
+
+{/* not run: account */}
+
+```yaml title=".github/workflows/verdict-review.yml"
+CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+```
+
+It takes the place of the line with `ANTHROPIC_API_KEY`. This comes from the documentation of Claude Code, and nobody has run it for this page.
+
+### What can your agent reach?
+
+It can read your repository and most other files on the runner. It can’t read the usual places for keys and logins, nor files in your repository that are named like a secret, such as `.env`. So don’t leave a key in another place on a runner of your own.
+
+It doesn’t get the token of GitHub, and it has no tool for the web. On Linux, the sandbox lets nothing through but what goes to its model. [What the agent can reach](/concepts/sandbox) has the whole list.
+
+## Pull requests from forks
+
+They are skipped, because GitHub gives them no secrets. A skipped check counts as passed. So look at them yourself: [A change from a stranger](/review/from-strangers).
+
+## Ask for another review
+
+With `--comment-trigger`, a comment with the text `/verdict` starts another review. Only people who can write to the repository can do that. GitHub needs the file on your main branch first.
+
+## GitLab and Forgejo
+
+| What | GitLab | Forgejo |
+| --- | --- | --- |
+| Command | `verdict init --ci gitlab` | `verdict init --ci forgejo` |
+| The file | `.gitlab/ci/verdict-review.yml` | `.forgejo/workflows/verdict-review.yml` |
+| The token | A project access token with the scope `api`, as the variable `GITLAB_TOKEN` | The one of the runner, nothing to do |
+| Also on the runner | `glab`, `bash`, `curl`, `tar` | `cosign`, or `require-signature: 'false'` |
+| What to require | The job `verdict-review` | The check “review + merge gate” |
+
+Your key, the version and the agent are the same as above. The sandbox needs more care there, because these jobs often run in a container: [Does the runner have a sandbox?](#does-the-runner-have-a-sandbox) If you already have a `.gitlab-ci.yml`, Verdict leaves it alone and prints the lines to add.
+
+On GitHub, there is also [an action](/reference/action), if you want to build the steps yourself. For another CI, use the same commands: `fetch`, `run`, `post` and `gate`.

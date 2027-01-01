@@ -1,0 +1,48 @@
+---
+title: verdict check-tree
+seo:
+  title: "verdict check-tree: is the working tree clean?"
+description: Stop a script when files have changed that it did not expect. Folders in which Verdict keeps its own reviews do not count.
+sidebar:
+  label: check-tree
+---
+
+For scripts: stop here if somebody has changed files that aren’t committed.
+
+{/* shop: change */}
+
+```sh
+verdict check-tree
+```
+
+```text
+check-tree: dirty worktree — commit or stash first:
+ M cart.js
+```
+
+{/* written: facts */}
+
+| At a glance | `check-tree` |
+| --- | --- |
+| It writes | Nothing |
+| It goes online | No |
+| It starts your agent | No |
+
+{/* end */}
+
+The exit code is 1 when there are such files, and 0 when there are none. Reviews in `.verdict/state/` don’t count. If your script changes files on purpose, name how they begin:
+
+```sh
+verdict check-tree --expect cart.js
+```
+
+## All options
+
+{/* written: help */}
+
+```text
+check-tree [--expect <prefix,...>] [--json]
+  refuse on unexpected dirt (own .verdict/state/ scratch ignored). No network. Machine clean-tree gate for mutating modes.
+```
+
+{/* end */}

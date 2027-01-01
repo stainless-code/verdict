@@ -1,0 +1,1852 @@
+---
+title: All errors
+seo:
+  title: Verdict error codes and how to fix them
+description: Every code that Verdict can refuse with, what causes it and how to go on. Search for the code that you see.
+---
+
+When Verdict refuses, it prints a sentence and a hint that starts with `try:`. With `--json`, the short code from this page is in `error.code`. Look for it here with your browser’s search, or open its address: `/reference/errors#diff-too-large`.
+
+These come up most often:
+
+| Code | In short |
+| --- | --- |
+| [`agent-has-shell`](#agent-has-shell) | This agent can run commands. [Do you accept that?](/agents#what-does-the-consent-mean) |
+| [`review-sandbox-unavailable`](#review-sandbox-unavailable) | There is no sandbox. On Linux, install `bubblewrap` |
+| [`review-insufficient`](#review-insufficient) | The agent hasn’t shown that it read everything. Run it again, or take a larger model |
+| [`diff-too-large`](#diff-too-large) | [A very large change](/review/large-changes) |
+| [`missing-bundle`](#missing-bundle) | Get the change first, with `fetch` or `fetch-local` |
+| [`auth-missing`](#auth-missing) | Log in to your code host. `verdict doctor` shows what is missing |
+
+A `no` from the gate isn’t an error and has no code: [What stops a merge?](/rules)
+
+## A
+
+### `adopt-failed`
+
+The findings of your own review couldn’t be moved to the pull request. The message names the file that got in the way.
+
+**Do this:** Correct that, then run `verdict adopt` again.
+
+### `agent-failed`
+
+Your agent stopped with an error. Verdict passes on what it said, for example that the limit of your plan is reached.
+
+**Do this:** If it’s a limit, wait, or take another agent with `--agent`. Otherwise start the agent once by itself and see whether it works. Its last lines are in `launcher.json`, in the folder of the review.
+
+### `agent-has-shell`
+
+The model of this agent can run commands, and Verdict can’t forbid it. A pull request could talk it into one. Nothing was started.
+
+**Do this:** Take [an agent that needs no consent](/agents). Or accept it for changes that you trust, with `--allow-agent-shell`. In the GitHub Action: `allow-agent-shell: true`.
+
+### `agent-mismatch`
+
+There is a program with the name of this agent, but it is another program.
+
+**Do this:** Put the right one first in your `PATH`. Or give its full path under [`agents`](/reference/settings#agents) in your settings.
+
+### `agent-missing`
+
+This agent isn’t installed, or Verdict can’t find it.
+
+**Do this:** Install it, or name one that you have: `--agent claude`. In a terminal, `claude --version` has to answer.
+
+### `agent-record-failed`
+
+Verdict couldn’t write down how it started your agent.
+
+**Do this:** Check that you may write into `.verdict/state/`, then run the review again.
+
+### `agent-runs-code`
+
+This agent starts programs of its own, such as a language server, and they could run code from the change. Or it gives its model the tools of your MCP servers, as `continue` does. Nothing was started.
+
+**Do this:** Take [an agent that needs no consent](/agents). Or accept it for changes that you trust, with `--allow-agent-tooling`.
+
+### `agent-spawn-failed`
+
+Your agent is there, but it couldn’t be started. The message says why.
+
+**Do this:** Start it once by hand. If that works, look at the folder that the message names.
+
+### `agent-timeout`
+
+Your agent didn’t finish in time. The usual limit is 300 seconds.
+
+**Do this:** Give it more: `--timeout 900`. If the message is about Git and not about the agent, look for another Git command that hangs in this repository.
+
+### `already-adopted`
+
+This pull request has findings already, so the ones of your own review can’t be moved in.
+
+**Do this:** Fetch it again and run `adopt` right after that. Or keep what is there, and post it.
+
+### `already-learned`
+
+This rule is there already, word for word.
+
+**Do this:** Nothing to do. `verdict learn --status` shows its name.
+
+### `already-posted`
+
+A review of this commit is on the pull request already.
+
+**Do this:** Look there first. After new commits, fetch and review again. To post twice on purpose, add `--force`.
+
+### `already-retired`
+
+This rule was already taken out.
+
+**Do this:** Nothing to do. To bring it back: `verdict learn --restore <name> --reason "…"`.
+
+### `already-reviewed-patch`
+
+Exactly this change was reviewed already, under another commit.
+
+**Do this:** Nothing to do, if the old review is still right. To post it again, add `--force`.
+
+### `ambiguous-patch-match`
+
+More than one of your own reviews fits this pull request.
+
+**Do this:** Name the one that you mean: `--from local-work`.
+
+### `ambiguous-sig`
+
+More than one finding begins with these characters.
+
+**Do this:** Write a few more characters of its name. `verdict report` shows the names.
+
+### `approve-blocked`
+
+You want to approve, but a finding is still open, or a point of the issue isn’t met.
+
+**Do this:** [Decide about the findings](/guides/sort-findings) first, or change the code and review again. To approve anyway, add `--force`. The posted text then says what was open.
+
+### `artifact-path-unsafe`
+
+A file in the folder of the review is a link to somewhere else. Your agent could have written into that other file.
+
+**Do this:** Delete the link that the message names, then run the command again.
+
+### `auth-missing`
+
+Verdict has no login for your code host.
+
+**Do this:** Set the variable that the message names, or log in with `gh` or `glab`. [Your host](/hosts) has the steps, and `verdict doctor` checks them.
+
+## B
+
+### `backtest-failed`
+
+Git couldn’t read the history of this repository.
+
+**Do this:** Check that `git log` works here, then run it again.
+
+### `backtest-row-stale`
+
+One of the replayed reviews is damaged or missing.
+
+**Do this:** Delete the folder that the message names. Then run `verdict backtest replay` with the same `--run`.
+
+### `backtest-run-stale`
+
+This run was made by an older Verdict, or a part of it is missing.
+
+**Do this:** Run `verdict backtest mine` again with the same `--run`, then `replay` and `score`.
+
+### `bad-adjudication`
+
+Only for people who work on the benchmark: a judgement in the file doesn’t have the right form.
+
+**Do this:** Correct the entry that the message names, and render the report again.
+
+### `bad-approve`
+
+`--approve` has a value that isn’t yes or no.
+
+**Do this:** Write only `--approve`, or `--approve=false`.
+
+### `bad-at`
+
+Verdict doesn’t know the commit after `--at`. For `learn --incident`, it is a time in the wrong form.
+
+**Do this:** Use a branch or a commit that exists here. A time looks like `2026-11-01T09:00:00Z`.
+
+### `bad-attribution`
+
+`--attribution` has a value that Verdict doesn’t know.
+
+**Do this:** Use `off`, `product` or `full`.
+
+### `bad-base`
+
+Your branch and the one after `--base` have no commit in common.
+
+**Do this:** Check the name of the branch. In CI, get the whole history: `fetch-depth: 0`.
+
+### `bad-baseline`
+
+A program asked `verdict serve` for a comparison, and didn’t say with which review.
+
+**Do this:** Send one `baseline` with the name of a review, such as `local-work` or `12`.
+
+### `bad-budget`
+
+The limit in dollars isn’t a number above zero.
+
+**Do this:** Correct `REVIEW_BUDGET_USD` or `budget_usd`. To have no limit, leave it out.
+
+### `bad-by`
+
+A program asked `verdict serve` for costs or numbers in a grouping that doesn’t exist.
+
+**Do this:** Use `repo`, `week` or `model` for costs, and `category` or `tier` for how often findings were right.
+
+### `bad-category`
+
+There is no such kind of finding.
+
+**Do this:** Use `logic`, `edge-case`, `security`, `performance`, `accidental-commit`, `style`, `docs` or `other`.
+
+### `bad-color`
+
+`--color` has a value that Verdict doesn’t know.
+
+**Do this:** Use `auto`, `always` or `never`.
+
+### `bad-compare`
+
+These two reviews can’t be compared: it’s the same one twice, or they are from different repositories.
+
+**Do this:** Name an older review of the same repository, such as `--compare local-before`.
+
+### `bad-config`
+
+There is a mistake in `.verdict/config.json` or in your own settings. The message names the key.
+
+**Do this:** Correct that key: [All settings](/reference/settings) has what can stand there. If the message speaks of a link, put a real file or folder in its place.
+
+### `bad-config-credentials`
+
+Something in `.verdict/config.json` looks like a password or a token. Everybody with access to the repository could read it.
+
+**Do this:** Take it out, and set it as a variable instead. If it was committed, make a new one at your provider.
+
+### `bad-flags`
+
+These options don’t go together, or one is missing. The message says which.
+
+**Do this:** Run the command with `--help`, or look at [its page](/reference/commands). A name of a review never has a `/` in it.
+
+### `bad-from`
+
+`--from` is missing, or it points at something that Verdict can’t read.
+
+**Do this:** For `adopt`, name a review of your own: `--from local-work`. For `ingest`, write `--from sarif results.sarif`.
+
+### `bad-glob`
+
+A program asked for reviews with a pattern that Verdict can’t use.
+
+**Do this:** Use a simple one, such as `local-*`.
+
+### `bad-group-validation`
+
+`verify --group` needs a group and a command, and one is missing or wrong.
+
+**Do this:** Pass both: `--group <id> --command "npm test"`. `verdict config --explain` lists the groups.
+
+### `bad-id`
+
+The name after `--id` can’t be used.
+
+**Do this:** Use small letters, digits and hyphens. Or leave `--id` out, and Verdict makes a name.
+
+### `bad-ignore`
+
+`.verdict/ignore` can’t be read.
+
+**Do this:** It has to be a plain text file with one pattern on each line: [Leave files out](/rules/leave-out).
+
+### `bad-judgment`
+
+The file with your judgements is missing or can’t be read.
+
+**Do this:** Check its name after `--judge-file`. It has one JSON object on each line.
+
+### `bad-lock-source`
+
+`.verdict/verdict.lock` names a place from which Verdict takes no packs. Usually somebody has edited it by hand.
+
+**Do this:** Add the pack again with `verdict pack add`, then commit the file.
+
+### `bad-max-bytes`
+
+`REVIEW_MAX_BYTES` isn’t a number above zero.
+
+**Do this:** Write only digits, such as `900000`.
+
+### `bad-min-severity`
+
+There is no such weight for a finding.
+
+**Do this:** Use `critical`, `important`, `informational` or `off`.
+
+### `bad-override`
+
+A file of your own for the look of a review can’t be read.
+
+**Do this:** Check who may read it, or delete it. Without it, the review looks as usual.
+
+### `bad-pack`
+
+There is a mistake in a pack of rules. The message names the file.
+
+**Do this:** Correct `pack.json`: [Share rules as a pack](/build/rule-packs). Each rule needs a file with its name, and keys are written in small letters.
+
+### `bad-pack-source`
+
+Verdict doesn’t take a pack from this address.
+
+**Do this:** Use `https://…` without a password in it, or `git@host:path` with your SSH key.
+
+### `bad-panel`
+
+The file in which the reviewers check each other has a mistake.
+
+**Do this:** Run the review again. If you write `verification/verdicts.json` yourself, each entry needs a finding, a model, a decision and a reason.
+
+### `bad-params`
+
+Your editor sent something that `verdict lsp` doesn’t understand.
+
+**Do this:** Usually the extension is newer than the program: update Verdict. For an extension of your own, look at the commands that `initialize` lists.
+
+### `bad-path`
+
+`pack check` needs a path inside the repository.
+
+**Do this:** Write it the way Git does: `src/cart.js`, without `../` and without a `/` in front.
+
+### `bad-preset`
+
+There is no such preset.
+
+**Do this:** Use `chill`, `standard` or `strict`.
+
+### `bad-provider`
+
+Verdict doesn’t know this code host.
+
+**Do this:** Use `github`, `gitlab`, `forgejo`, `bitbucket`, `azure` or `gitcafe`.
+
+### `bad-range`
+
+Git doesn’t know one end of `--range`, or there is only one commit and not two ends.
+
+**Do this:** For one commit, write `--range abc123~1..abc123`. For everything after it, `--base abc123`. Otherwise check the name with `git log`. In CI, get the whole history: `fetch-depth: 0`.
+
+### `bad-reason`
+
+A rule is only taken out or brought back with a reason.
+
+**Do this:** Add `--reason` with at least 30 characters.
+
+### `bad-recipe`
+
+There is a mistake in `.verdict/recipes.json`. The message names the key.
+
+**Do this:** Correct it on the branch that the change goes into, then fetch again.
+
+### `bad-requirement`
+
+One of your rules for a merge can’t be used. The message names it.
+
+**Do this:** Correct it under [`requirements`](/reference/settings#requirements) in `.verdict/config.json`.
+
+### `bad-review-input`
+
+Your agent wrote a review that doesn’t have the right form, also after a second try.
+
+**Do this:** Run it again, or take a larger model. If you write `review.json` yourself, the message names the line to correct.
+
+### `bad-review-schema`
+
+The review doesn’t say which form it has.
+
+**Do this:** Add `"schema_version": "1"` to `review.json`, or run the review again.
+
+### `bad-rigor`
+
+There is no such word for how well something is backed.
+
+**Do this:** Use `said`, `pointed`, `walked`, `ran` or `reproduced`: [What counts as proof](/concepts/evidence).
+
+### `bad-rigor-policy`
+
+Your rule for how well a finding has to be backed can’t be read.
+
+**Do this:** Write it like this: `--require-rigor critical=walked`. In the file, look at [`rigor_policy`](/reference/settings#rigor_policy).
+
+### `bad-root`
+
+The folder after `--root` doesn’t exist, or you may not read it.
+
+**Do this:** Name a folder that exists, or leave `--root` out and start it inside a repository.
+
+### `bad-rule`
+
+The rule is empty.
+
+**Do this:** Write it after `--rule`, in quotes.
+
+### `bad-sarif`
+
+The file of your scanner isn’t valid SARIF 2.1.0.
+
+**Do this:** Check that the scanner really wrote SARIF, and not its own format: [Add your other scanners](/guides/other-scanners).
+
+### `bad-scan`
+
+`--scan` can’t read this: it doesn’t exist, it lies outside the repository, it is a link, or it’s too much at once.
+
+**Do this:** Name a real file or folder inside the repository. If it was too much, take a smaller folder.
+
+### `bad-scope`
+
+The files for which a rule counts are missing or can’t be read.
+
+**Do this:** Write patterns with commas, together with `--rule`: `--scope "src/*.ts,src/*.js"`.
+
+### `bad-settings`
+
+There is a mistake in your own settings file. The message names the key.
+
+**Do this:** Correct that key in `~/.config/verdict/settings.json`: [All settings](/reference/settings#for-yourself).
+
+### `bad-settings-credentials`
+
+Something in your settings file looks like a password or a token. Verdict doesn’t want to keep it there.
+
+**Do this:** Take it out, and set it as a variable instead.
+
+### `bad-sig`
+
+No open finding begins with these characters.
+
+**Do this:** See the names with `verdict report --status open`, then copy one.
+
+### `bad-since`
+
+`backtest` can’t use the time after `--since`.
+
+**Do this:** Write `90d`, `12w`, `18mo` or `2y`, or an older commit.
+
+### `bad-slug`
+
+A review can’t have this name.
+
+**Do this:** Take a word, not a number, and without `local-` in front: Verdict adds that itself.
+
+### `bad-stash`
+
+There is no such stash.
+
+**Do this:** See them with `git stash list`, then write its number: `--stash 0`.
+
+### `bad-suppression`
+
+A finding was held back without a proper reason.
+
+**Do this:** Run the review again. If you write the file yourself, the reason needs at least 30 characters.
+
+### `bad-target`
+
+`adopt` takes findings from a review of your own, and this one is of a pull request.
+
+**Do this:** Name a review that begins with `local-`.
+
+### `bad-target-url`
+
+Verdict can’t read a pull request out of this address.
+
+**Do this:** Copy the plain address from the browser, without anything after the number. For a GitLab or Forgejo of your own, set `GITLAB_HOST` or `FORGEJO_HOST`.
+
+### `bad-timeout`
+
+`--timeout` isn’t a number above zero.
+
+**Do this:** Write seconds, such as `--timeout 900`.
+
+### `bad-triage-status`
+
+There is no such decision about a finding.
+
+**Do this:** Use `open`, `addressed`, `wont-fix`, `false-positive` or `deferred`.
+
+### `bad-until`
+
+`backtest` can’t use the commit after `--until`.
+
+**Do this:** Name one that is part of the history of your branch, or leave it out.
+
+### `bad-usage`
+
+The file in `VERDICT_USAGE` doesn’t have the right form.
+
+**Do this:** Compare it with [its schema](/reference/schemas).
+
+### `bad-validation`
+
+`validation.json` has a mistake. This file only exists when you let somebody check a review once more.
+
+**Do this:** Correct what the message names, or delete the file: then the review counts without that check.
+
+### `bind-required`
+
+In this repository, an approval only counts when it is a real one.
+
+**Do this:** Add `--bind`: [Approve or ask for changes](/guides/approve).
+
+### `budget-exceeded`
+
+The review will probably cost more than your limit. Nothing was spent.
+
+**Do this:** To pay it this once, add `--consent-over-budget`. Or raise the limit: [What does a review cost?](/guides/cost)
+
+### `budget-unknown`
+
+Nobody can say what this review will cost, and `require_known_estimate` in your settings wants to know.
+
+**Do this:** Add `--consent-over-budget`. `run` never knows the cost before, so with this setting it needs that every time. Or turn the setting off and fetch again. A higher limit doesn’t help.
+
+### `budget-unpriceable`
+
+You have set a limit in dollars, and this agent doesn’t say what it costs. Nothing was started.
+
+**Do this:** Add the price of your model to your settings. The message prints the line: [What does a review cost?](/guides/cost) Or take `claude`, `opencode` or `pi`, which report it themselves.
+
+### `bundle-ambiguous`
+
+In `verdict serve`, two reviews have nearly the same name.
+
+**Do this:** Use the full name of your own review, with `local-` in front.
+
+### `bundle-outdated`
+
+An older Verdict made this review, and this one doesn’t read it any more. Nothing was changed.
+
+**Do this:** Fetch the change again, and review it again.
+
+### `bundle-unreadable`
+
+`verdict serve` can’t read a file of this review, so it doesn’t post it.
+
+**Do this:** Check who may read the files in `.verdict/state/`, then open the preview again.
+
+## C
+
+### `calibrate-failed`
+
+The result couldn’t be saved.
+
+**Do this:** Check that you may write into `.verdict/state/`.
+
+### `canceled`
+
+You, or your system, stopped the command.
+
+**Do this:** Run it again. A review with two reviewers can go on where it stopped: add `--resume`.
+
+### `cannot-resume`
+
+There is nothing to go on with: no stopped review with two reviewers is stored here.
+
+**Do this:** Run it again without `--resume`.
+
+### `chunk-write-failed`
+
+A part of a large change got lost while it was being cut up.
+
+**Do this:** Fetch the change again.
+
+### `condition-unmet`
+
+This is an answer, not an error: you asked once with `pr-wait --once`, and it hasn’t happened yet.
+
+**Do this:** Ask again later, or leave `--once` out and let it wait: `--timeout 10m`.
+
+### `config-no-bundle`
+
+`config --explain` shows the rules of a review, and there is none yet.
+
+**Do this:** Fetch the change first. To try a file without a review, use `--preview`.
+
+### `config-too-large`
+
+A settings file is far too large.
+
+**Do this:** Shorten the one that the message names.
+
+### `conflicted-tree`
+
+Your files have merge conflicts.
+
+**Do this:** Resolve them, or stop the merge with `git merge --abort`. Then try again.
+
+### `context-invalid`
+
+A file after `--context` can’t be read.
+
+**Do this:** It has to be Markdown, JSON or text, a real file and no link. At most 64 files, and 1 MiB in all.
+
+### `controls-stale`
+
+The rules of the repository have changed since you fetched the change.
+
+**Do this:** Fetch it again, so that the review goes by today’s rules.
+
+### `controls-too-large`
+
+A file with rules is too large. The message names it.
+
+**Do this:** Shorten it on the branch that the change goes into, then fetch again.
+
+### `controls-unavailable`
+
+The commit that this change starts from isn’t on this computer, so Verdict can’t read the rules there. This happens in CI, and in a repository without any commit.
+
+**Do this:** In a new repository, make a first commit. In CI, get the whole history. On GitHub: `actions/checkout` with `fetch-depth: 0`.
+
+### `corpus-invalid`
+
+Only for people who work on the benchmark: a case or its change can’t be read.
+
+**Do this:** Correct the file that the message names, or fetch the change again.
+
+### `corrupt-compare-bundle`
+
+The findings of the older review can’t be read.
+
+**Do this:** Run `verdict record` for that one again, or compare with another.
+
+### `corrupt-store`
+
+A file in which Verdict keeps findings or rules is damaged. The message names it.
+
+**Do this:** Run `verdict record` again for this review. A file that you have committed, such as `.verdict/kb.jsonl`, comes back with Git.
+
+### `cost-entry-contradicts-panel`
+
+The costs name other models than the ones that reviewed, or in another order.
+
+**Do this:** Name them in the order in which they ran: `--cost-names=opus,gpt`.
+
+### `cost-entry-unnamed`
+
+The costs of a model have no name.
+
+**Do this:** Name every model that ran: `--cost-names=opus,gpt`.
+
+### `cost-models-not-array`
+
+The file with the costs has an old form.
+
+**Do this:** In `cost.json`, `models` has to be a list, with a name in each entry.
+
+### `cost-panel-unresolved`
+
+Verdict can’t find out which models the costs belong to.
+
+**Do this:** Name them yourself: `--cost-names=opus,gpt`.
+
+### `cost-unreadable`
+
+The file with the costs can’t be read.
+
+**Do this:** Correct `cost.json` in the folder of the review, or delete it. Then the costs are missing in the total.
+
+### `coverage-incomplete`
+
+The review doesn’t say that every changed line was read. An approval asks for that as well.
+
+**Do this:** See what is missing with `verdict next <repository> <review> --coverage`. Then run the review again, perhaps with a larger model.
+
+### `coverage-stale`
+
+Your repository has something that this review didn’t read: a file has changed since, or something else is staged or committed. The message names the first file. A review that Verdict 0.9 fetched counts as stale too.
+
+**Do this:** Run the command that the message names, then review and record again. Staging and committing what was reviewed isn’t the cause.
+
+## D
+
+### `dashboard-no-tty`
+
+`dashboard` needs a terminal, and this isn’t one.
+
+**Do this:** For a script, print one view with `--once`.
+
+### `dashboard-no-vt`
+
+This Windows console is too old for `dashboard`.
+
+**Do this:** Use Windows Terminal, or print one view with `--once`.
+
+### `diff-failed`
+
+Git couldn’t make a diff of this.
+
+**Do this:** Check the two names after `--range` with `git log`.
+
+### `diff-too-large`
+
+The change is larger than one review reads well.
+
+**Do this:** Let it be cut into parts with `--chunk`, or leave files out with `--ignore "dist/**"`. [A very large change](/review/large-changes) helps you choose.
+
+### `download-failed`
+
+The new version couldn’t be downloaded.
+
+**Do this:** Check your connection, and the number after `--version`. Then run `verdict upgrade` again.
+
+### `drafts-invalid`
+
+The answers that your agent drafted have a mistake. The message names the place.
+
+**Do this:** Correct it in `drain.replies.json`, or let your agent draft again: `verdict drain … --agent claude`.
+
+### `drafts-stale`
+
+Somebody has written on the pull request since the answers were drafted. Nothing was posted.
+
+**Do this:** Run `drain` again and let your agent draft new ones.
+
+### `drain-failed`
+
+Verdict couldn’t read the comments of the pull request, or doesn’t know who you are there.
+
+**Do this:** Check your login with `verdict doctor`, then run it again.
+
+### `drain-incomplete`
+
+Some answers were posted, and some weren’t.
+
+**Do this:** Run the same command again. It only sends what is missing.
+
+### `duplicate-payload`
+
+Everything in this review is on the pull request already.
+
+**Do this:** Nothing to do. To post it twice on purpose, add `--force`.
+
+## E
+
+### `extension-bad-output`
+
+Your extension printed something that Verdict doesn’t understand. The review doesn’t use it.
+
+**Do this:** Run `verdict extension test <name>`: it shows which case fails. To go on without it, leave `--evidence` out.
+
+### `extension-content-unavailable`
+
+Verdict couldn’t prepare the code for your extension.
+
+**Do this:** Run it inside a copy of the repository that has this commit. Get it with `git fetch`.
+
+### `extension-digest-mismatch`
+
+The program has changed since you wrote its checksum into your settings. It wasn’t started.
+
+**Do this:** Was that you, for example with an update? Then write down the new checksum. If not, find out who it was.
+
+### `extension-failed`
+
+Your extension stopped with an error.
+
+**Do this:** Read what it says, and try it with `verdict extension test <name>`. To go on without it, leave `--evidence` out.
+
+### `extension-invalid`
+
+Your settings point at a program that can’t be started, or that lies inside the repository under review.
+
+**Do this:** Install it outside of the repository, and make it executable.
+
+### `extension-limit`
+
+Your extension took too long, needed too much memory, or printed too much. `was over before the program started` means that your computer was too busy to start it in time.
+
+**Do this:** Raise its limits in your settings, such as `timeout_seconds`, or review a smaller change: [Add evidence from a program](/build/extensions).
+
+### `extension-nonconformant`
+
+At least one of the eight cases failed.
+
+**Do this:** Read the lines with `FAIL`, and compare with [a program that passes](/build/extensions).
+
+### `extension-protocol-mismatch`
+
+This program speaks another version of the protocol, or has another name than in your settings.
+
+**Do this:** Install the release of the extension that fits your Verdict.
+
+### `extension-sandbox-unavailable`
+
+There is no sandbox here, and Verdict doesn’t start an extension without one.
+
+**Do this:** On Linux, install `bubblewrap`. On Windows, use WSL.
+
+### `extension-unlisted`
+
+Your settings don’t list this extension, and Verdict only starts what is listed.
+
+**Do this:** Add it with its path and its checksum: [Add evidence from a program](/build/extensions).
+
+## F
+
+### `fetch-failed`
+
+Your code host didn’t give out the pull request, or it named changed files and sent no change. With `demo`, it can also be a repository without any commit.
+
+**Do this:** Fetch again. In a new repository, make a first commit. Otherwise check the name of the repository and the number, and that you are logged in: `verdict doctor`. If the message is about a file, check that you may write into `.verdict/`.
+
+### `filtered-out`
+
+By the rules of your repository, this pull request gets no review. The message says why, for example because it is a draft.
+
+**Do this:** That’s often right. To review it anyway, leave out `--filter`. The rules are under [`trigger`](/reference/settings#trigger).
+
+### `finding-unconfirmed`
+
+Your editor should make a rule out of a finding that nobody has accepted yet.
+
+**Do this:** Accept the finding first, then make the rule.
+
+### `fix-ceiling`
+
+Three tries didn’t fix this finding.
+
+**Do this:** Look at it yourself. Perhaps it is wrong: [then say so](/reference/commands/triage). Or fix it in smaller steps.
+
+### `fix-failed`
+
+Verdict couldn’t write down this try.
+
+**Do this:** Check that you may write into `.verdict/state/`, then run `fix` again.
+
+### `fix-patch-secret`
+
+Your changed files contain something that looks like a key or a token. Verdict doesn’t save it, because an agent would read it later.
+
+**Do this:** Take it out of your files. If it was real, make a new one at your provider. This try doesn’t count.
+
+### `fixtures-failed`
+
+The result couldn’t be saved.
+
+**Do this:** Check that you may write into `.verdict/`.
+
+### `fixtures-invalid`
+
+Only for people who work on the benchmark: the list of examples can’t be read.
+
+**Do this:** Check the name after `--fixture`, or correct `bench/quality/fixtures.json`.
+
+### `fixtures-recording-invalid`
+
+Only for people who work on the benchmark: a recorded review is damaged.
+
+**Do this:** Correct or delete the folder that the message names.
+
+## H
+
+### `head-mismatch`
+
+The files on your computer aren’t at the commit that was reviewed.
+
+**Do this:** Switch to that commit, for example with `gh pr checkout 12`. Or fetch the change again.
+
+### `host-mismatch`
+
+Verdict isn’t sure which server this pull request is on, so it asks none. This happens with a server of your own.
+
+**Do this:** Set `GITLAB_HOST` or `FORGEJO_HOST` to the server of this pull request, with the port if it has one. Then fetch again. On GitHub Enterprise with a port of its own, `post` doesn’t work.
+
+### `html-not-export`
+
+The folder for the web pages has other files in it.
+
+**Do this:** Name a new or an empty folder.
+
+### `html-symlink`
+
+The folder for the web pages is a link.
+
+**Do this:** Name a real folder.
+
+## I
+
+### `id-taken`
+
+Another rule has this name already.
+
+**Do this:** Choose another after `--id`, or leave it out.
+
+### `ignore-too-large`
+
+`.verdict/ignore` is too long.
+
+**Do this:** Shorten it to fewer than 1,000 lines. One pattern for a folder often replaces many.
+
+### `index-capped`
+
+Your repository is larger than the index takes. The message has the number.
+
+**Do this:** Raise the limit that it names, under [`index.…`](/reference/settings#the-rest).
+
+### `index-corrupt`
+
+The index is damaged.
+
+**Do this:** Delete the folder `.verdict/index` and build it again: `verdict index build`.
+
+### `index-failed`
+
+The index couldn’t be read or written.
+
+**Do this:** Check that Git works here, and that you may write into `.verdict/index`.
+
+### `ingest-failed`
+
+The file of your scanner couldn’t be read, or its results couldn’t be saved.
+
+**Do this:** Check the path. It has to be a real file, not a link.
+
+### `init-failed`
+
+Verdict couldn’t create the folder `.verdict`.
+
+**Do this:** Check that you may write into this repository.
+
+### `internal`
+
+Something went wrong inside of Verdict. It isn’t your fault..
+
+**Do this:** Run it again. If it stays, [report it](https://github.com/stainless-code/verdict/issues) with the whole message.
+
+### `issue-invalid`
+
+Verdict doesn’t know which issue you mean.
+
+**Do this:** Write `--issue owner/repo#12`, or the address of the issue on GitHub. For any other tracker, save the text in a file and use `--spec`: [Issues from any tracker](/guides/issues-from-any-tracker)
+
+## L
+
+### `learn-failed`
+
+The rule couldn’t be saved.
+
+**Do this:** Check that you may write into `.verdict/`.
+
+### `ledger-too-large`
+
+The list of incidents is full. Nothing was added.
+
+**Do this:** Move old lines out of `.verdict/incidents.jsonl` into another file.
+
+## M
+
+### `manager-failed`
+
+npm, Homebrew or whatever installed Verdict couldn’t update it.
+
+**Do this:** Read its message above, and run its command by hand.
+
+### `manager-missing`
+
+Verdict was installed with a program that isn’t here any more.
+
+**Do this:** Install that program again, or install Verdict [in another way](/start/install).
+
+### `mcp-config-backup-failed`
+
+Verdict saves the settings of your agent before it changes them, and couldn’t. Nothing was changed.
+
+**Do this:** Check who may write into the folder that the message names.
+
+### `mcp-config-foreign`
+
+Your agent has an entry with the name `verdict` already, and it’s a different one. Nothing was changed.
+
+**Do this:** Delete that entry by hand, then run the command again.
+
+### `mcp-config-no-home`
+
+Verdict doesn’t know where your home folder is.
+
+**Do this:** Set `HOME` to its full path.
+
+### `mcp-config-read-failed`
+
+The settings of your agent couldn’t be read.
+
+**Do this:** Check the path in the message, and who may read it.
+
+### `mcp-config-unknown-agent`
+
+Verdict can’t write the settings of this agent.
+
+**Do this:** Use one of the nine: `claude`, `cursor`, `codex`, `gemini`, `qwen`, `windsurf`, `opencode`, `goose`, `copilot`. For another, copy the entry of `claude` by hand.
+
+### `mcp-config-unmergeable`
+
+Verdict can’t add its entry to this file by itself.
+
+**Do this:** Copy the printed text into it.
+
+### `mcp-config-unparseable`
+
+The settings of your agent have a mistake, so Verdict leaves them alone.
+
+**Do this:** Correct the line that the message names, then run it again.
+
+### `mcp-config-write-failed`
+
+The settings of your agent couldn’t be written.
+
+**Do this:** Check who may write into that folder. If the file is a link, change the file that it points to.
+
+### `missing-bundle`
+
+There is no review with this name or number here yet. Or the last `fetch` broke off halfway, or is still at work.
+
+**Do this:** Get the change, with `verdict fetch` or `verdict fetch-local`. A review of your own begins with `local-`, such as `local-work`. For `backtest`, run `mine` and `replay` before `score`.
+
+### `missing-chunk-coverage`
+
+For a change in parts, the review doesn’t say which parts were read.
+
+**Do this:** Fetch it again with `--chunk`, and review it again.
+
+### `missing-chunk-snapshot`
+
+For a change in parts, one of the files is missing.
+
+**Do this:** Fetch it again with `--chunk`, and review it again.
+
+### `missing-compare-bundle`
+
+The older review for the comparison isn’t there.
+
+**Do this:** Look into `.verdict/state/` for its name.
+
+### `missing-diff`
+
+The change itself is missing in the folder of the review.
+
+**Do this:** Fetch it again.
+
+### `missing-findings`
+
+Nothing is stored for this review yet. Either `record` hasn’t run, or `run` failed before it.
+
+**Do this:** Run `verdict record`. If that complains too, look at what `run` said.
+
+### `missing-fix-patch`
+
+There is no patch yet: `fix` hasn’t run, or nothing was changed after it.
+
+**Do this:** Run `verdict fix`, let the finding be fixed, then look again.
+
+### `missing-index`
+
+There is no index for this version of your code.
+
+**Do this:** Build it: `verdict index build`. After new commits, build it again.
+
+### `missing-patch`
+
+`verify` doesn’t know what to run.
+
+**Do this:** Write `patch.json` with a command, or let `verdict fix` tell your agent to: [Prove that a fix works](/guides/prove-a-fix).
+
+### `missing-post`
+
+This review was never posted, so there is nothing to compare it with.
+
+**Do this:** Post it first. For your own reviews, use `calibrate --probe`.
+
+### `missing-review-file`
+
+There is no review of this state yet: `review.json` is missing. When you fetched the change again after a new commit or an edit, the old review is in `x-superseded/` and doesn’t count for the new state.
+
+**Do this:** Let your agent review: `verdict run … --agent claude`. If you did, look at what it said at the end.
+
+### `missing-sarif`
+
+`ingest` doesn’t know which file to read.
+
+**Do this:** Write `--from sarif results.sarif`, or `--from sarif -` to read what another command prints.
+
+### `missing-selection`
+
+Verdict doesn’t know which findings somebody gave a 👍. Only GitHub has that, and only after a fetch.
+
+**Do this:** Fetch the pull request again. On other hosts, use `--all` or `--sig`.
+
+### `missing-sig`
+
+`show` needs to know which finding.
+
+**Do this:** Add `--sig` with the first characters of its name. `verdict report` lists them.
+
+### `missing-source`
+
+A file of this review is missing. The message names it.
+
+**Do this:** Fetch the change again, then run `record` again.
+
+### `missing-tool`
+
+Verdict needs a program that isn’t installed. The message names it.
+
+**Do this:** Install it. `verdict doctor` shows whether anything else is missing.
+
+## N
+
+### `needs-confirm`
+
+There are files already, and `init` doesn’t touch them without asking.
+
+**Do this:** Add `--yes`. It only adds what is missing. A file for your CI that differs from today’s version stays as it is: `--print` shows the new one, and `--force` replaces yours.
+
+### `no-open-findings`
+
+There is nothing to hand over: nothing important is open.
+
+**Do this:** That’s good news. To include small remarks: `--min-severity informational`.
+
+### `no-patch-match`
+
+None of your own reviews fits this pull request.
+
+**Do this:** Name one with `--from local-work`. It has to be about the same change.
+
+### `no-pr-target`
+
+This works only with a pull request, and this review is of your own changes.
+
+**Do this:** When there is a pull request, [take the findings along](/reference/commands/adopt). Until then, use `report`.
+
+### `no-reproduction`
+
+This finding has no program that shows the fault, so there is no test to save.
+
+**Do this:** Only findings with the word `reproduced` have one. Write a test yourself, or ask your agent for one.
+
+### `no-review-artifact`
+
+Your agent ended without an error, but wrote no review, also not when it was started once more. Often it had no permission, mistyped the path, or refused the text.
+
+**Do this:** Run the command behind `re-enter:`. If it happens again: [My agent wrote nothing](/help#my-agent-wrote-nothing).
+
+### `no-run-bundle`
+
+A file of this review is missing or was changed.
+
+**Do this:** Fetch the change again.
+
+### `no-selected-findings`
+
+None of the findings with a 👍 is still open.
+
+**Do this:** Nothing to do, or fetch again to see new ones.
+
+### `no-threads`
+
+A review of your own has no comments to compare with.
+
+**Do this:** Use `--probe`, which goes by your own decisions.
+
+### `no-verify-cmd`
+
+`patch.json` doesn’t say which command proves the fix, or it is about another finding.
+
+**Do this:** Add `"verifyCmd": "npm test"`: [Prove that a fix works](/guides/prove-a-fix).
+
+### `no-verify-history`
+
+There is no stored run to repeat.
+
+**Do this:** Run `verdict verify` once without `--rerun`.
+
+### `not-a-repo`
+
+This folder isn’t a Git repository.
+
+**Do this:** Change into yours, then run the command again.
+
+### `not-found`
+
+Your agent asked for a review that isn’t there.
+
+**Do this:** Ask for the list of reviews first.
+
+### `not-local`
+
+There is no change with this name to store a review for.
+
+**Do this:** Fetch it first, with `verdict fetch` or `verdict fetch-local`.
+
+### `not-retired`
+
+This rule is in use already.
+
+**Do this:** Nothing to do. `verdict learn --status` shows all rules.
+
+### `not-verdict-authored`
+
+Somebody else wrote this comment, and Verdict closes only its own.
+
+**Do this:** Close it on the page of the pull request.
+
+## P
+
+### `pack-conflict`
+
+Two packs have a rule or a question with the same name.
+
+**Do this:** Rename one. If yours should replace the other, name that pack under `replace` in your `pack.json`.
+
+### `pack-git-failed`
+
+Git couldn’t get the pack. For your safety, its own message isn’t shown, because it could contain a password.
+
+**Do this:** Check the address, the version after `@`, and your access: `git ls-remote <address>` tells you more. In CI, also get the whole history of your main branch.
+
+### `pack-lock-drift`
+
+A pack in `.verdict/packs/` isn’t the one that was pinned. Somebody has changed or deleted it.
+
+**Do this:** Was it you? Then add it again with `verdict pack add`. If not, bring the old files back with Git. For the pack of your organisation: `verdict pack sync`.
+
+### `pack-lock-missing`
+
+A pack in `.verdict/packs/` was never pinned, or a new version was named and not fetched yet.
+
+**Do this:** Add it with `verdict pack add` and commit both. For the pack of your organisation: `verdict pack sync`.
+
+### `pack-staging-stale`
+
+An earlier `pack add` was interrupted and left a folder behind.
+
+**Do this:** Delete the one that the message names, then try again.
+
+### `pack-test-cases`
+
+This pack has no examples to test it with.
+
+**Do this:** Add one below `evals/`: [Share rules as a pack](/build/rule-packs).
+
+### `pack-too-large`
+
+The pack is too large.
+
+**Do this:** Shorten it: at most 64 KiB for a file, and 1 MiB or 256 files in all.
+
+### `pack-unsafe-path`
+
+A file in the pack is a link, or points outside of the pack.
+
+**Do this:** Put real files in their place.
+
+### `panel-empty`
+
+`panel` needs at least two models, and none are set.
+
+**Do this:** Name them under `defaults.panel` in `.verdict/config.json`, then fetch again: [`panel`](/reference/commands/panel).
+
+### `panel-stale`
+
+The reviewers have checked an older commit.
+
+**Do this:** Review again.
+
+### `panel-too-large`
+
+There are too many findings or models for one round.
+
+**Do this:** Review a smaller change, or name fewer models.
+
+### `partial-clone`
+
+Your copy of the repository has no old file contents, so `backtest` would load each one over the network.
+
+**Do this:** Clone it again without `--filter=blob:none`.
+
+### `patch-stale`
+
+Your files have changed since this patch was made, so it doesn’t fit any more. Nothing was changed.
+
+**Do this:** Save your files, then run `verdict fix` again.
+
+### `patch-unsafe`
+
+Verdict doesn’t give this patch to your editor, because it does something unusual, such as writing outside of the repository.
+
+**Do this:** Read `fix.patch` in the folder of the review. Apply it by hand only if you trust every line.
+
+### `post-content-changed`
+
+The review has changed since you looked at the preview. Nothing was posted.
+
+**Do this:** Open the preview again, read it, then post.
+
+### `post-failed`
+
+Your code host didn’t accept the review. The message says why.
+
+**Do this:** If the lines have moved, fetch and review again. If it’s too long, post less: `--min-severity important`.
+
+### `post-secret-shaped`
+
+The text contains something that looks like a key or a token. Nothing was posted.
+
+**Do this:** Take it out of the review. If it was real, make a new one at your provider. If it’s harmless, `post` takes `--allow-secret-values`.
+
+### `post-timeout`
+
+Your code host didn’t answer in time. The review may be there or not.
+
+**Do this:** Look at the pull request first. Post again only if it isn’t there.
+
+### `posture-broader`
+
+You want to repeat a test with more freedom than it had the first time. Then the result would say something else.
+
+**Do this:** Use the same options as before. Or make a new proof: run `verify` without `--rerun`.
+
+### `pr-not-open`
+
+This pull request is merged or closed.
+
+**Do this:** If it was opened again, fetch it again.
+
+### `pr-read-failed`
+
+Your code host didn’t give a clear answer about the pull request. Right after a push, that’s normal.
+
+**Do this:** Wait a moment and try again. If it stays, check your login with `verdict doctor`.
+
+### `privacy-unavailable`
+
+You have files that no agent may see, and Verdict can’t tell whether they are in this change.
+
+**Do this:** Fetch it again. If it stays, the change has no files that Verdict can tell apart.
+
+### `prompt-dump-failed`
+
+A part of the program is missing.
+
+**Do this:** Install Verdict again: [Install Verdict](/start/install).
+
+### `provider-unimplemented`
+
+Your code host doesn’t offer this, or Verdict doesn’t support it there yet.
+
+**Do this:** [What works on each host](/hosts) shows it.
+
+### `provider-unknown`
+
+Verdict can’t tell which code host this is.
+
+**Do this:** Add it, such as `--provider gitlab`. For a server of your own, also set `GITLAB_HOST` or `FORGEJO_HOST`.
+
+## R
+
+### `rationale-required`
+
+Your decision needs a reason, so that others understand it later.
+
+**Do this:** Add `--rationale` with at least 30 characters.
+
+### `read-only-tool`
+
+You have started Verdict with `--read-only`, and this would change something.
+
+**Do this:** Start it without that option, if your agent or editor may change things.
+
+### `record-failed`
+
+A result or a cost couldn’t be saved. The message names the file.
+
+**Do this:** Check that you may write into it. If another run is busy, wait for it. If the file is a link, put a real one in its place.
+
+### `record-stale`
+
+The review has changed since it was checked.
+
+**Do this:** Run `verdict record` again, then `post`.
+
+### `repair-exhausted`
+
+Your agent got a list of mistakes and wrote the same review again.
+
+**Do this:** Run it again, or take a larger model.
+
+### `report-failed`
+
+There is no review to show, or it can’t be read.
+
+**Do this:** Run `verdict record` first.
+
+### `requirement-blocked`
+
+An open finding breaks a rule of this repository.
+
+**Do this:** Fix it, or [decide about it](/reference/commands/triage). The rule is under [`requirements`](/reference/settings#requirements).
+
+### `requirement-unmet`
+
+This repository asks for a proof that isn’t there yet.
+
+**Do this:** Run the command that the message names: `verdict verify … --group <id> --command "…"`.
+
+### `resume-drift`
+
+The change, the rules or the agent are different from when the review was stopped.
+
+**Do this:** Run it again without `--resume`.
+
+### `review-insufficient`
+
+The review doesn’t back up what it says: a quoted line isn’t in the change, or nothing shows that a part was read.
+
+**Do this:** Run it again, or take a larger model. `verdict record … --dry-run` names what is missing. [What counts as proof](/concepts/evidence) explains it.
+
+### `review-sandbox-unavailable`
+
+Verdict can’t shut your agent into a sandbox here, so it doesn’t start it. The message says why.
+
+**Do this:** On Linux, install `bubblewrap` and take `claude`, `codex`, `opencode` or `pi`. More cases are [below this list](#when-the-sandbox-doesnt-start). When there is no sandbox at all, and you trust the change: `--allow-unsandboxed-review`.
+
+### `review-unfinished`
+
+Your agent failed, broke off, ran out of time or was stopped before its review was done, or it is still at work. Claude Code can break off and still end with exit code 0. Verdict sees that too, but not when you pass an `--output-format` of your own after `--`. What it wrote until then doesn’t count, also with `--force`, because the findings may be missing.
+
+**Do this:** If it is still running, wait. Otherwise start the same `verdict run` again and let it end. After a run with two reviewers, add `--resume`, unless the message says that the change is another one now. To write the review yourself, first delete `review.json` and `review.unfinished.json` in the folder of the review.
+
+### `rigor-below-floor`
+
+A finding isn’t backed as well as your rules ask for.
+
+**Do this:** Let your agent look deeper, or lower [`rigor_policy`](/reference/settings#rigor_policy). To post it anyway, add `--force`.
+
+### `rounds-path-unsafe`
+
+A folder in this review is a link to somewhere else.
+
+**Do this:** Delete the link that the message names.
+
+### `run-cost-limit`
+
+`--max-cost-usd` has ended the run. Your agent has cost that much, or too little is left for another start, or it didn’t say what it cost. The message says what the run cost and what is missing. This review doesn’t count.
+
+**Do this:** When the message offers it, run it again with `--resume`: what was done is kept, and the limit begins anew. Otherwise take a higher limit or a smaller change. If your agent didn’t say what it cost, a higher limit doesn’t help: [Limit one run](/guides/cost#limit-one-run).
+
+### `run-mismatch`
+
+There is a `backtest` run with this name already, with other settings.
+
+**Do this:** Choose another name after `--run`.
+
+## S
+
+### `sandbox-unavailable`
+
+`verify --sandbox` can’t build its sandbox here, so the command didn’t run. The message says why.
+
+**Do this:** On Linux, install `bubblewrap`. When your folder is too large, or has too many secret files, use a fresh clone without them. More cases are [below this list](#when-the-sandbox-doesnt-start). For a command that you trust, leave `--sandbox` out.
+
+### `sarif-too-large`
+
+The file of your scanner is larger than 8 MiB.
+
+**Do this:** Let the scanner look at fewer files or rules, or split the file.
+
+### `scope-escape`
+
+Files have changed that have nothing to do with this finding.
+
+**Do this:** Look at them with `git diff`. Keep or undo them, then run `fix` again.
+
+### `seed-path-unsafe`
+
+The login of your agent can’t be copied into the sandbox safely, because the file is a link or can’t be read. Programs that manage dotfiles make such links.
+
+**Do this:** Put the real file in place of the link that the message names. Or point the variable that it names at the real folder.
+
+### `serve-listen-failed`
+
+Another program uses this port, or the address isn’t one of your computer.
+
+**Do this:** Leave out `--port` and `--host`. Verdict then finds a free port itself.
+
+### `skill-bad-dir`
+
+`--dir` needs a full path.
+
+**Do this:** Begin it with `/`, or use `--agent claude` instead.
+
+### `skill-dir-foreign`
+
+There is a skill with the name `verdict` in this folder, and it’s from somebody else.
+
+**Do this:** Look at it first. To write or remove only Verdict’s own files there, add `--force`.
+
+### `skill-foreign-conflict`
+
+A file or folder is in the way. The message names it.
+
+**Do this:** Move or delete it, then try again.
+
+### `skill-install-failed`
+
+The skill couldn’t be written.
+
+**Do this:** Check who may write into the folder that the message names.
+
+### `skill-no-detected-agent`
+
+Verdict found no agent on this computer.
+
+**Do this:** Name yours: `verdict skill install --agent claude`.
+
+### `skill-no-home`
+
+Verdict doesn’t know where your home folder is.
+
+**Do this:** Set `HOME` to its full path, or name a folder with `--dir`.
+
+### `skill-not-installed`
+
+The skill isn’t there.
+
+**Do this:** Install it first: `verdict skill install --agent claude`.
+
+### `skill-path-not-inventory`
+
+The skill has no file with this name.
+
+**Do this:** See all of them with `verdict skill files`.
+
+### `skill-read-failed`
+
+A part of the program is missing.
+
+**Do this:** Install Verdict again: [Install Verdict](/start/install).
+
+### `skill-target-file`
+
+There is a file or a link where the folder of the skill should be.
+
+**Do this:** Delete it, or name the real folder with `--dir`.
+
+### `skill-unknown-agent`
+
+Verdict doesn’t know this agent.
+
+**Do this:** Use one of the names in the message, or name its folder with `--dir`.
+
+### `spec-too-large`
+
+The issue or text has more than 150 points.
+
+**Do this:** Pass a shorter one, with only the points for this change.
+
+### `spend-capped`
+
+A limit for the month is reached, so no agent starts. The message says which one: yours, for all your repositories on this computer, or the one of this repository. It can also stop `loop`, `drain`, `demo` and `backtest replay`, or the second try for an agent that wrote nothing.
+
+It also comes from `fetch`, when one review will probably cost more than your `spend.budget_usd`.
+
+**Do this:** To pay it this once, add `--consent-over-budget` to `run` or `fetch`. The other commands don’t have it. Or raise the limit and fetch again. The one of the repository has to be on the branch where the review starts first: [When it is reached](/guides/cost#when-it-is-reached). For `backtest replay`, that doesn’t help: [When the limit for the month stops it](/guides/was-it-right#when-the-limit-for-the-month-stops-it).
+
+### `spend-unreadable`
+
+Verdict can’t read what an earlier review has cost, and doesn’t want to count it as nothing. The message names the file.
+
+**Do this:** Correct that file. Or note its number, then move it away: Verdict doesn’t count it any more.
+
+When it is the file of the month in your user folder, the message also names the line: delete only that one. `cannot be written` means that Verdict can’t keep your limit there. Make the folder writable, and look whether the disk is full. Without a limit for the month, this file never stops a review.
+
+### `stale-review-artifact`
+
+Your agent wrote no new review, also not when it was started once more, and the one that is there is old. Or somebody fetched the change again while your agent was at work, so its review is about an earlier state.
+
+**Do this:** Run the review again. If the message comes back, delete `review.json` in the folder of the review first.
+
+### `store-busy`
+
+Another Verdict is at work on the same review, or writes into the same file. Only one `verdict run` at a time can review a change, and `fetch`, `record` and `post` wait up to five seconds for each other.
+
+**Do this:** For a `run`, wait until it has ended. Otherwise wait a moment and try again. `record --dry-run` and `post --dry-run` don’t wait for anybody. Don’t delete the lock file, that doesn’t help.
+
+## T
+
+### `target-unresolved`
+
+Verdict doesn’t know which pull request you mean.
+
+**Do this:** Name it: `verdict gate acme/shop 12 …`. Or give its address.
+
+### `test-conflict`
+
+There is a test with this name already, and it’s different.
+
+**Do this:** Compare the two. Delete or rename the old one, then try again.
+
+### `threads-failed`
+
+The comments of the pull request couldn’t be read.
+
+**Do this:** Check your login with `verdict doctor`, and the name and number.
+
+### `triage-failed`
+
+Your decision couldn’t be saved.
+
+**Do this:** Check that you may write into `.verdict/state/`.
+
+### `trigger-failed`
+
+The rules that say which pull requests get a review couldn’t be read.
+
+**Do this:** Fetch the pull request again.
+
+## U
+
+### `uninstall-foreign`
+
+This Verdict came from npm, Homebrew or another program, and that one has to remove it.
+
+**Do this:** Run the command in the message.
+
+### `uninstall-no-receipt`
+
+Verdict can’t tell how it was installed here, so it doesn’t delete anything.
+
+**Do this:** If you copied the file there yourself, delete it yourself.
+
+### `unknown-agent`
+
+Verdict doesn’t know an agent with this name.
+
+**Do this:** Use one from [the list](/agents), or [add your own](/agents/your-own).
+
+### `unknown-group`
+
+There is no group of files with this name in the review.
+
+**Do this:** Use one of the names in the message.
+
+### `unknown-judgment`
+
+You have judged a finding that this review doesn’t have.
+
+**Do this:** Copy its name from `verdict report`.
+
+### `unknown-recipe`
+
+There is no recipe with this name.
+
+**Do this:** Use one from the message. A new one has to be on the branch that the change goes into, then fetch again.
+
+### `unknown-rule`
+
+There is no rule with this name.
+
+**Do this:** See them with `verdict learn --status`.
+
+### `unknown-sig`
+
+This review has no finding with this name.
+
+**Do this:** Copy it from `verdict report`.
+
+### `unknown-thread`
+
+There is no comment with this number.
+
+**Do this:** Read them again with `verdict threads`, then take a number from there.
+
+### `unrecorded-compare-bundle`
+
+Nothing is stored for the older review, so there is nothing to compare.
+
+**Do this:** Run `verdict record` for that one first.
+
+### `unsafe-compare-bundle`
+
+The older review, or a file in it, is a link.
+
+**Do this:** Name the real folder.
+
+### `unsupported-cap`
+
+`enforce_cap` can’t be switched on: Verdict can’t stop an agent in the middle of a review.
+
+**Do this:** Take it out of your settings. The limits in dollars are checked before a review starts.
+
+### `unsupported-platform`
+
+There is no Verdict for this system.
+
+**Do this:** It runs on macOS, Linux and Windows, on Intel, AMD and ARM with 64 bits.
+
+### `upgrade-bad-method`
+
+`VERDICT_INSTALL_METHOD` has a value that Verdict doesn’t know.
+
+**Do this:** Leave the variable out. Verdict finds out by itself how it was installed.
+
+### `upgrade-bad-version`
+
+This isn’t the number of a version.
+
+**Do this:** Write it like `--version 0.13.4`.
+
+### `upgrade-failed`
+
+The new version couldn’t be installed. The old one still works.
+
+**Do this:** Read which step failed. You can also [install it again](/start/install).
+
+### `upgrade-needs-privilege`
+
+You are root, or you may not write into the folder of the program.
+
+**Do this:** Run it as the user who installed it, without `sudo`.
+
+### `upgrade-project-local`
+
+This Verdict belongs to a project, and its version is in the `package.json` there.
+
+**Do this:** Update it there: `npm install @stainless-code/verdict@latest`.
+
+### `upgrade-skill-copy`
+
+This Verdict lies in the folder of a skill.
+
+**Do this:** Update the skill: `npx skills update`.
+
+### `upgrade-unidentified`
+
+Verdict can’t tell how it was installed.
+
+**Do this:** Install it again, with the command in the message.
+
+### `upgrade-version-unsupported`
+
+Homebrew only has the newest version.
+
+**Do this:** Leave out `--version`. For an older one, use npm: `npm i -g @stainless-code/verdict@0.9.1`.
+
+### `upstream-diff-too-large`
+
+The pull request is larger than one review reads well.
+
+**Do this:** Cut it into parts with `--chunk`, or look only at the newest commits with `--since`: [A very large change](/review/large-changes).
+
+## V
+
+### `validation-stale`
+
+The last check of the review is about an older commit.
+
+**Do this:** Let it be checked again, or delete `validation.json`.
+
+### `verify-credential-read`
+
+The command for the test reads keys or passwords. It didn’t run.
+
+**Do this:** Write it without them. If the test needs a value, pass it with `--env-allowlist NAME`.
+
+### `verify-destructive`
+
+The command for the test could delete a lot. It didn’t run.
+
+**Do this:** Let it only run the test, such as `npm test`.
+
+### `verify-failed`
+
+The test didn’t pass, or Verdict couldn’t prepare a clean copy for it. The message says which.
+
+**Do this:** If the test failed, the bug isn’t fixed yet. If it only fails in the copy, a folder such as `node_modules` may be missing: [Prove that a fix works](/guides/prove-a-fix#it-needs-node_modules).
+
+### `verify-indirection`
+
+The command for the test hides what it runs behind a variable, such as `$TOOL test`. It didn’t run.
+
+**Do this:** Write the name of the program out. Variables that come after it are mostly fine, but not after words such as `env` or `timeout`.
+
+### `verify-networked`
+
+The command for the test goes online. It didn’t run.
+
+**Do this:** Install and download before, and let the command only run the test.
+
+### `verify-repo-escape`
+
+The command for the test leaves the repository. It didn’t run.
+
+**Do this:** Use paths inside of it. For temporary files, `/tmp` is allowed.
+
+## W
+
+### `wait-timeout`
+
+This is an answer, not an error: the time is over, and it hasn’t happened yet.
+
+**Do this:** Look at the pull request. Then wait again, up to 30 minutes at a time: `--timeout 30m`.
+
+### `window-too-large`
+
+There are too many commits in this time for `backtest`.
+
+**Do this:** Take a shorter one, such as `--since 90d`.
+
+### `worktree-failed`
+
+Git couldn’t make a second copy of your repository. The message has its words.
+
+**Do this:** Clean up with `git worktree prune`, then try again. Or leave out `--worktree`.
+
+## When the sandbox doesn’t start
+
+For [`review-sandbox-unavailable`](#review-sandbox-unavailable) and [`sandbox-unavailable`](#sandbox-unavailable), the message has one more sentence. Look for its words here:
+
+| The message says | Do this |
+| --- | --- |
+| `bubblewrap`, or `bwrap` isn’t there | Install it: `sudo apt-get install bubblewrap` |
+| `Operation not permitted`, or user namespaces | Your system forbids sandboxes for normal users. On Ubuntu 24.04, [allow it for `bubblewrap` alone](/start/install#linux). `verdict doctor` names the command for other systems |
+| Windows, or no sandbox on this system | Work in WSL, or accept a review without one |
+| the agent isn’t verified | On Linux, use `claude`, `codex`, `opencode` or `pi`. For [an agent of your own](/agents/your-own), list its servers under `egress_hosts` |
+| `HOME` | Set it to the full path of your home folder |
+| `cannot list it`, `cannot read` | You may not read a folder in your home folder. Change that, or move it |
+| `over its limit of 1500` | A folder has too many files. Move some into a folder below |
+| `hard link`, `under another name` | A login has a second name somewhere. Delete that one, or make it a copy |
+| `is a link by way of` | A settings file of your agent leads into a folder that the review may write to. Let the link end somewhere else, or put a copy there |
+| `changed while the sandbox was being built`, or `in each of` and a number of tries | Another program is changing that folder, often `~/.cache`. Verdict has tried for about ten seconds. Run it again when the other one is done |
+| `which the sandbox hides, while it was being built` | A secret file, such as `.env`, was deleted or renamed at that moment. Run it again when nothing changes it |
+| `no room to hide`, or `too large to look through` | You have very many secret files, or a very large folder. Review in a fresh clone without your secret files, or in CI |
+| the `.git` folder, or a `git pointer` | Your copy of the repository is unusual, for example a damaged worktree. Try `git worktree repair`, or a fresh clone |
+| a submodule | Get it first: `git submodule update --init` |
+| a port below 1024 | On Linux, your local model has to use a higher one |
+| a proxy | `HTTPS_PROXY` has to begin with `http://` or `https://` |
+
+A review can also start and then not reach its model. Then a warning names the server. Add it under [`sandbox`](/reference/settings#sandbox) in your settings, if your model really is there.
+
+[What the agent can reach](/concepts/sandbox) says what the sandbox is for. All details of every message are in [the list for people who work on Verdict](https://github.com/stainless-code/verdict/blob/main/docs/troubleshooting.md).

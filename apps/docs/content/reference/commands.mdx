@@ -1,0 +1,117 @@
+---
+title: All commands
+seo:
+  title: Verdict commands and options
+description: Every command of Verdict in one sentence, in the order in which you meet them, with a page for each one.
+---
+
+Most days, you need five of them: `fetch` or `fetch-local`, `run`, `record`, `gate` and `report`. [Your first review](/start/quickstart) uses them in that order.
+
+{/* written: list */}
+
+## Try it
+
+| Command | What it does |
+| --- | --- |
+| [`demo`](/reference/commands/demo) | Review one change without any setup. |
+
+## Review a change
+
+| Command | What it does |
+| --- | --- |
+| [`fetch-local`](/reference/commands/fetch-local) | Take a change of your own. |
+| [`fetch`](/reference/commands/fetch) | Get a pull request. |
+| [`run`](/reference/commands/run) | Let your agent review it. |
+| [`record`](/reference/commands/record) | Check what the agent wrote, and store what holds. |
+| [`gate`](/reference/commands/gate) | Ask whether it can merge, and get a yes or a no. |
+| [`loop`](/reference/commands/loop) | Review, fix and review again, without you. |
+| [`panel`](/reference/commands/panel) | Plan who checks which finding, with more than two reviewers. |
+
+## Look at the findings
+
+| Command | What it does |
+| --- | --- |
+| [`report`](/reference/commands/report) | List all findings, and what they cost. |
+| [`next`](/reference/commands/next) | Name the finding to look at first. |
+| [`show`](/reference/commands/show) | Print one finding in full. |
+| [`triage`](/reference/commands/triage) | Decide about a finding, with your reason. |
+| [`risk`](/reference/commands/risk) | Sort all reviews by how risky the change is. |
+| [`serve`](/reference/commands/serve) | Open your reviews in the browser. |
+| [`dashboard`](/reference/commands/dashboard) | Open your reviews in the terminal. |
+
+## Fix them
+
+| Command | What it does |
+| --- | --- |
+| [`fix`](/reference/commands/fix) | Print a finding as a task for your agent. |
+| [`handoff`](/reference/commands/handoff) | Print all open findings as one text. |
+| [`verify`](/reference/commands/verify) | Run the test that proves a fix. |
+
+## On the pull request
+
+| Command | What it does |
+| --- | --- |
+| [`ready`](/reference/commands/ready) | Ask whether a pull request is worth a review yet. |
+| [`pr-wait`](/reference/commands/pr-wait) | Wait for its checks, or for its merge. |
+| [`post`](/reference/commands/post) | Post the review. |
+| [`threads`](/reference/commands/threads) | Read its comments again, or close the ones that are done. |
+| [`drain`](/reference/commands/drain) | Answer the comments that wait. |
+| [`adopt`](/reference/commands/adopt) | Take the findings of your own review along. |
+
+## Set it up for a repository
+
+| Command | What it does |
+| --- | --- |
+| [`init`](/reference/commands/init) | Write the settings, and the file for your CI. |
+| [`config`](/reference/commands/config) | Show which rules apply, and why. |
+| [`learn`](/reference/commands/learn) | Add a rule, or take one out. |
+| [`pack`](/reference/commands/pack) | Use a pack of rules in many repositories. |
+| [`extension`](/reference/commands/extension) | Test a program that gives your reviewer hints. |
+| [`ingest`](/reference/commands/ingest) | Add the results of your other scanners. |
+| [`index`](/reference/commands/code-index) | Find callers, tests and owners of your code. |
+| [`check-tree`](/reference/commands/check-tree) | Stop a script when files have changed. |
+
+## Look back
+
+| Command | What it does |
+| --- | --- |
+| [`calibrate`](/reference/commands/calibrate) | Compare the findings with what became of them. |
+| [`trend`](/reference/commands/trend) | Add up all reviews over time. |
+| [`backtest`](/reference/commands/backtest) | Try a review on the bugs of last year. |
+| [`journal`](/reference/commands/journal) | List what was done with a review. |
+
+## For agents and editors
+
+| Command | What it does |
+| --- | --- |
+| [`skill`](/reference/commands/skill) | Teach your agent to use Verdict. |
+| [`mcp`](/reference/commands/mcp) | Offer Verdict to your agent as tools. |
+| [`acp`](/reference/commands/acp) | Show findings in a chat program. |
+| [`lsp`](/reference/commands/lsp) | Show findings in your editor. |
+
+## The program itself
+
+| Command | What it does |
+| --- | --- |
+| [`doctor`](/reference/commands/doctor) | Check your setup. |
+| [`upgrade`](/reference/commands/upgrade) | Get the next version. |
+| [`uninstall`](/reference/commands/uninstall) | Remove it. |
+
+{/* end */}
+
+## Which change do you mean?
+
+Most commands want to know the repository and the review: `acme/shop 12` for a pull request, `acme/shop local-work` for a change of your own. For a pull request, its address works as well.
+
+If you leave it out, Verdict takes the pull request of the branch that you are on, and says which one it took.
+
+## Options for all commands
+
+| Option | What it does |
+| --- | --- |
+| `--help` | Prints the options of the command. That text is on each page here |
+| `--json` | [One JSON object](/build/json) instead of text |
+| `--color always`, `--color never` | With or without colour |
+| `--compact` | Fewer lines while it works |
+
+`verdict --version` prints the version. These pages describe 0.13.4.

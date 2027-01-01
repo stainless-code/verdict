@@ -1,0 +1,69 @@
+---
+title: Verdict with Codex
+seo:
+  title: Code review with Codex and Verdict
+description: Let Codex review your changes or pull requests. It can run commands, so a review needs your consent. What that means, and how to give it.
+---
+
+Codex can review, but it needs your consent. It reads files by running commands, so Verdict can’t take the shell away from it.
+
+{/* shop: change */}
+
+```sh
+git add cart.js
+verdict fetch-local acme/shop work --staged
+verdict run acme/shop local-work --agent codex --allow-agent-shell
+verdict record acme/shop local-work
+verdict gate acme/shop local-work --max-severity important
+```
+
+```text
+…
+gate: findings     fail  1 open finding(s) at-or-above important: cart.js:6 (6a0a0aed)
+…
+gate: FAIL (1 fail, 3 pass, 1 skip)
+…
+```
+
+Without that option, nothing starts:
+
+```sh
+verdict run acme/shop local-work --agent codex
+```
+
+```text
+error: agent 'codex' runs the commands its model writes in a sandbox, which confines them and does not deny them; a review runs no command its model writes
+try: pass --agent for one that needs no opt-in (the manual's Review configuration lists them), or pass --allow-agent-shell to accept that a prompt-injected diff can make this one run commands
+…
+```
+
+## What do I agree to?
+
+That text in the change could talk Codex into running a command. How far such a command gets depends on your system:
+
+| What | macOS | Linux |
+| --- | --- | --- |
+| The sandbox | The one of Codex | The one of Verdict |
+| It can write | Only into its copy | Only into its copy |
+| It can read your keys | **Yes** | No |
+| It can reach | What Codex allows | Only OpenAI |
+
+The web search of Codex is off during a review, on both systems. A command could still send something to where the last line of the table allows it.
+
+So use it for your own changes and for people you trust. For [a change from a stranger](/review/from-strangers), review on Linux, or take [an agent without a shell](/agents).
+
+## Choose a model
+
+Add `-- -m` and the name of the model at the end. How much it thinks is a setting too:
+
+```sh
+verdict run acme/shop local-work --agent codex --allow-agent-shell -- -c model_reasoning_effort=high
+```
+
+## What does it cost?
+
+Codex reports how many tokens it used, but not what they cost. Tell Verdict the price of your model, and it can add them up. [What does a review cost?](/guides/cost#my-agent-reports-no-cost) shows the setting.
+
+## In CI
+
+Write the file with `verdict init --ci github --agent codex`, and store the secret `OPENAI_API_KEY`. The file refuses to run as it is: a comment in it shows where to add `--allow-agent-shell`, when you accept that risk.

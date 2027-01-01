@@ -1,0 +1,80 @@
+---
+title: verdict post
+seo:
+  title: "verdict post: post the review"
+description: Send a stored review to the pull request as one review with comments on its lines. It is a comment unless you say otherwise.
+sidebar:
+  label: post
+---
+
+Send the review to the pull request. Look at it first:
+
+{/* shop: reviewed */}
+
+```sh
+verdict post acme/shop 12 --dry-run
+```
+
+```text
+…
+» event=COMMENT inline=1 embedded=0 resolved_count=0
+dry-run: payload NOT posted. body chars: 1290, payload comment keys: path,line,body
+…
+```
+
+Then post it:
+
+```sh
+verdict post acme/shop 12
+```
+
+{/* written: facts */}
+
+| At a glance | `post` |
+| --- | --- |
+| It writes | `post.json`, in the folder of the review |
+| It goes online | **Posts one review**, except with `--dry-run` |
+| It starts your agent | No |
+
+{/* end */}
+
+It posts one review, with a comment on each line that has a finding. If you run it again for the same commit, it refuses, so nothing appears twice.
+
+A review is only a comment. To approve or to ask for changes, say so, and add `--bind`. An approval is refused while a finding is open:
+
+| You want | Write |
+| --- | --- |
+| Approve | `--approve --bind` |
+| Ask for changes | `--request-changes --bind` |
+| Post only what is important or worse | `--min-severity important` |
+| Leave out the line about Verdict | `--no-attribution` |
+
+If the text contains something that looks like a password, nothing is posted. See [Approve or ask for changes](/guides/approve).
+
+## All options
+
+{/* written: help */}
+
+```text
+post  <owner/repo> <pr> [--approve=true|false] [--request-changes] [--bind] [--force]
+      [--review-file .verdict/state/<pr>/review.json] [--summary comment|off] [--dry-run]
+      [--require-coverage] [--min-severity critical|important|informational|off]
+      [--allow-secret-values] [--json]
+  validate anchors (partitioned, keep-biased), embed suggestions, merge findings.json,
+  guard stale-SHA + duplicates, post exactly one review.
+  --summary comment maintains one separate PR-level summary comment (updated in place).
+  Binding APPROVE/REQUEST_CHANGES needs --bind (else downgraded to COMMENT);
+  APPROVE is refused with open or deferred findings unless --force.
+  Agent status claims (resolved[]/triage[]) are proposals: addressed flips only on a
+  verification.json claim {sig, verdict: VERIFIED, verifyCmd} backed by the tool-only
+  verify-receipt.json (exit 0 for that verifyCmd, its tree equal to the graded
+  content's); a triage[] claim for addressed refuses the review.
+  --dry-run prints validation + payload summary, writes findings.dryrun.json, posts nothing.
+  A secret-shaped value in the review text refuses post-secret-shaped before any host
+  call (--dry-run warns instead); --allow-secret-values publishes it and post.json
+  records the shapes it let through.
+  GitHub, GitLab, Forgejo, Bitbucket, and Azure PR bundles submit; local bundles refuse typed (no-pr-target) and
+  the other providers refuse typed (provider-unimplemented).
+```
+
+{/* end */}

@@ -1,0 +1,28 @@
+---
+title: You decide, Verdict checks
+seo:
+  title: The principles behind Verdict
+description: The rules behind Verdict, each with what it means for you, and what to expect from versions before 1.0.
+---
+
+These are the rules behind Verdict, and what each of them means for you.
+
+**Your agent proposes, Verdict checks, you decide.** An agent can’t close a finding, approve its own review, or merge. When you wonder who did something, it’s in the history of the finding.
+
+**What can’t be checked counts as no.** A file that is missing, a comment that can’t be read, a review of an older commit: the gate says `unknown`, and that isn’t a yes. That can be annoying. The other way round, you wouldn’t notice.
+
+**The rules aren’t part of what they judge.** They come from the branch that a change goes into. Consent for something risky is an option that you type, and never a line in a file of the repository.
+
+**Nobody else has to run anything.** No account, no server, no data about you. When Verdict disappears one day, your reviews are still plain files.
+
+**It uses what you have.** Your agent, your model, your code host’s own tools. Verdict brings no model and earns nothing from yours.
+
+**It says what it doesn’t know.** A cost without a price is unknown, not 0. A number about quality has the number of cases beside it.
+
+## What Verdict won’t become
+
+A hosted service, a queue that merges for you, or a model of its own. [What comes next](/roadmap) has the whole list.
+
+## Before version 1.0
+
+Commands, options and files can still change with a version. The [changelog](/changelog) says what changes, and [Update to a new version](/reference/updating) what you have to do. In CI, name an exact version, so that nothing changes by itself.

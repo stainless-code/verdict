@@ -1,0 +1,6 @@
+{
+  "schema_version": "1",
+  "summary": "Looks good to me.",
+  "findings": [],
+  "coverage": [{ "file": "cart.js", "ranges": "all" }]
+}

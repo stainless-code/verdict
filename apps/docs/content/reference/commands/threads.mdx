@@ -1,0 +1,69 @@
+---
+title: verdict threads
+seo:
+  title: "verdict threads: comments on a pull request"
+description: Read the open comments of a pull request again without fetching the change, and close the ones whose finding is fixed.
+sidebar:
+  label: threads
+---
+
+What was said on the pull request since you fetched it?
+
+{/* shop: answered */}
+
+```sh
+verdict threads acme/shop 12
+```
+
+```text
+…
+done: 1 threads (1 open, 0 outdated) -> .verdict/state/12/threads.json
+…
+```
+
+{/* written: facts */}
+
+| At a glance | `threads` |
+| --- | --- |
+| It writes | `threads.json`, in the folder of the review |
+| It goes online | Reads from your code host. **`resolve` closes comments** |
+| It starts your agent | No |
+
+{/* end */}
+
+It gets the comments again, and not the change. When a finding is fixed, it also closes the comment about it:
+
+```sh
+verdict threads resolve acme/shop 12 --dry-run
+```
+
+```text
+dry-run: would resolve 0 thread(s)
+  skip PRRT_501 (finding-not-addressed)
+```
+
+Without `--dry-run`, it does so. It closes only comments that Verdict has written, and only where the finding counts as fixed. Forgejo has no way to close a comment from outside, so it is refused there.
+
+To answer comments instead of closing them, use [`drain`](/reference/commands/drain).
+
+## All options
+
+{/* written: help */}
+
+```text
+threads <owner/repo> <pr> [--provider github|gitlab|gitcafe|forgejo|bitbucket|azure] [--json]
+  refresh .verdict/state/<pr>/threads.json from the host (no diff refetch): host-resolved
+  thread state, anchors, authors, bodies, and finding links for every review
+  conversation. fetch writes the same feed beside the bundle; this verb re-reads
+  it after replies/resolutions so a re-review sees current state. Writes only
+  threads.json and needs an existing bundle (fetch first).
+threads resolve <owner/repo> <pr> [--thread <id>]... [--dry-run] [--json]
+  close verdict-authored review threads: without --thread, every open thread
+  whose finding the local store marks addressed; with --thread, only the named
+  ids, and each must still be verdict-authored (a human thread refuses).
+  --dry-run lists what would be resolved and makes zero writes; a real run
+  makes one host write per thread and writes threads-resolve.json. GitHub,
+  GitLab, Bitbucket, and Azure carry it; Forgejo refuses typed (no documented resolve endpoint).
+```
+
+{/* end */}

@@ -1,0 +1,99 @@
+---
+title: The GitHub Action
+seo:
+  title: "Verdict GitHub Action: inputs and outputs"
+description: All inputs and outputs of the Verdict action and of setup-verdict, with a whole workflow around them.
+---
+
+There are two actions. One does everything in one step: it fetches the pull request, lets your agent review, posts, and asks the gate. The other one only installs Verdict, and you write the steps.
+
+If you are starting, let [`verdict init --ci github`](/review/every-pull-request) write the file. It uses single commands, so you can see and change each one.
+
+## Everything in one step
+
+{/* not run: account */}
+
+```yaml title=".github/workflows/review.yml"
+name: Review
+on: pull_request
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  review:
+    # A pull request from a fork gets no secrets.
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install the agent
+        run: npm install -g @anthropic-ai/claude-code
+      - uses: stainless-code/verdict@v0.13.4
+        with:
+          version: 0.13.4
+          repository: ${{ github.repository }}
+          pull-request: ${{ github.event.pull_request.number }}
+          github-token: ${{ github.token }}
+          anthropic-api-key: ${{ secrets.ANTHROPIC_API_KEY }}
+```
+
+It [sets up the sandbox](/review/every-pull-request#does-the-runner-have-a-sandbox) by itself.
+
+It stops a merge for a finding that is important or critical, and for a point of the issue that isn’t met. An open comment, an unread part and a review of an older commit stop it too. With `max-severity: critical` it is milder, with `informational` stricter. If you want something else, use the second action and write [your own gate](/reference/commands/gate).
+
+{/* written: action */}
+
+| Input | What it is |
+| --- | --- |
+| `version` | The version of Verdict, such as `0.13.4`. **Has to be there.** |
+| `repository` | Owner and name of the repository. **Has to be there.** |
+| `pull-request` | The number of the pull request. **Has to be there.** |
+| `github-token` | A token that may read the code and write to pull requests. **Has to be there.** |
+| `agent` | `claude`, `codex`, `cursor` or `opencode`. Install it in a step before. `cursor` doesn’t work on Linux. **Without it:** `claude`. |
+| `allow-agent-shell` | `true`: accept an agent that can run commands. `codex` and `cursor` need it. A pull request could then talk it into a command on your runner. **Without it:** `false`. |
+| `allow-agent-tooling` | `true`: accept an agent that starts programs of its own. `cursor` needs it. They could run code from the pull request on your runner. **Without it:** `false`. |
+| `max-severity` | From which weight on an open finding [stops the merge](/rules#a-finding-is-open): `critical`, `important` or `informational`. **Without it:** `important`. |
+| `max-cost-usd` | A limit in dollars [for each run](/guides/cost#limit-one-run), such as `3`. A review that finishes over it is posted all the same, one that is stopped by it isn’t. Needs Verdict 0.12.0.  |
+| `anthropic-api-key` | Your key. Only the step with the agent gets it.  |
+| `openai-api-key` | The same for OpenAI.  |
+
+| Output | What it is |
+| --- | --- |
+| `version` | The version that was installed. |
+
+{/* end */}
+
+## Only install it
+
+{/* not run: account */}
+
+```yaml title=".github/workflows/review.yml"
+steps:
+  - uses: stainless-code/verdict/setup-verdict@v0.13.4
+    with:
+      version: 0.13.4
+  - run: verdict doctor
+    env:
+      GH_TOKEN: ${{ github.token }}
+```
+
+It runs on Linux, macOS and Windows. It checks the signature of the release before it installs anything.
+
+{/* written: setup */}
+
+| Input | What it is |
+| --- | --- |
+| `version` | The version of Verdict, such as `0.13.4`. **Without it:** `latest`. |
+| `require-signature` | `false`: go on with only a checksum when the program `cosign` isn’t there. **Without it:** `true`. |
+
+| Output | What it is |
+| --- | --- |
+| `path` | Where the program is. |
+| `version` | The version that was installed. |
+
+{/* end */}

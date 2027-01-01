@@ -1,0 +1,80 @@
+---
+title: Files and schemas
+seo:
+  title: JSON schemas for Verdict files
+description: A schema for each file that Verdict reads or writes, with who writes it and where to find it.
+---
+
+Everything that Verdict reads or writes is a plain file, almost always JSON. For each kind there is a schema, so that your editor or your program can check it.
+
+Every file has a `schema_version`. Today it is `"1"` nearly everywhere. If you find another number, stop: the file means something else than you think.
+
+| You want | Go to |
+| --- | --- |
+| Suggestions in your editor for `config.json` | [All settings](/reference/settings) |
+| Types for your own program | [Verdict in another language](/build/another-language) |
+| To know which files to commit | [What Verdict writes down](/concepts/files) |
+
+{/* written: schemas */}
+
+## Files that you write
+
+They are in `.verdict/` in your repository. Commit them.
+
+| File | What is in it |
+| --- | --- |
+| `config.json` | The rules for the repository. [All keys](/reference/settings). **Written by:** You, or `init`. [Schema](https://github.com/stainless-code/verdict/blob/main/schemas/config.schema.json) |
+| `recipes.json` | Reviews in several steps, for `run --recipe`. **Written by:** You. [Schema](https://github.com/stainless-code/verdict/blob/main/schemas/recipes.schema.json) |
+| `packs/<name>/pack.json` | [A pack of rules](/build/rule-packs). **Written by:** Who made the pack. [Schema](https://github.com/stainless-code/verdict/blob/main/schemas/pack.schema.json) |
+| `verdict.lock` | The checksum of each pack. **Written by:** `pack add` and `pack sync`. [Schema](https://github.com/stainless-code/verdict/blob/main/schemas/lock.schema.json) |
+
+## Files that your agent writes
+
+They are in `.verdict/state/<review>/`. If you write an agent of your own, these are the ones to look at.
+
+| File | What is in it |
+| --- | --- |
+| `review.json` | The findings, with the quoted lines and what was read. **Written by:** The reviewer. [Schema](https://github.com/stainless-code/verdict/blob/main/schemas/review.schema.json) |
+| `verification/verdicts.json` | Yes or no to each finding, with the reason. **Written by:** Who checks a review. [Schema](https://github.com/stainless-code/verdict/blob/main/schemas/panel.schema.json) |
+| `validation.json` | Confirmed, weaker or rejected, for each finding. **Written by:** A last check, if you want one. [Schema](https://github.com/stainless-code/verdict/blob/main/schemas/validation.schema.json) |
+| `cost.json` | What it has cost. **Written by:** The agent, or `run`. [Schema](https://github.com/stainless-code/verdict/blob/main/schemas/cost.schema.json) |
+| `drain.replies.json` | A draft for each comment. **Written by:** The agent, for `drain`. [Schema](https://github.com/stainless-code/verdict/blob/main/schemas/drain-replies.schema.json) |
+| A file of your choice | Tokens and dollars, for the variable `VERDICT_USAGE`. **Written by:** Your own script. [Schema](https://github.com/stainless-code/verdict/blob/main/schemas/usage.schema.json) |
+
+## Files that Verdict writes
+
+They are in `.verdict/state/<review>/` too. Read them, and don’t change them.
+
+| File | What is in it |
+| --- | --- |
+| `findings.json` | All findings, with their status and history. **Written by:** `record`, `post`, `triage`, `ingest`. [Schema](https://github.com/stainless-code/verdict/blob/main/schemas/findings.schema.json) |
+| `record.json` | What was checked, and with which result. **Written by:** `record`. [Schema](https://github.com/stainless-code/verdict/blob/main/schemas/record.schema.json) |
+| `post.json` | What was posted, and where. **Written by:** `post`. [Schema](https://github.com/stainless-code/verdict/blob/main/schemas/post.schema.json) |
+| `controls.json` | The rules that count for this review. **Written by:** `fetch`. [Schema](https://github.com/stainless-code/verdict/blob/main/schemas/controls.schema.json) |
+| `excluded.json` | Which files the reviewer didn’t get, and why. **Written by:** `fetch`. [Schema](https://github.com/stainless-code/verdict/blob/main/schemas/excluded.schema.json) |
+| `identity.json` | A checksum of the change. **Written by:** `fetch`. [Schema](https://github.com/stainless-code/verdict/blob/main/schemas/identity.schema.json) |
+| `author.json` | Which agent probably wrote the change, if the description says so. **Written by:** `fetch`. [Schema](https://github.com/stainless-code/verdict/blob/main/schemas/author.schema.json) |
+| `threads.json` | The comments on the pull request. **Written by:** `fetch`, `threads`. [Schema](https://github.com/stainless-code/verdict/blob/main/schemas/threads.schema.json) |
+| `threads-resolve.json` | Which comments were closed. **Written by:** `threads resolve`. [Schema](https://github.com/stainless-code/verdict/blob/main/schemas/threads-resolve.schema.json) |
+| `selected.json` | The findings that somebody on GitHub gave a 👍. **Written by:** `fetch`. [Schema](https://github.com/stainless-code/verdict/blob/main/schemas/selected.schema.json) |
+| `drain.json` | Which comments wait for an answer. **Written by:** `drain`. [Schema](https://github.com/stainless-code/verdict/blob/main/schemas/drain.schema.json) |
+| `drain.dryrun.json` | The answers that would be sent. **Written by:** `drain --post --dry-run`. [Schema](https://github.com/stainless-code/verdict/blob/main/schemas/drain-dryrun.schema.json) |
+| `verification/plan.json` | Who checks what. **Written by:** `run`, `panel`. [Schema](https://github.com/stainless-code/verdict/blob/main/schemas/panel-plan.schema.json) |
+| `calibration.json` | What became of the findings. **Written by:** `calibrate`. [Schema](https://github.com/stainless-code/verdict/blob/main/schemas/calibration.schema.json) |
+
+## Outside of a review
+
+Answers, logs and numbers.
+
+| File | What is in it |
+| --- | --- |
+| What a command prints | [The nine fields](/build/json). **Written by:** Every command with `--json`. [Schema](https://github.com/stainless-code/verdict/blob/main/schemas/envelope.schema.json) |
+| `<number>.jsonl`, in your home folder | [What was run on a review](/reference/commands/journal). **Written by:** Every command that writes. [Schema](https://github.com/stainless-code/verdict/blob/main/schemas/journal.schema.json) |
+| `.verdict/index/trees/<id>.json` | Functions and calls in your code. **Written by:** `index build`. [Schema](https://github.com/stainless-code/verdict/blob/main/schemas/index.schema.json) |
+| `.verdict/backtest/<name>/report.json` | How many old bugs were found. **Written by:** `backtest score`. [Schema](https://github.com/stainless-code/verdict/blob/main/schemas/backtest.schema.json) |
+| `.verdict/backtest/fixtures/report.json` | The same for the examples that come with Verdict. **Written by:** `backtest fixtures`. [Schema](https://github.com/stainless-code/verdict/blob/main/schemas/fixtures.schema.json) |
+| `bench/corpus/<id>/case.json` | A case of [the benchmark](/concepts/measured). **Written by:** People who work on Verdict. [Schema](https://github.com/stainless-code/verdict/blob/main/schemas/corpus.schema.json) |
+
+{/* end */}
+
+`sarif-map.json` in the same folder isn’t a schema. It says which word of SARIF stands for which word of Verdict.

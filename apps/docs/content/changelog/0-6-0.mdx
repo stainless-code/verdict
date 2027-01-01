@@ -1,0 +1,25 @@
+---
+title: Verdict 0.6.0
+seo:
+  title: Verdict 0.6.0, what changed
+description: "Costs are kept for each model by its name, and a broken file no longer takes the costs of the other parts of a review with it."
+type: changelog
+slug: changelog/0-6-0
+date: 2026-11-07
+changelog:
+  version: 0.6.0
+---
+
+## New
+
+- **`record --cost-names`** adds the names of your models to costs that have none.
+
+## Fixed
+
+- **`report --cost` keeps what it can read.** One broken file doesn’t remove the costs of the other parts.
+
+## Look at this before you update
+
+- In `cost.json`, `models` is a list. An object isn’t read any more.
+
+Every detail is in [the release on GitHub](https://github.com/stainless-code/verdict/releases/tag/v0.6.0).

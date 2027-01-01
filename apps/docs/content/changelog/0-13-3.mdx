@@ -1,0 +1,33 @@
+---
+title: Verdict 0.13.3
+seo:
+  title: Verdict 0.13.3, what changed
+description: "A review starts sooner in a large repository, and an extension that starts too late on a busy computer is told apart from a missing sandbox."
+type: changelog
+slug: changelog/0-13-3
+date: 2027-01-01
+changelog:
+  version: 0.13.3
+---
+
+## Faster
+
+**A review starts sooner in a large repository.** Each agent works in a copy of its own. On Linux and macOS, Verdict now fills several folders of it at once. On macOS, it clones the whole folder where the disk can do that (APFS). On Linux and Windows, it makes one copy less. Your agent sees the same files as before, and each copy is still compared with what Verdict wrote.
+
+A whole `run` with one reviewer, in the repository of TypeScript with 70,000 files:
+
+| On a machine of GitHub Actions | Before | Now |
+| --- | --- | --- |
+| Linux | 12.2 seconds | 8.4 seconds |
+| macOS | 83 seconds | 57 seconds |
+| Windows | 168 seconds | 98 seconds |
+
+Each number is the middle one of three runs. In a repository of 1,000 files, nothing changes on Linux and macOS, and Windows needs 1.4 seconds instead of 2.3.
+
+## Corrected
+
+- **With two reviewers, the second one starts** also when Verdict replaces a file of the review at that moment. It looks at the file again, up to three times, with the same checks each time.
+- **A relative `core.attributesFile` in your Git settings** counts for the copies of `run` and `verify` too, also when Git doesn’t track that file. These copies hold your files as Git would commit them. Before, line endings that this file converts could stay as they are in your folder.
+- **An extension that starts too late** refuses with [`extension-limit`](/reference/errors#extension-limit) now, and the message says that the time was over before it started. Before, it blamed the sandbox or the memory. In `verdict extension test`, that is one failed case now, and the other cases still run.
+
+Every detail is in [the release on GitHub](https://github.com/stainless-code/verdict/releases/tag/v0.13.3).

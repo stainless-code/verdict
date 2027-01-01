@@ -1,0 +1,70 @@
+---
+title: Verdict next to other ways to review
+seo:
+  title: "Verdict, CodeRabbit, Copilot review and PR-Agent"
+description: "Your agent in a chat, a hosted reviewer, PR-Agent and Verdict: who reviews, where your code goes, what it costs, and what can stop a merge."
+mode: center
+sidebar:
+  label: Compare
+search:
+  boost: 2
+  keywords: ["alternatives", "comparison", "versus", "vs", "CodeRabbit", "GitHub Copilot code review", "PR-Agent", "Qodo", "hosted", "self-hosted"]
+related:
+  - /start/quickstart
+  - /concepts/measured
+---
+
+The shortest way to a review is to ask: “look at my changes”. Every coding agent can do that. You get a text, and you have to believe it.
+
+Verdict starts the same agent, and doesn’t believe it. It compares every quoted line with the change, counts what was read, and keeps the result as files. Then a command can say yes or no.
+
+## What differs
+
+| What | Verdict | Your agent in a chat | A hosted reviewer | PR-Agent |
+| --- | --- | --- | --- | --- |
+| **Who reviews** | Your agent, twice | Your agent, once | A service | A model with your key |
+| **Where your code goes** | To the maker of your agent | To the maker of your agent | To the service | To the maker of the model |
+| **Without a pull request** | Yes | Yes | CodeRabbit and Copilot: yes | Yes, with a setting |
+| **What you get** | A yes or a no with reasons, files, and a review if you post it | A text | Comments on the pull request | Comments on the pull request |
+| **Stops a merge** | When a rule of yours is broken | No | Copilot comments, and can approve if you allow it. CodeRabbit can block with checks that you turn on | Not by itself. With two settings, its answer is a check that you can require. It fails when the model asks for changes |
+| **Costs** | Nothing, besides your agent | Nothing, besides your agent | For each review, or in a plan | Nothing, besides the model |
+| **Set up** | One program for each person, one file for CI | Nothing | Once for the whole team | One file for CI |
+
+Read in the documentation of [CodeRabbit](https://docs.coderabbit.ai/cli), of [GitHub Copilot](https://docs.github.com/en/copilot/concepts/agents/code-review) and of [PR-Agent](https://github.com/The-PR-Agent/pr-agent/blob/main/docs/docs/commands/review.md) on 30 December 2026. Something is wrong or out of date? [Say so on GitHub](https://github.com/stainless-code/verdict/issues).
+
+## Take your agent in a chat
+
+…when you want a quick look and will read the change yourself anyway. Claude Code, Codex and Copilot have a command for it, `/review` or a similar one.
+
+It knows what you have just talked about, which Verdict doesn’t. For the same reason, it likes its own work. If it says “looks good”, nobody can see whether it has read everything.
+
+## Take a hosted reviewer
+
+…when a whole team should get reviews without installing anything. A service such as CodeRabbit or Copilot works as soon as somebody has turned it on. It knows more than one change: your repository, other repositories, and what your team has said before.
+
+Your code goes to one more company, and you pay for the reviews:
+
+| Read on 30 December 2026 | What a review costs |
+| --- | --- |
+| [CodeRabbit](https://www.coderabbit.ai/pricing) | 1 dollar for each 25 files, or 3 dollars for each 50 in the larger plan. A single developer gets 50 dollars a month for free |
+| [GitHub Copilot](https://docs.github.com/en/copilot/concepts/agents/code-review) | On average 0.25 dollars with the lowest effort, 1.50 in the middle and 10 with the highest, by GitHub’s own estimate |
+
+## Take PR-Agent
+
+…when you want comments on pull requests from a model of your choice, with your own key. It is open source under the MIT licence. It also writes descriptions, answers questions, and compares the change with an issue from GitHub, GitLab, Azure DevOps, Jira or Asana.
+
+It doesn’t hide what it left out: files that didn’t fit are listed. With more settings, it can approve small changes, by rules that you can read in its documentation.
+
+Its page calls it a community-maintained project that Qodo has handed on.
+
+## Take a person
+
+…always, when it matters. No tool on this page knows why you are building this. Verdict takes the small things out of the way and says what it hasn’t looked at.
+
+## Take Verdict
+
+…when you already pay for a coding agent and want to know whether you can trust what it says. When your code shouldn’t go to another company. Or when a yes should rest on something that you can check: a quoted line, a test, and nothing left unread.
+
+It doesn’t make your agent smarter: a bug that both reviewers miss stays missed. [What has been measured](/concepts/measured) is still little. And it is before version 1.0, so [a step can change something](/reference/updating).
+
+You don’t have to choose one. Verdict can sit next to a hosted reviewer, and [take in the results](/guides/other-scanners) of any tool that writes SARIF.

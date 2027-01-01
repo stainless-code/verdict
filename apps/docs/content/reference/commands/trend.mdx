@@ -1,0 +1,71 @@
+---
+title: verdict trend
+seo:
+  title: "verdict trend: reviews over time"
+description: "Add up all of your reviews: what was found, what was fixed, which rules helped, and which mistakes no review had caught."
+sidebar:
+  label: trend
+---
+
+All reviews in this folder, added up by day:
+
+{/* shop: real */}
+
+```sh
+verdict trend acme/shop
+```
+
+```text
+trend: acme/shop — 1 bundle(s), 1 findings (open=1 addressed=0 closed=0)
+reviews: 1 (0 clean) — findings/review 1.0000, clean rate 0.0% (n=1)
+…
+tiers: critical=0 important=1 informational=0 untagged=0
+status: open=1 addressed=0 wont-fix=0 false-positive=0 deferred=0
+…
+```
+
+{/* written: facts */}
+
+| At a glance | `trend` |
+| --- | --- |
+| It writes | Nothing |
+| It goes online | No |
+| It starts your agent | No |
+
+{/* end */}
+
+| You want | Write |
+| --- | --- |
+| How often each rule was right | `--rules` |
+| Whether the rules that were given were used | `--overlap` |
+| Which mistakes no review had caught | `--incidents` |
+
+A review that can’t be read is named and left out, not counted as zero. The numbers are about your own reviews in this folder. They say nothing about other teams. See [Was the review right?](/guides/was-it-right)
+
+## All options
+
+{/* written: help */}
+
+```text
+trend <owner/repo> [--rules] [--overlap] [--incidents] [--resolution] [--json]
+  portfolio rollup over existing bundle stores (no network, writes nothing):
+  findings opened/addressed/closed over time, broken down by severity tier
+  and status, with per-bundle models/effort for the calibration join.
+  Recomputed every run (manual edits stay truthful); missing/unreadable
+  stores warn and skip, never fail. `closed` means no longer actionable
+  (wont-fix/false-positive/deferred); null severity reads untagged.
+  --overlap adds the KB overlap audit: an offline join of kb-recall.json
+  manifests, findings kb cites, and kb-joins.jsonl into recall precision,
+  recall coverage of cites, and the cited-finding outcome split
+  (addressed vs false-positive); missing manifests read unmeasured (never
+  zero) and stay out of both denominators. Default output is byte-identical
+  without the flag.
+  --incidents joins .verdict/incidents.jsonl to the bundle stores and reports
+  the incident miss rate: an incident is a hit when one non-false-positive
+  finding covers one of its paths (exact, or the finding under it by
+  directory), a miss otherwise. A bundle whose store will not read is
+  unmeasured, out of the rate, never a miss; miss_rate is null until something
+  measures. Default output is byte-identical without the flag.
+```
+
+{/* end */}

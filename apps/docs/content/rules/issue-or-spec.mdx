@@ -1,0 +1,81 @@
+---
+title: Does it do what was asked?
+seo:
+  title: Check a pull request against its issue
+description: Verdict brings the linked issue or your own spec into the review. Each point gets an answer, and a point that isn’t met stops the merge.
+---
+
+Good code can still be the wrong code. Give Verdict the issue, and your agent has to answer each of its points: done, broken, or missing.
+
+This is the issue in the shop:
+
+{/* shop: change */}
+
+```md title="issue.md"
+# Take a coupon off the total
+
+- A cart without a coupon keeps its total
+- The total is never below zero
+```
+
+`--spec` brings it into the review:
+
+```sh
+git add cart.js
+verdict fetch-local acme/shop coupon --staged --spec issue.md
+```
+
+```text
+…
+done: .verdict/state/local-coupon/source.json .verdict/state/local-coupon/full.diff .verdict/state/local-coupon/toc.txt .verdict/state/local-coupon/roles.txt (1 files)
+…
+```
+
+Your agent says one of three things about each point: `met`, `violated` when the code breaks it, or `unmet` when something is missing. For a point that is met, it has to quote the line that does it. Verdict looks that line up, like every other quote. One point that isn’t done, and the gate says no:
+
+{/* shop: not-asked */}
+
+```text
+…
+gate: spec         fail  unmet spec check: The total is never below zero
+gate: evidence     pass  evidence checks satisfied (0 quotes verified, 1/1 hunks receipted, 2/2 spec items checked)
+gate: FAIL (1 fail, 3 pass, 1 skip)
+…
+try: change the code so it meets the point, or correct the point in the issue, then fetch, review and record again, then re-run gate
+```
+
+`verdict report` lists every point with its answer:
+
+```sh
+verdict report acme/shop local-work
+```
+
+```text
+…
+points of the issue: 1 met, 1 not met
+  met             A cart without a coupon keeps its total
+  not met         The total is never below zero
+…
+```
+
+When the two reviewers don’t agree about a point, the gate says `unknown`, and that is no yes either.
+
+## Where does the issue come from?
+
+| It is on | It gets in |
+| --- | --- |
+| GitHub, and the pull request says “Fixes #7” | By itself, with `verdict fetch` |
+| GitHub, and the pull request doesn’t say so | With `--issue 7`, or `--issue acme/shop#7` for another repository |
+| Linear, Jira, GitLab or anywhere else | As a file, with `--spec` |
+
+For the last one, [Issues from any tracker](/guides/issues-from-any-tracker) has the commands. Verdict asks no tracker itself, so it needs no login for one.
+
+## What counts as a point?
+
+Each line of a list, and each checkbox. Text around it comes along, but nobody has to answer it. An issue without any list has a single point: its first heading, or its first line. So write what must be true at the end, one thing in each line. An issue can have up to 150 points.
+
+`--context` brings a file along without any points: a decision, a description of the interface. You can use both options several times.
+
+## It says a point is missing, but it’s there
+
+Your agent answers, not Verdict. Its reason is in the file `review.json` in the folder of the review, under `spec_checks`. You can’t dismiss a point like a finding. Write it more clearly in the issue, then fetch and review again.

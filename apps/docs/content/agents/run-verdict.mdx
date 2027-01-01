@@ -1,0 +1,77 @@
+---
+title: Let your agent run Verdict
+seo:
+  title: Verdict skill and MCP server for coding agents
+description: "The other way round: your agent runs Verdict while you talk to it. With the skill, or with MCP, and how to make sure that it can’t post."
+---
+
+On the other pages, you run Verdict and it starts your agent. It also works the other way round: you say “review my changes” to your agent, and it runs Verdict.
+
+## With the skill
+
+{/* shop: clean */}
+
+```sh
+verdict skill install --agent claude
+```
+
+```text
+…
+install: 3 file(s) written (receipt v0.13.4)
+```
+
+This writes three small files into the folder where your agent looks for skills. Ask for a review, and your agent knows the steps. `--detect` installs it for every agent that you have.
+
+```sh
+verdict skill status --agent claude
+```
+
+After an update of Verdict, this tells you whether the files are still right.
+
+## With MCP
+
+Then your agent gets the commands as tools. Start with the ones that only read:
+
+```sh
+verdict mcp config --agent claude --read-only
+```
+
+```text
+{
+  "mcpServers": {
+    "verdict": {
+      "command": "verdict",
+      "args": [
+        "mcp",
+        "--read-only"
+      ]
+    }
+  }
+}
+```
+
+This prints what belongs into the settings, and `--write` puts it there. It knows nine agents.
+
+## Can it post without asking me?
+
+Yes, if you let it. **Without `--read-only`, posting a review is one of the tools.** What stops it then is only what your agent asks you before it uses a tool.
+
+| Your agent can | `--read-only` | Without it |
+| --- | --- | --- |
+| Look at reviews and findings | Yes | Yes |
+| Check a review, without saving it | Yes | Yes |
+| Get a change, save a review, run a test | No | Yes |
+| Post a review | No | **Yes** |
+| Start another agent | No | No |
+
+With the skill, your agent uses the command line, so your rules for commands apply. Let it ask for `verdict post`, `verdict drain --post` and `verdict threads resolve`.
+
+## For the agent that reads this
+
+- Get the change with `verdict fetch-local` or `verdict fetch`. The answer names a file `procedure.md`. It has the whole task.
+- Write `review.json` into the folder of the review. Then run `verdict record`. When it refuses, it says which line is wrong.
+- Quote lines exactly as they are in the change. Without a serious finding, quote one line from each changed part.
+- `verdict gate` gives the answer. Exit code 1 means no, and isn’t an error.
+- Posting is a step of its own, and a person decides about it. So does closing a finding with `verdict triage`.
+
+[The commands](/reference/commands) have a page each, and every page here is also there as Markdown: add `.md` to its address.

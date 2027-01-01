@@ -1,0 +1,55 @@
+---
+title: Where does your code live?
+seo:
+  title: Code hosts that work with Verdict
+description: GitHub, GitLab, Forgejo, Bitbucket and Azure DevOps, with GitCafe to read only. What works on each one, and what the host itself doesn’t offer.
+---
+
+Verdict works with six code hosts, and the commands are the same on all of them. Name the host when you fetch, or use the address of the pull request. After that, Verdict knows it.
+
+{/* written: hosts */}
+
+| What | [GitHub](/hosts/github) | [GitLab](/hosts/gitlab) | [Forgejo](/hosts/forgejo) | [Bitbucket](/hosts/bitbucket) | [Azure DevOps](/hosts/azure-devops) | GitCafe |
+| --- | --- | --- | --- | --- | --- | --- |
+| Get a pull request | Yes | Yes | Yes | Yes | Yes | Yes |
+| Post a review | Yes | Yes | Yes | Yes | Yes | No |
+| Comment on a line | Yes | Yes | Yes | Yes | Yes | No |
+| Approve | Yes | Yes | Yes | Yes | No | No |
+| Ask for changes | Yes | No | Yes | No | No | No |
+| Answer comments | Yes | Yes | Yes | Yes | Yes | No |
+| Close comments | Yes | Yes | No | Yes | Yes | No |
+| Ask whether it is ready | Yes | Yes | Yes | Yes | Yes | No |
+| Compare with what happened | Yes | Yes | Yes | Yes | Yes | No |
+
+{/* end */}
+
+A “No” is something that the host doesn’t offer, or that Verdict can’t do there. When you ask for it anyway, Verdict says so and does the rest. An approval on Azure DevOps, for example, arrives as a comment.
+
+## How do I sign in?
+
+| Host | Do this once |
+| --- | --- |
+| GitHub | `gh auth login` |
+| GitLab | `glab auth login` |
+| Forgejo | Set `FORGEJO_HOST` and `FORGEJO_TOKEN` |
+| Bitbucket | Set `BITBUCKET_TOKEN` |
+| Azure DevOps | `az login`, and set `AZURE_DEVOPS_ORG` |
+| GitCafe | `cafe auth login` |
+
+Then ask Verdict whether it works. It only reads:
+
+{/* not run: account */}
+
+```sh
+verdict doctor --provider gitlab
+```
+
+Your agent never gets this login. Verdict fetches and posts, and the agent only reads files.
+
+## My code is on no host
+
+Then review [your own changes](/review/your-changes). That needs only Git.
+
+## GitCafe
+
+Verdict reads pull requests there and can’t post. Fetch with `--provider gitcafe`, let your agent review, and read the result with `verdict report`.

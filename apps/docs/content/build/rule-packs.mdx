@@ -1,0 +1,116 @@
+---
+title: Share rules as a pack
+seo:
+  title: Write a code review rule pack
+description: Put rules and questions into a pack, test it against examples, and use it in many repositories, pinned to an exact version.
+---
+
+A pack is a folder with rules. Write it once, test it, and use it in many repositories, each pinned to an exact version.
+
+{/* shop: change */}
+
+```json title="shop-rules/pack.json"
+{
+  "schema_version": "1",
+  "name": "acme/shop-rules",
+  "version": "1.0.0",
+  "severity": { "important": "important" },
+  "lenses": [],
+  "rules": [
+    { "id": "shop-whole-cents", "severity": "important", "globs": ["**/*.js"] }
+  ]
+}
+```
+
+`globs` says for which files the rule comes along. Each rule has a text of its own:
+
+```md title="shop-rules/rules/shop-whole-cents.md"
+# Prices are whole cents
+
+## When to flag
+
+- A price is stored or added as a decimal, such as `9.99`. Sums of decimals are off by a cent sooner or later.
+
+## Do NOT flag
+
+- A division by 100 in the last step, for showing a price.
+
+## Evidence
+
+Quote the line that makes the decimal, and name the sum that gets wrong.
+```
+
+Say when it is fine as well. That is what keeps a rule from being annoying.
+
+## Test it
+
+A test is a small change, the findings that you would expect, and the rule that should come along:
+
+```diff title="shop-rules/evals/decimal/diff.patch"
+diff --git a/price.js b/price.js
+--- a/price.js
++++ b/price.js
+@@ -1 +1 @@
+-export const price = 999;
++export const price = 9.99;
+```
+
+```json title="shop-rules/evals/decimal/findings.json"
+[
+  {
+    "path": "price.js",
+    "line": 1,
+    "body": "The price is a decimal.",
+    "rigor": "pointed",
+    "kb": ["shop-whole-cents"]
+  }
+]
+```
+
+```json title="shop-rules/evals/decimal/expect.json"
+{ "rules": ["shop-whole-cents"] }
+```
+
+```sh
+verdict pack test --dir shop-rules
+```
+
+```text
+PASS decimal
+acme/shop-rules: 1 pass, 0 skip, 0 fail
+```
+
+This checks that the rule comes along for such a file. It starts no agent, so it can’t say whether the text is understood. For that, review a few real changes.
+
+## Use it
+
+```sh
+verdict pack add ./shop-rules
+verdict pack list | grep -v builtin
+```
+
+```text
+added acme/shop-rules@1.0.0 source=dir:./shop-rules sha256:81573cc4beb19d90387f5501229795a90e4ddd3406840317c29902b331e8b116
+repo     acme/shop-rules@1.0.0  source=.verdict/packs/shop-rules  sha256:81573cc4beb1  lenses=  rules=shop-whole-cents
+```
+
+The pack is copied to `.verdict/packs/`, and its checksum is in `.verdict/verdict.lock`. Commit both. A review never fetches anything: it uses the copy, and refuses when somebody changed it.
+
+An address works as well: `verdict pack add https://github.com/acme/shop-rules@v1.0.0`. Run it again with the next version.
+
+## One pack for the whole company
+
+Name it in the rules of each repository, and `verdict pack sync` gets it:
+
+{/* shop: change */}
+
+```json title=".verdict/config.json"
+{
+  "schema_version": "1",
+  "packs": {
+    "org_pack": { "repo": "https://github.com/acme/rules", "ref": "v1.0.0", "path": "." }
+  }
+}
+```
+
+`ref` has to be a version or a whole commit id. A branch is refused, because it could change behind your back.

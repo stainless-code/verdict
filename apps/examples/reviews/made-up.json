@@ -1,0 +1,16 @@
+{
+  "schema_version": "1",
+  "summary": "Takes a coupon off the total.",
+  "findings": [
+    {
+      "path": "cart.js",
+      "line": 4,
+      "severity": "important",
+      "claim": "Prices are added as text, so 5 and 5 become 55.",
+      "quote": "sum += String(item.price);",
+      "confidence": "high",
+      "rigor": "walked"
+    }
+  ],
+  "coverage": [{ "file": "cart.js", "ranges": "all" }]
+}

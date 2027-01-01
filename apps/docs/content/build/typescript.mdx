@@ -1,0 +1,93 @@
+---
+title: Verdict in TypeScript
+seo:
+  title: Verdict client for Node and Bun
+description: Call Verdict from Node or Bun, with typed answers and errors. One package brings the program and the client.
+---
+
+The package brings the program and the client. You need Node or Bun:
+
+{/* not run: installs */}
+
+```sh
+npm i @stainless-code/verdict
+```
+
+This program asks whether a review can merge, and says why not:
+
+{/* shop: real */}
+
+```ts title="can-merge.ts"
+import { createClient, VerdictGateError } from "@stainless-code/verdict/client";
+
+const verdict = createClient({ stderr: "pipe" });
+
+try {
+  await verdict.gate(["acme/shop", "local-work", "--max-severity", "important"]);
+  console.log("Yes.");
+} catch (error) {
+  if (!(error instanceof VerdictGateError)) throw error;
+  console.log("No.");
+  const { dimensions } = error.envelope.data as {
+    dimensions: { id: string; status: string; detail: string }[];
+  };
+  for (const { id, status, detail } of dimensions) {
+    if (status === "fail" || status === "unknown") console.log(`${id}: ${detail}`);
+  }
+}
+```
+
+```sh
+node can-merge.ts
+```
+
+```text
+No.
+findings: 1 open finding(s) at-or-above important: cart.js:6 (6a0a0aed)
+```
+
+## Every command is a method
+
+Its arguments are the ones of the command line, as a list. The answer has a type:
+
+```ts title="open.ts"
+import { createClient, VerdictRefusalError } from "@stainless-code/verdict/client";
+
+const verdict = createClient({ stderr: "pipe" });
+
+for (const review of ["local-work", "local-nothing"]) {
+  try {
+    const { data } = await verdict.report(["acme/shop", review]);
+    console.log(`${review}: ${data.verdict.open} open`);
+  } catch (error) {
+    if (!(error instanceof VerdictRefusalError)) throw error;
+    console.log(`${review}: ${error.code}`);
+  }
+}
+```
+
+```sh
+node open.ts
+```
+
+```text
+local-work: 1 open
+local-nothing: missing-findings
+```
+
+## What can go wrong?
+
+| Error | When |
+| --- | --- |
+| `VerdictGateError` | A gate said no. The answer is in `envelope.data` |
+| `VerdictRefusalError` | Verdict refused. `code` and `hint` say why |
+| `VerdictUsageError` | An argument is wrong |
+| `VerdictTimeoutError` | It took longer than `timeoutMs`, five minutes by default |
+| `VerdictSpawnError` | The program isn’t there |
+| `VerdictProcessError` | Anything else that ended it. For `gate`, also a review that doesn’t exist |
+
+## Good to know
+
+- **It downloads nothing.** It takes `VERDICT_BIN`, then the program in the package, then `verdict` on your path.
+- **`cwd` is the repository.** Without it, that is the folder in which your program runs.
+- **`stderr: "pipe"`** keeps the messages for people out of your output.

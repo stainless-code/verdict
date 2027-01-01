@@ -1,0 +1,53 @@
+---
+title: verdict adopt
+seo:
+  title: "verdict adopt: move findings to a pull request"
+description: Carry the findings of a review of your own changes over to the pull request that you opened later, so that you can post them.
+sidebar:
+  label: adopt
+---
+
+You have reviewed your branch before there was a pull request. Now there is one, and you don’t want to pay for a second review:
+
+{/* shop: pull-request */}
+
+```sh
+git switch -q coupon
+verdict fetch-local acme/shop mine --range main...coupon
+verdict run acme/shop local-mine --agent claude
+verdict record acme/shop local-mine
+verdict fetch acme/shop 12
+verdict adopt acme/shop 12 --from local-mine
+```
+
+```text
+…
+» adopted 1 findings from .verdict/state/local-mine (open: 1) — post to publish, calibrate to settle
+```
+
+{/* written: facts */}
+
+| At a glance | `adopt` |
+| --- | --- |
+| It writes | `findings.json`, in the folder of the pull request |
+| It goes online | No |
+| It starts your agent | No |
+
+{/* end */}
+
+It looks for each finding in the pull request again and moves it to the right line. Your decisions come along.
+
+Do it right after `fetch`. It is refused when the pull request already has findings of its own. After that, you can [post](/reference/commands/post) the review.
+
+## All options
+
+{/* written: help */}
+
+```text
+adopt <owner/repo> <pr> --from <local-slug> [--json]
+  carry a local bundle's findings into a fresh PR fetch for posting (re-anchors, stamps handoff).
+  Adopt-into needs a bundle verdict can post to (azure, bitbucket, forgejo, github, gitlab): other hosts refuse
+  typed (provider-unimplemented, naming the host).
+```
+
+{/* end */}

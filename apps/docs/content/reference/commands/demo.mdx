@@ -1,0 +1,68 @@
+---
+title: verdict demo
+seo:
+  title: "verdict demo: one review without any setup"
+description: Review a public pull request or your own open changes with one command. Nothing is posted, and nothing is left behind in your repository.
+sidebar:
+  label: demo
+---
+
+The quickest way to see a review. It works on a public pull request:
+
+{/* not run: account */}
+
+```sh
+verdict demo https://github.com/OWNER/REPO/pull/12
+```
+
+Or on what you have changed and not committed yet, without an address:
+
+{/* shop: change */}
+
+```sh
+verdict demo --agent claude
+```
+
+```text
+…
+> ⚠️ Findings require attention.
+…
+1. ⚠️ **important** `cart.js:6` (`walked`) — Without a coupon this throws, so every normal cart fails.
+…
+```
+
+{/* written: facts */}
+
+| At a glance | `demo` |
+| --- | --- |
+| It writes | A folder that it deletes again |
+| It goes online | Reads the pull request, if you name one |
+| It starts your agent | Yes |
+
+{/* end */}
+
+Without `--agent`, it takes the first agent that it finds and that needs no consent. Only one reviewer looks, so it finds less than [`run`](/reference/commands/run) with two. What it costs counts for [your limit for the month](/guides/cost#set-a-limit). With `--keep`, the folder stays and Verdict says where it is.
+
+Do you like what you see? Go on with [your first review](/start/quickstart), which you can keep.
+
+## All options
+
+{/* written: help */}
+
+```text
+demo [<public-github-pr-url>] [--agent <name>] [--keep] [--timeout <secs>] [--allow-agent-tooling]
+    [--allow-agent-shell] [--json]
+  one review, zero setup: a public GitHub pull request by URL (gh when signed in for
+  github.com, the anonymous API otherwise) or your own working tree when the argument
+  is omitted. Every artifact lands in one disposable temp directory, removed on exit
+  unless --keep, so no file of your checkout changes. The agent reads a snapshot, for which
+  git keeps a few objects in .git until its next clean-up. The first installed agent
+  CLI on PATH is used with a single finder; --agent names one instead. --timeout
+  gives Git snapshot setup and each agent launch separate budgets (default 300s). It records the
+  review and prints it — posting is structurally out of reach. --allow-agent-tooling and
+  --allow-agent-shell are run's: without them an agent whose own tooling cannot be turned off
+  refuses agent-runs-code and one whose model has a shell refuses agent-has-shell, and demo
+  never picks either by itself. Exit 2 is usage, 1 a typed refusal, 3 a cancel.
+```
+
+{/* end */}

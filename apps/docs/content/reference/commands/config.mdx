@@ -1,0 +1,57 @@
+---
+title: verdict config
+seo:
+  title: "verdict config: which rules apply, and why"
+description: Show the rules that apply to a pull request and where each of them comes from, or try new ones before you commit them.
+sidebar:
+  label: config
+---
+
+Which rules apply to this pull request, and where does each one come from?
+
+{/* shop: reviewed */}
+
+```sh
+verdict config acme/shop 12 --explain
+```
+
+```text
+…
+  max_bytes = 512000 (from built-in)
+…
+  finders = 2 (from built-in)
+…
+  effort = "standard" (from built-in)
+…
+```
+
+{/* written: facts */}
+
+| At a glance | `config` |
+| --- | --- |
+| It writes | Nothing |
+| It goes online | No |
+| It starts your agent | No |
+
+{/* end */}
+
+`built-in` means that nobody has set it. Otherwise it names the file, the variable or the option.
+
+Before you commit a changed `.verdict/config.json`, try it: `verdict config acme/shop 12 --preview`. For pull requests, the settings come from the branch that it goes into, so nobody can loosen the rules in their own pull request.
+
+[All settings](/reference/settings) lists every key.
+
+## All options
+
+{/* written: help */}
+
+```text
+config <owner/repo> <pr> (--explain | --preview [--file <path>]) [--json]
+  read-only policy surface: --explain renders the stored effective policy of a fetched run
+  (values with origins, requirements, pending plan, spend, privacy, observed checks);
+  --preview resolves a proposed file (or the trusted inventory, else the no-policy layers)
+  with current personal settings and environment — no live calls, no writes, and
+  never an approval. One git rev-parse root probe runs outside the caller commander.
+```
+
+{/* end */}

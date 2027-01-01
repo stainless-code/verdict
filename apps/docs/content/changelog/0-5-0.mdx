@@ -1,0 +1,23 @@
+---
+title: Verdict 0.5.0
+seo:
+  title: Verdict 0.5.0, what changed
+description: "Settings in one file, one command for a yes or a no, kinds of findings, and a check of a review before it is stored."
+type: changelog
+slug: changelog/0-5-0
+date: 2026-11-07
+changelog:
+  version: 0.5.0
+---
+
+## New
+
+- **`.verdict/config.json`: all rules of a repository in one file.** [Rules for your repository](/rules/settings)
+- **`gate`: a yes or a no for CI.** [What stops a merge?](/rules)
+- **Kinds of findings,** such as `security` and `performance`. [Sort the findings](/guides/sort-findings)
+- **`record --dry-run`** checks a review and stores nothing.
+- **Small mistakes in the form of a review are repaired,** so weaker models can write one too.
+- **`skill install --detect`** teaches all of your agents at once. [Let your agent run Verdict](/agents/run-verdict)
+- **A review stays valid after a rebase** when the change is still the same.
+
+Every detail is in [the release on GitHub](https://github.com/stainless-code/verdict/releases/tag/v0.5.0).

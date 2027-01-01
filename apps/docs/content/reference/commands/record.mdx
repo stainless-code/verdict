@@ -1,0 +1,54 @@
+---
+title: verdict record
+seo:
+  title: "verdict record: check what the agent wrote"
+description: Compare a written review with the change, line by line, and store what holds. Works on your computer and never posts anything.
+sidebar:
+  label: record
+---
+
+Your agent has written a review. Now Verdict compares it with the change:
+
+{/* shop: reviewed-locally */}
+
+```sh
+verdict record acme/shop local-work
+```
+
+```text
+…
+  [open] important  cart.js:6  Without a coupon this throws, so every normal cart fails. (6a0a0aed)
+recorded: .verdict/state/local-work/findings.json (1 open) + .verdict/state/local-work/record.json — report/triage read it; post stays refused (no PR target)
+not a real problem? verdict triage acme/shop local-work --sig 6a0a0aed --status false-positive --rationale "<why, 30 characters or more>"
+```
+
+`6a0a0aed` is the short name of the finding. It stays the same when the lines move, so you can use it in the next commands.
+
+{/* written: facts */}
+
+| At a glance | `record` |
+| --- | --- |
+| It writes | `findings.json` and `record.json`, in the folder of the review |
+| It goes online | No |
+| It starts your agent | No |
+
+{/* end */}
+
+A finding that was there before keeps its history and your decision about it. With `--dry-run`, everything is checked and nothing is stored. A review that your agent didn’t finish [is refused](/reference/errors#review-unfinished).
+
+The review doesn’t have to come from `run`. Any agent, script or person can write `review.json`, and `record` looks at it in the same way. [What counts as proof](/concepts/evidence) explains what is compared.
+
+## All options
+
+{/* written: help */}
+
+```text
+record <owner/repo> <local-slug|pr> [--dry-run] [--strict] [--cost-names[=<names>]]
+       [--require-coverage] [--json]
+  validate + merge a bundle's review.json into findings.json + record.json, locally. No post.
+  --dry-run runs every check and writes nothing; --strict promotes warnings to errors.
+  --cost-names names the cost record's models[] entries from the panel, in order, and
+  changes no count; bare, it reads the panel pinned in the bundle and refuses without one.
+```
+
+{/* end */}

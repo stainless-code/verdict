@@ -1,0 +1,27 @@
+---
+title: Verdict 0.7.0
+seo:
+  title: Verdict 0.7.0, what changed
+description: "An index of your code, reviews in the browser, waiting for checks, and a way to try a review on the bugs of the past."
+type: changelog
+slug: changelog/0-7-0
+date: 2026-11-16
+changelog:
+  version: 0.7.0
+---
+
+## New
+
+- **`index`: who calls a function, which tests are worth reading, who owns a file.** [What else could this break?](/guides/what-else-breaks)
+- **`serve`: your reviews in the browser.** [See all your reviews](/guides/see-everything)
+- **`pr-wait`: wait for the checks or for the merge.** [Wait for the checks](/guides/wait-for-checks)
+- **`backtest`: look for old bugs, and see whether a review would have found them.** [The command](/reference/commands/backtest)
+- **Packs: share rules between repositories.** [Share rules as a pack](/build/rule-packs)
+- **A second round.** When a review has mistakes in its form, the agent gets a list and tries again.
+- **Reviews on Forgejo,** with comments at the lines.
+
+## Look at this before you update
+
+- Programs that read the answer of `index blast-radius`: the count of what was left out is an object now.
+
+Every detail is in [the release on GitHub](https://github.com/stainless-code/verdict/releases/tag/v0.7.0).

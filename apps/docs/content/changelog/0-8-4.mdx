@@ -1,0 +1,19 @@
+---
+title: Verdict 0.8.4
+seo:
+  title: Verdict 0.8.4, what changed
+description: "The saved login of Claude Code stays hidden, even when you let it run commands. Messages name the command that you have typed."
+type: changelog
+slug: changelog/0-8-4
+date: 2026-12-06
+changelog:
+  version: 0.8.4
+---
+
+## Fixed
+
+- **With `--allow-shell`, Claude Code can’t read its saved login** any more. The sandbox hides the file on Linux and macOS.
+- **A message names the command that you ran.** Before, `dashboard` could complain in the name of `serve`.
+- **A review that can’t go on says why,** and the command that it suggests starts a fresh one.
+
+Every detail is in [the release on GitHub](https://github.com/stainless-code/verdict/releases/tag/v0.8.4).

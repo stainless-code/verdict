@@ -1,0 +1,211 @@
+---
+title: What does a review cost?
+seo:
+  title: Limit what AI code review spends
+description: Verdict costs nothing, your model does. See what each review used, and set a limit for one run or for the month.
+search:
+  boost: 2
+  keywords: ["cost of a review", "price", "how expensive", "monthly limit", "limit does not work", "all repositories", "mtd", "at least", "max-cost-usd", "limit one run"]
+---
+
+Verdict costs nothing. Your agent uses its model, up to four times for one review: two reviewers, and two checks. When an answer is missing or isn’t valid, Verdict asks for it once more.
+
+After a review, look up what it was. This only reads what is written down. It starts no agent and costs nothing:
+
+{/* shop: reviewed-locally */}
+
+```sh
+verdict report acme/shop local-work --cost
+```
+
+```text
+…
+measured: $0.64 from 1 spend receipt(s) the agent CLIs priced
+…
+```
+
+`local-work` is the name of the review, as in [Your first review](/start/quickstart). `measured:` is the line that counts. The number comes from your agent, and one receipt is one `verdict run` with everything that it started. The one above is invented, but near a real one. The line `cost:` above it is only for agents that write down their own numbers. It mostly says `n/a`.
+
+## What is realistic?
+
+**Count on more than half a dollar, also for a tiny change.** A real trial on 31 December 2026, with Claude Code and Sonnet: two full reviews of a change of seven lines cost a bit more than 60 cents each. A full review is two reviewers and two checks, so even a tiny change starts your agent four times.
+
+Your own numbers depend on the model and on the size of the change, so look at a few of your reviews. When an agent didn’t say what it cost, the printed sum starts with the words `at least`.
+
+## Set a limit
+
+A limit for the month can stand in two places. They count different things:
+
+| Limit | Where it stands | What counts |
+| --- | --- | --- |
+| Yours | `~/.config/verdict/settings.json` | All your repositories on this computer, together |
+| The one of the repository | `.verdict/config.json` | Only this repository, in all its clones and worktrees on this computer |
+
+**The one that is reached first stops the next review.** With 50 dollars of your own and three repositories, it is 50 for all three.
+
+Yours:
+
+{/* not run: system */}
+
+```json title="~/.config/verdict/settings.json"
+{ "spend": { "monthly_budget_usd": 50 } }
+```
+
+The one of the repository, which everybody gets who works on it:
+
+{/* shop: change */}
+
+```json title=".verdict/config.json"
+{ "schema_version": "1", "defaults": { "monthly_budget_usd": 50 } }
+```
+
+```sh
+git add .verdict/config.json
+git commit -qm "A limit for the month" -- .verdict/config.json
+```
+
+### From when does it count?
+
+- **Your own:** from the next `fetch` or `fetch-local` on. A review keeps the limit that it was fetched with.
+- **The one of the repository:** once it is committed where the review starts. For a pull request, that is the branch that it goes into. For what you staged, it is your newest commit. Until then, `fetch-local` warns that the review doesn’t use your file.
+
+### What does it count?
+
+**What you reviewed on this computer in this month,** in UTC. `run`, `loop`, `drain`, `demo` and `backtest replay` all count, and all of them stop at the limit.
+
+**What your colleagues spend doesn’t count,** and neither does what you spend on another computer. When 50 dollars have to be enough for a whole team, set that limit at the provider of your model.
+
+**A limit in CI doesn’t add up.** A fresh runner knows nothing about the other jobs, so each one begins at 0. `run` warns about that. [In CI](#in-ci), two other limits help.
+
+To see where you are, look at your last review. This costs nothing either:
+
+{/* shop: reviewed-with-limit */}
+
+```sh
+verdict report acme/shop local-work --cost
+```
+
+```text
+…
+mtd: 2027-01 known $0.64, $0.64 in this repository of its $50, remaining $49.36 (1 priced, 0 unknown)
+…
+```
+
+`mtd` means the month to date. The first sum is for all your repositories, the second for this one. `remaining` is what is left until the first limit. The line is only there when the review has a limit for the month.
+
+With `--json`, the same is in `data.cost.mtd`:
+
+| Key | What it is |
+| --- | --- |
+| `known_usd` | All your repositories. Before 0.13, it was only the folder that you were in |
+| `repository_usd` | This repository |
+| `held_usd` | What is held for reviews that are at work or were killed. It isn’t part of the two sums, but it is already taken off `remaining_usd` |
+
+### Which folders are one repository?
+
+Verdict looks at the address of `origin`:
+
+- **One repository:** the same address over https and over ssh, with or without `.git`, in upper or lower case. The port of ssh doesn’t matter either.
+- **Two repositories:** the same address with an unusual port for the web, such as 8443. That can be another server.
+- **Without `origin`,** or when `origin` is a folder on your computer, each clone counts for itself, together with its worktrees.
+
+### When it is reached
+
+`verdict run` refuses with `spend-capped`, before an agent starts. It names the limit and the sum, and for your own limit also the repositories that cost most. Then you have three ways on:
+
+| You want | Do this |
+| --- | --- |
+| This one review anyway | Add `--consent-over-budget` to `run`. The other commands don’t have it |
+| More for you | Raise your own limit, fetch again, then run |
+| More for the repository | Commit the new limit. For a pull request, merge it into the branch that the pull request goes into. Fetch again, then run |
+
+A backtest of old changes is different: [When the limit for the month stops it](/guides/was-it-right#when-the-limit-for-the-month-stops-it).
+
+The review that goes over the limit still runs, because nobody knows its cost before. Once the limit is reached, Verdict doesn’t start a silent agent a second time. Verdict can’t stop a model in the middle. For a hard limit, use the one of your provider.
+
+### Two reviews at the same time
+
+While a review is at work, Verdict holds an amount for it, and that counts for your other reviews. It is the `--max-cost-usd` of the review, or else what a review in its repository usually costs.
+
+- **The first reviews of a repository** have neither, so nothing is held. Two of them at the same time can go over the limit together.
+- **A review that was killed** can’t give back what was held for it. That ends by itself, and the message says when.
+
+### When the sum is too low
+
+- **In the first month with 0.13.** What an older version spent in a repository counts once the new one runs there.
+- **When you use both versions,** for example an older one in another project.
+- **When your agent reports no cost.** [Below](#my-agent-reports-no-cost) is what you can do.
+
+## Limit one run
+
+This starts a review that costs money, with a limit of 3 dollars:
+
+{/* shop: change */}
+
+```sh
+git add cart.js
+verdict fetch-local acme/shop coupon --staged
+verdict run acme/shop local-coupon --agent claude --max-cost-usd 3
+```
+
+```text
+…
+» cost: $0.64 of --max-cost-usd 3
+…
+```
+
+Once the run has cost that much, no further start of your agent follows. All of them count together: reviewers, checks, repairs and second tries. **It isn’t the most that a run can cost:**
+
+- **The first start always happens,** because nothing says yet what it costs.
+- **Only Claude Code stops in the middle,** after the answer that crosses its part. Codex, OpenCode and pi finish what they have begun, however much it costs.
+- **Two reviewers begin with half each.** When one of them needs 0.70 dollars, the limit has to be at least 1.40.
+- **Little is left?** When that is less than a quarter of what a start has cost on average, Verdict doesn’t start another one.
+
+What happens to the review?
+
+| The run | The review |
+| --- | --- |
+| Finishes, also over the limit | It counts and can be posted. `run` warns when it was over |
+| Is stopped by the limit | It doesn’t count and isn’t posted. The money is spent. `run` ends with `run-cost-limit` |
+
+So set the limit well above what a review usually costs. After a stop with two reviewers, `--resume` keeps the one that was done and starts only the rest. It then has the whole limit again.
+
+When an agent doesn’t say what it costs, there is nothing to compare: `run` refuses, stops before the next start, or says at the end that it couldn’t check.
+
+## In CI
+
+- **A limit for the month, at the provider of your model.** Give your CI a key of its own, and set the limit on that. This one holds, whatever uses the key.
+- **A limit for each run:** `--max-cost-usd`, or `max-cost-usd` in [the Action](/reference/action). Each push starts a new run with the whole amount, so it isn’t a limit for the pull request.
+
+`monthly_budget_usd` can’t hold there, because each job starts without the costs of the others. On a runner of your own that keeps its home folder, it counts like on your computer.
+
+## Refuse before the start
+
+`budget_usd` stands in the same two places. Verdict guesses the cost from earlier reviews in this folder, and `fetch` refuses when it is more: `--consent-over-budget` says yes once. [The loop](/guides/fix-and-review-again) has a `--max-cost-usd` of its own, for all its rounds.
+
+## Spend less
+
+- **`--budget auto`** takes one reviewer for a small change.
+- **`--finders 1`** always takes one. Your agent starts once and not four times, and nobody checks what it found.
+- **`verdict ready --check` first**, so that nobody reviews a draft: [Wait for the checks](/guides/wait-for-checks).
+- **[Leave out](/rules/leave-out)** what nobody has to read.
+- **[Only the new commits](/review/new-commits)** after the first review.
+- **A smaller model** reads for less. Then look closer at what it finds.
+
+## My agent reports no cost
+
+Claude Code, OpenCode and pi report it. Codex reports tokens, so tell Verdict your prices, in dollars for a million tokens:
+
+{/* not run: system */}
+
+```json title="~/.config/verdict/settings.json"
+{
+  "spend": {
+    "prices": {
+      "gpt-5.2": { "input": 1.25, "cached_input": 0.125, "output": 10 }
+    }
+  }
+}
+```
+
+For any other agent, Verdict says `cost: unrecorded`. It never writes 0 for that. Such a review doesn’t count for the limit of the month, and `run` says so before it starts.

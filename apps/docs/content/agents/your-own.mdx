@@ -1,0 +1,58 @@
+---
+title: An agent that isn’t listed
+seo:
+  title: Add your own coding agent to Verdict
+description: "Tell Verdict how to start your agent: the program, its arguments, its model flag, and whether it has a shell. Only you can add one, never a repository."
+---
+
+Verdict can start any program that reads a task and writes a file. Describe it in your own settings:
+
+{/* not run: system */}
+
+```json title="~/.config/verdict/settings.json"
+{
+  "agents": {
+    "ours": {
+      "binary": "our-agent",
+      "args": ["exec"],
+      "prompt_flag": "-p",
+      "model_flag": "--model",
+      "shell": "none",
+      "state_locations": [".our-agent"],
+      "egress_hosts": ["llm.example.com"]
+    }
+  }
+}
+```
+
+Then use its name. Such an agent always needs your consent, because Verdict can’t know what it starts by itself:
+
+{/* not run: system */}
+
+```sh
+verdict run acme/shop local-work --agent ours --allow-agent-tooling
+```
+
+## What do the lines mean?
+
+| Line | It says |
+| --- | --- |
+| `binary` | The program, by its name or its whole path. The only line that you need |
+| `args` | What always stands behind it, so that it runs without asking |
+| `prompt_flag` | The option that takes the task. Without it, the task comes last |
+| `model_flag` | How a model is named, for example `--model` |
+| `shell` | `"none"` is your word that this agent can’t run commands. Without it, you also need `--allow-agent-shell` |
+| `state_locations` | Where it keeps its own data, seen from your home folder. The sandbox lets it write there |
+| `egress_hosts` | The addresses of its model. On Linux, it can reach nothing else |
+
+Verdict doesn’t know the tools of your agent, so it can’t turn off its web search. Do that in `args`.
+
+Only list data in `state_locations`, and never a folder with settings or plugins. A pull request could talk your agent into changing them, and your next session would start with that.
+
+## Who can add an agent?
+
+Only you, in your own settings. An agent in the settings of a repository is refused, so a pull request can’t bring one along.
+
+## What does my agent have to do?
+
+It gets one short task: read the instructions in the folder of the review, read the change, and write `review.json`. [The schema](/reference/schemas) says what that file looks like. When something is wrong with it, Verdict tells your agent what, and lets it try again.

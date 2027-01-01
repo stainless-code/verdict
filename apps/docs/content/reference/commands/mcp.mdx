@@ -1,0 +1,84 @@
+---
+title: verdict mcp
+seo:
+  title: "verdict mcp: Verdict as tools for an agent"
+description: Offer the review commands to your coding agent as MCP tools, with or without the ones that write, and set up nine agents.
+sidebar:
+  label: mcp
+---
+
+Give your agent the commands as tools. This writes the entry into its settings:
+
+{/* shop: clean */}
+
+```sh
+verdict mcp config --agent claude
+```
+
+```text
+{
+  "mcpServers": {
+    "verdict": {
+      "command": "verdict",
+      "args": [
+        "mcp"
+      ]
+    }
+  }
+}
+```
+
+With `--write`, it goes into the file. Other entries stay as they are.
+
+{/* written: facts */}
+
+| At a glance | `mcp` |
+| --- | --- |
+| It writes | What your agent asks for, or nothing with `--read-only` |
+| It goes online | When your agent asks for it |
+| It starts your agent | No |
+
+{/* end */}
+
+`verdict mcp` itself is what your agent starts, and you never have to. With `--read-only`, the agent can look at reviews and change nothing.
+
+It knows the files of nine agents: `claude`, `cursor`, `codex`, `gemini`, `qwen`, `windsurf`, `opencode`, `goose` and `copilot`. Do you need the tools or the [skill](/reference/commands/skill)? [Let your agent run Verdict](/agents/run-verdict) helps you choose.
+
+## All options
+
+{/* written: help */}
+
+```text
+usage: verdict mcp [--read-only]
+       verdict mcp config --agent <claude|cursor|codex|gemini|qwen|windsurf|opencode|goose|copilot>
+       [--write] [--dry-run] [--json] [--read-only]
+  Serve the review verbs as MCP tools over stdio (JSON-RPC 2.0, one frame per line).
+  stdout is the protocol channel; progress and warnings go to stderr.
+  Protocol: initialize, notifications/initialized, tools/list, tools/call, ping,
+  notifications/cancelled. The process exits when stdin closes: no daemon, no HTTP.
+  --read-only  the one write-posture flag (shared with serve and lsp): expose read tools plus
+               record dry_run (report, next, show, risk, handoff, journal, trend, index, pr_wait,
+               ready, doctor, check-tree, config, pack, record, query-bundles, query-copy,
+               query-cost, query-finding, query-findings, query-health); every local write and
+               post is refused
+
+  Default tools (33): adopt, calibrate, check-tree, config, doctor, fetch, fetch-local, fix,
+  handoff, index, ingest, init, journal, learn, next, pack, post, pr_wait, query-bundles, query-copy,
+  query-cost, query-finding, query-findings, query-health, ready, record, report, risk, show, threads,
+  trend, triage, verify.
+  `triage` is human-owned: agents propose `triage[]` in review.json instead of calling it.
+  Each tool takes the core request shape: repo/pr plus verb fields; schemas are generated
+  from those structs. tools/list adds a title and the four MCP behavior hints; initialize
+  returns the review doctrine in `instructions`. Success data matches the CLI --json
+  envelope's data; typed refusals return isError=true with code/message/hint.
+
+  mcp config prints the exact host snippet for --read-only too; --write merges it idempotently into
+  .mcp.json (claude), .cursor/mcp.json (cursor), $CODEX_HOME/config.toml (codex),
+  ~/.gemini/settings.json (gemini), ~/.qwen/settings.json (qwen),
+  ~/.codeium/windsurf/mcp_config.json (windsurf), backing up the old file
+  and refusing unparseable or foreign configs. opencode.json (opencode),
+  .vscode/mcp.json (copilot), and ~/.config/goose/config.yaml (goose) are
+  print-only. It never prompts and never starts the server. --dry-run is the default (print only).
+```
+
+{/* end */}

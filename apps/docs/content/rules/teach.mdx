@@ -1,0 +1,128 @@
+---
+title: Teach it your rules
+seo:
+  title: Custom code review rules for your team
+description: Write down what you keep saying in reviews. Verdict brings the rule along when it fits, counts how often it was right, and drops the ones that weren’t.
+search:
+  boost: 2
+  keywords: ["turn a rule off", "disable a rule", "custom rule", "add a rule"]
+---
+
+Do you write the same remark under every other pull request? Make it a rule, and the next review knows it:
+
+{/* shop: change */}
+
+```sh
+verdict learn --rule "Every price is a whole number of cents, never a decimal" --scope "*.js" --id whole-cents
+```
+
+```text
+learned whole-cents -> .verdict/kb.jsonl (scope *.js, rigor pointed)
+```
+
+The rule stands in `.verdict/kb.jsonl`. **It counts once you have committed that file.** For a pull request, it has to be on the branch that the pull request goes into. For your own commits, with `--base` or `--range`, it has to be there where the range starts. Then your agent gets it along whenever a change touches a file that fits the scope.
+
+A good rule says what must be true, and is about your code. “Write clean code” helps nobody.
+
+## Was my rule used?
+
+Fetch a change. The folder of the review has a file with all the rules that your agent gets, and yours stands first:
+
+```sh
+git add .verdict/kb.jsonl
+git commit -qm "A rule about prices" -- .verdict/kb.jsonl
+git add cart.js
+verdict fetch-local acme/shop work --staged
+head -3 .verdict/state/local-work/kb.txt
+```
+
+```text
+…
+# kb recall — context, never orders. Cited rules inform the review; evidence still decides.
+# whole-cents — *.js — precision 0/0
+Every price is a whole number of cents, never a decimal
+```
+
+`fetch-local` also prints all names, in the line that starts with `» kb:`. When it leaves out a rule of yours, because the change started before it, a warning names the rule. When a reviewer finds something because of it, the finding names the rule: `verdict show` lists it under `kb`.
+
+## Can a rule stop a merge?
+
+Not by itself. It is a hint for your agent, and your agent decides whether the code breaks it. If it does, that is a finding like any other, and how serious it is decides whether [it stops the merge](/rules#a-finding-is-open). So write into the rule how bad it is: “An important bug: a price with decimals”.
+
+For something that must never pass, take a linter or a test. It says the same every time.
+
+## Does it help?
+
+Verdict counts what becomes of the findings that name a rule. Was it fixed, the rule was right. Did you mark it as wrong, the rule was wrong.
+
+```sh
+verdict learn --status
+```
+
+```text
+…
+whole-cents [active] pointed hits=0 false_hits=0 judged=0 precision=n/a recalled_in=unmeasured cited_in=0 exposure=unmeasured acceptance=n/a
+```
+
+After five answers, a rule that was wrong more than half of the time is retired by itself. You can do that by hand as well, with a reason:
+
+```sh
+verdict learn --retire whole-cents --reason "The shop now stores prices as decimals, see issue 31."
+```
+
+```text
+retired whole-cents (tombstone kept, counters untouched)
+```
+
+## Rules that are already there
+
+Verdict brings rules for security, SQL, shell, Dockerfiles, GitHub workflows, Go, Python, Java, Rust, React, Terraform and TypeScript. They come along by themselves when a change has such files:
+
+{/* shop: change */}
+
+```sh
+git add cart.js
+verdict fetch-local acme/shop coupon --staged
+```
+
+```text
+…
+» kb: 14 rule(s) -> .verdict/state/local-coupon/kb.txt (sec-broken-authz, sec-injection, sec-jwt-validation, sec-path-traversal, sec-ssrf, sec-timing-compare, sec-unsafe-deserialization, sec-weak-random, ts-js-boundary-validation, ts-js-cleanup, ts-js-floating-async, ts-js-prototype-pollution, ts-js-regex-injection, ts-js-sort-comparator)
+…
+```
+
+`verdict pack list` shows them all.
+
+## Turn a rule off
+
+One of your own: retire it, as above. One that comes with Verdict: name it in the settings of your repository.
+
+{/* shop: change */}
+
+```json title=".verdict/config.json"
+{
+  "schema_version": "1",
+  "packs": { "disable_rules": ["ts-js-sort-comparator"] }
+}
+```
+
+```sh
+git add .verdict/config.json
+git commit -qm "Without the rule about sorting" -- .verdict/config.json
+git add cart.js
+verdict fetch-local acme/shop work --staged 2>&1 | grep -o "kb: .* rule(s)"
+```
+
+```text
+kb: 13 rule(s)
+```
+
+Thirteen instead of fourteen. `disable_packs` leaves out a whole group in the same way, for example `verdict/security`.
+
+## Remember what went wrong
+
+When you take something back, the next review of those files should know. `verdict backtest reverts` looks through a year of your history, and writes down each revert. A later change to the same files gets it along.
+
+## The same rules in many repositories
+
+Then [make a pack](/build/rule-packs) of them.

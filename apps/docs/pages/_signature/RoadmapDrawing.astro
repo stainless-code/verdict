@@ -1,0 +1,444 @@
+---
+/**
+ * The drawing of /roadmap: the frame of the home page, seen from the same side, with a
+ * lever for each part. Over with a tick is what works, half way and red is what is being
+ * made, and a pencil line is an idea. Each one is a link to its text, without scripts too.
+ */
+import { STATES } from "../_roadmap/parts.ts";
+import type { Part } from "../_roadmap/parts.ts";
+
+interface Props {
+  parts: readonly Part[];
+}
+
+const { parts } = Astro.props;
+/** From one lever to the next. */
+const PITCH = 100;
+const DEPTH = 150;
+const HEIGHT = 64;
+/** The ribs go round this line. */
+const AXLE = 82;
+const RADIUS = 42;
+
+type Spot = readonly [x: number, y: number];
+/** From the frame (along it, up, towards you) to the page, without a vanishing point. */
+const at = (x: number, y: number, z: number): Spot => [
+  x * 0.94 + z * 0.33,
+  x * -0.08 - y * 0.95 + z * 0.29,
+];
+const write = (spots: readonly Spot[]) =>
+  spots.map((spot) => spot.map((one) => one.toFixed(1)).join(" ")).join("L");
+const shape = (...spots: Spot[]) => `M${write(spots)}Z`;
+/** Half a circle around the axle. */
+const arc = (x: number, radius = RADIUS): Spot[] =>
+  Array.from({ length: 13 }, (_, step) => {
+    const turn = (Math.PI * step) / 12;
+    return at(x, radius * Math.sin(turn), AXLE - radius * Math.cos(turn));
+  });
+
+const count = parts.filter(({ state }) => state !== "idea").length;
+const built = count * PITCH;
+/** Between the steel and the ideas, which come last. */
+const GAP = 44;
+const place = (index: number) => index * PITCH + (index < count ? 0 : GAP);
+const end = place(parts.length);
+const left = -14;
+const box = (from: number, to: number) => ({
+  top: shape(at(from, 0, 0), at(to, 0, 0), at(to, 0, DEPTH), at(from, 0, DEPTH)),
+  front: shape(
+    at(from, 0, DEPTH),
+    at(to, 0, DEPTH),
+    at(to, -HEIGHT, DEPTH),
+    at(from, -HEIGHT, DEPTH),
+  ),
+  side: shape(
+    at(from, 0, 0),
+    at(from, 0, DEPTH),
+    at(from, -HEIGHT, DEPTH),
+    at(from, -HEIGHT, 0),
+  ),
+  shadow: shape(
+    at(from, -HEIGHT, 20),
+    at(to, -HEIGHT, 20),
+    at(to + 20, -HEIGHT, DEPTH + 60),
+    at(from + 20, -HEIGHT, DEPTH + 60),
+  ),
+});
+const solid = box(left, built);
+const pencil = box(place(count) - 8, end);
+const drum = shape(...arc(left + 8), ...arc(built - 4).toReversed());
+const cap = shape(...arc(left + 8));
+/** Not where a lever needs its place. */
+const ribs = Array.from({ length: Math.floor(built / 6) }, (_, n) => n * 6 + 2)
+  .filter((x) => x < built - 4 && Math.abs((x % PITCH) - PITCH / 2) > 11)
+  .map((x) => `M${write(arc(x))}`)
+  .join("");
+
+const groups = (Object.keys(STATES) as Part["state"][]).flatMap((state) => {
+  const first = parts.findIndex((part) => part.state === state);
+  if (first === -1) return [];
+  const [x, y] = at(place(first) + 4, -HEIGHT / 2 - 7, DEPTH);
+  return [{ state, x, y }];
+});
+const [, top] = at(end, 218, AXLE);
+const [right] = at(end + 30, 0, DEPTH);
+const [, bottom] = at(left, -HEIGHT, DEPTH);
+const [start] = at(left, 0, 0);
+const view = [start - 8, top, right - start + 8, bottom - top + 34]
+  .map(Math.round)
+  .join(" ");
+---
+
+<svg aria-label="The parts of Verdict" class="frame" role="group" viewBox={view}>
+  <defs>
+    <linearGradient id="roadmap-metal" x2="1" y2="0">
+      <stop class="edge" offset="0"></stop>
+      <stop class="light" offset=".34"></stop>
+      <stop class="mid" offset=".62"></stop>
+      <stop class="edge" offset="1"></stop>
+    </linearGradient>
+    <linearGradient id="roadmap-blade" x2="1" y2="0">
+      <stop offset="0" stop-color="#0e0e0d"></stop>
+      <stop offset=".4" stop-color="#4a4a46"></stop>
+      <stop offset="1" stop-color="#161615"></stop>
+    </linearGradient>
+    <linearGradient id="roadmap-made" x2="1" y2="0">
+      <stop offset="0" stop-color="#8c2015"></stop>
+      <stop offset=".4" stop-color="#e0503f"></stop>
+      <stop offset="1" stop-color="#a32318"></stop>
+    </linearGradient>
+    <linearGradient id="roadmap-front" x2="0" y2="1">
+      <stop class="front-light" offset="0"></stop>
+      <stop class="front-dark" offset="1"></stop>
+    </linearGradient>
+    <linearGradient id="roadmap-rib" x2="0" y2="1">
+      <stop class="rib-light" offset="0"></stop>
+      <stop class="rib-dark" offset="1"></stop>
+    </linearGradient>
+    <filter height="180%" id="roadmap-blur" width="110%" x="-5%" y="-40%">
+      <feGaussianBlur stdDeviation="14"></feGaussianBlur>
+    </filter>
+  </defs>
+
+  <g aria-hidden="true">
+    <path class="shadow" d={solid.shadow}></path>
+    {
+      count < parts.length && (
+        <path class="pencil" d={`${pencil.top}${pencil.front}`} />
+      )
+    }
+    <path class="side" d={solid.side}></path>
+    <path class="deck" d={solid.top}></path>
+    <path class="front" d={solid.front}></path>
+    <path class="drum" d={drum}></path>
+    <path class="ribs" d={ribs}></path>
+    <path class="cap" d={cap}></path>
+    {
+      groups.map(({ state, x, y }) => (
+        <text
+          class:list={["group", state]}
+          transform={`matrix(.94 -.08 0 .95 ${x.toFixed(1)} ${y.toFixed(1)})`}
+        >
+          {STATES[state].group}
+        </text>
+      ))
+    }
+  </g>
+
+  {
+    parts.map(({ id, name, question, state }, index) => {
+      const [x, y] = at(place(index) + PITCH / 2, 0, AXLE);
+      return (
+        <a
+          aria-label={`${name}, ${STATES[state].group.toLowerCase()}: ${question}`}
+          class:list={["lever", state]}
+          data-block={id}
+          href={`#${id}`}
+        >
+          <g transform={`translate(${x.toFixed(1)} ${y.toFixed(1)})`}>
+            <g class="arm">
+              <rect class="target" height="182" width="92" x="-46" y="-218" />
+              <rect class="blade" height="128" width="13" x="-6.5" y="-164" />
+              <path class="neck" d="M-5-170h10v10h-10z" />
+              <rect class="grip" height="46" rx="7.5" width="15" x="-7.5" y="-214" />
+              <rect class="thick" height="56" rx="11" width="92" x="-49" y="-131" />
+              <rect class="plate" height="56" rx="11" width="92" x="-46" y="-128" />
+              {state === "today" && <path class="tick" d="m-7-113 5 5 9-10" />}
+              {state !== "today" && (
+                <text class="sign" y="-106">{state === "made" ? "…" : "?"}</text>
+              )}
+              <text class="name" y="-84">{name}</text>
+            </g>
+          </g>
+        </a>
+      );
+    })
+  }
+</svg>
+
+<style>
+  .frame {
+    --edge: #62625d;
+    --light: #ffffff;
+    --mid: #b9b9b4;
+    --front-light: #e9e9e5;
+    --front-dark: #b4b4af;
+    --side: #74746f;
+    --deck: #41413e;
+    --line: #ffffff;
+    --rib-light: #f2f2ee;
+    --rib-dark: #6c6c67;
+    --shade: rgb(0 0 0 / 0.3);
+    display: block;
+    width: 100%;
+    height: auto;
+    overflow: visible;
+  }
+
+  :global(:root[data-theme="dark"]) .frame {
+    --edge: #2a2a28;
+    --light: #d2d2cd;
+    --mid: #73736e;
+    --front-light: #4a4a47;
+    --front-dark: #282826;
+    --side: #1b1b1a;
+    --deck: #1d1d1c;
+    --line: #83837e;
+    --rib-light: #a2a29c;
+    --rib-dark: #2e2e2c;
+    --shade: rgb(0 0 0 / 0.8);
+  }
+
+  .edge {
+    stop-color: var(--edge);
+  }
+
+  .light {
+    stop-color: var(--light);
+  }
+
+  .mid {
+    stop-color: var(--mid);
+  }
+
+  .front-light {
+    stop-color: var(--front-light);
+  }
+
+  .front-dark {
+    stop-color: var(--front-dark);
+  }
+
+  .rib-light {
+    stop-color: var(--rib-light);
+  }
+
+  .rib-dark {
+    stop-color: var(--rib-dark);
+  }
+
+  .shadow {
+    fill: var(--shade);
+    filter: url("#roadmap-blur");
+  }
+
+  .side {
+    fill: var(--side);
+  }
+
+  .deck {
+    fill: var(--deck);
+    stroke: var(--line);
+    stroke-linejoin: round;
+  }
+
+  .front {
+    fill: url("#roadmap-front");
+    stroke: var(--line);
+    stroke-linejoin: round;
+  }
+
+  .drum {
+    fill: #0f0f0e;
+  }
+
+  .cap {
+    fill: var(--side);
+    stroke: var(--line);
+  }
+
+  .ribs {
+    fill: none;
+    stroke: url("#roadmap-rib");
+    stroke-width: 3.2;
+  }
+
+  .pencil {
+    fill: none;
+    stroke: var(--sc-label);
+    stroke-dasharray: 6 4;
+    stroke-width: 1.3;
+  }
+
+  text {
+    fill: var(--sc-ink);
+    font: 700 14px var(--blume-font-body);
+    letter-spacing: -0.02em;
+    text-anchor: middle;
+  }
+
+  .group {
+    font-size: 18px;
+    font-weight: 750;
+    text-anchor: start;
+  }
+
+  .group.idea {
+    fill: var(--sc-label-strong);
+  }
+
+  /* Leaning towards you is over, leaning away is back. */
+  .arm {
+    transform: matrix(0.94, -0.08, -0.113, 0.794, 0, 0);
+    transition: transform 320ms cubic-bezier(0.3, 1.5, 0.5, 1);
+  }
+
+  .made .arm {
+    transform: matrix(0.94, -0.08, -0.046, 0.9, 0, 0);
+  }
+
+  .idea .arm {
+    transform: matrix(0.94, -0.08, 0.057, 0.986, 0, 0);
+  }
+
+  .target {
+    fill: transparent;
+  }
+
+  .blade {
+    fill: url("#roadmap-blade");
+  }
+
+  .made .blade {
+    fill: url("#roadmap-made");
+  }
+
+  .neck {
+    fill: var(--edge);
+  }
+
+  .grip {
+    fill: url("#roadmap-metal");
+    stroke: rgb(0 0 0 / 0.4);
+    stroke-width: 0.75;
+  }
+
+  .thick {
+    fill: #4a4a46;
+  }
+
+  .plate {
+    fill: #0b0b0a;
+    stroke: rgb(255 255 255 / 0.28);
+  }
+
+  .today :is(.name, .sign) {
+    fill: #f4f4f1;
+  }
+
+  .tick {
+    fill: none;
+    stroke: #f4f4f1;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-width: 3;
+  }
+
+  .made .plate {
+    fill: #ffe3de;
+    stroke: #b5301f;
+  }
+
+  .made text {
+    fill: #111111;
+  }
+
+  .sign {
+    font-size: 17px;
+    font-weight: 800;
+  }
+
+  .idea :is(.blade, .grip, .neck) {
+    fill: none;
+    stroke: var(--sc-label);
+    stroke-dasharray: 5 4;
+    stroke-width: 1.3;
+  }
+
+  .idea .neck,
+  .idea .thick {
+    display: none;
+  }
+
+  /* The paper, so that the line of the blade ends behind it. */
+  .idea .plate {
+    fill: var(--sc-paper);
+    stroke: var(--sc-label);
+    stroke-dasharray: 5 4;
+    stroke-width: 1.5;
+  }
+
+  .lever {
+    outline: none;
+  }
+
+  /* What moves must not decide what you point at. */
+  .lever .arm > :not(.target) {
+    pointer-events: none;
+  }
+
+  /* One that you take in the hand comes up a little. */
+  .lever:is(:hover, :focus-visible, [aria-pressed="true"]) .arm {
+    transform: matrix(0.94, -0.08, -0.05, 0.93, 0, 0);
+  }
+
+  .idea:is(:hover, :focus-visible, [aria-pressed="true"]) .arm {
+    transform: matrix(0.94, -0.08, 0.04, 1.03, 0, 0);
+  }
+
+  .lever[aria-pressed="true"] .plate {
+    stroke: var(--sc-mark);
+    stroke-dasharray: none;
+    stroke-width: 3.5;
+  }
+
+  .lever:focus-visible .plate {
+    stroke: var(--sc-mark);
+    stroke-dasharray: none;
+    stroke-width: 6;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .arm {
+      transition: none;
+    }
+  }
+
+  /* Too small to read there. The list below has the names. */
+  @media (max-width: 47rem) {
+    .name,
+    .group {
+      display: none;
+    }
+
+    .tick {
+      transform: translate(0, 14px);
+      stroke-width: 6;
+    }
+
+    .sign {
+      font-size: 34px;
+      transform: translate(0, 18px);
+    }
+  }
+</style>

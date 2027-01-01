@@ -1,0 +1,52 @@
+---
+title: verdict triage
+seo:
+  title: "verdict triage: decide about a finding"
+description: Mark a finding as wrong, as not worth fixing, as something for later or as fixed, with your reason. Later reviews remember it.
+sidebar:
+  label: triage
+---
+
+Is a finding wrong, or not worth it? Then say so, with the reason:
+
+{/* shop: real */}
+
+```sh
+verdict triage acme/shop local-work --sig 6a0a0aed --status wont-fix --rationale "The form always sends a coupon, see issue 40."
+```
+
+```text
+triaged 6a0a0aed -> wont-fix — for the reviewed lines at cart.js:6; a later record opens it again if they have changed by then
+```
+
+{/* written: facts */}
+
+| At a glance | `triage` |
+| --- | --- |
+| It writes | `findings.json`, in the folder of the review |
+| It goes online | No |
+| It starts your agent | No |
+
+{/* end */}
+
+| `--status` | It means |
+| --- | --- |
+| `false-positive` | It’s wrong |
+| `wont-fix` | It’s true, and you accept it |
+| `deferred` | Later. Until then, `post` refuses to approve |
+| `addressed` | It’s fixed |
+| `open` | Open again |
+
+The gate stops only for what is open. Your decision stays with the finding [as long as its code is the same](/guides/sort-findings#how-long-does-a-decision-count). [Sort the findings](/guides/sort-findings) shows it for a whole list, and [`verify`](/reference/commands/verify) proves a fix instead of claiming it.
+
+## All options
+
+{/* written: help */}
+
+```text
+triage <owner/repo> <pr> --sig <sig> --status <open|addressed|wont-fix|false-positive|deferred>
+      --rationale "..." [--force] [--dry-run]
+  mutate .verdict/state/<pr>/findings.json directly. No network. Rationale required unless --force.
+```
+
+{/* end */}

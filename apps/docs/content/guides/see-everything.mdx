@@ -1,0 +1,66 @@
+---
+title: See all your reviews
+seo:
+  title: A dashboard for code reviews on your machine
+description: Open every review in the browser or in the terminal, or save them as plain web pages. All of it stays on your machine.
+---
+
+All your reviews are files in your repository. You can look at them in the browser or in the terminal.
+
+{/* not run: system */}
+
+```sh
+verdict serve
+```
+
+This prints an address on your own computer. Open it, and you see the findings, the change, the threads and the cost of each review. It stays up to date while you work. Nobody else on your network can open it.
+
+With `--host`, others can. Then nobody can change anything, but what they see goes through your network without encryption.
+
+In the browser, you can also [sort findings](/guides/sort-findings), run a test and turn a finding into a rule. Posting is off until you start it with `--allow-post`. With `--read-only`, you can only look.
+
+`--root ~/code` shows every repository below that folder.
+
+## In the terminal
+
+{/* not run: system */}
+
+```sh
+verdict dashboard
+```
+
+The same, for people who like to stay there. It only reads. `1` to `7` change the view, `?` shows all keys, and `q` ends it.
+
+## As a web page for others
+
+{/* shop: reviewed */}
+
+```sh
+verdict report --html reviews
+ls reviews
+```
+
+```text
+wrote reviews
+app.css
+app.js
+data.json
+index.html
+manifest.json
+```
+
+Put this folder on any web server. It is a picture of this moment, and needs no Verdict to be shown. It has the texts of your reviews in it, so think about who may read them.
+
+## In numbers
+
+```sh
+verdict trend acme/shop
+```
+
+```text
+trend: acme/shop — 1 bundle(s), 1 findings (open=1 addressed=0 closed=0)
+reviews: 1 (0 clean) — findings/review 1.0000, clean rate 0.0% (n=1)
+…
+```
+
+[Was the review right?](/guides/was-it-right) goes on from there.

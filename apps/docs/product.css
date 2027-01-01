@@ -1,0 +1,51 @@
+/* The colour of the product. `--sc-mark` is the one of the logo. Text takes a darker or
+   lighter step of it, for 4.5:1. The rest of the theme is the same for every tool. */
+:root {
+  --sc-mark: #e0402f;
+  --blume-accent: #b92f1f;
+  --blume-accent-foreground: #ffffff;
+  /* The button that goes on, also in the dark: white on it has more than 4.5:1. */
+  --sc-main: linear-gradient(180deg, #c8371f, #b02a1b);
+  --sc-main-edge: #74190f;
+  /* On the dark screens that both themes have. */
+  --sc-on-screen: #ff8a7b;
+}
+
+:root[data-theme="dark"] {
+  --sc-mark: #ff8a7b;
+  --blume-accent: #ff8a7b;
+  --blume-accent-foreground: #111110;
+}
+
+/* A command or an answer that runs out of view on a phone is of no use. A line that goes on
+   is moved in, an option stays in one piece, and copying gives the command as it is. (Blume
+   renames the attribute when the page has loaded.) */
+:root
+  body
+  pre:is(
+    [data-language="sh"],
+    [data-language="powershell"],
+    [data-language="text"],
+    [data-blume-language="sh"],
+    [data-blume-language="powershell"],
+    [data-blume-language="text"]
+  ) {
+  &,
+  & code {
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+  }
+
+  & .line:not(:empty) {
+    display: inline-block;
+    width: 100%;
+    padding-inline-start: 1.5em;
+    text-indent: -1.5em;
+  }
+
+  &:is([data-language="sh"], [data-blume-language="sh"]) .line > span {
+    display: inline-block;
+    max-width: 100%;
+    text-indent: 0;
+  }
+}

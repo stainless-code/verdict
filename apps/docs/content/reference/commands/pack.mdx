@@ -1,0 +1,94 @@
+---
+title: verdict pack
+seo:
+  title: "verdict pack: share rules between repositories"
+description: List, add, update and test packs of rules. Each pack is copied into your repository and pinned to an exact version.
+sidebar:
+  label: pack
+---
+
+A pack is a folder with rules and questions for a language or a topic. Thirteen come with Verdict:
+
+{/* shop: clean */}
+
+```sh
+verdict pack list
+```
+
+```text
+…
+builtin  verdict/security@1.2.0  source=builtin:security  sha256:9d77e25a1afb  lenses=security  rules=sec-broken-authz,sec-injection,sec-jwt-validation,sec-path-traversal,sec-ssrf,sec-timing-compare,sec-unsafe-deserialization,sec-weak-random
+…
+builtin  verdict/sql@1.1.0  source=builtin:sql  sha256:20a2d03333e4  lenses=sql  rules=sql-destructive-ddl,sql-dynamic-string,sql-lock-heavy-migration,sql-unbounded-select,sql-unbounded-write
+…
+builtin  verdict/ts-js@1.1.0  source=builtin:ts-js  sha256:264ac28bfd2d  lenses=ts-js  rules=ts-js-boundary-validation,ts-js-cleanup,ts-js-floating-async,ts-js-prototype-pollution,ts-js-regex-injection,ts-js-sort-comparator
+```
+
+{/* written: facts */}
+
+| At a glance | `pack` |
+| --- | --- |
+| It writes | `add` and `sync` write `.verdict/packs/` and `verdict.lock` |
+| It goes online | Only `add` and `sync`, with Git |
+| It starts your agent | No |
+
+{/* end */}
+
+| You want | Write |
+| --- | --- |
+| Take one from a folder or a Git address | `verdict pack add <folder or address>` |
+| Which rules apply to a file? | `verdict pack check cart.js` |
+| Try the examples of a pack | `verdict pack test <name>` |
+| Get the one that your organisation has pinned | `verdict pack sync` |
+
+A pack is copied into `.verdict/packs/` and its checksum goes into `.verdict/verdict.lock`. If a file in it is different later, a review refuses to start. [Share rules as a pack](/build/rule-packs) shows how to write one.
+
+## All options
+
+{/* written: help */}
+
+```text
+pack <list|add|sync|test> [--json]
+  list: read-only lens-pack inventory in precedence order: built-in, org
+  (explicit packs[] paths in personal settings), and repo
+  (.verdict/packs/<name>/). Lists the packs in this checkout; a review
+  reads repo packs from the PR's base, so a pack the PR adds or edits
+  is listed here but not used. Rows carry name, version, layer,
+  source, tree hash, lens and rule ids, and drift (null when the
+  pack matches .verdict/verdict.lock, else the refusal code).
+  Duplicate ids inside one layer refuse bad-pack; overriding a lower
+  layer needs replace[] naming it, else pack-conflict.
+  add <dir|git-url>[@ref]: validate with the same loader, vendor the
+  loaded tree under .verdict/packs/<slug>/, and pin it in
+  .verdict/verdict.lock (strict JSON, entries sorted by name).
+  dir:<path> records the directory as given; git:<url>@<sha> records
+  a hermetic shallow clone at the resolved HEAD commit. https URLs
+  carry no userinfo; use ssh://git@host/path, git@host:path, or a
+  public https URL. Re-adding a
+  name replaces its tree and prints old -> new. A source inside
+  .verdict/packs/ refuses: it is already vendored. fetch, post, and
+  record refuse pack-lock-missing (a repo pack with no entry) and
+  pack-lock-drift (a tree hash, gone entry, or sig mismatch) from the
+  trusted-base snapshot; the lock joins the controls inventory, so an
+  edited snapshot copy refuses controls-stale. Built-in packs are
+  pinned by the binary and org packs live in personal settings, so
+  neither is locked.
+  sync: vendor the base-owned org pin (packs.org_pack in
+  .verdict/config.json: repo, ref, path) the way add would, then
+  hash-lock it. ref is a 40-hex commit SHA or a semver tag like
+  v1.2.3 — a branch name is refused — and path is a confined
+  relative pack root inside that repository. This is the only
+  fetch: reviews never touch the network; they verify the vendored
+  tree against verdict.lock and refuse pack-lock-missing or
+  pack-lock-drift instead of falling back. The pin is read from
+  the trusted base, so a PR cannot change or drop it; the
+  governing pack version shows in report (org_pack) and in the
+  provenance receipt.
+  test <name> runs the pack's offline eval cases. Use --dir <path> for an
+  unpacked pack. Each evals/<case>/ directory has diff.patch,
+  findings.json (review comments[]), and expect.json with rules[] and
+  optional not_rules[]. A missing case file or required command skips
+  the case; any skip or failure makes the command exit 1.
+```
+
+{/* end */}

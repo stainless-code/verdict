@@ -1,0 +1,226 @@
+---
+title: What stops a merge?
+seo:
+  title: Fail CI on code review findings
+description: One command answers yes or no. The four things it always looks at, the four you can add, and what to do when one of them says no.
+---
+
+
+`verdict gate` looks at a review that is written down, and answers. It asks no model, costs nothing and changes nothing.
+
+{/* shop: fixed */}
+
+```sh
+verdict gate acme/shop local-work --max-severity important
+echo "exit $?"
+```
+
+```text
+info: live recheck skipped: local bundle threads unreadable here (gating on local dimensions only)
+gate: findings     pass  no open findings at-or-above important
+gate: coverage     pass  100% of full hunk spans, both sides and context attested (7/7 lines)
+gate: live_threads skip  live recheck skipped: local bundle threads unreadable here
+gate: spec         pass  no violated spec check
+gate: evidence     pass  evidence checks satisfied (0 quotes verified, 1/1 hunks receipted, 0/0 spec items checked)
+gate: PASS — reviewed, but not in HEAD: cart.js
+gate: skipped live_threads
+exit 0
+```
+
+One line for each check, then the answer. Two words in it are special. An “attested” line is one that your agent says it has read. A “receipted” part is one from which it has quoted a line. “Not in HEAD” is no problem: `cart.js` isn’t committed yet. When the answer is no, the findings behind it follow, and the last line starts with `try:` and says what to do.
+
+## Which checks are there?
+
+You name at least one of the first three. The next four are always there.
+
+| Line | It asks | When |
+| --- | --- | --- |
+| [`findings`](#a-finding-is-open) | Is something open that is serious enough? | `--max-severity` |
+| [`risk`](#the-change-is-too-risky) | Is the change riskier than you allow? | `--max-risk` |
+| [`head`](#the-review-isnt-posted) | Is the review posted, and about the newest commit? | `--require-head` |
+| [`coverage`](#not-everything-was-read) | Was every changed part read? | Always |
+| [`live_threads`](#a-comment-is-open) | Is a comment on the pull request still open? | Always |
+| [`spec`](#it-isnt-what-was-asked) | Does the change do what the issue says? | Always |
+| [`evidence`](#nothing-proves-it) | Is there a real line behind it? | Always |
+| [`compliance`](#your-repository-has-its-own-rules) | Does it follow the rules of the repository? | With such rules |
+
+Each line says one of four things:
+
+- `pass`: fine.
+- `fail`: no, and it says why.
+- `unknown`: it couldn’t be checked. That counts as no.
+- `skip`: there was nothing to ask. That never stops a merge.
+
+The rest of this page takes them one by one. The lines come from the command above, asked about a different review each time.
+
+## A finding is open
+
+You decide how serious a finding has to be: `critical`, `important`, or even `informational`.
+
+{/* shop: real */}
+
+```text
+…
+gate: findings     fail  1 open finding(s) at-or-above important: cart.js:6 (6a0a0aed)
+…
+  important  cart.js:6  Without a coupon this throws, so every normal cart fails. (6a0a0aed)
+…
+```
+
+Fix it, review again, and close it. Or, when the finding is wrong, [say so and give a reason](/guides/sort-findings). A finding without a weight counts as `important`. With `--max-severity critical`, the same review passes:
+
+```sh
+verdict gate acme/shop local-work --max-severity critical
+echo "exit $?"
+```
+
+```text
+…
+gate: findings     pass  no open findings at-or-above critical
+…
+gate: PASS — reviewed, but not in HEAD: cart.js
+gate: skipped live_threads
+exit 0
+```
+
+Add `--category security` to look at one kind of finding only.
+
+## Not everything was read
+
+An agent has to say which lines it read. This one read four of seven:
+
+{/* shop: half-read */}
+
+```text
+…
+gate: coverage     fail  1 unattested range(s) at 57% of full hunk spans, both sides and context (4/7 lines)
+…
+```
+
+Run the review again. This check takes the agent at its word: it can say that it read a line, and not have understood it. For a warning instead of a no, add `--coverage warn`.
+
+## Nothing proves it
+
+This is the check that an agent can’t talk its way around. Verdict looks up every quoted line in the change. Here, the line that the agent quotes doesn’t exist:
+
+{/* shop: made-up */}
+
+```text
+…
+gate: evidence     fail  evidence checks insufficient (1 quote gap(s), 1 hunk without receipt) [review-insufficient]
+…
+```
+
+“Looks good to me” isn’t enough either. An agent that finds nothing has to quote one line from each part of the change:
+
+{/* shop: looks-good */}
+
+```text
+…
+gate: evidence     fail  evidence checks insufficient (1 hunk without receipt) [review-insufficient]
+…
+```
+
+Run the review again. A real line proves that the agent looked there. It doesn’t prove that the agent is right: [what counts as proof](/concepts/evidence).
+
+## It isn’t what was asked
+
+With an issue, each of its points gets an answer. Here, one is missing:
+
+{/* shop: not-asked */}
+
+```text
+…
+gate: spec         fail  unmet spec check: The total is never below zero
+…
+```
+
+Do what the point says, or change the issue, and review again. Without an issue, this check always passes. [Does it do what was asked?](/rules/issue-or-spec) shows how to bring one.
+
+## A comment is open
+
+On a pull request, an open thread stops the merge as well. Resolve it, or [let your agent answer](/guides/answer-comments). When the code host can’t be reached, Verdict skips this check. `--live strict` makes that a no, and `--live skip` never asks.
+
+## The change is too risky
+
+The reviewer can say how risky a change is, from `low` to `critical`. `--max-risk medium` stops everything above that. When the review says nothing about risk, the answer is no:
+
+{/* shop: fixed */}
+
+```sh
+verdict gate acme/shop local-work --max-risk medium
+```
+
+```text
+…
+gate: risk         unknown  reported risk unknown > max-risk medium (risk-unknown)
+…
+```
+
+## The review isn’t posted
+
+On a pull request, `--require-head` wants a review that was posted, and that is about the newest commit. So nobody can add a commit after the review and merge it unseen.
+
+A review of your own changes is never posted. There, it asks whether your newest commit has everything that was reviewed:
+
+```sh
+verdict gate acme/shop local-work --require-head
+```
+
+```text
+…
+gate: head         fail  reviewed, but not in HEAD: cart.js
+…
+try: commit what was reviewed, then re-run gate
+```
+
+## The code has changed since
+
+Then the review is about other code, and there is no answer, with exit code 3. This happens also without `--require-head`:
+
+```sh
+echo "// One more line" >> cart.js
+git commit -qm "One more line" -- cart.js
+verdict gate acme/shop local-work --max-severity important || echo "exit $?"
+```
+
+```text
+error: HEAD holds cart.js in a version this review did not read; review it again: verdict fetch-local acme/shop work --staged
+try: re-run fetch-local, review the new bundle, then record again
+exit 3
+```
+
+Fetch the new state, and review that. The old review doesn’t count for it, and `record` refuses it. The findings that you have recorded stay, with your decisions.
+
+Staging and committing what was reviewed changes nothing. After a `--staged` review, an edit that isn’t staged yet doesn’t count. [Your own changes](/review/your-changes) has more about that.
+
+## The last review didn’t finish
+
+When your agent fails or runs out of time, what it wrote doesn’t count as a review. The gate then says no with exit code 1, on the line `evidence`, also when it said yes before. Run the review again and record it.
+
+## Your repository has its own rules
+
+A repository can say which findings block, and who has to look at which folder. When it does, `compliance` is one more line in the answer. A pull request is judged by the rules of the branch that it goes into, so it can’t change them for itself. [Rules for your repository](/rules/settings) shows the file.
+
+## What does a script get?
+
+| Exit code | It means |
+| --- | --- |
+| 0 | Yes |
+| 1 | No, or something couldn’t be checked, or the last review didn’t finish |
+| 2 | The command is wrong, for example without any check |
+| 3 | Verdict couldn’t answer: no review was ever recorded, or the code has changed since |
+
+With `--json`, `data.passed` is the answer and `data.dimensions` has every check:
+
+{/* shop: fixed */}
+
+```sh
+verdict gate acme/shop local-work --max-severity important --json 2>/dev/null | grep '"passed"'
+```
+
+```text
+    "passed": true,
+```
+
+A yes never merges anything. It is an answer, and [approving](/guides/approve) is a step of its own.

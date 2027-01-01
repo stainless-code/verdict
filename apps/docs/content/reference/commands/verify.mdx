@@ -1,0 +1,102 @@
+---
+title: verdict verify
+seo:
+  title: "verdict verify: prove that a fix works"
+description: Run a test in a clean copy of your code, in a sandbox without network if you want, and store the result as the proof of a fix.
+sidebar:
+  label: verify
+---
+
+Run the command that proves a fix, and keep the result:
+
+{/* shop: real */}
+
+```json title=".verdict/state/local-work/patch.json"
+{ "verifyCmd": "node --check cart.js" }
+```
+
+```sh
+verdict verify acme/shop local-work --sandbox
+```
+
+```text
+…
+» verify: node --check cart.js (timeout 300s)
+» exit=0 timed_out=false
+…
+receipt: .verdict/state/local-work/verify-receipt.json
+```
+
+{/* written: facts */}
+
+| At a glance | `verify` |
+| --- | --- |
+| It writes | `verify-receipt.json`, in the folder of the review |
+| It goes online | Your command could, except with `--sandbox` |
+| It starts your agent | No |
+
+{/* end */}
+
+The command runs in a clean copy of your code. With `--sandbox`, it has no network, and can’t read your saved logins or the secret files of this repository, such as `.env`. [Other files stay readable](/concepts/sandbox#what-can-a-test-still-read). Without it, it runs as you.
+
+Verdict stores the command, the result, and the exact code that it ran on. If the code changes, the proof doesn’t count any more. `--rerun` runs a stored command again.
+
+It stops after 300 seconds. `--timeout 900` gives it more. A command that deletes a lot, goes online or reads keys is refused before it starts. [Prove that a fix works](/guides/prove-a-fix) shows all the steps.
+
+## All options
+
+{/* written: help */}
+
+```text
+verify <owner/repo> <pr> [--timeout <secs, default 300>] [--group <stableID> --command <cmd>]
+      [--rerun] [--sandbox | --sandbox-network-only] [--env-allowlist <name[,name...]>] [--json]
+  With neither --group nor --command, execute patch.json verifyCmd with a watchdog and
+  record exit + tail in the patch record, and write verify-receipt.json: the command,
+  the finding sig patch.json names, exit, timeout, and the tree id of the content it
+  ran on — the receipt record/post need before a VERIFIED claim flips a finding
+  addressed. The content is the index paths' working-tree bytes (uncommitted edits
+  included; untracked and ignored files are not). The command runs in a clean snapshot
+  of it outside the user's checkout, made with no git hook, filter, or fsmonitor; a
+  checkout verify cannot snapshot refuses verify-failed and nothing runs.
+  --group and --command are required together:
+  --command runs for the named deep plan group at the reviewed head and writes
+  validation-<group>.json (patch.json stays untouched).
+  Every run is added to the bundle's verify-history.json (the newest 20 per check).
+  --rerun replays the recorded commands offline: the patch check and each deep group.
+  A command runs only on the content its record tested; moved content reads stale,
+  never a pass. The record's posture is the ceiling: less isolation than it had, unix
+  sockets it had shut, or an env name it did not pass, refuses posture-broader.
+  status is fresh-pass, fail, or stale.
+  Child env is default-deny (allowlist + LC_*; secret-named vars dropped unless opted in
+  via --env-allowlist or base-snapshotted .verdict/verify-env; dropped names warn).
+  Runs in its own process group (timeout kills the tree); known secret values
+  are redacted from the recorded tail.
+  --sandbox runs the command under an enforced sandbox: bwrap on Linux (no network or
+  kernel keyring; no connection to a host unix socket, socketpair still works, and
+  sandbox.verify_unix_sockets in your settings opens the sockets; empty, read-only
+  ~/.aws and ~/.ssh; a writable snapshot root; a private /tmp), and
+  sandbox-exec on macOS (no network, loopback included; no Mach services; writes
+  only to the snapshot and a private TMPDIR; credential paths and host /tmp
+  denied; no mount or PID namespace). Your checkout is read-only, and its secret files
+  (.env, *.pem and the like), those of its worktrees and .verdict/state are hidden;
+  those of other projects on this machine stay readable by their full path.
+  --sandbox-network-only is the Linux unshare --net opt-in for hosts without bwrap:
+  network isolation alone — no mount, filesystem, or PID isolation, so credential
+  paths, /tmp, the host /proc, and unix sockets (docker.sock, ssh-agent) stay
+  reachable; it is never recorded as sandboxed. It refuses sandbox-unavailable on
+  every other host, and --sandbox plus --sandbox-network-only refuses bad-flags.
+  A host that cannot enforce the chosen mechanism, or a reviewed root whose shape it
+  cannot protect (Linux: no .git, a symlinked .git, a .git that is neither a directory
+  nor a gitdir: file, an unresolvable gitdir or commondir, a gitdir that is the root,
+  an unreadable pointer, or a pointer whose walk passes through a symlink or a
+  missing component inside the root),
+  refuses sandbox-unavailable and runs nothing; --json and patch.json name the
+  mechanism in sandboxMechanism.
+  Runs the agent's claimed proof — exit code becomes machine fact. No GitHub I/O.
+  Destructive, networked, credential-reading, and repo-escaping commands
+  refuse before execution as verify-destructive, verify-networked,
+  verify-credential-read, and verify-repo-escape; a command word built from
+  a variable refuses as verify-indirection.
+```
+
+{/* end */}

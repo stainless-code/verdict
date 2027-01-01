@@ -1,8 +1,9 @@
 # Verdict — operator manual
 
 Verdict splits code review into steps your agent runs on your machine: fetch,
-review, gate, post. The agent reviews; `gh` does GitHub I/O. No remote servers, no external
-services; `verdict serve` is a local surface that writes locally unless `--read-only`.
+review, gate, post. The agent reviews; `gh` does GitHub I/O. Verdict has no
+server of its own; your agent sends the diff to the model it uses. `verdict serve` is a
+local surface that writes locally unless `--read-only`.
 
 ## Quickstart
 

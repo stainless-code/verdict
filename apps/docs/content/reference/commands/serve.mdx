@@ -1,0 +1,67 @@
+---
+title: verdict serve
+seo:
+  title: "verdict serve: reviews in the browser"
+description: Open your reviews in a web page on your own computer, sort findings there, and post only when you started it with that option.
+sidebar:
+  label: serve
+---
+
+Your reviews as a page in the browser:
+
+{/* not run: system */}
+
+```sh
+verdict serve
+```
+
+It prints an address with a key in it. Only your own computer can open it, and it stops with Ctrl+C.
+
+{/* written: facts */}
+
+| At a glance | `serve` |
+| --- | --- |
+| It writes | Your decisions, except with `--read-only` |
+| It goes online | Only with `--allow-post`, when you post from the page |
+| It starts your agent | No |
+
+{/* end */}
+
+| You want | Write |
+| --- | --- |
+| The reviews of all repositories in a folder | `--root ~/code` |
+| Look and change nothing | `--read-only` |
+| Post reviews from the page | `--allow-post` |
+
+You can sort findings there, with the same words as in [`triage`](/reference/commands/triage). For a folder with web pages that you can pass on, use `report --html`. [See all your reviews](/guides/see-everything) helps you choose.
+
+## All options
+
+{/* written: help */}
+
+```text
+serve [--root <dir>] [--depth <n>] [--max-visits <n>] [--max-repos <n>]
+    [--rediscover | --no-registry] [--host <addr>] [--port <n>] [--token <s>] [--check <tier>]
+    [--max-bundles <n>] [--interval <duration>] [--sweep <duration>] [--no-watch] [--read-only] [--allow-post]
+    [--embed-vscode] [--json]
+  loopback HTTP surface over the current repository, or every repository below --root.
+  Binds 127.0.0.1 on a kernel-assigned port and prints one tokenised start URL.
+  GET /?token=<t> sets verdict_session_<port> (HttpOnly, SameSite=Strict, Path=/v1)
+  and 303s to /; /v1 refuses ?token= and requires that cookie or Authorization: Bearer.
+  Routes: /v1/health, /v1/roots, /v1/bundles, /v1/roots/{root}/bundles/{bundle},
+  .../findings/{sig}, /v1/events (--no-watch removes it). GET plus HEAD only, no CORS,
+  local writes on a loopback bind unless --read-only (the one write-posture flag, shared with
+  mcp and lsp; any other --host serves read-only and refuses --allow-post):
+  POST /v1/triage and POST /v1/kb/promote (local triage and KB promotion through the
+  same services the CLI calls, gated by the per-session X-Verdict-CSRF token
+  /v1/health publishes, a present allowlisted Origin, and strict application/json
+  bodies); --allow-post (refused with --read-only) adds POST /v1/post/submit, the
+  confirmation-gated host posting route through core/post;
+  Ctrl-C exits 3.
+  --embed-vscode (loopback only) lets a VS Code webview frame the page: frame-ancestors names
+  the editor's schemes and the cookie is SameSite=None; Secure; Partitioned.
+  Discovery defaults to depth 6, 20000 directory visits, 500 repositories;
+  --rediscover forces a walk, --no-registry skips the 24-hour local cache.
+```
+
+{/* end */}

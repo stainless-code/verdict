@@ -47,6 +47,7 @@ func changesCases() []changesCase {
 			paths: []string{"apps/docs/pages/index.mdx", "apps/docs/blume.config.ts"},
 		},
 		{name: "nested docs page", want: "full=false", paths: []string{"apps/docs/content/guides/a/b.md"}},
+		{name: "shop of the docs", want: "full=false", paths: []string{"apps/examples/shop/change/cart.js"}},
 		{name: "changeset alone", want: "full=false", paths: []string{".changeset/x.md"}},
 		{
 			name:  "changelog and issue template",

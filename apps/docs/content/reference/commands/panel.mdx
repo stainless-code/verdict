@@ -1,0 +1,68 @@
+---
+title: verdict panel
+seo:
+  title: "verdict panel: plan more reviewers"
+description: Plan independent checks of what a review found, for more than two reviewers. It writes the plan and never starts a model.
+sidebar:
+  label: panel
+---
+
+Sometimes two reviewers aren’t enough, for example for a payment. `panel` writes a plan of who checks which finding. It needs a list of models in `.verdict/config.json`:
+
+{/* shop: change */}
+
+```json title=".verdict/config.json"
+{
+  "schema_version": "1",
+  "defaults": { "panel": ["opus", "gpt", "gemini"] }
+}
+```
+
+```sh
+git add .verdict/config.json
+git commit -qm "Three models look at each change" -- .verdict/config.json
+```
+
+The first model in the list writes the review. This starts your agent once:
+
+```sh
+git add cart.js
+verdict fetch-local acme/shop work --staged
+verdict run acme/shop local-work --agent claude --finders 1
+```
+
+The others check it. `panel` plans that, and starts nobody:
+
+```sh
+verdict panel acme/shop local-work
+```
+
+```text
+…
+» panel: 2 verifiers · 1 findings · 2 dispatches -> .verdict/state/local-work/verification/dispatch.md
+```
+
+{/* written: facts */}
+
+| At a glance | `panel` |
+| --- | --- |
+| It writes | `verification/`, in the folder of the review |
+| It goes online | No |
+| It starts your agent | No |
+
+{/* end */}
+
+Verdict starts none of these models. Your own script does that, following the plan, and writes the answers into the same folder. Then `record` counts them.
+
+For two reviewers who check each other, you don’t need this: [`run`](/reference/commands/run) does it. See [Get a second opinion](/guides/second-opinion).
+
+## All options
+
+{/* written: help */}
+
+```text
+panel <owner/repo> <pr> [--json]
+  plan independent verification in verification/; never calls a model.
+```
+
+{/* end */}

@@ -1,0 +1,28 @@
+{
+  "schema_version": "1",
+  "summary": "Works without a coupon. Nothing keeps the total above zero.",
+  "findings": [],
+  "receipts": [
+    {
+      "hunk": "cart.js\tNEW\t1\t7",
+      "quote": "return sum - (coupon?.amount ?? 0);"
+    }
+  ],
+  "spec_checks": [
+    {
+      "item": "A cart without a coupon keeps its total",
+      "status": "met",
+      "evidence": {
+        "path": "cart.js",
+        "line": 6,
+        "quote": "return sum - (coupon?.amount ?? 0);"
+      }
+    },
+    {
+      "item": "The total is never below zero",
+      "status": "unmet",
+      "note": "A coupon that is larger than the cart gives a negative total."
+    }
+  ],
+  "coverage": [{ "file": "cart.js", "ranges": "all" }]
+}

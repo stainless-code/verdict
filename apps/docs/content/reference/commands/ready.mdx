@@ -1,0 +1,60 @@
+---
+title: verdict ready
+seo:
+  title: "verdict ready: is it ready for review?"
+description: "Ask whether a pull request is worth a review yet: checks, open comments, conflicts, drafts and an empty description."
+sidebar:
+  label: ready
+---
+
+Before you spend a review on a pull request, ask whether it is worth it yet:
+
+{/* shop: answered */}
+
+```sh
+verdict ready acme/shop 12
+```
+
+```text
+ready: no — acme/shop#12 has 2 blocker(s):
+  - [threads-open] 1 unresolved thread(s) — action: address or resolve open threads, then re-run ready
+  - [findings-open] 1 open finding(s) at-or-above important: cart.js:6 (6a0a0aed) — action: fix the open findings or dismiss them, then re-run ready
+…
+recommendation: nudge-author — nudge the author instead of reviewing
+```
+
+{/* written: facts */}
+
+| At a glance | `ready` |
+| --- | --- |
+| It writes | Nothing |
+| It goes online | Reads from your code host |
+| It starts your agent | No |
+
+{/* end */}
+
+It looks for failed or running checks, open comments, conflicts, a draft, and an empty description. Once the newest commit is reviewed, it also looks at what [`gate`](/reference/commands/gate) would say, with `important` as the limit. **Before that, a yes only means that a review can start.** It ends with one of three words: `review`, `wait`, or `nudge-author`, when the author has something to do.
+
+The exit code is 0 in all three cases. With `--check`, it is 1 for `wait` and `nudge-author`, so that a script can stop. `--wait-for build --timeout 10m` waits for the checks first: [Wait for the checks](/guides/wait-for-checks).
+
+## All options
+
+{/* written: help */}
+
+```text
+ready <owner/repo> <pr> [--json] [--check] [--filter] [--wait-for build --timeout D]
+  advisory by default (exit 0): CI state, open threads, draft/conflict,
+  description completeness. Prints blockers with actions + recommendation
+  (review/wait/nudge-author). GitHub, GitLab, Forgejo, Bitbucket, and Azure PR bundles; local bundles refuse
+  (no-pr-target) and other providers refuse typed (provider-unimplemented).
+  --check opts into gating (same output, machine exits): 0 when the
+  recommendation is review (a blocker only the review can clear still
+  exits 0), 1 for wait or nudge-author, 2 usage, 3 tool error. Without
+  --check the run stays advisory:
+  exit 0 with blockers listed (typed errors exit 1, usage exits 2).
+  --filter applies the closed trigger in .verdict/config.json at the PR base
+  before any live read: a non-matching PR refuses filtered-out naming the
+  predicate; both outcomes are recorded in the bundle's run.json.
+```
+
+{/* end */}

@@ -1,0 +1,572 @@
+{
+  "made-up": {
+    "critical": {
+      "passed": false,
+      "exit": 1,
+      "checks": [
+        {
+          "id": "findings",
+          "status": "pass",
+          "detail": "no open findings at-or-above critical"
+        },
+        {
+          "id": "coverage",
+          "status": "pass",
+          "detail": "100% of full hunk spans, both sides and context attested (7/7 lines)"
+        },
+        {
+          "id": "live_threads",
+          "status": "skip",
+          "detail": "live recheck skipped: local bundle threads unreadable here"
+        },
+        {
+          "id": "spec",
+          "status": "pass",
+          "detail": "no violated spec check"
+        },
+        {
+          "id": "evidence",
+          "status": "fail",
+          "detail": "evidence checks insufficient (1 quote gap(s), 1 hunk without receipt) [review-insufficient]"
+        }
+      ]
+    },
+    "important": {
+      "passed": false,
+      "exit": 1,
+      "checks": [
+        {
+          "id": "findings",
+          "status": "unknown",
+          "detail": "cart.js:4 (c4e14cf5) is still open, and the code it quotes is not in the diff — unknown, never a pass"
+        },
+        {
+          "id": "coverage",
+          "status": "pass",
+          "detail": "100% of full hunk spans, both sides and context attested (7/7 lines)"
+        },
+        {
+          "id": "live_threads",
+          "status": "skip",
+          "detail": "live recheck skipped: local bundle threads unreadable here"
+        },
+        {
+          "id": "spec",
+          "status": "pass",
+          "detail": "no violated spec check"
+        },
+        {
+          "id": "evidence",
+          "status": "fail",
+          "detail": "evidence checks insufficient (1 quote gap(s), 1 hunk without receipt) [review-insufficient]"
+        }
+      ]
+    },
+    "informational": {
+      "passed": false,
+      "exit": 1,
+      "checks": [
+        {
+          "id": "findings",
+          "status": "unknown",
+          "detail": "cart.js:4 (c4e14cf5) is still open, and the code it quotes is not in the diff — unknown, never a pass"
+        },
+        {
+          "id": "coverage",
+          "status": "pass",
+          "detail": "100% of full hunk spans, both sides and context attested (7/7 lines)"
+        },
+        {
+          "id": "live_threads",
+          "status": "skip",
+          "detail": "live recheck skipped: local bundle threads unreadable here"
+        },
+        {
+          "id": "spec",
+          "status": "pass",
+          "detail": "no violated spec check"
+        },
+        {
+          "id": "evidence",
+          "status": "fail",
+          "detail": "evidence checks insufficient (1 quote gap(s), 1 hunk without receipt) [review-insufficient]"
+        }
+      ]
+    }
+  },
+  "real": {
+    "critical": {
+      "passed": true,
+      "exit": 0,
+      "checks": [
+        {
+          "id": "findings",
+          "status": "pass",
+          "detail": "no open findings at-or-above critical"
+        },
+        {
+          "id": "coverage",
+          "status": "pass",
+          "detail": "100% of full hunk spans, both sides and context attested (7/7 lines)"
+        },
+        {
+          "id": "live_threads",
+          "status": "skip",
+          "detail": "live recheck skipped: local bundle threads unreadable here"
+        },
+        {
+          "id": "spec",
+          "status": "pass",
+          "detail": "no violated spec check"
+        },
+        {
+          "id": "evidence",
+          "status": "pass",
+          "detail": "evidence checks satisfied (1 quotes verified, 0/1 hunks receipted, 0/0 spec items checked)"
+        }
+      ]
+    },
+    "important": {
+      "passed": false,
+      "exit": 1,
+      "checks": [
+        {
+          "id": "findings",
+          "status": "fail",
+          "detail": "1 open finding(s) at-or-above important: cart.js:6 (6a0a0aed)"
+        },
+        {
+          "id": "coverage",
+          "status": "pass",
+          "detail": "100% of full hunk spans, both sides and context attested (7/7 lines)"
+        },
+        {
+          "id": "live_threads",
+          "status": "skip",
+          "detail": "live recheck skipped: local bundle threads unreadable here"
+        },
+        {
+          "id": "spec",
+          "status": "pass",
+          "detail": "no violated spec check"
+        },
+        {
+          "id": "evidence",
+          "status": "pass",
+          "detail": "evidence checks satisfied (1 quotes verified, 0/1 hunks receipted, 0/0 spec items checked)"
+        }
+      ]
+    },
+    "informational": {
+      "passed": false,
+      "exit": 1,
+      "checks": [
+        {
+          "id": "findings",
+          "status": "fail",
+          "detail": "1 open finding(s) at-or-above informational: cart.js:6 (6a0a0aed)"
+        },
+        {
+          "id": "coverage",
+          "status": "pass",
+          "detail": "100% of full hunk spans, both sides and context attested (7/7 lines)"
+        },
+        {
+          "id": "live_threads",
+          "status": "skip",
+          "detail": "live recheck skipped: local bundle threads unreadable here"
+        },
+        {
+          "id": "spec",
+          "status": "pass",
+          "detail": "no violated spec check"
+        },
+        {
+          "id": "evidence",
+          "status": "pass",
+          "detail": "evidence checks satisfied (1 quotes verified, 0/1 hunks receipted, 0/0 spec items checked)"
+        }
+      ]
+    }
+  },
+  "looks-good": {
+    "critical": {
+      "passed": false,
+      "exit": 1,
+      "checks": [
+        {
+          "id": "findings",
+          "status": "pass",
+          "detail": "no open findings at-or-above critical"
+        },
+        {
+          "id": "coverage",
+          "status": "pass",
+          "detail": "100% of full hunk spans, both sides and context attested (7/7 lines)"
+        },
+        {
+          "id": "live_threads",
+          "status": "skip",
+          "detail": "live recheck skipped: local bundle threads unreadable here"
+        },
+        {
+          "id": "spec",
+          "status": "pass",
+          "detail": "no violated spec check"
+        },
+        {
+          "id": "evidence",
+          "status": "fail",
+          "detail": "evidence checks insufficient (1 hunk without receipt) [review-insufficient]"
+        }
+      ]
+    },
+    "important": {
+      "passed": false,
+      "exit": 1,
+      "checks": [
+        {
+          "id": "findings",
+          "status": "pass",
+          "detail": "no open findings at-or-above important"
+        },
+        {
+          "id": "coverage",
+          "status": "pass",
+          "detail": "100% of full hunk spans, both sides and context attested (7/7 lines)"
+        },
+        {
+          "id": "live_threads",
+          "status": "skip",
+          "detail": "live recheck skipped: local bundle threads unreadable here"
+        },
+        {
+          "id": "spec",
+          "status": "pass",
+          "detail": "no violated spec check"
+        },
+        {
+          "id": "evidence",
+          "status": "fail",
+          "detail": "evidence checks insufficient (1 hunk without receipt) [review-insufficient]"
+        }
+      ]
+    },
+    "informational": {
+      "passed": false,
+      "exit": 1,
+      "checks": [
+        {
+          "id": "findings",
+          "status": "pass",
+          "detail": "no open findings at-or-above informational"
+        },
+        {
+          "id": "coverage",
+          "status": "pass",
+          "detail": "100% of full hunk spans, both sides and context attested (7/7 lines)"
+        },
+        {
+          "id": "live_threads",
+          "status": "skip",
+          "detail": "live recheck skipped: local bundle threads unreadable here"
+        },
+        {
+          "id": "spec",
+          "status": "pass",
+          "detail": "no violated spec check"
+        },
+        {
+          "id": "evidence",
+          "status": "fail",
+          "detail": "evidence checks insufficient (1 hunk without receipt) [review-insufficient]"
+        }
+      ]
+    }
+  },
+  "half-read": {
+    "critical": {
+      "passed": false,
+      "exit": 1,
+      "checks": [
+        {
+          "id": "findings",
+          "status": "pass",
+          "detail": "no open findings at-or-above critical"
+        },
+        {
+          "id": "coverage",
+          "status": "fail",
+          "detail": "1 unattested range(s) at 57% of full hunk spans, both sides and context (4/7 lines)"
+        },
+        {
+          "id": "live_threads",
+          "status": "skip",
+          "detail": "live recheck skipped: local bundle threads unreadable here"
+        },
+        {
+          "id": "spec",
+          "status": "pass",
+          "detail": "no violated spec check"
+        },
+        {
+          "id": "evidence",
+          "status": "pass",
+          "detail": "evidence checks satisfied (0 quotes verified, 1/1 hunks receipted, 0/0 spec items checked)"
+        }
+      ]
+    },
+    "important": {
+      "passed": false,
+      "exit": 1,
+      "checks": [
+        {
+          "id": "findings",
+          "status": "pass",
+          "detail": "no open findings at-or-above important"
+        },
+        {
+          "id": "coverage",
+          "status": "fail",
+          "detail": "1 unattested range(s) at 57% of full hunk spans, both sides and context (4/7 lines)"
+        },
+        {
+          "id": "live_threads",
+          "status": "skip",
+          "detail": "live recheck skipped: local bundle threads unreadable here"
+        },
+        {
+          "id": "spec",
+          "status": "pass",
+          "detail": "no violated spec check"
+        },
+        {
+          "id": "evidence",
+          "status": "pass",
+          "detail": "evidence checks satisfied (0 quotes verified, 1/1 hunks receipted, 0/0 spec items checked)"
+        }
+      ]
+    },
+    "informational": {
+      "passed": false,
+      "exit": 1,
+      "checks": [
+        {
+          "id": "findings",
+          "status": "pass",
+          "detail": "no open findings at-or-above informational"
+        },
+        {
+          "id": "coverage",
+          "status": "fail",
+          "detail": "1 unattested range(s) at 57% of full hunk spans, both sides and context (4/7 lines)"
+        },
+        {
+          "id": "live_threads",
+          "status": "skip",
+          "detail": "live recheck skipped: local bundle threads unreadable here"
+        },
+        {
+          "id": "spec",
+          "status": "pass",
+          "detail": "no violated spec check"
+        },
+        {
+          "id": "evidence",
+          "status": "pass",
+          "detail": "evidence checks satisfied (0 quotes verified, 1/1 hunks receipted, 0/0 spec items checked)"
+        }
+      ]
+    }
+  },
+  "not-asked": {
+    "critical": {
+      "passed": false,
+      "exit": 1,
+      "checks": [
+        {
+          "id": "findings",
+          "status": "pass",
+          "detail": "no open findings at-or-above critical"
+        },
+        {
+          "id": "coverage",
+          "status": "pass",
+          "detail": "100% of full hunk spans, both sides and context attested (7/7 lines)"
+        },
+        {
+          "id": "live_threads",
+          "status": "skip",
+          "detail": "live recheck skipped: local bundle threads unreadable here"
+        },
+        {
+          "id": "spec",
+          "status": "fail",
+          "detail": "unmet spec check: The total is never below zero"
+        },
+        {
+          "id": "evidence",
+          "status": "pass",
+          "detail": "evidence checks satisfied (0 quotes verified, 1/1 hunks receipted, 2/2 spec items checked)"
+        }
+      ]
+    },
+    "important": {
+      "passed": false,
+      "exit": 1,
+      "checks": [
+        {
+          "id": "findings",
+          "status": "pass",
+          "detail": "no open findings at-or-above important"
+        },
+        {
+          "id": "coverage",
+          "status": "pass",
+          "detail": "100% of full hunk spans, both sides and context attested (7/7 lines)"
+        },
+        {
+          "id": "live_threads",
+          "status": "skip",
+          "detail": "live recheck skipped: local bundle threads unreadable here"
+        },
+        {
+          "id": "spec",
+          "status": "fail",
+          "detail": "unmet spec check: The total is never below zero"
+        },
+        {
+          "id": "evidence",
+          "status": "pass",
+          "detail": "evidence checks satisfied (0 quotes verified, 1/1 hunks receipted, 2/2 spec items checked)"
+        }
+      ]
+    },
+    "informational": {
+      "passed": false,
+      "exit": 1,
+      "checks": [
+        {
+          "id": "findings",
+          "status": "pass",
+          "detail": "no open findings at-or-above informational"
+        },
+        {
+          "id": "coverage",
+          "status": "pass",
+          "detail": "100% of full hunk spans, both sides and context attested (7/7 lines)"
+        },
+        {
+          "id": "live_threads",
+          "status": "skip",
+          "detail": "live recheck skipped: local bundle threads unreadable here"
+        },
+        {
+          "id": "spec",
+          "status": "fail",
+          "detail": "unmet spec check: The total is never below zero"
+        },
+        {
+          "id": "evidence",
+          "status": "pass",
+          "detail": "evidence checks satisfied (0 quotes verified, 1/1 hunks receipted, 2/2 spec items checked)"
+        }
+      ]
+    }
+  },
+  "fixed": {
+    "critical": {
+      "passed": true,
+      "exit": 0,
+      "checks": [
+        {
+          "id": "findings",
+          "status": "pass",
+          "detail": "no open findings at-or-above critical"
+        },
+        {
+          "id": "coverage",
+          "status": "pass",
+          "detail": "100% of full hunk spans, both sides and context attested (7/7 lines)"
+        },
+        {
+          "id": "live_threads",
+          "status": "skip",
+          "detail": "live recheck skipped: local bundle threads unreadable here"
+        },
+        {
+          "id": "spec",
+          "status": "pass",
+          "detail": "no violated spec check"
+        },
+        {
+          "id": "evidence",
+          "status": "pass",
+          "detail": "evidence checks satisfied (0 quotes verified, 1/1 hunks receipted, 0/0 spec items checked)"
+        }
+      ]
+    },
+    "important": {
+      "passed": true,
+      "exit": 0,
+      "checks": [
+        {
+          "id": "findings",
+          "status": "pass",
+          "detail": "no open findings at-or-above important"
+        },
+        {
+          "id": "coverage",
+          "status": "pass",
+          "detail": "100% of full hunk spans, both sides and context attested (7/7 lines)"
+        },
+        {
+          "id": "live_threads",
+          "status": "skip",
+          "detail": "live recheck skipped: local bundle threads unreadable here"
+        },
+        {
+          "id": "spec",
+          "status": "pass",
+          "detail": "no violated spec check"
+        },
+        {
+          "id": "evidence",
+          "status": "pass",
+          "detail": "evidence checks satisfied (0 quotes verified, 1/1 hunks receipted, 0/0 spec items checked)"
+        }
+      ]
+    },
+    "informational": {
+      "passed": true,
+      "exit": 0,
+      "checks": [
+        {
+          "id": "findings",
+          "status": "pass",
+          "detail": "no open findings at-or-above informational"
+        },
+        {
+          "id": "coverage",
+          "status": "pass",
+          "detail": "100% of full hunk spans, both sides and context attested (7/7 lines)"
+        },
+        {
+          "id": "live_threads",
+          "status": "skip",
+          "detail": "live recheck skipped: local bundle threads unreadable here"
+        },
+        {
+          "id": "spec",
+          "status": "pass",
+          "detail": "no violated spec check"
+        },
+        {
+          "id": "evidence",
+          "status": "pass",
+          "detail": "evidence checks satisfied (0 quotes verified, 1/1 hunks receipted, 0/0 spec items checked)"
+        }
+      ]
+    }
+  }
+}

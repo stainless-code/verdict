@@ -1,0 +1,66 @@
+---
+title: Answer the comments
+seo:
+  title: Reply to review comments with an agent
+description: People answer under a review. Let your agent draft the replies, read them, and post them when they are right.
+---
+
+Mira has answered your finding with a question. Let your agent draft the reply:
+
+{/* shop: answered */}
+
+```sh
+verdict drain acme/shop 12 --agent claude
+```
+
+```text
+…
+» 1 pending, 0 skipped -> .verdict/state/12/drain.json
+```
+
+It has read the question and looked at the code. Nothing is posted yet. Read what it wants to say:
+
+```sh
+grep -o '"body": "[^"]*"' .verdict/state/12/drain.replies.json
+```
+
+```text
+"body": "Not in the shop itself: the cart page calls total(items) without one."
+```
+
+You can change the text in that file. Then post it:
+
+```sh
+verdict drain acme/shop 12 --post
+```
+
+```text
+…
+» 1 posted, 0 failed -> .verdict/state/12/drain.json
+```
+
+`--post --dry-run` checks everything first and posts nothing.
+
+## Which comments does it answer?
+
+The ones below a finding of Verdict where somebody else wrote last. A thread between two people is none of its business.
+
+Your agent can also take a finding back, when the question shows that it was wrong. Then the thread is closed with the reply. Or it leaves the question to you.
+
+## Only look
+
+```sh
+verdict threads acme/shop 12
+```
+
+```text
+…
+done: 1 threads (1 open, 0 outdated) -> .verdict/state/12/threads.json
+…
+```
+
+This gets the comments again, without the whole change. They are in `.verdict/state/12/threads.json`.
+
+## Close what is fixed
+
+`verdict threads resolve acme/shop 12` closes the threads whose finding is fixed. It never touches a thread that somebody else started. Forgejo has no call for that, so close them by hand there.

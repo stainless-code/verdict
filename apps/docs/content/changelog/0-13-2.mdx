@@ -1,0 +1,24 @@
+---
+title: Verdict 0.13.2
+seo:
+  title: Verdict 0.13.2, what changed
+description: "On Linux, a review starts more reliably on a busy computer, two reviewers share a limit better, and verify makes its copy the way run does."
+type: changelog
+slug: changelog/0-13-2
+date: 2027-01-01
+changelog:
+  version: 0.13.2
+---
+
+## Safer
+
+**The copy for `verify` holds only what Verdict opened and checked in your folder.** It is made the way `run` makes its copies now. When a link takes the place of a file while the copy is made, `verify` refuses, or the copy has the file as it was before.
+
+**This release closes a security hole** in `verdict verify`, which was there from 0.8.0 to 0.13.1. [The security notice](https://github.com/stainless-code/verdict/security/advisories/GHSA-r2mh-gc35-9m54) says who is affected and what to do.
+
+## Corrected
+
+- **On Linux, a review starts more reliably on a busy computer.** When other programs create or delete folders in your home folder meanwhile, Verdict tries again for about ten seconds. Before, it gave up after three quick tries. It still starts your agent, or your command, only once. [When the sandbox doesn’t start](/reference/errors#when-the-sandbox-doesnt-start)
+- **With `--max-cost-usd` and two reviewers,** one that ended at its limit doesn’t hold back half of the rest any more. The other one could end too early because of that. The limit itself was kept. [Limit one run](/guides/cost#limit-one-run)
+
+Every detail is in [the release on GitHub](https://github.com/stainless-code/verdict/releases/tag/v0.13.2).

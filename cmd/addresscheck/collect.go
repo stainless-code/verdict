@@ -55,7 +55,7 @@ var textRoots = []string{
 	"apps/docs/content",
 	"apps/docs/pages",
 	"apps/docs/public",
-	"apps/docs/sources",
+	"apps/docs/skills",
 	"examples",
 	"procedure",
 	"schemas",
@@ -100,7 +100,8 @@ var notAsked = map[string]string{
 // exampleAddress matches the hosts set aside for examples (RFC 2606 and 6761)
 // and the owners our own examples use.
 var exampleAddress = regexp.MustCompile(
-	`^https?://(([^/]*\.)?(example|invalid|test)(:\d+)?|([^/]*\.)?example\.(com|org|net)|localhost|github\.com/(acme|owner))(/|$)`)
+	`^https?://(([^/]*\.)?(example|invalid|test)(:\d+)?|([^/]*\.)?example\.(com|org|net)|` +
+		`localhost(:\d+)?|github\.com/(acme|owner|OWNER))(/|$)`)
 
 // history is the changelog, which keeps the addresses of its day.
 const history = "CHANGELOG.md"

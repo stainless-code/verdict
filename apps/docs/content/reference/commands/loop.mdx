@@ -1,0 +1,84 @@
+---
+title: verdict loop
+seo:
+  title: "verdict loop: review, fix, and review again"
+description: Let your agent review your working tree, fix what it found and review again, until nothing serious is left or a limit is reached.
+sidebar:
+  label: loop
+---
+
+Review, fix, review again: this does it by itself until nothing important is open.
+
+{/* shop: change */}
+
+```sh
+verdict loop acme/shop --agent claude
+```
+
+```text
+…
+loop: round 1  local-loop-20261230t123112z-dc7e36-1  open 1  gate fail  cost $0.32  fix: verify exit 0
+loop: round 2  local-loop-20261230t123112z-dc7e36-2  open 0  gate pass  cost $0.16
+loop: PASS after 2 round(s) — receipts in .verdict/loop/20261230T123112Z
+```
+
+{/* written: facts */}
+
+| At a glance | `loop` |
+| --- | --- |
+| It writes | Your files, `.verdict/loop/`, and a review for each round |
+| It goes online | Only your agent does |
+| It starts your agent | Yes |
+
+{/* end */}
+
+It changes files in your working tree. It doesn’t commit, push or post, so look at the result with `git diff` before you do.
+
+It stops when the answer is yes. It also stops after three rounds, after ten minutes, when a round has fixed nothing, or when it has cost what you allow:
+
+| Limit | Write |
+| --- | --- |
+| Rounds | `--max-rounds 5` |
+| Time | `--timeout 20m` |
+| Money | `--max-cost-usd 2` |
+
+Only one reviewer looks in each round. Before a merge, let [`run`](/reference/commands/run) look with two. The steps one by one are in [Fix it and review again](/guides/fix-and-review-again).
+
+## All options
+
+{/* written: help */}
+
+```text
+loop <owner/repo> --agent <name> [--max-rounds <1-20, default 3>] [--max-cost-usd <usd>]
+      [--max-severity <critical|important|informational, default important>]
+      [--timeout <duration, default 600s>] [--output <dir>] [--fix-prompt <file>]
+      [--sandbox | --sandbox-network-only | --no-sandbox] [--allow-unsandboxed-review]
+      [--allow-agent-tooling] [--allow-agent-shell] [--print]
+      [-- <model flag> <m>] [--json]
+  the agent self-review loop over your working tree: each round runs fetch-local into a
+  fresh local bundle, run (review only, one finder, --require-coverage), record
+  --require-coverage, and gate (open findings at or above --max-severity; informational ones
+  still show; coverage required, live checks skipped). A failed gate starts the fix
+  phase: the agent fixes the open findings in the working tree (the built-in instructions, or
+  --fix-prompt's text), then verify runs the command it declared in the bundle's patch.json
+  (sandboxed by default, --sandbox confirming it; --sandbox-network-only or --no-sandbox, which
+  warns, opt out; no sandbox on the host refuses sandbox-unavailable). The review runs in run's
+  OS review sandbox; --allow-unsandboxed-review runs it without, as on run (--no-sandbox is
+  verify's alone). The fix spawn is never sandboxed: editing the working tree is its job.
+  The fix spawn carries the row's documented edit grant (claude --permission-mode acceptEdits
+  with the shell still denied, codex --sandbox workspace-write, none elsewhere); arguments after
+  '--' reach every spawn and take only the agent's model flag (anything else: bad-flags). The next
+  round re-fetches and re-reviews the fixes. --agent takes any
+  agent table row or settings.json agent. Stops: pass, max-rounds, timeout (--timeout bounds
+  every phase and spawn, including Git snapshot setup; exit 1),
+  cost-budget (--max-cost-usd over the summed round cost_usd receipts, a round
+  whose spend could not be measured while --max-cost-usd is set, or the monthly spend ceiling
+  refusing a spawn — every review attempt and fix leaves a budget.json receipt), no-progress (no
+  finding open after the previous round was resolved), agent-failed, refused. Receipts:
+  round-N.json and summary.json under --output (a new directory; default
+  .verdict/loop/<stamp>). --print renders every planned command and the fix prompt without
+  running anything. Never commits, pushes, or posts. Exits 0 pass or --print, 1 any other stop
+  or refusal, 2 usage, 3 an operator cancel.
+```
+
+{/* end */}

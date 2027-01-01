@@ -1,0 +1,154 @@
+---
+title: verdict run
+seo:
+  title: "verdict run: let your agent review"
+description: Start your coding agent twice, apart from each other, let each check what the other found, and send wrong answers back to it.
+sidebar:
+  label: run
+---
+
+Now your agent reads the change:
+
+{/* shop: change */}
+
+```sh
+git add cart.js
+verdict fetch-local acme/shop work --staged
+verdict run acme/shop local-work --agent claude
+```
+
+```text
+…
+» wrote .verdict/state/local-work/x-finder-1/review.json (fresh, 341 bytes)
+…
+» wrote .verdict/state/local-work/x-finder-2/review.json (fresh, 341 bytes)
+…
+» wrote .verdict/state/local-work/x-cross-2/verdicts.json (fresh, 239 bytes)
+…
+» wrote .verdict/state/local-work/x-cross-1/verdicts.json (fresh, 239 bytes)
+…
+```
+
+Two reviewers read the change without knowing of each other. Then each one checks what the other found.
+
+{/* written: facts */}
+
+| At a glance | `run` |
+| --- | --- |
+| It writes | `review.json` and its log, in the folder of the review |
+| It goes online | Only your agent does |
+| It starts your agent | Yes |
+
+{/* end */}
+
+If a review quotes a line that isn’t there, or leaves a part out, the agent gets it back with the reasons. After two rounds, the review counts as failed. An agent that writes nothing at all is started once more.
+
+**Exit code 0 says that there is a review, not that the change is fine.** In a script, go on with `record` or `post`, and then ask [`gate`](/reference/commands/gate). It also says when [nothing was left to review](/rules/leave-out#what-if-nothing-is-left).
+
+| You want | Write |
+| --- | --- |
+| Only one reviewer, so one start of your agent and not four | `--finders 1` |
+| As much as the change needs | `--budget auto` |
+| Another model | `-- --model sonnet` at the end |
+| Go on after a break | `--resume` |
+| No further start once it has cost that much | `--max-cost-usd 3`: [Limit one run](/guides/cost#limit-one-run) |
+| See the command and start nothing | `--print --finders 1` |
+
+[Which agent reviews?](/agents) lists the names, and [What does a review cost?](/guides/cost) the limits. What the agent can reach is in [What the agent can reach](/concepts/sandbox).
+
+## All options
+
+{/* written: help */}
+
+```text
+run <owner/repo> <pr|local-name>
+    --agent <adal|agy|amp|auggie|autohand|bob|claude|cline|codearts|codebuddy|
+      codex|commandcode|continue|copilot|cortex|crush|cursor|dcode|devin|dexto|
+      droid|forge|fx|gemini|goose|grok|hermes|jazz|junie|kilo|kimchi|kimi|kiro|
+      kode|mcode|neovate|openclaw|opencode|pa|pi|qoder|qodercn|qwen|rovodev|
+      vibe|zcode>
+    [--finders <1|2, default 2>] [--budget <auto|light|standard|deep>] [--recipe <slug>]
+    [--stage <n>] [--timeout <secs, default 300>] [--rounds <n, default 2>]
+    [--print] [--resume] [--allow-shell] [--allow-agent-tooling] [--allow-agent-shell]
+    [--allow-unsandboxed-review] [--require-coverage] [--max-cost-usd <usd>]
+    [--consent-over-budget] [-- <agent args>...] [--json]
+  launch YOUR agent as two isolated whole-diff finders with opposite-finder cross-checks.
+  --finders 1 restores one finder; --print/--stage require it. Recipes supply declarative context.
+  --resume continues the two-finder execution launcher.json records instead of
+  starting a new one: it verifies the recorded fingerprint (full.diff, run.json and the
+  controls it seals, prompts_hash, agent, finder count) and the bound artifacts, reuses
+  every finder and cross-check that still passes, re-runs only the incomplete phases,
+  and fails closed with resume-drift or cannot-resume before launching anything.
+  A review runs no command its model writes: every launch -- finders, cross-checks, repair
+  rounds, drain -- carries the row's documented denial (claude: --disallowedTools=Bash,PowerShell,LSP,
+  pi: --exclude-tools bash,powershell), which leaves file reads and the review.json write. An agent
+  verdict cannot deny a shell, codex among them, or one you define without shell "none", refuses
+  agent-has-shell; --allow-agent-shell accepts it and keeps every denial. --allow-shell restores
+  the row's own tools and leaves its review copy writable, which else holds nothing it can write
+  but its answer; no flag after '--' drops a denial, and the flag it uses is verdict's on
+  review launches: passing it is bad-flags. The write boundary is the OS sandbox every review launch
+  runs in (sandbox-exec on macOS, bwrap on Linux): writes reach only its disposable snapshot,
+  a private TMPDIR, and the agent's own state paths, and credential files stay unreadable.
+  On macOS and Windows codex keeps its own workspace sandbox; on Linux it runs in verdict's. With no
+  sandbox (Windows, Linux without bwrap) every agent but codex off Linux refuses
+  review-sandbox-unavailable, claude included, and codex there runs in its own sandbox, warned; a
+  policy that cannot be built, or a bwrap that fails its check, refuses all;
+  --allow-unsandboxed-review runs every launch without it (codex, which also needs
+  --allow-agent-shell, then keeps its own unless
+  your arguments after -- set its sandbox or approvals).
+  Without --allow-shell a review also starts no tooling of the agent's own that runs code from
+  the reviewed tree (language servers, formatters, installs): claude, kilo, opencode and qwen
+  get a switch, and an agent with none, or one nobody can check, or one you define, refuses
+  agent-runs-code; --allow-agent-tooling accepts it and keeps the shell denial. For continue it
+  also gives the model the tools of your MCP servers. The manual's Review configuration lists
+  each agent.
+  verify --sandbox is untouched. On Linux the sandbox reaches no unix socket of the host and no
+  kernel keyring (sandbox.review_unix_sockets in your settings opens the sockets), and has a
+  network of its own, left through verdict's HTTPS proxy to the agent's provider hosts, your
+  sandbox.egress_hosts, and your sandbox.loopback_ports; claude, codex, opencode, pi and your
+  agents with egress_hosts review there, others refuse.
+  claude launches also carry a write grant to the launch's own bundle directory
+  (--allowedTools=Edit(./.verdict/state/<pr>/**/*.json)) so the review.json write needs no permission
+  flag; it adds an allow rule and removes none from your Claude settings. Your own permission
+  flag after '--' drops it, and a symlinked or hard-linked bundle entry is refused.
+  --require-coverage repairs, then refuses coverage-incomplete, a review whose coverage
+  attestation record --require-coverage would refuse.
+  --budget auto classifies the diff before launching: light runs one finder, standard and
+  deep run two with cross-checks, and a sensitive path escalates to deep. --finders N always
+  wins; the tier and its reasons land in launcher.json and --json data.budget.
+  Each finder requires one fresh review.json (absent refuses no-review-artifact, older
+  than the launch refuses stale-review-artifact), names the next command, never posts, and
+  reads the agent's prose only through the shape checker's problem list. With --rounds N
+  (1-5) an invalid review.json re-prompts the agent with the checker's fix list, up to N
+  launch-to-check rounds per finder; --rounds 1 disables repair. Evidence gaps ride in that same list: a
+  wrong quote gets one repair round, and a review whose evidence stays insufficient after
+  the rounds refuses review-insufficient instead of publishing an unbacked approval.
+  The agent inherits your environment (your key) and may use the network; verdict
+  itself makes no calls of its own.
+  Operators can define more names under the 'agents' key of their own settings
+  file (XDG_CONFIG_HOME/verdict/settings.json); a repository config cannot.
+  A flag that takes the prompt places it immediately before the directive.
+  A binary whose name clashes with another tool answers a harmless help probe
+  before launch; a mismatch refuses agent-mismatch without starting an agent.
+  --max-cost-usd stops the run once its launches cost that much (run-cost-limit).
+  It can cost more: each agent at work may finish its answer (claude) or its launch.
+  --timeout gives Git snapshot setup and each agent launch separate budgets.
+  A non-zero agent exit is the process exit code (agent-failed); the watchdog
+  timeout (agent-timeout), a missing binary (agent-missing), and a spawn failure
+  (agent-spawn-failed) refuse typed with a hint. Provenance lands in
+  .verdict/state/<bundle>/launcher.json (agent, binary, argv shape, timings, exit)
+  and the full child output in .run.out. --print renders the exact command and
+  exits 0 without spawning; everything after '--' goes to the agent unchanged.
+  --print refuses options outside the safe model/cost display allowlist.
+  run passes a short tool-generated directive, never bundle bytes.
+  --recipe names a pipeline declared in .verdict/recipes.json at the PR base (default:
+  the built-in 'default'), records it in data.recipe and launcher.json, and declares
+  lens, model, and budget hints the agent may follow; verdict dispatches no stage.
+  --stage <n> (with --print and --recipe) renders one stage's command instead of the
+  whole pipeline: its declared model hint becomes the agent's model argument and its
+  directive names that stage and the review.json it reads and writes, so your own CI
+  chains the stages under different models; verdict still launches nothing and never
+  sequences them.
+```
+
+{/* end */}

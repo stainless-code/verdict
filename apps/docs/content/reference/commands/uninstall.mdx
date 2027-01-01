@@ -1,0 +1,62 @@
+---
+title: verdict uninstall
+seo:
+  title: "verdict uninstall: remove Verdict"
+description: Remove a Verdict that came from the installer, or read which command removes it when npm or Homebrew installed it.
+sidebar:
+  label: uninstall
+search:
+  boost: 2
+  keywords: ["remove completely", "delete everything", "uninstall"]
+---
+
+{/* not run: installs */}
+
+```sh
+verdict uninstall --dry-run
+verdict uninstall
+```
+
+{/* written: facts */}
+
+| At a glance | `uninstall` |
+| --- | --- |
+| It writes | Deletes the program |
+| It goes online | No |
+| It starts your agent | No |
+
+{/* end */}
+
+This works for a Verdict that came from the installer. `--remove-path` also takes out the line that the installer wrote into the settings of your shell. With npm, pnpm, Yarn, Bun or Homebrew, it refuses and names the command that removes it. For a project, it also names the folder. Did you copy the program there by hand? Then delete the file that the message names.
+
+## Remove everything
+
+This command only removes the program. The rest stays until you delete it, so begin at the top while Verdict still runs:
+
+| What | How to remove it |
+| --- | --- |
+| The skill | `verdict skill uninstall --agent claude`, for each agent that has it |
+| The MCP server | Delete the entry `verdict` in the settings of your agent, for Claude Code in `.mcp.json` |
+| The program | `verdict uninstall --remove-path`, `npm uninstall -g @stainless-code/verdict` or `brew uninstall verdict` |
+| Your own settings | Delete `~/.config/verdict` |
+| The log of what you ran | Delete `~/.local/state/verdict`, on Windows `%LOCALAPPDATA%\verdict` |
+| Your reviews | Delete `.verdict/state` in each repository |
+| The file for your CI | Delete `verdict-review.yml` and the include in `.gitlab-ci.yml`, then the secret and the variable at your code host |
+| The rules of the repository | Delete the rest of `.verdict`. `.verdict/loop` in it is only what `verdict loop` wrote down |
+
+**Careful with the last one.** Everything in `.verdict` except `state` is usually committed, and belongs to your team. Deleting the whole folder deletes the rules too.
+
+When `XDG_CONFIG_HOME` or `XDG_STATE_HOME` is set, the two folders of your own are there instead.
+
+## All options
+
+{/* written: help */}
+
+```text
+uninstall [--remove-path] [--dry-run] [--json]
+  remove an installer-managed verdict plus its receipt; only with --remove-path
+  also remove the marked PATH line. npm/brew/project-local/skill copies refuse
+  with the owning removal command.
+```
+
+{/* end */}

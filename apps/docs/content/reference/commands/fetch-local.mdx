@@ -1,0 +1,83 @@
+---
+title: verdict fetch-local
+seo:
+  title: "verdict fetch-local: review your own changes"
+description: Put staged changes, a branch, a range of commits, a stash or whole files into a review, without a code host and without a pull request.
+sidebar:
+  label: fetch-local
+---
+
+Every review starts with a change. This command takes one from your own Git repository and gives it a name:
+
+{/* shop: change */}
+
+```sh
+git add cart.js
+verdict fetch-local acme/shop work --staged
+```
+
+```text
+…
+done: .verdict/state/local-work/source.json .verdict/state/local-work/full.diff .verdict/state/local-work/toc.txt .verdict/state/local-work/roles.txt (1 files)
+…
+```
+
+The review is called `local-work` from here on. `acme/shop` is only a label for a review of your own.
+
+{/* written: facts */}
+
+| At a glance | `fetch-local` |
+| --- | --- |
+| It writes | `.verdict/state/local-<name>/` |
+| It goes online | No |
+| It starts your agent | No |
+
+{/* end */}
+
+| You want | Write |
+| --- | --- |
+| What is staged | `--staged` |
+| A branch against `main` | `--range main...my-branch` |
+| One commit | `--range abc123~1..abc123` |
+| The newest stash | `--stash` |
+| Whole files, without a change | `--scan src/` |
+| Only some files of a change | `-- src/ tests/` at the end |
+
+To see which files would be in it, add `--preview`: it writes nothing. [Your own changes](/review/your-changes) has an example for each.
+
+## All options
+
+{/* written: help */}
+
+```text
+fetch-local <owner/repo> <name> [--staged] [--range A[..|...]B] [--base R]
+      [--stash [n]] [--worktree] [--scan <path>] [--index <ref|dir>] [--context <file|dir>] [--spec <file>] [--evidence <name>] [--ignore <glob>] [--no-default-excludes] [--preview]
+      [--consent-over-budget] [--allow-head-controls] [--show-prompts] [--chunk]
+      [-- paths...] [--json]
+  local review bundle from git (no GitHub, no PR): writes
+  .verdict/state/local-<name>/{source.json,full.diff,toc.txt,roles.txt}.
+  --worktree checks the review target into a temporary isolated worktree and
+  builds the bundle from that checkout (removed on exit, even on refusal); without
+  it the bundle builds from the live tree exactly as before.
+  --scan <path> (repeatable) reviews files instead of a git diff: a file or a
+  directory inside the repository becomes an added-file diff, so a clean tree needs
+  no change to review (--scan . reads the whole repository). .git/, .verdict/,
+  symlinks, and binary content are skipped, while the built-in secret paths, ignore
+  layers, and cap/chunk gates apply exactly as in a diff run. It refuses a path
+  outside the repository or through a symlink, and cannot combine with a diff
+  source, --worktree, or -- paths.
+  Same diff cap as fetch (512000 bytes, overridable as above); untracked/binary exclusions warn, never fail.
+  Same budget gate as fetch (estimate + --consent-over-budget); unset: as today.
+  downstream verbs address it as local-<name>; post and live calibrate refuse it, while
+  calibrate --probe grades it offline.
+  --show-prompts (fetch and fetch-local) renders the assembled agent prompt —
+  the binary's review Procedure (PROCEDURE.md + prompts/system.md + prompts/review.md +
+  prompts/diagrams.md, verbatim) + trust-boundary
+  prologue + nonce-fenced bundle meta + toc.txt + roles.txt + full.diff +
+  kb.txt/sensitive.txt/panel when present (one fence per file, in that order) —
+  to stdout (human; progress moves to stderr) or data.prompt_dump (--json).
+  No agent runs, no network beyond the fetch, no store writes beyond the bundle.
+fetch-local keeps <owner/repo> <name>.
+```
+
+{/* end */}

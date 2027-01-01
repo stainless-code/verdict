@@ -1,0 +1,103 @@
+---
+title: Leave files out
+seo:
+  title: Exclude generated files and secrets from review
+description: Generated files and lockfiles are left out, and files for secrets always are. Add your own, look at the list before a review, and see what was left out.
+search:
+  boost: 2
+  keywords: ["nothing was reviewed", "lockfile", ".env", "can the agent read .env", "key inside a file", "secret", "ignore files"]
+---
+
+The review is only about what is worth it. Look at the list first. Here, somebody has staged a `.env` and a lockfile together with the change:
+
+{/* shop: with-secret */}
+
+```sh
+verdict fetch-local acme/shop coupon --staged --preview
+```
+
+```text
+…
+preview: 1 included, 2 excluded (318 bytes reviewed, 266 excluded)
+  include cart.js (source, 318 bytes)
+  exclude .env (default:secret, .env, secret-builtin, 115 bytes)
+  exclude package-lock.json (default:generated, package-lock.json, default, 151 bytes)
+…
+```
+
+Two kinds of files are always left out:
+
+- **Written by a program:** lockfiles, minified files, snapshots, `dist`, `vendor`, and what `.gitattributes` marks as `linguist-generated`.
+- **Files for secrets:** `.env`, private keys and others, [by their name](#which-names-count-as-a-secret).
+
+## Leave out more
+
+Write one pattern in each line:
+
+{/* shop: change */}
+
+```text title=".verdict/ignore"
+translations/**
+*.svg
+!vendor/our-fork/**
+```
+
+The last line brings something back that would be missing otherwise. Commit the file. Like all rules, it counts for a pull request once it is on the branch that the pull request goes into.
+
+For a single review, use `--ignore "translations/**"`.
+
+## Which names count as a secret?
+
+| Kind | Names |
+| --- | --- |
+| Variables | `.env`, `.env.*`, `.envrc` |
+| Keys and certificates | `*.pem`, `*.key`, `*.p12`, `*.pfx`, `*.jks`, `*.ppk`, `*.keystore`, `id_rsa`, `id_ed25519`, `id_ecdsa`, `id_dsa` |
+| Logins | `.netrc`, `.npmrc`, `.pypirc`, `.pgpass`, `.htpasswd`, `credentials.json`, `kubeconfig` |
+| Terraform | `*.tfstate`, `*.tfstate.*` |
+
+Large and small letters are the same. Templates stay in: `.env.example`, `.env.sample`, `.env.template`, `.env.dist` and `.env.defaults`.
+
+## Can I bring a secret file back?
+
+No. No option and no pattern does that. Renaming it in the change doesn’t help either: it is still left out of the review.
+
+## Can my agent still read them?
+
+**Files for secrets: no.** They aren’t in the copy that your agent works in, and the sandbox hides them in your own folder. This isn’t so on Windows, with `--allow-unsandboxed-review`, and with Codex on a Mac. And a secret file that has an ordinary name now, such as `notes.txt`, is left out of the review, but not hidden: your agent can open it in your folder.
+
+**All others: yes.** A lockfile, or a file from `.verdict/ignore`, is only taken out of the change that is reviewed. Your agent can still open it to understand the rest.
+
+[What can it still find?](/concepts/sandbox#what-can-it-still-find) has the whole list.
+
+## What if nothing is left?
+
+Then no agent starts, and the review costs nothing. The answer is a yes that says so. Here, only a lockfile is staged:
+
+{/* shop: only-lockfile */}
+
+```sh
+verdict fetch-local acme/shop packages --staged
+verdict run acme/shop local-packages --agent claude
+verdict record acme/shop local-packages
+verdict gate acme/shop local-packages --max-severity important
+```
+
+```text
+…
+warn: nothing was reviewed: every changed file is excluded from review: package-lock.json (default:generated). No agent was started. To review one anyway, fetch again with --ignore '!package-lock.json'
+…
+gate: PASS — nothing was reviewed: every changed file is excluded from review
+…
+```
+
+On a pull request, the posted text says it too. An agent still starts when you gave along an issue, or when a finding is still open.
+
+## What about a key inside a file?
+
+**It goes to your agent, and to the provider of its model.** Verdict looks at the name of a file, not for keys in it. A key in the middle of `cart.js` is part of the change, like every other line. So look for keys before the review.
+
+Only the last step has a net: when a key would end up in a review, `verdict post` stops. It recognises the usual shapes of keys.
+
+## Does the author know?
+
+The review says how many files were left out. `verdict report` and the folder of the review have the whole list, with the rule behind each one. So nobody can hide a file from a review without a trace.

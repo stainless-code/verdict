@@ -1,0 +1,62 @@
+---
+title: verdict dashboard
+seo:
+  title: "verdict dashboard: reviews in the terminal"
+description: "See all of your reviews in the terminal: findings, changes, comparisons and cost. It updates by itself and changes nothing."
+sidebar:
+  label: dashboard
+---
+
+Your reviews in the terminal, with seven views that you change with the keys 1 to 7:
+
+{/* not run: system */}
+
+```sh
+verdict dashboard
+```
+
+{/* written: facts */}
+
+| At a glance | `dashboard` |
+| --- | --- |
+| It writes | Nothing |
+| It goes online | No |
+| It starts your agent | No |
+
+{/* end */}
+
+It updates by itself when a review changes. `?` lists the keys, and `q` closes it. For a script, or to paste it somewhere, print one view and stop:
+
+{/* shop: real */}
+
+```sh
+verdict dashboard --once --tab queue --width 80
+```
+
+```text
+…
+  1 Overview  [2 Queue]  3 Detail   4 Diff   5 Compare   6 Cost   7 Precision
+…
+   local-work      acme/shop          1     0     0     0  —           15b5ff9a
+…
+```
+
+In the browser, the same is [`serve`](/reference/commands/serve). More in [See all your reviews](/guides/see-everything).
+
+## All options
+
+{/* written: help */}
+
+```text
+dashboard [<owner/repo>] [--root <dir>] [--once] [--tab <name>] [--width <cols>] [--height <rows>]
+    [--check <tier>] [--interval <duration>] [--sweep <duration>] [--no-watch]
+  read-only terminal view over the query layer serve renders, live while the stores
+  change: 1 Overview, 2 Queue, 3 Detail, 4 Diff, 5 Compare, 6 Cost, 7 Precision; ? lists
+  every key. Needs a terminal on stdin and stdout, else refuses dashboard-no-tty;
+  --once prints one plain-text frame of --tab (default overview) and exits 0. q quits;
+  Ctrl-C exits 3. <owner/repo> narrows the portfolio to one repository; --root reads every
+  repository below <dir> through serve's discovery and its 24-hour registry cache.
+  Watch defaults: --interval 2s, --sweep 60s; y copies through OSC 52, never a subprocess.
+```
+
+{/* end */}

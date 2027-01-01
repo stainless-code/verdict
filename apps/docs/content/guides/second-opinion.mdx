@@ -1,0 +1,79 @@
+---
+title: Get a second opinion
+seo:
+  title: Two agents check each other’s review
+description: Two reviewers read the whole change apart from each other, and each checks what the other one found. When one is enough, and how to add another.
+---
+
+By default, your agent reviews twice, and that is on purpose. A model finds something else each time, and it also sees things that aren’t there. After [a review](/review/your-changes), `report` says who agreed. It starts no agent:
+
+{/* shop: reviewed-locally */}
+
+```sh
+verdict report acme/shop local-work
+```
+
+```text
+…
+Finders: 2 completed; cross-checks: 2 confirmed, 0 contested, 0 pending
+1. [open] important  cart.js:6  Without a coupon this throws, so every normal cart fails. (6a0a0aed)
+…
+```
+
+1. Two reviewers read the whole change. Neither knows about the other.
+2. Each one gets the findings of the other and tries to refute them.
+3. Verdict puts both together. What was refuted stays there, with the reason.
+
+“Two confirmed” means here that both had found the bug, and each confirmed the other. An important finding that nobody could confirm keeps the gate at no.
+
+## When is one enough?
+
+For a small change, or when it has to be cheap:
+
+{/* shop: change */}
+
+```sh
+git add cart.js
+verdict fetch-local acme/shop coupon --staged
+verdict run acme/shop local-coupon --agent claude --finders 1
+```
+
+Or let the change decide. `--budget auto` takes one reviewer for something tiny, and two for anything larger. Code for login, payments, migrations or CI always gets the most care. No model is asked for that, only the names and sizes of the files.
+
+## Another model as a third
+
+Two runs of the same model share its blind spots. For something delicate, plan reviewers from different providers:
+
+{/* shop: change */}
+
+```json title=".verdict/config.json"
+{
+  "schema_version": "1",
+  "defaults": { "panel": ["opus", "gpt", "gemini"] }
+}
+```
+
+```sh
+git add .verdict/config.json
+git commit -qm "Three reviewers" -- .verdict/config.json
+```
+
+Then one of them writes the review. This starts your agent once:
+
+```sh
+git add cart.js
+verdict fetch-local acme/shop coupon --staged
+verdict run acme/shop local-coupon --agent claude --finders 1
+```
+
+Now plan who checks it. This starts no agent:
+
+```sh
+verdict panel acme/shop local-coupon
+```
+
+```text
+» panel: 2 verifiers · 1 findings · 2 dispatches -> .verdict/state/local-coupon/verification/dispatch.md
+```
+
+`panel` writes a task for each finding, and starts nobody. The names are only labels: you give each task to the model that you mean, and put the answers into `verdicts.json` beside it. `verdict record` then adds them to the findings. If one of them refutes a finding, it is marked as contested, and you decide.

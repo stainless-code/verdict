@@ -1,0 +1,23 @@
+---
+title: Verdict 0.13.4
+seo:
+  title: Verdict 0.13.4, what changed
+description: "A limit in dollars for backtest replay holds with agents that report their cost, such as Claude Code, and reviews that failed count too."
+type: changelog
+slug: changelog/0-13-4
+date: 2027-01-01
+changelog:
+  version: 0.13.4
+---
+
+## Corrected
+
+**`verdict backtest replay --budget-usd` holds with Claude Code too.** It counted only the estimate that an agent writes into a file of its own. Claude Code reports its cost in another way, so the cost was `unknown`, and the limit never stopped the run. Now it counts what Verdict measured, like the limit for the month. Only where nothing was measured, it takes the estimate of the agent.
+
+- **Every try counts,** also of a review that failed or was broken off, because you paid for it. When you repeat a run, what it has cost before counts as well.
+- **A sum that is too low says so.** When only some starts of your agent said what they cost, you see their sum with `≥` before it, and a warning. That is also so when a later run uses that review again.
+- **At the limit of the repository, the message names what helps.** An old change keeps the limit that the repository had then, so a higher one doesn’t reach it. [When the limit for the month stops it](/guides/was-it-right#when-the-limit-for-the-month-stops-it)
+
+The limit for the month was not affected: it counted these reviews already. [Limit a backtest](/guides/was-it-right#limit-what-it-costs)
+
+Every detail is in [the release on GitHub](https://github.com/stainless-code/verdict/releases/tag/v0.13.4).

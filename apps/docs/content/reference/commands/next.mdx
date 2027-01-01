@@ -1,0 +1,47 @@
+---
+title: verdict next
+seo:
+  title: "verdict next: the most important finding"
+description: Show the one finding to look at first, together with the command that deals with it. Reads the review and changes nothing.
+sidebar:
+  label: next
+---
+
+Where do I start? This names the most important open finding, and your two ways on:
+
+{/* shop: real */}
+
+```sh
+verdict next acme/shop local-work
+```
+
+```text
+next: [open] important  cart.js:6  Without a coupon this throws, so every normal cart fails. (6a0a0aed)
+to fix it, give your agent what this prints: verdict fix acme/shop local-work --sig 6a0a0aed
+not a real problem? verdict triage acme/shop local-work --sig 6a0a0aed --status false-positive --rationale "<why, 30 characters or more>"
+```
+
+{/* written: facts */}
+
+| At a glance | `next` |
+| --- | --- |
+| It writes | Nothing |
+| It goes online | No |
+| It starts your agent | No |
+
+{/* end */}
+
+Fix or [decide about](/reference/commands/triage) that one, then run it again. With `--coverage`, it shows a part of the change that no reviewer has reported as read.
+
+For everything about it, give its name to [`show`](/reference/commands/show). To hand it to your agent, use [`fix`](/reference/commands/fix).
+
+## All options
+
+{/* written: help */}
+
+```text
+next <owner/repo> <pr> [--status open|--coverage] [--json]
+  top-ranked actionable finding + the command to act on it. Pure read.
+```
+
+{/* end */}

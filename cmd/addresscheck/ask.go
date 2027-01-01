@@ -22,6 +22,7 @@ const (
 	ownSite   = "https://stainless-code.com"
 	ownGitHub = "https://github.com/stainless-code/"
 	ownRaw    = "https://raw.githubusercontent.com/stainless-code/"
+	ownDocs   = ownSite + "/verdict"
 )
 
 // ownMain prefixes the addresses that name a file on this repository's main
@@ -44,8 +45,10 @@ type result struct {
 type asker struct {
 	client *http.Client
 	root   string
-	tries  int
-	pause  time.Duration
+	// site is the built docs site. Without one, its addresses are asked for.
+	site  string
+	tries int
+	pause time.Duration
 }
 
 func newAsker(root string, tries int, pause time.Duration) *asker {
@@ -95,7 +98,28 @@ func (a *asker) one(ctx context.Context, addr address) result {
 			return result{address: addr, problem: problem, gone: problem != ""}
 		}
 	}
+	if page, ok := docsPage(addr.url); ok && a.site != "" {
+		problem := a.missingPage(page)
+		return result{address: addr, problem: problem, gone: problem != ""}
+	}
 	return a.patiently(ctx, addr)
+}
+
+// docsPage names the page of the docs site that an address leads to.
+func docsPage(address string) (string, bool) {
+	address, _, _ = strings.Cut(address, "?")
+	page, ok := strings.CutPrefix(address, ownDocs)
+	return page, ok && (page == "" || page[0] == '/')
+}
+
+func (a *asker) missingPage(page string) string {
+	file := filepath.Join(a.site, filepath.FromSlash(page))
+	for _, name := range []string{file, file + ".html", filepath.Join(file, "index.html")} {
+		if info, err := os.Stat(name); err == nil && info.Mode().IsRegular() {
+			return ""
+		}
+	}
+	return "the built site has no page " + page
 }
 
 func (a *asker) missingFile(rel string) string {

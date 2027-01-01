@@ -1,0 +1,54 @@
+---
+/**
+ * A picture of the object as the first review leaves it. It stands on the page until the
+ * object in 3D has been drawn, and stays where a browser can't draw it. Its box is the one
+ * of the canvas, so the change can't be seen. `bun run pictures` makes the files.
+ */
+import narrowDark from "./frame/still-narrow-dark.webp";
+import narrowLight from "./frame/still-narrow-light.webp";
+import wideDark from "./frame/still-wide-dark.webp";
+import wideLight from "./frame/still-wide-light.webp";
+
+/** The browser asks for its picture before it has read the styles. */
+const early = (
+  [
+    [narrowLight, "(max-width: 68rem)", "light"],
+    [narrowDark, "(max-width: 68rem)", "dark"],
+    [wideLight, "(min-width: 68.01rem)", "light"],
+    [wideDark, "(min-width: 68.01rem)", "dark"],
+  ] as const
+).map(([{ src }, width, theme]) => ({
+  src,
+  media: `${width} and (prefers-color-scheme: ${theme})`,
+}));
+---
+
+{
+  early.map(({ src, media }) => (
+    <link as="image" href={src} media={media} rel="preload" />
+  ))
+}
+<div aria-hidden="true" class="still" data-still></div>
+
+<style>
+  .still {
+    position: absolute;
+    inset: 0;
+    background: url("./frame/still-wide-light.webp") center / 100% 100%
+      no-repeat;
+  }
+
+  :global(:root[data-theme="dark"]) .still {
+    background-image: url("./frame/still-wide-dark.webp");
+  }
+
+  @media (max-width: 68rem) {
+    .still {
+      background-image: url("./frame/still-narrow-light.webp");
+    }
+
+    :global(:root[data-theme="dark"]) .still {
+      background-image: url("./frame/still-narrow-dark.webp");
+    }
+  }
+</style>

@@ -1,0 +1,221 @@
+---
+title: Update to a new version
+seo:
+  title: Breaking changes in Verdict
+description: What to change for each version of Verdict that breaks something, with the command or the file before and after.
+---
+
+Verdict is before version 1.0, so a step such as 0.9 to 0.10 can change something that you use. A step in the last number only repairs, and rarely needs something from you. Update when it suits you, and pin the version in your CI:
+
+{/* not run: installs */}
+
+```sh
+verdict upgrade --dry-run
+```
+
+That shows what would happen. To install one exact version, such as for your CI:
+
+{/* not run: installs */}
+
+```sh
+npm i -g @stainless-code/verdict@0.13.4
+```
+
+This page has the steps for each version that breaks something. [The changelog](/changelog) has everything else.
+
+After an update, get the change again before you go on with an open review. An old review is refused with `bundle-outdated` and not half understood:
+
+{/* shop: pull-request */}
+
+```sh
+verdict fetch acme/shop 12
+```
+
+## 0.13.4: what did your backtests cost?
+
+Did you use `verdict backtest` with `--budget-usd` and an agent such as Claude Code? Before 0.13.4, that limit could miss what the reviews cost, and didn’t stop the run. When it printed `unknown` as the cost, look at your provider for the real sum.
+
+## 0.13.2: a security hole in `verify`
+
+Do you run `verdict verify` with 0.8.0 to 0.13.1 on code that you don’t trust? Update first, and read [the security notice](https://github.com/stainless-code/verdict/security/advisories/GHSA-r2mh-gc35-9m54).
+
+## 0.13: your limit for the month
+
+This is about you if `monthly_budget_usd` stands in one of your settings. [Set a limit](/guides/cost#set-a-limit) has the whole picture.
+
+- **Your own limit counts all your repositories on this computer together now.** Before, each folder counted on its own. If you chose it for one repository, raise it, or it is reached sooner.
+- **The limit of a repository counts all its clones and worktrees together,** also on this computer only.
+- **Update Verdict everywhere.** What an older version spends, for example in another project, is missing in the sum until the new one runs there. So the sum can be too low in the first month.
+- **`demo`, `drain` and `backtest replay` can refuse with `spend-capped` now.** They have no `--consent-over-budget`: raise the limit.
+- **A script that reads `data.cost.mtd.known_usd`** gets the sum of all your repositories now. The one of this repository is in `repository_usd`.
+
+## 0.12: Claude Code, and the cost in CI
+
+- **Do you pass an `--output-format` of your own to Claude Code,** after `--`? Then Verdict can’t see when it broke off, and could take half a review for a whole one. `run` warns about that. Leave the option out.
+- **A review that Claude Code broke off doesn’t count any more,** also when it ended with exit code 0. Run it again.
+- **Do you have a `monthly_budget_usd` and review in CI?** It can’t hold there, and `run` says so now. [Limits in CI](/guides/cost#in-ci) shows what does.
+
+## 0.11.3: what the loop wrote down
+
+Git ignores `.verdict/loop/` now. If it is committed already, take it out with `git rm --cached -r .verdict/loop`.
+
+## 0.11.2: was the review about this commit?
+
+- **Look at approvals and passed gates that came after a new commit.** Before 0.11.2, an old review could stay in place when you fetched again, and count for a commit that nobody had reviewed. When you aren’t sure that a review ran after your last fetch, review again.
+- **Did you run `verify --sandbox` on code that you don’t trust?** A test could read a `.env` or a key in your repository by its full path, and print it. Look at the output in the folder of the review.
+- **A test of yours that read `.env` by its full path** doesn’t find it any more. Pass the value with `--env-allowlist NAME`.
+- **A script that starts two `verdict run` for the same change at once:** the second one refuses with `store-busy`.
+
+## 0.11.1: did a review fail before?
+
+This is about reviews with one reviewer, in 0.11.0 and older. When the agent failed or ran out of time, what it had written still counted. Without findings in it, that could become a yes.
+
+- **A review that such a run left behind still counts,** because nothing marks it. Run it again.
+- **Look at approvals and passed gates that came after a failed run.** Nobody may have read the whole change.
+- **A failed run turns a yes into a no now,** until a run ends well and is recorded. A script should stop when `run` doesn’t end with 0.
+
+## 0.11: does it concern you?
+
+Look at these four rows. When none of them is about you, there is nothing to do for 0.11.
+
+**Do you come from a version before 0.10.1?** Then read [the part about your keys](#0101-your-keys-and-your-scripts) as well. You may have to replace some.
+
+| Is this you? | What is different | Do this |
+| --- | --- | --- |
+| You have a limit in dollars, and review with one reviewer | That review counts now, and can refuse, also in CI when the runner keeps the folder | See below |
+| You call `fetch-local --range` with one commit | It refuses with `bad-range` and exit code 1 | `--range abc123~1..abc123` for that commit, `--base abc123` for everything after it |
+| Your code host names changed files but sends no change | `fetch` refuses with `fetch-failed` | Fetch again |
+| A script reads `.run.out` after a review with one reviewer | It is JSON for `claude`, `codex`, `opencode` and `pi` | Read the answer from the JSON. For `claude`, it is in the field `result`, and `-- --output-format text` brings the plain text back, but then no cost is recorded |
+
+**One reviewer** means `--finders 1`, `--budget light`, `finders: 1` in a file, or a small change with `--budget auto`. The extension for VS Code uses `--budget auto`.
+
+## 0.11: a review refuses because of your limit
+
+- **`spend-capped`:** the limit of the month is reached. Add `--consent-over-budget` to that run, or raise the limit and fetch again. [When it is reached](/guides/cost#when-it-is-reached) has the steps for both places.
+- **`budget-unknown` or `budget-unpriceable`:** you have set `require_known_estimate`, and `run` never knows the cost before. Add `--consent-over-budget` to every run, or turn the setting off and fetch again. A higher limit doesn’t help.
+- **`budget-exceeded` from `fetch`:** `budget_usd` now knows what reviews with one reviewer cost.
+
+## 0.11: also good to know
+
+- **A green `verdict run` can mean that there was nothing to review.** [`gate` says so](/rules/leave-out#what-if-nothing-is-left), with `--json` in `data.note`.
+- **An agent that writes nothing is started once more,** and you pay for that start too. A limit for the month holds for it as well.
+- **Claude Code doesn’t read its own notes in a review any more.** It writes these for itself while you work, and you can choose their folder with `autoMemoryDirectory`. Your own sessions still read them. Put what a review has to know into [your rules](/rules/teach).
+
+## 0.10.1: your keys and your scripts
+
+- **Replace keys that an agent could have read.** Before 0.10.1, it could still open a `.env` or a private key in your repository. Did you review with real keys there? Verdict can’t tell whether one was read.
+- **Does your agent sign in with such a file inside the repository?** It doesn’t find it any more. Move the file out of the repository, or name it in a variable such as `GOOGLE_APPLICATION_CREDENTIALS`.
+- **Thousands of such files, on Linux:** the review can refuse to start. Review in a fresh clone without them.
+- **A script that takes exit code 0 of `run` for a yes:** it only means that there is a review. Use `record` or `post`, then ask `gate`.
+
+[Which files can it read?](/concepts/sandbox#which-files-can-it-read) says what is hidden now, and what isn’t.
+
+## 0.10: your open reviews
+
+- **Reviews of your own changes:** run the `fetch-local` command that `gate` prints, then review again. Otherwise it refuses with `coverage-stale`. Only reviews with `--base` or `--stash` stay usable.
+- **Some findings open again, once.** An older version let the reviewing agent close findings, and didn’t write down which code a decision was about. Look at them and [decide again](/guides/sort-findings).
+- **Record the review of a fix before you close its finding.** On a pull request, close findings after your last push: a decision is about the code of the last review that you recorded.
+- **The same words about two places are two findings now.** Decide about each one.
+- **A pull request with an issue that was only posted:** run `verdict record` on it, or the gate says `unknown`.
+
+## 0.10: your CI
+
+- **A file from `verdict init --ci` that you have already** stays as it is. It still says `critical`. To stop from `important` on, change that word in the line with `verdict gate`.
+- **It also doesn’t set up the sandbox.** Print a new one with `verdict init --ci github --agent claude --print`, and copy the step “Prepare the review sandbox (Linux runners)” into yours. In a GitLab file, it is the entry that begins with “On Linux the agent runs inside bubblewrap”.
+- **The GitHub Action** stops a merge from `important` on. To keep it as it was, set `max-severity: critical`.
+- **A limit that you didn’t choose:** an older `init` wrote `budget_usd` into `.verdict/config.json`, and it can refuse normal reviews. Delete the line.
+- **A script with `init --yes`** that should replace files needs `--force` now.
+
+## 0.10: yes and no
+
+- **`verdict post --approve`** also wants every changed line read, and every point of the issue met. `--force` approves anyway, and the posted text says what was open.
+- **`verdict ready`** says no once the newest commit is reviewed and something important is open. Before that, its yes means that a review can start. To stop a merge, use `gate`.
+- **`verdict serve` and `verdict dashboard`** show a no from `important` on. For the old limit: `--check critical`.
+- **A finding without a weight** counts as `important`.
+
+## 0.10: your agent
+
+- **`continue`** needs `--allow-agent-tooling`, because it starts your MCP servers.
+- **`neovate`** needs version 0.19 or later.
+- **No agent can search the web during a review,** and most get no tools of your MCP servers. When yours needs them, `--allow-shell` gives them back, together with a shell. [Can it search the web?](/concepts/sandbox#can-it-search-the-web)
+
+## 0.10: programs that use Verdict
+
+- **The text for people has other lines.** A script should read [`--json`](/build/json).
+- **`init --json`** has no `budget_usd` any more, and neither has the TypeScript client.
+- **In Go,** `InitRequest.Yes` only adds. To replace, set `Force`.
+- **A decision that an agent makes through MCP** is stored with `mcp` in `triagedBy`, and not with `human`. The history of a finding has two new events: `reported-again` and `proposed`.
+
+## 0.9: does your review still start?
+
+A review now starts only when Verdict can keep your keys and your computer out of reach of the model.
+
+| It refuses with | Do this |
+| --- | --- |
+| `review-sandbox-unavailable` | Before, `claude` ran without a sandbox. On Linux, install `bubblewrap`. For a change that you trust: `--allow-unsandboxed-review` |
+| the same, on Linux with `bubblewrap` | Before, every agent could go anywhere. Use `claude`, `codex`, `opencode` or `pi`, or list the servers of your own agent under `egress_hosts` |
+| `agent-has-shell` | Before, `codex` and others ran. Add `--allow-agent-shell`, or take [an agent that needs no consent](/agents) |
+| `agent-runs-code` | Before, `copilot`, `cursor` and others ran. Add `--allow-agent-tooling` |
+| `budget-unpriceable` | Before, Verdict had a table of prices. Put the price into your settings, as below |
+
+## 0.9: your settings
+
+A price that you haven’t set doesn’t count any more. This matters for Codex, which reports only tokens:
+
+{/* not run: system */}
+
+```json title="~/.config/verdict/settings.json"
+{
+  "spend": {
+    "prices": {
+      "gpt-5.2": { "input": 1.25, "cached_input": 0.125, "output": 10 }
+    }
+  }
+}
+```
+
+The numbers are dollars for a million tokens. Take the ones of your provider.
+
+If you have an agent of your own under `agents`, tell Verdict two things about it:
+
+{/* not run: system */}
+
+```json title="~/.config/verdict/settings.json"
+{
+  "agents": {
+    "mine": {
+      "binary": "my-agent",
+      "shell": "none",
+      "egress_hosts": ["api.example.com"]
+    }
+  }
+}
+```
+
+It also needs `--allow-agent-tooling`, and gets its key as a variable: it can’t read the saved logins of other agents.
+
+On Linux, a model on your own computer or behind another address needs an entry too: `loopback_ports` or `egress_hosts` under [`sandbox`](/reference/settings#sandbox).
+
+## 0.9: your CI
+
+- **The GitHub Action with `agent: codex`:** set `allow-agent-shell: "true"`.
+- **A file from `verdict init --ci` with such an agent:** add `--allow-agent-shell` to the line with `verdict run`.
+- **`ready --check`:** it ends with 0 whenever the pull request is worth a review. Is something else open? Read `data.ready` in the answer with `--json`.
+
+## 0.9: the test that proves a fix
+
+`verify --sandbox` hides more. A command in it can’t read saved logins such as `~/.env` or `~/.netrc.backup`. Give it what it needs as a variable: `--env-allowlist NAME`.
+
+On Linux, it can’t open a local socket either. For content that you trust, set `verify_unix_sockets` under [`sandbox`](/reference/settings#sandbox).
+
+## 0.9: packs, editors and programs
+
+- **A pack with a name like `verdict/…`:** that name is reserved. Rename it in its `pack.json`, for example to `acme/go`. Delete its entry in `.verdict/verdict.lock` and its folder, then add it again.
+- **`verdict lsp`:** it can change findings. For the old behaviour, start it with `--read-only`.
+- **An ACP client of your own:** read `agentCapabilities` instead of `capabilities`.
+- **An MCP client of your own:** leave out `check` when it calls `ready`.
+- **Opengrep as a scanner:** `scan.py` is gone. Use the program `verdict-evidence-opengrep` with `--evidence opengrep`: [Add evidence from a program](/build/extensions).
+
+## From a version before 0.9
+
+These pages begin with 0.9. For older steps, look for “Breaking” in [the full list of changes](https://github.com/stainless-code/verdict/blob/main/CHANGELOG.md). The shortest way is to update, and then to run `verdict init --print` and `verdict doctor`: the first shows today’s file for your CI, the second what is missing.

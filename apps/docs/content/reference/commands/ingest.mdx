@@ -1,0 +1,75 @@
+---
+title: verdict ingest
+seo:
+  title: "verdict ingest: results of other scanners"
+description: Add the results of Semgrep, CodeQL, Trivy or any other tool that writes SARIF to a review, next to what your agent found.
+sidebar:
+  label: ingest
+---
+
+Your other scanners find things too. Add their results to a review, so that one gate decides about all of them:
+
+{/* shop: real */}
+
+```json title="scan.sarif"
+{
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": { "driver": { "name": "my-scanner" } },
+      "results": [
+        {
+          "ruleId": "no-null-check",
+          "level": "warning",
+          "message": { "text": "coupon can be undefined here." },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": { "uri": "cart.js" },
+                "region": { "startLine": 6 }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
+```
+
+```sh
+verdict ingest acme/shop local-work --from sarif scan.sarif
+```
+
+```text
+ingested 1 result(s) from my-scanner into .verdict/state/local-work (1 added, 0 updated, 0 unchanged; 1 anchored, 0 withheld, 0 skipped; 2 open)
+```
+
+{/* written: facts */}
+
+| At a glance | `ingest` |
+| --- | --- |
+| It writes | `findings.json`, in the folder of the review |
+| It goes online | No |
+| It starts your agent | No |
+
+{/* end */}
+
+Most scanners can write SARIF. A result about a line that isn’t in the change is left out, and `--json` lists it in `skipped` with the reason. [Add your other scanners](/guides/other-scanners) has the commands for Semgrep, CodeQL and Trivy.
+
+## All options
+
+{/* written: help */}
+
+```text
+ingest <owner/repo> <pr> --from sarif <file|-> [--json]
+  import OASIS SARIF 2.1.0 results from any static analyzer into the target bundle's
+  findings.json through the shared dedupe, hunk anchoring, and path-exclusion
+  withholding paths. No network, no URI followed, input capped at 8 MiB. A result the
+  pinned diff cannot anchor (no location, no usable line, a path outside the
+  repository, or a line the changed hunks do not carry) comes back in data.skipped[]
+  with a typed reason instead of being dropped or stored at line 0; an anchored
+  finding grades pointed against the verified diff line, never verified.
+```
+
+{/* end */}

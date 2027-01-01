@@ -1,0 +1,92 @@
+---
+title: verdict skill
+seo:
+  title: "verdict skill: teach your agent to use Verdict"
+description: Install the instructions with which your coding agent runs Verdict by itself, check whether they are up to date, or remove them.
+sidebar:
+  label: skill
+---
+
+Teach your agent when to use Verdict and how. Then you can just say “review my changes”:
+
+{/* shop: clean */}
+
+```sh
+verdict skill install --agent claude
+```
+
+```text
+…
+  + NOTICE.md
+  + SKILL.md
+  + scripts/verdict
+install: 3 file(s) written (receipt v0.13.4)
+```
+
+{/* written: facts */}
+
+| At a glance | `skill` |
+| --- | --- |
+| It writes | Three files in the skill folder of your agent |
+| It goes online | No |
+| It starts your agent | No |
+
+{/* end */}
+
+It writes three small files. The long instructions stay in the program, so they always fit its version.
+
+| You want | Write |
+| --- | --- |
+| Install it for every agent that you have | `verdict skill install --detect` |
+| Is it up to date? | `verdict skill status --agent claude` |
+| Remove it | `verdict skill uninstall --agent claude` |
+| Read what the agent reads | `verdict skill show` |
+
+Files of somebody else with the same name are left alone. See [Let your agent run Verdict](/agents/run-verdict).
+
+## All options
+
+{/* written: help */}
+
+```text
+usage: verdict skill [show [<path>]|files|status|install|uninstall] [opts]
+  skill [show]              print PROCEDURE.md, the Procedure index
+  skill show <path>         print one embedded payload file byte-identical
+                            (paths come from `skill files`)
+  skill --format json       one envelope: {name, version, files}
+  skill files               list every embedded payload path
+  skill status [--dir <skills-dir>|--agent <name>...|--detect] [--diff] [--json]
+      read-only drift report per target: create/update/keep/blocked, the
+      installed stub_version versus the embedded one, the receipt versus
+      embedded version, and the changed files. A matching stub_version
+      forgives SKILL.md byte edits only; NOTICE.md and scripts/verdict
+      drift when missing or changed, and a missing or different version
+      reports SKILL.md. Exit 0 when every target is in sync, 1 when drifted.
+      --diff adds one capped unified diff per changed file (truncated says so).
+  skill install [--dir <skills-dir>|--agent <name>...|--detect] [--force] [--dry-run] [--json]
+      atomically write the Bootstrap skill: SKILL.md, NOTICE.md, and
+      scripts/verdict, plus a .verdict-managed receipt. The Procedure and
+      schemas stay in this binary; read them with `skill` and `skill show`.
+      Previews create/update/keep/blocked; --agent repeats and installs each
+      agent in argv order (deduped); --detect targets every agent below whose
+      skills dir already exists and is non-empty, and lists each target's
+      result (nothing detected refuses typed: name one with --agent).
+      --detect cannot be combined with --dir or --agent.
+      only --json is guaranteed non-interactive (this command never prompts).
+      A target without a verdict receipt refuses typed unless --force;
+      foreign files are never touched.
+  skill uninstall [--dir <skills-dir>|--agent <name>...] [--force] [--dry-run] [--json]
+      remove only the payload paths the .verdict-managed receipt owns, then
+      the receipt; foreign files always survive. A target without a receipt
+      refuses unless --force, and even then only inventory paths go;
+      --dry-run lists the plan and deletes nothing.
+  agents: agents, claude, codex, cursor, opencode, copilot, gemini, goose, qwen, windsurf
+  The Procedure and the stub are embedded in this binary, so served bytes
+  cannot skew.
+  In a skill copy, scripts/verdict resolves VERDICT_BIN, then
+  <skill>/bin/verdict, then verdict on PATH; otherwise run
+  <skill>/scripts/verdict bootstrap once (verified; never a
+  review-time fetch).
+```
+
+{/* end */}

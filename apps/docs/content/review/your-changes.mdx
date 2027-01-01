@@ -1,0 +1,114 @@
+---
+title: Your own changes
+seo:
+  title: Review your code before the pull request
+description: Review what you staged, a branch, a range of commits or whole files, before anybody else sees it. Nothing is posted and no code host is needed.
+---
+
+{/* shop: change */}
+
+```sh
+git add cart.js
+verdict fetch-local acme/shop coupon --staged
+verdict run acme/shop local-coupon --agent claude
+verdict record acme/shop local-coupon
+verdict gate acme/shop local-coupon --max-severity important
+```
+
+```text
+…
+gate: findings     fail  1 open finding(s) at-or-above important: cart.js:6 (6a0a0aed)
+…
+gate: FAIL (1 fail, 3 pass, 1 skip)
+…
+```
+
+`acme/shop` stands for your repository, and `coupon` is a name that you choose. All of it stays in the folder `.verdict/state/local-coupon`. Nothing goes to a code host, and no command can post this review.
+
+[Your first review](/start/quickstart) goes through the same steps more slowly.
+
+## Which changes?
+
+Say it when you fetch. Everything after that stays the same.
+
+| You want to review | Add |
+| --- | --- |
+| What is staged | `--staged` |
+| Everything that isn’t committed | Nothing. Files that Git doesn’t know are named and left out |
+| Your branch, compared with `main` | `--base main` |
+| A few commits | `--range v1.2.0..HEAD` |
+| One commit | `--range abc123~1..abc123` |
+| A stash | `--stash`, or `--stash 2` for an older one |
+| Whole files, without any change | `--scan src/cart` |
+| Only some of it | `-- src/cart` at the end |
+
+**The rules come from where the change starts.** With `--base main`, those are the ones on `main`. With `--range v1.2.0..HEAD`, they are the ones of `v1.2.0`, so [a rule that you added later](/rules/teach#was-my-rule-used) isn’t used. `fetch-local` names each rule of yours that it leaves out, and warns when it doesn’t use your `.verdict/config.json`.
+
+When `fetch-local` says `empty diff`, nothing is staged or changed. `run` then starts no agent, and `gate` says “nothing was reviewed” beside its yes.
+
+`git add` a file that Git doesn’t know yet, and use `--staged`. Otherwise it isn’t reviewed, and even a yes says so: “1 untracked file was not reviewed: new.txt”.
+
+## What will my agent see?
+
+Look at the list before you spend anything. Here, a `.env` and a lockfile are staged as well:
+
+{/* shop: with-secret */}
+
+```sh
+verdict fetch-local acme/shop coupon --staged --preview
+```
+
+```text
+…
+preview: 1 included, 2 excluded (318 bytes reviewed, 266 excluded)
+  include cart.js (source, 318 bytes)
+  exclude .env (default:secret, .env, secret-builtin, 115 bytes)
+  exclude package-lock.json (default:generated, package-lock.json, default, 151 bytes)
+…
+no bundle written: preview stops before the bundle directory
+```
+
+Files that are named like a secret are never part of the change that is reviewed, also when you stage them. [Leave files out](/rules/leave-out) shows how to add your own, and [what your agent can still read](/rules/leave-out#can-my-agent-still-read-them).
+
+## I have an issue for this
+
+Give it along, and [each of its points gets an answer](/rules/issue-or-spec):
+
+{/* shop: change */}
+
+```sh
+git add cart.js
+verdict fetch-local acme/shop coupon --staged --spec issue.md
+```
+
+## Take it to the pull request
+
+When you open a pull request for the same change, your findings can come along. You don’t have to pay for the review again:
+
+{/* shop: pull-request */}
+
+```sh
+git switch -q coupon
+verdict fetch-local acme/shop coupon --base main
+verdict run acme/shop local-coupon --agent claude
+verdict record acme/shop local-coupon
+verdict fetch acme/shop 12
+verdict adopt acme/shop 12 --from local-coupon
+```
+
+```text
+…
+» adopted 1 findings from .verdict/state/local-coupon (open: 1) — post to publish, calibrate to settle
+```
+
+From there, [post it like any other review](/review/pull-request#post-it).
+
+## Before every commit
+
+A review takes minutes, so it doesn’t belong into a commit hook. The answer does: `gate` reads what is there and starts no agent. A hook that runs `verdict gate` stops a push when the review that you name said no.
+
+**A yes is about the code that was reviewed.** You can stage and commit that code, and it stays a yes. When something else is committed, `gate` refuses with exit code 3 and names the file. So an old yes lets nothing new through.
+
+An edit that isn’t committed yet counts as well, with one difference. After `--staged`, only what is staged matters: `gate` doesn’t look at an edit until you stage it.
+
+There is one exception for commits. For a stash, or for a range that doesn’t end at your newest commit, the yes is about those commits alone, and says so.

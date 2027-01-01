@@ -1,0 +1,47 @@
+---
+title: Verdict with GitLab
+seo:
+  title: Code review for GitLab merge requests
+description: Review GitLab merge requests with your own agent. Login, discussions, approvals, and why a request for changes arrives as a comment.
+---
+
+Install [`glab`](https://gitlab.com/gitlab-org/cli), the program of GitLab, and sign in:
+
+{/* not run: account */}
+
+```sh
+glab auth login
+```
+
+Then review a merge request. The host has to be named only once:
+
+{/* not run: account */}
+
+```sh
+verdict fetch acme/shop 12 --provider gitlab
+verdict run acme/shop 12 --agent claude
+verdict record acme/shop 12
+verdict post acme/shop 12
+```
+
+The address of the merge request works too, also for groups inside groups. [One pull request](/review/pull-request) explains each step.
+
+## What is different
+
+- **Each finding becomes a thread**, and the summary is a note at the end. GitLab has no review that holds them together. If it breaks off in the middle, run `post` again: it adds only what is missing.
+- **You can approve, but not ask for changes.** GitLab has no such call. A request for changes arrives as a comment, and Verdict tells you.
+- **A comment on several lines** sits at the last one.
+- **Linked issues don’t come along.** Save the text of the issue, and [give it along](/rules/issue-or-spec) with `--spec`.
+
+## Your own GitLab
+
+{/* not run: account */}
+
+```sh
+export GITLAB_HOST=gitlab.example.com
+glab auth login --hostname gitlab.example.com
+```
+
+## On every merge request
+
+`verdict init --ci gitlab` writes the pipeline: [Every pull request](/review/every-pull-request#gitlab-and-forgejo). The token of the CI job can’t post, so it needs one of its own.

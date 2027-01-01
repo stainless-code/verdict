@@ -108,6 +108,7 @@ verdict/
   docs/manual.md      # full manual: store schema, verbs, doctrines
   docs/vision.md      # what it is and where its craft comes from
   apps/docs/          # Blume docs site (deploys to /verdict/)
+  apps/examples/      # the shop in which every command on the site runs
   evals/              # hermetic eval suite (make evals)
   bin/verdict         # the built CLI (make build; gitignored)
 ```
@@ -134,7 +135,7 @@ Every PR must clear all of these; CI enforces each one:
 5. **A changeset when the repo's practice requires one.** See
    [Versioning](#versioning).
 
-A PR that touches only `apps/docs/`, `.changeset/`, `CHANGELOG.md`, or
+A PR that touches only `apps/docs/`, `apps/examples/`, `.changeset/`, `CHANGELOG.md`, or
 `.github/ISSUE_TEMPLATE/` runs the format, docs-site, and audit lanes; the
 fast path is decided from the diff against the PR base, and every other PR —
 plus every push to `main` — runs the whole bar above. The macOS legs of the

@@ -1,0 +1,49 @@
+---
+title: verdict journal
+seo:
+  title: "verdict journal: what was run on a review"
+description: List every command that was run on a review, in order, and see which ones did not finish. Reads the log and changes nothing.
+sidebar:
+  label: journal
+---
+
+What was done with this review, and in which order?
+
+{/* shop: real */}
+
+```sh
+verdict journal acme/shop local-work
+```
+
+```text
+journal: local-work (2 steps, 0 unfinished, 1 chain breaks)
+…
+```
+
+{/* written: facts */}
+
+| At a glance | `journal` |
+| --- | --- |
+| It writes | Nothing |
+| It goes online | No |
+| It starts your agent | No |
+
+{/* end */}
+
+It has the commands, their exit codes and the files that they wrote. A command that never finished is listed as unfinished. If somebody changed the files between two commands, it says `chain break`.
+
+The log isn’t in the repository. It is in the folder for the state of programs, `~/.local/state/verdict/journal/` on most systems.
+
+## All options
+
+{/* written: help */}
+
+```text
+journal <owner/repo> <pr|local-name> [--json]
+  read the bundle's append-only invocation journal (<state>/verdict/journal/<repo-key>/<pr>.jsonl), folding
+  start/end lines into ordered steps, listing unfinished (crashed or in-flight) calls
+  and content-digest chain breaks between steps. Read-only: takes no lock, writes nothing;
+  an absent journal on an existing bundle exits 0 with zero steps.
+```
+
+{/* end */}

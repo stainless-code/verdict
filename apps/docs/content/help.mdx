@@ -1,0 +1,116 @@
+---
+title: Questions and problems
+seo:
+  title: "Verdict: common problems and answers"
+description: Why the review refuses to start, why the gate says no although nothing was found, why nothing was posted, and other questions with short answers.
+search:
+  boost: 2
+  keywords: ["agent wrote nothing", "wrote no review", "resume", "try again", "limit does not work", "nothing was reviewed"]
+---
+
+The message of Verdict ends with a line that starts with `try:`. That is often all you need. [All errors](/reference/errors) has a paragraph for each one. It goes by the short code, which `--json` prints as `error.code`.
+
+`verdict doctor` checks the login for your code host, your agent and the sandbox. For what is missing, it names the command that helps.
+
+## The review doesn’t start, or doesn’t finish
+
+### “bubblewrap (bwrap) is not on PATH” or `review-sandbox-unavailable`
+
+Your agent only starts inside a sandbox, and there is none. `verdict doctor` names the command that helps on your system. On Linux, that is mostly [installing `bubblewrap`](/start/install#linux). In a container, it also needs the right to create namespaces. Windows has no such sandbox: use WSL, or give your consent with `--allow-unsandboxed-review`.
+
+On Linux, this also comes for an agent that isn’t tested there. [Which agent reviews?](/agents) lists the ones that are. When the message is about secret files, review in a fresh clone without them.
+
+### “gives its model a shell” or `agent-has-shell`
+
+This agent can run commands, and Verdict has no safe way to forbid it. A pull request could talk it into something. Take another agent, or accept the risk with `--allow-agent-shell`. [Verdict with Codex](/agents/codex) explains what that means.
+
+### “is not installed” or `agent-missing`
+
+Verdict starts your agent by its name, so that has to work in your terminal too. The message has the command to install it.
+
+### My agent wrote nothing
+
+The message says “wrote no” and the name of a file, “and neither did a second launch”: your agent ended without an answer, and Verdict had already started it once more. Run the command that stands behind `re-enter:` in the message. When one of the reviewers was done, it has `--resume`, and only the missing part runs again. Verdict writes `REDACTED` in place of a value that could be secret. Put back what you had written there.
+
+If it happens again, look for the cause:
+
+- **The login or the limit of your agent.** Start your agent by itself and ask it something.
+- **Your own settings for your agent.** They can forbid it to read or write without asking.
+- **What it wasn’t allowed to do.** “it was refused: Write …” mostly means that the model mistyped a path. That often works the next time.
+- **What it says.** The end of its answer is in the message, and all of it in `.verdict/state/local-work/x-finder-1/.run.out`, for the second reviewer in `x-finder-2`. With one reviewer, it is `.run.out` in the folder of the review itself. `ls` doesn’t show that file, because its name starts with a dot. For Claude Code, Codex, OpenCode and pi, that file is JSON.
+
+`verdict run … --print --finders 1` prints the command that Verdict uses, so you can try it yourself. Another agent or a larger model often helps.
+
+### “the reviewer did not finish” or `review-unfinished`
+
+Your agent broke off, or ran longer than `--timeout`. Agents often write a first version early, so there can be a review that looks complete and isn’t. Verdict doesn’t count it. Run the review again, and then `record` or `post`.
+
+A gate that said yes before says no after such a run. It stays like that until a run ends well and is recorded.
+
+### “exceeds its cap 512000 bytes” or `diff-too-large`
+
+[A very large change](/review/large-changes) has three ways out.
+
+### “nothing was reviewed”
+
+The change is empty, or all its files are left out, such as a lockfile. No agent started, and it cost nothing: [What if nothing is left?](/rules/leave-out#what-if-nothing-is-left)
+
+## The gate says no
+
+### Nothing was found. Why not yes?
+
+Because nothing shows that your agent read the change. An empty review has to quote a line from each part of it. Run the review again. If it stays like that, a stronger model often helps. [What stops a merge?](/rules#nothing-proves-it) shows such an answer.
+
+### I fixed it, and the finding is still open
+
+Verdict doesn’t close a finding because nobody mentions it any more. Review the fix first. Then [mark it as fixed](/guides/sort-findings), or [prove it with a test](/guides/prove-a-fix).
+
+### “in a version this review did not read” or `coverage-stale`
+
+The code has changed since the review, so the old answer doesn’t count. Run the command that the message names, then `run` and `record`.
+
+### It says `unknown`
+
+Something couldn’t be checked, and that counts as no. The end of the line says what is missing.
+
+## Nothing was posted
+
+### “local bundles record + report, they never post”
+
+A review of your own changes stays with you. When the pull request exists, [take the findings along](/review/your-changes#take-it-to-the-pull-request).
+
+### I asked for an approval, and it’s a comment
+
+An approval needs `--bind`, and no open finding. You also can’t approve your own pull request. [Approve or ask for changes](/guides/approve) has the rules.
+
+### “refusing APPROVE with 1 open”
+
+[Sort the findings](/guides/sort-findings) first. Each one needs a fix or a reason.
+
+## Other questions
+
+### What does it cost?
+
+Verdict costs nothing. Your agent uses its model up to four times for one review: twice to look, twice to check. When an answer is missing or isn’t valid, Verdict asks for it once more. [What does a review cost?](/guides/cost) shows how to see it and how to limit it.
+
+### Why does my limit stop nothing?
+
+A limit in `.verdict/config.json` counts once it is committed where the review starts, and only from the next fetch on. It counts what you reviewed on this computer, not what your colleagues spend, and not what runs in CI. [Set a limit](/guides/cost#set-a-limit) has the details.
+
+### Does Verdict see my code?
+
+Verdict runs on your computer and has no server. Your agent sends what it reads to the provider of its model. It can read your repository and most other files on your computer. It can’t read the usual places for keys and logins, nor files in your repository that are named like a secret, such as `.env`. A key in any other file isn’t hidden: [What can it still find?](/concepts/sandbox#what-can-it-still-find)
+
+Did you review with a version before 0.10.1 while real keys were in such files? Verdict can’t tell whether your agent read one, so replace those keys.
+
+### Can I use a local model?
+
+Yes, with an agent that can. [Verdict with pi](/agents/pi) shows it with Ollama.
+
+### Are the reviews any good?
+
+That depends on your agent and its model. Verdict makes sure that a finding is about real code and that nothing was skipped. [What has been measured](/concepts/measured) is honest about the rest.
+
+### Something is broken
+
+Look at [the issues](https://github.com/stainless-code/verdict/issues), and open one if yours isn’t there. For a security problem, use [a private report](https://github.com/stainless-code/verdict/security/advisories/new).

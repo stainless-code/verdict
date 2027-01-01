@@ -1,0 +1,45 @@
+---
+title: verdict extension
+seo:
+  title: "verdict extension: test a program of your own"
+description: Run the checks for a program that gives your reviewer hints, in the same sandbox and with the same limits as in a review.
+sidebar:
+  label: extension
+---
+
+You have written a program that points the reviewer at places worth a look. Does it keep to the rules?
+
+{/* not run: installs */}
+
+```sh
+verdict extension test todo
+```
+
+{/* written: facts */}
+
+| At a glance | `extension` |
+| --- | --- |
+| It writes | Nothing |
+| It goes online | No |
+| It starts your agent | No |
+
+{/* end */}
+
+`todo` is a name from your own settings, with the path and the checksum of the program. Verdict starts nothing that isn’t listed there. It runs eight cases, in the same sandbox as in a review. If one fails, the exit code is 1.
+
+[Add evidence from a program](/build/extensions) has a whole program that passes.
+
+## All options
+
+{/* written: help */}
+
+```text
+extension test <name> [--json]
+  run the conformance kit over one external program the settings file
+  lists under extensions, in the same sandbox and limits as a review:
+  each case prints pass or FAIL, and any failure exits 1. Nothing runs
+  that the settings do not list by absolute path and sha256
+  (docs/extensions.md).
+```
+
+{/* end */}

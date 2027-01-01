@@ -1,0 +1,58 @@
+---
+title: verdict show
+seo:
+  title: "verdict show: one finding in full"
+description: "Print everything that is stored about one finding: the text, the quoted line, its status and its history. Changes nothing."
+sidebar:
+  label: show
+---
+
+Everything that Verdict knows about one finding. The first characters of its name are enough:
+
+{/* shop: real */}
+
+```sh
+verdict show acme/shop local-work --sig 6a0a0aed
+```
+
+```text
+…
+  "path": "cart.js",
+…
+  "line": 6,
+…
+  "body": "Without a coupon this throws, so every normal cart fails.",
+…
+  "rigor": "walked",
+…
+  "severity": "important",
+  "sig": "6a0a0aed4d22ad47ed285bc6c7a0b3741b51f5a8",
+…
+  "status": "open",
+…
+```
+
+{/* written: facts */}
+
+| At a glance | `show` |
+| --- | --- |
+| It writes | Nothing |
+| It goes online | No |
+| It starts your agent | No |
+
+{/* end */}
+
+`history` says when it was found, and who decided what. `verification` says whether the quoted line is really in the change. `rigor` is how the reviewer came to it, in [the reviewer’s own words](/concepts/evidence).
+
+[`report`](/reference/commands/report) lists the names of all findings.
+
+## All options
+
+{/* written: help */}
+
+```text
+show <owner/repo> <pr> --sig <sig> [--json]
+  one full finding record. Pure read.
+```
+
+{/* end */}

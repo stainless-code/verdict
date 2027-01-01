@@ -1,0 +1,64 @@
+---
+title: verdict doctor
+seo:
+  title: "verdict doctor: check your setup"
+description: Check whether the tool and the login for your code host are there, and whether Verdict can write its folder. Changes nothing.
+sidebar:
+  label: doctor
+---
+
+Something doesn’t work? Look here first:
+
+{/* shop: pull-request */}
+
+```sh
+verdict doctor
+```
+
+```text
+…
+ok   gh-cli — gh version 2.83.0
+ok   gh-auth — authenticated
+ok   token-scopes — X-Oauth-Scopes: repo
+ok   git — check-tree/verify available
+ok   api-reachable — core quota remaining: 4999
+ok   storage-writable — cwd writable — .verdict/state/ created on first fetch
+ok   agent-cli — claude, codex, opencode, pi on PATH
+…
+Summary: healthy — 8 ok, 0 warn, 0 fail
+```
+
+{/* written: facts */}
+
+| At a glance | `doctor` |
+| --- | --- |
+| It writes | Nothing |
+| It goes online | Reads from your code host |
+| It starts your agent | No |
+
+{/* end */}
+
+A line with `warn` is a hint, for example a token that may do more than Verdict needs. For what is missing, the line names the command that helps on your system. Only a line with `fail` gives the exit code 1.
+
+The last two lines are about your computer: which agents are there, and whether the sandbox starts. The line `ci-workflow` appears when [your file for the CI](/review/every-pull-request) comes from an older version and doesn’t set up the sandbox.
+
+For another host, add its name, such as `--provider gitlab`. It doesn’t try your agent: [Which agent reviews?](/agents) says what each one needs. Other questions are in [Questions and problems](/help).
+
+## All options
+
+{/* written: help */}
+
+```text
+doctor [--provider github|gitlab|gitcafe|forgejo|bitbucket|azure] [--json]
+  preflight the configured host: its CLI and auth, plus .verdict storage
+  writability, hard-fail the run; scopes, git, and API reachability warn
+  only (never fail). --provider picks the host (default github); github reads
+  through gh, gitlab through glab, gitcafe through cafe, and
+  forgejo/bitbucket/azure check curl or az plus the credential variables
+  their fetch paths read (presence only, never a value). A token granting
+  more than runs need warns on a token-scopes-excess row naming the excess
+  scopes. Exit 0 unless a hard check fails. No repo/PR args, no writes, no
+  network beyond the host CLI reads.
+```
+
+{/* end */}

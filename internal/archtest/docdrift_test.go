@@ -95,54 +95,50 @@ func flattenDoc(t *testing.T, path string) string {
 	return strings.Join(strings.Fields(readDoc(t, path)), " ")
 }
 
-const roadmapPage = "apps/docs/content/04-roadmap/index.mdx"
+const commandPages = "apps/docs/content/reference/commands"
 
-var backtickedVerb = regexp.MustCompile("`([a-z][a-z-]*)`")
+// indexVerbPage is the page of `verdict index`: index.mdx would be the address
+// of the folder itself.
+const indexVerbPage = "code-index"
 
-func TestRoadmapListsEveryShippedVerb(t *testing.T) {
+func TestReferenceHasAPageForEveryShippedVerb(t *testing.T) {
 	t.Parallel()
 	root := moduleRoot(t)
-	documented := roadmapCommands(t, readDoc(t, filepath.Join(root, filepath.FromSlash(roadmapPage))))
-	slices.Sort(documented)
+	folder := filepath.Join(root, filepath.FromSlash(commandPages))
+	documented := verbPages(t, folder)
 	offered := cliVerbs(t, root)
 	slices.Sort(offered)
 	if !slices.Equal(documented, offered) {
-		t.Errorf("the roadmap's Shipped today table lists %v; the CLI synopsis offers %v", documented, offered)
+		t.Errorf("%s has pages for %v; the CLI synopsis offers %v", commandPages, documented, offered)
 	}
 }
 
-func roadmapCommands(t *testing.T, page string) []string {
+func verbPages(t *testing.T, folder string) []string {
 	t.Helper()
-	commands := tableCommands(roadmapSection(t, page))
-	if len(commands) == 0 {
-		t.Fatalf("%s: the Shipped today table lists no commands", roadmapPage)
+	pages, err := filepath.Glob(filepath.Join(folder, "*.mdx"))
+	if err != nil {
+		t.Fatalf("list %s: %v", folder, err)
 	}
-	return commands
+	verbs := make([]string, 0, len(pages))
+	for _, page := range pages {
+		verbs = append(verbs, documentedVerb(t, page))
+	}
+	slices.Sort(verbs)
+	return verbs
 }
 
-func roadmapSection(t *testing.T, page string) string {
+// documentedVerb reads the verb from the file name and requires the title to
+// name it too, so a page copied for a new verb and never written for it fails.
+func documentedVerb(t *testing.T, page string) string {
 	t.Helper()
-	start := strings.Index(page, "\n## Shipped today\n")
-	end := strings.Index(page, "\n## Next\n")
-	if start < 0 || end < start {
-		t.Fatalf("%s has no \"## Shipped today\" section before \"## Next\"", roadmapPage)
+	verb := strings.TrimSuffix(filepath.Base(page), ".mdx")
+	if verb == indexVerbPage {
+		verb = "index"
 	}
-	return page[start:end]
-}
-
-func tableCommands(section string) []string {
-	var commands []string
-	for line := range strings.SplitSeq(section, "\n") {
-		columns := strings.Split(line, "|")
-		if !strings.HasPrefix(line, "|") || len(columns) < 4 {
-			continue
-		}
-		commandCell := columns[2]
-		for _, match := range backtickedVerb.FindAllStringSubmatch(commandCell, -1) {
-			commands = append(commands, match[1])
-		}
+	if !strings.Contains(readDoc(t, page), "\ntitle: verdict "+verb+"\n") {
+		t.Errorf("%s is not titled %q", page, "verdict "+verb)
 	}
-	return commands
+	return verb
 }
 
 func TestBenchmarkCorpusCountMatchesTree(t *testing.T) {

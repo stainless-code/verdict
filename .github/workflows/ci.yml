@@ -692,11 +692,7 @@ jobs:
   docs:
     name: 📖 Docs site
     runs-on: ubuntu-latest
-    timeout-minutes: 15
-    # Public repo: the changelog source still reads releases through
-    # GITHUB_TOKEN to avoid unauthenticated GitHub API rate limits.
-    env:
-      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    timeout-minutes: 25
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -708,13 +704,43 @@ jobs:
       - name: Setup
         uses: ./.github/actions/setup
 
-      - name: Validate docs links
-        working-directory: apps/docs
-        run: bun run validate --strict
+      # The program on /build/go runs too, against the packages of this commit.
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
 
-      - name: Typecheck the docs app
+      - name: Install bubblewrap (the pages start reviews)
+        run: sudo apt-get update && sudo apt-get install -y bubblewrap
+
+      - name: Allow unprivileged user namespaces (bubblewrap)
+        shell: bash
+        run: |
+          # Ubuntu 24.04 restricts them through AppArmor. For this job only.
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          sudo sysctl -w kernel.unprivileged_userns_clone=1 || true
+          bwrap --ro-bind / / --tmpfs /tmp --unshare-net -- true
+
+      - name: Check words, links and addresses in the sources
         working-directory: apps/docs
-        run: bun run check --isolated
+        run: |
+          bun run check:content --release
+          bun run validate --strict
+          bun run typecheck
+          bun run check --isolated
+
+      - name: Compare the reference with the released program and the source
+        working-directory: apps/docs
+        run: bun run check:reference
+
+      # No model, no host and no key: the agent and `gh` are stand-ins in apps/examples.
+      - name: Run every command on the pages
+        working-directory: apps/docs
+        run: |
+          go mod download
+          bun run test
+          bun run check:scenes
+          bun run check:commands
 
       - name: Build the docs site
         working-directory: apps/docs
@@ -722,7 +748,15 @@ jobs:
 
       - name: Audit the built site
         working-directory: apps/docs
-        run: bun run audit
+        run: |
+          bun run check:addresses
+          bun run audit
+
+      - name: Try it in a browser
+        working-directory: apps/docs
+        run: |
+          bunx playwright install --with-deps chromium
+          bun run test:browser
 
   release-dry-run:
     name: 📦 Release dry-run
@@ -888,10 +922,19 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Setup
+        uses: ./.github/actions/setup
+
       - name: Setup Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+
+      # A pull request brings a page of the docs and the link to it together, so
+      # addresses of our docs are looked up in the site of this commit.
+      - name: Build the docs site
+        working-directory: apps/docs
+        run: bun run build
 
       # An outage must not block a pull request here, so one fails only when an
       # address of ours is gone. The nightly run and a manual one fail on any
@@ -903,7 +946,7 @@ jobs:
         run: |
           strict=()
           case "$EVENT" in schedule | workflow_dispatch) strict=(-strict) ;; esac
-          go run ./cmd/addresscheck "${strict[@]}"
+          go run ./cmd/addresscheck -site apps/docs/dist "${strict[@]}"
 
   generated-workflow:
     name: 🏃 Generated workflow (${{ matrix.os }})

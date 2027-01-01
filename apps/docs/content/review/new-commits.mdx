@@ -1,0 +1,62 @@
+---
+title: Only the new commits
+seo:
+  title: Review only what changed since the last review
+description: Somebody pushed again. Review only what is new, keep the findings from before, and don’t tell the author the same thing twice.
+---
+
+Your review is posted, and the author has pushed again. Fetch once more, and name the last commit that you reviewed:
+
+{/* shop: pushed */}
+
+```sh
+verdict fetch acme/shop 12 --since $(git rev-parse --short coupon~1)
+```
+
+```text
+…
+» compare fe28225...10607a8596c92759bad9e8b3be733ba5186ce0a1 -> .verdict/state/12/incremental.diff
+done: .verdict/state/12/PR.json .verdict/state/12/full.diff .verdict/state/12/toc.txt .verdict/state/12/roles.txt (1 files)
+…
+```
+
+Now the review has two parts: the whole change, and only what is new. Your agent reads the new part first, and looks at the rest where it needs it. Your findings from the last time are still there. The last review itself doesn’t count for the new commit: `fetch` puts it aside, so nobody can record or post it by mistake.
+
+You don’t have to look for the commit. `verdict gate` names it when the review is out of date, together with the command:
+
+```sh
+verdict gate acme/shop 12 --max-severity important --require-head
+```
+
+```text
+…
+gate: head         fail  posted HEAD fe28225 != fetched HEAD 10607a8 (stale-head: re-run verdict fetch acme/shop 12 --base-sha fe28225, then review + post)
+…
+```
+
+## Review it
+
+```sh
+verdict run acme/shop 12 --agent claude
+verdict record acme/shop 12
+verdict report acme/shop 12
+```
+
+```text
+…
+1. [open] important  cart.js:6  Without a coupon this throws, so every normal cart fails. (6a0a0aed)
+…
+```
+
+The author has fixed the bug, and the finding is still open. That is on purpose: “I don’t see it any more” isn’t proof. When a commit changes the file of a fixed finding, Verdict even opens it again.
+
+You have two ways to close it:
+
+- **Prove it.** Run the test that shows the fix, and [its result closes the finding](/guides/prove-a-fix).
+- **Say it.** You looked, and it’s fine: [mark it as fixed](/guides/sort-findings), after `record`.
+
+Then `verdict threads resolve acme/shop 12` closes the comments of those findings on the pull request.
+
+## Which hosts can do this?
+
+GitHub and GitLab can compare two commits, so there the new part comes by itself. On the other hosts, your agent gets the whole change and a note, and works out what is new. A finding that is there already isn’t reported twice, on any host.

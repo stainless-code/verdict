@@ -1,0 +1,55 @@
+---
+title: verdict upgrade
+seo:
+  title: "verdict upgrade: get the next version"
+description: "Update Verdict the way you installed it: with npm, Homebrew or the installer. See first what it would do, without doing it."
+sidebar:
+  label: upgrade
+---
+
+What would happen, without doing it:
+
+{/* not run: installs */}
+
+```sh
+verdict upgrade --dry-run
+```
+
+Then do it:
+
+{/* not run: installs */}
+
+```sh
+verdict upgrade
+```
+
+{/* written: facts */}
+
+| At a glance | `upgrade` |
+| --- | --- |
+| It writes | The program |
+| It goes online | Downloads the release |
+| It starts your agent | No |
+
+{/* end */}
+
+It updates Verdict the way you installed it. With npm, pnpm, Bun, Yarn or Homebrew, it runs their command and shows it to you first. If the installer was used, it downloads the release and checks its signature or its checksum before it replaces anything.
+
+A Verdict that belongs to a project, in its `package.json`, isn’t touched. It names the folder of that project, and the command to run there, for your package manager. The same goes for a Verdict under nvm, fnm, mise, asdf or volta. When Verdict can’t tell who installed it, it says so. Before a larger step, read [Update to a new version](/reference/updating).
+
+## All options
+
+{/* written: help */}
+
+```text
+upgrade [--version <v>] [--dry-run] [--json]
+  explicit, channel-aware self-update. Installer-managed installs verify the
+  release (cosign bundle when present, SHA-256 always), smoke-test, and
+  atomically replace; npm/pnpm/bun/yarn/brew installs run the owning manager's
+  global update (printed first, output streamed, no prompt); project-local,
+  skill, sudo/admin, and unidentifiable installs refuse typed with the exact
+  command. --dry-run prints the channel and planned action and touches nothing.
+  Windows never overwrites the running exe: a helper replaces it after exit.
+```
+
+{/* end */}

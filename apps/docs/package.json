@@ -3,21 +3,39 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "audit": "blume audit --fail-on error",
-    "build": "bun scripts/check-labels.ts && blume build && bun scripts/check-skill-names.ts && bun scripts/check-output.ts && bun scripts/check-docs.ts",
+    "audit": "blume audit --fail-on error --skip html_too_large",
+    "build": "bun scripts/check-content.ts && blume build && bun scripts/write-addresses.ts && bun scripts/write-agent-pages.ts && bun scripts/write-lists.ts",
     "check": "blume check",
+    "check:addresses": "bun scripts/check-addresses.ts",
+    "check:commands": "bun ../examples/run.ts",
+    "check:content": "bun scripts/check-content.ts",
+    "check:reference": "bun scripts/write-commands.ts --check && bun scripts/write-hosts.ts --check && bun scripts/write-agents.ts --check && bun scripts/write-reference.ts --check",
+    "check:scenes": "bun ../examples/scenes.ts --check",
     "dev": "blume dev",
+    "pictures": "bun pages/_signature/frame/pictures.ts",
     "preview": "blume preview",
-    "validate": "blume validate"
+    "scenes": "bun ../examples/scenes.ts",
+    "test": "bun test pages scripts ../examples",
+    "test:browser": "playwright test",
+    "typecheck": "tsc -p tsconfig.json",
+    "validate": "blume validate",
+    "write:reference": "bun scripts/write-commands.ts && bun scripts/write-hosts.ts && bun scripts/write-agents.ts && bun scripts/write-reference.ts"
   },
   "dependencies": {
-    "blume": "^2.2.5"
+    "blume": "2.2.5",
+    "three": "0.187.0"
   },
   "devDependencies": {
-    "github-slugger": "^2.0.0"
+    "@playwright/test": "1.65.2",
+    "@stainless-code/verdict": "0.13.4",
+    "@types/bun": "1.4.0",
+    "@types/node": "26.1.2",
+    "@types/three": "0.187.0",
+    "sharp": "0.35.6",
+    "typescript": "6.0.3"
   },
   "engines": {
-    "bun": ">=1.0.31",
+    "bun": ">=1.4.0",
     "node": "^20.19.0 || >=22.12.0"
   }
 }

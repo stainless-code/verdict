@@ -1,0 +1,29 @@
+---
+title: Verdict 0.13.0
+seo:
+  title: Verdict 0.13.0, what changed
+description: "Your limit for the month counts all your repositories on this computer together, and the limit of a repository counts all its clones."
+type: changelog
+slug: changelog/0-13-0
+date: 2026-12-31
+changelog:
+  version: 0.13.0
+---
+
+## Changed
+
+**Your own limit for the month counts all your repositories together.** Before, each folder counted on its own: with five repositories, you could spend five times as much. The limit of a repository counts only that one, in all its clones and worktrees on this computer. The one that is reached first stops the next review. [Set a limit](/guides/cost#set-a-limit)
+
+- **`demo`, `drain` and `backtest replay` count too,** and stop at these limits like `run` and `loop`.
+- **The message at the limit** names the sum, and for your own limit the repositories that cost most.
+- **A review that is at work counts already,** with its `--max-cost-usd` or what a review there usually costs. [Two reviews at the same time](/guides/cost#two-reviews-at-the-same-time)
+- **What a review cost stays counted** when you delete its clone.
+- **`report --cost` shows both sums** beside their limits. In the JSON, `known_usd` has a new meaning. [What does it count?](/guides/cost#what-does-it-count)
+
+It still doesn’t count what your colleagues spend, or you on another computer.
+
+## Look at this before you update
+
+Did you set your own limit with one repository in mind? Then it is reached sooner now. [Update to a new version](/reference/updating#013-your-limit-for-the-month) has the steps.
+
+Every detail is in [the release on GitHub](https://github.com/stainless-code/verdict/releases/tag/v0.13.0).

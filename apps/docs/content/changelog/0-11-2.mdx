@@ -1,0 +1,32 @@
+---
+title: Verdict 0.11.2
+seo:
+  title: Verdict 0.11.2, what changed
+description: "A review counts only for the state of the change that it was made for, and a test in the sandbox can’t open the secret files of your repository."
+type: changelog
+slug: changelog/0-11-2
+date: 2026-12-31
+changelog:
+  version: 0.11.2
+---
+
+## Safer
+
+- **A review counts only for the state that it was made for.** Before, an old review could stay in place when you fetched a new commit, and be recorded or posted for it. Now `fetch` puts it aside. Your recorded findings stay. [The code has changed since](/rules#the-code-has-changed-since)
+- **`verify --sandbox` hides the secret files of your repository,** such as `.env`, also in its worktrees. A committed secret and those of your other projects stay readable. [What can a test still read?](/concepts/sandbox#what-can-a-test-still-read)
+
+## Changed
+
+- **Only one `verdict run` at a time reviews a change.** A second one says so and ends.
+- **`record --dry-run` and `post --dry-run` don’t wait** for another Verdict that is at work.
+
+## Corrected
+
+- **When both reviewers failed, `record` and `gate` say so,** and how to go on. Before, they pointed to a file that wasn’t there.
+
+## Look at this before you update
+
+- **Approvals and passed gates that came after a new commit:** when you aren’t sure that a review ran after your last fetch, review again.
+- **`verify --sandbox` on code that you don’t trust:** look at the output that it stored.
+
+[Update to a new version](/reference/updating) has the steps, and every detail is in [the release on GitHub](https://github.com/stainless-code/verdict/releases/tag/v0.11.2).
