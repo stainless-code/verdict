@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stainless-code/verdict/internal/core"
 	"github.com/stainless-code/verdict/internal/gitcmd"
@@ -334,5 +335,53 @@ func TestResolveCanceledContextIsCanceled(t *testing.T) {
 	got := Resolve(ctx, Deps{Commander: &fakeGit{origin: ghOrigin, branch: "x"}, RepoRoot: checkout(t, nil).RepoRoot}, &Request{Verb: "fetch"})
 	if got.Refusal == nil || got.Refusal.Code != "canceled" {
 		t.Fatalf("a canceled context must not read as an unresolved target: %+v", got)
+	}
+}
+
+// Without an origin nothing says which review is meant. The refusal names the
+// newest local one as a command, and no command takes it by itself.
+func TestResolveNamesTheNewestLocalReview(t *testing.T) {
+	d := checkout(t, nil)
+	recordLocal(t, d, "local-old", 1)
+	recordLocal(t, d, "local-new", 2)
+	got := resolve(t, &fakeGit{}, d, &Request{Verb: "journal"})
+	if got.Refusal == nil || !strings.Contains(got.Refusal.Message, "verdict journal acme/app local-new") || got.Pr != "" {
+		t.Errorf("resolved = %+v (%+v), want a refusal that names local-new", got, got.Refusal)
+	}
+	got = resolve(t, &fakeGit{}, d, &Request{Verb: "post"})
+	if got.Refusal == nil || strings.Contains(got.Refusal.Message, "local-") {
+		t.Errorf("refusal = %+v, want no local review for a command that takes none", got.Refusal)
+	}
+}
+
+// A repository that came as an archive can carry a folder that says anything,
+// and what is named here is made to be copied into a shell.
+func TestResolveNamesNoLocalReviewThatIsNoPlainName(t *testing.T) {
+	for _, tc := range []struct{ repo, name string }{{"a/b; touch PWNED #", "local-x"}, {"-rf/b", "local-x"}, {"a", "local-x"}, {"a/b", "local-x;y"}} {
+		d := checkout(t, nil)
+		recordLocalOf(t, d, tc.repo, tc.name, 1)
+		got := resolve(t, &fakeGit{}, d, &Request{Verb: "show"})
+		if got.Refusal == nil || strings.Contains(got.Refusal.Message, "local-") {
+			t.Errorf("%+v: refusal = %+v, want it not named", tc, got.Refusal)
+		}
+	}
+}
+
+func recordLocal(t *testing.T, d Deps, name string, day int) {
+	t.Helper()
+	recordLocalOf(t, d, "acme/app", name, day)
+}
+
+func recordLocalOf(t *testing.T, d Deps, repo, name string, day int) {
+	t.Helper()
+	root, err := d.RepoRoot(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := filepath.Join(root, ".verdict", "state", name, "source.json")
+	at := time.Date(2027, 1, day, 0, 0, 0, 0, time.UTC)
+	err = errors.Join(os.MkdirAll(filepath.Dir(source), 0o755), os.WriteFile(source, []byte(`{"repo":"`+repo+`"}`), 0o600), os.Chtimes(source, at, at))
+	if err != nil {
+		t.Fatal(err)
 	}
 }
