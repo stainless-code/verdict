@@ -8,16 +8,14 @@ search:
   keywords: ["cost of a review", "price", "how expensive", "monthly limit", "limit does not work", "all repositories", "mtd", "at least", "max-cost-usd", "limit one run"]
 ---
 
-Verdict costs nothing. Your agent uses its model, up to four times for one review: two reviewers, and two checks. When an answer is missing or isn’t valid, Verdict asks for it once more. See what that was:
+Verdict costs nothing. Your agent uses its model, up to four times for one review: two reviewers, and two checks. When an answer is missing or isn’t valid, Verdict asks for it once more.
 
-{/* shop: change */}
+After a review, look up what it was. This only reads what is written down. It starts no agent and costs nothing:
+
+{/* shop: reviewed-locally */}
 
 ```sh
-git add cart.js
-verdict fetch-local acme/shop coupon --staged
-verdict run acme/shop local-coupon --agent claude
-verdict record acme/shop local-coupon
-verdict report acme/shop local-coupon --cost
+verdict report acme/shop local-work --cost
 ```
 
 ```text
@@ -26,7 +24,7 @@ measured: $0.64 from 1 spend receipt(s) the agent CLIs priced
 …
 ```
 
-`measured:` is the line that counts. The number comes from your agent, and one receipt is one `verdict run` with everything that it started. The one above is invented, but near a real one. The line `cost:` above it is only for agents that write down their own numbers. It mostly says `n/a`.
+`local-work` is the name of the review, as in [Your first review](/start/quickstart). `measured:` is the line that counts. The number comes from your agent, and one receipt is one `verdict run` with everything that it started. The one above is invented, but near a real one. The line `cost:` above it is only for agents that write down their own numbers. It mostly says `n/a`.
 
 ## What is realistic?
 
@@ -79,14 +77,12 @@ git commit -qm "A limit for the month" -- .verdict/config.json
 
 **A limit in CI doesn’t add up.** A fresh runner knows nothing about the other jobs, so each one begins at 0. `run` warns about that. [In CI](#in-ci), two other limits help.
 
-To see where you are:
+To see where you are, look at your last review. This costs nothing either:
+
+{/* shop: reviewed-with-limit */}
 
 ```sh
-git add cart.js
-verdict fetch-local acme/shop coupon --staged
-verdict run acme/shop local-coupon --agent claude
-verdict record acme/shop local-coupon
-verdict report acme/shop local-coupon --cost
+verdict report acme/shop local-work --cost
 ```
 
 ```text
@@ -141,6 +137,10 @@ While a review is at work, Verdict holds an amount for it, and that counts for y
 - **When your agent reports no cost.** [Below](#my-agent-reports-no-cost) is what you can do.
 
 ## Limit one run
+
+This starts a review that costs money, with a limit of 3 dollars:
+
+{/* shop: change */}
 
 ```sh
 git add cart.js

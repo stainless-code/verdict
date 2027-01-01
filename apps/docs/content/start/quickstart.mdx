@@ -48,11 +48,13 @@ verdict demo
 …
 ```
 
-`demo` prints much more around this: what it does, and the review as it would look on a pull request. The findings are what matters. `walked` says [how sure the reviewer is](/concepts/evidence#how-sure-is-a-finding): it followed the code step by step. It changes none of your files, and it can’t post. What your agent finds, and how it says it, is different each time.
+`demo` prints much more around this. Lines that start with `»` say what it’s doing. Then comes the review as it would stand on a pull request, written for GitHub. So in a terminal you also see tags such as `<details>`, and the source of a diagram. The findings are what matters. `walked` says [how sure the reviewer is](/concepts/evidence#how-sure-is-a-finding): it followed the code step by step. It changes none of your files, and it can’t post. What your agent finds, and how it says it, is different each time.
 
 ## Review it for real
 
-A review that counts takes four commands. Stage the change. Then three commands review it, and the fourth one answers:
+A review that counts takes four commands. Stage the change. Then three commands review it, and the fourth one answers.
+
+**Why four, and not one?** Only `run` starts your agent and costs money. The others are free, so you can look, repeat them and decide in between. If you want one command for everything, [`verdict loop`](/guides/fix-and-review-again) reviews, has your agent fix your files, and reviews again, with one reviewer and not two.
 
 ```sh
 git add cart.js
@@ -72,6 +74,8 @@ verdict record acme/shop local-work
 3. `record` compares every quoted line with your change, and writes down what holds. Here, that is one finding: it is open, it is important, and then come its place, what it says, and its name in brackets.
 
 **Did your agent write nothing?** This happens, and Verdict starts it once more by itself. If that doesn’t help, `run` ends with an error that says “wrote no”. Then run the command that stands behind `re-enter:`. [Questions and problems](/help#my-agent-wrote-nothing) has more.
+
+**`fetch-local` warns about `--staged`:** “no VERIFIED claim can land on this bundle”. It means that a test can’t prove a fix in this review. For the steps on this page, you don’t need that. [Further down](#its-right-fix-it) is the other way.
 
 **On a Mac, a long warning can come first:** “cannot hide other processes’ environments”. It names variables of your terminal that look like keys, because a program that the agent starts could read them. With your own code, you can go on. For somebody else’s, [take them out first](/concepts/sandbox#on-a-mac).
 
@@ -104,7 +108,7 @@ exit 1
 
 No, because of the first line: a finding is open. The rest is fine. The whole change was read, and the quoted line is there. `live_threads` is about comments on a pull request, and there is none.
 
-Below the checks stands what is wrong, in one sentence. `verdict show acme/shop local-work --sig 6a0a0aed` prints everything about it. The last line names your two ways on. Which one you take depends on whether the finding is right.
+Below the checks stands what is wrong, in one sentence. `verdict show acme/shop local-work --sig 6a0a0aed` prints everything about it, as JSON. The last line names your two ways on. Which one you take depends on whether the finding is right.
 
 ## It’s right: fix it
 
@@ -135,6 +139,8 @@ verdict record acme/shop local-work
 …
 ```
 
+This time, `fetch-local` also warns: “the review in this bundle is about an earlier state of the change”. That’s normal in a second round. Verdict puts the old review aside, and keeps what it found.
+
 The reviewers don’t mention the bug any more, and it is still open. That is on purpose: “nobody mentions it” isn’t proof. You have looked at the fix, so say that it’s done, and ask again:
 
 ```sh
@@ -153,7 +159,9 @@ gate: skipped live_threads
 exit 0
 ```
 
-Yes. “Not in HEAD” only means that you haven’t committed `cart.js` yet. Instead of your word, [a test can show that the fix works](/guides/prove-a-fix).
+Yes. “Not in HEAD” only means that you haven’t committed `cart.js` yet.
+
+Instead of your word, a test can show that the fix works. That needs a review without `--staged`: [Prove a fix before you commit it](/guides/prove-a-fix#before-you-commit).
 
 ### The new review found something else
 

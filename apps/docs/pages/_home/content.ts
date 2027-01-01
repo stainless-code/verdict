@@ -13,7 +13,7 @@ export const ways = {
       "verdict record acme/shop local-work",
       "verdict gate acme/shop local-work --max-severity important",
     ].join("\n"),
-    text: "The same agent reviews twice, and the second time it doesn’t know what it said before. Each quote is compared with the change, unread lines are named, and the last command ends with 0 only for a yes.",
+    text: "The same agent reviews twice, and the second time it doesn’t know what it said before. Each quote is compared with the change, unread lines are named, and the last command ends with 0 only for a yes. It costs more, too: a full review starts your agent four times.",
   },
 };
 
@@ -107,15 +107,15 @@ export const facts = [
   },
   {
     title: "What your agent can’t do",
-    text: "Change your files, search the web, or open the usual places for keys and logins. It can read most other files on your computer, and your repository without the files that are named like a secret, such as .env.",
+    text: "Change your files, search the web, or open the usual places for keys and logins. It can read most other files on your computer, and your repository without the files that are named like a secret, such as .env. On a Mac, the network stays open: your agent gets no tool for the web, but if it finds another way to send something out, nothing stops it.",
     href: "/concepts/sandbox",
     link: "What it can reach",
   },
   {
     title: "Where your code goes",
     text: "Your agent sends the change, and the files it reads, to the provider of its model, as it always does. Verdict has no server and collects nothing. It only talks to your code host and, when you update it, to the place you installed it from.",
-    href: "/concepts/sandbox",
-    link: "Who can see what",
+    href: "/help#does-verdict-see-my-code",
+    link: "Who can see your code",
   },
   {
     title: "What stays behind",
@@ -131,7 +131,7 @@ export const facts = [
   },
   {
     title: "What it costs",
-    text: "Nothing. MIT licence, no account, no server. You pay the provider of your model, and you can set a limit.",
+    text: "Verdict costs nothing: MIT licence, no account, no server. Your agent’s model does. In our trial, a full review of seven changed lines cost a bit more than 60 cents. Add --max-cost-usd to limit one review, or set a limit for the month.",
     href: "/guides/cost",
     link: "What a review costs",
   },

@@ -23,10 +23,20 @@ Commit it. From then on, an open finding that is important or worse stops the me
 ```sh
 git add .verdict/config.json
 git commit -qm "Rules for reviews" -- .verdict/config.json
+```
+
+The next review uses it. This one starts your agent, so it costs something:
+
+```sh
 git add cart.js
 verdict fetch-local acme/shop coupon --staged
 verdict run acme/shop local-coupon --agent claude
 verdict record acme/shop local-coupon
+```
+
+Then ask:
+
+```sh
 verdict gate acme/shop local-coupon --max-severity critical
 ```
 

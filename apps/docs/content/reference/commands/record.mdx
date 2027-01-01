@@ -9,12 +9,9 @@ sidebar:
 
 Your agent has written a review. Now Verdict compares it with the change:
 
-{/* shop: change */}
+{/* shop: reviewed-locally */}
 
 ```sh
-git add cart.js
-verdict fetch-local acme/shop work --staged
-verdict run acme/shop local-work --agent claude
 verdict record acme/shop local-work
 ```
 

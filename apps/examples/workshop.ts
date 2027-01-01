@@ -69,6 +69,13 @@ export const REVIEWS = [
   "fixed",
 ] as const;
 
+/** The change, reviewed by the agent as `local-work` and recorded. So it has a cost. */
+export const RUNS = [
+  "reviewed-locally",
+  /** The same one, in a repository with a limit for the month. */
+  "reviewed-with-limit",
+] as const;
+
 /** Where Go keeps what it has built, so that a program on a page starts quickly. */
 const GO = Object.fromEntries(
   Bun.which("go")
@@ -114,6 +121,8 @@ const isReview = (name: string): name is Review =>
   (REVIEWS as readonly string[]).includes(name);
 const isChange = (name: string): name is (typeof CHANGES)[number] =>
   (CHANGES as readonly string[]).includes(name);
+const isRun = (name: string): name is (typeof RUNS)[number] =>
+  (RUNS as readonly string[]).includes(name);
 const isSituation = (name: string): name is Situation =>
   (SITUATIONS as readonly string[]).includes(name);
 
@@ -181,7 +190,12 @@ async function prove(
 
 /** Opens the shop in a situation, or with a review that is recorded as `local-work`. */
 export async function openWorkshop(name: string): Promise<Workshop> {
-  if (!isReview(name) && !isSituation(name) && !isChange(name)) {
+  if (
+    !isReview(name) &&
+    !isSituation(name) &&
+    !isChange(name) &&
+    !isRun(name)
+  ) {
     throw new Error(`there is no situation "${name}"`);
   }
   const root = realpathSync(mkdtempSync(join(PLACE, "verdict-shop-")));
@@ -325,6 +339,21 @@ export async function openWorkshop(name: string): Promise<Workshop> {
       ".verdict/state/local-work/review.json",
       readFileSync(join(HERE, `reviews/${name}.json`), "utf8"),
     );
+    await must(`verdict record ${REPO} local-work`);
+  }
+  if (isRun(name)) {
+    if (name === "reviewed-with-limit") {
+      const defaults = { monthly_budget_usd: 50 };
+      write(
+        ".verdict/config.json",
+        JSON.stringify({ schema_version: "1", defaults }),
+      );
+      await must("git add .verdict/config.json");
+      await must("git commit -qm 'A limit' -- .verdict/config.json");
+    }
+    await must("git add cart.js");
+    await must(`verdict fetch-local ${REPO} work --staged`);
+    await must(`verdict run ${REPO} local-work --agent claude`);
     await must(`verdict record ${REPO} local-work`);
   }
   return {

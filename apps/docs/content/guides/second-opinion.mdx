@@ -5,16 +5,12 @@ seo:
 description: Two reviewers read the whole change apart from each other, and each checks what the other one found. When one is enough, and how to add another.
 ---
 
-By default, your agent reviews twice, and that is on purpose. A model finds something else each time, and it also sees things that aren’t there.
+By default, your agent reviews twice, and that is on purpose. A model finds something else each time, and it also sees things that aren’t there. After [a review](/review/your-changes), `report` says who agreed. It starts no agent:
 
-{/* shop: change */}
+{/* shop: reviewed-locally */}
 
 ```sh
-git add cart.js
-verdict fetch-local acme/shop coupon --staged
-verdict run acme/shop local-coupon --agent claude
-verdict record acme/shop local-coupon
-verdict report acme/shop local-coupon
+verdict report acme/shop local-work
 ```
 
 ```text
@@ -60,16 +56,23 @@ Two runs of the same model share its blind spots. For something delicate, plan r
 ```sh
 git add .verdict/config.json
 git commit -qm "Three reviewers" -- .verdict/config.json
+```
+
+Then one of them writes the review. This starts your agent once:
+
+```sh
 git add cart.js
 verdict fetch-local acme/shop coupon --staged
 verdict run acme/shop local-coupon --agent claude --finders 1
+```
+
+Now plan who checks it. This starts no agent:
+
+```sh
 verdict panel acme/shop local-coupon
 ```
 
 ```text
-…
-» panel (3 from .verdict/config.json)
-…
 » panel: 2 verifiers · 1 findings · 2 dispatches -> .verdict/state/local-coupon/verification/dispatch.md
 ```
 

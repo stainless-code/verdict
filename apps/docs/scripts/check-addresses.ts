@@ -1,22 +1,27 @@
 /**
  * Checks the addresses of the built site: each one in the sitemap has a page that names
- * itself as canonical, and the links of the home page, the 404 page and the
- * repository (`product.linkedFrom`) lead to a page and a heading.
+ * itself as canonical, and each link of each page and of the repository
+ * (`product.linkedFrom`) leads to a file, or to a page and a heading.
  *
  * With `--release`, a wrong link in the repository is a problem and not a note: the
  * READMEs change in the release that puts the site online.
  */
 import { spawnSync } from "node:child_process";
-import { readFileSync, statSync } from "node:fs";
+import { globSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 import { product } from "../product";
 
 const { base: BASE, site: SITE } = product;
-const HREF = new RegExp(`href="${BASE}([^"]*)"`, "gu");
+const HREF = new RegExp(`\\s(?:href|src)="${BASE}(/[^"]*)?"`, "gu");
 const release = process.argv.includes("--release");
 const dist = join(import.meta.dirname, "../dist");
-const read = (file: string): string => readFileSync(join(dist, file), "utf8");
+const texts = new Map<string, string>();
+const read = (file: string): string => {
+  const text = texts.get(file) ?? readFileSync(join(dist, file), "utf8");
+  texts.set(file, text);
+  return text;
+};
 const isFile = (file: string): boolean =>
   statSync(join(dist, file), { throwIfNoEntry: false })?.isFile() ?? false;
 
@@ -56,8 +61,10 @@ for (const address of addresses) {
   }
 }
 
-for (const page of ["index.html", "404.html"]) {
-  for (const [, link = ""] of read(page).matchAll(HREF)) {
+const pages = globSync("**/*.html", { cwd: dist });
+for (const page of pages) {
+  const links = [...read(page).matchAll(HREF)].map(([, link = "/"]) => link);
+  for (const link of new Set(links)) {
     const problem = linkProblem(link);
     if (problem) problems.push(`${page}: ${link} ${problem}`);
   }
@@ -93,5 +100,5 @@ if (problems.length > 0) {
   process.exit(1);
 }
 console.log(
-  `check-addresses: ${addresses.length} pages, ${inRepository.size} links in the repository`,
+  `check-addresses: the links of ${pages.length} pages, ${addresses.length} in the sitemap, ${inRepository.size} links in the repository`,
 );

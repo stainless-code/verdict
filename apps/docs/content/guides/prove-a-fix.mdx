@@ -110,6 +110,72 @@ done: resolved 1 thread(s) -> .verdict/state/12/threads-resolve.json
 gate: PASS
 ```
 
+## Before you commit
+
+It also works for your own change, without a pull request. Only leave out `--staged`: a test runs on the files in your folder, and a staged review is about something else. So `fetch-local --staged` warns that “no VERIFIED claim can land on this bundle”, and a finding stays open there even when the test passes.
+
+Here, you have reviewed your change as in [Your first review](/start/quickstart), and the finding is open. Fix it:
+
+{/* shop: reviewed-locally */}
+
+```js title="cart.js"
+export function total(items, coupon) {
+  let sum = 0;
+  for (const item of items) {
+    sum += item.price * item.quantity;
+  }
+  return sum - (coupon?.amount ?? 0);
+}
+```
+
+Review again under the same name, this time without `--staged`. This starts your agent:
+
+```sh
+git add cart.js
+verdict fetch-local acme/shop work
+verdict run acme/shop local-work --agent claude
+```
+
+Without `--staged`, Verdict reads everything in your folder that isn’t committed. Stage the fix all the same. Otherwise the gate refuses, because an older version is still staged.
+
+From here on, it’s the same as above, with `local-work` in place of `12`. Name the finding and the command:
+
+```json title=".verdict/state/local-work/patch.json"
+{
+  "findingSig": "6a0a0aed4d22ad47ed285bc6c7a0b3741b51f5a8",
+  "verifyCmd": "node --test"
+}
+```
+
+```sh
+verdict verify acme/shop local-work --sandbox
+```
+
+Then claim that it’s fixed, and let Verdict check that:
+
+```json title=".verdict/state/local-work/verification.json"
+[
+  {
+    "sig": "6a0a0aed4d22ad47ed285bc6c7a0b3741b51f5a8",
+    "verdict": "VERIFIED",
+    "verifyCmd": "node --test"
+  }
+]
+```
+
+```sh
+verdict record acme/shop local-work
+verdict gate acme/shop local-work --max-severity important
+```
+
+```text
+…
+  [addressed] important  cart.js:6  Without a coupon this throws, so every normal cart fails. (6a0a0aed)
+…
+gate: PASS — reviewed, but not in HEAD: cart.js
+…
+```
+
 ## It needs `node_modules`
 
 The copy has only what Git knows. Installing in it doesn’t work, because there is no network. Share the folder that you have:
