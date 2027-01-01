@@ -57,7 +57,7 @@ func (v *view) trimClone(src string) (files map[string][]walked, left map[string
 	}
 	err = walkRel(v.cwd, func(p, rel string, d fs.DirEntry) error {
 		switch {
-		case stateOrGit(rel, d.IsDir()), v.leaveOut(src, rel, rel, v.omits):
+		case stateOrGit(rel, d.IsDir()), v.leaveOut(v.cwd, rel, rel, v.omits):
 			left[rel] = true
 			return takeOut(p, d)
 		case d.IsDir():

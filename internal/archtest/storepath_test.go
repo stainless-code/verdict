@@ -73,6 +73,7 @@ var directMutations = map[string]int{
 	"internal/core/run/confine.go":           6,
 	"internal/core/run/ephemeral.go":         2,
 	"internal/core/run/logindb.go":           1,
+	"internal/core/run/pack.go":              3,
 	"internal/core/run/sandbox.go":           2,
 	"internal/curlauth/curlauth.go":          1,
 	"internal/drain/post.go":                 1,

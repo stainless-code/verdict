@@ -5,6 +5,7 @@ package run
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"syscall"
@@ -133,8 +134,12 @@ func TestSharedSnapshotHoldsNoSymlinkAndIsReadOnly(t *testing.T) {
 	if _, ref, _ := confinedRun(t, root, "pi", act); ref != nil {
 		t.Fatalf("review refused: %v", ref)
 	}
-	if want := []string{"snapshot"}; !slices.Equal(found, want) {
-		t.Errorf("the shared snapshot showed %q, want only itself, sealed", found)
+	want := []string{"snapshot"}
+	if packs(runtime.GOOS) { // the agent has the first copy itself, and no other lies there
+		want = nil
+	}
+	if !slices.Equal(found, want) {
+		t.Errorf("the shared snapshot showed %q, want %q", found, want)
 	}
 	assertCheckoutUntouched(t, root)
 }

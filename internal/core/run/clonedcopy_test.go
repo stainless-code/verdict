@@ -88,10 +88,9 @@ func TestAClonedCopyLeavesOutWhatAnAgentMayNotSee(t *testing.T) {
 	}
 }
 
-// Nothing was read while it was cloned, so all of it is read before the agent
-// starts.
-func TestACloneThatIsNotWhatVerdictWroteIsRefused(t *testing.T) {
-	t.Parallel()
+// withALinkMore adds what is no file to the changes. A copy made file by file
+// leaves a link out and says so.
+func withALinkMore() map[string]func(*testing.T, string) {
 	changes := maps.Clone(changesOfTheFirst)
 	changes["a link more"] = func(t *testing.T, dir string) {
 		t.Helper()
@@ -99,7 +98,14 @@ func TestACloneThatIsNotWhatVerdictWroteIsRefused(t *testing.T) {
 			t.Skipf("no symlink here: %v", err)
 		}
 	}
-	for name, change := range changes {
+	return changes
+}
+
+// Nothing was read while it was cloned, so all of it is read before the agent
+// starts.
+func TestACloneThatIsNotWhatVerdictWroteIsRefused(t *testing.T) {
+	t.Parallel()
+	for name, change := range withALinkMore() {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			ws, root := cloning(t, map[string]string{"a.go": asWritten, "b.go": asWritten})

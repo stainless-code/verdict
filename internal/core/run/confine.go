@@ -77,6 +77,7 @@ type workspace struct {
 	clone    func(from, to string) error
 	env      map[string]string
 	sums     contenttree.Sums // of tree
+	pack     *pack
 	deadline time.Time
 	base     string
 	tree     string
@@ -126,17 +127,26 @@ func (w *workspace) canonical(ctx context.Context, secrets *withheld, timeout in
 	defer w.mu.Unlock()
 	if !w.taken {
 		w.taken = true
-		sctx, cancel := context.WithTimeout(ctx, time.Duration(timeout)*time.Second)
-		defer cancel()
-		w.tree, w.err = w.take(sctx, secrets)
-		if errors.Is(sctx.Err(), context.DeadlineExceeded) {
-			w.err = errSnapshotTimeout
-			if w.tree != "" && contenttree.RemoveTree(w.tree) == nil {
-				w.tree = ""
-			}
-		}
+		w.err = w.takeWithin(ctx, secrets, time.Duration(timeout)*time.Second)
 	}
 	return w.tree, w.err
+}
+
+func (w *workspace) takeWithin(ctx context.Context, secrets *withheld, limit time.Duration) error {
+	ctx, cancel := context.WithTimeout(ctx, limit)
+	defer cancel()
+	var err error
+	w.tree, err = w.take(ctx, secrets)
+	if err == nil && packs(runtime.GOOS) {
+		err = w.packUp(ctx)
+	}
+	if !errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		return err
+	}
+	if w.tree != "" && contenttree.RemoveTree(w.tree) == nil {
+		w.tree = ""
+	}
+	return errSnapshotTimeout //nolint:wrapcheck // a name of this package
 }
 
 func (w *workspace) take(ctx context.Context, secrets *withheld) (string, error) {
@@ -348,12 +358,13 @@ func tempDir(env map[string]string, goos string) string {
 func (w *workspace) close() error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	tree := w.tree
-	w.tree = ""
-	if tree == "" {
-		return nil
+	tree, pack := w.tree, w.pack
+	w.tree, w.pack = "", nil
+	err := pack.close()
+	if tree != "" {
+		err = errors.Join(err, contenttree.RemoveTree(tree))
 	}
-	if err := contenttree.RemoveTree(tree); err != nil {
+	if err != nil {
 		return jq.Sealed("remove "+tree, err)
 	}
 	return nil
@@ -374,6 +385,8 @@ type view struct {
 	omits   [][]string
 	root    *os.Root
 	clone   func(from, to string) error
+	first   func() string // hands over the first copy, if nobody has it yet
+	pack    *pack
 	pins    []pin
 	// writable leaves the files of the tree open. Otherwise each is made read-only.
 	writable bool
@@ -401,6 +414,9 @@ func (w *workspace) cleanTree(ctx context.Context, bundle string, timeout int) (
 		return "", nil, err
 	}
 	secrets.left = w.secrets.sorted()
+	if w.pack != nil { // each copy is compared with what was packed
+		return "", secrets, nil
+	}
 	return tree, secrets, w.unchanged(tree)
 }
 
@@ -422,6 +438,7 @@ func (w *workspace) open(ctx context.Context, bundle, own string, timeout int, o
 		wrapper: wrapper, cwd: filepath.Join(wrapper, w.name), tmp: filepath.Join(wrapper, privateTmp), rel: rel,
 		dropped: slices.Clone(w.dropped), masked: w.masked.sorted(), secrets: secrets,
 		omits: configPatterns(omits), writable: w.writable, clone: w.clone,
+		pack: w.pack, first: w.handOver,
 	}
 	if above := foreignConfigAbove(v.cwd); above != "" {
 		return nil, jq.Sealed("place the view", errors.Join(refuseAbove(above, "TMPDIR"), contenttree.RemoveTree(wrapper)))
