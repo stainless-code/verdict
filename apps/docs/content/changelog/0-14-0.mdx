@@ -1,0 +1,28 @@
+---
+title: Verdict 0.14.0
+seo:
+  title: Verdict 0.14.0, what changed
+description: "A finding and a trial review are printed as text that you can read, and several messages say more clearly what is wrong."
+type: changelog
+slug: changelog/0-14-0
+date: 2027-01-01
+changelog:
+  version: 0.14.0
+---
+
+## Changed
+
+- **`verdict show` prints a finding as text,** and no JSON any more: what it says, where, how sure it is, and what became of it. `--json` has every field, as before. [Look at one finding](/reference/commands/show)
+- **`verdict demo` prints only the review,** without HTML, comments and the source of a diagram. `--json` has all of it.
+
+## Clearer messages
+
+- **`run` with two reviewers names the mistakes** in an answer that stayed invalid, up to three of them. Before, it only counted them.
+- **`doctor` without a login says “not checked”.** Before, it blamed a token that wasn’t there.
+- **A command without a target names your newest local review,** when the repository has no remote.
+
+## Look at this before you update
+
+Does a script of yours read what `verdict show` prints? Add `--json`. The finding is in `data.item` there. [Update to a new version](/reference/updating#014-does-a-script-read-show) has both lines.
+
+Every detail is in [the release on GitHub](https://github.com/stainless-code/verdict/releases/tag/v0.14.0).

@@ -18,7 +18,7 @@ That shows what would happen. To install one exact version, such as for your CI:
 {/* not run: installs */}
 
 ```sh
-npm i -g @stainless-code/verdict@0.13.4
+npm i -g @stainless-code/verdict@0.14.0
 ```
 
 This page has the steps for each version that breaks something. [The changelog](/changelog) has everything else.
@@ -30,6 +30,17 @@ After an update, get the change again before you go on with an open review. An o
 ```sh
 verdict fetch acme/shop 12
 ```
+
+## 0.14: does a script read `show`?
+
+`verdict show` prints text for people now, and no JSON. A script needs `--json`:
+
+| Before | Now |
+| --- | --- |
+| `verdict show acme/shop 12 --sig 6a0a0aed` | `verdict show acme/shop 12 --sig 6a0a0aed --json` |
+| The finding was the whole output | It is in `data.item` |
+
+With `--json`, nothing has changed. `demo` also prints only the text now, and `--json` has the rest as before.
 
 ## 0.13.4: what did your backtests cost?
 

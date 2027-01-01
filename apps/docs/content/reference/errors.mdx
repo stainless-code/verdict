@@ -1392,9 +1392,9 @@ The review has changed since it was checked.
 
 ### `repair-exhausted`
 
-Your agent got a list of mistakes and wrote the same review again.
+Your agent got a list of mistakes in its review, and the next try wasn’t right either. The message names up to three of them, with their place in the answer, such as `$.findings[0].severity: unknown severity "blocker"`.
 
-**Do this:** Run it again, or take a larger model.
+**Do this:** Run it again, or take a larger model. When it’s the same mistake each time, look at your own instructions for the agent.
 
 ### `report-failed`
 
@@ -1716,7 +1716,7 @@ There is no Verdict for this system.
 
 This isn’t the number of a version.
 
-**Do this:** Write it like `--version 0.13.4`.
+**Do this:** Write it like `--version 0.14.0`.
 
 ### `upgrade-failed`
 
