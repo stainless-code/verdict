@@ -426,6 +426,8 @@ func sdkGitAnswer(cmd *verdict.Command) (verdict.CommandResult, bool) {
 		return verdict.CommandResult{Stdout: "worktree " + dir + "\x00\x00"}, true
 	case "read-tree", "ls-files", "update-index", "hash-object":
 		return verdict.CommandResult{}, true
+	case "config": // git's answer where the key is not set
+		return verdict.CommandResult{ExitCode: 1}, true
 	case "add", "diff":
 		return verdict.CommandResult{}, isContentRead(cmd)
 	}
