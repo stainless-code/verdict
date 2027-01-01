@@ -1,5 +1,21 @@
 # @stainless-code/verdict
 
+## 0.13.2
+
+### Patch Changes
+
+- 6bf3cca: On Linux, verdict no longer gives up on its sandbox after three quick tries when other programs create or delete folders in your home or `~/.cache` meanwhile.
+
+  It tries again for about ten seconds now, with a longer pause each time. Before, a busy computer could use up all three tries within a second, and nothing ran. It still starts your command, or the agent, only once.
+
+- cd07d92: With `run --max-cost-usd` and two reviewers, one that ended at its limit no longer holds back half of what is left.
+
+  It starts nothing more, but until it had wound up, `run` still counted it as one that may. A reviewer that started in that moment got half of the rest instead of all of it, and could end at its own limit too early. The limit itself was kept.
+
+- 7efe6f3: The copy in which `verdict verify` runs your command holds only what it opened and checked in your checkout.
+
+  `verify` now makes its copy the way `run` does: it opens each tracked file once, checks that no link has taken its place or that of a folder above it, and lets git work on the copy only. A file that is replaced by a link while the copy is made is refused, or in the copy as it was before. What the copy holds and the tree that a receipt names stay the same.
+
 ## 0.13.1
 
 ### Patch Changes
