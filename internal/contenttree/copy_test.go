@@ -333,6 +333,12 @@ func TestRemoveTreeRemovesWhatACommandShut(t *testing.T) {
 	write(t, dir, "a/unreadable/file", "x\n")
 	kept := filepath.Join(t.TempDir(), "kept")
 	write(t, filepath.Dir(kept), "kept", "x\n")
+	shut(t, filepath.Dir(kept), "kept", 0o444) // RemoveTree would give it 0600
+	t.Cleanup(func() { shut(t, filepath.Dir(kept), "kept", 0o600) })
+	before, err := os.Stat(kept)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := os.Symlink(kept, filepath.Join(dir, "a", "link")); err != nil {
 		t.Logf("no symlink here: %v", err)
 	}
@@ -348,7 +354,7 @@ func TestRemoveTreeRemovesWhatACommandShut(t *testing.T) {
 	if _, err := os.Lstat(dir); !os.IsNotExist(err) {
 		t.Errorf("the tree is still there: %v", err)
 	}
-	if info, err := os.Stat(kept); err != nil || info.Mode().Perm()&0o200 == 0 {
+	if info, err := os.Stat(kept); err != nil || info.Mode() != before.Mode() {
 		t.Errorf("what a link led to was changed: %v, %v", info, err)
 	}
 }

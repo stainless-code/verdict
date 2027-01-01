@@ -16,8 +16,9 @@ import (
 )
 
 // This file is the copy as verdict made it before [contenttree.Git.Copy]: a git
-// worktree of the content, from which whatever no agent may see is removed. It
-// is here to be compared with, and nothing else runs it.
+// worktree of the content, which git names and checks, and from which whatever
+// no agent may see is removed. It is here to be compared with, and nothing else
+// runs it.
 
 const ownerBits = 0o700
 

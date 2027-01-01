@@ -61,9 +61,12 @@ type Git struct {
 	Env     []string
 }
 
+// recheck is set where Root is a working tree that verdict made and git cannot
+// tell by itself.
 type recheck struct {
 	gitDir  string
 	reclean []string
+	fresh   bool // its files are the checkout's bytes, which git has not cleaned
 }
 
 // Content is what a snapshot holds and what it left out.

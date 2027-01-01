@@ -21,8 +21,8 @@ type Launch struct {
 // launch printed when it ended by itself, empty for one that was stopped.
 //
 // A launch that ran nothing because an entry came or went while bubblewrap
-// built the sandbox ([ChurnError]) is planned anew and tried again, a few
-// times at most. bubblewrap opens every path it mounts when it reaches it, so
+// built the sandbox ([ChurnError]) is planned anew and tried again, for some
+// seconds at most. bubblewrap opens every path it mounts when it reaches it, so
 // an entry the host removes between its look and its mount fails the whole
 // launch, even where the bind is `-try`. The new plan lists the directories
 // again, and the gate holds it to the earlier plans too ([Tries]). Nothing else

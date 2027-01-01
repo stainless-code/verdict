@@ -20,10 +20,12 @@ const claudeStopped = `{"type":"result","subtype":"error_max_budget_usd","is_err
 	`"errors":["Reached maximum budget ($1.5)"],"total_cost_usd":1.6}`
 
 // pricing is a pair of finders and cross-checkers that say what each launch
-// cost. stops names the phase whose first launch ends at its own limit.
+// cost. stops names the phase whose first launch ends at its own limit, once
+// the second finder has started with its part too.
 type pricing struct {
 	*phaseCommander
 	limits map[string][]string
+	second chan struct{}
 	each   string
 	stops  string
 	mu     sync.Mutex
@@ -34,8 +36,15 @@ func (p *pricing) Run(ctx context.Context, cmd *core.Command) (core.Result, erro
 	p.mu.Lock()
 	first := len(p.limits[phase]) == 0
 	p.limits[phase] = append(p.limits[phase], limitOf(cmd.Argv))
+	if first && phase == "x-finder-2" {
+		close(p.second)
+	}
 	p.mu.Unlock()
 	if first && phase == p.stops {
+		select {
+		case <-p.second:
+		case <-ctx.Done():
+		}
 		return core.Result{ExitCode: 1, Stdout: claudeStopped}, nil
 	}
 	res, err := p.phaseCommander.Run(ctx, cmd)
@@ -53,7 +62,7 @@ func limitOf(argv []string) string {
 func pricedPair(t *testing.T, limit, each, stops string) (*core.RunRequest, *pricing) {
 	t.Helper()
 	req, inner := coordinatorFixture(t)
-	cmdr := &pricing{phaseCommander: inner, limits: map[string][]string{}, each: each, stops: stops}
+	cmdr := &pricing{phaseCommander: inner, limits: map[string][]string{}, second: make(chan struct{}), each: each, stops: stops}
 	req.Commander, req.MaxCostUSD = cmdr, limit
 	return req, cmdr
 }
@@ -157,12 +166,14 @@ func halves(t *testing.T) (*state, *purse, *purse) {
 	return st, one.purse, two.purse
 }
 
-func (p *purse) cost(st *state, usd string) {
+func (p *purse) cost(st *state, usd string) { p.costAnd(st, usd, false) }
+
+func (p *purse) costAnd(st *state, usd string, over bool) {
 	p.settle(func() (agentusage.Measurement, bool) {
 		measured := agentusage.Measurement{USD: usd}
 		st.meter.add(measured)
 		return measured, true
-	})
+	}, over)
 }
 
 func requireShare(t *testing.T, ref *core.RefusalError, p *purse, want string) {
@@ -241,6 +252,43 @@ func TestAPartThatIsSpentAlreadyIsNoPart(t *testing.T) {
 			t.Errorf("after $%s of $1: draw = %v, want none", cost, ref)
 		}
 	}
+}
+
+// A reviewer that ended at its limit starts nothing more, so it keeps no part
+// for itself while it winds up.
+func TestAReviewerAtItsLimitKeepsNoPart(t *testing.T) {
+	t.Parallel()
+	st, one, two := halves(t)
+	one.costAnd(st, "0.6", true)
+	requireShare(t, two.draw(st), two, "0.4")
+}
+
+// Should it start once more after all, its part counts again.
+func TestAReviewerThatDrawsAgainKeepsItsPart(t *testing.T) {
+	t.Parallel()
+	st, one, two := halves(t)
+	one.costAnd(st, "0.2", true)
+	two.cost(st, "0.1")
+	requireShare(t, one.draw(st), one, "0.35")
+	requireShare(t, two.draw(st), two, "0.35")
+}
+
+// The other one need not wait for it either.
+func TestNobodyWaitsForAReviewerAtItsLimit(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		st, one, two := halves(t)
+		two.cost(st, "0.5")
+		var ref *core.RefusalError
+		go func() { ref = two.draw(st) }()
+		synctest.Wait()
+		one.costAnd(st, "0.48", true)
+		synctest.Wait()
+		defer one.leave()
+		if ref == nil || !strings.Contains(ref.Message, "leaves $0.02 for the next launch") {
+			t.Errorf("draw = %v, want a refusal at once", ref)
+		}
+	})
 }
 
 // Without its cost the second start could not be held to the limit.

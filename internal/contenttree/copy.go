@@ -39,10 +39,12 @@ type File struct {
 	Kind Kind
 }
 
-const (
-	readOnlyDir  os.FileMode = 0o500
-	readOnlyFile os.FileMode = 0o400
-	readOnlyExec os.FileMode = 0o500
+// modes are those of what a copy makes.
+type modes struct{ dir, file, exec os.FileMode }
+
+var (
+	readOnly = modes{dir: 0o500, file: 0o400, exec: 0o500}
+	writable = modes{dir: dirPerm, file: filePerm, exec: execPerm}
 )
 
 // Copy writes the checkout's content into dest, an empty directory, read-only
@@ -65,7 +67,7 @@ func (g Git) Copy(ctx context.Context, dest string, take func(File) bool) (Sums,
 	if err != nil {
 		return nil, err
 	}
-	c := copying{git: g, dest: dest, index: entries}
+	c := copying{git: g, dest: dest, index: entries, modes: readOnly}
 	if c.files, err = c.look(ctx, entries); err != nil {
 		return nil, err
 	}
@@ -99,6 +101,7 @@ func (c *copying) sums() Sums {
 type found struct {
 	entry
 
+	now     string // the mode git gives the file on disk
 	kind    Kind
 	sum     [sha256.Size]byte
 	exec    bool
@@ -106,11 +109,11 @@ type found struct {
 	written bool
 }
 
-func (f *found) perm() os.FileMode {
+func (m modes) of(f *found) os.FileMode {
 	if f.exec {
-		return readOnlyExec
+		return m.exec
 	}
-	return readOnlyFile
+	return m.file
 }
 
 type copying struct {
@@ -122,6 +125,7 @@ type copying struct {
 	files []found
 
 	convert []*found
+	modes   modes
 	mu      sync.Mutex
 }
 
@@ -152,7 +156,7 @@ func (c *copying) fill(ctx context.Context, dirs []string) error {
 		return err
 	}
 	for _, dir := range slices.Backward(dirs) {
-		if err := os.Chmod(dir, readOnlyDir); err != nil {
+		if err := os.Chmod(dir, c.modes.dir); err != nil {
 			return jq.Sealed("make "+dir+" read-only", err)
 		}
 	}
@@ -179,7 +183,7 @@ func (c *copying) makeDirs() ([]string, error) {
 	dirs, made := []string{c.dest}, ownDirs(nil)
 	for _, name := range c.dirNames() {
 		dir := c.to(name)
-		isNew, err := made.mkdir(dir)
+		isNew, err := made.mkdir(dir, c.modes.dir|ownerDirPerm)
 		if err != nil {
 			return nil, jq.Sealed(opCreate+dir, err)
 		}
@@ -193,8 +197,8 @@ func (c *copying) makeDirs() ([]string, error) {
 type ownDirs []fs.FileInfo
 
 // mkdir makes dir, unless it is one that o made already.
-func (o *ownDirs) mkdir(dir string) (isNew bool, err error) {
-	err = storepath.Mkdir(dir, ownerDirPerm)
+func (o *ownDirs) mkdir(dir string, perm os.FileMode) (isNew bool, err error) {
+	err = storepath.Mkdir(dir, perm)
 	if errors.Is(err, fs.ErrExist) && o.has(dir) {
 		return false, nil
 	}

@@ -58,11 +58,15 @@ func (g Git) name(ctx context.Context, entries, kept []entry, copyTo string) (st
 }
 
 func (g Git) records(ctx context.Context, records *bytes.Buffer, entries, kept []entry, copyTo string) (staged, error) {
-	if err := g.restore(ctx, kept, copyTo); err != nil {
+	put := g.copied
+	if copyTo == "" {
+		put = g.stage
+	}
+	st, err := put(ctx, records, entries, copyTo)
+	if err != nil {
 		return staged{}, err
 	}
-	st, err := g.stage(ctx, records, entries, copyTo)
-	if err != nil {
+	if err := g.restore(ctx, kept, copyTo); err != nil {
 		return staged{}, err
 	}
 	for _, e := range kept {
@@ -195,59 +199,42 @@ func (b *hashBatch) add(file, mode string, e entry) {
 	b.modes[file] = [2]string{mode, e.path}
 }
 
-func (g Git) stage(ctx context.Context, records *bytes.Buffer, entries []entry, copyTo string) (staged, error) {
+// stage names what the checkout has now, without a copy.
+func (g Git) stage(ctx context.Context, records *bytes.Buffer, entries []entry, _ string) (staged, error) {
 	batch := hashBatch{modes: map[string][2]string{}, index: entries}
 	for _, e := range entries {
-		if err := g.stageEntry(ctx, records, &batch, e, copyTo); err != nil {
+		if err := g.stageEntry(ctx, records, &batch, e); err != nil {
 			return staged{}, err
 		}
 	}
-	return g.hashFiles(ctx, records, &batch, copyTo)
+	return g.hashFiles(ctx, records, &batch, "")
 }
 
-func (g Git) stageEntry(ctx context.Context, records *bytes.Buffer, batch *hashBatch, e entry, copyTo string) error {
+func (g Git) stageEntry(ctx context.Context, records *bytes.Buffer, batch *hashBatch, e entry) error {
 	if e.mode == gitlinkMode {
 		fmt.Fprintf(records, recordFmt, e.mode, e.id, e.path)
-		return makeDir(copyTo, e.path)
-	}
-	info, err := os.Lstat(g.path(e.path))
-	if os.IsNotExist(err) {
 		return nil
 	}
-	if err != nil {
+	info, err := os.Lstat(g.path(e.path))
+	switch {
+	case os.IsNotExist(err):
+		return nil
+	case err != nil:
 		return jq.Sealed("inspect "+e.path, err)
-	}
-	mode, src, err := g.source(e, info, copyTo)
-	if err != nil {
-		return err
-	}
-	if mode == symlinkMode && src == "" {
-		return g.stageLink(ctx, records, e.path)
-	}
-	if src != "" {
-		batch.add(src, mode, e)
+	case info.Mode()&fs.ModeSymlink != 0:
+		target, err := os.Readlink(g.path(e.path))
+		if err != nil {
+			return jq.Sealed("read link "+e.path, err)
+		}
+		return g.stageLink(ctx, records, e.path, target)
+	case info.Mode().IsRegular():
+		batch.add(g.path(e.path), fileModeOf(e, info), e)
 	}
 	return nil
 }
 
 func (g Git) path(rel string) string {
 	return filepath.Join(g.Root, filepath.FromSlash(rel))
-}
-
-func (g Git) source(e entry, info fs.FileInfo, copyTo string) (mode, src string, err error) {
-	from := g.path(e.path)
-	switch {
-	case info.Mode()&fs.ModeSymlink != 0:
-		return symlinkMode, "", copyLinkTo(from, copyTo, e.path)
-	case !info.Mode().IsRegular():
-		return "", "", nil
-	}
-	mode = fileModeOf(e, info)
-	if copyTo == "" {
-		return mode, from, nil
-	}
-	to := filepath.Join(copyTo, filepath.FromSlash(e.path))
-	return mode, to, copyFile(from, to, mode == execMode)
 }
 
 // fileModeOf is the index mode of a regular file. Windows has no exec bit
@@ -263,11 +250,7 @@ func fileModeOf(e entry, info fs.FileInfo) string {
 	return fileMode
 }
 
-func (g Git) stageLink(ctx context.Context, records *bytes.Buffer, path string) error {
-	target, err := os.Readlink(g.path(path))
-	if err != nil {
-		return jq.Sealed("read link "+path, err)
-	}
+func (g Git) stageLink(ctx context.Context, records *bytes.Buffer, path, target string) error {
 	id, err := g.hashStdin(ctx, strings.NewReader(target))
 	if err != nil {
 		return err
@@ -293,7 +276,7 @@ func (g Git) restoreEntry(ctx context.Context, e entry, copyTo string) error {
 	if err := storepath.MkdirAll(filepath.Dir(to), dirPerm); err != nil {
 		return jq.Sealed(opCreate+filepath.Dir(to), err)
 	}
-	file, err := os.OpenFile(to, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, perm(e.mode == execMode))
+	file, err := createNew(to, e.mode == execMode)
 	if err != nil {
 		return jq.Sealed(opCreate+to, err)
 	}

@@ -29,15 +29,15 @@ func (c *copying) fromGit(ctx context.Context) error {
 		return err
 	}
 	for _, f := range late {
-		if err := f.finish(c.to(f.path)); err != nil {
+		if err := f.finish(c.to(f.path), c.modes.of(f)); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func (f *found) finish(name string) error {
-	if err := os.Chmod(name, f.perm()); err != nil {
+func (f *found) finish(name string, mode os.FileMode) error {
+	if err := os.Chmod(name, mode); err != nil {
 		return jq.Sealed("make the copy read-only", err)
 	}
 	if err := f.sumOf(name); err != nil {
@@ -69,6 +69,12 @@ func (c *copying) converted(ctx context.Context, blobs map[string]string) error 
 	if len(c.convert) == 0 {
 		return c.git.writeCleaned(ctx, blobs)
 	}
+	return c.withGitIn(ctx, func(in Git) error { return c.convertIn(ctx, in, blobs) })
+}
+
+// withGitIn has git take the copy for its working tree, with the attributes of
+// the checkout.
+func (c *copying) withGitIn(ctx context.Context, do func(in Git) error) error {
 	res, err := c.git.run(ctx, "", "rev-parse", "--absolute-git-dir")
 	if err != nil {
 		return err
@@ -78,8 +84,8 @@ func (c *copying) converted(ctx context.Context, blobs map[string]string) error 
 		return err
 	}
 	in := c.git
-	in.Root, in.recheck = c.dest, &recheck{gitDir: strings.TrimRight(res.Stdout, "\r\n")}
-	if err := c.convertIn(ctx, in, blobs); err != nil {
+	in.Root, in.recheck = c.dest, &recheck{gitDir: strings.TrimRight(res.Stdout, "\r\n"), fresh: true}
+	if err := do(in); err != nil {
 		return err
 	}
 	for _, name := range lent {

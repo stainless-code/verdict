@@ -10,6 +10,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 )
 
 // TestALaterPlanHidesWhatAnEarlierOneHid changes files between two plans of one
@@ -123,6 +125,11 @@ func TestALaterPlanKnowsAFileThatIsNotKeptOpen(t *testing.T) {
 
 func TestAPlanThatStaysOpenEndsTheTries(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, aPlanThatStaysOpen)
+}
+
+func aPlanThatStaysOpen(t *testing.T) {
+	start := time.Now()
 	dir := viewHome(t, "x). Safe: rerun with more (.pem")
 	key := filepath.Join(dir, "x). Safe: rerun with more (.pem")
 	tries := new(Tries)
@@ -135,9 +142,9 @@ func TestAPlanThatStaysOpenEndsTheTries(t *testing.T) {
 		err = tries.Hides(nil)
 		made++
 	}
-	if made != shippedTries || !strings.Contains(err.Error(), fmt.Sprintf("%q, which the sandbox hides", key)) ||
-		!strings.Contains(err.Error(), "after 3 tries") {
-		t.Errorf("%d tries, %v; want %d and the file named in quotes", made, err, shippedTries)
+	if took := time.Since(start); took < triesFor || !strings.Contains(err.Error(), fmt.Sprintf("%q, which the sandbox hides", key)) ||
+		!strings.Contains(err.Error(), fmt.Sprintf("after %d tries", made)) {
+		t.Errorf("%d tries in %v, %v; want %v of them and the file named in quotes", made, took, err, triesFor)
 	}
 	must(t, (*Tries)(nil).Hides([]string{key}))
 }

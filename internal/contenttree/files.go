@@ -2,7 +2,6 @@ package contenttree
 
 import (
 	"errors"
-	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -30,66 +29,25 @@ func perm(exec bool) os.FileMode {
 	return filePerm
 }
 
-func makeDir(base, rel string) error {
-	if base == "" {
-		return nil
-	}
-	dir := filepath.Join(base, filepath.FromSlash(rel))
-	if err := storepath.MkdirAll(dir, dirPerm); err != nil {
-		return jq.Sealed(opCreate+dir, err)
-	}
-	return nil
-}
-
 func writeFile(to string, body []byte, exec bool) error {
 	if err := storepath.MkdirAll(filepath.Dir(to), dirPerm); err != nil {
 		return jq.Sealed(opCreate+filepath.Dir(to), err)
 	}
-	if err := os.WriteFile(to, body, perm(exec)); err != nil {
+	file, err := createNew(to, exec)
+	if err != nil {
+		return jq.Sealed(opCreate+to, err)
+	}
+	_, err = file.Write(body)
+	if err := errors.Join(err, file.Close()); err != nil {
 		return jq.Sealed("write "+to, err)
 	}
 	return nil
 }
 
-func copyFile(from, to string, exec bool) error {
-	if err := storepath.MkdirAll(filepath.Dir(to), dirPerm); err != nil {
-		return jq.Sealed(opCreate+filepath.Dir(to), err)
-	}
-	src, err := os.Open(from)
-	if err != nil {
-		return jq.Sealed("open "+from, err)
-	}
-	defer func() { _ = src.Close() }()
-	dst, err := os.OpenFile(to, os.O_WRONLY|os.O_CREATE|os.O_EXCL, perm(exec))
-	if err != nil {
-		return jq.Sealed(opCreate+to, err)
-	}
-	_, cerr := io.Copy(dst, src)
-	if err := errors.Join(cerr, dst.Close()); err != nil {
-		return jq.Sealed("copy "+from, err)
-	}
-	return nil
-}
-
-// copyLinkTo recreates the symbolic link at from under base, when base is
-// set; where links cannot be made (Windows without the privilege) it writes
-// the target as a file, as git does with core.symlinks off.
-func copyLinkTo(from, base, rel string) error {
-	if base == "" {
-		return nil
-	}
-	target, err := os.Readlink(from)
-	if err != nil {
-		return jq.Sealed("read link "+from, err)
-	}
-	to := filepath.Join(base, filepath.FromSlash(rel))
-	if err := storepath.MkdirAll(filepath.Dir(to), dirPerm); err != nil {
-		return jq.Sealed(opCreate+filepath.Dir(to), err)
-	}
-	if os.Symlink(target, to) == nil {
-		return nil
-	}
-	return writeFile(to, []byte(target), false)
+// createNew creates a file of a copy. Nothing may have its name yet, not even a
+// link: two paths of the index can be one name on the disk.
+func createNew(to string, exec bool) (*os.File, error) {
+	return os.OpenFile(to, os.O_WRONLY|os.O_CREATE|os.O_EXCL, perm(exec)) //nolint:wrapcheck // the callers name the file
 }
 
 func moveEntries(staging, dest string) error {

@@ -1,6 +1,7 @@
 package verifycore
 
 import (
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -90,6 +91,33 @@ func checkPlannedAgain(t *testing.T, message string) {
 	}
 	if got := launchCount(t, launches); got != 2 {
 		t.Errorf("launches = %d, want 2: the failed one and the one made again", got)
+	}
+}
+
+// deadlines notes the time limit of every launch.
+type deadlines struct {
+	coreexec.Watchdog
+
+	at []time.Time
+}
+
+func (d *deadlines) Run(ctx context.Context, cmd *core.Command) (core.Result, error) {
+	at, _ := ctx.Deadline()
+	d.at = append(d.at, at)
+	return d.Watchdog.Run(ctx, cmd)
+}
+
+func TestEachLaunchHasTheWholeTimeout(t *testing.T) {
+	requireBwrap(t)
+	relaunchBwrap(t, 2, bwrapMountRace, "")
+	s := prepareSwapSandbox(t, homeOutsideTmp(t))
+	var launched deadlines
+	res, ref := runCommand(t.Context(), &launched, `: `+relaunchMarker+`; echo ran`, 60, s.root, s.env, s.sb)
+	if ref != nil || res.Stdout != "ran\n" || len(launched.at) != 3 {
+		t.Fatalf("run = %q, ref = %v, %d launches; want the third one to run it", res.Stdout, ref, len(launched.at))
+	}
+	if !launched.at[0].Before(launched.at[1]) || !launched.at[1].Before(launched.at[2]) {
+		t.Errorf("the launches end at %v, want that the tries before one cost it no time", launched.at)
 	}
 }
 
