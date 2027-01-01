@@ -287,6 +287,27 @@ printf '{}]}\n'`, code: "extension-limit", wantInText: "201 candidates"},
 	}
 }
 
+// slowToStart is a busy machine: the program's limit is over before it starts.
+type slowToStart struct{ coreexec.Watchdog }
+
+func (s slowToStart) Run(ctx context.Context, cmd *core.Command) (core.Result, error) {
+	if cmd.MemoryCap == 0 { // the look whether the sandbox works
+		return s.Watchdog.Run(ctx, cmd)
+	}
+	<-ctx.Done()
+	return core.Result{}, &core.StartError{Err: ctx.Err()}
+}
+
+func TestALimitThatIsOverBeforeTheStartIsNamed(t *testing.T) {
+	requireSandbox(t)
+	ext := fixture(t, "exit 0")
+	ext.TimeoutSeconds = 1
+	h := host(t, "")
+	h.Commander = slowToStart{}
+	_, err := h.Scan(t.Context(), &ext, content())
+	wantRefusal(t, err, "extension-limit", "time limit of 1 seconds was over before the program started")
+}
+
 func TestOutputOverTheCapStopsTheProgram(t *testing.T) {
 	requireSandbox(t)
 	ext := fixture(t, "cat >/dev/null\nhead -c 2000000 /dev/zero\nexec sleep 600")

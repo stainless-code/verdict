@@ -813,7 +813,7 @@ Fix: install the program outside the checkout, make it executable, and point the
 
 ## `extension-limit`
 
-Cause: the extension passed its wall-clock, CPU or memory limit, printed over 1 MiB to stdout or stderr, wrote a file over the size limit, or returned over 200 candidates.
+Cause: the extension passed its wall-clock, CPU or memory limit, printed over 1 MiB to stdout or stderr, wrote a file over the size limit, or returned over 200 candidates. `was over before the program started` means that the computer was too busy to start it within `timeout_seconds`.
 
 Fix: raise `timeout_seconds`, `cpu_seconds` or `memory_mib` on the entry, or review a smaller change. The output and candidate caps are fixed.
 

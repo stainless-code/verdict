@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -247,6 +248,9 @@ func (h *Host) run(ctx context.Context, l *launch, input []byte) ([]byte, error)
 	switch {
 	case ctx.Err() != nil:
 		return nil, ctx.Err()
+	case err != nil && errors.Is(runCtx.Err(), context.DeadlineExceeded):
+		return nil, refuseExtensionf(codeLimit, ext.Name, "its time limit of %d seconds was over before the program started: %v",
+			ext.TimeoutSeconds, err)
 	case err != nil:
 		return nil, refuseExtensionf(codeSandbox, ext.Name, "the program could not be run: %v", err)
 	}
