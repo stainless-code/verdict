@@ -17,7 +17,8 @@ func TestPlainShowsWhatAPersonCanRead(t *testing.T) {
 			"> Basis: 0 reproduced · 2 ran · 0 walked · 0 pointed · 1 said · 0 rules cited\n",
 			"> Basis: 2 ran · 1 said (the agent's word alone)",
 		},
-		"a comment in code": {"1. never closes `<!--` here\n2. and `` `<!-- x -->` ``\n", "1. never closes `<!--` here\n2. and `` `<!-- x -->` ``"},
+		"a comment in code":   {"1. never closes `<!--` here\n2. and `` `<!-- x -->` ``\n", "1. never closes `<!--` here\n2. and `` `<!-- x -->` ``"},
+		"empty lines in code": {"a\n\n\n<!-- x -->\n\nb\n```\nx\n\n\n\ny\n```\n", "a\n\nb\n```\nx\n\n\n\ny\n```"},
 		"an escaped backtick": {
 			"1. Escape \\` first, since `<!--` opens a comment.\n2. more\n", "1. Escape \\` first, since `<!--` opens a comment.\n2. more",
 		},

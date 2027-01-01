@@ -17,7 +17,7 @@ func plain(body string) string {
 	if p.footer > 0 {
 		p.out = p.out[:p.footer-1]
 	}
-	return p.text()
+	return p.joined()
 }
 
 type plainText struct {
@@ -80,8 +80,16 @@ func (p *plainText) prose(line string) {
 	if shown == "" && strings.TrimSpace(line) != "" {
 		return
 	}
-	p.out = append(p.out, shown)
+	p.text(shown)
 	p.inside = p.inside || !isTitle && strings.TrimSpace(shown) != ""
+}
+
+// text adds a line of prose, where one empty line in a row is enough. Code
+// keeps its own.
+func (p *plainText) text(line string) {
+	if line != "" || len(p.out) == 0 || p.out[len(p.out)-1] != "" {
+		p.out = append(p.out, line)
+	}
 }
 
 func (p *plainText) keep(line string) {
@@ -170,9 +178,9 @@ func basis(line string) string {
 	return basisOf + strings.Join(some, " · ")
 }
 
-// text has no two empty lines in a row, and none, nor a rule, at the end.
-func (p *plainText) text() string {
-	lines := slices.CompactFunc(p.out, func(a, b string) bool { return a == "" && b == "" })
+// joined has no empty line and no rule at the end.
+func (p *plainText) joined() string {
+	lines := p.out
 	for len(lines) > 0 && (lines[len(lines)-1] == "" || lines[len(lines)-1] == "---") {
 		lines = lines[:len(lines)-1]
 	}
