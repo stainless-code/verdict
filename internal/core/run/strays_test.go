@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/stainless-code/verdict/internal/contenttree"
@@ -180,16 +181,16 @@ func TestAModeSetBeforeTheCopyIsShutIsTakenBack(t *testing.T) {
 // folder of at and not yet read what follows it there.
 func whileCopied(t *testing.T, at string, do func()) {
 	t.Helper()
-	restore, reached := identityTaken, false
+	restore := identityTaken
+	var reached atomic.Bool
 	t.Cleanup(func() {
 		identityTaken = restore
-		if !reached {
+		if !reached.Load() {
 			t.Errorf("the copy never came to %s", at)
 		}
 	})
 	identityTaken = func(path string) {
-		if path == at && !reached {
-			reached = true
+		if path == at && reached.CompareAndSwap(false, true) {
 			do()
 		}
 	}
