@@ -7227,12 +7227,14 @@ number nothing could justify; nothing books it as $0. One invocation, and every
 round of a `loop`, is measured with the prices read when it was admitted.
 
 `run` holds one finder and two to these limits alike, before the first agent
-starts. `loop` checks the monthly ceiling before each launch. `demo`, `drain`
-and `backtest replay` check none of them and leave no receipt here; `backtest
-replay` has `--budget-usd`. Under a monthly ceiling, `run` says before it
+starts. So do `demo`, `drain` and `backtest replay` (before each review), and
+`loop` checks them before each launch. Of these five only `run` has
+`--consent-over-budget`, and `backtest replay` also has a limit of its own,
+`--budget-usd`. Under a monthly ceiling, `run` says before it
 launches an agent whose cost it cannot read that the run will not count toward
-the ceiling. The check reads what earlier runs recorded, so two runs started at the
-same moment can both pass it. Without any limit the receipt of a run with one
+the ceiling. The check counts what earlier runs recorded and
+what is held for those at work. Where nobody knows what a run will likely cost,
+nothing is held, and two such runs started at the same moment can both pass it. Without any limit the receipt of a run with one
 finder asks nothing: a ledger that cannot take it, or a cost nobody reports, neither
 stops the run nor prints a warning.
 
@@ -7366,8 +7368,9 @@ every other directory there is a bundle, whatever its name.
   `budget.json.lock` that is not a plain file, when the run comes to record it.
 - No writer replaces a ledger with one the next read would refuse: it refuses
   `record-failed` and leaves the file as it was.
-- `run` and `loop` check the bundle's `budget.json` before appending to it.
-- Under a monthly ceiling, `run` and `loop` also check every receipt under
+- `run`, `loop`, `demo`, `drain` and `backtest replay` check the bundle's
+  `budget.json` before appending to it.
+- Under a monthly ceiling, they also check every receipt under
   `.verdict/state/` before a launch, older months included: a file's month is
   unknown until it is read. A bundle counted from its spawn receipts is held to
   its cost records too.
@@ -10529,9 +10532,10 @@ Budgets bound the spend, and each one is a real refusal path, not a warning:
   number from 1 to 99 — the ceiling keeps the candidate index two digits, which
   is what the bundle name cap budgets for (below) — and the stop reason is
   `max-reviews`.
-- `--budget-usd <usd>` caps the agent-reported estimate. The run stops before a
+- `--budget-usd <usd>` caps what the reviews of this run cost, the failed ones
+  too, also over several tries of the same run. The run stops before a
   review whose projected cost (the median of the reviews already priced) would
-  cross the ceiling; the stop reason is `budget-usd`. A review that reported no
+  cross the ceiling; the stop reason is `budget-usd`. A review without a
   price contributes no projection sample, so unknown spend is never projected
   as zero.
 - `--timeout <secs>` (default 300) and `--rounds <n>` (default 2) are `run`'s
@@ -10572,10 +10576,13 @@ head/base refuses `run-mismatch` instead of silently rewriting a priced
 review. Delete the run directory to start over. Candidates that failed are
 retried.
 
-Spend is the agent-reported estimate from each bundle's `cost.json`, never a
-price verdict computes. A row with no price carries `cost_usd: null`, and the
+Spend is counted as the monthly limits count it: what verdict measured of each
+launch (see **Measured agent spend**), or else what the agent wrote into the
+bundle's `cost.json`. A review that is made again carries what all its tries cost.
+A row with no price carries `cost_usd: null`, and the
 footer reads `unknown` (or a `≥` lower bound) instead of `$0.00`: a run that
-could not price itself must not look free.
+could not price itself must not look free. If only some launches of a review said
+what they cost, the row has their sum, and a warning says that it is too low.
 
 Artifacts: `.verdict/backtest/<run>/prs/<NNN>/replay.json` per candidate (the
 resume record: `run`, `n`, `pr`, `head`, `base`, `agent`, `pass_through`,
