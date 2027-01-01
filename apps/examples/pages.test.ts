@@ -48,6 +48,12 @@ test("a line that wasn't printed is found", () => {
   expect(difference("one\ntwo at 2027-01-01T00:00:00Z\nthree", output)).toBe(
     undefined,
   );
+  expect(
+    difference(
+      "backtest mine 2cd0c07-90d  (90d 2cd0c07..HEAD 2cd0c07)",
+      "backtest mine ecedcfe-90d  (90d ecedcfe..HEAD ecedcfe)",
+    ),
+  ).toBe(undefined);
   expect(difference("mtd: 2026-12 known $1", "mtd: 2027-01 known $1")).toBe(
     undefined,
   );

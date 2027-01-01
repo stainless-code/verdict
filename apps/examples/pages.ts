@@ -103,6 +103,11 @@ const same = (line: string): string =>
     .replaceAll(/\d{4}-\d\d-\d\dT[\d:.]+Z(?:-\d+-\d+)?/gu, "<time>")
     .replaceAll(/\bmtd: \d{4}-\d\d\b/gu, "mtd: <month>")
     .replaceAll(/\d{8}t\d{6}z(?:-[0-9a-f]+)?/giu, "<time>")
+    // One commit in a thousand has no digit in its short id, and looks like a word.
+    .replaceAll(
+      /(?<=\bHEAD |\bhead=|\bbacktest \w+ |\()[0-9a-f]{7}\b|\b[0-9a-f]{7}(?=\.\.HEAD)/gu,
+      "<id>",
+    )
     .replaceAll(/\b(?=[0-9a-f]*\d)[0-9a-f]{7,64}\b/gu, "<id>")
     .replaceAll(/\b\d+(?:\.\d+)?m?s\b/gu, "<duration>")
     .replaceAll(/\bbody chars: \d+/gu, "body chars: <some>")

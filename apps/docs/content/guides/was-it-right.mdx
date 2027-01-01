@@ -85,9 +85,14 @@ This starts your agent for each change, so it costs money. Start with five. It a
 
 ### Limit what it costs
 
-With `--budget-usd 5`, Verdict starts no further review once they have cost 5 dollars, or when the next one would probably go over that. Reviews that failed count too, and so does what the same run has cost before.
+With `--budget-usd 5`, Verdict starts no further review once they have cost 5 dollars, or when the next one would probably go over that. Every try counts, also of a review that failed or was broken off, and so does what the same run has cost before.
 
-**It isn’t the most that it can cost.** The first review always starts, nothing stops one in the middle, and one can cost more than the others. When your agent doesn’t say what it costs, only `--max-reviews` holds.
+**It isn’t the most that it can cost.** The first review of a new run always starts, nothing stops one in the middle, and one can cost more than the others. When your agent doesn’t say what it costs, only `--max-reviews` holds. When it says so only for some of its starts, the sum has a `≥` before it: it was more.
+
+### When the limit for the month stops it
+
+- **Your own limit:** raise it, then start the same run again. What is done stays done.
+- **The limit of the repository:** each old change keeps the one that stood in the repository at that time, and nobody can raise that any more. Start the same run again next month, in UTC. Or look only at newer changes, with a `--since` after the limit was raised.
 
 ## What do these numbers say?
 

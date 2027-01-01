@@ -33,9 +33,9 @@ jobs:
           persist-credentials: false
       - name: Install the agent
         run: npm install -g @anthropic-ai/claude-code
-      - uses: stainless-code/verdict@v0.13.3
+      - uses: stainless-code/verdict@v0.13.4
         with:
-          version: 0.13.3
+          version: 0.13.4
           repository: ${{ github.repository }}
           pull-request: ${{ github.event.pull_request.number }}
           github-token: ${{ github.token }}
@@ -50,7 +50,7 @@ It stops a merge for a finding that is important or critical, and for a point of
 
 | Input | What it is |
 | --- | --- |
-| `version` | The version of Verdict, such as `0.13.3`. **Has to be there.** |
+| `version` | The version of Verdict, such as `0.13.4`. **Has to be there.** |
 | `repository` | Owner and name of the repository. **Has to be there.** |
 | `pull-request` | The number of the pull request. **Has to be there.** |
 | `github-token` | A token that may read the code and write to pull requests. **Has to be there.** |
@@ -74,9 +74,9 @@ It stops a merge for a finding that is important or critical, and for a point of
 
 ```yaml title=".github/workflows/review.yml"
 steps:
-  - uses: stainless-code/verdict/setup-verdict@v0.13.3
+  - uses: stainless-code/verdict/setup-verdict@v0.13.4
     with:
-      version: 0.13.3
+      version: 0.13.4
   - run: verdict doctor
     env:
       GH_TOKEN: ${{ github.token }}
@@ -88,7 +88,7 @@ It runs on Linux, macOS and Windows. It checks the signature of the release befo
 
 | Input | What it is |
 | --- | --- |
-| `version` | The version of Verdict, such as `0.13.3`. **Without it:** `latest`. |
+| `version` | The version of Verdict, such as `0.13.4`. **Without it:** `latest`. |
 | `require-signature` | `false`: go on with only a checksum when the program `cosign` isn’t there. **Without it:** `true`. |
 
 | Output | What it is |

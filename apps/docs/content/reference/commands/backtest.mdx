@@ -80,8 +80,8 @@ backtest replay --run <id> --agent <name> [--max-reviews <n>] [--budget-usd <usd
   --allow-agent-tooling and --allow-agent-shell are run's, for every replayed
   review: without them an agent that needs either refuses agent-runs-code or
   agent-has-shell.
-  A priced review is the agent-reported estimate; an agent that reports none is
-  unknown spend, never $0. Writes .verdict/backtest/<run>/prs/<NNN>/replay.json
+  A review costs what verdict measured, or else what the agent wrote down; where
+  neither says it, it is unknown spend, never $0. Writes .verdict/backtest/<run>/prs/<NNN>/replay.json
   plus a backtest.json marker in every bundle it builds: trend skips a marked
   bundle and names the count, so the rollup stays your own history. Rerunning
   the same --run replays only what produced no review; a stored PR replayed
