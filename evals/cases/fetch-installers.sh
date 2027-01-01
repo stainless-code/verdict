@@ -14,26 +14,26 @@ OUTPUT="$EVAL_SANDBOX/output"
 REPO="https://github.com/stainless-code/verdict"
 mkdir -p "$BIN" "$RELEASE"
 
-# A curl that knows one release, in $RELEASE, and nothing else.
+# A curl that knows one release, in $RELEASE, and the calls of the script word
+# for word. Anything else is refused.
 cat >"$BIN/curl" <<'STUB'
 #!/usr/bin/env bash
 set -euo pipefail
-out="" url=""
-while [ $# -gt 0 ]; do
-  case "$1" in
-    -o) out="$2"; shift ;;
-    -w | --retry | --max-time) shift ;;
-    https://*) url="$1" ;;
-  esac
-  shift
-done
-case "$url" in
-  */releases/latest) printf '%s' "$FAKE_NEWEST" ;;
-  */releases/download/v9.9.9/*)
-    [ -f "$FAKE_RELEASE/${url##*/}" ] || exit 22
-    cp "$FAKE_RELEASE/${url##*/}" "$out"
+repo="https://github.com/stainless-code/verdict"
+case "$*" in
+  "-sSfL --retry 3 --max-time 60 -o /dev/null -w %{url_effective} $repo/releases/latest")
+    printf '%s' "$FAKE_NEWEST"
     ;;
-  *) exit 22 ;;
+  "-sSfL --retry 3 --max-time 60 -o "*" $repo/releases/download/v9.9.9/install.sh" | \
+    "-sSfL --retry 3 --max-time 60 -o "*" $repo/releases/download/v9.9.9/install.ps1")
+    [ $# -eq 8 ] || exit 2
+    [ -f "$FAKE_RELEASE/${8##*/}" ] || exit 22
+    cp "$FAKE_RELEASE/${8##*/}" "$7"
+    ;;
+  *)
+    echo "fetch-installers stub: unregistered curl $*" >&2
+    exit 2
+    ;;
 esac
 STUB
 chmod +x "$BIN/curl"
@@ -46,20 +46,23 @@ fetch() { # newest
   PATH="$BIN:$PATH" FAKE_NEWEST="$1" FAKE_RELEASE="$RELEASE" GITHUB_OUTPUT="$OUTPUT" \
     bash "$EVAL_ROOT/scripts/fetch-installers.sh" "$SITE" >"$EVAL_OUT" 2>"$EVAL_ERR" || EVAL_STATUS=$?
 }
+sum() { if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d' ' -f1; }
 fill() { cp "$EVAL_ROOT/install.sh" "$EVAL_ROOT/install.ps1" "$RELEASE/"; }
 refused() { # what, pattern
-  if [ "$EVAL_STATUS" -ne 0 ] && grep -q "::error::.*$2" "$EVAL_ERR" && [ -z "$(ls "$SITE")" ] && ! grep -q "published=true" "$OUTPUT"; then
+  if [ "$EVAL_STATUS" -ne 0 ] && grep -q "::error::.*$2" "$EVAL_ERR" && [ -z "$(ls "$SITE")" ]; then
     good "$1 stops the deploy"
   else
     bad "$1: exit $EVAL_STATUS, $(cat "$EVAL_ERR")"
   fi
+  assert_stream_nogrep "$1 isn't called published" "$OUTPUT" "published=true" "-F"
 }
 
 fill
 fetch "$REPO/releases/tag/v9.9.9"
 if [ "$EVAL_STATUS" -eq 0 ] && cmp -s "$SITE/install.sh" "$EVAL_ROOT/install.sh" &&
   cmp -s "$SITE/install.ps1" "$EVAL_ROOT/install.ps1" && grep -qx "published=true" "$OUTPUT" &&
-  [ "$(grep -cE '^install_(sh|ps1)_sha=[0-9a-f]{64}$' "$OUTPUT")" -eq 2 ]; then
+  grep -qx "install_sh_sha=$(sum "$EVAL_ROOT/install.sh")" "$OUTPUT" &&
+  grep -qx "install_ps1_sha=$(sum "$EVAL_ROOT/install.ps1")" "$OUTPUT"; then
   good "the installers of this checkout are recognised and published"
 else
   bad "the installers of this checkout: exit $EVAL_STATUS, $(cat "$EVAL_ERR")"
