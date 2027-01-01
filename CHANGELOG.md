@@ -1,5 +1,39 @@
 # @stainless-code/verdict
 
+## 0.13.3
+
+### Patch Changes
+
+- 29e197b: `verdict run` starts each agent sooner in big repositories.
+
+  Every agent works in a copy of its own. On Linux and macOS `run` now makes it several folders at once, and on macOS it clones the whole folder where the disk can (APFS). A clone is read once before the agent starts and compared with what verdict wrote, as every copy is. What the agents see stays the same.
+
+  A whole `run` with one agent on the TypeScript repository (70,000 files), on GitHub's machines, with the one copy less that this release also brings:
+
+  |         | before | now   |
+  | ------- | ------ | ----- |
+  | Linux   | 12.2 s | 8.4 s |
+  | macOS   | 83 s   | 57 s  |
+  | Windows | 168 s  | 98 s  |
+
+  In a repository of 1,000 files it is the same as before on Linux and macOS, and 1.4 s instead of 2.3 s on Windows.
+
+- b4a4fb6: `verdict run` with two reviewers no longer refuses to start one because a file of the bundle was replaced while it was copied for it.
+
+  Verdict replaces such files itself, for the other reviewer. Now it looks at the file again, up to three times in all, with the same checks each time, and copies the newer one. Anything but a regular file in its place is refused at once.
+
+- 3270cf0: When a busy computer uses up an extension's `timeout_seconds` before its program starts, verdict names the time limit.
+
+  Until now the refusal blamed the sandbox or the memory cap, with the code `extension-sandbox-unavailable`. It is `extension-limit` now, whose hint says to raise `timeout_seconds`.
+
+- 429711d: The copies that `verdict run` and `verdict verify` make know a relative `core.attributesFile` that nobody tracks.
+
+  Git looks for such a file from the top of its working tree, and for a copy that was the copy, which doesn't have it. So files kept their line endings where the checkout's attributes convert them, and a receipt could name another tree than before. Now git gets the full path of the file in your checkout.
+
+- 872ec20: `verdict run` makes and deletes one copy of the repository less on Linux and Windows.
+
+  Until now it made a first copy that no agent used, and from it one for each agent. Now the first agent gets the first copy, and the later ones are written from one file that holds its content. Each copy is still compared with what verdict wrote, file by file, before its agent starts.
+
 ## 0.13.2
 
 ### Patch Changes
