@@ -18,6 +18,9 @@ type SpendMeans struct {
 	// FetchesItself is true of one that fetches anew each time, so that a changed
 	// limit holds from its next start.
 	FetchesItself bool
+	// OldCommits is true of one whose reviews start at commits of the past. They
+	// keep the repository's limit of then, which no change reaches any more.
+	OldCommits bool
 }
 
 // RunRequest is the run service invocation.

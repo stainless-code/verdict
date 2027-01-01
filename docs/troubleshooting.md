@@ -1771,6 +1771,7 @@ Fix: re-run with `--consent-over-budget` once the spend is approved (`run`, `fet
 
 - `spend.monthly_budget_usd` in the operator settings, your own: raise it, fetch again, then run. A review keeps the limits of its fetch, so `run` alone refuses again.
 - `defaults.monthly_budget_usd` in `.verdict/config.json`, the repository's: it is read from the commit the review starts at. Get the change onto the base branch first, then fetch again and run. Raising it in the checkout, or on the branch under review, changes nothing.
+- The repository's limit in `backtest replay`: each review starts at a commit of the past and keeps the limit of that commit, which no change reaches any more. Start the same run again next month (UTC); what is done stays done. Or mine a run with `--since` that holds only changes made after the limit was raised.
 
 ## `spend-unreadable`
 

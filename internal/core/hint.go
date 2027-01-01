@@ -45,6 +45,7 @@ const (
 		"built-in agent table), or pass --agent for the one you meant"
 	raiseBudgetHint     = "try: raise REVIEW_BUDGET_USD or the budget_usd default, whichever the message names, then start again"
 	raiseAndStartHint   = "try: raise the limit where the message says, then start again"
+	replayLimitHint     = "try: do what the message says: it names the limit to raise, or when to start again"
 	knownAndStartHint   = "try: turn off spend.require_known_estimate in the settings file that the message names, then start again"
 	noOptOutSandboxHint = "try: on Linux install bubblewrap and allow unprivileged user namespaces, " +
 		"or pass --agent for one verified there"
@@ -336,7 +337,7 @@ var hintRules = []HintRule{
 			"or the monthly ceiling (monthly_budget_usd). Then fetch again; a ceiling in the repository's .verdict/config.json " +
 			"counts only once it is on the base branch",
 		verbs: &verbLines{
-			backtest: raiseAndStartHint, demo: raiseAndStartHint, loop: raiseAndStartHint,
+			backtest: replayLimitHint, demo: raiseAndStartHint, loop: raiseAndStartHint,
 			drain: "try: raise the limit where the message says, then fetch again and re-run drain",
 		},
 	},

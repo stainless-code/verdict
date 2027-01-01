@@ -794,7 +794,7 @@ func (s *replaySession) runRequest(bundle, checkout string) *core.RunRequest {
 		AllowAgentTooling: s.req.AllowAgentTooling,
 		AllowAgentShell:   s.req.AllowAgentShell,
 		SpendReceipt:      true,
-		SpendMeans:        core.SpendMeans{NoConsent: true, FetchesItself: true},
+		SpendMeans:        core.SpendMeans{NoConsent: true, FetchesItself: true, OldCommits: true},
 	}
 }
 

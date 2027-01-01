@@ -284,7 +284,7 @@ skill-target-file	try: address the cause above, then re-run the same command
 skill-unknown-agent	try: address the cause above, then re-run the same command
 spec-too-large	try: narrow the --spec file under 150 checklist items or split the PR, then re-fetch
 spend-capped	try: re-run with --consent-over-budget once the spend is approved, or raise the ceiling the message names: the personal spend ceiling (spend.budget_usd in the operator settings) or the monthly ceiling (monthly_budget_usd). Then fetch again; a ceiling in the repository's .verdict/config.json counts only once it is on the base branch
-spend-capped (backtest)	try: raise the limit where the message says, then start again
+spend-capped (backtest)	try: do what the message says: it names the limit to raise, or when to start again
 spend-capped (demo)	try: raise the limit where the message says, then start again
 spend-capped (drain)	try: raise the limit where the message says, then fetch again and re-run drain
 spend-capped (loop)	try: raise the limit where the message says, then start again
