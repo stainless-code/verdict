@@ -50,6 +50,8 @@ runs:
         key: ${{ steps.key.outputs.key }}
         restore-keys: ${{ steps.key.outputs.prefix }}
 
-    - name: Mark what was restored
+    - name: Check and mark what was restored
       shell: bash
-      run: scripts/go-cache.sh age
+      run: |
+        go mod verify
+        scripts/go-cache.sh age

@@ -14,6 +14,7 @@
 set -euo pipefail
 
 limit_mib=3000
+modules_limit_mib=500
 
 lint_dir() {
   case "$(uname -s)" in
@@ -23,8 +24,8 @@ lint_dir() {
   esac
 }
 
-# Files of the module cache are read-only and belong together: go.sum decides
-# what is in it, so nothing there is aged or trimmed.
+# The module cache is kept as a whole or not at all: nothing says which of its
+# files a job used. It holds the tools that CI runs, in every version so far.
 dirs=()
 for dir in "$(go env GOCACHE)" "$(lint_dir)"; do
   if [ -d "$dir" ]; then dirs+=("$dir"); fi
@@ -49,6 +50,11 @@ trim)
   find "${dirs[@]}" -type f -mtime +0 -delete
   after="$(size)"
   echo "go cache: $before MiB, $after MiB of it used by this job"
+  modules="$(du -sm "$(go env GOMODCACHE)" 2>/dev/null | cut -f1 || true)"
+  if [ "${modules:-0}" -gt "$modules_limit_mib" ]; then
+    echo "module cache: $modules MiB, over $modules_limit_mib MiB, so the next run starts it afresh"
+    go clean -modcache
+  fi
   if [ "$after" -gt "$limit_mib" ]; then
     echo "::warning::the Go cache of this job is $after MiB, over its limit of $limit_mib MiB, and is not stored"
     echo "store=false" >>"${GITHUB_OUTPUT:-/dev/null}"

@@ -439,7 +439,9 @@ jobs:
           CGO_ENABLED: "1"
         run: |
           gcc --version
-          go test -race -shuffle=on -count=1 -timeout=25m ./... 2>&1 | tee "$RUNNER_TEMP/go.log"
+          # The longest packages first, as in the Makefile.
+          mapfile -t long <scripts/long-packages.txt
+          go test -race -shuffle=on -count=1 -timeout=25m "${long[@]}" ./... 2>&1 | tee "$RUNNER_TEMP/go.log"
 
       - name: Times of the packages
         if: ${{ !cancelled() }}

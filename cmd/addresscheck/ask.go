@@ -2,7 +2,9 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -136,6 +138,10 @@ func (a *asker) request(ctx context.Context, addr address) result {
 	req.Header.Set("User-Agent", userAgent)
 	resp, err := a.client.Do(req)
 	if err != nil {
+		if timedOut(err) && silentHosts[req.URL.Hostname()] {
+			res.note = "leaves a script without an answer, so open it by hand"
+			return res
+		}
 		res.problem = err.Error()
 		return res
 	}
@@ -178,6 +184,17 @@ func elsewhere(asked, got *url.URL) bool {
 
 func pagePath(address *url.URL) string {
 	return strings.TrimSuffix(strings.Trim(address.Path, "/"), ".html")
+}
+
+// silentHosts let a request from GitHub's machines run into its time limit, and
+// answer others at once. Any other failure of theirs counts.
+var silentHosts = map[string]bool{
+	"www.codebuddy.ai": true,
+}
+
+func timedOut(err error) bool {
+	failed, ok := errors.AsType[net.Error](err)
+	return ok && failed.Timeout()
 }
 
 // refusesRobots tells a site that turns scripts away, as npmjs.com does, from

@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -17,7 +18,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"testing"
 	"time"
 
@@ -119,23 +119,16 @@ func materializeFakeBinary(t *testing.T, dst string, src *os.File) {
 	if err != nil {
 		t.Fatalf("stat the pinned test binary: %v", err)
 	}
-	out, err := os.OpenFile(dst, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o755)
-	if err != nil {
-		t.Fatalf("create the fake agent: %v", err)
-	}
-	if _, err := io.Copy(out, io.NewSectionReader(src, 0, info.Size())); err != nil {
-		_ = out.Close()
-		t.Fatalf("materialize the fake agent: %v", err)
-	}
-	if err := out.Close(); err != nil {
-		t.Fatalf("close the fake agent: %v", err)
-	}
-	settleForks()
-}
-
-func settleForks() {
-	syscall.ForkLock.Lock()
-	defer syscall.ForkLock.Unlock()
+	testenv.Unforked(func() {
+		out, err := os.OpenFile(dst, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o755)
+		if err != nil {
+			t.Fatalf("create the fake agent: %v", err)
+		}
+		_, err = io.Copy(out, io.NewSectionReader(src, 0, info.Size()))
+		if err := errors.Join(err, out.Close()); err != nil {
+			t.Fatalf("materialize the fake agent: %v", err)
+		}
+	})
 }
 
 func (f *replayFixture) plant(t *testing.T, mode, price string) {
@@ -1084,10 +1077,11 @@ func plantHostDecoy(t *testing.T) string {
 	hostBin := t.TempDir()
 	ran := filepath.Join(hostBin, "decoy-ran")
 	decoy := "#!/bin/sh\necho ran >> " + shellQuote(ran) + "\nexit 1\n"
-	if err := os.WriteFile(filepath.Join(hostBin, "claude"), []byte(decoy), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	settleForks()
+	testenv.Unforked(func() {
+		if err := os.WriteFile(filepath.Join(hostBin, "claude"), []byte(decoy), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	})
 	t.Setenv("PATH", hostBin+string(os.PathListSeparator)+pathWithoutAgentEntries(os.Getenv("PATH")))
 	if _, err := exec.LookPath("claude"); err != nil {
 		t.Fatalf("the decoy must be the claude on the process PATH: %v", err)
