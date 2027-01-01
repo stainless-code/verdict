@@ -71,6 +71,7 @@ const never = [
         <p>
           {roadmap.lead}
           {states.includes("made") && roadmap.made}
+          <span class="press">{roadmap.press}</span>
         </p>
         <p class="stamp">As of Verdict {version}. No dates, on purpose.</p>
       </div>
@@ -211,6 +212,10 @@ const never = [
     font-size: 1.125rem;
   }
 
+  .press {
+    display: none;
+  }
+
   .stamp {
     margin-top: 0.75rem;
     color: var(--sc-label);
@@ -292,6 +297,10 @@ const never = [
     font-weight: 700;
   }
 
+  .parts li:target h3 {
+    color: var(--blume-accent);
+  }
+
   .state {
     display: none;
     margin-bottom: 0.25rem;
@@ -346,6 +355,10 @@ const never = [
      layout, or the list would show first and then jump. */
   @media (min-width: 64rem) and (scripting: enabled) {
     .roadmap {
+      & .press {
+        display: inline;
+      }
+
       & .table {
         display: grid;
         grid-template-columns: minmax(0, 1fr);

@@ -30,7 +30,7 @@ test("a note belongs to a release, and says what its page says", () => {
       ({ data }) => data.changelog.version === version,
     );
     expect(release, version).toBeDefined();
-    if (before) expect(release!.needsWork, version).toBe(true);
+    if (before) expect(release!.work, version).toBeDefined();
     if (hole) {
       expect(entry!.source).toContain(hole.notice);
       expect(entry!.source).toContain(`from ${hole.from} to ${hole.to}`);
@@ -48,5 +48,15 @@ test("a security notice on a page is in the notes, too", () => {
 test("what to look at isn't counted as a change", () => {
   const release = releases.find(({ version }) => version === "0.10.1")!;
   expect(release.points).toHaveLength(3);
-  expect(release.needsWork).toBe(true);
+  expect(release.work).toContain("/changelog/0-10-1#");
+});
+
+test("the changelog names each version that the page about updating has", () => {
+  const page = readFileSync(join(folder, "../reference/updating.mdx"), "utf8");
+  const found = [...page.matchAll(/^## (\d+\.\d+)(\.\d+)?:/gmu)];
+  expect(found.length).toBeGreaterThan(5);
+  for (const [, minor = "", patch = ".0"] of found) {
+    const release = releases.find(({ version }) => version === minor + patch);
+    expect(release?.work ?? release?.hole, minor + patch).toBeDefined();
+  }
 });

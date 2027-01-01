@@ -4,7 +4,7 @@
  */
 export interface Note {
   headline: string;
-  /** What to look at before you update, in a sentence or two. */
+  /** What to look at before you update, from the page of the release or `updating`. */
   before?: string;
   /** A security hole that this release closes. */
   hole?: { from: string; to: string; notice: string };
@@ -14,7 +14,11 @@ const ADVISORIES =
   "https://github.com/stainless-code/verdict/security/advisories";
 
 export const NOTES: Record<string, Note> = {
-  "0.13.4": { headline: "A limit in dollars holds for a backtest, too" },
+  "0.13.4": {
+    headline: "A limit in dollars holds for a backtest, too",
+    before:
+      "Did you use `verdict backtest` with `--budget-usd`? It may have cost more than your limit.",
+  },
   "0.13.3": { headline: "Reviews start sooner in a large repository" },
   "0.13.2": {
     headline: "A security hole in `verdict verify` is closed",
@@ -24,14 +28,22 @@ export const NOTES: Record<string, Note> = {
       notice: `${ADVISORIES}/GHSA-r2mh-gc35-9m54`,
     },
   },
-  "0.13.1": { headline: "Each copy for your agent is compared, and it’s fast" },
+  "0.13.1": { headline: "Each copy for your agent is compared, and faster" },
   "0.13.0": {
     headline: "Your limit for the month counts all your repositories",
     before:
       "Your own limit is reached sooner when you use several repositories.",
   },
-  "0.12.0": { headline: "A limit in dollars for one run" },
-  "0.11.3": { headline: "An unfinished review stays unfinished" },
+  "0.12.0": {
+    headline: "A limit in dollars for one run",
+    before:
+      "Do you give Claude Code an `--output-format` of your own? Leave it out. And `monthly_budget_usd` can’t hold in CI.",
+  },
+  "0.11.3": {
+    headline: "An unfinished review stays unfinished",
+    before:
+      "Is `.verdict/loop` in Git? Take it out with `git rm --cached -r .verdict/loop`.",
+  },
   "0.11.2": {
     headline: "A review counts only for the code that it read",
     before:
@@ -48,9 +60,10 @@ export const NOTES: Record<string, Note> = {
       "Four short questions say whether there is something to do for you.",
   },
   "0.10.1": {
-    headline: "Your agent can’t open your secret files any more",
+    headline:
+      "On most systems, your agent can’t open the secret files in your repository",
     before:
-      "Did you review while real keys were in such files? Then replace those keys.",
+      "Did you review with real keys in your repository, such as in `.env`? Replace them. And a script that takes exit code 0 of `run` for a yes has to ask `gate`.",
   },
   "0.10.0": {
     headline: "A no says what is wrong, and what to do next",
@@ -59,13 +72,15 @@ export const NOTES: Record<string, Note> = {
   },
   "0.9.1": { headline: "A new name for the VS Code extension" },
   "0.9.0": {
-    headline: "Your agent reviews in a sandbox, away from your keys",
+    headline: "No review without a sandbox, unless you allow it",
     before:
       "On Linux, install `bubblewrap`. Codex needs `--allow-agent-shell` now.",
   },
   "0.8.4": { headline: "The login of Claude Code stays hidden" },
   "0.8.3": { headline: "Verdict says when your plan has reached its limit" },
-  "0.8.2": { headline: "Commands end when their time is up" },
+  "0.8.2": {
+    headline: "Commands with a time limit end as soon as they are done",
+  },
   "0.8.1": { headline: "Better hints when a review fails" },
   "0.8.0": {
     headline: "Two reviewers, and one answer: yes or no",

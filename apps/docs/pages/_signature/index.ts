@@ -22,10 +22,14 @@ export const story = {
 
 /** What /changelog and /roadmap say about their drawings. */
 export const changelog = {
-  lead: "Every lever is a release. Pick the one you have, and each one after it goes over. That is what’s new for you.",
+  lead: "Every lever is a release.",
+  /** Only where you can choose. */
+  pick: "Pick the one you have, and each one after it goes over. That is what’s new for you.",
 };
 export const roadmap = {
-  lead: "The levers that stand over are in Verdict today. Dashed ones are ideas, and you can say which one you need. Press one to read more.",
+  lead: "The levers that stand over are in Verdict today. Dashed ones are ideas, and you can say which one you need.",
+  /** Only where that shows its text beside the drawing. */
+  press: "Press one to read more.",
   /** Only while something is being made. */
   made: "A red one is being made right now.",
 };

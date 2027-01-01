@@ -274,7 +274,7 @@ const roomOf = (name: "narrow" | "wide"): string => {
   }
 
   /* It has no card, so it stays left of the object. */
-  .open {
+  section > .open {
     width: min(34rem, 35.5vw - var(--edge));
   }
 
@@ -445,7 +445,7 @@ const roomOf = (name: "narrow" | "wide"): string => {
     }
 
     section > div,
-    .open {
+    section > .open {
       width: 100%;
     }
 

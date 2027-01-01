@@ -28,9 +28,6 @@ const html = (text: string) =>
     .replaceAll(/`([^`]+)`/gu, "<code>$1</code>");
 const count = (points: readonly string[]) =>
   `${points.length} ${points.length === 1 ? "change" : "changes"}`;
-/** Where the page of a release says what to do. */
-const workOf = (route: string) =>
-  `${contentHref(route)}#look-at-this-before-you-update`;
 ---
 
 <PageLayout
@@ -54,7 +51,7 @@ const workOf = (route: string) =>
   <div class="changelog" data-changelog data-newest={newest.version}>
     <header>
       <h1>What is new <span>since your version.</span></h1>
-      <p class="lead">{changelog.lead}</p>
+      <p class="lead">{changelog.lead} <span class="pick">{changelog.pick}</span></p>
     </header>
 
     <div class="side">
@@ -85,20 +82,22 @@ const workOf = (route: string) =>
           <h2>Before you update</h2>
           <ul>
             {
-              releases.filter(({ needsWork }) => needsWork).map(({ before, headline, route, version }) => (
+              releases.filter(({ work }) => work).map(({ before, headline, version, work }) => (
                 <li data-step={version}>
-                  <a href={workOf(route)}>{version}</a>{" "}
+                  <a href={contentHref(work!)}>{version}</a>{" "}
                   <Fragment set:html={html(before ?? headline)} />
                 </li>
               ))
             }
           </ul>
-          <a class="all" href={contentHref("/reference/updating")}>How to update</a>
         </div>
         <button class="sc-key copy" data-update hidden type="button">
           <code>{command}</code>
           <span data-state>Copy</span>
         </button>
+        <a class="all" data-guide hidden href={contentHref("/reference/updating")}>
+          How to update
+        </a>
       </div>
     </div>
 
@@ -141,11 +140,11 @@ const workOf = (route: string) =>
                   <a href={release.hole.notice}>Read the security notice</a>
                 </div>
               )}
-              {release.needsWork && (
+              {release.work && (
                 <div class="note">
                   <h3>Before you update</h3>
                   {release.before && <p set:html={html(release.before)} />}
-                  <a href={workOf(release.route)}>
+                  <a href={contentHref(release.work)}>
                     What to look at<span class="sr-only"> before {release.version}</span>
                   </a>
                 </div>
@@ -212,6 +211,12 @@ const workOf = (route: string) =>
     font-size: 1.125rem;
     line-height: 1.5;
     text-wrap: pretty;
+  }
+
+  @media (scripting: none) {
+    .pick {
+      display: none;
+    }
   }
 
   .changelog :global(code) {
@@ -492,9 +497,14 @@ const workOf = (route: string) =>
     text-underline-offset: 0.25em;
   }
 
-  .before .all {
-    display: inline-block;
-    margin-top: 0.75rem;
+  .all {
+    justify-self: start;
+    padding-inline: 0.25rem;
+    font-size: 0.9375rem;
+    font-weight: 650;
+    text-decoration: underline;
+    text-decoration-color: var(--sc-label);
+    text-underline-offset: 0.25em;
   }
 
   /* Too tall to stay in sight as a whole: it scrolls along. */
@@ -621,6 +631,7 @@ const workOf = (route: string) =>
         hole.hidden = !chosen || yours > at(from) || yours < at(to);
       }
       update.hidden = !chosen || yours === 0;
+      find("guide").hidden = update.hidden;
       answer.textContent = !chosen
         ? `The newest is ${newest}.`
         : yours === 0

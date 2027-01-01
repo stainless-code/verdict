@@ -20,8 +20,8 @@ export interface Release extends Note {
   points: string[];
   /** Only the last number of the version moved. */
   isSmall: boolean;
-  /** Its page has a part for this. */
-  needsWork: boolean;
+  /** Where it says what to look at before you update, when there is something. */
+  work?: string;
 }
 
 export const BEFORE = "## Look at this before you update";
@@ -37,6 +37,7 @@ export const toReleases = (entries: readonly Entry[]): Release[] =>
       const { changelog, date, description = "" } = data;
       const version = changelog?.version;
       if (!version || !date) return [];
+      const route = `/changelog/${version.replaceAll(".", "-")}`;
       const changes = body.replace(
         new RegExp(`^${BEFORE}\\n[\\s\\S]*?(?=^## |$(?![\\s\\S]))`, "mu"),
         "",
@@ -46,12 +47,14 @@ export const toReleases = (entries: readonly Entry[]): Release[] =>
           ...(NOTES[version] ?? { headline: description }),
           version,
           date: new Date(date),
-          route: `/changelog/${version.replaceAll(".", "-")}`,
+          route,
           points: [...changes.matchAll(/^(?:- )?\*\*(.+?)\*\*/gmu)].map(
             ([, point = ""]) => point.replace(/[.,:]$/u, ""),
           ),
           isSmall: !version.endsWith(".0"),
-          needsWork: body.includes(BEFORE),
+          ...(body.includes(BEFORE)
+            ? { work: `${route}#look-at-this-before-you-update` }
+            : NOTES[version]?.before && { work: "/reference/updating" }),
         },
       ];
     })
