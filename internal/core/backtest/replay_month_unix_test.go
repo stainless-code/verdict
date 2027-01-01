@@ -36,3 +36,34 @@ func TestReplayStopsAtYourMonthlyLimit(t *testing.T) {
 		t.Errorf("month = %+v, %v, want the $0.60 of the one review", total, err)
 	}
 }
+
+// A replayed review starts at a commit of the past and keeps the limit that the
+// repository had there, whatever the base branch says now.
+func TestReplayKeepsTheRepositorysLimitOfItsBase(t *testing.T) {
+	t.Parallel()
+	f := newReplayFixture(t)
+	limit := func(usd string) string {
+		f.repo.write(".verdict/config.json", `{"schema_version":"1","defaults":{"monthly_budget_usd":`+usd+`}}`)
+		f.repo.git("add", "-f", ".verdict/config.json")
+		f.repo.git("commit", "-qm", "limit "+usd)
+		return f.repo.head()
+	}
+	base := limit("0.5")
+	f.repo.write("a.txt", "another one\n")
+	f.repo.git("commit", "-qam", "a change")
+	head := f.repo.head()
+	limit("100")
+	f.rewriteMine(t, func(doc *MineDoc) {
+		for i := range doc.Candidates {
+			doc.Candidates[i].Base, doc.Candidates[i].Head = base, head
+		}
+	})
+	f.plant(t, "measured", "0.6")
+	_, ref := RunReplay(t.Context(), f.request(t, func(r *ReplayRequest) { r.Runtime.Env["XDG_STATE_HOME"] = t.TempDir() }))
+	if ref == nil || ref.Code != "spend-capped" || f.launches(t) != 1 {
+		t.Fatalf("refusal = %v after %d launches, want spend-capped after the first", ref, f.launches(t))
+	}
+	if !strings.Contains(ref.Message, "start again next month (UTC)") || strings.Contains(ref.Message, "base branch") {
+		t.Errorf("message = %q, want what still helps", ref.Message)
+	}
+}

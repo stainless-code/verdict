@@ -284,10 +284,14 @@ const (
 	raiseOwn        = "raise your own limit, spend.monthly_budget_usd in the operator settings,"
 	raiseRepository = "raise the repository's limit, defaults.monthly_budget_usd in .verdict/config.json: get the change onto the " +
 		"base branch,"
+	nextMonth = "this review starts at an old commit and keeps the limit of its .verdict/config.json, which cannot be raised " +
+		"any more: start again next month (UTC)"
 )
 
 func (st *state) howToRaise(limit *monthlyLimit) string {
 	switch {
+	case limit.raise == raiseRepository && st.req.SpendMeans.OldCommits:
+		return nextMonth
 	case limit.raise == raiseRepository:
 		return raiseRepository + strings.Replace(st.andAgain(), "and", "then", 1)
 	case st.req.SpendMeans.FetchesItself:

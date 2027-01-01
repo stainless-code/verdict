@@ -384,6 +384,33 @@ func checkUnmeasured(t *testing.T, data *ScoreReport) {
 	}
 }
 
+func TestScoreSaysThatACostIsIncomplete(t *testing.T) {
+	root := scoreFixture(t)
+	rows, err := filepath.Glob(filepath.Join(root, ".verdict", "backtest", scoreRun, "prs", "*", "replay.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range rows {
+		markIncomplete(t, row)
+	}
+	resp := runScoreOK(t, root, &recorder{})
+	if got := strings.Count(strings.Join(resp.Warnings, "\n"), "is incomplete"); got != resp.Data.Spend.PricedReviews || got == 0 {
+		t.Errorf("%d warnings for %d reviews with a price: %q", got, resp.Data.Spend.PricedReviews, resp.Warnings)
+	}
+}
+
+func markIncomplete(t *testing.T, row string) {
+	t.Helper()
+	raw, err := os.ReadFile(row)
+	if err != nil {
+		t.Fatal(err)
+	}
+	marked := strings.Replace(string(raw), `"cost_usd"`, `"cost_incomplete": true, "cost_usd"`, 1)
+	if err := os.WriteFile(row, []byte(marked), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestScoreUnpricedReviewsNullTheCost(t *testing.T) {
 	t.Parallel()
 	root := scoreFixture(t)

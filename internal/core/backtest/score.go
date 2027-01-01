@@ -296,6 +296,9 @@ func (st *state) scoreOne(t *scoreTotals, run string, row *ReplayPRDoc, candidat
 	if ref := st.gradeSignals(&t.tally, run, c, report); ref != nil {
 		return ref
 	}
+	if row.CostIncomplete && row.CostUSD != nil {
+		st.warn(fmt.Sprintf(costIncomplete, row.N))
+	}
 	t.addSpend(row.CostUSD)
 	return nil
 }

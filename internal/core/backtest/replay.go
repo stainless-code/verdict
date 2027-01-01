@@ -123,24 +123,28 @@ type ReplayData struct {
 // ReplayBudgets is the resolved budget block: the caps the operator set, the
 // wall clock the run gave each review, and the spend the run could price.
 // SpentUSD is a lower bound when Unpriced is non-zero, and null when no
-// completed review reported a price — unknown, never zero.
+// review has a price — unknown, never zero.
 type ReplayBudgets struct { //nolint:govet // field order is the published property order
 	MaxReviews int      `json:"max_reviews"`
 	BudgetUSD  *float64 `json:"budget_usd"`
 	TimeoutS   int      `json:"timeout_s"`
 	SpentUSD   *float64 `json:"spent_usd"`
 	Unpriced   int      `json:"unpriced_reviews"`
+
+	incomplete int // reviews that cost more than their row says
 }
 
 // ReplayPR is one row of the replay table: the candidate's position in the
 // newest-first list, its PR number (null when the miner recovered none), the
-// bundle the replay built, the outcome, and the agent-reported spend.
+// bundle the replay built, the outcome, and what it cost.
 type ReplayPR struct { //nolint:govet // field order is the published property order
 	PR      *int     `json:"pr"`
 	CostUSD *float64 `json:"cost_usd"`
 	N       int      `json:"n"`
 	Status  string   `json:"status"`
 	Bundle  string   `json:"bundle"`
+
+	atLeast bool // the review cost more than CostUSD
 }
 
 // Wire renders the data object in published key order.
@@ -196,6 +200,10 @@ type ReplayPRDoc struct { //nolint:govet // field order is the published propert
 	CostUSD       *float64 `json:"cost_usd"`
 	N             int      `json:"n"`
 	PassThrough   []string `json:"pass_through"`
+
+	// CostIncomplete is true where a launch did not say what it cost, so that the
+	// review cost more than CostUSD.
+	CostIncomplete bool `json:"cost_incomplete,omitempty"`
 }
 
 // MarkerDoc is the bundle marker a replay leaves in the bundle it built. It is
@@ -406,11 +414,14 @@ func replayBudgetUSD(raw string) (*float64, *core.RefusalError) {
 }
 
 type replaySession struct {
-	st      *state
-	req     *ReplayRequest
-	run     string
-	prs     []ReplayPR
-	priced  []float64
+	st     *state
+	req    *ReplayRequest
+	run    string
+	prs    []ReplayPR
+	priced []float64
+	// earlier is what earlier tries of this run cost, of the reviews that this one
+	// makes again and has not come to yet.
+	earlier map[int]paid
 	budgets replayBudgets
 }
 
@@ -423,13 +434,14 @@ func (st *state) replayAll(
 		Budgets: ReplayBudgets{MaxReviews: budgets.maxReviews, BudgetUSD: budgets.budgetUSD, TimeoutS: budgets.timeout},
 	}
 	st.humanLine(replayHeader(data))
+	s.recallEarlier(candidates)
 	reason, ref := s.walk(ctx, candidates)
 	if ref != nil {
 		return nil, ref
 	}
 	data.StopReason = reason
 	data.PRs = s.prs
-	data.Budgets.SpentUSD, data.Budgets.Unpriced = s.spend()
+	s.spend(&data.Budgets)
 	return data, nil
 }
 
@@ -467,7 +479,9 @@ func (s *replaySession) one(ctx context.Context, n int, c *Candidate) (ReplayPR,
 		return ReplayPR{}, ref
 	}
 	if complete {
-		return s.settle(ReplayPR{N: n, PR: c.PR, Status: doc.Status, Bundle: doc.Bundle, CostUSD: doc.CostUSD}), nil
+		entry := ReplayPR{N: n, PR: c.PR, Status: doc.Status, Bundle: doc.Bundle}
+		s.charge(&entry, paid{usd: doc.CostUSD, atLeast: doc.CostIncomplete})
+		return s.settle(entry), nil
 	}
 	return s.replay(ctx, n, c)
 }
@@ -478,7 +492,7 @@ func (s *replaySession) replay(ctx context.Context, n int, c *Candidate) (Replay
 		return ReplayPR{}, ref
 	}
 	if status != "" {
-		return s.failed(n, c, "", status, detail)
+		return s.failed(n, c, s.unmade(n), status, detail)
 	}
 	defer s.st.worktreeRemove(ctx, wt)
 	dir, status, detail, ref := s.bundle(ctx, n, c)
@@ -486,7 +500,7 @@ func (s *replaySession) replay(ctx context.Context, n int, c *Candidate) (Replay
 		return ReplayPR{}, ref
 	}
 	if status != "" {
-		return s.failed(n, c, "", status, detail)
+		return s.failed(n, c, s.unmade(n), status, detail)
 	}
 	entry := ReplayPR{N: n, PR: c.PR, Status: statusOK, Bundle: readcommon.BundleName(dir)}
 	if ref := s.st.writeMarker(dir, s.run, n, c, s.req.Agent); ref != nil {
@@ -498,34 +512,52 @@ func (s *replaySession) replay(ctx context.Context, n int, c *Candidate) (Replay
 func (s *replaySession) reviewed(
 	ctx context.Context, n int, c *Candidate, dir, wt string, entry ReplayPR,
 ) (ReplayPR, *core.RefusalError) {
+	before := readBundleSpend(dir)
 	status, detail, ref := s.review(ctx, wt, entry.Bundle)
 	if ref != nil {
 		return ReplayPR{}, ref
 	}
-	if status != statusOK {
-		return s.failed(n, c, entry.Bundle, status, detail)
+	after := readBundleSpend(dir)
+	for _, err := range after.unreadable {
+		s.st.warn(fmt.Sprintf("the cost of review %d cannot be read: %v", n, err))
 	}
-	entry.CostUSD = bundleCost(dir)
+	s.charge(&entry, s.earlier[n].and(after.since(before)))
+	if status != statusOK {
+		return s.failed(n, c, &entry, status, detail)
+	}
 	if ref := s.record(ctx, entry.Bundle); ref != nil {
 		if ref.Code == codeCanceled {
 			return ReplayPR{}, ref
 		}
-		return s.failed(n, c, entry.Bundle, ref.Code, ref.Message)
+		return s.failed(n, c, &entry, ref.Code, ref.Message)
 	}
-	if ref := s.st.writePR(s.run, n, s.prDoc(n, c, entry.Bundle, statusOK, "", entry.CostUSD)); ref != nil {
+	if ref := s.st.writePR(s.run, n, s.prDoc(n, c, &entry, "")); ref != nil {
 		return ReplayPR{}, ref
 	}
 	return s.settle(entry), nil
 }
 
-func (s *replaySession) failed(n int, c *Candidate, bundle, status, detail string) (ReplayPR, *core.RefusalError) {
-	if ref := s.st.writePR(s.run, n, s.prDoc(n, c, bundle, status, detail, nil)); ref != nil {
+// failed keeps the row of a review that failed, with what it cost all the same.
+func (s *replaySession) failed(n int, c *Candidate, entry *ReplayPR, status, detail string) (ReplayPR, *core.RefusalError) {
+	entry.N, entry.PR, entry.Status = n, c.PR, status
+	if ref := s.st.writePR(s.run, n, s.prDoc(n, c, entry, detail)); ref != nil {
 		return ReplayPR{}, ref
 	}
-	return ReplayPR{N: n, PR: c.PR, Status: status, Bundle: bundle}, nil
+	return s.settle(*entry), nil
 }
 
-func (s *replaySession) prDoc(n int, c *Candidate, bundle, status, detail string, cost *float64) *ReplayPRDoc {
+// unmade is the row of a review that did not come to its launch this time.
+func (s *replaySession) unmade(n int) *ReplayPR {
+	var entry ReplayPR
+	s.charge(&entry, s.earlier[n])
+	return &entry
+}
+
+func (s *replaySession) charge(entry *ReplayPR, cost paid) {
+	entry.CostUSD, entry.atLeast = cost.usd, cost.atLeast
+}
+
+func (s *replaySession) prDoc(n int, c *Candidate, entry *ReplayPR, detail string) *ReplayPRDoc {
 	return &ReplayPRDoc{
 		SchemaVersion: schemaVersion,
 		Run:           s.run,
@@ -535,16 +567,63 @@ func (s *replaySession) prDoc(n int, c *Candidate, bundle, status, detail string
 		Base:          c.Base,
 		Agent:         s.req.Agent,
 		PassThrough:   append([]string{}, s.req.PassThrough...),
-		Status:        status,
-		Bundle:        bundle,
-		CostUSD:       cost,
+		Status:        entry.Status,
+		Bundle:        entry.Bundle,
+		CostUSD:       entry.CostUSD,
 		Detail:        detail,
-		At:            s.st.timeUTC(),
+
+		CostIncomplete: entry.atLeast,
+		At:             s.st.timeUTC(),
 	}
 }
 
+// recallEarlier finds what earlier tries cost of the reviews that this run will
+// make again.
+func (s *replaySession) recallEarlier(candidates []Candidate) {
+	s.earlier = map[int]paid{}
+	for i := range candidates {
+		n := i + 1
+		// A row that cannot be read is refused when its turn comes.
+		doc, complete, ref := s.stored(n, &candidates[i])
+		if ref != nil || complete {
+			continue
+		}
+		s.earlier[n] = paid{usd: doc.CostUSD, atLeast: doc.CostIncomplete}.orMore(s.inBundle(n, &candidates[i]))
+	}
+}
+
+// inBundle is for a try that was killed: it wrote no row, but its receipts are
+// in the bundle. nil without one of this very review: a run that was mined
+// anew can have another change in its place.
+func (s *replaySession) inBundle(n int, c *Candidate) *bundleSpend {
+	dir := filepath.Join(readcommon.StateDir(s.st.root), "local-"+replayBundleName(s.run, n))
+	raw, err := noblock.ReadFile(filepath.Join(dir, readcommon.BacktestMarkerFile))
+	if err != nil {
+		return nil
+	}
+	var made MarkerDoc
+	if err := json.Unmarshal(raw, &made); err != nil || made.Head != c.Head || made.Base != c.Base || made.Agent != s.req.Agent {
+		return nil
+	}
+	return readBundleSpend(dir)
+}
+
+func (s *replaySession) prices() []float64 {
+	prices := slices.Clone(s.priced)
+	for _, earlier := range s.earlier {
+		if earlier.usd != nil {
+			prices = append(prices, *earlier.usd)
+		}
+	}
+	return prices
+}
+
 func (s *replaySession) settle(entry ReplayPR) ReplayPR {
-	if entry.Status == statusOK && entry.CostUSD != nil {
+	delete(s.earlier, entry.N)
+	if entry.atLeast && entry.CostUSD != nil {
+		s.st.warn(fmt.Sprintf(costIncomplete, entry.N))
+	}
+	if entry.CostUSD != nil {
 		s.priced = append(s.priced, *entry.CostUSD)
 	}
 	return entry
@@ -590,29 +669,31 @@ func (s *replaySession) mismatch(doc *ReplayPRDoc, c *Candidate, n int) *core.Re
 		s.run, n, short(doc.Base), short(doc.Head), doc.Agent, s.st.displayRun(s.run)))
 }
 
-func (s *replaySession) spend() (*float64, int) {
-	unpriced := 0
+func (s *replaySession) spend(budgets *ReplayBudgets) {
 	for i := range s.prs {
-		if s.prs[i].CostUSD == nil {
-			unpriced++
+		switch {
+		case s.prs[i].CostUSD == nil:
+			budgets.Unpriced++
+		case s.prs[i].atLeast:
+			budgets.incomplete++
 		}
 	}
-	if len(s.priced) == 0 {
-		return nil, unpriced
+	if prices := s.prices(); len(prices) > 0 {
+		total := readcommon.Round4(sumPrices(prices))
+		budgets.SpentUSD = &total
 	}
-	total := readcommon.Round4(sumPrices(s.priced))
-	return &total, unpriced
 }
 
 func (s *replaySession) overBudget() bool {
 	if s.budgets.budgetUSD == nil {
 		return false
 	}
-	spent := sumPrices(s.priced)
+	prices := s.prices()
+	spent := sumPrices(prices)
 	if spent >= *s.budgets.budgetUSD {
 		return true
 	}
-	projected, ok := medianPrice(s.priced)
+	projected, ok := medianPrice(prices)
 	return ok && spent+projected > *s.budgets.budgetUSD
 }
 
@@ -635,22 +716,6 @@ func medianPrice(prices []float64) (float64, bool) {
 		return sorted[mid], true
 	}
 	return (sorted[mid-1] + sorted[mid]) / 2, true
-}
-
-func bundleCost(dir string) *float64 {
-	cost := readcommon.CostRollup(dir).Cost
-	if cost == nil {
-		return nil
-	}
-	raw, ok := cost.Get("est_usd")
-	if !ok || raw == nil {
-		return nil
-	}
-	usd, ok := readcommon.NumVal(raw)
-	if !ok {
-		return nil
-	}
-	return &usd
 }
 
 func (s *replaySession) bundle(ctx context.Context, n int, c *Candidate) (string, string, string, *core.RefusalError) {
@@ -729,7 +794,7 @@ func (s *replaySession) runRequest(bundle, checkout string) *core.RunRequest {
 		AllowAgentTooling: s.req.AllowAgentTooling,
 		AllowAgentShell:   s.req.AllowAgentShell,
 		SpendReceipt:      true,
-		SpendMeans:        core.SpendMeans{NoConsent: true, FetchesItself: true},
+		SpendMeans:        core.SpendMeans{NoConsent: true, FetchesItself: true, OldCommits: true},
 	}
 }
 
@@ -962,22 +1027,34 @@ func replayLine(p *ReplayPR) string {
 	cost := "—"
 	if p.CostUSD != nil {
 		cost = fmt.Sprintf(priceFormat, *p.CostUSD)
+		if p.atLeast {
+			cost = "≥ " + cost
+		}
 	}
 	return fmt.Sprintf("  %d  %s  %s  %s  %s", p.N, label, bundle, p.Status, cost)
 }
 
 func replaySpend(b *ReplayBudgets, total int) string {
-	priced := total - b.Unpriced
 	switch {
-	case total == 0:
+	case total == 0 && b.SpentUSD == nil:
 		return "spend: $0.00 (no reviews)"
-	case b.Unpriced == 0:
-		return fmt.Sprintf("spend: "+priceFormat+" over "+reviewCount(total), *b.SpentUSD)
-	case priced == 0:
+	case total == 0:
+		return fmt.Sprintf("spend: "+priceFormat+" in earlier tries (no reviews)", *b.SpentUSD)
+	case b.SpentUSD == nil:
 		return "spend: unknown over " + reviewCount(total) + " (all unpriced)"
-	default:
-		return fmt.Sprintf("spend: ≥ "+priceFormat+" over "+reviewCount(total)+" (%d unpriced)", *b.SpentUSD, b.Unpriced)
 	}
+	var lacks []string
+	if b.Unpriced > 0 {
+		lacks = append(lacks, strconv.Itoa(b.Unpriced)+" unpriced")
+	}
+	if b.incomplete > 0 {
+		lacks = append(lacks, strconv.Itoa(b.incomplete)+" incomplete")
+	}
+	over := " over " + reviewCount(total)
+	if len(lacks) == 0 {
+		return fmt.Sprintf("spend: "+priceFormat, *b.SpentUSD) + over
+	}
+	return fmt.Sprintf("spend: ≥ "+priceFormat, *b.SpentUSD) + over + " (" + strings.Join(lacks, ", ") + ")"
 }
 
 func reviewCount(n int) string {

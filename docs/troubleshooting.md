@@ -549,7 +549,7 @@ Fix: turn that setting off and fetch again. `fetch`, `fetch-local` and `run` can
 
 ## `budget-unpriceable`
 
-Cause: a cost cap is set — `loop --max-cost-usd`, or a monthly ceiling with `require_known_estimate` on `run` — and verdict cannot price the agent's launch: it reports only token usage (codex) and its model is unnamed (an `--oss` or `--local-provider` run needs `-m`), the operator has not priced the model it names, or your `--` arguments choose the agent's output format (`--output-format text` for `claude`), which stops verdict requesting the output it measures. Its spend would be unknown, so the cap could not be enforced; verdict refuses before the first spawn instead of paying for one blind — except a `run` whose invocation passes `--consent-over-budget`, which accepts the unknown spend. An agent CLI that reports its own cost (`claude`, `opencode`, `pi`) needs no price, and is refused only for that output-format override.
+Cause: a cost cap is set — `loop --max-cost-usd`, or a monthly ceiling with `require_known_estimate` — and verdict cannot price the agent's launch: it reports only token usage (codex) and its model is unnamed (an `--oss` or `--local-provider` run needs `-m`), the operator has not priced the model it names, or your `--` arguments choose the agent's output format (`--output-format text` for `claude`), which stops verdict requesting the output it measures. Its spend would be unknown, so the cap could not be enforced; verdict refuses before the first spawn instead of paying for one blind — except a `run` whose invocation passes `--consent-over-budget`, which accepts the unknown spend. An agent CLI that reports its own cost (`claude`, `opencode`, `pi`) needs no price, and is refused only for that output-format override.
 
 Fix: price the model the launch runs, under `spend.prices` in the operator settings, e.g. `{"spend":{"prices":{"gpt-5.2":{"input":1.25,"cached_input":0.125,"output":10}}}}`; for codex also name the model — `-- -m <model>`, or `model` in its `config.toml`. Remove an output-format override from your `--` arguments. The refusal prints the exact row for the model it resolved. Alternatively review with an agent whose CLI reports its cost, or drop the cap (for `run`, fetch again after that) and bound the loop with `--max-rounds` and `--timeout` (on `run`, pass `--consent-over-budget` for the invocation).
 
@@ -1765,12 +1765,13 @@ Fix: narrow the `--spec` file under 150 checklist items or split the PR, then re
 
 ## `spend-capped`
 
-Cause: the projected run cost exceeds the personal spend ceiling (`spend.budget_usd`, checked by `fetch`), or month-to-date spend plus the pending projection exceeds a monthly limit (`monthly_budget_usd`, checked by `run` and `loop`). The message names which, and what counts toward it: all your repositories on this computer for your own limit, this repository for its own.
+Cause: the projected run cost exceeds the personal spend ceiling (`spend.budget_usd`, checked by `fetch`), or month-to-date spend plus the pending projection exceeds a monthly limit (`monthly_budget_usd`, checked by `run`, `loop`, `demo`, `drain` and `backtest replay`). The message names which, and what counts toward it: all your repositories on this computer for your own limit, this repository for its own.
 
-Fix: re-run with `--consent-over-budget` once the spend is approved, or raise the limit the message names:
+Fix: re-run with `--consent-over-budget` once the spend is approved (`run`, `fetch` and `fetch-local` have it), or raise the limit the message names:
 
 - `spend.monthly_budget_usd` in the operator settings, your own: raise it, fetch again, then run. A review keeps the limits of its fetch, so `run` alone refuses again.
 - `defaults.monthly_budget_usd` in `.verdict/config.json`, the repository's: it is read from the commit the review starts at. Get the change onto the base branch first, then fetch again and run. Raising it in the checkout, or on the branch under review, changes nothing.
+- The repository's limit in `backtest replay`: each review starts at a commit of the past and keeps the limit of that commit, which no change reaches any more. Start the same run again next month (UTC); what is done stays done. Or mine a run with `--since` that holds only changes made after the limit was raised.
 
 ## `spend-unreadable`
 

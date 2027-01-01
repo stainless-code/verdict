@@ -63,6 +63,14 @@ func fakeAgentMain(mode string) int {
 	switch mode {
 	case "write":
 		return fakeWrite(artifact, prior)
+	case "measured": // the price stands in the output alone, as with the real claude
+		fmt.Print(fakeResult(prior))
+		return fakeReview(artifact)
+	case "measured-exit":
+		fmt.Print(fakeResult(prior))
+		return 7
+	case "estimate-exit": // an estimate of its own, and no review
+		return max(7, fakeEstimate(artifact, prior))
 	case "sleep":
 		time.Sleep(fakeSleep)
 		return 0
@@ -218,7 +226,12 @@ func fakeDiff(dir string) *evidence.DiffIndex {
 	return evidence.IndexDiff(raw)
 }
 
-func fakeWrite(artifact string, launch int) int {
+func fakeResult(launch int) string {
+	return `{"type":"result","subtype":"success","is_error":false,"result":"done","total_cost_usd":` +
+		fakePrice(os.Getenv(fakeAgentCostEnv), launch) + `}`
+}
+
+func fakeReview(artifact string) int {
 	if artifact == "" {
 		fmt.Fprintln(os.Stderr, "fake agent: the directive names no artifact")
 		return 94
@@ -242,6 +255,17 @@ func fakeWrite(artifact string, launch int) int {
 		fmt.Fprintln(os.Stderr, "fake agent: write review:", err)
 		return 96
 	}
+	return 0
+}
+
+func fakeWrite(artifact string, launch int) int {
+	if code := fakeReview(artifact); code != 0 {
+		return code
+	}
+	return fakeEstimate(artifact, launch)
+}
+
+func fakeEstimate(artifact string, launch int) int {
 	price := fakePrice(os.Getenv(fakeAgentCostEnv), launch)
 	if price == "" {
 		return 0
