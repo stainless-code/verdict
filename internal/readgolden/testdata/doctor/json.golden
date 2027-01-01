@@ -8,7 +8,8 @@ exit: 1
   "at": "0000-00-00T00:00:00Z",
   "next": "fix FAIL lines above (WARN lines are advisory), then re-run",
   "warnings": [
-    "api-reachable: cannot reach api.github.com with this token"
+    "token-scopes: not checked: gh has no login",
+    "api-reachable: not checked: gh has no login"
   ],
   "data": {
     "healthy": false,
@@ -28,8 +29,8 @@ exit: 1
       {
         "name": "token-scopes",
         "severity": "warn",
-        "ok": true,
-        "detail": "no scopes header — fine-grained token, scopes proven at post time"
+        "ok": false,
+        "detail": "not checked: gh has no login"
       },
       {
         "name": "git",
@@ -41,7 +42,7 @@ exit: 1
         "name": "api-reachable",
         "severity": "warn",
         "ok": false,
-        "detail": "cannot reach api.github.com with this token"
+        "detail": "not checked: gh has no login"
       },
       {
         "name": "storage-writable",
@@ -68,9 +69,9 @@ exit: 1
 --- stderr ---
 ok   gh-cli — 
 FAIL gh-auth — run gh auth login
-ok   token-scopes — no scopes header — fine-grained token, scopes proven at post time
+WARN token-scopes — not checked: gh has no login
 ok   git — check-tree/verify available
-WARN api-reachable — cannot reach api.github.com with this token
+WARN api-reachable — not checked: gh has no login
 ok   storage-writable — cwd writable — .verdict/state/ created on first fetch
 <host> agent-cli
 <host> review-sandbox

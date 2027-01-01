@@ -268,3 +268,15 @@ func TestDoctorWithoutCommanderDefaultsToGitHub(t *testing.T) {
 		t.Fatalf("default provider checks = %q", got)
 	}
 }
+
+// Without a login there is no token that could be fine-grained or refused.
+func TestDoctorSaysNothingAboutATokenThatIsNotThere(t *testing.T) {
+	for provider, names := range map[string][]string{"github": {"token-scopes", "api-reachable"}, "gitlab": {"api-reachable"}} {
+		checks := runDoctor(t, provider, nil, &commander{})
+		for _, name := range names {
+			if row := findCheck(t, checks, name); row.OK || !strings.Contains(row.Detail, "has no login") {
+				t.Errorf("%s %s = %+v, want that it was not checked for want of one", provider, name, row)
+			}
+		}
+	}
+}

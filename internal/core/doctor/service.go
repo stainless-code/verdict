@@ -122,6 +122,7 @@ const newline = "\n"
 
 const (
 	checkStorageWritable = "storage-writable"
+	checkScopes          = "token-scopes"
 	checkAPIReachable    = "api-reachable"
 )
 
@@ -164,6 +165,17 @@ type state struct {
 	host     string
 	warnings []string
 	checks   []Check
+
+	signedOut bool // the host's CLI says that it has no login
+}
+
+// withoutLogin is why a check that needs cli's login failed: why, or that there
+// is none. A token can still be set where cli is not installed.
+func (st *state) withoutLogin(cli, why string) string {
+	if st.signedOut {
+		return "not checked: " + cli + " has no login"
+	}
+	return why
 }
 
 type hostProbe func(ctx context.Context, st *state)
@@ -242,6 +254,7 @@ func checkGhCLI(ctx context.Context, st *state) {
 func checkGhAuth(ctx context.Context, st *state) {
 	if _, _, ok := coreexec.Gh(ctx, st.commander(), "auth", "status"); !ok {
 		st.add("gh-auth", severityFail, false, "run gh auth login")
+		st.signedOut = true
 		return
 	}
 	st.add("gh-auth", severityFail, true, "authenticated")
@@ -262,6 +275,7 @@ func checkGlabCLI(ctx context.Context, st *state) {
 func checkGlabAuth(ctx context.Context, st *state) {
 	if _, _, ok := coreexec.Host(ctx, st.commander(), binGlab, "auth", "status"); !ok {
 		st.add("glab-auth", severityFail, false, "run glab auth login")
+		st.signedOut = true
 		return
 	}
 	st.add("glab-auth", severityFail, true, "authenticated")
@@ -336,12 +350,14 @@ func checkTokenScopes(ctx context.Context, st *state) {
 		scopes = headerLine(stdout)
 	}
 	switch {
+	case !ok:
+		st.add(checkScopes, severityWarn, false, st.withoutLogin("gh", "gh could not read them from api.github.com"))
 	case strings.Contains(scopes, "repo"):
-		st.add("token-scopes", severityWarn, true, scopes)
+		st.add(checkScopes, severityWarn, true, scopes)
 	case scopes == "":
-		st.add("token-scopes", severityWarn, true, "no scopes header — fine-grained token, scopes proven at post time")
+		st.add(checkScopes, severityWarn, true, "no scopes header — fine-grained token, scopes proven at post time")
 	default:
-		st.add("token-scopes", severityWarn, false, "needs repo (private) or public_repo scope — "+scopes)
+		st.add(checkScopes, severityWarn, false, "needs repo (private) or public_repo scope — "+scopes)
 	}
 	if scopes != "" {
 		st.checkTokenExcess(scopes)
@@ -395,12 +411,12 @@ func checkGitHubReachable(ctx context.Context, st *state) {
 		st.add(checkAPIReachable, severityWarn, true, "core quota remaining: "+remaining)
 		return
 	}
-	st.add(checkAPIReachable, severityWarn, false, "cannot reach api.github.com with this token")
+	st.add(checkAPIReachable, severityWarn, false, st.withoutLogin("gh", "cannot reach api.github.com with this token"))
 }
 
 func checkGitLabReachable(ctx context.Context, st *state) {
 	if _, _, ok := coreexec.Host(ctx, st.commander(), binGlab, "api", "user"); !ok {
-		st.add(checkAPIReachable, severityWarn, false, "cannot reach the GitLab API with this token")
+		st.add(checkAPIReachable, severityWarn, false, st.withoutLogin(binGlab, "cannot reach the GitLab API with this token"))
 		return
 	}
 	st.add(checkAPIReachable, severityWarn, true, "GitLab API reachable")
