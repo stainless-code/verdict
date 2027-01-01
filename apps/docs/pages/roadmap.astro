@@ -69,8 +69,8 @@ const never = [
       <h1>What works. <span>What comes next.</span></h1>
       <div class="lead">
         <p>
-          {roadmap.lead}
-          {states.includes("made") && roadmap.made}
+          {roadmap.lead}{" "}
+          {states.includes("made") && `${roadmap.made} `}
           <span class="press">{roadmap.press}</span>
         </p>
         <p class="stamp">As of Verdict {version}. No dates, on purpose.</p>

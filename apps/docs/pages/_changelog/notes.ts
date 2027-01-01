@@ -28,7 +28,7 @@ export const NOTES: Record<string, Note> = {
       notice: `${ADVISORIES}/GHSA-r2mh-gc35-9m54`,
     },
   },
-  "0.13.1": { headline: "Each copy for your agent is compared, and faster" },
+  "0.13.1": { headline: "Every copy for your agent is checked, in less time" },
   "0.13.0": {
     headline: "Your limit for the month counts all your repositories",
     before:
