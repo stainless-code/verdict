@@ -9,11 +9,6 @@ import narrowLight from "./frame/still-narrow-light.webp";
 import wideDark from "./frame/still-wide-dark.webp";
 import wideLight from "./frame/still-wide-light.webp";
 
-interface Props {
-  alt: string;
-}
-
-const { alt } = Astro.props;
 /** The browser asks for its picture before it has read the styles. */
 const early = (
   [
@@ -33,7 +28,7 @@ const early = (
     <link as="image" href={src} media={media} rel="preload" />
   ))
 }
-<div aria-label={alt} class="still" data-still role="img"></div>
+<div aria-hidden="true" class="still" data-still></div>
 
 <style>
   .still {

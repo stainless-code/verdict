@@ -1,8 +1,17 @@
 import { expect, test } from "@playwright/test";
+import type { Page } from "@playwright/test";
 
-import { BOXES, LEVER, project, SIZE } from "../pages/_signature/frame/layout";
-import type { Point } from "../pages/_signature/frame/layout";
+import { BOXES, project } from "../pages/_signature/frame/layout";
 import { product } from "../product";
+import {
+  anyGraphics,
+  atRest,
+  contextsOf,
+  drawsOf,
+  noGraphics,
+  OUTLINE,
+  watchGraphics,
+} from "./object";
 
 const SCENES = [
   ["A made-up line", "No.", "There is no such line", ["evidence", "findings"]],
@@ -67,43 +76,6 @@ test("says no and why without a script", async ({ browser }) => {
   await context.close();
 });
 
-/** Brave, Chrome without a graphics card and some phones get no canvas that draws fast. */
-const noGraphics = (): void => {
-  const { getContext } = HTMLCanvasElement.prototype;
-  HTMLCanvasElement.prototype.getContext = function (
-    this: HTMLCanvasElement,
-    kind: string,
-    options?: unknown,
-  ) {
-    return kind.startsWith("webgl")
-      ? null
-      : Reflect.apply(getContext, this, [kind, options]);
-  } as HTMLCanvasElement["getContext"];
-};
-
-/** The processor may draw here, so that a test sees the object on every computer. */
-const anyGraphics = (): void => {
-  const { getContext } = HTMLCanvasElement.prototype;
-  HTMLCanvasElement.prototype.getContext = function (
-    this: HTMLCanvasElement,
-    kind: string,
-    options?: object,
-  ) {
-    const all = { ...options, failIfMajorPerformanceCaveat: false };
-    const context = Reflect.apply(getContext, this, [kind, all]);
-    if (!(context instanceof WebGL2RenderingContext)) return context;
-    // The name of the graphics card stays unknown.
-    const { getExtension } = context;
-    context.getExtension = ((name: string) =>
-      name === "WEBGL_debug_renderer_info"
-        ? null
-        : Reflect.apply(getExtension, context, [
-            name,
-          ])) as typeof context.getExtension;
-    return context;
-  } as HTMLCanvasElement["getContext"];
-};
-
 test("without graphics, the picture stays for the first review, and words come for another", async ({
   page,
 }) => {
@@ -128,7 +100,9 @@ test("a merge is refused with the reason, then the bug is fixed, and it goes thr
   const status = page.getByRole("status").first();
   const pull = page.locator("[data-pull]");
   await pull.click();
-  await expect(status).toContainText("It is locked. There is no such line");
+  await expect(status).toContainText(
+    "The lever doesn’t move. There is no such line",
+  );
   await page.getByRole("button", { name: "Send it back" }).click();
   await expect(status).toContainText("An important finding is open");
   await page.getByRole("button", { name: "Fix the bug" }).press("Enter");
@@ -138,19 +112,6 @@ test("a merge is refused with the reason, then the bug is fixed, and it goes thr
   await pull.press("Enter");
   await expect(status).toContainText("the pull was yours");
 });
-
-/** Along the lower edge, the two lines of code and the heads of the levers. */
-const OUTLINE: readonly Point[] = [
-  ...Array.from({ length: 21 }, (_, index): Point => {
-    const x = SIZE.left + ((SIZE.right - SIZE.left) * index) / 20;
-    return [x, SIZE.floor, SIZE.front];
-  }),
-  ...Array.from({ length: 21 }, (_, index): Point => {
-    const x = SIZE.left + ((SIZE.right - SIZE.left) * index) / 20;
-    return [x, SIZE.top, 8.1];
-  }),
-  ...LEVER.x.map((x): Point => [x, 11, -6]),
-];
 
 test("nothing covers the object, at any width", async ({ page }) => {
   test.setTimeout(60_000);
@@ -187,7 +148,7 @@ test("nothing covers the object, at any width", async ({ page }) => {
       const box = document.querySelector("[data-box]")!.getBoundingClientRect();
       const others = [
         ...document.querySelectorAll(
-          ".desk > *, .words > *, .maker, header a, header button",
+          ".desk > *, .words > *, .start > *, .maker, header a, header button",
         ),
       ]
         .flatMap((other) => {
@@ -254,29 +215,153 @@ for (const [width, height] of [
   });
 }
 
-test("the object takes the place of its picture, and rests", async ({
+const openDrawn = async (page: Page): Promise<void> => {
+  await page.addInitScript(anyGraphics);
+  await page.addInitScript(watchGraphics);
+  await page.goto(`${product.base}/`);
+  await expect(page.locator("[data-stage]")).toHaveAttribute(
+    "data-shows",
+    "frame",
+    { timeout: 60_000 },
+  );
+};
+
+test("a locked lever stays where it is, and a free one goes over", async ({
   page,
 }) => {
   test.setTimeout(90_000);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.addInitScript(anyGraphics);
   const problems: string[] = [];
   page.on("pageerror", ({ message }) => problems.push(message));
+  await openDrawn(page);
+  await expect(page.locator("[data-still]")).toBeHidden();
+  const canvas = page.locator("[data-stage] canvas");
+  const picture = async () => {
+    await atRest(page);
+    return canvas.screenshot();
+  };
+  const pull = page.locator("[data-pull]");
+  const locked = await picture();
+  await pull.click();
+  expect((await picture()).equals(locked), "No: nothing moved").toBe(true);
+  await page.getByRole("button", { name: "Fixed" }).click();
+  const free = await picture();
+  expect(free.equals(locked), "another review").toBe(false);
+  await pull.click();
+  expect((await picture()).equals(free), "Yes: it went over").toBe(false);
+  expect(problems).toEqual([]);
+});
+
+test("nothing is drawn out of sight, and it catches up when it is seen", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openDrawn(page);
+  await page.evaluate(() => scrollTo({ top: 3000, behavior: "instant" }));
+  const before = await atRest(page);
+  // By script: a real press would scroll to the key first.
+  await page.evaluate(() =>
+    document.querySelector<HTMLElement>('[data-pick="fixed"]')!.click(),
+  );
+  await page.evaluate(() => scrollTo({ top: 3000, behavior: "instant" }));
+  const draws = await drawsOf(page);
+  await page.waitForTimeout(1500);
+  expect(await drawsOf(page), "out of sight").toBe(draws);
+  await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
+  await expect
+    .poll(() => drawsOf(page), { timeout: 20_000 })
+    .toBeGreaterThan(before);
+});
+
+test("everything is given back when you leave the page", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await openDrawn(page);
+  expect((await contextsOf(page)).alive).toBe(1);
+  await page.getByRole("link", { name: "The story behind it" }).click();
+  await expect(page.locator("[data-drawn]")).toBeAttached({ timeout: 60_000 });
+  // The same document went on, so the first one is still known, and must be gone.
+  expect(await contextsOf(page)).toEqual({ all: 2, alive: 1 });
+  await page.getByRole("link", { name: "Go to the levers" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("[data-stage]")).toHaveAttribute(
+    "data-shows",
+    "frame",
+    { timeout: 60_000 },
+  );
+  expect(await contextsOf(page)).toEqual({ all: 3, alive: 1 });
+});
+
+test("the review stays while somebody reads", async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openDrawn(page);
+  await page.waitForTimeout(6000);
+  await expect(
+    page.getByRole("button", { name: "A made-up line" }),
+  ).toHaveAttribute("aria-pressed", "true");
+});
+
+test("a key that is pressed before the script arrives still counts", async ({
+  page,
+}) => {
+  let release = (): void => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route(/Stage\.astro.*\.js$/u, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.goto(`${product.base}/`, { waitUntil: "commit" });
+  await page.getByRole("button", { name: "Half of it read" }).click();
+  const got = page.locator("[data-got]");
+  await expect(got).toContainText("There is no such line");
+  release();
+  await expect(got).toContainText("Three of seven lines");
+});
+
+test("the focus goes down the page on a phone", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript(noGraphics);
+  await page.goto(`${product.base}/`);
+  const heights = await page
+    .locator("[data-stage] :is(a, button):visible")
+    .evaluateAll((all) =>
+      all.map((one) => Math.round(one.getBoundingClientRect().top)),
+    );
+  expect(heights.length).toBeGreaterThan(10);
+  expect(heights).toEqual(heights.toSorted((a, b) => a - b));
+});
+
+test("a screen reader hears the question first, and where each lever is", async ({
+  page,
+}) => {
+  await page.addInitScript(noGraphics);
   await page.goto(`${product.base}/`);
   const stage = page.locator("[data-stage]");
-  await expect(stage).toHaveAttribute("data-shows", "frame", {
-    timeout: 60_000,
-  });
-  await expect(page.locator("[data-still]")).toBeHidden();
-  const canvas = stage.locator("canvas");
-  const first = await canvas.screenshot();
-  expect(await canvas.screenshot()).toEqual(first);
+  const text = (await stage.innerText()).replaceAll(/\s+/gu, " ");
+  expect(text.indexOf("Can this")).toBeLessThan(text.indexOf("a row of steel"));
+  const levers = stage.locator("[data-check]");
+  await expect(levers).toHaveText([
+    /Read\s+\(Coverage\)\s+7 of 7\s+The lever is over\./u,
+    /Quote\s+\(Evidence\)\s+not there\s+The lever is back\./u,
+    /^\s*Issue\s+not given\s+The lever is over\.\s*$/u,
+    /^\s*Findings\s+unknown\s+The lever is back\.\s*$/u,
+  ]);
   await page.getByRole("button", { name: "Fixed" }).click();
-  await expect
-    .poll(async () => (await canvas.screenshot()).equals(first), {
-      timeout: 20_000,
-    })
-    .toBe(false);
-  expect(problems).toEqual([]);
+  await expect(levers.nth(1)).toContainText("The lever is over.");
+});
+
+test("says that only a required check holds a merge, and where to set it up", async ({
+  page,
+}) => {
+  await page.goto(`${product.base}/`);
+  const link = page.getByRole("link", { name: "a required check" });
+  await expect(link).toBeVisible();
+  await link.click();
+  await expect(
+    page.getByRole("heading", { name: "Let it stop a merge" }),
+  ).toBeInViewport();
 });

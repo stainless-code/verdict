@@ -38,11 +38,13 @@ const CODE = "sum += item.price * item.quantity;";
 
 /** Our own frame, with a quote that isn't in the file. */
 const caught: Stand = {
-  levers: ["7 of 7", "not there", "none", "unknown"].map((says, index) => ({
-    name: names[index]!,
-    says,
-    isOver: index % 2 === 0,
-  })),
+  levers: ["7 of 7", "not there", "not given", "unknown"].map(
+    (says, index) => ({
+      name: names[index]!,
+      says,
+      isOver: index % 2 === 0,
+    }),
+  ),
   place: "line 4",
   quote: QUOTE,
   code: CODE,
@@ -97,11 +99,13 @@ export const TOUR = {
       quote: CODE,
       fits: true,
       sign: "=",
-      levers: ["7 of 7", "is there", "none", "1 open"].map((says, index) => ({
-        name: names[index]!,
-        says,
-        isOver: index < 3,
-      })),
+      levers: ["7 of 7", "is there", "not given", "1 open"].map(
+        (says, index) => ({
+          name: names[index]!,
+          says,
+          isOver: index < 3,
+        }),
+      ),
     },
     view: { eye: [9, 15, 46], at: [3.6, -0.4, 0], fov: 33 },
   },
@@ -123,9 +127,12 @@ export const between = (from: View, to: View, share: number): View => ({
 export const ROOMS = {
   /** What a view was made for: this many times as wide as it is high. */
   aspect: 1.3,
-  wide: { width: 0.6, height: 0.92, x: 0.68, y: 0.52 },
-  narrow: { width: 1, height: 0.56, x: 0.5, y: 0.33 },
+  wide: { width: 0.57, height: 0.92, x: 0.667, y: 0.52 },
+  narrow: { width: 1, height: 0.42, x: 0.5, y: 0.37 },
 } as const;
+
+/** From this width on, the text stands beside the object. It is 68rem in the styles. */
+export const BESIDE = 1089;
 
 /** The same view for a window of any shape. `shift` is a share of the window. */
 export const fitTo = (
@@ -133,7 +140,7 @@ export const fitTo = (
   width: number,
   height: number,
 ): { view: View; shift: { x: number; y: number } } => {
-  const room = width > 960 ? ROOMS.wide : ROOMS.narrow;
+  const room = width >= BESIDE ? ROOMS.wide : ROOMS.narrow;
   const aspect = (room.width * width) / (room.height * height);
   const scale = Math.max(ROOMS.aspect / aspect, 1);
   const whole = (Math.tan((view.fov * Math.PI) / 360) * scale) / room.height;

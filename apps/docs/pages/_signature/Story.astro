@@ -10,15 +10,16 @@ import { ROOMS } from "./frame/tour.ts";
 
 const REPORT =
   "https://www.railwaysarchive.co.uk/documents/BoT_WaltonJunction1867.pdf";
+const REQUIRE = `${contentHref("/review/every-pull-request")}#let-it-stop-a-merge`;
 const ACT = "https://www.railwaysarchive.co.uk/documents/HMG_Act_Reg1889.pdf";
 const chapters = [
   { id: "start", name: "The levers" },
   { id: "wood", name: "A block of wood" },
   { id: "order", name: "First the points" },
   { id: "model", name: "A visitor with a model" },
-  { id: "again", name: "The same place again" },
+  { id: "again", name: "Two collisions at one junction" },
   { id: "sum", name: "A small sum" },
-  { id: "law", name: "Then it was the law" },
+  { id: "law", name: "Then it could be ordered" },
   { id: "ours", name: "What we added" },
   { id: "others", name: "Two that we didn’t keep" },
   { id: "end", name: "Your turn" },
@@ -57,7 +58,10 @@ const roomOf = (name: "narrow" | "wide"): string => {
         Codemap has a block of steel pins, and Persist has a drum. Verdict has
         the levers of a railway signal box. It needed something that can say no.
       </p>
-      <p class="hint">Scroll. The levers follow.</p>
+      <p class="hint">
+        <span class="still-hint">Scroll to read on.</span>
+        <span class="drawn-hint">Scroll. The levers follow.</span>
+      </p>
     </div>
   </section>
 
@@ -100,8 +104,9 @@ const roomOf = (name: "narrow" | "wide"): string => {
         the first patent for locking signals and points.
       </p>
       <p>
-        In our frame you can see how it works. While a lever is back, a bar
-        holds the red one. Pull it over, and the bar lets go.
+        Our frame isn’t a copy of his apparatus, but it has the same idea. While
+        a lever is back, a bar holds the red one. Pull it over, and the bar lets
+        go.
       </p>
     </div>
   </section>
@@ -109,7 +114,7 @@ const roomOf = (name: "narrow" | "wide"): string => {
   <section data-chapter="again" id="again">
     <div class="sc-plate">
       <p class="when">1862 and 1867</p>
-      <h2>The same place again</h2>
+      <h2>Two collisions at one junction</h2>
       <p>
         Two goods trains collided at Walton junction near Warrington. Another
         inspector asked for the new locking there. The railway company confirmed
@@ -144,7 +149,7 @@ const roomOf = (name: "narrow" | "wide"): string => {
   <section data-chapter="law" id="law">
     <div class="sc-plate">
       <p class="when">1889</p>
-      <h2>Then it was the law</h2>
+      <h2>Then it could be ordered</h2>
       <p>
         An act of Parliament let the Board of Trade order any railway company
         “to provide for the interlocking of points and signals”. That was 33
@@ -176,9 +181,9 @@ const roomOf = (name: "narrow" | "wide"): string => {
         coin. And a machine that pulled at a quote until it gave way.
       </p>
       <p>
-        Both were good at showing that something is wrong. But neither could
-        hold anything back. A balance tells you, and you go on. A locked lever
-        doesn’t move.
+        Both were good at showing that something is wrong. Neither showed what a
+        no is for. With the levers you see it: the last one waits for all the
+        others.
       </p>
     </div>
   </section>
@@ -186,9 +191,13 @@ const roomOf = (name: "narrow" | "wide"): string => {
   <section data-chapter="end" id="end">
     <div class="open">
       <h2 class="large">Your turn. <span>Pull the red one.</span></h2>
-      <p>Choose a review, and see what holds the lever.</p>
+      <p>
+        On the home page, you choose a review and see what holds the lever.
+        Verdict itself only answers. What holds a real merge is{" "}
+        <a href={REQUIRE}>a required check</a>.
+      </p>
       <div class="go">
-        <a class="sc-key" href={withBase("/")}>Try to merge</a>
+        <a class="sc-key" href={withBase("/")}>Go to the levers</a>
         <a class="sc-key" href={contentHref("/start/quickstart")}>
           Review your own change
         </a>
@@ -274,8 +283,18 @@ const roomOf = (name: "narrow" | "wide"): string => {
     pointer-events: auto;
   }
 
+  /* It has no card, so it stays left of the object. */
   .open {
-    width: 34rem;
+    width: min(34rem, 37.5vw - var(--edge));
+  }
+
+  .drawn-hint,
+  [data-drawn] .still-hint {
+    display: none;
+  }
+
+  [data-drawn] .drawn-hint {
+    display: inline;
   }
 
   .sc-plate {
@@ -423,7 +442,7 @@ const roomOf = (name: "narrow" | "wide"): string => {
     opacity: 1;
   }
 
-  @media (max-width: 60rem) {
+  @media (max-width: 68rem) {
     .picture {
       top: var(--narrow-y);
       left: var(--narrow-x);
@@ -438,6 +457,14 @@ const roomOf = (name: "narrow" | "wide"): string => {
     section > div,
     .open {
       width: 100%;
+    }
+
+    /* Here the text passes in front of the object, so it gets a card, too. */
+    .open {
+      padding: 1.375rem;
+      border-radius: 1.25rem;
+      background: var(--sc-plate);
+      box-shadow: var(--sc-plate-shadow);
     }
 
     .sc-plate {

@@ -44,10 +44,10 @@ test("a window that is higher than wide shows as much from left to right", () =>
     const { fov } = fitTo(view, width, height).view;
     return (Math.tan((fov * Math.PI) / 360) * width * share) / height;
   };
-  const usual = seen(1440, 900, 0.6);
-  expect(seen(1000, 900, 0.6)).toBeCloseTo(usual, 6);
+  const usual = seen(1440, 900, 0.57);
+  expect(seen(1100, 1000, 0.57)).toBeCloseTo(usual, 6);
   expect(seen(390, 844, 1)).toBeCloseTo(usual, 6);
-  expect(seen(2560, 900, 0.6)).toBeGreaterThan(usual);
+  expect(seen(2560, 900, 0.57)).toBeGreaterThan(usual);
 });
 
 test("the chapter is the text that is nearest to its place", () => {

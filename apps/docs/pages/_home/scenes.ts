@@ -95,7 +95,7 @@ export const scenes: readonly Scene[] = [
   {
     id: "real",
     label: "A real bug",
-    text: "This one is true, and its line is there. What stops a merge is your rule. Change it on the plate.",
+    text: "This time, the line is there. What gets a no is your rule. Change it at “Stops a merge”.",
     change: "change",
     ...foundIn(real),
     sign: "=",

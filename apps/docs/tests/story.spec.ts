@@ -1,7 +1,10 @@
 import { expect, test } from "@playwright/test";
 
 import { story } from "../pages/_signature";
+import { project } from "../pages/_signature/frame/layout";
+import { ROOMS, TOUR } from "../pages/_signature/frame/tour";
 import { product } from "../product";
+import { noGraphics, OUTLINE } from "./object";
 
 const address = `${product.base}${story.href}`;
 
@@ -55,4 +58,90 @@ test("only these two pages load the 3D code", async ({ page }) => {
     await page.waitForLoadState("networkidle");
   }
   expect(loaded).toEqual([expect.stringMatching(/\/verdict\/?$/u)]);
+});
+
+test("no text of the story runs over the object", async ({ page }) => {
+  test.setTimeout(60_000);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.addInitScript(noGraphics);
+  await page.goto(address);
+  await page.evaluate(() => document.fonts.ready);
+  const outline = OUTLINE.map((point) =>
+    project(TOUR.start.view, ROOMS.aspect, point),
+  );
+  const problems: string[] = [];
+  for (const [width, height] of [
+    [320, 568],
+    [390, 844],
+    [768, 1024],
+    [961, 600],
+    [961, 700],
+    [1024, 768],
+    [1088, 700],
+    [1089, 600],
+    [1100, 800],
+    [1280, 720],
+    [1440, 900],
+    [1920, 1080],
+    [2560, 1100],
+    [2560, 1440],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    // The first and the last chapter have the view of the picture.
+    for (const place of ["top", "end"] as const) {
+      const found = await page.evaluate(
+        ({ points, isEnd }) => {
+          const chapter = document.querySelector(isEnd ? "#end" : "#start")!;
+          const text = chapter.querySelector(".open")!;
+          if (isEnd) text.scrollIntoView({ block: "center" });
+          else scrollTo(0, 0);
+          const box = document
+            .querySelector(".picture")!
+            .getBoundingClientRect();
+          const isCard =
+            getComputedStyle(text).backgroundColor !== "rgba(0, 0, 0, 0)";
+          const walker = document.createTreeWalker(text, NodeFilter.SHOW_TEXT);
+          const letters: DOMRect[] = [];
+          while (walker.nextNode()) {
+            const range = document.createRange();
+            range.selectNode(walker.currentNode);
+            letters.push(...range.getClientRects());
+          }
+          // At the top a card stands below the object. Later it may pass in front of it.
+          const areas = isCard
+            ? isEnd
+              ? []
+              : [text.getBoundingClientRect()]
+            : letters;
+          const marks = document.querySelector(".story nav")!;
+          if (!isEnd) areas.push(marks.getBoundingClientRect());
+          return areas.some((area) =>
+            points.some(({ x, y }) => {
+              const left = box.left + x * box.width;
+              const top = box.top + y * box.height;
+              return (
+                left > area.left &&
+                left < area.right &&
+                top > area.top &&
+                top < area.bottom
+              );
+            }),
+          );
+        },
+        { points: outline, isEnd: place === "end" },
+      );
+      if (found) problems.push(`${width}x${height}, ${place}`);
+    }
+  }
+  expect(problems).toEqual([]);
+});
+
+test("the hint promises movement only where something moves", async ({
+  page,
+}) => {
+  await page.addInitScript(noGraphics);
+  await page.goto(address);
+  await page.waitForLoadState("networkidle");
+  await expect(page.locator(".hint")).toContainText("Scroll to read on.");
+  await expect(page.getByText("The levers follow.")).toBeHidden();
 });

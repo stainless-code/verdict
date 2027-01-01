@@ -2,7 +2,8 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { scenes } from "../../_home/scenes";
+import answers from "../../_home/answers.json";
+import { RULES, scenes } from "../../_home/scenes";
 import type { Rule, SceneId } from "../../_home/scenes";
 import { poseOf } from "./pose";
 
@@ -22,7 +23,7 @@ test("a made-up line is not there, and its finding can't be judged", () => {
   expect(plates("made-up")).toEqual([
     "Read: 7 of 7",
     "Quote: not there!",
-    "Issue: none",
+    "Issue: not given",
     "Findings: unknown!",
   ]);
   expect(poseFor("made-up")).toMatchObject({
@@ -38,7 +39,7 @@ test("a real line fits, and the finding holds the merge until the rule lets it",
   expect(plates("real")).toEqual([
     "Read: 7 of 7",
     "Quote: is there",
-    "Issue: none",
+    "Issue: not given",
     "Findings: 1 open!",
   ]);
   expect(poseFor("real")).toMatchObject({ fits: true, passed: false });
@@ -63,4 +64,51 @@ test("no line, unread lines and a missing point are each on their own lever", ()
 test("with the fix, every lever is over", () => {
   expect(plates("fixed").join()).not.toContain("!");
   expect(poseFor("fixed")).toMatchObject({ fits: true, passed: true });
+});
+
+test("each lever of each review stands where the recorded answer put it", () => {
+  for (const { id } of scenes) {
+    for (const rule of RULES) {
+      const { checks, passed } = answers[id][rule];
+      const passes = (check: string) =>
+        checks.find((one) => one.id === check)!.status === "pass";
+      const pose = poseFor(id, rule);
+      expect(
+        pose.levers.map(({ isOver }) => isOver),
+        `${id}, ${rule}`,
+      ).toEqual(["coverage", "evidence", "spec", "findings"].map(passes));
+      expect(pose.passed, `${id}, ${rule}`).toBe(passed);
+    }
+  }
+});
+
+test("the words on a lever fit to where it stands, in every review", () => {
+  expect(
+    Object.fromEntries(scenes.map(({ id }) => [id, plates(id)])),
+  ).toMatchObject({
+    "looks-good": [
+      "Read: claimed",
+      "Quote: no line!",
+      "Issue: not given",
+      "Findings: none open",
+    ],
+    "half-read": [
+      "Read: 4 of 7!",
+      "Quote: is there",
+      "Issue: not given",
+      "Findings: none open",
+    ],
+    "not-asked": [
+      "Read: 7 of 7",
+      "Quote: is there",
+      "Issue: 1 of 2!",
+      "Findings: none open",
+    ],
+    fixed: [
+      "Read: 7 of 7",
+      "Quote: is there",
+      "Issue: not given",
+      "Findings: none open",
+    ],
+  });
 });

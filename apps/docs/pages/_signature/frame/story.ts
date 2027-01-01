@@ -2,7 +2,7 @@
 import { openWhenIdle } from "./open";
 import { positionOf } from "./place";
 import type { Frame } from "./scene";
-import { between, fitTo, TOUR } from "./tour";
+import { BESIDE, between, fitTo, TOUR } from "./tour";
 import type { Chapter, Stop } from "./tour";
 
 const smooth = (share: number) => share * share * (3 - 2 * share);
@@ -22,7 +22,7 @@ export const startStory = (page: HTMLElement): (() => void) => {
   let shown = -1;
 
   const position = (): number => {
-    const middle = innerHeight * (innerWidth > 960 ? 0.5 : 0.74);
+    const middle = innerHeight * (innerWidth >= BESIDE ? 0.5 : 0.74);
     return positionOf(
       chapters.map((chapter) => {
         const text = chapter.firstElementChild!.getBoundingClientRect();

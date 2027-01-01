@@ -4,6 +4,7 @@ import type { Rule, Scene, SceneId } from "../../_home/scenes";
 import { BOXES } from "./layout";
 import type { Stand } from "./model";
 import { openWhenIdle } from "./open";
+import { leverPlace } from "./place";
 import type { Pose } from "./pose";
 import type { Frame } from "./scene";
 
@@ -83,6 +84,8 @@ export function startStage(stage: HTMLElement): () => void {
       const check = stage.querySelectorAll<HTMLElement>("[data-check]")[index]!;
       check.dataset.over = String(isOver);
       check.querySelector("[data-says]")!.textContent = says;
+      check.querySelector("[data-place-of-lever]")!.textContent =
+        leverPlace(isOver);
     });
     find("[data-said]").textContent = scene.said;
     find("[data-claim]").textContent = scene.claim;
@@ -155,7 +158,7 @@ export function startStage(stage: HTMLElement): () => void {
     }
     frame?.show(stand(), { isCalm: calm.matches });
     if (!calm.matches) frame?.strain();
-    const text = `It is locked. ${scene.because.no}`;
+    const text = `The lever doesn’t move. ${scene.because.no}`;
     find("[data-about]").textContent = text;
     say(text);
   };
@@ -207,22 +210,22 @@ export function startStage(stage: HTMLElement): () => void {
     { signal, passive: true },
   );
 
-  // Until somebody does something, it shows by itself what it is for: a hand pulls at the
-  // locked lever, and then a second review comes, whose line is really there.
-  let isTouched = false;
-  const touch = (): void => {
-    if (!isTouched) forget();
-    isTouched = true;
-  };
-  for (const name of ["pointerdown", "keydown"] as const)
-    stage.addEventListener(name, touch, { signal, capture: true });
+  // Once, a hand pulls at the locked lever, so that it is seen to hold. The review stays:
+  // somebody may be reading. Whoever does anything before has found out by themselves.
   let isSeen = false;
-  let hasPlayed = false;
+  let isDone = false;
+  const done = (): void => {
+    isDone = true;
+  };
+  for (const name of ["pointerdown", "keydown", "wheel", "scroll"] as const)
+    addEventListener(name, done, { signal, capture: true, passive: true });
   const demonstrate = (): void => {
-    if (!frame || !isSeen || hasPlayed || isTouched || calm.matches) return;
-    hasPlayed = true;
-    later(900, () => frame?.strain());
-    later(3600, () => play("real"));
+    if (!frame || !isSeen || isDone || calm.matches) return;
+    setTimeout(() => {
+      if (isDone || !isSeen) return;
+      done();
+      frame?.strain();
+    }, 900);
   };
 
   const watch = new IntersectionObserver(([entry]) => {
@@ -254,6 +257,10 @@ export function startStage(stage: HTMLElement): () => void {
       demonstrate();
     })
     .catch(lost);
+
+  const { pressed } = stage as { pressed?: HTMLElement | null };
+  stage.dataset.ready = "";
+  pressed?.click();
 
   return () => {
     stopping.abort();

@@ -4,6 +4,8 @@
  * without a script: a picture of the first review, and the words for it. With one, a
  * visitor chooses another review or another rule, and pulls.
  */
+import { contentHref } from "blume/components/content/base-href.ts";
+
 import change from "../../../examples/shop/change/cart.js?raw";
 import fixed from "../../../examples/shop/fixed/cart.js?raw";
 import { RULE_NAMES } from "../_home/rules.ts";
@@ -11,6 +13,7 @@ import { CHECKS, scenes as all } from "../_home/scenes.ts";
 import type { Rule, Scene } from "../_home/scenes.ts";
 import { BOXES, footAt } from "./frame/layout.ts";
 import { NEXT } from "./frame/next.ts";
+import { leverPlace } from "./frame/place.ts";
 import { LEVERS, posesOf } from "./frame/pose.ts";
 import Plate from "./Plate.astro";
 import Still from "./Still.astro";
@@ -34,6 +37,8 @@ const facts = scenes.map((scene) => ({
 }));
 const first = facts[0]!;
 const pose = first.poses[rule];
+/** The page that says how an answer becomes one. */
+const REQUIRE = `${contentHref("/review/every-pull-request")}#let-it-stop-a-merge`;
 /** At this share of its width, the object passes the left edge of the panel. */
 const REACH = 0.6;
 const box = [
@@ -51,11 +56,14 @@ const box = [
   data-stage
   style={box}
 >
+  <div class="words"><slot /></div>
   <div class="sky">
+    <p class="sr-only">
+      Here stands a row of steel levers, one for each thing that Verdict checks.
+      Bars hold the last one, for the merge, until all the others are over.
+    </p>
     <div class="box" data-box>
-      <Still
-        alt="A row of steel levers, one for each thing that Verdict checks. Bars hold the last one, for the merge, until all the others are over."
-      />
+      <Still />
       <canvas aria-hidden="true"></canvas>
       <div class="facts">
         <p class="said"><span data-said>{first.said}</span></p>
@@ -71,9 +79,14 @@ const box = [
           {
             LEVERS.map(({ id, name }, index) => (
               <li data-check={id} data-over={pose.levers[index]!.isOver}>
-                <b>{name}</b>
-                <span class="sr-only">({CHECKS[id]})</span>
-                <span data-says>{pose.levers[index]!.says}</span>
+                <b>{name}</b>{" "}
+                {CHECKS[id] !== name && (
+                  <span class="sr-only">({CHECKS[id]}) </span>
+                )}
+                <span data-says>{pose.levers[index]!.says}</span>{" "}
+                <span class="sr-only" data-place-of-lever>
+                  {leverPlace(pose.levers[index]!.isOver)}
+                </span>
               </li>
             ))
           }
@@ -81,9 +94,6 @@ const box = [
       </div>
     </div>
   </div>
-  <div class="maker"><Plate /></div>
-  <div class="row">
-    <div class="words"><slot /></div>
     <div class="desk">
       <div aria-label="Which review came in" class="scenes" role="group">
         {
@@ -111,9 +121,23 @@ const box = [
           <b data-rule-name>{RULE_NAMES[rule]}</b>
         </button>
       </div>
+      <p class="holds">
+        Verdict only answers. What holds a real merge is{" "}
+        <a href={REQUIRE}>a required check</a>.
+      </p>
       <p class="sr-only" data-say role="status"></p>
     </div>
-  </div>
+  <div class="start"><slot name="start" /></div>
+  <div class="maker"><Plate /></div>
+  <script is:inline>
+    // A key that is pressed before the page is ready. `frame/stage.ts` presses it again.
+    {
+      const stage = document.currentScript.parentElement;
+      stage.addEventListener("click", ({ target }) => {
+        if (!stage.dataset.ready) stage.pressed = target.closest("button");
+      });
+    }
+  </script>
   <script
     data-facts
     is:inline
@@ -123,7 +147,8 @@ const box = [
   <noscript is:inline
     ><style is:inline>
       [data-stage] .scenes,
-      [data-stage] .keys {
+      [data-stage] .keys,
+      [data-stage] .holds {
         display: none !important;
       }
     </style></noscript
@@ -136,8 +161,12 @@ const box = [
     --panel: 25.5rem;
     position: relative;
     display: grid;
-    grid-template-rows: minmax(0, 1fr) auto;
-    min-height: max(100svh, 45rem);
+    /* The words and the panel end at the same height. The last row is one key high. */
+    grid-template: minmax(0, 1fr) auto 3.25rem / var(--edge) minmax(0, 1fr) var(
+        --panel
+      ) var(--edge);
+    min-height: max(100svh, 46rem);
+    padding-bottom: 1.75rem;
     margin-top: -4rem;
     overflow: clip;
   }
@@ -145,7 +174,27 @@ const box = [
   /* As high as the space between the header and the panel. */
   .sky {
     container-type: size;
-    min-width: 0;
+    grid-area: 1 / 1 / 2 / -1;
+  }
+
+  .words,
+  .start,
+  .desk {
+    position: relative;
+    align-self: end;
+  }
+
+  .words {
+    grid-area: 2 / 2;
+    padding-right: 3rem;
+  }
+
+  .start {
+    grid-area: 3 / 2;
+  }
+
+  .desk {
+    grid-area: 2 / 3 / 4 / 4;
   }
 
   /* As large as it can be. Its lower edge passes just above the corner of the panel, and it
@@ -257,20 +306,6 @@ const box = [
     position: absolute;
     top: 6.5rem;
     left: var(--edge);
-  }
-
-  .row {
-    position: relative;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) var(--panel);
-    align-items: end;
-    gap: 2rem 3rem;
-    padding: 0 var(--edge) 2rem;
-    pointer-events: none;
-  }
-
-  .row > div {
-    pointer-events: auto;
   }
 
   .scenes {
@@ -391,24 +426,52 @@ const box = [
     white-space: nowrap;
   }
 
+  .holds {
+    margin: 0.75rem 0 0;
+    color: var(--sc-label);
+    font-size: 0.875rem;
+    line-height: 1.4;
+  }
+
+  .holds a {
+    color: var(--sc-ink);
+    text-decoration: underline;
+    text-decoration-color: var(--sc-ghost);
+    text-underline-offset: 0.2em;
+  }
+
   @media (min-width: 105rem) and (min-height: 62rem) {
     .stage {
       --panel: 27rem;
     }
   }
 
-  /* The question, who does what, the object, the answer, what to press, and then the rest. */
+  /* One below the other, in the order in which they are read: the question, who does what,
+     the object, the review, the answer, what to press. */
   @media (max-width: 68rem) {
     .stage {
-      grid-template-rows: none;
+      display: flex;
+      flex-direction: column;
       gap: 0.75rem;
       min-height: 0;
       padding: 4.125rem var(--gutter) 2rem;
     }
 
+    .words,
+    .start,
+    .desk {
+      align-self: stretch;
+      padding: 0;
+    }
+
+    .words > :global(p) {
+      margin: 0.5rem 0 0;
+      font-size: 0.9375rem;
+      line-height: 1.35;
+    }
+
     .sky {
       container-type: inline-size;
-      order: 2;
       margin-inline: calc(-1 * var(--gutter));
     }
 
@@ -435,33 +498,14 @@ const box = [
       padding: 1rem 1.125rem;
     }
 
-    .row,
-    .words,
-    .desk {
-      display: contents;
-    }
-
-    .words > :global(*) {
-      order: 8;
-      margin-block: 0;
-    }
-
-    .words > :global(h1) {
-      order: 1;
-    }
-
-    /* Without this sentence, nobody knows what the object shows. */
-    .words > :global(p) {
-      order: 1;
-      margin: -0.25rem 0 0;
-      font-size: 0.9375rem;
-      line-height: 1.35;
+    .about {
+      min-height: 0;
+      margin-top: 0.625rem;
     }
 
     .got {
-      order: 3;
       min-height: 2.75rem;
-      margin: 0;
+      margin: 0.625rem 0;
     }
 
     .got b {
@@ -472,25 +516,14 @@ const box = [
       font-size: 1rem;
     }
 
-    .keys {
-      order: 4;
-    }
-
-    .scenes {
-      order: 5;
-      margin-top: 0.25rem;
-    }
-
-    .about {
-      order: 6;
-      min-height: 0;
-      margin: -0.125rem 0 0;
+    .start {
+      margin-top: 0.5rem;
     }
 
     .maker {
       position: static;
-      order: 9;
-      margin-top: 0.5rem;
+      align-self: start;
+      margin-top: 0.25rem;
     }
   }
 

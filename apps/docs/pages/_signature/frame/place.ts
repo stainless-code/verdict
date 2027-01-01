@@ -9,3 +9,7 @@ export const positionOf = (distances: readonly number[]): number => {
   const before = distances[next - 1]!;
   return next - 1 - before / (distances[next]! - before);
 };
+
+/** For those who can't see it. */
+export const leverPlace = (isOver: boolean): string =>
+  isOver ? "The lever is over." : "The lever is back.";
