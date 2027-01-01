@@ -71,10 +71,15 @@ const (
 )
 
 type workspace struct {
-	err      error
-	bare     func() bool
+	err  error
+	bare func() bool
+	// clone makes a copy of a whole folder in one step, nil where nothing can.
+	clone func(from, to string) error
+	// rename is [os.Rename] where it is nil.
+	rename   func(from, to string) error
 	env      map[string]string
 	sums     contenttree.Sums // of tree
+	pack     *pack
 	deadline time.Time
 	base     string
 	tree     string
@@ -86,6 +91,8 @@ type workspace struct {
 	git      contenttree.Git
 	mu       sync.Mutex
 	taken    bool
+	offered  bool // the first copy, to an agent
+	writable bool // the agent may write all of its copy
 }
 
 func (st *state) newWorkspace(timeout, rounds int) *workspace {
@@ -104,6 +111,8 @@ func (st *state) newWorkspace(timeout, rounds int) *workspace {
 		env:      env,
 		deadline: time.Now().Add(time.Duration(2*rounds+2)*spawn + snapshotSlack),
 		name:     viewName(root),
+		writable: st.req.AllowShell,
+		clone:    cloner(runtime.GOOS),
 	}
 }
 
@@ -121,17 +130,26 @@ func (w *workspace) canonical(ctx context.Context, secrets *withheld, timeout in
 	defer w.mu.Unlock()
 	if !w.taken {
 		w.taken = true
-		sctx, cancel := context.WithTimeout(ctx, time.Duration(timeout)*time.Second)
-		defer cancel()
-		w.tree, w.err = w.take(sctx, secrets)
-		if errors.Is(sctx.Err(), context.DeadlineExceeded) {
-			w.err = errSnapshotTimeout
-			if w.tree != "" && contenttree.RemoveTree(w.tree) == nil {
-				w.tree = ""
-			}
-		}
+		w.err = w.takeWithin(ctx, secrets, time.Duration(timeout)*time.Second)
 	}
 	return w.tree, w.err
+}
+
+func (w *workspace) takeWithin(ctx context.Context, secrets *withheld, limit time.Duration) error {
+	ctx, cancel := context.WithTimeout(ctx, limit)
+	defer cancel()
+	var err error
+	w.tree, err = w.take(ctx, secrets)
+	if err == nil && packs(runtime.GOOS) {
+		err = w.packUp(ctx)
+	}
+	if !errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		return err
+	}
+	if w.tree != "" && contenttree.RemoveTree(w.tree) == nil {
+		w.tree = ""
+	}
+	return errSnapshotTimeout //nolint:wrapcheck // a name of this package
 }
 
 func (w *workspace) take(ctx context.Context, secrets *withheld) (string, error) {
@@ -343,12 +361,13 @@ func tempDir(env map[string]string, goos string) string {
 func (w *workspace) close() error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	tree := w.tree
-	w.tree = ""
-	if tree == "" {
-		return nil
+	tree, pack := w.tree, w.pack
+	w.tree, w.pack = "", nil
+	err := pack.close()
+	if tree != "" {
+		err = errors.Join(err, contenttree.RemoveTree(tree))
 	}
-	if err := contenttree.RemoveTree(tree); err != nil {
+	if err != nil {
 		return jq.Sealed("remove "+tree, err)
 	}
 	return nil
@@ -368,7 +387,12 @@ type view struct {
 	secrets *withheld
 	omits   [][]string
 	root    *os.Root
+	clone   func(from, to string) error
+	first   func(ctx context.Context, to string) bool // [workspace.handOver]
+	pack    *pack
 	pins    []pin
+	// writable leaves the files of the tree open. Otherwise each is made read-only.
+	writable bool
 }
 
 type pin struct {
@@ -393,6 +417,9 @@ func (w *workspace) cleanTree(ctx context.Context, bundle string, timeout int) (
 		return "", nil, err
 	}
 	secrets.left = w.secrets.sorted()
+	if w.pack != nil { // each copy is compared with what was packed
+		return "", secrets, nil
+	}
 	return tree, secrets, w.unchanged(tree)
 }
 
@@ -413,13 +440,14 @@ func (w *workspace) open(ctx context.Context, bundle, own string, timeout int, o
 	v := &view{
 		wrapper: wrapper, cwd: filepath.Join(wrapper, w.name), tmp: filepath.Join(wrapper, privateTmp), rel: rel,
 		dropped: slices.Clone(w.dropped), masked: w.masked.sorted(), secrets: secrets,
-		omits: configPatterns(omits),
+		omits: configPatterns(omits), writable: w.writable, clone: w.clone,
+		pack: w.pack, first: w.handOver,
 	}
 	if above := foreignConfigAbove(v.cwd); above != "" {
 		return nil, jq.Sealed("place the view", errors.Join(refuseAbove(above, "TMPDIR"), contenttree.RemoveTree(wrapper)))
 	}
 	v.bundle = filepath.Join(v.cwd, filepath.FromSlash(rel))
-	if err := v.fill(tree, w.sums, bundle, own); err != nil {
+	if err := v.fill(ctx, tree, w.sums, bundle, own); err != nil {
 		return nil, jq.Sealed("fill the view", errors.Join(err, contenttree.RemoveTree(wrapper)))
 	}
 	if err := v.pinBundle(); err != nil {
@@ -481,6 +509,8 @@ func (v *view) shutUnless(open bool) error {
 
 // shutFile starts from the mode that verdict gave the file, not from the one it
 // has: a process that an earlier agent left behind can have reached it since.
+// The files of the tree were made read-only, so most of them need no more than
+// a look.
 func (v *view) shutFile(p, rel string, d fs.DirEntry) error {
 	info, err := d.Info()
 	if err != nil {
@@ -491,8 +521,11 @@ func (v *view) shutFile(p, rel string, d fs.DirEntry) error {
 		rel, stamps = inBundle, v.seed
 	}
 	was, ours := stamps[rel]
-	if !ours {
+	switch {
+	case !ours:
 		was.mode = info.Mode()
+	case info.Mode() == was.mode && was.mode.Perm()&writeBits == 0:
+		return nil
 	}
 	if err := os.Chmod(p, was.mode.Perm()&^writeBits); err != nil {
 		return err //nolint:wrapcheck // likewise
@@ -557,11 +590,11 @@ func bundleRel(bundle string) (string, error) {
 	return stateRel + slash + name, nil
 }
 
-func (v *view) fill(tree string, sums contenttree.Sums, bundle, own string) error {
+func (v *view) fill(ctx context.Context, tree string, sums contenttree.Sums, bundle, own string) error {
 	if err := storepath.Mkdir(v.tmp, viewDirMode); err != nil {
 		return jq.Sealed(opCreate+v.tmp, err)
 	}
-	if err := v.copyTree(tree, sums); err != nil {
+	if err := v.copyTree(ctx, tree, sums); err != nil {
 		return err
 	}
 	if err := standaloneGit(v.cwd); err != nil {
@@ -603,34 +636,6 @@ func (v *view) leaveOut(root, rel, shown string, patterns [][]string) bool {
 	return entry != ""
 }
 
-func (v *view) copyTree(src string, sums contenttree.Sums) error {
-	v.tree = map[string]stamp{}
-	if err := storepath.Mkdir(v.cwd, viewDirMode); err != nil {
-		return jq.Sealed(opCreate+v.cwd, err)
-	}
-	if src == "" {
-		return nil
-	}
-	to, left := copier{stamps: v.tree}, map[string]bool{}
-	if err := walkRel(src, func(p, rel string, d fs.DirEntry) error {
-		switch {
-		case stateOrGit(rel, d.IsDir()), v.leaveOut(src, rel, rel, v.omits):
-			left[rel] = true
-			return skipEntry(d)
-		case d.Type()&fs.ModeSymlink != 0:
-			v.dropped = append(v.dropped, rel)
-			return nil
-		}
-		return to.entry(p, filepath.Join(v.cwd, filepath.FromSlash(rel)), rel, d)
-	}); err != nil {
-		return err
-	}
-	if !allCopied(sums, v.tree, left) {
-		return changedSnapshot(src)
-	}
-	return nil
-}
-
 // Agent CLIs that look for a git checkout (codex's trust check, opencode's
 // project root) need these files to find the view.
 var gitFiles = map[string]string{
@@ -657,7 +662,7 @@ func (v *view) copyBundle(src, own string) error {
 	v.seed = map[string]stamp{}
 	ownTop, _, _ := strings.Cut(own, slash)
 	left := slices.Concat(configPatterns(agentcatalog.ProjectConfigPaths()), v.omits)
-	to := copier{stamps: v.seed, clean: v.secrets.cleaner}
+	to := copier{stamps: v.seed, clean: v.secrets.cleaner, looks: looksAtBundle}
 	return walkRel(src, func(p, rel string, d fs.DirEntry) error {
 		top, _, _ := strings.Cut(rel, slash)
 		switch {
@@ -710,6 +715,8 @@ func realDir(dir string, mayExist bool) error {
 type copier struct {
 	stamps map[string]stamp
 	clean  func(rel string) cleaner
+	shut   bool // makes each file read-only
+	looks  int  // at a file that keeps being replaced, one if 0
 }
 
 func (c *copier) entry(src, dst, rel string, d fs.DirEntry) error {
@@ -723,15 +730,46 @@ func (c *copier) entry(src, dst, rel string, d fs.DirEntry) error {
 			return jq.Sealed(opCreate+dst, err)
 		}
 	case d.Type().IsRegular():
-		held, err := hostsandbox.Hold(src)
-		if err != nil {
-			return jq.Sealed(opOpen+src, err)
-		}
-		defer held.Close()
-		identityTaken(src)
-		return c.file(src, dst, rel, held.Info)
+		return c.regular(src, dst, rel)
 	}
 	return nil
+}
+
+// looksAtBundle is how often a file of the bundle is looked at. Verdict itself
+// replaces some while it copies them, for the other one of two agents at once.
+const looksAtBundle = 3
+
+func (c *copier) regular(src, dst, rel string) error {
+	err := c.held(src, dst, rel)
+	for look := 1; look < c.looks && wasReplaced(err); look++ {
+		err = c.held(src, dst, rel)
+	}
+	return err
+}
+
+// held copies the file that src names now. What it is, and all that is noted of
+// it, comes from this one look.
+func (c *copier) held(src, dst, rel string) error {
+	held, err := hostsandbox.Hold(src)
+	if err != nil {
+		return jq.Sealed(opOpen+src, err)
+	}
+	defer held.Close()
+	if !held.Info.Mode().IsRegular() {
+		return jq.NewErrf("%s is %s any more", src, whyNotRegular)
+	}
+	identityTaken(src)
+	return c.file(src, dst, rel, held.Info)
+}
+
+// replacedError names a file that was another one when it was opened.
+type replacedError string
+
+func (e replacedError) Error() string { return string(e) + " changed while it was copied" }
+
+func wasReplaced(err error) bool {
+	_, replaced := errors.AsType[replacedError](err)
+	return replaced
 }
 
 func (c *copier) file(src, dst, rel string, info fs.FileInfo) error {
@@ -748,7 +786,11 @@ func (c *copier) file(src, dst, rel string, info fs.FileInfo) error {
 		}
 		from, size = bytes.NewReader(raw), int64(len(raw))
 	}
-	sum, err := writeCopy(dst, from, info)
+	mode := info.Mode().Perm() | viewFileMode
+	if c.shut {
+		mode &^= writeBits
+	}
+	sum, err := writeCopy(dst, from, mode, info.ModTime())
 	if err != nil {
 		return err
 	}
@@ -768,8 +810,8 @@ func (c *copier) cleanerOf(rel string) cleaner {
 	return c.clean(rel)
 }
 
-func writeCopy(dst string, in io.Reader, info fs.FileInfo) (sum [sha256.Size]byte, err error) {
-	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, info.Mode().Perm()|viewFileMode)
+func writeCopy(dst string, in io.Reader, mode fs.FileMode, at time.Time) (sum [sha256.Size]byte, err error) {
+	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode)
 	if err != nil {
 		return sum, jq.Sealed(opCreate+dst, err)
 	}
@@ -782,7 +824,7 @@ func writeCopy(dst string, in io.Reader, info fs.FileInfo) (sum [sha256.Size]byt
 		return sum, jq.Sealed("copy to "+dst, err)
 	}
 	hash.Sum(sum[:0])
-	if err := os.Chtimes(dst, info.ModTime(), info.ModTime()); err != nil {
+	if err := os.Chtimes(dst, at, at); err != nil {
 		return sum, jq.Sealed("stamp "+dst, err)
 	}
 	return sum, nil
@@ -797,7 +839,7 @@ func openWalked(src string, info fs.FileInfo) (*os.File, error) {
 	}
 	if opened, err := in.Stat(); err != nil || !opened.Mode().IsRegular() || !hostsandbox.SameFile(opened, info) {
 		_ = in.Close()
-		return nil, jq.NewErrf("%s changed while it was copied", src)
+		return nil, replacedError(src)
 	}
 	return in, nil
 }

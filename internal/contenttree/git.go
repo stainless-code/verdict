@@ -3,6 +3,7 @@ package contenttree
 import (
 	"context"
 	"io"
+	"slices"
 	"strings"
 
 	"github.com/stainless-code/verdict/internal/core"
@@ -125,7 +126,11 @@ func (b *cappedBuffer) Write(p []byte) (int, error) {
 }
 
 func (g Git) command(index string, args ...string) *core.Command {
-	env := gitcmd.WithConfig(gitcmd.Env(g.Env), quiet...)
+	config := quiet
+	if g.recheck != nil && g.recheck.attributes != "" {
+		config = append(slices.Clip(config), keyAttributesFile, g.recheck.attributes)
+	}
+	env := gitcmd.WithConfig(gitcmd.Env(g.Env), config...)
 	if index != "" {
 		env = append(env, "GIT_INDEX_FILE="+index)
 	}

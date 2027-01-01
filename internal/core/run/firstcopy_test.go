@@ -16,7 +16,10 @@ import (
 // refusesNext takes the look at the times for one that saw nothing.
 func refusesNext(t *testing.T, ws *workspace, root string) {
 	t.Helper()
-	var err error
+	before, err := filepath.Glob(filepath.Join(ws.base, contenttree.SnapshotPrefix+"*"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	if ws.print, err = fingerprint(ws.tree); err != nil {
 		t.Fatal(err)
 	}
@@ -27,7 +30,7 @@ func refusesNext(t *testing.T, ws *workspace, root string) {
 	if err == nil || !strings.Contains(err.Error(), "changed after it was taken") {
 		t.Errorf("a changed first copy gave another (err = %v)", err)
 	}
-	if left, err := filepath.Glob(filepath.Join(ws.base, contenttree.SnapshotPrefix+"*")); err != nil || len(left) != 0 {
+	if left, err := filepath.Glob(filepath.Join(ws.base, contenttree.SnapshotPrefix+"*")); err != nil || len(left) != len(before) {
 		t.Errorf("left behind: %q, %v", left, err)
 	}
 }
@@ -52,10 +55,17 @@ var changesOfTheFirst = map[string]func(t *testing.T, dir string){
 		if err := os.Symlink("b.go", filepath.Join(dir, "link")); err != nil {
 			t.Skipf("no symlink here: %v", err)
 		}
-		if err := os.Rename(filepath.Join(dir, "link"), filepath.Join(dir, "a.go")); err != nil {
-			t.Fatal(err)
-		}
+		replaceFile(t, filepath.Join(dir, "link"), filepath.Join(dir, "a.go"))
 	},
+}
+
+// replaceFile renames from to to, which may be read-only: Windows does not
+// rename over such a file.
+func replaceFile(t *testing.T, from, to string) {
+	t.Helper()
+	if err := errors.Join(os.Remove(to), os.Rename(from, to)); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestAChangedFirstCopyGivesNoOther(t *testing.T) {

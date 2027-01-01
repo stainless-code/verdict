@@ -64,9 +64,10 @@ type Git struct {
 // recheck is set where Root is a working tree that verdict made and git cannot
 // tell by itself.
 type recheck struct {
-	gitDir  string
-	reclean []string
-	fresh   bool // its files are the checkout's bytes, which git has not cleaned
+	gitDir     string
+	attributes string // [Git.attributesFor]
+	reclean    []string
+	fresh      bool // its files are the checkout's bytes, which git has not cleaned
 }
 
 // Content is what a snapshot holds and what it left out.
@@ -138,7 +139,11 @@ func (g Git) materialize(ctx context.Context, tree, staging, dest string, expand
 	if _, err := g.runEnv(ctx, nil, cmdWorktree, "add", "--no-checkout", "--detach", "--quiet", dest, commit); err != nil {
 		return err
 	}
-	in := Git{Cmdr: g.Cmdr, Root: dest, Env: g.Env, recheck: &recheck{reclean: expanded}}
+	attributes, err := g.attributesFor(ctx, staging)
+	if err != nil {
+		return err
+	}
+	in := Git{Cmdr: g.Cmdr, Root: dest, Env: g.Env, recheck: &recheck{reclean: expanded, attributes: attributes}}
 	in, err = in.fill(ctx, staging, runtime.GOOS)
 	if err != nil {
 		return err

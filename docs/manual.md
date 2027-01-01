@@ -5759,6 +5759,15 @@ that changed it anyway refuses every later launch's copy
 Each copy is also compared with the SHA-256 that verdict took of every file when
 it wrote the snapshot, on every system, and a difference refuses the same way.
 
+On Linux and Windows the snapshot does not stay. Verdict packs what it holds into
+one file, the first agent gets the snapshot itself as its copy, and every later
+copy is written from that file. So there is no fingerprint to take: each file is
+compared with its SHA-256 when it is packed, when the first agent gets it, and
+when it is written for a later one. The file is owner-only; on Linux it has no
+name, and on Windows it is deleted when the run ends. With `--allow-shell`, which
+leaves each copy writable, or where the file cannot be written, the copies are
+made from the snapshot as above.
+
 What holds, and for whom. The agent starts in its copy, where every agent's
 edit tools aim, so its writes to paths that resolve inside the copy land
 there (`../outside.txt` resolves to the copy's wrapper, and further `..`

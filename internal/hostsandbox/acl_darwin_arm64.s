@@ -11,3 +11,9 @@ TEXT uidToUUID<>(SB),NOSPLIT,$0-0
 
 GLOBL ·uidToUUIDAddr(SB), RODATA, $8
 DATA ·uidToUUIDAddr(SB)/8, $uidToUUID<>(SB)
+
+TEXT clonefile<>(SB),NOSPLIT,$0-0
+	JMP	libc_clonefile(SB)
+
+GLOBL ·clonefileAddr(SB), RODATA, $8
+DATA ·clonefileAddr(SB)/8, $clonefile<>(SB)

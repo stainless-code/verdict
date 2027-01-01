@@ -79,12 +79,16 @@ func (c *copying) withGitIn(ctx context.Context, do func(in Git) error) error {
 	if err != nil {
 		return err
 	}
+	attributes, err := c.git.attributesFor(ctx, c.dest)
+	if err != nil {
+		return err
+	}
 	lent, err := c.lendAttributes()
 	if err != nil {
 		return err
 	}
 	in := c.git
-	in.Root, in.recheck = c.dest, &recheck{gitDir: strings.TrimRight(res.Stdout, "\r\n"), fresh: true}
+	in.Root, in.recheck = c.dest, &recheck{gitDir: strings.TrimRight(res.Stdout, "\r\n"), attributes: attributes, fresh: true}
 	if err := do(in); err != nil {
 		return err
 	}

@@ -832,8 +832,8 @@ func TestDiscardedWritesNameSameSizeRewriteAndChmod(t *testing.T) {
 			t.Error(err)
 		}
 	})
-	rewritePreservingMtime(t, filepath.Join(v.cwd, "rewrite.go"))
-	if err := os.Chmod(filepath.Join(v.cwd, "chmod.go"), 0o400); err != nil {
+	rewriteUnseen(t, filepath.Join(v.cwd, "rewrite.go"), []byte("modified"))
+	if err := os.Chmod(filepath.Join(v.cwd, "chmod.go"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	strays := v.settle(bundleDir(root), expect).strays
@@ -883,20 +883,6 @@ func rewriteSameSize(t *testing.T, name string) {
 		raw[i] ^= 0xff
 	}
 	if err := os.WriteFile(name, raw, info.Mode().Perm()); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Chtimes(name, info.ModTime(), info.ModTime()); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func rewritePreservingMtime(t *testing.T, name string) {
-	t.Helper()
-	info, err := os.Stat(name)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(name, []byte("modified"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Chtimes(name, info.ModTime(), info.ModTime()); err != nil {
