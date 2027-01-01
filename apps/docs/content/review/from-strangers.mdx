@@ -46,6 +46,8 @@ Reading is one thing, running is another: their tests are their code.
 
 **Do it on a machine without keys,** a virtual one or a CI runner. `verify --sandbox` closes the network, and hides your saved logins and the secret files of this repository. But a test in it can still read most other files on the computer, also the `.env` of every other project. What it prints is stored in the folder of the review. [What can a test still read?](/concepts/sandbox#what-can-a-test-still-read)
 
+Use Verdict 0.13.2 or newer there, because [`verify` has a security hole in 0.8.0 to 0.13.1](https://github.com/stainless-code/verdict/security/advisories/GHSA-r2mh-gc35-9m54).
+
 On that machine, get the repository, the change and the branch:
 
 {/* not run: account */}

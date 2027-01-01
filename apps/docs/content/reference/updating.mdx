@@ -35,6 +35,10 @@ verdict fetch acme/shop 12
 
 Did you use `verdict backtest` with `--budget-usd` and an agent such as Claude Code? Before 0.13.4, that limit could miss what the reviews cost, and didn’t stop the run. When it printed `unknown` as the cost, look at your provider for the real sum.
 
+## 0.13.2: a security hole in `verify`
+
+Do you run `verdict verify` with 0.8.0 to 0.13.1 on code that you don’t trust? Update first, and read [the security notice](https://github.com/stainless-code/verdict/security/advisories/GHSA-r2mh-gc35-9m54).
+
 ## 0.13: your limit for the month
 
 This is about you if `monthly_budget_usd` stands in one of your settings. [Set a limit](/guides/cost#set-a-limit) has the whole picture.

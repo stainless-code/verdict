@@ -99,7 +99,7 @@ They count for one command. No file and no variable can set them, so a repositor
 
 ## Other programs that run
 
-- **`verdict verify --sandbox`** runs a test without any network, also on a Mac. It hides the same secret files as in a review, but [some stay readable](#what-can-a-test-still-read). Without that option, the test runs as you.
+- **`verdict verify --sandbox`** runs a test without any network, also on a Mac. It hides the same secret files as in a review, but [some stay readable](#what-can-a-test-still-read). Without that option, the test runs as you. Use 0.13.2 or newer for code that you don’t trust: [older versions have a security hole](https://github.com/stainless-code/verdict/security/advisories/GHSA-r2mh-gc35-9m54).
 - **`verdict loop`** lets your agent edit your files while it fixes. This part has no sandbox.
 - **An [extension](/build/extensions)** has no network either, and only runs when you listed it with its checksum.
 
